@@ -14,9 +14,8 @@ interface ScoringRuleLite {
   levels?: number[] | null;
   multiAnswer?: {
     tables?: Record<string, number[]> | null;
-    wrongPolicy?: "IGNORE" | "DEDUCT_PER_WRONG" | "ZERO_QUESTION" | null;
+    wrongPolicy?: "DEDUCT_PER_WRONG" | "ZERO_QUESTION" | null;
     wrongPenalty?: number | null;
-    nonNegative?: boolean | null;
   } | null;
   wrongPoints?: number | null;
   blankPoints?: number | null;

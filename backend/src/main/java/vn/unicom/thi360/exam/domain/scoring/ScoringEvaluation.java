@@ -433,7 +433,8 @@ public final class ScoringEvaluation {
         if (totalCount == cell.requiredCount()) {
             return sum.equals(ExactFraction.of(partTotal)) ? List.copyOf(items) : List.of();
         }
-        if (ScoringPositions.isCollapsedPoolCell(cell, posByBlock)) {
+        if (ScoringPositions.isCollapsedPoolCell(cell, posByBlock)
+                || ScoringPositions.isCollapsedOptionCell(cell, posByBlock)) {
             return preservedPoolBlockPoints(cell, posByBlock, partTotal);
         }
         return List.of();
@@ -551,57 +552,64 @@ public final class ScoringEvaluation {
     private static List<EvaluatedCell> applyVaryingPoolTypePointsChecks(ExamStructureDocument doc,
             List<EvaluatedCell> evaluatedCells, Map<String, ScoringPositions.Position> posByBlock) {
         if (doc == null || evaluatedCells.isEmpty()) return evaluatedCells;
-        Set<String> varyingPartIds = new LinkedHashSet<>();
+        Map<String, Set<String>> varyingGroupsByPart = new LinkedHashMap<>();
         for (ExamPart part : doc.parts()) {
-            if (ScoringPositions.hasVaryingPoolTypeComposition(part)) {
-                varyingPartIds.add(part.id());
+            Set<String> groups = ScoringPositions.varyingChoiceGroupKeys(part);
+            if (!groups.isEmpty()) {
+                varyingGroupsByPart.put(part.id(), groups);
             }
         }
-        if (varyingPartIds.isEmpty()) return evaluatedCells;
+        if (varyingGroupsByPart.isEmpty()) return evaluatedCells;
 
         List<EvaluatedCell> updated = new ArrayList<>(evaluatedCells);
-        for (String partId : varyingPartIds) {
-            List<Integer> indices = new ArrayList<>();
-            for (int i = 0; i < updated.size(); i++) {
-                EvaluatedCell ec = updated.get(i);
-                if (!ec.cell().omitted()
-                        && Objects.equals(ec.cell().partId(), partId)
-                        && ScoringPositions.isCollapsedPoolCell(ec.cell(), posByBlock)) {
-                    indices.add(i);
-                }
-            }
-            if (indices.size() < 2) continue;
-
-            Set<ExactFraction> distinctPerQ = new LinkedHashSet<>();
-            for (int idx : indices) {
-                EvaluatedCell ec = updated.get(idx);
-                if (ec.preservesBlockPoints()) {
-                    for (String blockId : ec.cell().blockIds()) {
-                        BigDecimal perQ = blockPerQuestionPoints(posByBlock.get(blockId));
-                        if (perQ != null) distinctPerQ.add(ExactFraction.of(perQ));
+        for (Map.Entry<String, Set<String>> entry : varyingGroupsByPart.entrySet()) {
+            String partId = entry.getKey();
+            for (String groupKey : entry.getValue()) {
+                List<Integer> indices = new ArrayList<>();
+                for (int i = 0; i < updated.size(); i++) {
+                    EvaluatedCell ec = updated.get(i);
+                    if (ec.cell().omitted() || !Objects.equals(ec.cell().partId(), partId)) continue;
+                    boolean match = groupKey.isEmpty()
+                            ? ScoringPositions.isCollapsedPoolCell(ec.cell(), posByBlock)
+                            : ScoringPositions.isCollapsedOptionCell(ec.cell(), posByBlock)
+                                    && groupKey.equals(ScoringPositions.optionKey(ec.cell().option()));
+                    if (match) {
+                        indices.add(i);
                     }
-                } else if (ec.inputMode() == ExamScoringSheet.InputMode.PART_TOTAL
-                        && ec.effectiveRule() != null
-                        && ScoringDefaults.supportsPartTotal(ec.effectiveRule().mode())
-                        && ec.partTotal() != null
-                        && ec.cell().requiredCount() > 0) {
-                    distinctPerQ.add(ExactFraction.of(ec.partTotal(), ec.cell().requiredCount()));
-                } else if (ec.maxPerQuestion() != null) {
-                    distinctPerQ.add(ExactFraction.of(ec.maxPerQuestion()));
                 }
-            }
-            if (distinctPerQ.size() <= 1) continue;
+                if (indices.size() < 2) continue;
 
-            for (int idx : indices) {
-                EvaluatedCell ec = updated.get(idx);
-                List<Issue> nextIssues = new ArrayList<>(ec.issues());
-                nextIssues.add(new Issue(ISSUE_POOL_TYPE_POINTS_MISMATCH, ec.cell().cellKey(), "points", true,
-                        List.of()));
-                updated.set(idx, new EvaluatedCell(
-                        ec.cell(), ec.override(), ec.kindDefault(), ec.effectiveRule(), ec.level(),
-                        ec.ruleTemplateCode(), ec.ruleTemplateName(), ec.inputMode(), ec.partTotal(),
-                        ec.maxPerQuestion(), ec.cellMax(), ec.status(), ec.source(), ec.needsReview(),
-                        ec.previous(), List.copyOf(nextIssues), ec.blockPoints()));
+                Set<ExactFraction> distinctPerQ = new LinkedHashSet<>();
+                for (int idx : indices) {
+                    EvaluatedCell ec = updated.get(idx);
+                    if (ec.preservesBlockPoints()) {
+                        for (String blockId : ec.cell().blockIds()) {
+                            BigDecimal perQ = blockPerQuestionPoints(posByBlock.get(blockId));
+                            if (perQ != null) distinctPerQ.add(ExactFraction.of(perQ));
+                        }
+                    } else if (ec.inputMode() == ExamScoringSheet.InputMode.PART_TOTAL
+                            && ec.effectiveRule() != null
+                            && ScoringDefaults.supportsPartTotal(ec.effectiveRule().mode())
+                            && ec.partTotal() != null
+                            && ec.cell().requiredCount() > 0) {
+                        distinctPerQ.add(ExactFraction.of(ec.partTotal(), ec.cell().requiredCount()));
+                    } else if (ec.maxPerQuestion() != null) {
+                        distinctPerQ.add(ExactFraction.of(ec.maxPerQuestion()));
+                    }
+                }
+                if (distinctPerQ.size() <= 1) continue;
+
+                for (int idx : indices) {
+                    EvaluatedCell ec = updated.get(idx);
+                    List<Issue> nextIssues = new ArrayList<>(ec.issues());
+                    nextIssues.add(new Issue(ISSUE_POOL_TYPE_POINTS_MISMATCH, ec.cell().cellKey(), "points", true,
+                            List.of()));
+                    updated.set(idx, new EvaluatedCell(
+                            ec.cell(), ec.override(), ec.kindDefault(), ec.effectiveRule(), ec.level(),
+                            ec.ruleTemplateCode(), ec.ruleTemplateName(), ec.inputMode(), ec.partTotal(),
+                            ec.maxPerQuestion(), ec.cellMax(), ec.status(), ec.source(), ec.needsReview(),
+                            ec.previous(), List.copyOf(nextIssues), ec.blockPoints()));
+                }
             }
         }
         return updated;
@@ -677,8 +685,7 @@ public final class ScoringEvaluation {
             }
             scaledTables.put(n, List.copyOf(nextRow));
         }
-        return new ScoringRule.MultiAnswerConfig(scaledTables, config.wrongPolicy(), config.wrongPenalty(),
-                config.nonNegative());
+        return new ScoringRule.MultiAnswerConfig(scaledTables, config.wrongPolicy(), config.wrongPenalty());
     }
 
     public static BigDecimal splitTotal(BigDecimal total, int count) {
@@ -732,6 +739,19 @@ public final class ScoringEvaluation {
             BigDecimal max = rule.maxPerQuestion(cell.unitsPerQuestion());
             if (max != null && max.signum() <= 0) {
                 issues.add(new Issue("SCORING_MAX_NOT_POSITIVE", key, "points", true, List.of()));
+            }
+            if (rule.mode() == ScoringMode.MULTI_ANSWER && rule.multiAnswer() != null
+                    && rule.multiAnswer().wrongPolicy() == ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG) {
+                BigDecimal penalty = rule.multiAnswer().wrongPenalty();
+                if (penalty != null) {
+                    if (penalty.signum() <= 0) {
+                        issues.add(new Issue("SCORING_MULTI_PENALTY_NOT_POSITIVE", key, "multiAnswer.wrongPenalty",
+                                true, List.of()));
+                    } else if (max != null && penalty.compareTo(max) > 0) {
+                        issues.add(new Issue("SCORING_MULTI_PENALTY_EXCEEDS_MAX", key, "multiAnswer.wrongPenalty",
+                                true, List.of(plain(max).toPlainString())));
+                    }
+                }
             }
         }
         if (!preservesBlockPoints && inputMode == ExamScoringSheet.InputMode.PART_TOTAL && partTotal != null
@@ -815,7 +835,7 @@ public final class ScoringEvaluation {
         }
 
         QuestionType type = ScoringPositions.effectiveCellType(pos);
-        EvaluatedCell cell = findCellFor(pos.partId(), pos.subjectCode(), type, cells);
+        EvaluatedCell cell = findCellFor(pos.partId(), pos.subjectCode(), pos.blockId(), type, cells);
         ScoringRule rule = cell != null ? ruleForBlock(pos, cell)
                 : resolveDirect(pos.partId(), pos.subjectCode(), type, sheet, catalog, kindCode);
         ScoringStatus status = cell != null ? cell.status() : ScoringStatus.CONVENTION;
@@ -844,9 +864,30 @@ public final class ScoringEvaluation {
 
     private static EvaluatedCell findCellFor(String partId, String subjectCode, QuestionType type,
             List<EvaluatedCell> cells) {
+        return findCellFor(partId, subjectCode, null, type, cells);
+    }
+
+    private static EvaluatedCell findCellFor(String partId, String subjectCode, String blockId, QuestionType type,
+            List<EvaluatedCell> cells) {
+        if (blockId != null) {
+            for (EvaluatedCell c : cells) {
+                if (Objects.equals(c.cell().partId(), partId)
+                        && c.cell().questionType() == type
+                        && c.cell().blockIds().contains(blockId)) {
+                    return c;
+                }
+            }
+        }
         for (EvaluatedCell c : cells) {
             if (Objects.equals(c.cell().partId(), partId)
                     && Objects.equals(c.cell().subjectCode(), subjectCode)
+                    && c.cell().questionType() == type) {
+                return c;
+            }
+        }
+        for (EvaluatedCell c : cells) {
+            if (Objects.equals(c.cell().partId(), partId)
+                    && c.cell().subjectCode() == null
                     && c.cell().questionType() == type) {
                 return c;
             }
@@ -949,15 +990,32 @@ public final class ScoringEvaluation {
             List<EvaluatedCell> unitCells = entry.getValue();
             List<EvaluatedCell> activeCells = unitCells.stream().filter(c -> !c.cell().omitted()).toList();
             boolean hasOmitted = unitCells.stream().anyMatch(c -> c.cell().omitted());
-            List<String> subjectCodes = unitCells.stream().map(c -> c.cell().subjectCode())
-                    .filter(s -> s != null && !s.isBlank()).distinct().toList();
-            if (subjectCodes.isEmpty() && setupMode == SetupMode.BY_PART) {
-                ExamPart part = partByUnit.get(unitId);
-                if (part != null && !part.subjectPool().isEmpty()) {
-                    subjectCodes = part.subjectPool().stream().map(ExamSection::subjectCode)
-                            .filter(s -> s != null && !s.isBlank()).distinct().toList();
+            LinkedHashSet<String> subjectCodeSet = new LinkedHashSet<>();
+            for (EvaluatedCell c : unitCells) {
+                if (c.cell().subjectCode() != null && !c.cell().subjectCode().isBlank()) {
+                    subjectCodeSet.add(c.cell().subjectCode());
                 }
             }
+            if (setupMode == SetupMode.BY_PART
+                    && (subjectCodeSet.isEmpty() || unitCells.stream().anyMatch(c -> c.cell().subjectCode() == null))) {
+                ExamPart part = partByUnit.get(unitId);
+                if (part != null) {
+                    for (ExamSection s : part.subjectPool()) {
+                        if (s != null && s.subjectCode() != null && !s.subjectCode().isBlank()) {
+                            subjectCodeSet.add(s.subjectCode());
+                        }
+                    }
+                    for (var opt : part.options()) {
+                        if (opt == null) continue;
+                        for (ExamSection s : opt.sections()) {
+                            if (s != null && s.subjectCode() != null && !s.subjectCode().isBlank()) {
+                                subjectCodeSet.add(s.subjectCode());
+                            }
+                        }
+                    }
+                }
+            }
+            List<String> subjectCodes = List.copyOf(subjectCodeSet);
 
             int questionCount = unitQuestionCount(activeCells);
             BigDecimal actualTotal = unitTotal(activeCells);

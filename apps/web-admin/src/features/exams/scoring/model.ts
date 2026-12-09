@@ -15,8 +15,7 @@ import type {
 
 /**
  * Logic thuần phía giao diện cho bước 3 "Thiết lập điểm" (UNI-1744 v2): tính toán tức thì điểm câu/phần,
- * chia đều nhiều đáp án theo tỷ lệ, phân tích chuỗi lựa chọn xem thử ("A, C") và mô phỏng cùng công thức chấm
- * với `ScoringRules.apply` ở backend.
+ * chia đều nhiều đáp án theo tỷ lệ và phân tích chuỗi lựa chọn ("A, C") cho chấm thử cả bài.
  */
 
 export function emptyRule(mode: ScoringMode | null = null): ScoringRule {
@@ -92,7 +91,7 @@ export function ruleForMode(mode: ScoringMode, previous: ScoringRule | null, uni
       return {
         ...emptyRule(mode),
         points,
-        multiAnswer: { tables, wrongPolicy: "ZERO_QUESTION", wrongPenalty: null, nonNegative: true },
+        multiAnswer: { tables, wrongPolicy: "ZERO_QUESTION", wrongPenalty: null },
         blankPoints: 0,
       };
     }
@@ -310,6 +309,10 @@ export function hasInvalidRuleShape(rule: ScoringRule | null, units: number | nu
   if (rule.mode !== "QUESTION_POINTS") {
     const max = maxPerQuestion(rule, units);
     if (max !== null && max <= 0) return true;
+    if (rule.mode === "MULTI_ANSWER" && rule.multiAnswer?.wrongPolicy === "DEDUCT_PER_WRONG") {
+      const penalty = rule.multiAnswer.wrongPenalty;
+      if (penalty !== null && (penalty <= 0 || (max !== null && penalty > max))) return true;
+    }
   }
   if (rule.mode === "COUNT_TABLE" && rule.levels) {
     if (units !== null && rule.levels.length !== units + 1) return true;
@@ -328,7 +331,7 @@ export function splitExact(total: number, count: number): boolean {
   return Math.abs(each * count - total) < 1e-9;
 }
 
-/** Phân tích chuỗi lựa chọn mẫu ở ô xem thử câu nhiều đáp án, ví dụ `"A, C"` với đáp án đúng 2 phương án `["A", "B"]`. */
+/** Phân tích chuỗi lựa chọn câu nhiều đáp án cho chấm thử cả bài, ví dụ `"A, C"` với đáp án đúng 2 phương án `["A", "B"]`. */
 export function parseChoiceSelection(
   input: string,
   totalCorrect: number,
@@ -349,103 +352,6 @@ export function parseChoiceSelection(
     else wrongSelected++;
   }
   return { selected: unique, correctSelected, wrongSelected, blank: false };
-}
-
-export interface LocalPreviewResult {
-  earned: number | null;
-  max: number | null;
-  outcome: "CORRECT" | "PARTIAL" | "WRONG" | "BLANK" | "PENDING_REVIEW" | "INCOMPLETE";
-}
-
-/** Tính điểm xem thử tức thì trong Ngăn sửa quy tắc (khớp công thức `ScoringRules.apply` ở backend). */
-export function previewRuleScore(
-  rule: ScoringRule | null,
-  input: {
-    units?: number;
-    correctUnits?: number;
-    blank?: boolean;
-    correctSelected?: number;
-    wrongSelected?: number;
-    totalCorrect?: number;
-  },
-): LocalPreviewResult {
-  if (!rule?.mode) return { earned: null, max: null, outcome: "INCOMPLETE" };
-  const units = Math.max(1, input.units ?? 1);
-  const max = maxPerQuestion(rule, units);
-  if (rule.mode === "MANUAL") {
-    return { earned: 0, max, outcome: input.blank ? "BLANK" : "PENDING_REVIEW" };
-  }
-  if (input.blank) {
-    return { earned: rule.blankPoints ?? 0, max, outcome: "BLANK" };
-  }
-  switch (rule.mode) {
-    case "FIXED_POINTS":
-    case "ALL_OR_NOTHING": {
-      const ok = (input.correctUnits ?? 0) >= units;
-      if (ok) return rule.points === null ? { earned: null, max, outcome: "INCOMPLETE" } : { earned: rule.points, max, outcome: "CORRECT" };
-      if (rule.wrongPoints === null) return { earned: null, max, outcome: "INCOMPLETE" };
-      return { earned: rule.wrongPoints, max, outcome: "WRONG" };
-    }
-    case "PER_UNIT": {
-      const correct = Math.max(0, Math.min(units, input.correctUnits ?? 0));
-      let earned: number | null = null;
-      if (rule.unitPoints !== null) earned = roundPoints(rule.unitPoints * correct);
-      else if (rule.points !== null) earned = roundPoints((rule.points * correct) / units);
-      if (earned === null) return { earned: null, max, outcome: "INCOMPLETE" };
-      const outcome = correct >= units ? "CORRECT" : earned > 0 ? "PARTIAL" : "WRONG";
-      return { earned, max, outcome };
-    }
-    case "COUNT_TABLE": {
-      const levels = rule.levels ?? [];
-      const correct = Math.max(0, Math.min(levels.length - 1, input.correctUnits ?? 0));
-      const val = levels[correct] ?? null;
-      if (val === null) return { earned: null, max, outcome: "INCOMPLETE" };
-      const outcome = correct >= units ? "CORRECT" : val > 0 ? "PARTIAL" : "WRONG";
-      return { earned: val, max, outcome };
-    }
-    case "MULTI_ANSWER": {
-      const cfg: MultiAnswerConfig | null = rule.multiAnswer;
-      if (!cfg?.wrongPolicy) return { earned: null, max, outcome: "INCOMPLETE" };
-      const totalCorrect = Math.max(1, input.totalCorrect ?? 2);
-      const correctSelected = Math.max(0, Math.min(totalCorrect, input.correctSelected ?? 0));
-      const rawWrong = Math.max(0, input.wrongSelected ?? 0);
-      const excess = Math.max(0, correctSelected + rawWrong - totalCorrect);
-      const effectiveWrong = Math.max(rawWrong, excess);
-
-      let base: number | null;
-      if (correctSelected === 0) {
-        base = 0;
-      } else if (totalCorrect === 1) {
-        base = rule.points;
-      } else {
-        const table = cfg.tables[totalCorrect];
-        base = table?.[correctSelected - 1] ?? null;
-      }
-      if (base === null) return { earned: null, max, outcome: "INCOMPLETE" };
-
-      let earned: number;
-      if (effectiveWrong > 0) {
-        if (cfg.wrongPolicy === "IGNORE") earned = base;
-        else if (cfg.wrongPolicy === "ZERO_QUESTION") earned = 0;
-        else {
-          if (cfg.wrongPenalty === null) return { earned: null, max, outcome: "INCOMPLETE" };
-          earned = roundPoints(base - cfg.wrongPenalty * effectiveWrong);
-        }
-      } else {
-        earned = base;
-      }
-      if (cfg.nonNegative !== false && earned < 0) earned = 0;
-      const outcome =
-        effectiveWrong === 0 && correctSelected >= totalCorrect && (max === null || earned >= max)
-          ? "CORRECT"
-          : earned > 0
-            ? "PARTIAL"
-            : "WRONG";
-      return { earned, max, outcome };
-    }
-    case "QUESTION_POINTS":
-      return { earned: rule.points, max, outcome: "CORRECT" };
-  }
 }
 
 export function overrideKey(scope: OverrideScope, partId: string | null, subjectCode: string | null, questionType: string): string {
@@ -636,8 +542,9 @@ export function evaluateLiveUnits(scoring: ExamScoring, liveCells: readonly Live
           complete = false;
           continue;
         }
-        if (!lc.cell.optionId) shared += lc.cellMax;
-        else byOpt.set(lc.cell.optionId, (byOpt.get(lc.cell.optionId) ?? 0) + lc.cellMax);
+        const optKey = lc.cell.optionId ?? lc.cell.optionCode;
+        if (!optKey) shared += lc.cellMax;
+        else byOpt.set(optKey, (byOpt.get(optKey) ?? 0) + lc.cellMax);
       }
       sum += shared + (byOpt.size ? Math.max(...byOpt.values()) : 0);
     }

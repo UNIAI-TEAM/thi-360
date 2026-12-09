@@ -71,8 +71,6 @@ public record ScoringRule(
     /** Cách xử lý khi thí sinh chọn đáp án sai (hoặc chọn thừa) trong câu nhiều đáp án đúng. */
     @Schema(name = "ScoringWrongSelectionPolicy")
     public enum WrongSelectionPolicy {
-        /** Không ảnh hưởng: điểm vẫn tính theo số đáp án đúng chọn được. */
-        IGNORE,
         /** Trừ điểm theo mỗi đáp án sai (mức trừ {@code wrongPenalty}). */
         DEDUCT_PER_WRONG,
         /** Mất điểm cả câu: chọn bất kỳ đáp án sai nào thì câu được 0 điểm. */
@@ -80,13 +78,13 @@ public record ScoringRule(
     }
 
     /**
-     * Cấu hình chấm câu nhiều đáp án đúng (UNI-1744 v2 mục 3).
+     * Cấu hình chấm câu nhiều đáp án đúng (UNI-1744 v2 mục 3). Điểm câu luôn không âm (chặn dưới 0).
      *
      * @param tables       bảng điểm theo số đáp án đúng của câu (khóa 2, 3, 4); danh sách có độ dài bằng khóa,
      *                     phần tử {@code k-1} là điểm khi chọn đúng {@code k} đáp án
      * @param wrongPolicy  cách xử lý khi chọn sai (hoặc chọn thừa)
-     * @param wrongPenalty mức trừ điểm cho mỗi đáp án sai (dương, dùng khi {@code wrongPolicy == DEDUCT_PER_WRONG})
-     * @param nonNegative  điểm câu không âm, mặc định bật ({@code true})
+     * @param wrongPenalty mức trừ điểm cho mỗi đáp án sai (0 &lt; wrongPenalty &le; điểm tối đa mỗi câu, dùng khi
+     *                     {@code wrongPolicy == DEDUCT_PER_WRONG})
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -94,8 +92,7 @@ public record ScoringRule(
     public record MultiAnswerConfig(
             Map<Integer, List<BigDecimal>> tables,
             WrongSelectionPolicy wrongPolicy,
-            BigDecimal wrongPenalty,
-            Boolean nonNegative) {
+            BigDecimal wrongPenalty) {
 
         public MultiAnswerConfig {
             if (tables != null) {
@@ -108,10 +105,6 @@ public record ScoringRule(
                 }
                 tables = Collections.unmodifiableMap(copy);
             }
-        }
-
-        public boolean isNonNegative() {
-            return !Boolean.FALSE.equals(nonNegative);
         }
 
         /** Sinh bảng điểm chia đều theo tỷ lệ: điểm tối đa × k ÷ N cho N = 2, 3, 4. */
@@ -177,7 +170,7 @@ public record ScoringRule(
         tables.put(2, List.of(half, full));
         tables.put(3, List.of(half, BigDecimal.ZERO, full));
         tables.put(4, List.of(half, BigDecimal.ZERO, BigDecimal.ZERO, full));
-        return multiAnswer(full, new MultiAnswerConfig(tables, WrongSelectionPolicy.ZERO_QUESTION, null, Boolean.TRUE));
+        return multiAnswer(full, new MultiAnswerConfig(tables, WrongSelectionPolicy.ZERO_QUESTION, null));
     }
 
     public static ScoringRule manual(BigDecimal points) {

@@ -116,54 +116,43 @@ class ScoringScenariosTest {
         assertThat(phyEval.checks().canCompleteStep3()).isTrue();
     }
 
-    // Mục 3: Bảng ví dụ nhiều đáp án (đáp án đúng A, B; tối đa 0,25; trừ 0,125/sai; 5 tổ hợp × 3 cách xử lý).
+    // Mục 3: Bảng ví dụ nhiều đáp án (đáp án đúng A, B; tối đa 0,25; trừ 0,125/sai; 5 tổ hợp × 2 cách xử lý, luôn chặn dưới 0).
     @Test
-    void section3_multiAnswerExampleTableAll15CasesAndNonNegativeFlag() {
+    void section3_multiAnswerExampleTableAlwaysNonNegativeAndPenaltyBounds() {
         Map<Integer, List<BigDecimal>> tables = Map.of(
                 2, List.of(dec("0.125"), dec("0.25")),
                 3, List.of(dec("0.0833"), dec("0.1667"), dec("0.25")),
                 4, List.of(dec("0.0625"), dec("0.125"), dec("0.1875"), dec("0.25")));
-        ScoringRule ignore = ScoringRule.multiAnswer(dec("0.25"),
-                new ScoringRule.MultiAnswerConfig(tables, ScoringRule.WrongSelectionPolicy.IGNORE, null, true));
         ScoringRule deduct = ScoringRule.multiAnswer(dec("0.25"),
                 new ScoringRule.MultiAnswerConfig(tables, ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG,
-                        dec("0.125"), true));
+                        dec("0.125")));
         ScoringRule zero = ScoringRule.multiAnswer(dec("0.25"),
-                new ScoringRule.MultiAnswerConfig(tables, ScoringRule.WrongSelectionPolicy.ZERO_QUESTION, null, true));
-        ScoringRule deductAllowNeg = ScoringRule.multiAnswer(dec("0.25"),
-                new ScoringRule.MultiAnswerConfig(tables, ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG,
-                        dec("0.125"), false));
+                new ScoringRule.MultiAnswerConfig(tables, ScoringRule.WrongSelectionPolicy.ZERO_QUESTION, null));
 
         // 1. Chọn A (1 đúng, 0 sai)
         var tA = ScoringRules.Tally.choices(1, 0, 2);
-        assertThat(ScoringRules.apply(ignore, tA).earned()).isEqualByComparingTo("0.125");
         assertThat(ScoringRules.apply(deduct, tA).earned()).isEqualByComparingTo("0.125");
         assertThat(ScoringRules.apply(zero, tA).earned()).isEqualByComparingTo("0.125");
 
         // 2. Chọn A, B (2 đúng, 0 sai)
         var tAB = ScoringRules.Tally.choices(2, 0, 2);
-        assertThat(ScoringRules.apply(ignore, tAB).earned()).isEqualByComparingTo("0.25");
         assertThat(ScoringRules.apply(deduct, tAB).earned()).isEqualByComparingTo("0.25");
         assertThat(ScoringRules.apply(zero, tAB).earned()).isEqualByComparingTo("0.25");
 
         // 3. Chọn A, C (1 đúng, 1 sai)
         var tAC = ScoringRules.Tally.choices(1, 1, 2);
-        assertThat(ScoringRules.apply(ignore, tAC).earned()).isEqualByComparingTo("0.125");
         assertThat(ScoringRules.apply(deduct, tAC).earned()).isEqualByComparingTo("0");
         assertThat(ScoringRules.apply(zero, tAC).earned()).isEqualByComparingTo("0");
 
         // 4. Chọn A, B, C (2 đúng, 1 sai — chọn thừa tính là sai)
         var tABC = ScoringRules.Tally.choices(2, 1, 2);
-        assertThat(ScoringRules.apply(ignore, tABC).earned()).isEqualByComparingTo("0.25");
         assertThat(ScoringRules.apply(deduct, tABC).earned()).isEqualByComparingTo("0.125");
         assertThat(ScoringRules.apply(zero, tABC).earned()).isEqualByComparingTo("0");
 
-        // 5. Chọn C (0 đúng, 1 sai)
+        // 5. Chọn C (0 đúng, 1 sai) — điểm câu luôn không âm (chặn dưới 0 cố định)
         var tC = ScoringRules.Tally.choices(0, 1, 2);
-        assertThat(ScoringRules.apply(ignore, tC).earned()).isEqualByComparingTo("0");
         assertThat(ScoringRules.apply(deduct, tC).earned()).isEqualByComparingTo("0");
         assertThat(ScoringRules.apply(zero, tC).earned()).isEqualByComparingTo("0");
-        assertThat(ScoringRules.apply(deductAllowNeg, tC).earned()).isEqualByComparingTo("-0.125");
 
         // Chia đều theo tỷ lệ cho 2/3/4 đáp án đúng
         Map<Integer, List<BigDecimal>> prop = ScoringRule.MultiAnswerConfig.proportionalTables(dec("0.25"));
@@ -171,6 +160,30 @@ class ScoringScenariosTest {
                 .containsExactly(dec("0.125"), dec("0.25"));
         assertThat(prop.get(4)).usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(dec("0.0625"), dec("0.125"), dec("0.1875"), dec("0.25"));
+
+        // Kiểm tra biên điểm trừ X: X <= 0 và X > max đều chặn trong ScoringEvaluation
+        ExamStructureDocument mcDoc = doc("{\"id\":\"b1\",\"questionType\":\"MULTIPLE_CHOICE\",\"questionCount\":4}");
+        ExamScoringSheet badZeroPenalty = new ExamScoringSheet(source("SP2E", null), null,
+                List.of(new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p1", "TOAN",
+                        QuestionType.MULTIPLE_CHOICE,
+                        ScoringRule.multiAnswer(dec("0.25"), new ScoringRule.MultiAnswerConfig(
+                                tables, ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG, BigDecimal.ZERO)),
+                        null, ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.OFFICIAL, "bad 0")),
+                List.of(), ScoringSettings.defaults());
+        assertThat(ScoringEvaluation.evaluate(mcDoc, badZeroPenalty, STANDARD, ScoringEvaluation.Context.minimal("SP2E"))
+                .allIssues()).extracting(ScoringEvaluation.Issue::code)
+                .contains("SCORING_MULTI_PENALTY_NOT_POSITIVE");
+
+        ExamScoringSheet badHighPenalty = new ExamScoringSheet(source("SP2E", null), null,
+                List.of(new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p1", "TOAN",
+                        QuestionType.MULTIPLE_CHOICE,
+                        ScoringRule.multiAnswer(dec("0.25"), new ScoringRule.MultiAnswerConfig(
+                                tables, ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG, dec("0.5"))),
+                        null, ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.OFFICIAL, "bad > max")),
+                List.of(), ScoringSettings.defaults());
+        assertThat(ScoringEvaluation.evaluate(mcDoc, badHighPenalty, STANDARD, ScoringEvaluation.Context.minimal("SP2E"))
+                .allIssues()).extracting(ScoringEvaluation.Issue::code)
+                .contains("SCORING_MULTI_PENALTY_EXCEEDS_MAX");
     }
 
     // Mục 4 & 8: Kế thừa phần > môn > mặc định loại đề + mẫu dùng lại cập nhật một chỗ đổi cả SPT và THPTQG.
@@ -1016,5 +1029,81 @@ class ScoringScenariosTest {
         assertThat(essayCell.omitted()).isTrue();
         assertThat(essayCell.onPaperCount()).isEqualTo(3);
         assertThat(essayCell.blockIds()).containsExactlyInAnyOrder("b-1-es", "b-2-es");
+    }
+
+    @Test
+    void hsaScienceChoiceOptionWithMultipleTypesAndBcaOptionBranchesScoreByOneBranchOnly() {
+        // 1. HSA phần 3 dùng options (không dùng subjectPool): nhánh Khoa học (SUBJECT_CHOICE, chọn 3/5 môn = 17+17+16=50,
+        // gồm cả SINGLE_CHOICE và SHORT_ANSWER) vs nhánh Tiếng Anh (50 SINGLE_CHOICE) → tổng 50/50, không cộng thành 85/50!
+        ExamStructureDocument hsaDoc = new ExamStructureCodec(MAPPER).read("""
+                {"parts":[
+                  {"id":"p3","order":3,"name":"Khoa học hoặc Tiếng Anh","questionCount":50,"questionCountRequired":50,"maxPoints":50,
+                   "participation":{"mode":"CHOICE","choose":1},
+                   "options":[
+                     {"id":"opt-sci","kind":"SUBJECT_CHOICE","code":"SCIENCE","name":"Khoa học","chooseSubjects":3,"countsByPick":[17,17,16],
+                      "sections":[
+                        {"id":"s-ly","subjectCode":"LY","questionCount":17,"blocks":[
+                          {"id":"b-ly-sc","questionType":"SINGLE_CHOICE","questionCount":16,"requiredPointsPerQuestion":1},
+                          {"id":"b-ly-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1}]},
+                        {"id":"s-hoa","subjectCode":"HOA","questionCount":17,"blocks":[
+                          {"id":"b-hoa-sc","questionType":"SINGLE_CHOICE","questionCount":16,"requiredPointsPerQuestion":1},
+                          {"id":"b-hoa-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1}]},
+                        {"id":"s-sinh","subjectCode":"SINH","questionCount":17,"blocks":[
+                          {"id":"b-sinh-sc","questionType":"SINGLE_CHOICE","questionCount":16,"requiredPointsPerQuestion":1},
+                          {"id":"b-sinh-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1}]},
+                        {"id":"s-su","subjectCode":"SU","questionCount":17,"blocks":[
+                          {"id":"b-su-sc","questionType":"SINGLE_CHOICE","questionCount":17,"requiredPointsPerQuestion":1}]},
+                        {"id":"s-dia","subjectCode":"DIA","questionCount":17,"blocks":[
+                          {"id":"b-dia-sc","questionType":"SINGLE_CHOICE","questionCount":17,"requiredPointsPerQuestion":1}]}
+                      ]},
+                     {"id":"opt-en","kind":"SUBJECT","code":"ANH","name":"Tiếng Anh",
+                      "sections":[
+                        {"id":"s-anh","subjectCode":"ANH","questionCount":50,"blocks":[
+                          {"id":"b-anh-sc","questionType":"SINGLE_CHOICE","questionCount":50,"requiredPointsPerQuestion":1}]}
+                      ]}
+                   ]}
+                ]}
+                """);
+        ExamScoringSheet hsaSheet = ScoringDefaults.fromTemplate(
+                new ExamScoringSheet.Source("HSA_FULL", "HSA", "FULL", null, null, null, null), hsaDoc, STANDARD);
+        ScoringEvaluation.Result hsaEval = ScoringEvaluation.evaluate(hsaDoc, hsaSheet, STANDARD,
+                ScoringEvaluation.Context.of("HSA", "STANDARD", "FULL", dec("50")));
+
+        var hsaUnit = hsaEval.units().getFirst();
+        assertThat(hsaUnit.questionCount()).isEqualTo(50);
+        assertThat(hsaUnit.actualTotal()).isEqualByComparingTo("50");
+        assertThat(hsaUnit.targetScale()).isEqualByComparingTo("50");
+        assertThat(hsaUnit.scaleMatch()).isTrue();
+        assertThat(hsaUnit.subjectCodes()).contains("LY", "HOA", "SINH", "SU", "DIA", "ANH");
+        assertThat(hsaEval.checks().questionCountMatched()).isTrue();
+        assertThat(hsaEval.checks().scaleMatched()).isTrue();
+        assertThat(hsaEval.checks().canCompleteStep3()).isTrue();
+        assertThat(hsaEval.pointsByBlock().get("b-ly-sa")).isEqualByComparingTo("1");
+        assertThat(hsaEval.pointsByBlock().get("b-anh-sc")).isEqualByComparingTo("1");
+
+        // 2. BCA phần tự chọn dạng options (không dùng subjectPool): 4 nhánh CA1..CA4 mỗi nhánh 15 câu → tổng 15/15 (không 60/15).
+        ExamStructureDocument bcaOptionsDoc = new ExamStructureCodec(MAPPER).read("""
+                {"parts":[
+                  {"id":"p3","order":3,"name":"Trắc nghiệm tự chọn","questionCount":15,"questionCountRequired":15,"maxPoints":15,
+                   "participation":{"mode":"CHOICE","choose":1},
+                   "options":[
+                     {"id":"o-ca1","kind":"COMBINATION","code":"CA1","name":"CA1","sections":[{"id":"s-ly","subjectCode":"LY","questionCount":15,"blocks":[{"id":"b-ly","questionType":"SINGLE_CHOICE","questionCount":15,"requiredPointsPerQuestion":1}]}]},
+                     {"id":"o-ca2","kind":"COMBINATION","code":"CA2","name":"CA2","sections":[{"id":"s-hoa","subjectCode":"HOA","questionCount":15,"blocks":[{"id":"b-hoa","questionType":"SINGLE_CHOICE","questionCount":15,"requiredPointsPerQuestion":1}]}]},
+                     {"id":"o-ca3","kind":"COMBINATION","code":"CA3","name":"CA3","sections":[{"id":"s-sinh","subjectCode":"SINH","questionCount":15,"blocks":[{"id":"b-sinh","questionType":"SINGLE_CHOICE","questionCount":15,"requiredPointsPerQuestion":1}]}]},
+                     {"id":"o-ca4","kind":"COMBINATION","code":"CA4","name":"CA4","sections":[{"id":"s-dia","subjectCode":"DIA","questionCount":15,"blocks":[{"id":"b-dia","questionType":"SINGLE_CHOICE","questionCount":15,"requiredPointsPerQuestion":1}]}]}
+                   ]}
+                ]}
+                """);
+        ExamScoringSheet bcaOptSheet = ScoringDefaults.fromTemplate(
+                new ExamScoringSheet.Source("BCA_FULL", "BCA", "FULL", null, null, null, null), bcaOptionsDoc, STANDARD);
+        ScoringEvaluation.Result bcaOptEval = ScoringEvaluation.evaluate(bcaOptionsDoc, bcaOptSheet, STANDARD,
+                ScoringEvaluation.Context.of("BCA", "STANDARD", "FULL", dec("15")));
+        var bcaOptUnit = bcaOptEval.units().getFirst();
+        assertThat(bcaOptUnit.questionCount()).isEqualTo(15);
+        assertThat(bcaOptUnit.actualTotal()).isEqualByComparingTo("15");
+        assertThat(bcaOptUnit.targetScale()).isEqualByComparingTo("15");
+        assertThat(bcaOptUnit.scaleMatch()).isTrue();
+        assertThat(bcaOptEval.checks().scaleMatched()).isTrue();
+        assertThat(bcaOptEval.checks().canCompleteStep3()).isTrue();
     }
 }

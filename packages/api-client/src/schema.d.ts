@@ -13495,13 +13495,12 @@ export interface components {
             to?: number;
         };
         ScoringMultiAnswerConfig: {
-            nonNegative?: boolean;
             tables?: {
                 [key: string]: number[];
             };
             wrongPenalty?: number;
             /** @enum {string} */
-            wrongPolicy?: "IGNORE" | "DEDUCT_PER_WRONG" | "ZERO_QUESTION";
+            wrongPolicy?: "DEDUCT_PER_WRONG" | "ZERO_QUESTION";
         };
         /** @description Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả theo chính sách kỳ thi */
         ScoringPresentation: {

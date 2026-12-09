@@ -19173,9 +19173,6 @@
       },
       "ScoringMultiAnswerConfig" : {
         "properties" : {
-          "nonNegative" : {
-            "type" : "boolean"
-          },
           "tables" : {
             "additionalProperties" : {
               "items" : {
@@ -19189,7 +19186,7 @@
             "type" : "number"
           },
           "wrongPolicy" : {
-            "enum" : [ "IGNORE", "DEDUCT_PER_WRONG", "ZERO_QUESTION" ],
+            "enum" : [ "DEDUCT_PER_WRONG", "ZERO_QUESTION" ],
             "type" : "string"
           }
         },

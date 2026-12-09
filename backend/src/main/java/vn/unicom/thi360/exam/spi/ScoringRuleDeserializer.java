@@ -81,24 +81,21 @@ final class ScoringRuleDeserializer extends StdDeserializer<ScoringRule> {
                 policy = ScoringRule.WrongSelectionPolicy.valueOf(policyNode.asText());
             }
             BigDecimal penalty = decimal(node.get("wrongPenalty"));
-            Boolean nonNegative = node.hasNonNull("nonNegative") ? node.get("nonNegative").asBoolean() : null;
-            return new ScoringRule.MultiAnswerConfig(tables, policy, penalty, nonNegative);
+            return new ScoringRule.MultiAnswerConfig(tables, policy, penalty);
         }
         // Tương thích ngược với bản chụp UNI-3061: {oneCorrect, missing, mixed}.
         BigDecimal oneCorrect = decimal(node.get("oneCorrect"));
         BigDecimal missing = decimal(node.get("missing"));
         BigDecimal mixed = decimal(node.get("mixed"));
         if (oneCorrect == null && missing == null && mixed == null) {
-            return new ScoringRule.MultiAnswerConfig(Map.of(), null, null, Boolean.TRUE);
+            return new ScoringRule.MultiAnswerConfig(Map.of(), null, null);
         }
         Map<Integer, List<BigDecimal>> tables = new LinkedHashMap<>();
         tables.put(2, listWithNulls(oneCorrect, points));
         tables.put(3, listWithNulls(oneCorrect, missing, points));
         tables.put(4, listWithNulls(oneCorrect, missing, missing, points));
-        ScoringRule.WrongSelectionPolicy policy = mixed == null ? null
-                : mixed.signum() == 0 ? ScoringRule.WrongSelectionPolicy.ZERO_QUESTION
-                : ScoringRule.WrongSelectionPolicy.IGNORE;
-        return new ScoringRule.MultiAnswerConfig(tables, policy, null, Boolean.TRUE);
+        ScoringRule.WrongSelectionPolicy policy = mixed == null ? null : ScoringRule.WrongSelectionPolicy.ZERO_QUESTION;
+        return new ScoringRule.MultiAnswerConfig(tables, policy, null);
     }
 
     private static List<BigDecimal> listWithNulls(BigDecimal... values) {

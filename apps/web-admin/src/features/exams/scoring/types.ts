@@ -14,7 +14,7 @@ export type ScoringMode = (typeof SCORING_MODES)[number];
 export const SCORING_STATUSES = ["OFFICIAL", "CONVENTION", "UNDEFINED"] as const;
 export type ScoringStatus = (typeof SCORING_STATUSES)[number];
 
-export const WRONG_SELECTION_POLICIES = ["IGNORE", "DEDUCT_PER_WRONG", "ZERO_QUESTION"] as const;
+export const WRONG_SELECTION_POLICIES = ["DEDUCT_PER_WRONG", "ZERO_QUESTION"] as const;
 export type WrongSelectionPolicy = (typeof WRONG_SELECTION_POLICIES)[number];
 
 export type ScoringLevel = "PART_OVERRIDE" | "SUBJECT_OVERRIDE" | "KIND_DEFAULT" | "EXAM_FALLBACK";
@@ -28,7 +28,6 @@ export interface MultiAnswerConfig {
   tables: Record<number, (number | null)[]>;
   wrongPolicy: WrongSelectionPolicy | null;
   wrongPenalty: number | null;
-  nonNegative: boolean;
 }
 
 export interface ScoringRule {

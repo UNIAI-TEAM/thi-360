@@ -323,10 +323,13 @@ public class PublishedExamSetBuilder {
                             ? multi.tables() : ScoringRule.MultiAnswerConfig.proportionalTables(max);
             ScoringRule.WrongSelectionPolicy policy = multi != null && multi.wrongPolicy() != null
                     ? multi.wrongPolicy() : ScoringRule.WrongSelectionPolicy.ZERO_QUESTION;
+            java.math.BigDecimal fallbackPenalty = max.divide(java.math.BigDecimal.valueOf(2), 4,
+                    java.math.RoundingMode.HALF_UP);
             multi = new ScoringRule.MultiAnswerConfig(tables, policy,
                     policy == ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG
-                            ? (multi != null && multi.wrongPenalty() != null ? multi.wrongPenalty() : zero) : null,
-                    Boolean.TRUE);
+                            ? (multi != null && multi.wrongPenalty() != null && multi.wrongPenalty().signum() > 0
+                                    ? multi.wrongPenalty() : fallbackPenalty)
+                            : null);
         }
         return new ScoringRule(rule.mode(), rule.points(), rule.unitPoints(), rule.levels(), multi,
                 rule.wrongPoints() == null ? zero : rule.wrongPoints(),

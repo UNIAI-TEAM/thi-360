@@ -70,7 +70,7 @@ function statusTone(status: ScoringStatus | null): StatusTone {
  * - Cột giữa trên: bộ quy tắc mặc định của loại đề.
  * - Cột giữa dưới: bảng điểm của môn/phần đang chọn + công tắc Điểm mỗi câu / Tổng điểm phần.
  * - Cột phải: kiểm tra tự động + thao tác nhanh (sao chép nhiều môn/phần, khôi phục toàn bộ, Hoàn tất bước 3).
- * - Ngăn trượt bên phải: Ngăn sửa quy tắc + ô xem thử.
+ * - Ngăn trượt bên phải: Ngăn sửa quy tắc.
  */
 export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: ScoringEditorProps) {
   const t = useTranslations("exams.scoring");
@@ -190,10 +190,9 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
 
   const openDefaultEditor = (kd: KindDefault) => {
     setDrawerTarget({
-      initialScope: "KIND_DEFAULT",
+      scope: "KIND_DEFAULT",
       questionType: kd.questionType,
       kindCode: scoring.source?.kindCode ?? null,
-      setupMode: scoring.setupMode,
       unitName: null,
       cell: null,
       kindDefault: kd,
@@ -208,7 +207,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
 
   const openCellEditor = (lc: LiveCell) => {
     const kd = scoring.kindDefaults.find((d) => d.questionType === lc.cell.questionType) ?? null;
-    const initialScope = lc.level === "SUBJECT_OVERRIDE" ? "SUBJECT" : "PART";
     const initialInputMode = tableInputMode === "PART_TOTAL" && supportsPartTotal(lc.rule?.mode) ? "PART_TOTAL" : lc.inputMode;
     const initialPartTotal =
       initialInputMode === "PART_TOTAL"
@@ -216,10 +214,9 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
         : lc.partTotal;
 
     setDrawerTarget({
-      initialScope,
+      scope: "PART",
       questionType: lc.cell.questionType,
       kindCode: scoring.source?.kindCode ?? null,
-      setupMode: scoring.setupMode,
       unitName:
         activeUnit?.unitKind === "SUBJECT"
           ? activeUnit.name

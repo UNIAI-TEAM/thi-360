@@ -6520,7 +6520,6 @@
         "COUNT_TABLE": "Staircase: {levels}",
         "MULTI_ANSWER": "Max {points} pts/q · wrong: {policy}",
         "multiPolicy": {
-          "IGNORE": "no deduction",
           "ZERO_QUESTION": "0 points"
         },
         "multiPolicyDeduct": "−{penalty}/wrong",
@@ -6537,14 +6536,10 @@
         "defaultSaved": "Exam kind default updated",
         "saveDefaultFailed": "Couldn't save the default rule. Check permissions or try again.",
         "scope": {
-          "label": "Apply scope",
+          "label": "Scope",
           "kindDefault": "Default for exam kind {kind}",
-          "kindDefaultHint": "Updates the default for all subjects/parts inheriting it in this exam kind.",
-          "subject": "Only subject {subject}",
-          "subjectHint": "Overrides every part of this subject in the current exam.",
           "partOnly": "Only part {part}",
-          "partOfSubject": "Only part {part} of subject {subject}",
-          "partHint": "Applies only to this question type in the selected part."
+          "partOfSubject": "Only part {part} of subject {subject}"
         },
         "template": {
           "label": "Reusable template",
@@ -6558,7 +6553,6 @@
         "dataSourcePlaceholder": "e.g., MOET 2025 regulations",
         "missing": "Missing: {fields}",
         "saveKindDefault": "Save kind default",
-        "saveSubjectOverride": "Apply to this subject",
         "savePartOverride": "Apply to this part"
       },
       "fields": {
@@ -6596,28 +6590,18 @@
         "levelInputLabel": "Points for selecting {count} of {total} correct answers",
         "wrongTitle": "When a wrong answer is selected",
         "policies": {
-          "IGNORE": "No deduction",
           "DEDUCT_PER_WRONG": "Deduct X points per wrong selection",
           "ZERO_QUESTION": "Any wrong selection → 0 points"
         },
         "policyHints": {
-          "IGNORE": "Keep the base points for the correct answers chosen.",
           "DEDUCT_PER_WRONG": "Final score = base points − (wrong selections × X).",
           "ZERO_QUESTION": "Selecting any wrong option or too many options scores 0."
         },
         "wrongPenalty": "Deduction per wrong answer (X)",
-        "wrongPenaltyHint": "e.g., 0.125 points per wrong choice.",
-        "excessIsWrongNote": "Note: Selecting more options than the number of correct answers also counts as wrong.",
-        "nonNegative": "Floor score at 0 (non-negative)"
-      },
-      "preview": {
-        "title": "Live preview",
-        "multiSampleKey": "Sample question with correct answers {keys}. Click or type choices:",
-        "multiInputLabel": "Student chooses (e.g., A, C)",
-        "blank": "Blank answer",
-        "multiTally": "{correct} correct · {wrong} wrong",
-        "pointsResult": "Earns {points} pts",
-        "unitsResult": "{correct}/{total} correct → earns {points} pts"
+        "wrongPenaltyHint": "e.g., 0.125 points per wrong choice (greater than 0 and at most max points per question).",
+        "wrongPenaltyRequired": "Enter a deduction greater than 0.",
+        "wrongPenaltyNotPositive": "Deduction per wrong answer must be greater than 0.",
+        "wrongPenaltyExceedsMax": "Deduction cannot exceed the max points per question ({max})."
       },
       "missingFields": {
         "mode": "scoring method",
@@ -6645,6 +6629,8 @@
         "SCORING_BAND_OVERLAP": "Bands overlap",
         "SCORING_BAND_GAP": "Bands leave a gap",
         "SCORING_POOL_TYPE_POINTS_MISMATCH": "A mixed-type subject pool with varying question-type composition across choices must use the same points per question across all types",
+        "SCORING_MULTI_PENALTY_NOT_POSITIVE": "Deduction per wrong answer must be greater than 0",
+        "SCORING_MULTI_PENALTY_EXCEEDS_MAX": "Deduction per wrong answer cannot exceed the maximum points per question",
         "UNKNOWN": "The scoring sheet has an issue to check"
       },
       "copyUnit": {
@@ -6718,7 +6704,6 @@
           "LEVEL": "by staircase table",
           "MULTI_FULL": "all correct answers selected",
           "MULTI_PARTIAL": "partial correct answers selected",
-          "MULTI_WRONG_IGNORED": "wrong selected (no deduction)",
           "MULTI_WRONG_DEDUCTED": "wrong selected (deducted)",
           "MULTI_WRONG_ZERO": "wrong selected → 0 points",
           "MANUAL": "awaiting manual grading",

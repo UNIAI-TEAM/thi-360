@@ -176,15 +176,6 @@ public final class ScoringRules {
         String reason;
         if (effectiveWrong > 0) {
             switch (config.wrongPolicy()) {
-                case IGNORE -> {
-                    if (exactFull) {
-                        numerator = rule.splitTotal();
-                        divisor = rule.splitCount();
-                    } else {
-                        numerator = base;
-                    }
-                    reason = "MULTI_WRONG_IGNORED";
-                }
                 case DEDUCT_PER_WRONG -> {
                     if (config.wrongPenalty() == null) return missing(tally, max);
                     if (exactFull) {
@@ -215,7 +206,7 @@ public final class ScoringRules {
             reason = correctSelected >= totalCorrect ? "MULTI_FULL" : "MULTI_PARTIAL";
         }
 
-        if (config.isNonNegative() && numerator.signum() < 0) {
+        if (numerator.signum() < 0) {
             numerator = BigDecimal.ZERO;
             divisor = 1;
         }

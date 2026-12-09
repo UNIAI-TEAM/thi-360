@@ -270,7 +270,6 @@ function multiAnswerScoring(): ExamScoring {
       },
       wrongPolicy: "ZERO_QUESTION",
       wrongPenalty: null,
-      nonNegative: true,
     },
     blankPoints: 0,
   });
@@ -330,7 +329,7 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     expect(screen.getByTestId("scoring-complete-step3-btn")).toBeDisabled();
   });
 
-  it("Ngăn sửa quy tắc nhiều đáp án: nút Chia đều theo tỷ lệ + xem thử A, C dưới 3 chính sách xử lý sai", async () => {
+  it("Ngăn sửa quy tắc nhiều đáp án (vòng 3): chỉ còn 2 chính sách chọn sai, kiểm tra 0 < X <= max, bỏ Xem thử chấm ngay và khóa phạm vi chỉ đọc", async () => {
     const user = userEvent.setup();
     renderWithProviders(
       <ScoringEditor exam={MOCK_EXAM} scoring={multiAnswerScoring()} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
@@ -340,26 +339,75 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     const drawer = screen.getByTestId("scoring-rule-drawer");
     expect(within(drawer).getByTestId("scoring-multi-answer-editor")).toBeInTheDocument();
 
-    // Mặc định ô xem thử là "A, C" (1 đúng, 1 sai) với ZERO_QUESTION -> 0 điểm
-    expect(within(drawer).getByTestId("scoring-preview-earned")).toHaveTextContent("0 điểm");
+    // Ảnh 6: phạm vi chỉ đọc cố định theo chỗ bấm Sửa, không radio chuyển phạm vi
+    expect(within(drawer).getByTestId("scoring-drawer-scope")).toHaveTextContent(
+      /Phạm vi:\s*Chỉ phần Part I của môn TOAN/i,
+    );
+    expect(drawer.querySelector('input[name="scoring-edit-scope"]')).toBeNull();
+    expect(within(drawer).getByTestId("scoring-drawer-save")).toHaveTextContent("Áp dụng cho phần này");
 
-    // Đổi chính sách sang "Không trừ điểm" -> "A, C" được 0,125 điểm
-    await user.click(within(drawer).getByRole("radio", { name: /Không trừ điểm/i }));
-    expect(within(drawer).getByTestId("scoring-preview-earned")).toHaveTextContent("0,125 điểm");
+    // Ảnh 5: đã bỏ khối Xem thử chấm ngay, vẫn giữ Trạng thái dữ liệu & Nguồn / Ghi chú
+    expect(within(drawer).queryByTestId("scoring-drawer-preview")).toBeNull();
+    expect(within(drawer).queryByText(/Xem thử chấm ngay/i)).toBeNull();
+    expect(within(drawer).getByText("Trạng thái dữ liệu")).toBeInTheDocument();
+    expect(within(drawer).getByText("Nguồn / Ghi chú")).toBeInTheDocument();
 
-    // Bấm Chia đều theo tỷ lệ không lỗi và giữ nguyên 0,125 cho 1/2
+    // Ảnh 4: bỏ Không trừ điểm, bỏ lưu ý chọn quá số đáp án đúng, bỏ công tắc Điểm câu không âm
+    expect(within(drawer).queryByRole("radio", { name: /Không trừ điểm/i })).toBeNull();
+    expect(within(drawer).queryByText(/Chọn quá số đáp án đúng/i)).toBeNull();
+    expect(within(drawer).queryByText(/Điểm câu không âm/i)).toBeNull();
+    expect(within(drawer).getByRole("radio", { name: /Trừ X điểm/i })).toBeInTheDocument();
+    expect(within(drawer).getByRole("radio", { name: /0 điểm câu/i })).toBeInTheDocument();
+
+    // Bấm Chia đều theo tỷ lệ + kiểm tra a11y tablist/tab (role="tab", aria-selected)
     await user.click(within(drawer).getByTestId("scoring-multi-proportional"));
-    expect(within(drawer).getByTestId("scoring-preview-earned")).toHaveTextContent("0,125 điểm");
-
-    // Kiểm tra a11y tablist/tab (role="tab", aria-selected) và aria-pressed của nút phương án
     const tab2 = within(drawer).getByRole("tab", { name: /2/ });
     const tab3 = within(drawer).getByRole("tab", { name: /3/ });
     expect(tab2).toHaveAttribute("aria-selected", "true");
     expect(tab3).toHaveAttribute("aria-selected", "false");
     await user.click(tab3);
     expect(tab3).toHaveAttribute("aria-selected", "true");
-    expect(within(drawer).getByRole("button", { name: "A" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(drawer).getByRole("button", { name: "B" })).toHaveAttribute("aria-pressed", "false");
+
+    // Chọn "Trừ X điểm": bỏ trống rồi bấm lưu -> hiện lỗi tại ô và không đóng ngăn
+    await user.click(within(drawer).getByRole("radio", { name: /Trừ X điểm/i }));
+    const penaltyInput = drawer.querySelector<HTMLInputElement>('[data-scoring-field="multi.wrongPenalty"]')!;
+    expect(penaltyInput).toBeInTheDocument();
+    await user.click(within(drawer).getByTestId("scoring-drawer-save"));
+    expect(within(drawer).getByText(/Nhập mức điểm trừ lớn hơn 0/i)).toBeInTheDocument();
+    expect(screen.getByTestId("scoring-rule-drawer")).toBeInTheDocument();
+
+    // Nhập 0 -> báo lỗi > 0 và chặn lưu
+    await user.type(penaltyInput, "0");
+    expect(within(drawer).getByText(/phải lớn hơn 0/i)).toBeInTheDocument();
+    expect(within(drawer).getByTestId("scoring-drawer-save")).toBeDisabled();
+
+    // Nhập 0,5 (> điểm tối đa 0,25) -> báo lỗi vượt tối đa và chặn lưu
+    await user.clear(penaltyInput);
+    await user.type(penaltyInput, "0,5");
+    expect(within(drawer).getByText(/không được lớn hơn điểm tối đa một câu \(0,25\)/i)).toBeInTheDocument();
+    expect(within(drawer).getByTestId("scoring-drawer-save")).toBeDisabled();
+
+    // Nhập 0,25 (bằng đúng tối đa) -> hợp lệ, cho lưu và đóng ngăn
+    await user.clear(penaltyInput);
+    await user.type(penaltyInput, "0,25");
+    expect(within(drawer).getByTestId("scoring-drawer-save")).toBeEnabled();
+    await user.click(within(drawer).getByTestId("scoring-drawer-save"));
+    expect(screen.queryByTestId("scoring-rule-drawer")).toBeNull();
+  });
+
+  it("Ảnh 6: bấm Sửa ở bảng Quy tắc mặc định cố định phạm vi Mặc định loại đề, không có radio chọn phạm vi", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ScoringEditor exam={MOCK_EXAM} scoring={thptqgMathScoring()} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
+    );
+
+    await user.click(screen.getByTestId("edit-default-SINGLE_CHOICE"));
+    const drawer = screen.getByTestId("scoring-rule-drawer");
+    expect(within(drawer).getByTestId("scoring-drawer-scope")).toHaveTextContent(
+      /Phạm vi:\s*Mặc định của loại đề THPTQG/i,
+    );
+    expect(drawer.querySelector('input[name="scoring-edit-scope"]')).toBeNull();
+    expect(within(drawer).getByTestId("scoring-drawer-save")).toHaveTextContent("Lưu mặc định loại đề");
   });
 
   it("bản tiếng Anh không còn rò chữ Việt có dấu ở giao diện chính", () => {
@@ -635,19 +683,18 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     const drawer = screen.getByTestId("scoring-rule-drawer");
     const unitsSelect = within(drawer).getByRole("combobox", { name: "Số ý mỗi câu" });
     expect(unitsSelect).toHaveTextContent("2 ý");
-    expect(within(drawer).getByRole("button", { name: "2/2" })).toBeInTheDocument();
+    expect(within(drawer).getByLabelText("Đúng 2 ý")).toBeInTheDocument();
 
     await user.click(unitsSelect);
     await user.click(screen.getByRole("option", { name: "4 ý" }));
     expect(within(drawer).getByLabelText("Đúng 4 ý")).toBeInTheDocument();
     expect(within(drawer).getByLabelText("Đúng 0 ý")).toHaveValue("0");
     expect(within(drawer).getByLabelText("Đúng 2 ý")).toHaveValue("0");
-    expect(within(drawer).getByRole("button", { name: "4/4" })).toBeInTheDocument();
 
     await user.click(unitsSelect);
     await user.click(screen.getByRole("option", { name: "1 ý" }));
     expect(within(drawer).queryByLabelText("Đúng 2 ý")).not.toBeInTheDocument();
-    expect(within(drawer).getByRole("button", { name: "1/1" })).toBeInTheDocument();
+    expect(within(drawer).getByLabelText("Đúng 1 ý")).toBeInTheDocument();
     await user.click(within(drawer).getByRole("button", { name: "Hủy" }));
 
     // Ô Đúng/Sai của đề có 4 ý theo cấu trúc: số ý cố định.

@@ -74,7 +74,6 @@ export function mapRule(rule: ApiRule | undefined | null): ScoringRule | null {
           tables,
           wrongPolicy: oneOf(WRONG_SELECTION_POLICIES, ma.wrongPolicy),
           wrongPenalty: num(ma.wrongPenalty),
-          nonNegative: ma.nonNegative ?? true,
         }
       : null,
     wrongPoints: num(rule.wrongPoints),
@@ -97,7 +96,6 @@ export function toApiRule(rule: ScoringRule): ApiRule {
       tables,
       ...(rule.multiAnswer.wrongPolicy ? { wrongPolicy: rule.multiAnswer.wrongPolicy } : {}),
       ...(rule.multiAnswer.wrongPenalty !== null ? { wrongPenalty: rule.multiAnswer.wrongPenalty } : {}),
-      nonNegative: rule.multiAnswer.nonNegative,
     };
   }
   if (rule.wrongPoints !== null) body.wrongPoints = rule.wrongPoints;

@@ -135,9 +135,10 @@ public final class ScoringDefaults {
 
             BigDecimal effectivePartTotal = null;
             if (!uniform && allHavePoints && supportsPartTotal(first.mode())) {
-                if (ScoringPositions.isCollapsedPoolCell(cell, posByBlock)) {
-                    // Ô kho subjectPool đã thu gọn: tổng mặc định phải tính theo số câu phải làm của một lựa chọn môn
-                    // hợp lệ, không cộng dồn tất cả các môn trên kho.
+                if (ScoringPositions.isCollapsedPoolCell(cell, posByBlock)
+                        || ScoringPositions.isCollapsedOptionCell(cell, posByBlock)) {
+                    // Ô kho subjectPool hoặc phương án SUBJECT_CHOICE đã thu gọn: tổng mặc định phải tính theo số câu
+                    // phải làm của một lựa chọn môn hợp lệ, không cộng dồn tất cả các môn trên kho/phương án.
                     effectivePartTotal = uniformPoolSelectionTotal(sectionCounts, sectionTotals, cell.requiredCount());
                 } else if (sumTotal.signum() > 0) {
                     effectivePartTotal = sumTotal;
@@ -419,7 +420,6 @@ public final class ScoringDefaults {
         if (a == null || b == null) return false;
         if (a.wrongPolicy() != b.wrongPolicy()) return false;
         if (!decEq(a.wrongPenalty(), b.wrongPenalty())) return false;
-        if (a.isNonNegative() != b.isNonNegative()) return false;
         Map<Integer, List<BigDecimal>> ta = a.tables();
         Map<Integer, List<BigDecimal>> tb = b.tables();
         if (ta == null && tb == null) return true;

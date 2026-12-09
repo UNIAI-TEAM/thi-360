@@ -6520,7 +6520,6 @@
         "COUNT_TABLE": "Bậc thang: {levels}",
         "MULTI_ANSWER": "Tối đa {points} đ/câu · chọn sai: {policy}",
         "multiPolicy": {
-          "IGNORE": "không trừ",
           "ZERO_QUESTION": "0 điểm câu"
         },
         "multiPolicyDeduct": "trừ {penalty}/lựa chọn sai",
@@ -6537,14 +6536,10 @@
         "defaultSaved": "Đã cập nhật quy tắc mặc định của loại đề",
         "saveDefaultFailed": "Không lưu được quy tắc mặc định. Kiểm tra quyền hoặc thử lại.",
         "scope": {
-          "label": "Phạm vi áp dụng",
+          "label": "Phạm vi",
           "kindDefault": "Mặc định của loại đề {kind}",
-          "kindDefaultHint": "Cập nhật mặc định cho mọi môn/phần đang kế thừa trong loại đề này.",
-          "subject": "Riêng cho môn {subject}",
-          "subjectHint": "Ghi đè cho mọi phần thuộc môn này trong bài thi hiện tại.",
           "partOnly": "Chỉ phần {part}",
-          "partOfSubject": "Chỉ phần {part} của môn {subject}",
-          "partHint": "Chỉ áp dụng cho dạng câu này trong đúng phần đang chọn."
+          "partOfSubject": "Chỉ phần {part} của môn {subject}"
         },
         "template": {
           "label": "Mẫu dùng lại",
@@ -6558,7 +6553,6 @@
         "dataSourcePlaceholder": "Ví dụ: Quy chế Bộ GD&ĐT 2025",
         "missing": "Còn thiếu: {fields}",
         "saveKindDefault": "Lưu mặc định loại đề",
-        "saveSubjectOverride": "Áp dụng cho môn này",
         "savePartOverride": "Áp dụng cho phần này"
       },
       "fields": {
@@ -6596,28 +6590,18 @@
         "levelInputLabel": "Điểm khi chọn đúng {count} trên {total} đáp án đúng",
         "wrongTitle": "Xử lý khi thí sinh chọn đáp án sai",
         "policies": {
-          "IGNORE": "Không trừ điểm",
           "DEDUCT_PER_WRONG": "Trừ X điểm cho mỗi đáp án sai chọn thêm",
           "ZERO_QUESTION": "Chọn bất kỳ đáp án sai nào → 0 điểm câu"
         },
         "policyHints": {
-          "IGNORE": "Giữ nguyên điểm cơ sở theo số đáp án đúng đã chọn.",
           "DEDUCT_PER_WRONG": "Điểm cuối = điểm cơ sở − (số lựa chọn sai × X).",
           "ZERO_QUESTION": "Chỉ cần chọn nhầm 1 đáp án sai hoặc chọn thừa là câu đó 0 điểm."
         },
         "wrongPenalty": "Điểm trừ cho mỗi đáp án sai (X)",
-        "wrongPenaltyHint": "Ví dụ 0,125 điểm cho mỗi lựa chọn sai.",
-        "excessIsWrongNote": "Lưu ý: Chọn quá số đáp án đúng của câu (ví dụ câu có 2 đáp án đúng mà chọn 3) cũng tính là có đáp án sai.",
-        "nonNegative": "Điểm câu không âm (chặn dưới 0)"
-      },
-      "preview": {
-        "title": "Xem thử chấm ngay",
-        "multiSampleKey": "Ví dụ câu mẫu có đáp án đúng là {keys}. Chọn hoặc gõ các phương án thí sinh chọn:",
-        "multiInputLabel": "Thí sinh chọn (ví dụ: A, C)",
-        "blank": "Thí sinh bỏ trống",
-        "multiTally": "Đúng {correct} · Sai {wrong}",
-        "pointsResult": "Được {points} điểm",
-        "unitsResult": "Đúng {correct}/{total} ý → được {points} điểm"
+        "wrongPenaltyHint": "Ví dụ 0,125 điểm cho mỗi lựa chọn sai (lớn hơn 0 và không vượt điểm tối đa của một câu).",
+        "wrongPenaltyRequired": "Nhập mức điểm trừ lớn hơn 0.",
+        "wrongPenaltyNotPositive": "Điểm trừ mỗi đáp án sai phải lớn hơn 0.",
+        "wrongPenaltyExceedsMax": "Điểm trừ không được lớn hơn điểm tối đa một câu ({max})."
       },
       "missingFields": {
         "mode": "phương thức chấm",
@@ -6645,6 +6629,8 @@
         "SCORING_BAND_OVERLAP": "Các band điểm chồng lên nhau",
         "SCORING_BAND_GAP": "Các band điểm còn khoảng trống",
         "SCORING_POOL_TYPE_POINTS_MISMATCH": "Kho môn tự chọn trộn dạng câu có cơ cấu khác nhau giữa các môn phải dùng cùng mức điểm mỗi câu giữa các dạng",
+        "SCORING_MULTI_PENALTY_NOT_POSITIVE": "Điểm trừ mỗi đáp án sai phải lớn hơn 0",
+        "SCORING_MULTI_PENALTY_EXCEEDS_MAX": "Điểm trừ mỗi đáp án sai không được lớn hơn điểm tối đa của một câu",
         "UNKNOWN": "Biểu điểm có mục cần kiểm tra"
       },
       "copyUnit": {
@@ -6718,7 +6704,6 @@
           "LEVEL": "theo bậc thang số ý đúng",
           "MULTI_FULL": "chọn đúng đủ tất cả đáp án",
           "MULTI_PARTIAL": "chọn đúng một phần đáp án",
-          "MULTI_WRONG_IGNORED": "có chọn sai (không trừ điểm)",
           "MULTI_WRONG_DEDUCTED": "có chọn sai (đã trừ điểm)",
           "MULTI_WRONG_ZERO": "chọn đáp án sai → 0 điểm",
           "MANUAL": "chờ chấm tay",

@@ -29,8 +29,6 @@ import {
   maxPerQuestion,
   missingValues,
   modesForQuestionType,
-  parseChoiceSelection,
-  previewRuleScore,
   proportionalTables,
   resizeLevels,
   roundPoints,
@@ -48,18 +46,16 @@ import type {
   ScoringOverride,
   ScoringRule,
   ScoringStatus,
-  SetupMode,
   WrongSelectionPolicy,
 } from "./types";
 
-export type EditScope = "KIND_DEFAULT" | "SUBJECT" | "PART";
+export type EditScope = "KIND_DEFAULT" | "PART";
 
 export interface RuleEditorTarget {
-  initialScope: EditScope;
+  scope: EditScope;
   questionType: string;
   kindCode: string | null;
-  setupMode: SetupMode;
-  /** Tên môn hiển thị (khi đang sửa ô của môn), null nếu theo phần. */
+  /** Tên môn hiển thị (khi đang sửa ô gắn môn), null nếu không gắn một môn cụ thể. */
   unitName: string | null;
   /** Ô đang sửa (null khi bấm Sửa từ bảng Mặc định loại đề). */
   cell: ScoringCell | null;
@@ -101,7 +97,7 @@ export function RuleEditorDrawer({
 }: RuleEditorDrawerProps) {
   const t = useTranslations("exams.scoring");
   const key = target
-    ? `${target.initialScope}|${target.cell?.cellKey ?? target.questionType}|${target.initialInputMode}`
+    ? `${target.scope}|${target.cell?.cellKey ?? target.questionType}|${target.initialInputMode}`
     : "closed";
   return (
     <Drawer open={target !== null} onOpenChange={(open) => (!open && !savingDefault ? onClose() : undefined)}>
@@ -141,7 +137,7 @@ function RuleEditorBody({
   const fixedUnits = cell?.unitsPerQuestion ?? null;
   const defaultUnits = fixedUnits ?? (target.questionType === "TRUE_FALSE" || target.questionType === "MATCHING" ? 4 : 1);
 
-  const [scope, setScope] = useState<EditScope>(target.initialScope);
+  const scope = target.scope;
   const [rule, setRule] = useState<ScoringRule>(() =>
     target.initialRule
       ? {
@@ -163,40 +159,52 @@ function RuleEditorBody({
   const [templateCode, setTemplateCode] = useState<string | null>(target.initialTemplateCode);
   const [updateSharedTemplate, setUpdateSharedTemplate] = useState(false);
   const [inputMode, setInputMode] = useState<InputMode>(
-    target.initialScope === "PART" ? target.initialInputMode : "PER_QUESTION",
+    target.scope === "PART" ? target.initialInputMode : "PER_QUESTION",
   );
   const [partTotal, setPartTotal] = useState<number | null>(target.initialPartTotal);
   const [status, setStatus] = useState<ScoringStatus>(target.initialStatus);
   const [source, setSource] = useState<string>(target.initialSource ?? "");
   const [multiActiveCount, setMultiActiveCount] = useState<2 | 3 | 4>(2);
-  const [previewUnitsCorrect, setPreviewUnitsCorrect] = useState<number>(() => Math.max(0, units - 1));
-  const [previewChoiceText, setPreviewChoiceText] = useState<string>("A, C");
+  const [penaltyTouched, setPenaltyTouched] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const scopeGroupId = useId();
   const wrongPolicyId = useId();
 
   const matchingTemplates = templates.filter((tpl) => tpl.questionType === target.questionType);
   const selectedTemplate = templateCode ? matchingTemplates.find((tpl) => tpl.code === templateCode) ?? null : null;
   const modes = modesForQuestionType(target.questionType, rule.mode);
 
-  const canChooseKindDefault = Boolean(target.kindCode);
-  const canChooseSubject = Boolean(cell?.subjectCode);
-  const canChoosePart = Boolean(cell);
   const canPartTotal = scope === "PART" && cell !== null && supportsPartTotal(rule.mode);
   const usePartTotal = canPartTotal && inputMode === "PART_TOTAL";
 
-  // Quy tắc xem thử hiệu lực khi bật chế độ Tổng điểm phần
+  // Quy tắc hiệu lực khi bật chế độ Tổng điểm phần
   const preservesBlocks = usePartTotal && hasPreservedBlockPoints(cell, "PART_TOTAL", partTotal);
   const preservedBlockList = preservesBlocks ? (cell?.blockPoints ?? []) : [];
-  const effectiveForPreview: ScoringRule =
+  const effectiveRule: ScoringRule =
     (preservesBlocks
       ? applyBlockPointsRule(rule, Math.max(...preservedBlockList.map((bp) => bp.pointsPerQuestion)))
       : applyPartTotalRule(rule, usePartTotal ? "PART_TOTAL" : "PER_QUESTION", partTotal, cell?.requiredCount ?? 0)) ??
     rule;
 
-  const missing = missingValues(effectiveForPreview);
-  const maxQ = maxPerQuestion(effectiveForPreview, units);
+  const missing = missingValues(effectiveRule);
+  const maxQ = maxPerQuestion(effectiveRule, units);
+
+  const isDeductPolicy =
+    rule.mode === "MULTI_ANSWER" && rule.multiAnswer?.wrongPolicy === "DEDUCT_PER_WRONG";
+  const multiPenalty = isDeductPolicy ? (rule.multiAnswer?.wrongPenalty ?? null) : null;
+  const multiPenaltyError: string | null = !isDeductPolicy
+    ? null
+    : multiPenalty === null
+      ? penaltyTouched
+        ? t("multi.wrongPenaltyRequired")
+        : null
+      : multiPenalty <= 0
+        ? t("multi.wrongPenaltyNotPositive")
+        : maxQ !== null && multiPenalty > maxQ
+          ? t("multi.wrongPenaltyExceedsMax", { max: n(maxQ) })
+          : null;
+  const multiPenaltyBlocking =
+    isDeductPolicy && (multiPenalty === null || multiPenalty <= 0 || (maxQ !== null && multiPenalty > maxQ));
 
   const patchRule = (next: Partial<ScoringRule>) => {
     setRule((current) => ({ ...current, ...next }));
@@ -208,7 +216,6 @@ function RuleEditorBody({
         tables: emptyMultiAnswerTables(),
         wrongPolicy: "ZERO_QUESTION",
         wrongPenalty: null,
-        nonNegative: true,
       };
       return { ...current, multiAnswer: { ...base, ...next } };
     });
@@ -228,7 +235,6 @@ function RuleEditorBody({
         tables: emptyMultiAnswerTables(),
         wrongPolicy: "ZERO_QUESTION",
         wrongPenalty: null,
-        nonNegative: true,
       };
       const tables = { ...emptyMultiAnswerTables(), ...base.tables };
       for (const nCount of [2, 3, 4] as const) {
@@ -241,7 +247,7 @@ function RuleEditorBody({
   };
 
   const applyProportionalSplit = () => {
-    const tables = proportionalTables(effectiveForPreview.points);
+    const tables = proportionalTables(effectiveRule.points);
     patchMulti({ tables });
   };
 
@@ -252,25 +258,14 @@ function RuleEditorBody({
     else patchRule({ wrongPoints: val === 0 ? 0 : -Math.abs(val) });
   };
 
-  // Xem thử câu nhiều đáp án
-  const parsedChoice = parseChoiceSelection(previewChoiceText, multiActiveCount);
-  const multiPreview = previewRuleScore(effectiveForPreview, {
-    blank: parsedChoice.blank,
-    correctSelected: parsedChoice.correctSelected,
-    wrongSelected: parsedChoice.wrongSelected,
-    totalCorrect: multiActiveCount,
-  });
-
-  const previewCorrect = Math.min(previewUnitsCorrect, units);
-  const unitsPreview = previewRuleScore(effectiveForPreview, {
-    units,
-    correctUnits: previewCorrect,
-    blank: false,
-  });
-
   const handleSave = async () => {
     setSaveError(null);
     if (!rule.mode) return;
+    if (multiPenaltyBlocking) {
+      setPenaltyTouched(true);
+      document.querySelector<HTMLInputElement>('[data-scoring-field="multi.wrongPenalty"]')?.focus();
+      return;
+    }
     const cleanRule: ScoringRule =
       usePartTotal && partTotal !== null
         ? { ...rule, points: null, unitPoints: rule.mode === "PER_UNIT" ? null : rule.unitPoints }
@@ -296,9 +291,9 @@ function RuleEditorBody({
 
     if (!cell) return;
     onSaveOverride({
-      scope: scope === "SUBJECT" ? "SUBJECT" : "PART",
-      partId: scope === "PART" ? cell.partId : null,
-      subjectCode: scope === "SUBJECT" ? cell.subjectCode : cell.subjectCode,
+      scope: "PART",
+      partId: cell.partId,
+      subjectCode: cell.subjectCode,
       questionType: target.questionType,
       rule: templateCode && selectedTemplate && JSON.stringify(selectedTemplate.rule) === JSON.stringify(cleanRule) ? null : cleanRule,
       ruleTemplateCode:
@@ -313,38 +308,17 @@ function RuleEditorBody({
     onClose();
   };
 
-  const scopeChoices: { value: EditScope; label: string; hint: string; enabled: boolean }[] = [
-    {
-      value: "KIND_DEFAULT",
-      label: t("drawer.scope.kindDefault", { kind: target.kindCode ?? "" }),
-      hint: t("drawer.scope.kindDefaultHint"),
-      enabled: canChooseKindDefault,
-    },
-    {
-      value: "SUBJECT",
-      label: t("drawer.scope.subject", { subject: subjectDisplayName }),
-      hint: t("drawer.scope.subjectHint"),
-      enabled: canChooseSubject,
-    },
-    {
-      value: "PART",
-      label:
-        target.setupMode === "BY_PART"
-          ? t("drawer.scope.partOnly", { part: cell?.partName ?? "" })
-          : t("drawer.scope.partOfSubject", { part: cell?.partName ?? "", subject: subjectDisplayName }),
-      hint: t("drawer.scope.partHint"),
-      enabled: canChoosePart,
-    },
-  ];
+  const scopeText =
+    scope === "KIND_DEFAULT"
+      ? t("drawer.scope.kindDefault", { kind: target.kindCode ?? "" })
+      : subjectDisplayName
+        ? t("drawer.scope.partOfSubject", { part: cell?.partName ?? "", subject: subjectDisplayName })
+        : t("drawer.scope.partOnly", { part: cell?.partName ?? "" });
 
   const wrongPolicies: { value: WrongSelectionPolicy; label: string; hint: string }[] = [
-    { value: "IGNORE", label: t("multi.policies.IGNORE"), hint: t("multi.policyHints.IGNORE") },
     { value: "DEDUCT_PER_WRONG", label: t("multi.policies.DEDUCT_PER_WRONG"), hint: t("multi.policyHints.DEDUCT_PER_WRONG") },
     { value: "ZERO_QUESTION", label: t("multi.policies.ZERO_QUESTION"), hint: t("multi.policyHints.ZERO_QUESTION") },
   ];
-
-  const optionLetters = ["A", "B", "C", "D", "E"];
-  const correctLetters = optionLetters.slice(0, multiActiveCount);
 
   return (
     <>
@@ -358,42 +332,14 @@ function RuleEditorBody({
       </DrawerHeader>
 
       <div className="flex flex-col gap-5 pb-2">
-        {/* 1. Phạm vi áp dụng */}
-        <fieldset className="flex flex-col gap-2" aria-labelledby={scopeGroupId}>
-          <legend id={scopeGroupId} className="text-label font-semibold text-text-primary">
-            {t("drawer.scope.label")}
-          </legend>
-          <div className="flex flex-col gap-1.5">
-            {scopeChoices
-              .filter((choice) => choice.enabled)
-              .map((choice) => {
-                const checked = scope === choice.value;
-                return (
-                  <label
-                    key={choice.value}
-                    className={
-                      checked
-                        ? "flex cursor-pointer items-start gap-2.5 rounded-lg border border-primary-600 bg-primary-50/70 px-3 py-2.5"
-                        : "flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 hover:bg-subtle/60"
-                    }
-                  >
-                    <input
-                      type="radio"
-                      name="scoring-edit-scope"
-                      value={choice.value}
-                      checked={checked}
-                      onChange={() => setScope(choice.value)}
-                      className="mt-1 accent-[var(--color-primary-fill)]"
-                    />
-                    <span className="flex flex-col gap-0.5">
-                      <span className="text-body font-medium text-text-primary">{choice.label}</span>
-                      <span className="text-caption text-text-muted">{choice.hint}</span>
-                    </span>
-                  </label>
-                );
-              })}
-          </div>
-        </fieldset>
+        {/* 1. Phạm vi áp dụng (cố định theo chỗ bấm Sửa, chỉ đọc) */}
+        <p
+          className="rounded-lg border border-border bg-subtle/40 px-3 py-2 text-body text-text-secondary"
+          data-testid="scoring-drawer-scope"
+        >
+          <span className="font-medium text-text-primary">{t("drawer.scope.label")}: </span>
+          {scopeText}
+        </p>
 
         {/* Mẫu dùng lại (ví dụ Đúng/Sai bậc thang BGD 2025) */}
         {matchingTemplates.length > 0 ? (
@@ -634,7 +580,7 @@ function RuleEditorBody({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={!effectiveForPreview.points || effectiveForPreview.points <= 0}
+                  disabled={!effectiveRule.points || effectiveRule.points <= 0}
                   onClick={applyProportionalSplit}
                   data-testid="scoring-multi-proportional"
                 >
@@ -728,12 +674,13 @@ function RuleEditorBody({
                         name="multi-wrong-policy"
                         value={pol.value}
                         checked={selected}
-                        onChange={() =>
+                        onChange={() => {
+                          setPenaltyTouched(false);
                           patchMulti({
                             wrongPolicy: pol.value,
-                            wrongPenalty: pol.value === "DEDUCT_PER_WRONG" ? (rule.multiAnswer?.wrongPenalty ?? 0) : null,
-                          })
-                        }
+                            wrongPenalty: pol.value === "DEDUCT_PER_WRONG" ? (rule.multiAnswer?.wrongPenalty ?? null) : null,
+                          });
+                        }}
                         className="mt-1 accent-[var(--color-primary-fill)]"
                       />
                       <span className="flex flex-col gap-0.5">
@@ -745,26 +692,25 @@ function RuleEditorBody({
                 })}
               </div>
               {rule.multiAnswer?.wrongPolicy === "DEDUCT_PER_WRONG" ? (
-                <FormField label={t("multi.wrongPenalty")} hint={t("multi.wrongPenaltyHint")}>
+                <FormField
+                  label={t("multi.wrongPenalty")}
+                  hint={t("multi.wrongPenaltyHint")}
+                  error={multiPenaltyError ?? undefined}
+                >
                   {(props) => (
                     <DecimalInput
                       {...props}
                       data-scoring-field="multi.wrongPenalty"
                       value={rule.multiAnswer?.wrongPenalty ?? null}
-                      onValueChange={(v) => patchMulti({ wrongPenalty: v })}
+                      onBlur={() => setPenaltyTouched(true)}
+                      onValueChange={(v) => {
+                        setPenaltyTouched(true);
+                        patchMulti({ wrongPenalty: v });
+                      }}
                     />
                   )}
                 </FormField>
               ) : null}
-              <p className="text-caption text-text-muted">{t("multi.excessIsWrongNote")}</p>
-              <label className="flex items-center justify-between gap-3 pt-1 text-body text-text-primary">
-                <span>{t("multi.nonNegative")}</span>
-                <Switch
-                  checked={rule.multiAnswer?.nonNegative !== false}
-                  onCheckedChange={(checked) => patchMulti({ nonNegative: checked })}
-                  aria-label={t("multi.nonNegative")}
-                />
-              </label>
             </fieldset>
           </div>
         ) : null}
@@ -799,113 +745,6 @@ function RuleEditorBody({
           </FormField>
         </div>
 
-        {/* 5. Ô xem thử trực tiếp (mục 5.5) */}
-        <section className="flex flex-col gap-2.5 rounded-lg border border-border bg-subtle/50 p-3" data-testid="scoring-drawer-preview">
-          <h3 className="text-label font-semibold text-text-primary">{t("preview.title")}</h3>
-
-          {rule.mode === "MULTI_ANSWER" ? (
-            <div className="flex flex-col gap-2.5">
-              <p className="text-caption text-text-muted">
-                {t("preview.multiSampleKey", { keys: correctLetters.join(", ") })}
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {optionLetters.map((letter) => {
-                  const active = parsedChoice.selected.includes(letter);
-                  return (
-                    <Button
-                      key={letter}
-                      type="button"
-                      size="sm"
-                      aria-pressed={active}
-                      variant={active ? "primary" : "secondary"}
-                      onClick={() => {
-                        const next = active
-                          ? parsedChoice.selected.filter((x) => x !== letter)
-                          : [...parsedChoice.selected, letter].sort();
-                        setPreviewChoiceText(next.join(", "));
-                      }}
-                    >
-                      {letter}
-                    </Button>
-                  );
-                })}
-              </div>
-              <FormField label={t("preview.multiInputLabel")}>
-                {(props) => (
-                  <Input
-                    {...props}
-                    data-testid="scoring-preview-choice-input"
-                    placeholder="A, C"
-                    value={previewChoiceText}
-                    onChange={(e) => setPreviewChoiceText(e.target.value)}
-                  />
-                )}
-              </FormField>
-              <div
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface px-3 py-2 text-body"
-                aria-live="polite"
-              >
-                <span className="text-caption text-text-secondary">
-                  {parsedChoice.blank
-                    ? t("preview.blank")
-                    : t("preview.multiTally", {
-                        correct: parsedChoice.correctSelected,
-                        wrong: parsedChoice.wrongSelected,
-                      })}
-                </span>
-                <strong className="tabular-nums text-text-primary" data-testid="scoring-preview-earned">
-                  {multiPreview.earned === null ? t("notSet") : t("preview.pointsResult", { points: n(multiPreview.earned) })}
-                </strong>
-              </div>
-            </div>
-          ) : rule.mode === "COUNT_TABLE" || rule.mode === "PER_UNIT" || rule.mode === "ALL_OR_NOTHING" ? (
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {Array.from({ length: units + 1 }, (_, k) => (
-                  <Button
-                    key={k}
-                    type="button"
-                    size="sm"
-                    aria-pressed={previewCorrect === k}
-                    variant={previewCorrect === k ? "primary" : "secondary"}
-                    onClick={() => setPreviewUnitsCorrect(k)}
-                  >
-                    {k}/{units}
-                  </Button>
-                ))}
-              </div>
-              <p
-                className="rounded-md bg-surface px-3 py-2 text-body text-text-primary"
-                data-testid="scoring-preview-earned"
-                aria-live="polite"
-              >
-                {t("preview.unitsResult", {
-                  correct: previewCorrect,
-                  total: units,
-                  points: n(unitsPreview.earned),
-                })}
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-3 gap-2 text-center text-caption">
-              <div className="rounded-md bg-surface p-2">
-                <div className="text-text-muted">{t("trial.outcomes.correct")}</div>
-                <strong className="text-body tabular-nums text-text-primary">{n(maxQ)}</strong>
-              </div>
-              <div className="rounded-md bg-surface p-2">
-                <div className="text-text-muted">{t("trial.outcomes.wrong")}</div>
-                <strong className="text-body tabular-nums text-text-primary">
-                  {n(rule.mode === "MANUAL" ? 0 : (rule.wrongPoints ?? 0))}
-                </strong>
-              </div>
-              <div className="rounded-md bg-surface p-2">
-                <div className="text-text-muted">{t("trial.outcomes.blank")}</div>
-                <strong className="text-body tabular-nums text-text-primary">{n(rule.blankPoints ?? 0)}</strong>
-              </div>
-            </div>
-          )}
-        </section>
-
         {missing.length > 0 ? (
           <p role="status" className="flex items-start gap-1.5 text-caption text-warning">
             <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -933,15 +772,11 @@ function RuleEditorBody({
         <Button
           type="button"
           loading={savingDefault}
-          disabled={!rule.mode}
+          disabled={!rule.mode || Boolean(multiPenaltyError)}
           onClick={() => void handleSave()}
           data-testid="scoring-drawer-save"
         >
-          {scope === "KIND_DEFAULT"
-            ? t("drawer.saveKindDefault")
-            : scope === "SUBJECT"
-              ? t("drawer.saveSubjectOverride")
-              : t("drawer.savePartOverride")}
+          {scope === "KIND_DEFAULT" ? t("drawer.saveKindDefault") : t("drawer.savePartOverride")}
         </Button>
       </DrawerFooter>
     </>
