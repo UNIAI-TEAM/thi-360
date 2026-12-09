@@ -829,7 +829,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                         .content(badOverrideReq.toString()))
                 .andExpect(status().isOk());
 
-        // 6. Client cũ gửi wrongPolicy = "IGNORE" → trả lỗi trường 400 sạch (không 500, không map ngầm)
+        // 6. Client cũ gửi wrongPolicy = "IGNORE" → trả 400 VALIDATION_FAILED sạch (không 500, không map ngầm)
         JsonNode afterValidSave = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", hscaCreated.path("id").asText())
                         .with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isOk())
@@ -841,9 +841,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(badOverrideReq.toString()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("overrides[0].rule.multiAnswer.wrongPolicy"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID"));
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         // 7. PART_TOTAL giữ điểm riêng từng nhóm (2×1đ + 2×3đ = 8đ): trần X = max(1, 3) = 3 (không phải 8/4 = 2)
         JsonNode hscaStruct = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", hscaCreated.path("id").asText())

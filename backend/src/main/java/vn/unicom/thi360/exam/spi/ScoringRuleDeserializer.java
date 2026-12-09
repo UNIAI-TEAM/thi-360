@@ -53,21 +53,13 @@ final class ScoringRuleDeserializer extends StdDeserializer<ScoringRule> {
 
     private static ScoringMode readMode(JsonNode node, JsonParser parser) throws IOException {
         if (node == null || node.isNull()) return null;
-        if (!node.isTextual()) {
-            InvalidFormatException ife = InvalidFormatException.from(
-                    parser, "Invalid scoring mode", node.asText(), ScoringMode.class);
-            ife.prependPath(null, "mode");
-            throw ife;
-        }
+        if (!node.isTextual()) throw invalid(parser, node.asText(), ScoringMode.class, "mode");
         String text = node.asText();
         if ("WHOLE_ITEM".equals(text)) return ScoringMode.FIXED_POINTS;
         try {
             return ScoringMode.valueOf(text);
         } catch (IllegalArgumentException ex) {
-            InvalidFormatException ife = InvalidFormatException.from(
-                    parser, "Invalid scoring mode: " + text, text, ScoringMode.class);
-            ife.prependPath(null, "mode");
-            throw ife;
+            throw invalid(parser, text, ScoringMode.class, "mode");
         }
     }
 
@@ -94,21 +86,14 @@ final class ScoringRuleDeserializer extends StdDeserializer<ScoringRule> {
             JsonNode policyNode = node.get("wrongPolicy");
             if (policyNode != null && !policyNode.isNull()) {
                 if (!policyNode.isTextual()) {
-                    InvalidFormatException ife = InvalidFormatException.from(
-                            parser, "Invalid wrongPolicy", policyNode.asText(), ScoringRule.WrongSelectionPolicy.class);
-                    ife.prependPath(null, "wrongPolicy");
-                    ife.prependPath(null, "multiAnswer");
-                    throw ife;
+                    throw invalid(parser, policyNode.asText(), ScoringRule.WrongSelectionPolicy.class,
+                            "multiAnswer", "wrongPolicy");
                 }
                 String raw = policyNode.asText();
                 try {
                     policy = ScoringRule.WrongSelectionPolicy.valueOf(raw);
                 } catch (IllegalArgumentException ex) {
-                    InvalidFormatException ife = InvalidFormatException.from(
-                            parser, "Invalid wrongPolicy: " + raw, raw, ScoringRule.WrongSelectionPolicy.class);
-                    ife.prependPath(null, "wrongPolicy");
-                    ife.prependPath(null, "multiAnswer");
-                    throw ife;
+                    throw invalid(parser, raw, ScoringRule.WrongSelectionPolicy.class, "multiAnswer", "wrongPolicy");
                 }
             }
             BigDecimal penalty = decimal(node.get("wrongPenalty"));
@@ -152,11 +137,7 @@ final class ScoringRuleDeserializer extends StdDeserializer<ScoringRule> {
             try {
                 type = QuestionType.valueOf(entry.getKey());
             } catch (IllegalArgumentException ex) {
-                InvalidFormatException ife = InvalidFormatException.from(
-                        parser, "Invalid child questionType: " + entry.getKey(), entry.getKey(), QuestionType.class);
-                ife.prependPath(null, entry.getKey());
-                ife.prependPath(null, "children");
-                throw ife;
+                throw invalid(parser, entry.getKey(), QuestionType.class, "children", entry.getKey());
             }
             try {
                 ScoringRule child = readRule(entry.getValue(), parser);
@@ -168,6 +149,16 @@ final class ScoringRuleDeserializer extends StdDeserializer<ScoringRule> {
             }
         }
         return out.isEmpty() ? null : out;
+    }
+
+    private static InvalidFormatException invalid(JsonParser parser, String value, Class<?> targetType,
+            String... path) {
+        InvalidFormatException ife = InvalidFormatException.from(
+                parser, "Invalid " + targetType.getSimpleName() + ": " + value, value, targetType);
+        for (int i = path.length - 1; i >= 0; i--) {
+            ife.prependPath(null, path[i]);
+        }
+        return ife;
     }
 
     private static BigDecimal decimal(JsonNode node) {
