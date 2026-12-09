@@ -27,13 +27,8 @@ DECLARE
     migrator name := current_user;
     old_inherit boolean;
     old_set boolean;
-    temporary_grant boolean;
+    temporary_grant boolean := NOT pg_has_role(current_user, 'thi360_audit_maint', 'SET');
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'thi360_audit_maint')
-       OR to_regclass('audit.audit_event') IS NULL THEN
-        RETURN;
-    END IF;
-    temporary_grant := NOT pg_has_role(current_user, 'thi360_audit_maint', 'SET');
     IF temporary_grant THEN
         SELECT m.inherit_option, m.set_option INTO old_inherit, old_set
         FROM pg_auth_members m

@@ -43,7 +43,11 @@ class OptionalSourceAndSupportFactsIT {
         @Bean FixtureMeasurements fixtureMeasurements() { return new FixtureMeasurements(); }
         @Bean DataSource dataSource() {
             var ds = new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
-            Flyway.configure().dataSource(ds).schemas("reporting").locations("classpath:db/migration/reporting")
+            Flyway.configure()
+                    .dataSource(ds)
+                    .schemas("reporting", "audit")
+                    .locations("classpath:db/migration/audit", "classpath:db/migration/reporting")
+                    .placeholders(Map.of("auditAppRole", PG.getUsername()))
                     .load().migrate();
             return ds;
         }
@@ -120,14 +124,16 @@ class OptionalSourceAndSupportFactsIT {
             var ds = new DriverManagerDataSource(url, PG.getUsername(), PG.getPassword());
             Flyway.configure()
                     .dataSource(ds)
-                    .schemas("reporting")
-                    .locations("classpath:db/migration/reporting")
+                    .schemas("reporting", "audit")
+                    .locations("classpath:db/migration/audit", "classpath:db/migration/reporting")
+                    .placeholders(Map.of("auditAppRole", PG.getUsername()))
                     .target("202612081201")
                     .load()
                     .migrate();
             var isolated = new JdbcTemplate(ds);
             UUID partitionId = UUID.randomUUID();
             UUID practiceEvent = UUID.randomUUID();
+            UUID practiceArchiveEvent = UUID.randomUUID();
             UUID explanationEvent = UUID.randomUUID();
             UUID taskId = UUID.randomUUID();
             isolated.update("""
@@ -141,11 +147,32 @@ class OptionalSourceAndSupportFactsIT {
                         (?, ?, ?, now(), 1, 1, 'PRACTICE', 'COMPLETED'),
                         (?, ?, ?, now(), 2, 1, 'EXPLANATION', 'COMPLETED')
                     """, partitionId, practiceEvent, taskId, partitionId, explanationEvent, taskId);
+            isolated.update("""
+                    INSERT INTO audit.audit_event
+                        (id, occurred_at, actor_type, module, action, target_type, target_id, after, outcome)
+                    VALUES
+                        (?, now(), 3, 'ai', 'AI_TASK_COMPLETED', 'AI_TASK', ?, '{"feature":"PRACTICE","version":1}'::jsonb, 1),
+                        (?, now(), 3, 'ai', 'AI_TASK_COMPLETED', 'AI_TASK', ?, '{"feature":"EXPLANATION","version":1}'::jsonb, 1)
+                    """, practiceEvent, taskId.toString(), explanationEvent, taskId.toString());
+            isolated.update("""
+                    INSERT INTO audit.audit_event_archive
+                        (id, occurred_at, actor_type, module, action, target_type, target_id, after, outcome)
+                    VALUES
+                        (?, now(), 3, 'ai', 'AI_TASK_COMPLETED', 'AI_TASK', ?, '{"feature":"PRACTICE","version":1}'::jsonb, 1)
+                    """, practiceArchiveEvent, taskId.toString());
+            isolated.update("""
+                    INSERT INTO audit.operation_transition
+                        (module, target_type, target_id, transition_key, event_id, occurred_at, corrects_event_id)
+                    VALUES
+                        ('ai', 'AI_TASK', ?, 'AI_TASK_COMPLETED:1', ?, now(), NULL),
+                        ('ai', 'AI_TASK', ?, 'AI_TASK_COMPLETED:2', ?, now(), ?)
+                    """, taskId, practiceEvent, taskId, explanationEvent, practiceEvent);
 
             Flyway.configure()
                     .dataSource(ds)
-                    .schemas("reporting")
-                    .locations("classpath:db/migration/reporting")
+                    .schemas("reporting", "audit")
+                    .locations("classpath:db/migration/audit", "classpath:db/migration/reporting")
+                    .placeholders(Map.of("auditAppRole", PG.getUsername()))
                     .load()
                     .migrate();
 
@@ -155,11 +182,30 @@ class OptionalSourceAndSupportFactsIT {
             assertEquals(1, isolated.queryForObject(
                     "SELECT count(*) FROM reporting.metric_event_fact WHERE feature = 'EXPLANATION'",
                     Integer.class));
+            assertEquals(0, isolated.queryForObject(
+                    "SELECT count(*) FROM audit.audit_event WHERE id = ?",
+                    Integer.class, practiceEvent));
+            assertEquals(1, isolated.queryForObject(
+                    "SELECT count(*) FROM audit.audit_event WHERE id = ?",
+                    Integer.class, explanationEvent));
+            assertEquals(0, isolated.queryForObject(
+                    "SELECT count(*) FROM audit.audit_event_archive WHERE id = ?",
+                    Integer.class, practiceArchiveEvent));
+            assertEquals(0, isolated.queryForObject(
+                    "SELECT count(*) FROM audit.operation_transition WHERE event_id = ?",
+                    Integer.class, practiceEvent));
+            assertEquals(1, isolated.queryForObject(
+                    "SELECT count(*) FROM audit.operation_transition WHERE event_id = ? AND corrects_event_id IS NULL",
+                    Integer.class, explanationEvent));
             assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> isolated.update("""
                     INSERT INTO reporting.metric_event_fact
                         (partition_id, event_id, business_id, occurred_at, import_order, task_version, feature, task_state)
                     VALUES (?, ?, ?, now(), 3, 1, 'PRACTICE', 'COMPLETED')
                     """, partitionId, UUID.randomUUID(), UUID.randomUUID()));
+            assertThrows(org.springframework.dao.DataAccessException.class, () -> isolated.update(
+                    "DELETE FROM audit.audit_event WHERE id = ?", explanationEvent));
+            assertThrows(org.springframework.dao.DataAccessException.class, () -> isolated.update(
+                    "DELETE FROM audit.operation_transition WHERE event_id = ?", explanationEvent));
         } finally {
             db.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
         }
