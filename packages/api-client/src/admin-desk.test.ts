@@ -86,4 +86,37 @@ describe("DESK offline transport",()=>{
     for(let i=0;i<3;i++) await expect(api.getDeskSupportFile(c,id)).rejects.toThrow(TypeError);
     expect(calls.every(r=>r.cache==="no-store" && r.redirect==="error")).toBe(true);
   });
+  it("preserves SYSTEM channel, questionConflict, and AI_OUTPUT destination on desk tickets",async()=>{
+    const outputId = "00000000-0000-4000-8000-000000000099";
+    const questionId = "00000000-0000-4000-8000-000000000088";
+    const conflict = {questionId,versionNo:3,description:"Stem conflicts with note",reportCount:2,outputId};
+    const {c}=fixture(json({
+      version:1,queueId:other,channel:"SYSTEM",
+      destination:{kind:"AI_OUTPUT",key:outputId},
+      questionConflict:conflict,
+      ticket:{ticketId:id,category:"QUESTION",state:"NEW",receivedAt:"2026-12-09T02:15:00Z"},
+    }));
+    const row = await api.getSupportDeskTicket(c,id);
+    expect(row.ownerId).toBeUndefined();
+    expect(row.channel).toBe("SYSTEM");
+    expect(row.destination).toEqual({kind:"AI_OUTPUT",key:outputId});
+    expect(row.questionConflict).toEqual(conflict);
+    expect(row.ticket.category).toBe("QUESTION");
+  });
+  it("reads the published AI source with no-store and surfaces HTTP 403/404",async()=>{
+    const outputId = "00000000-0000-4000-8000-000000000099";
+    const payload = {
+      outputId,feature:"EXPLANATION",locale:"vi",schemaVersion:1,promptVersion:1,
+      createdAt:"2026-12-09T01:00:00Z",publishedAt:"2026-12-09T01:00:05Z",
+      content:{summary:"Explanation body"},
+      question:{questionId:other,versionNo:3,questionCode:"HSA-Q104",stem:"u1=2, d=3",outcome:"WRONG",options:[]},
+    };
+    const {c,calls}=fixture(json(payload),json({code:"NOT_FOUND"},404),json({code:"FORBIDDEN"},403),json({feature:"EXPLANATION"}));
+    expect(await api.getSupportDeskAiSource(c,id)).toEqual(payload);
+    expect(new URL(calls[0]!.url).pathname).toBe(`/api/v1/admin/support/tickets/${id}/ai-source`);
+    expect(calls[0]!.cache).toBe("no-store");
+    await expect(api.getSupportDeskAiSource(c,id)).rejects.toMatchObject({status:404});
+    await expect(api.getSupportDeskAiSource(c,id)).rejects.toMatchObject({status:403});
+    await expect(api.getSupportDeskAiSource(c,id)).rejects.toThrow(TypeError);
+  });
 });
