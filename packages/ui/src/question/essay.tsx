@@ -46,6 +46,7 @@ export function EssayQuestion({
   onToggleFlag,
   review,
   headingLevel,
+  renderAfterSolution,
   className,
   renderEditor,
 }: KitQuestionProps<KitQuestionOf<EssayBody>, EssayAnswer> & {
@@ -76,6 +77,7 @@ export function EssayQuestion({
       }
       manualTag={mode === "review"}
       reviewSolutionHtml={reviewSolution(mode, resolved)}
+      afterSolution={mode === "review" ? renderAfterSolution?.(question.id) : undefined}
       className={className}
     >
       {mode === "answer" && (
