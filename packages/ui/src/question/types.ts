@@ -179,9 +179,9 @@ export interface QuestionReview {
   earned?: number | null;
   /** Điểm tối đa; mặc định `question.points` ?? 1. */
   max?: number;
-  /** `false` khi `result_view` chỉ cho điểm + câu trả lời, chưa cho đáp án (mặc định `true`). */
+  /** `false` để ẩn đáp án đúng trong chế độ xem lại (mặc định `true`). */
   showAnswers?: boolean;
-  /** Lời giải (HTML), chỉ khi `result_view = FULL_SOLUTION`. */
+  /** Lời giải (HTML) của câu khi xem lại. */
   solutionHtml?: string | null;
   /** Kết quả từng ý theo `key` (ô trống, ý, mục trái). */
   gradingDetail?: Record<string, PartResult>;

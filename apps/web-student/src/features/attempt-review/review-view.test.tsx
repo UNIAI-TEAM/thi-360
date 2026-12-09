@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,14 +14,11 @@ import { ATTEMPT_REVIEW_QUERY_KEY, type AttemptReviewResponse } from "./api";
 import { AttemptReviewView } from "./review-view";
 
 const ATTEMPT_UUID_1 = "22222222-2222-4222-8222-222222222201";
-const ATTEMPT_UUID_SCORE_ONLY = "22222222-2222-4222-8222-222222222202";
 const ATTEMPT_UUID_GRADING = "22222222-2222-4222-8222-222222222203";
 const ATTEMPT_UUID_404 = "22222222-2222-4222-8222-222222222404";
-const ATTEMPT_UUID_SA = "22222222-2222-4222-8222-222222222205";
 const ATTEMPT_UUID_FULL = "22222222-2222-4222-8222-222222222206";
 const ATTEMPT_UUID_PENDING = "22222222-2222-4222-8222-222222222207";
 const ATTEMPT_UUID_EN = "22222222-2222-4222-8222-222222222208";
-const ATTEMPT_UUID_GUARD = "22222222-2222-4222-8222-222222222209";
 
 const navMocks = vi.hoisted(() => ({
   search: "",
@@ -67,11 +66,10 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-function makeFullReview(resultView: "FULL_SOLUTION" | "SCORE_AND_ANSWERS" = "FULL_SOLUTION"): AttemptReviewResponse {
+function makeFullReview(): AttemptReviewResponse {
   return {
     attemptId: ATTEMPT_UUID_1,
     state: "SCORED",
-    resultView,
     selectedPartCode: "P1",
     parts: [
       { partId: "p1", partCode: "P1", partName: "Phần 1 · Tổng hợp", ord: 1, score: 8, maxScore: 10, state: "CLOSED" },
@@ -319,7 +317,7 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
     vi.restoreAllMocks();
   });
 
-  it("chặn admin và xử lý 403 REVIEW_NOT_INCLUDED, 403 khác đẩy QueryCache, 409 REVIEW_NOT_AVAILABLE vs 409 khác, 404 (kể cả non-UUID), offline, và lỗi mạng (AC-10, AC-17)", async () => {
+  it("chặn admin và xử lý 403 đẩy QueryCache, 409 REVIEW_NOT_AVAILABLE vs 409 khác, 404 (kể cả non-UUID), offline, và lỗi mạng (AC-10, AC-17)", async () => {
     const blockedLoader = vi.fn<() => Promise<AttemptReviewResponse>>();
     const adminView = renderWithProviders(
       <AttemptReviewView
@@ -344,21 +342,6 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
     expect(nonUuidLoader).not.toHaveBeenCalled();
     nonUuidView.unmount();
 
-    const forbiddenView = renderWithProviders(
-      <AttemptReviewView
-        attemptId={ATTEMPT_UUID_SCORE_ONLY}
-        loadCurrentSession={async () => STUDENT_SESSION}
-        loadReview={async () => {
-          throw new ApiStatusError(403, "Score only", { code: "REVIEW_NOT_INCLUDED" });
-        }}
-      />,
-    );
-    expect(await screen.findByRole("heading", { level: 1, name: "Bài thi này không có phần xem lại bài làm" })).toBeInTheDocument();
-    const backLinks403 = screen.getAllByRole("link", { name: "Về kết quả" });
-    expect(backLinks403[0]).toHaveAttribute("href", `/attempts/${ATTEMPT_UUID_SCORE_ONLY}/result`);
-    forbiddenView.unmount();
-
-    // Non-REVIEW_NOT_INCLUDED 403 MUST propagate to QueryCache and NOT render not_included (R1-3, R1-4, R1-5)
     const client403 = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const accessForbiddenErrors: unknown[] = [];
     const unsub403 = client403.getQueryCache().subscribe((event) => {
@@ -379,7 +362,6 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
       );
       expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được bài làm");
       expect(accessForbiddenErrors).toHaveLength(1);
-      expect(screen.queryByText("Bài thi này không có phần xem lại bài làm")).not.toBeInTheDocument();
       accessForbiddenView.unmount();
     } finally {
       unsub403();
@@ -472,7 +454,7 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
       dispatchEvent: vi.fn(),
     }));
 
-    const fullReview = makeFullReview("FULL_SOLUTION");
+    const fullReview = makeFullReview();
     // Omit ESSAY wordCount to verify EssayReview computes real countWords(html) instead of 0 (R1-34)
     fullReview.items![6] = {
       ...fullReview.items![6]!,
@@ -591,45 +573,98 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
     expect(nextBtn).toBeDisabled();
   });
 
-  it("SCORE_AND_ANSWERS tuyệt đối không render lời giải, ảnh /solution-assets/, hay essayFeedback; FULL_SOLUTION hiển thị đầy đủ (R1-7, AC-23)", async () => {
-    const scoreOnlyAnswersView = renderWithProviders(
-      <AttemptReviewView
-        attemptId={ATTEMPT_UUID_SA}
-        loadCurrentSession={async () => STUDENT_SESSION}
-        loadReview={async () => makeFullReview("SCORE_AND_ANSWERS")}
-      />,
-    );
-
-    expect(await screen.findByText("Không hiển thị lời giải cho mức quyền lợi hiện tại.")).toBeInTheDocument();
-    const imgs = document.querySelectorAll('img[src*="/solution-assets/"]');
-    expect(imgs).toHaveLength(0);
-    expect(screen.queryByText(/Đáp án đúng là Hà Nội/)).not.toBeInTheDocument();
-    // LT §10.2 / AT-4: essayFeedback comment and criteria table MUST be hidden under SCORE_AND_ANSWERS even if in payload
-    expect(screen.queryByText("Diễn đạt mạch lạc")).not.toBeInTheDocument();
-    expect(screen.queryByText("Điểm từng tiêu chí")).not.toBeInTheDocument();
-    expect(screen.queryByText("Lập luận")).not.toBeInTheDocument();
-    scoreOnlyAnswersView.unmount();
-
+  it("luôn hiển thị đầy đủ lời giải, ảnh /solution-assets/ và essayFeedback khi có trong payload (R-13, AC-23)", async () => {
     const fullSolutionView = renderWithProviders(
       <AttemptReviewView
         attemptId={ATTEMPT_UUID_FULL}
         loadCurrentSession={async () => STUDENT_SESSION}
-        loadReview={async () => makeFullReview("FULL_SOLUTION")}
+        loadReview={async () => makeFullReview()}
       />,
     );
 
     expect(await screen.findByAltText("Minh họa lời giải")).toHaveAttribute("src", "/solution-assets/sol-1.png");
-    expect(screen.queryByText("Không hiển thị lời giải cho mức quyền lợi hiện tại.")).not.toBeInTheDocument();
+    expect(screen.getByText(/Đáp án đúng là Hà Nội/)).toBeInTheDocument();
     expect(screen.getByText("Diễn đạt mạch lạc")).toBeInTheDocument();
     expect(screen.getByText("Điểm từng tiêu chí")).toBeInTheDocument();
+    expect(screen.queryByText(/mức quyền lợi/i)).not.toBeInTheDocument();
     fullSolutionView.unmount();
+  });
+
+  it("UNI-3121 AC-1 (R-13, AC73): ba fixture lượt cũ thật của T1 (SCORED, PENDING_REVIEW lần đầu, PENDING_REVIEW chấm lại) hiện đáp án, lời giải, ảnh lời giải và ẩn câu chờ chấm đúng bảng R-13", async () => {
+    const dir = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+    const contractsApiDir = path.resolve(dir, "../../../../../contracts/mobile/api");
+    const loadT1ReviewFixture = (fileName: string): AttemptReviewResponse =>
+      JSON.parse(readFileSync(path.join(contractsApiDir, fileName), "utf8")) as AttemptReviewResponse;
+
+    const scoredFixture = loadT1ReviewFixture("attempts-review-200-legacy-score-scored.json");
+    const pendingFixture = loadT1ReviewFixture("attempts-review-200-legacy-score-pending-review.json");
+    const regradingFixture = loadT1ReviewFixture("attempts-review-200-legacy-score-regrading.json");
+
+    // 1. SCORED: cả câu trắc nghiệm và câu tự luận đều hiện đáp án, lời giải, cả 2 ảnh lời giải và nhận xét
+    const scoredView = renderWithProviders(
+      <AttemptReviewView
+        attemptId={scoredFixture.attemptId!}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadReview={async () => scoredFixture}
+      />,
+    );
+    expect(await screen.findByText("Câu hỏi R13-Q-MCQ")).toBeInTheDocument();
+    expect(screen.getByText("Tự luận R13-Q-ESSAY-G")).toBeInTheDocument();
+    expect(screen.getByText(/Lời giải trắc nghiệm/)).toBeInTheDocument();
+    expect(screen.getByText(/Lời giải tự luận đã chấm/)).toBeInTheDocument();
+    expect(screen.getByText("Nhận xét tự luận đã chấm")).toBeInTheDocument();
+    const scoredImgs = [...document.querySelectorAll('img[src*="/solution-assets/"]')].map((n) => n.getAttribute("src"));
+    expect(scoredImgs).toEqual([
+      `/api/v1/me/attempts/${scoredFixture.attemptId}/solution-assets/01960000-0001-7000-8000-000000000301`,
+      `/api/v1/me/attempts/${scoredFixture.attemptId}/solution-assets/01960000-0001-7000-8000-000000000302`,
+    ]);
+    scoredView.unmount();
+
+    // 2. PENDING_REVIEW lần đầu: câu trắc nghiệm hiện lời giải + ảnh; câu tự luận chờ chấm không có trong giao diện
+    const pendingFirstView = renderWithProviders(
+      <AttemptReviewView
+        attemptId={pendingFixture.attemptId!}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadReview={async () => pendingFixture}
+      />,
+    );
+    expect(await screen.findByText("Câu hỏi R13-Q-MCQ")).toBeInTheDocument();
+    expect(screen.getByText(/Lời giải trắc nghiệm/)).toBeInTheDocument();
+    expect(screen.getByText(/còn câu tự luận đang chờ chấm/)).toBeInTheDocument();
+    expect(screen.queryByText("Tự luận R13-Q-ESSAY-G")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Lời giải tự luận đã chấm/)).not.toBeInTheDocument();
+    const pendingImgs = [...document.querySelectorAll('img[src*="/solution-assets/"]')].map((n) => n.getAttribute("src"));
+    expect(pendingImgs).toEqual([
+      `/api/v1/me/attempts/${pendingFixture.attemptId}/solution-assets/01960000-0001-7000-8000-000000000301`,
+    ]);
+    pendingFirstView.unmount();
+
+    // 3. PENDING_REVIEW khi chấm lại: giữ trắc nghiệm + tự luận đã chấm kèm ảnh và nhận xét; câu mở lại chấm vắng mặt
+    const regradingView = renderWithProviders(
+      <AttemptReviewView
+        attemptId={regradingFixture.attemptId!}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadReview={async () => regradingFixture}
+      />,
+    );
+    expect(await screen.findByText("Câu hỏi R13-Q-MCQ")).toBeInTheDocument();
+    expect(screen.getByText("Tự luận R13-Q-ESSAY-G")).toBeInTheDocument();
+    expect(screen.getByText(/Lời giải trắc nghiệm/)).toBeInTheDocument();
+    expect(screen.getByText(/Lời giải tự luận đã chấm/)).toBeInTheDocument();
+    expect(screen.getByText("Nhận xét giữ lại khi chấm lại")).toBeInTheDocument();
+    expect(screen.getByText(/còn câu tự luận đang chờ chấm/)).toBeInTheDocument();
+    const regradingImgs = [...document.querySelectorAll('img[src*="/solution-assets/"]')].map((n) => n.getAttribute("src"));
+    expect(regradingImgs).toEqual([
+      `/api/v1/me/attempts/${regradingFixture.attemptId}/solution-assets/01960000-0001-7000-8000-000000000301`,
+      `/api/v1/me/attempts/${regradingFixture.attemptId}/solution-assets/01960000-0001-7000-8000-000000000302`,
+    ]);
+    regradingView.unmount();
   });
 
   it("lọc câu PENDING_REVIEW, xử lý QUESTION_SET chờ chấm một phần, khởi tạo từ ?part=P2, và nút Back về phần trước (R1-1, R1-2, R1-22, R1-28, R1-38, R1-50, AC-12)", async () => {
     const pendingReviewPayload: AttemptReviewResponse = {
       attemptId: ATTEMPT_UUID_PENDING,
       state: "PENDING_REVIEW",
-      resultView: "SCORE_AND_ANSWERS",
       parts: [
         { partId: "p1", partCode: "P1", partName: "Phần 1 · Trắc nghiệm", ord: 1, state: "CLOSED" },
         { partId: "p2", partCode: "P2", partName: "Phần 2 · Tự chọn", ord: 2, score: 0, maxScore: 50, state: "SKIPPED" },
@@ -811,80 +846,30 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
     }
   });
 
-  it("hỗ trợ song ngữ en sạch sẽ cho UI chrome và ẩn/hiện criteria đúng theo resultView (R1-7)", async () => {
-    const saEnView = renderWithProviders(
+  it("hỗ trợ song ngữ en sạch sẽ cho UI chrome và hiển thị đầy đủ criteria (R-13)", async () => {
+    const fullEnView = renderWithProviders(
       <AttemptReviewView
         attemptId={ATTEMPT_UUID_EN}
         loadCurrentSession={async () => STUDENT_SESSION}
-        loadReview={async () => makeFullReview("SCORE_AND_ANSWERS")}
+        loadReview={async () => makeFullReview()}
         loadResult={async () => ({ examName: "Đề HSA", scope: "FULL", attemptNo: 1, state: "SCORED", displayScore: 100, rawMaxScore: 150 })}
       />,
       { locale: "en", messages: enMessages },
     );
 
     expect(await screen.findByRole("heading", { level: 1, name: "Review attempt" })).toBeInTheDocument();
-    expect(screen.getByText("Solutions are not included in your purchased tier.")).toBeInTheDocument();
-    expect(screen.queryByText("Criterion breakdown")).not.toBeInTheDocument();
-    expect(screen.queryByText("2.5 pts")).not.toBeInTheDocument();
+    expect(screen.getByText("Criterion breakdown")).toBeInTheDocument();
+    expect(screen.getByText("2.5 pts")).toBeInTheDocument();
     const palette = screen.getByRole("complementary", { name: "Question list" });
     expect(within(palette).getByRole("button", { name: "Previous" })).toBeDisabled();
     expect(within(palette).getByRole("button", { name: "Next" })).toBeEnabled();
-    saEnView.unmount();
-
-    const fullEnView = renderWithProviders(
-      <AttemptReviewView
-        attemptId={ATTEMPT_UUID_FULL}
-        loadCurrentSession={async () => STUDENT_SESSION}
-        loadReview={async () => makeFullReview("FULL_SOLUTION")}
-        loadResult={async () => ({ examName: "Đề HSA", scope: "FULL", attemptNo: 1, state: "SCORED", displayScore: 100, rawMaxScore: 150 })}
-      />,
-      { locale: "en", messages: enMessages },
-    );
-    expect(await screen.findByText("Criterion breakdown")).toBeInTheDocument();
-    expect(screen.getByText("2.5 pts")).toBeInTheDocument();
     fullEnView.unmount();
-  });
-
-  it("không đẩy lỗi 403 REVIEW_NOT_INCLUDED ra QueryCache nên QueryProvider không toast hay chuyển /forbidden", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const cacheErrors: unknown[] = [];
-    const unsubscribe = client.getQueryCache().subscribe((event) => {
-      if (event.type === "updated" && event.action.type === "error") {
-        cacheErrors.push(event.action.error);
-      }
-    });
-    const loadResultSpy = vi.fn();
-
-    try {
-      renderWithProviders(
-        <AttemptReviewView
-          attemptId={ATTEMPT_UUID_GUARD}
-          loadCurrentSession={async () => STUDENT_SESSION}
-          loadReview={async () => {
-            throw new ApiStatusError(403, "Score only", { code: "REVIEW_NOT_INCLUDED" });
-          }}
-          loadResult={loadResultSpy}
-        />,
-        { client },
-      );
-
-      expect(
-        await screen.findByRole("heading", { level: 1, name: "Bài thi này không có phần xem lại bài làm" }),
-      ).toBeInTheDocument();
-      const backLinks = screen.getAllByRole("link", { name: "Về kết quả" });
-      expect(backLinks.length).toBeGreaterThanOrEqual(1);
-      expect(backLinks[0]).toHaveAttribute("href", `/attempts/${ATTEMPT_UUID_GUARD}/result`);
-      expect(cacheErrors).toHaveLength(0);
-      expect(loadResultSpy).not.toHaveBeenCalled();
-    } finally {
-      unsubscribe();
-    }
   });
 
   it("ẩn nội dung review cũ khi refetch trả 404 hoặc 409 (R1-52)", async () => {
     const refetchErrorLoader = vi
       .fn<() => Promise<AttemptReviewResponse>>()
-      .mockResolvedValueOnce(makeFullReview("FULL_SOLUTION"))
+      .mockResolvedValueOnce(makeFullReview())
       .mockRejectedValueOnce(new ApiStatusError(404, "Gone", { code: "ATTEMPT_NOT_FOUND" }));
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -913,7 +898,7 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
     });
     cachedClient.setQueryData(
       ATTEMPT_REVIEW_QUERY_KEY(ATTEMPT_UUID_1, STUDENT_SESSION.id),
-      { kind: "ok", data: makeFullReview("FULL_SOLUTION") },
+      makeFullReview(),
       { updatedAt: Date.now() },
     );
 
@@ -923,7 +908,7 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
         <AttemptReviewView
           attemptId={ATTEMPT_UUID_1}
           loadCurrentSession={async () => STUDENT_SESSION}
-          loadReview={async () => makeFullReview("FULL_SOLUTION")}
+          loadReview={async () => makeFullReview()}
         />,
         { client: cachedClient },
       );
@@ -941,7 +926,7 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
     coldReviewClient.setQueryData(SESSION_QUERY_KEY, STUDENT_SESSION, {
       updatedAt: Date.now() - 120_000,
     });
-    const loadReviewSpy = vi.fn(async () => makeFullReview("FULL_SOLUTION"));
+    const loadReviewSpy = vi.fn(async () => makeFullReview());
 
     try {
       onlineManager.setOnline(false);
@@ -989,7 +974,7 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
         <AttemptReviewView
           attemptId="not-a-uuid"
           loadCurrentSession={async () => STUDENT_SESSION}
-          loadReview={async () => makeFullReview("FULL_SOLUTION")}
+          loadReview={async () => makeFullReview()}
         />,
       );
       expect(await screen.findByRole("heading", { level: 1, name: "Không có kết nối" })).toBeInTheDocument();
@@ -1008,7 +993,7 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
       <AttemptReviewView
         attemptId={ATTEMPT_UUID_1}
         loadCurrentSession={sessionFailThenOk}
-        loadReview={async () => makeFullReview("FULL_SOLUTION")}
+        loadReview={async () => makeFullReview()}
       />,
     );
 
@@ -1029,8 +1014,8 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
 
   it("hiển thị đúng chip và palette Đúng một phần (PARTIAL) cho TRUE_FALSE, MATCHING, CLOZE, MULTIPLE_CHOICE ở cả vi và en (BS §17.6)", async () => {
     const partialItemsReview: AttemptReviewResponse = {
-      ...makeFullReview("FULL_SOLUTION"),
-      items: makeFullReview("FULL_SOLUTION").items!.filter((it) =>
+      ...makeFullReview(),
+      items: makeFullReview().items!.filter((it) =>
         ["q2", "q4", "q5", "q6"].includes(it.itemId ?? ""),
       ),
     };
@@ -1086,7 +1071,6 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
     const pendingSetReview: AttemptReviewResponse = {
       attemptId,
       state: "PENDING_REVIEW",
-      resultView: "SCORE_AND_ANSWERS",
       parts: [{ partId: "p-1", partCode: "P1", partName: "Phần 1", ord: 1, state: "CLOSED" }],
       items: [
         {

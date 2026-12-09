@@ -40,8 +40,8 @@ export function answersVisible(review: QuestionReview | null | undefined): boole
 }
 
 /**
- * Lời giải soạn sẵn (`solutionHtml`) của câu ở chế độ xem lại: chỉ khi có và được phép xem đáp án
- * (`result_view = FULL_SOLUTION`, LT 10.2). Không có thì không dựng gì. Dùng chung cho cả 8 dạng.
+ * Lời giải soạn sẵn (`solutionHtml`) của câu ở chế độ xem lại: chỉ khi có và được phép xem đáp án.
+ * Không có thì không dựng gì. Dùng chung cho cả 8 dạng.
  */
 export function reviewSolution(
   mode: "answer" | "review",

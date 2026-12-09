@@ -1575,7 +1575,6 @@
       "pendingReviewNote": "Essay questions can be reviewed once grading completes.",
       "reviewAutoGraded": "Review auto-graded questions",
       "reviewFull": "Review attempt",
-      "scoreOnlyNote": "This exam includes score only and does not include attempt review.",
       "unavailableNote": "Attempt review is not available in the current state."
     },
     "adminNotice": {
@@ -1797,11 +1796,6 @@
       "toHistory": "Practice history",
       "toHome": "My exams"
     },
-    "notIncluded": {
-      "backToResult": "Back to result",
-      "description": "The exam package you purchased includes score only. You can still view your score on the result page.",
-      "title": "This exam does not include attempt review"
-    },
     "outcomes": {
       "BLANK": "blank",
       "CORRECT": "correct",
@@ -1813,7 +1807,6 @@
     "pendingBanner": "This attempt still has essay questions pending manual grading. Only auto-graded questions are shown until grading completes.",
     "questionLabel": "Question {no}",
     "questionRangeLabel": "Questions {from}–{to}",
-    "scoreOnlyNotice": "Solutions are not included in your purchased tier.",
     "skippedPart": {
       "description": "This section was skipped, so there are no questions to review. Section score: {score}/{max}.",
       "descriptionNoScore": "This section was skipped, so there are no questions to review.",
@@ -1946,14 +1939,7 @@
         "attempts": "Attempts",
         "no": "No",
         "noteLabel": "Note:",
-        "practice": "Extra practice",
         "resultTiming": "When you can see the result",
-        "resultView": "Result detail",
-        "resultViews": {
-          "FULL_SOLUTION": "Score, answers and solutions",
-          "SCORE": "Score only",
-          "SCORE_AND_ANSWERS": "Score and answers"
-        },
         "strengths": "Strengths and weaknesses report",
         "title": "Usage benefits",
         "yes": "Yes"

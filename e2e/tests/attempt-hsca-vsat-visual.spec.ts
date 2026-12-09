@@ -144,7 +144,6 @@ function makeVsatScoredResultFixture() {
     scope: "SUBJECT",
     subjectCode: "ANH",
     state: "SCORED",
-    resultView: "SCORE_AND_ANSWERS",
     reviewAvailable: true,
     startedAt: "2026-11-22T01:25:00.000Z",
     finishedAt: "2026-11-22T02:15:00.000Z",
@@ -251,7 +250,6 @@ function makeVsatReviewPartialFixture() {
   return {
     attemptId: MOCK_VSAT_ATTEMPT_ID,
     state: "SCORED",
-    resultView: "SCORE_AND_ANSWERS",
     selectedPartCode: "ANH",
     parts: [
       {

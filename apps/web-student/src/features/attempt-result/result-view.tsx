@@ -796,7 +796,6 @@ function LoadedResultContent({
   const reviewHref = `/attempts/${encodeURIComponent(attemptId)}/review`;
   const canOpenReview =
     result.reviewAvailable === true &&
-    result.resultView !== "SCORE" &&
     (result.state === "SCORED" || result.state === "PENDING_REVIEW");
 
   return (
@@ -1017,10 +1016,7 @@ function LoadedResultContent({
             <Button asChild variant="secondary" className="h-11">
               <Link href="/history">{t("backToHistory")}</Link>
             </Button>
-            {result.resultView === "SCORE" && (
-              <span className="text-body text-text-muted">{t("actions.scoreOnlyNote")}</span>
-            )}
-            {result.resultView !== "SCORE" && result.state === "PENDING_REVIEW" && result.reviewAvailable && (
+            {result.state === "PENDING_REVIEW" && result.reviewAvailable && (
               <span className="text-body text-text-muted">{t("actions.pendingReviewNote")}</span>
             )}
           </div>

@@ -61,7 +61,7 @@ describe("Lời giải soạn sẵn ở chế độ xem lại, mọi dạng câu
     expect(screen.queryByText(t.solutionLabel)).toBeNull();
   });
 
-  it.each(cases)("$name: result_view không cho đáp án (showAnswers=false) thì không hiện lời giải", ({ question, value, children }) => {
+  it.each(cases)("$name: khi showAnswers=false thì không hiện lời giải", ({ question, value, children }) => {
     render(
       <Live
         question={question}

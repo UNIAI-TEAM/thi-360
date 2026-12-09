@@ -54,7 +54,6 @@ function makeResult(overrides: Partial<AttemptResultResponse> = {}): AttemptResu
     examKindCode: "HSA",
     scope: "FULL",
     state: "SCORED",
-    resultView: "FULL_SOLUTION",
     reviewAvailable: true,
     rawScore: 108.5,
     rawMaxScore: 150,
@@ -218,7 +217,7 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
     }
   });
 
-  it("hiển thị đầy đủ kết quả SCORED, data-exam-content, SCORE ẩn CTA xem lại, SKIPPED part, và điểm 0 thật (AC-1, AC-3, AC-4, AC-8, AC-9)", async () => {
+  it("hiển thị đầy đủ kết quả SCORED, data-exam-content, reviewAvailable=false ẩn CTA xem lại, SKIPPED part, và điểm 0 thật (AC-1, AC-3, AC-4, AC-8, AC-9)", async () => {
     const scoredFull = makeResult({
       parts: [
         ...makeResult().parts!,
@@ -283,7 +282,7 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
     expect(screen.getByText("1 giờ 15 phút")).toBeInTheDocument();
     expect(screen.getByText("Quá hạn chọn phần 3")).toBeInTheDocument();
 
-    // Review CTA visible for FULL_SOLUTION
+    // Review CTA visible whenever reviewAvailable is true
     expect(screen.getByRole("link", { name: "Xem lại bài" })).toHaveAttribute("href", `/attempts/${ATTEMPT_UUID_1}/review`);
 
     // SKIPPED part with CHOICE_TIMEOUT
@@ -291,9 +290,8 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
     expect(screen.getByText("Bị bỏ qua")).toBeInTheDocument();
     view.unmount();
 
-    // Score-only + genuine 0 score (AC-4)
-    const zeroScoreOnly = makeResult({
-      resultView: "SCORE",
+    // Genuine 0 score with reviewAvailable=false hides review CTA without showing legacy score-only note (AC-4, R-13)
+    const zeroScoreNoReview = makeResult({
       reviewAvailable: false,
       displayScore: 0,
       rawScore: 0,
@@ -303,13 +301,14 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
       <AttemptResultView
         attemptId={ATTEMPT_UUID_ZERO}
         loadCurrentSession={async () => STUDENT_SESSION}
-        loadResult={async () => zeroScoreOnly}
+        loadResult={async () => zeroScoreNoReview}
         loadExamKinds={async () => EXAM_KINDS}
         loadSubjects={async () => SUBJECTS}
       />,
     );
-    expect(await screen.findByText("Bài thi này chỉ cho xem điểm, không có phần xem lại bài làm.")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Tổng điểm" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Xem lại/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/chỉ cho xem điểm/i)).not.toBeInTheDocument();
     const totalRegion = screen.getByRole("region", { name: "Tổng điểm" });
     expect(within(totalRegion).getByText((_, node) => node?.tagName === "DIV" && node.textContent === "0/100")).toBeInTheDocument();
     expect(screen.queryByText("Chưa có điểm")).not.toBeInTheDocument();
@@ -698,9 +697,9 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
 
     // Verify no hardcoded 1200 scale fallback exists in production attempt-result source files
     const dir = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
-    const resultViewSrc = readFileSync(path.join(dir, "result-view.tsx"), "utf8");
+    const resultPageSrc = readFileSync(path.join(dir, "result-view.tsx"), "utf8");
     const formatSrc = readFileSync(path.join(dir, "format.ts"), "utf8");
-    expect(resultViewSrc).not.toMatch(/\b1200\b/);
+    expect(resultPageSrc).not.toMatch(/\b1200\b/);
     expect(formatSrc).not.toMatch(/\b1200\b/);
   });
 
@@ -1002,5 +1001,50 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
     expect(screen.queryByRole("link", { name: "Get help with this result" })).toBeNull();
     expect(enView.container.querySelector('a[href^="/account/support/new"]')).toBeNull();
     enView.unmount();
+  });
+
+  it("UNI-3121 AC-1 (R-13, AC73/AC53): ba trạng thái từ fixture T1 (SCORED, PENDING_REVIEW lần đầu, PENDING_REVIEW chấm lại) đều mở được nút Xem lại", async () => {
+    const dir = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+    const contractsApiDir = path.resolve(dir, "../../../../../contracts/mobile/api");
+    const loadT1ResultFixture = (fileName: string): AttemptResultResponse =>
+      JSON.parse(readFileSync(path.join(contractsApiDir, fileName), "utf8")) as AttemptResultResponse;
+
+    const legacyCases = [
+      {
+        fixture: loadT1ResultFixture("attempts-result-200-scored.json"),
+        ctaLabel: "Xem lại bài",
+        expectPendingNote: false,
+      },
+      {
+        fixture: loadT1ResultFixture("attempts-result-200-pending-review.json"),
+        ctaLabel: "Xem lại câu đã chấm tự động",
+        expectPendingNote: true,
+      },
+      {
+        fixture: loadT1ResultFixture("attempts-result-200-regrading.json"),
+        ctaLabel: "Xem lại câu đã chấm tự động",
+        expectPendingNote: true,
+      },
+    ];
+
+    for (const c of legacyCases) {
+      const id = c.fixture.attemptId!;
+      const view = renderWithProviders(
+        <AttemptResultView
+          attemptId={id}
+          loadCurrentSession={async () => STUDENT_SESSION}
+          loadResult={async () => c.fixture}
+          loadExamKinds={async () => EXAM_KINDS}
+          loadSubjects={async () => SUBJECTS}
+        />,
+      );
+      const reviewLink = await screen.findByRole("link", { name: c.ctaLabel });
+      expect(reviewLink).toHaveAttribute("href", `/attempts/${id}/review`);
+      expect(screen.queryByText(/chỉ cho xem điểm/i)).not.toBeInTheDocument();
+      if (c.expectPendingNote) {
+        expect(screen.getByText("Câu tự luận xem lại được sau khi chấm xong.")).toBeInTheDocument();
+      }
+      view.unmount();
+    }
   });
 });

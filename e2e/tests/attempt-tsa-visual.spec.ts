@@ -231,7 +231,6 @@ function makeTsaResultFixture() {
     examKindCode: "TSA",
     scope: "FULL",
     state: "SCORED",
-    resultView: "FULL_SOLUTION",
     reviewAvailable: true,
     startedAt: "2026-12-01T08:00:00.000Z",
     finishedAt: "2026-12-01T10:25:00.000Z",
@@ -334,7 +333,6 @@ function makeTsaReviewFixture() {
   return {
     attemptId: MOCK_TSA_ATTEMPT_ID,
     state: "SCORED",
-    resultView: "FULL_SOLUTION",
     selectedPartCode: "TSA_MATH",
     scoringPresentation: TSA_SCORING_PRESENTATION,
     parts: [

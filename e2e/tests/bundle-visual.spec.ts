@@ -239,8 +239,6 @@ test.beforeAll(async () => {
         attemptsPerExam: 2,
         benefitAiExplanation: true,
         benefitStrengthWeakness: false,
-        benefitPractice: true,
-        resultView: "SCORE_AND_ANSWERS",
       },
     });
     expect(draftRes.status(), await draftRes.text()).toBe(201);
@@ -270,8 +268,6 @@ test.beforeAll(async () => {
         attemptsPerExam: 2,
         benefitAiExplanation: true,
         benefitStrengthWeakness: true,
-        benefitPractice: false,
-        resultView: "SCORE_AND_ANSWERS",
       },
     });
     expect(createRevRes.status(), await createRevRes.text()).toBe(201);

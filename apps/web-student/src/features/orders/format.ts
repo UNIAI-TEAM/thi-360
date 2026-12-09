@@ -191,7 +191,6 @@ export function formatOrderSupportSummary(): string {
 export interface BenefitsSnapshot {
   aiExplanation: boolean;
   strengthWeakness: boolean;
-  practice: boolean;
   note?: string;
 }
 
@@ -200,7 +199,6 @@ export function readBenefitsSnapshot(raw: unknown): BenefitsSnapshot {
   return {
     aiExplanation: record.aiExplanation === true,
     strengthWeakness: record.strengthWeakness === true,
-    practice: record.practice === true,
     note: typeof record.note === "string" && record.note.trim().length > 0 ? record.note.trim() : undefined,
   };
 }

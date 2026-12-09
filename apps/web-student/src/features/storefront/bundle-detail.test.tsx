@@ -37,8 +37,7 @@ const BUNDLE_DETAIL: ProductDetail = {
   promotion: { name: "Ưu đãi đầu mùa", endsAt: "2026-11-30T16:59:00Z" },
   questionCount: { min: 96, max: 96 },
   durationMinutes: { min: 210, max: 210 },
-  resultView: "SCORE_AND_ANSWERS",
-  benefits: { aiExplanation: true, strengthWeakness: true, practice: false },
+  benefits: { aiExplanation: true, strengthWeakness: true },
   choices: [],
   omittedEssayGroups: [],
   parts: [],
@@ -55,11 +54,9 @@ const BUNDLE_DETAIL: ProductDetail = {
       durationMinutes: { min: 90, max: 90 },
       maxPoints: { min: 10, max: 10 },
       attemptsGranted: 2,
-      resultView: "SCORE_AND_ANSWERS",
       benefits: {
         aiExplanation: true,
         strengthWeakness: true,
-        practice: false,
         note: "Có gợi ý phần Hình học",
       },
       versionNo: 1,
@@ -76,11 +73,9 @@ const BUNDLE_DETAIL: ProductDetail = {
       durationMinutes: { min: 60, max: 60 },
       maxPoints: { min: 10, max: 10 },
       attemptsGranted: 3,
-      resultView: "FULL_SOLUTION",
       benefits: {
         aiExplanation: false,
         strengthWeakness: false,
-        practice: true,
       },
       versionNo: 1,
     },
@@ -168,9 +163,8 @@ describe("BundleDetailView (AC-3, AC-4, AC-11, AC-12, AC-17, A7.7)", () => {
     expect(within(itemsSection).getByText("40 câu")).toBeInTheDocument();
     expect(within(itemsSection).getByText("90 phút")).toBeInTheDocument();
     expect(within(itemsSection).getAllByText("10 điểm")).toHaveLength(2);
-    expect(within(itemsSection).getByText("Điểm và đáp án")).toBeInTheDocument();
-    expect(within(itemsSection).getByText("Điểm, đáp án và lời giải")).toBeInTheDocument();
     expect(within(itemsSection).getByText("Có gợi ý phần Hình học")).toHaveAttribute("data-exam-content");
+    expect(itemsSection).not.toHaveTextContent(/Mức xem kết quả|Ôn luyện bổ sung|Điểm và đáp án|Điểm, đáp án và lời giải/);
 
     // Khách: luôn có nút Mua bộ đề dẫn tới /login kèm callbackUrl checkout và link Đăng ký có focusRing + coarseTextHitArea
     const aside = screen.getByRole("complementary");

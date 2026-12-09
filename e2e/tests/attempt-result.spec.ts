@@ -8,12 +8,11 @@ import { getExam, getStructure, publishApi, SOLVER_TIMEOUT_MS, type CheckResult 
 import { ensureExamScoring } from "./helpers/exam-scoring";
 
 /**
- * E2E chức năng cho FS-6 (UNI-2735):
- * - AC-10: SCORE không cho xem lại (ẩn CTA ở /result, truy cập thẳng /review hiện màn 403 thân thiện)
+ * E2E chức năng cho FS-6 (UNI-2735, UNI-3121):
+ * - R-13: mọi lượt đã chấm đều hiện nút Xem lại và mở được /review (kể cả đề mẫu trước đây từng đặt chỉ xem điểm)
  * - AC-13 & AC-16: Lịch sử có đủ dòng FULL & theo phần riêng biệt; lọc scope/tìm kiếm + /history?examId=<uuid> + Back giữ query
  * - AC-17: 404 (id lạ & cross-user trên cả /result và /review), 409 ATTEMPT_NOT_FINISHED khi lượt còn mở
- * - AC-23: Ảnh lời giải (/solution-assets/) trên đề REVIEW 1 câu tạo riêng — 0 request khi SCORE_AND_ANSWERS;
- *          khi admin chuyển listing sang FULL_SOLUTION và publish, tài khoản mới mua lượt mở /review tải ảnh 200 & naturalWidth > 0 (ngừng bán trong finally).
+ * - AC-23: Ảnh lời giải (/solution-assets/) trên đề REVIEW 1 câu tạo riêng tải 200 & naturalWidth > 0 ở /review (ngừng bán trong finally).
  */
 test.setTimeout(300_000);
 
@@ -149,7 +148,6 @@ async function publishReviewListingVersion(
   request: APIRequestContext,
   examId: string,
   productCode: string,
-  resultView: "SCORE_AND_ANSWERS" | "FULL_SOLUTION",
 ): Promise<void> {
   const { api, headers } = admin;
   const getListingRes = await api.get(`${ADMIN_URL}/api/v1/admin/exams/${examId}/listing`);
@@ -166,8 +164,6 @@ async function publishReviewListingVersion(
       attemptsGranted: 5,
       benefitAiExplanation: false,
       benefitStrengthWeakness: false,
-      benefitPractice: false,
-      resultView,
     },
   });
   expect(putRes.ok(), `PUT listing ${examId}: ${await putRes.text()}`).toBe(true);
@@ -196,10 +192,10 @@ async function publishReviewListingVersion(
       async () => {
         const res = await request.get(`${WEB_URL}/api/v1/public/storefront/products/${encodeURIComponent(productCode)}`);
         if (!res.ok()) return false;
-        const body = (await res.json()) as { versionNo?: number; resultView?: string };
-        return (body.versionNo ?? 0) >= version && body.resultView === resultView;
+        const body = (await res.json()) as { versionNo?: number };
+        return (body.versionNo ?? 0) >= version;
       },
-      { message: `storefront sync for ${productCode} v${version} (${resultView})`, timeout: 30_000, intervals: [250, 500, 1000] },
+      { message: `storefront sync for ${productCode} v${version}`, timeout: 30_000, intervals: [250, 500, 1000] },
     )
     .toBe(true);
 }
@@ -215,7 +211,7 @@ test.describe("FS-6 Kết quả, Xem lại & Lịch sử", () => {
     }
   });
 
-  test("AC-10, AC-13, AC-16, AC-17: SCORE ẩn xem lại, 403/404/409, và Lịch sử 2 dòng + lọc + Back giữ query", async ({
+  test("R-13, AC-13, AC-16, AC-17: lượt đã chấm luôn mở được xem lại, 404/409, và Lịch sử 2 dòng + lọc + Back giữ query", async ({
     browser,
     context,
     page,
@@ -236,15 +232,15 @@ test.describe("FS-6 Kết quả, Xem lại & Lịch sử", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Lượt thi chưa kết thúc" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Tiếp tục làm bài" })).toHaveAttribute("href", `/attempts/${attemptId}`);
 
-    // 2. Submit -> SCORED + SCORE hides review CTA on /result, direct /review shows 403 (AC-10)
+    // 2. Submit -> SCORED luôn hiện nút Xem lại bài và mở được /review (R-13)
     const { examId: scoreOnlyExamId } = await submitAndWaitScored(context.request, owner.cookies, attemptId, sessionId);
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: scoreOnly.name })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Xem lại/ })).toHaveCount(0);
-    await expect(page.getByText(/chỉ cho xem điểm/i)).toBeVisible();
-
-    await page.goto(`${WEB_URL}/attempts/${attemptId}/review`);
-    await expect(page.getByRole("heading", { level: 1, name: "Bài thi này không có phần xem lại bài làm" })).toBeVisible();
+    const reviewLink = page.getByRole("link", { name: "Xem lại bài" });
+    await expect(reviewLink).toHaveAttribute("href", `/attempts/${attemptId}/review`);
+    await reviewLink.click();
+    await expect(page).toHaveURL(`${WEB_URL}/attempts/${attemptId}/review`);
+    await expect(page.getByRole("heading", { level: 1, name: "Xem lại bài làm" })).toBeVisible();
     await page.getByRole("link", { name: "Về kết quả" }).first().click();
     await expect(page).toHaveURL(`${WEB_URL}/attempts/${attemptId}/result`);
 
@@ -367,7 +363,7 @@ test.describe("FS-6 Kết quả, Xem lại & Lịch sử", () => {
     await expect(page.getByText(fullMini.name)).toHaveCount(0);
   });
 
-  test("AC-23: ảnh lời giải (/solution-assets/) ẩn hoàn toàn ở SCORE_AND_ANSWERS và tải 200 ở FULL_SOLUTION", async ({
+  test("AC-23 (R-13): ảnh lời giải (/solution-assets/) tải 200 và hiển thị ở /review", async ({
     browser,
     context,
     page,
@@ -379,84 +375,47 @@ test.describe("FS-6 Kết quả, Xem lại & Lịch sử", () => {
       createdExamId = created.examId;
       const { examCode } = created;
 
-      // Phase 1: SCORE_AND_ANSWERS — student 1 sees answer key notice and zero /solution-assets/ requests
-      await publishReviewListingVersion(admin, context.request, createdExamId, examCode, "SCORE_AND_ANSWERS");
+      await publishReviewListingVersion(admin, context.request, createdExamId, examCode);
 
       const student = await createVerifiedAccount(`fs6.img.${RUN_ID}`);
       await context.addCookies(student.cookies);
 
       await buyExamViaCheckout(browser, student.cookies, examCode);
-      const ent1 = await findEntitlementId(context.request, examCode);
-      const { attemptId: saAttemptId, sessionId: saSessionId } = await startAttemptToInProgress(
+      const ent = await findEntitlementId(context.request, examCode);
+      const { attemptId, sessionId } = await startAttemptToInProgress(
         context.request,
         student.cookies,
-        ent1.entitlementId,
+        ent.entitlementId,
       );
-      await submitAndWaitScored(context.request, student.cookies, saAttemptId, saSessionId);
+      await submitAndWaitScored(context.request, student.cookies, attemptId, sessionId);
 
-      const solutionRequestsWhenLocked: string[] = [];
-      const reqListener = (req: { url(): string }) => {
-        const reqUrl = req.url();
-        if (reqUrl.includes("/solution-assets/")) {
-          solutionRequestsWhenLocked.push(reqUrl);
+      const solutionStatuses: number[] = [];
+      const resListener = (res: { url(): string; status(): number }) => {
+        if (res.url().includes("/solution-assets/")) {
+          solutionStatuses.push(res.status());
         }
       };
-      page.on("request", reqListener);
-      await page.goto(`${WEB_URL}/attempts/${saAttemptId}/review`);
+      page.on("response", resListener);
+      await page.goto(`${WEB_URL}/attempts/${attemptId}/review`);
       await expect(page.getByRole("heading", { level: 1, name: "Xem lại bài làm" })).toBeVisible();
-      await expect(page.getByText("Không hiển thị lời giải cho mức quyền lợi hiện tại.")).toBeVisible();
-      page.off("request", reqListener);
 
-      expect(solutionRequestsWhenLocked).toHaveLength(0);
-      await expect(page.locator('img[src*="/solution-assets/"]')).toHaveCount(0);
+      const solutionImgs = page.locator('img[src*="/solution-assets/"]');
+      await expect(solutionImgs.first()).toBeVisible();
+      await expect
+        .poll(() =>
+          solutionImgs.evaluateAll((nodes) =>
+            nodes.some((node) => {
+              const img = node as HTMLImageElement;
+              return img.complete && img.naturalWidth > 0;
+            }),
+          ),
+        )
+        .toBe(true);
+      page.off("response", resListener);
 
-      // Phase 2: FULL_SOLUTION — 2nd fresh student buys updated listing and sees loaded solution PNG
-      await publishReviewListingVersion(admin, context.request, createdExamId, examCode, "FULL_SOLUTION");
-
-      const fullStudent = await createVerifiedAccount(`fs6.imgfull.${RUN_ID}`);
-      const fullCtx = await browser.newContext();
-      try {
-        await fullCtx.addCookies(fullStudent.cookies);
-        await buyExamViaCheckout(browser, fullStudent.cookies, examCode);
-        const fullEnt = await findEntitlementId(fullCtx.request, examCode);
-        const { attemptId: fullAttemptId, sessionId: fullSessionId } = await startAttemptToInProgress(
-          fullCtx.request,
-          fullStudent.cookies,
-          fullEnt.entitlementId,
-        );
-        await submitAndWaitScored(fullCtx.request, fullStudent.cookies, fullAttemptId, fullSessionId);
-
-        const fullPage = await fullCtx.newPage();
-        const solutionStatuses: number[] = [];
-        const resListener = (res: { url(): string; status(): number }) => {
-          if (res.url().includes("/solution-assets/")) {
-            solutionStatuses.push(res.status());
-          }
-        };
-        fullPage.on("response", resListener);
-        await fullPage.goto(`${WEB_URL}/attempts/${fullAttemptId}/review`);
-        await expect(fullPage.getByRole("heading", { level: 1, name: "Xem lại bài làm" })).toBeVisible();
-
-        const solutionImgs = fullPage.locator('img[src*="/solution-assets/"]');
-        await expect(solutionImgs.first()).toBeVisible();
-        await expect
-          .poll(() =>
-            solutionImgs.evaluateAll((nodes) =>
-              nodes.some((node) => {
-                const img = node as HTMLImageElement;
-                return img.complete && img.naturalWidth > 0;
-              }),
-            ),
-          )
-          .toBe(true);
-        fullPage.off("response", resListener);
-
-        expect(solutionStatuses.length).toBeGreaterThan(0);
-        for (const status of solutionStatuses) {
-          expect(status).toBe(200);
-        }
-      } finally {
-        await fullCtx.close();
+      expect(solutionStatuses.length).toBeGreaterThan(0);
+      for (const status of solutionStatuses) {
+        expect(status).toBe(200);
       }
     } finally {
       if (createdExamId) {

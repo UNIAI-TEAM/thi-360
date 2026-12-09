@@ -46,7 +46,6 @@ export interface ReviewItemGroup {
 
 export interface MappedAttemptReview {
   parts: AttemptReviewPart[];
-  includeSolution: boolean;
   items: ReviewItemGroup[];
 }
 
@@ -313,9 +312,8 @@ function buildPartResults(item: AttemptReviewItem, studentValue: AnswerValue | n
 function buildLeafReview(
   item: AttemptReviewItem,
   studentValue: AnswerValue | null,
-  includeSolution: boolean,
 ): QuestionReview {
-  const solutionHtml = includeSolution ? (item.solution ?? null) : null;
+  const solutionHtml = item.solution ?? null;
   const gradingDetail = buildPartResults(item, studentValue);
 
   const review: QuestionReview = {
@@ -333,7 +331,7 @@ function buildLeafReview(
     review.essay = {
       state: item.outcome === "PENDING_REVIEW" ? "PENDING" : "GRADED",
       ...(explicitWordCount != null ? { wordCount: explicitWordCount } : {}),
-      comment: includeSolution ? (item.essayFeedback?.comment ?? null) : null,
+      comment: item.essayFeedback?.comment ?? null,
     };
   }
 
@@ -367,7 +365,6 @@ function deriveGroupOutcome(children: readonly AttemptReviewItem[]): QuestionOut
 }
 
 export function mapAttemptReview(response: AttemptReviewResponse): MappedAttemptReview {
-  const includeSolution = response.resultView === "FULL_SOLUTION";
   const parts = [...(response.parts ?? [])].sort(
     (a, b) => (a.ord ?? Number.MAX_SAFE_INTEGER) - (b.ord ?? Number.MAX_SAFE_INTEGER),
   );
@@ -414,13 +411,13 @@ export function mapAttemptReview(response: AttemptReviewResponse): MappedAttempt
       visibleChildren.forEach((child, cIdx) => {
         const kitChild = toKitQuestion(child, cIdx);
         const childVal = mapStudentAnswer(child);
-        const childRev = buildLeafReview(child, childVal, includeSolution);
+        const childRev = buildLeafReview(child, childVal);
         childQuestions.push(kitChild);
         if (childVal) {
           childAnswers[kitChild.id] = childVal;
         }
         childReviews[kitChild.id] = childRev;
-        if (includeSolution && child.essayFeedback?.criteria && child.essayFeedback.criteria.length > 0) {
+        if (child.essayFeedback?.criteria && child.essayFeedback.criteria.length > 0) {
           childEssayFeedbacks.push({
             id: kitChild.id,
             displayNo: kitChild.displayNo,
@@ -447,7 +444,7 @@ export function mapAttemptReview(response: AttemptReviewResponse): MappedAttempt
         earned: item.earnedPoints ?? null,
         max: item.pointsMax ?? 1,
         showAnswers: true,
-        solutionHtml: includeSolution ? (item.solution ?? null) : null,
+        solutionHtml: item.solution ?? null,
         children: childReviews,
       };
 
@@ -479,7 +476,7 @@ export function mapAttemptReview(response: AttemptReviewResponse): MappedAttempt
 
     const kitQuestion = toKitQuestion(item, idx);
     const studentValue = mapStudentAnswer(item);
-    const questionReview = buildLeafReview(item, studentValue, includeSolution);
+    const questionReview = buildLeafReview(item, studentValue);
     const clozeBlankCount =
       item.questionType === "CLOZE" ? (item.body?.blanks?.length ?? 0) : 0;
     const rangeFrom = clozeBlankCount > 1 ? kitQuestion.displayNo : undefined;
@@ -496,14 +493,13 @@ export function mapAttemptReview(response: AttemptReviewResponse): MappedAttempt
       children: [],
       value: studentValue,
       review: questionReview,
-      essayFeedback: includeSolution ? (item.essayFeedback ?? null) : null,
+      essayFeedback: item.essayFeedback ?? null,
       childEssayFeedbacks: [],
     });
   }
 
   return {
     parts,
-    includeSolution,
     items: mappedItems,
   };
 }

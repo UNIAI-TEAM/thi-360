@@ -31,7 +31,6 @@ function makeVsatResult(overrides: Partial<AttemptResultResponse> = {}): Attempt
     scope: "SUBJECT",
     subjectCode: "ANH",
     state: "SCORED",
-    resultView: "FULL_SOLUTION",
     reviewAvailable: true,
     rawScore: 105,
     rawMaxScore: 150,

@@ -130,8 +130,6 @@ async function publishListing(admin: AdminApi, request: APIRequestContext, examI
       attemptsGranted: 2,
       benefitAiExplanation: false,
       benefitStrengthWeakness: false,
-      benefitPractice: false,
-      resultView: "SCORE_AND_ANSWERS",
     },
   });
   expect(putRes.ok(), `PUT listing: ${await putRes.text()}`).toBe(true);
