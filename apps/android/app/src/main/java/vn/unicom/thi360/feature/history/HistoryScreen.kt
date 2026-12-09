@@ -91,6 +91,8 @@ import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.LocalShellWidth
 import vn.unicom.thi360.core.ui.ShellWidth
 import vn.unicom.thi360.core.ui.TwoColumnLayout
+import vn.unicom.thi360.feature.analysis.AnalysisSectionTab
+import vn.unicom.thi360.feature.analysis.AnalysisTabsBar
 import vn.unicom.thi360.feature.myexams.ChipPill
 import vn.unicom.thi360.feature.myexams.MyExamsIcons
 import vn.unicom.thi360.feature.myexams.NavigationClickGuard
@@ -121,6 +123,7 @@ fun HistoryScreen(
     onOpenResult: (String) -> Unit,
     modifier: Modifier = Modifier,
     clickGuard: NavigationClickGuard = remember { NavigationClickGuard() },
+    onOpenAnalysis: (() -> Unit)? = null,
 ) {
     val shellWidth = LocalShellWidth.current
     val locale = LocalAppLocale.current
@@ -172,20 +175,33 @@ fun HistoryScreen(
         label = "history_filter_dim_alpha",
     )
 
+    val hasAnalysisTabs = onOpenAnalysis != null
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(
+            horizontal = horizontalPadding,
+            vertical = if (hasAnalysisTabs) 12.dp else 20.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(if (hasAnalysisTabs) 12.dp else 16.dp),
         modifier = modifier
             .fillMaxSize()
             .semantics { contentDescription = listTitleDescription }
             .testTag(HistoryTestTags.LIST),
     ) {
         item(key = "history_header") {
-            HistoryHeader(
-                totalCount = totalCountForHeader,
-                showCompactBrandHeader = showCompactBrandHeader,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                HistoryHeader(
+                    totalCount = totalCountForHeader,
+                    showCompactBrandHeader = showCompactBrandHeader,
+                )
+                if (onOpenAnalysis != null) {
+                    AnalysisTabsBar(
+                        activeTab = AnalysisSectionTab.HISTORY,
+                        onSelectHistory = {},
+                        onSelectAnalysis = { clickGuard.run(onOpenAnalysis) },
+                    )
+                }
+            }
         }
 
         item(key = "history_filters") {

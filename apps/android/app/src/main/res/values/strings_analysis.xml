@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="analysis_tab_history">Lịch sử làm bài</string>
+    <string name="analysis_tab_analysis">Phân tích luyện thi</string>
+    <string name="analysis_tabs_label">Chuyển giữa Lịch sử làm bài và Phân tích luyện thi</string>
+
+    <string name="analysis_pageTitle">Phân tích luyện thi</string>
+    <string name="analysis_subtitle">Số liệu tổng hợp từ các lượt đã chấm, điểm mạnh, mục cần ưu tiên và tiến bộ theo thời gian.</string>
+    <string name="analysis_loading">Đang tải phân tích luyện thi…</string>
+
+    <string name="analysis_filters_label">Bộ lọc phân tích</string>
+    <string name="analysis_filters_kind">Kỳ thi</string>
+    <string name="analysis_filters_scope">Phạm vi</string>
+    <string name="analysis_filters_scopeAll">Toàn kỳ thi</string>
+    <string name="analysis_filters_range">Khoảng thời gian</string>
+    <string name="analysis_filters_range_D30">30 ngày</string>
+    <string name="analysis_filters_range_D90">90 ngày</string>
+    <string name="analysis_filters_range_ALL">Toàn bộ</string>
+
+    <string name="analysis_empty_title">Chưa có lượt thi đã chấm trong khoảng thời gian này</string>
+    <string name="analysis_empty_description">Hoàn thành bài thi thử ở Bài thi của tôi hoặc đổi khoảng thời gian để xem phân tích.</string>
+    <string name="analysis_empty_toMyExams">Bài thi của tôi</string>
+
+    <string name="analysis_error_title">Không tải được phân tích luyện thi</string>
+    <string name="analysis_error_description">Kiểm tra kết nối mạng rồi thử lại.</string>
+
+    <string name="analysis_summary_exam">Tổng hợp từ %1$d lượt %2$s · %3$d/%4$d câu đã trả lời · Hoàn thành %5$s</string>
+    <string name="analysis_summary_subject">Tổng hợp từ %1$d lượt có môn %2$s · %3$d/%4$d câu đã trả lời · Hoàn thành %5$s</string>
+    <string name="analysis_summary_accuracy">Tỷ lệ đúng: %1$s</string>
+    <string name="analysis_summary_noAnswered">chưa có câu đã trả lời</string>
+    <string name="analysis_summary_fullExamScoresTitle">Điểm các lượt toàn bài</string>
+
+    <string name="analysis_notice_partialSubjects">Trong khoảng thời gian này, bạn mới luyện môn %1$s của kỳ thi %2$s.</string>
+    <string name="analysis_notice_notEnoughData">Chưa đủ dữ liệu để gắn nhãn đầy đủ trong phạm vi này.</string>
+    <string name="analysis_notice_noHighlightNeedsWork">Chưa có điểm nổi bật trong phạm vi đã chọn.</string>
+
+    <string name="analysis_label_NO_DATA">Chưa có dữ liệu</string>
+    <string name="analysis_label_NOT_ENOUGH">Chưa đủ dữ liệu</string>
+    <string name="analysis_label_STRENGTH">Thế mạnh</string>
+    <string name="analysis_label_NEEDS_WORK">Cần củng cố</string>
+    <string name="analysis_label_NEUTRAL">Chưa có điểm nổi bật</string>
+
+    <string name="analysis_practiceStatus_UNPRACTICED">Chưa luyện</string>
+    <string name="analysis_practiceStatus_NOT_ENOUGH_SAMPLE">Chưa đủ mẫu</string>
+
+    <string name="analysis_missing_coverageUnknown">Chưa đủ dữ liệu: chưa xác định được độ phủ.</string>
+    <string name="analysis_missing_questionsAndAttempts" tools:ignore="PluralsCandidate">%1$d/%2$d câu khác nhau qua %3$d lượt, cần thêm %4$d câu mới và %5$d lượt khác có câu mới.</string>
+    <string name="analysis_missing_questionsOnly" tools:ignore="PluralsCandidate">%1$d/%2$d câu khác nhau qua %3$d lượt, cần thêm %4$d câu mới.</string>
+    <string name="analysis_missing_attemptsOnly" tools:ignore="PluralsCandidate">%1$d/%2$d câu khác nhau qua %3$d lượt, cần thêm %4$d lượt khác có câu mới.</string>
+    <string name="analysis_missing_strands">Chưa đủ độ phủ để đánh giá cả môn (thiếu câu ở: %1$s).</string>
+
+    <string name="analysis_focus_title">Nên ôn gì trước?</string>
+    <string name="analysis_focus_empty">Chưa có mục nào cần củng cố nổi bật trong phạm vi đã chọn.</string>
+    <string name="analysis_focus_evidence" tools:ignore="PluralsCandidate">%1$d/%2$d câu đúng · %3$d lượt</string>
+    <string name="analysis_focus_evidenceWithPartial" tools:ignore="PluralsCandidate">%1$d/%2$d câu đúng · %3$d đúng một phần · %4$d lượt</string>
+    <string name="analysis_focus_viewRelated">Xem câu liên quan</string>
+    <string name="analysis_focus_hideRelated">Ẩn câu liên quan</string>
+    <string name="analysis_focus_relatedItemLabel">Câu ngày %1$s · %2$s</string>
+    <string name="analysis_focus_openQuestion">Mở câu</string>
+    <string name="analysis_focus_viewSubject">Xem phân tích môn %1$s</string>
+
+    <string name="analysis_tryout_title">Làm bài thi thử</string>
+    <string name="analysis_tryout_start">Làm bài</string>
+    <string name="analysis_tryout_remaining" tools:ignore="PluralsCandidate">Còn %1$d lượt</string>
+    <string name="analysis_tryout_remainingWithExpiry" tools:ignore="PluralsCandidate">Còn %1$d lượt · Hạn %2$s</string>
+    <string name="analysis_tryout_empty">Chưa có bài đã mua phù hợp còn lượt.</string>
+    <string name="analysis_tryout_storefront">Xem bài thi đang mở bán</string>
+    <string name="analysis_tryout_scope_SUBJECT">Theo môn</string>
+    <string name="analysis_tryout_scope_PART">Theo phần</string>
+    <string name="analysis_tryout_scope_FULL">Toàn bài</string>
+
+    <string name="analysis_strength_title">Thế mạnh của bạn</string>
+    <string name="analysis_strength_empty">Chưa có môn hoặc chủ đề nào đạt nhãn Thế mạnh trong phạm vi đã chọn.</string>
+
+    <string name="analysis_progress_title">Tiến bộ</string>
+    <string name="analysis_progress_chartTitle">Tỷ lệ đúng theo lượt</string>
+    <string name="analysis_progress_chartDescription">Biểu đồ tỷ lệ đúng của %1$d lượt thi trong phạm vi đang chọn.</string>
+    <string name="analysis_progress_milestoneLegend">Mốc đổi nhãn</string>
+    <string name="analysis_progress_topicFilterAll">Toàn môn</string>
+    <string name="analysis_progress_colDate">Ngày</string>
+    <string name="analysis_progress_colScope">Phạm vi lượt</string>
+    <string name="analysis_progress_colAccuracy">Tỷ lệ đúng</string>
+    <string name="analysis_progress_milestoneLine">%1$s · %2$s: %3$s → %4$s</string>
+    <string name="analysis_progress_noAnsweredNote">%1$s: chưa có câu đã trả lời; không vẽ điểm.</string>
+
+    <string name="analysis_stats_title">Chi tiết thống kê</string>
+    <string name="analysis_stats_colAttempts">Lượt</string>
+    <string name="analysis_stats_colAnswered">Đã trả lời</string>
+    <string name="analysis_stats_colSample">Mẫu</string>
+    <string name="analysis_stats_colCorrect">Đúng</string>
+    <string name="analysis_stats_colBlank">Trống</string>
+    <string name="analysis_stats_colPartial">Một phần</string>
+    <string name="analysis_stats_colAccuracy">Tỷ lệ đúng</string>
+    <string name="analysis_stats_fullExamFootnote" tools:ignore="PluralsCandidate">%1$d lượt toàn bài được tính ở từng môn có trong lượt, chỉ đếm một lần ở toàn kỳ thi.</string>
+
+    <string name="analysis_commentary_title">Nhận xét của AI</string>
+    <string name="analysis_commentary_expand">Xem thêm</string>
+    <string name="analysis_commentary_collapse">Thu gọn</string>
+    <string name="analysis_commentary_serviceErrorDetail">Không tải được nhận xét AI. Số liệu và danh sách hệ thống vẫn hiển thị đầy đủ.</string>
+    <string name="analysis_commentary_prioritiesHeading">Ưu tiên củng cố</string>
+    <string name="analysis_commentary_strengthsHeading">Điểm mạnh nổi bật</string>
+    <string name="analysis_commentary_field_focus">Trọng tâm</string>
+    <string name="analysis_commentary_field_evidence">Bằng chứng</string>
+    <string name="analysis_commentary_field_observation">Quan sát</string>
+    <string name="analysis_commentary_field_whyPriority">Vì sao ưu tiên</string>
+    <string name="analysis_commentary_field_nextAction">Việc làm ngay</string>
+    <string name="analysis_commentary_field_selfCheck">Tự kiểm</string>
+    <string name="analysis_commentary_field_keepUp">Mức nên luyện tiếp</string>
+    <string name="analysis_commentary_field_missing">Còn thiếu</string>
+    <string name="analysis_commentary_field_recommendedNext">Việc nên làm</string>
+
+    <string name="analysis_outcome_WRONG">Sai</string>
+    <string name="analysis_outcome_PARTIAL">Đúng một phần</string>
+    <string name="analysis_outcome_BLANK">Bỏ trống</string>
+    <string name="analysis_outcome_CORRECT">Đúng</string>
+
+    <string name="analysis_resultLink_subject">Xem phân tích môn %1$s</string>
+    <string name="analysis_resultLink_exam">Xem phân tích %1$s</string>
+</resources>

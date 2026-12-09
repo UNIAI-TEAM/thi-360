@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="analysis_tab_history">Attempt history</string>
+    <string name="analysis_tab_analysis">Practice analysis</string>
+    <string name="analysis_tabs_label">Switch between Attempt history and Practice analysis</string>
+
+    <string name="analysis_pageTitle">Practice analysis</string>
+    <string name="analysis_subtitle">Aggregated metrics from scored attempts, strengths, priority areas, and progress over time.</string>
+    <string name="analysis_loading">Loading practice analysis…</string>
+
+    <string name="analysis_filters_label">Analysis filters</string>
+    <string name="analysis_filters_kind">Exam type</string>
+    <string name="analysis_filters_scope">Scope</string>
+    <string name="analysis_filters_scopeAll">Whole exam</string>
+    <string name="analysis_filters_range">Time range</string>
+    <string name="analysis_filters_range_D30">30 days</string>
+    <string name="analysis_filters_range_D90">90 days</string>
+    <string name="analysis_filters_range_ALL">All time</string>
+
+    <string name="analysis_empty_title">No scored attempts in this time range</string>
+    <string name="analysis_empty_description">Complete a practice test in My exams or switch the time range to view your analysis.</string>
+    <string name="analysis_empty_toMyExams">My exams</string>
+
+    <string name="analysis_error_title">Could not load practice analysis</string>
+    <string name="analysis_error_description">Check your network connection and try again.</string>
+
+    <string name="analysis_summary_exam">Aggregated from %1$d %2$s attempts · %3$d/%4$d questions answered · Completion %5$s</string>
+    <string name="analysis_summary_subject">Aggregated from %1$d attempts including %2$s · %3$d/%4$d questions answered · Completion %5$s</string>
+    <string name="analysis_summary_accuracy">Accuracy: %1$s</string>
+    <string name="analysis_summary_noAnswered">no answered questions</string>
+    <string name="analysis_summary_fullExamScoresTitle">Full-exam scores</string>
+
+    <string name="analysis_notice_partialSubjects">In this time range, you have only practiced %1$s in %2$s.</string>
+    <string name="analysis_notice_notEnoughData">Not enough data yet for full labels in this scope.</string>
+    <string name="analysis_notice_noHighlightNeedsWork">No standout priority areas in the selected scope.</string>
+
+    <string name="analysis_label_NO_DATA">No data</string>
+    <string name="analysis_label_NOT_ENOUGH">Not enough data</string>
+    <string name="analysis_label_STRENGTH">Strength</string>
+    <string name="analysis_label_NEEDS_WORK">Needs work</string>
+    <string name="analysis_label_NEUTRAL">No standout signal</string>
+
+    <string name="analysis_practiceStatus_UNPRACTICED">Not practiced</string>
+    <string name="analysis_practiceStatus_NOT_ENOUGH_SAMPLE">Not enough sample</string>
+
+    <string name="analysis_missing_coverageUnknown">Not enough data: coverage could not be determined.</string>
+    <string name="analysis_missing_questionsAndAttempts" tools:ignore="PluralsCandidate">%1$d/%2$d distinct questions across %3$d attempts; need %4$d more new questions and %5$d more attempts with new questions.</string>
+    <string name="analysis_missing_questionsOnly" tools:ignore="PluralsCandidate">%1$d/%2$d distinct questions across %3$d attempts; need %4$d more new questions.</string>
+    <string name="analysis_missing_attemptsOnly" tools:ignore="PluralsCandidate">%1$d/%2$d distinct questions across %3$d attempts; need %4$d more attempts with new questions.</string>
+    <string name="analysis_missing_strands">Not enough coverage to evaluate the whole subject (missing questions in: %1$s).</string>
+
+    <string name="analysis_focus_title">What to review first?</string>
+    <string name="analysis_focus_empty">No priority areas need review in the selected scope.</string>
+    <string name="analysis_focus_evidence" tools:ignore="PluralsCandidate">%1$d/%2$d correct · %3$d attempts</string>
+    <string name="analysis_focus_evidenceWithPartial" tools:ignore="PluralsCandidate">%1$d/%2$d correct · %3$d partial · %4$d attempts</string>
+    <string name="analysis_focus_viewRelated">View related questions</string>
+    <string name="analysis_focus_hideRelated">Hide related questions</string>
+    <string name="analysis_focus_relatedItemLabel">Answered %1$s · %2$s</string>
+    <string name="analysis_focus_openQuestion">Open question</string>
+    <string name="analysis_focus_viewSubject">View %1$s analysis</string>
+
+    <string name="analysis_tryout_title">Take a practice test</string>
+    <string name="analysis_tryout_start">Start test</string>
+    <string name="analysis_tryout_remaining" tools:ignore="PluralsCandidate">%1$d attempts left</string>
+    <string name="analysis_tryout_remainingWithExpiry" tools:ignore="PluralsCandidate">%1$d attempts left · Expires %2$s</string>
+    <string name="analysis_tryout_empty">No eligible purchased tests with remaining attempts.</string>
+    <string name="analysis_tryout_storefront">Browse available exams</string>
+    <string name="analysis_tryout_scope_SUBJECT">By subject</string>
+    <string name="analysis_tryout_scope_PART">By part</string>
+    <string name="analysis_tryout_scope_FULL">Full exam</string>
+
+    <string name="analysis_strength_title">Your strengths</string>
+    <string name="analysis_strength_empty">No subjects or topics have reached Strength in the selected scope.</string>
+
+    <string name="analysis_progress_title">Progress</string>
+    <string name="analysis_progress_chartTitle">Accuracy by attempt</string>
+    <string name="analysis_progress_chartDescription">Accuracy chart across %1$d attempts in the selected scope.</string>
+    <string name="analysis_progress_milestoneLegend">Label milestone</string>
+    <string name="analysis_progress_topicFilterAll">Whole subject</string>
+    <string name="analysis_progress_colDate">Date</string>
+    <string name="analysis_progress_colScope">Attempt scope</string>
+    <string name="analysis_progress_colAccuracy">Accuracy</string>
+    <string name="analysis_progress_milestoneLine">%1$s · %2$s: %3$s → %4$s</string>
+    <string name="analysis_progress_noAnsweredNote">%1$s: no answered questions; point not plotted.</string>
+
+    <string name="analysis_stats_title">Detailed statistics</string>
+    <string name="analysis_stats_colAttempts">Attempts</string>
+    <string name="analysis_stats_colAnswered">Answered</string>
+    <string name="analysis_stats_colSample">Sample</string>
+    <string name="analysis_stats_colCorrect">Correct</string>
+    <string name="analysis_stats_colBlank">Blank</string>
+    <string name="analysis_stats_colPartial">Partial</string>
+    <string name="analysis_stats_colAccuracy">Accuracy</string>
+    <string name="analysis_stats_fullExamFootnote" tools:ignore="PluralsCandidate">%1$d full-exam attempts are counted under each included subject, and counted once at whole-exam level.</string>
+
+    <string name="analysis_commentary_title">AI commentary</string>
+    <string name="analysis_commentary_expand">Show more</string>
+    <string name="analysis_commentary_collapse">Collapse</string>
+    <string name="analysis_commentary_serviceErrorDetail">Could not load AI commentary. System metrics and priority lists remain available.</string>
+    <string name="analysis_commentary_prioritiesHeading">Priority recommendations</string>
+    <string name="analysis_commentary_strengthsHeading">Key strengths</string>
+    <string name="analysis_commentary_field_focus">Focus</string>
+    <string name="analysis_commentary_field_evidence">Evidence</string>
+    <string name="analysis_commentary_field_observation">Observation</string>
+    <string name="analysis_commentary_field_whyPriority">Why priority</string>
+    <string name="analysis_commentary_field_nextAction">Next action</string>
+    <string name="analysis_commentary_field_selfCheck">Self-check</string>
+    <string name="analysis_commentary_field_keepUp">How to keep up</string>
+    <string name="analysis_commentary_field_missing">What is missing</string>
+    <string name="analysis_commentary_field_recommendedNext">Recommended next step</string>
+
+    <string name="analysis_outcome_WRONG">Wrong</string>
+    <string name="analysis_outcome_PARTIAL">Partial</string>
+    <string name="analysis_outcome_BLANK">Blank</string>
+    <string name="analysis_outcome_CORRECT">Correct</string>
+
+    <string name="analysis_resultLink_subject">View %1$s analysis</string>
+    <string name="analysis_resultLink_exam">View %1$s analysis</string>
+</resources>
