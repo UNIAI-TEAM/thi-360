@@ -52,16 +52,9 @@ async function inspectCut(page: Page, cut: {id:string, url:string, net:number}) 
   await expect(page.getByLabel("From date")).toHaveValue(start);
   await expect(page.getByLabel("Through date")).toHaveValue(end);
   await page.getByLabel("From date").fill("2000-01-01");
-  // Reconciliation remounts the board and reads the saved cut again. Wait for that
-  // particular response before checking the rendered amount.
-  const [reconciled] = await Promise.all([
-    page.waitForResponse(r => r.request().method() === "GET" && r.url() === api + "/snapshots/" + cut.id, {timeout: 30000}),
-    page.locator("#metric-net").press("Enter"),
-  ]);
-  expect(reconciled.status()).toBe(200);
-  await expect(page).toHaveURL(url => url.pathname === "/reports/reconcile" &&
-    idOf(url.href) === cut.id && url.searchParams.get("metric") === "net");
-  await expect(page.locator("#report-result table strong")).toContainText(cut.net.toLocaleString("en"), {timeout: 30000});
+  await expect(page.locator("#report-result table a")).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ has: page.locator("#metric-net") }).locator("strong"))
+    .toContainText(cut.net.toLocaleString("en"), {timeout: 30000});
   const response = await page.request.get(api + "/snapshots/" + cut.id);
   expect(response.status()).toBe(200);
   const summary = await response.json();
@@ -94,14 +87,12 @@ async function inspectCut(page: Page, cut: {id:string, url:string, net:number}) 
     currency:"VND",rowCount:1,columns:headers.split(",")});
   expect(Date.parse(manifest.asOf)).toBe(Date.parse(summary.asOf));
   await page.keyboard.press("Escape");
-  await page.getByRole("link",{name:"Back to report"}).press("Enter");
-  await expect(page.locator("#metric-net")).toBeFocused();
-  await expect(page.getByLabel("From date")).toHaveValue(start);
+  await expect(page.getByLabel("From date")).toHaveValue("2000-01-01");
   await expect(page.getByLabel("Through date")).toHaveValue(end);
   await expect(page.getByRole("navigation",{name:"Report group"}).locator('a[aria-current="page"]')).toHaveText("Sales and grants");
   expect(idOf(page.url())).toBe(cut.id);
   return {snapshotId:cut.id,asOf:summary.asOf,watermarks:summary.watermarks,
-    csvSha256:createHash("sha256").update(csv).digest("hex"), values, returnedFocus:"metric-net"};
+    csvSha256:createHash("sha256").update(csv).digest("hex"), values};
 }
 
 if (process.env.BOARD_BROWSER_TURN === "registered") test("retains M1 across reversal, M2, draft edit, reconciliation, export and invalidation", async ({browser},info) => {

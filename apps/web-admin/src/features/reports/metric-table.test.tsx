@@ -430,3 +430,40 @@ it("omits reversed and netRefund from commerce totals export and net description
   expect(viMessages.reports.help_net).not.toMatch(/hoàn ròng/i);
   expect(enMessages.reports.help_net).not.toMatch(/net refunds/i);
 });
+
+it("renders metric names as plain text without row detail links across report groups", async () => {
+  board("totals", {}, {
+    ...summary,
+    filter: { group: "COMMERCE", fromDate: "2026-11-01", toDate: "2026-11-01" },
+    dictionary: [
+      { key: "people", group: "COMMERCE", family: "PURCHASE", unit: "person" },
+      { key: "paidOrders", group: "COMMERCE", family: "PURCHASE", unit: "order" },
+      { key: "primary", group: "COMMERCE", family: "MONEY", unit: "VND" },
+      { key: "started", group: "EXAM_LEARNING", family: "ATTEMPT", unit: "attempt" },
+      { key: "tasks", group: "AI", family: "AI_TASK", unit: "task" },
+      { key: "received", group: "SUPPORT", family: "SUPPORT", unit: "ticket" },
+    ],
+    totals: {
+      people: { availability: "DATA", value: 3 },
+      paidOrders: { availability: "DATA", value: 4 },
+      primary: { availability: "DATA", value: 120000 },
+      started: { availability: "DATA", value: 5 },
+      tasks: { availability: "DATA", value: 6 },
+      received: { availability: "DATA", value: 7 },
+    },
+  });
+  const table = await screen.findByRole("table");
+  expect(within(table).queryAllByRole("link")).toHaveLength(0);
+  expect(table.querySelector("svg")).toBeNull();
+  for (const key of ["people", "paidOrders", "primary", "started", "tasks", "received"]) {
+    const header = within(table).getByRole("rowheader", { name: t(key) });
+    expect(header).toBeVisible();
+    expect(header.querySelector("a")).toBeNull();
+  }
+  const links = screen.queryAllByRole("link");
+  expect(links.some((link) => link.getAttribute("href")?.includes("/reports/reconcile"))).toBe(false);
+  expect(viMessages.reports).not.toHaveProperty("details");
+  expect(viMessages.reports).not.toHaveProperty("back");
+  expect(enMessages.reports).not.toHaveProperty("details");
+  expect(enMessages.reports).not.toHaveProperty("back");
+});

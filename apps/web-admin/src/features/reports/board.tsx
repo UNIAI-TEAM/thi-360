@@ -2,9 +2,9 @@
 import { useId, useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getReportDictionary, ReportHttpError } from "@thi360/api-client";
-import { Button, Card, CollapsibleChevron, DetailHeader, ExpandablePanel, NavTabs, NavTab, PageHeader } from "@thi360/ui";
+import { Button, Card, CollapsibleChevron, ExpandablePanel, NavTabs, NavTab, PageHeader } from "@thi360/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowUpRight, Printer, SlidersHorizontal } from "lucide-react";
+import { Printer, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "@/features/session/session-provider";
@@ -29,10 +29,7 @@ import { FILTER_FORM } from "@/features/users/components/list-filters";
 
 const zone = "Asia/Ho_Chi_Minh";
 type GroupDraft = {mode?: Mode; dimension?: string; extra?: Record<string,string>};
-function ReturnLink(props: React.ComponentProps<typeof Link>) {
-  return <Link {...props} scroll={false} />;
-}
-export function Board({ reconcile = false }: { reconcile?: boolean }) {
+export function Board() {
   const session = useSession(),
     locale = useLocale(),
     t = reportLabels(useTranslations("reports"));
@@ -60,18 +57,16 @@ export function Board({ reconcile = false }: { reconcile?: boolean }) {
     return <p role="alert">{t("denied")}</p>;
   return (
     <BoardContent
-      key={JSON.stringify([owner, reconcile])}
+      key={owner}
       {...{
         owner,
         permissions,
         t,
         locale,
-        reconcile,
         snapshot,
         selected,
         requestedGroup: params.get("group"),
         periodFrom: params.get("from"), periodTo: params.get("to"),
-        metric: params.get("metric"),
       }}
     />
   );
@@ -81,22 +76,18 @@ function BoardContent({
   permissions,
   t,
   locale,
-  reconcile,
   snapshot,
   selected,
   requestedGroup, periodFrom, periodTo,
-  metric,
 }: {
   owner: string;
   permissions: string[];
   t: T;
   locale: string;
-  reconcile: boolean;
   snapshot: string | null;
   selected: Mode;
   requestedGroup: string | null;
   periodFrom: string | null; periodTo: string | null;
-  metric: string | null;
 }) {
   const [client] = useState(createBrowserApiClient);
   const dict = useQuery({
@@ -173,7 +164,7 @@ function BoardContent({
   );
   // A tab opens a new report, not a different filter over the previous snapshot.
   const target = groups.find(g => g === requestedGroup);
-  const opening = !snapshot && !reconcile && requestedGroup !== null;
+  const opening = !snapshot && requestedGroup !== null;
   const tabFrom = periodFrom ?? today, tabTo = periodTo ?? today;
   const opened = useQuery({
     queryKey: ["report-tab", owner, requestedGroup, tabFrom, tabTo],
@@ -277,37 +268,12 @@ function BoardContent({
     }
   };
   const result = saved.data;
-  const returnMetric =
-    metric && result?.summary.dictionary?.some((d) => d.key === metric)
-      ? metric
-      : null;
-  const returnedFocus = useRef(false);
   const showingRows = !!result && !busy && !issue && !saved.isFetching &&
     !saved.isError && !dict.isLoading && !dict.isError;
-  useEffect(() => {
-    returnedFocus.current = false;
-  }, [snapshot]);
-  useEffect(() => {
-    if (reconcile || !showingRows || !location.hash.startsWith("#metric-")) return;
-    // A cached summary can arrive while the row links are still unmounted.
-    const target = document.getElementById(location.hash.slice(1));
-    if (!target) return;
-    const frame = requestAnimationFrame(() => {
-      if (!returnedFocus.current || document.activeElement === document.body) {
-        target.focus();
-        returnedFocus.current = true;
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [reconcile, showingRows, snapshot]);
-  const url = snapshot ? go(snapshot, selected) : "/reports";
   return (
     <section className="flex w-full min-w-0 flex-col gap-5 text-text">
-      {reconcile ? <DetailHeader title={t("details")} linkComponent={ReturnLink}
-        back={{label:t("back"),href:url+(returnMetric ? "#metric-"+returnMetric : "#report-result")}}/>
-        : <PageHeader title={t("title")} description={t("intro")}/>}
-      {!reconcile && (
-        <Card padding="md" className="@container">
+      <PageHeader title={t("title")} description={t("intro")}/>
+      <Card padding="md" className="@container">
           <form aria-label={t("filters")} className="flex flex-col gap-3" onSubmit={event=>{event.preventDefault();void applyDraft();}}>
             {groups.length > 0 && <NavTabs aria-label={t("group")} className="w-fit max-w-full rounded-lg bg-subtle p-1 [&_ul]:m-0 [&_ul]:flex-wrap [&_ul]:overflow-visible [&_ul]:p-0">
               {groups.map(g => <NavTab key={g} asChild current={g===group} className="px-3.5 aria-[current=page]:bg-surface aria-[current=page]:shadow-sm">
@@ -352,7 +318,6 @@ function BoardContent({
               </ExpandablePanel>}
           </form>
         </Card>
-      )}
       <section id="report-result" tabIndex={-1} aria-label={t("applied")} className="@container min-w-0 rounded-xl border border-border bg-surface">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-5 py-5 @2xl:px-7">
           <div className="space-y-2">
@@ -365,7 +330,7 @@ function BoardContent({
           </div>
           {snapshot && permissions.includes("REPORT.EXPORT") && !saved.isError && !dict.isError && !issue &&
             <div className="flex flex-wrap gap-2 print:hidden">
-              {showingRows && selected === "totals" && !reconcile &&
+              {showingRows && selected === "totals" &&
                 <Button type="button" variant="secondary" onClick={() => window.print()}><Printer aria-hidden="true" />{t("print")}</Button>}
               <ExportDialog key={snapshot + ":" + selected} client={client}
                 saved={saved.isFetching || busy ? undefined : result} mode={selected} locale={locale} t={t} onFailure={denied} />
@@ -387,14 +352,8 @@ function BoardContent({
               saved={result}
               t={t}
               locale={locale}
-              reconcileHref={
-                reconcile
-                  ? undefined
-                  : url.replace("/reports?", "/reports/reconcile?")
-              }
-              metric={reconcile ? returnMetric : undefined}
             />
-            {selected === "totals" && !reconcile && permissions.includes("REPORT.EXPORT") &&
+            {selected === "totals" && permissions.includes("REPORT.EXPORT") &&
               <PrintNote key={snapshot} t={t} />}
             {result.kind !== "totals" && result.next && (
               <Button onClick={() => setCursor(result.next!)}>
@@ -406,11 +365,6 @@ function BoardContent({
                 <summary className="cursor-pointer font-medium text-primary-text">{t("filters")}</summary>
                 <AppliedScope saved={result} mode={selected} locale={locale} t={t} />
               </details>
-              {!reconcile && (
-                <Link className="inline-flex items-center gap-1 print:hidden font-medium text-primary-text underline underline-offset-4" href={url.replace("/reports?", "/reports/reconcile?")}>
-                  {t("details")}<ArrowUpRight aria-hidden="true" className="size-4" />
-                </Link>
-              )}
             </div>
           </>
         )}

@@ -10755,8 +10755,6 @@
     "comment": "Comments for print",
     "commentHint": "Add context or follow-up actions. Comments apply only to this printout and are not saved.",
     "applied": "Report results",
-    "details": "Reconcile snapshot",
-    "back": "Back to report",
     "next": "Next page",
     "refresh": "Check status",
     "save": "Export CSV",
