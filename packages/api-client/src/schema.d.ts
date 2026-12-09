@@ -3952,6 +3952,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/attempts/{attemptId}/ai-explanations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Đọc trạng thái khối giải thích AI cho mọi câu trong màn xem lại */
+        get: operations["listAttemptAiExplanations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tạo mới hoặc thử lại giải thích AI cho một câu hỏi trong lượt thi */
+        post: operations["requestAttemptItemAiExplanation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/attempts/{attemptId}/answers": {
         parameters: {
             query?: never;
@@ -5165,6 +5199,93 @@ export interface components {
             partCode?: string;
             partName?: string;
         };
+        AiBlockStateCreatable: Omit<components["schemas"]["AiBlockStateDto"], "kind"> & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "Creatable";
+        };
+        AiBlockStateDto: {
+            kind: string;
+        };
+        AiBlockStateFailed: Omit<components["schemas"]["AiBlockStateDto"], "kind"> & {
+            /** @enum {string} */
+            failure: "TIMEOUT" | "PROVIDER_UNAVAILABLE" | "INVALID_RESULT" | "SOURCE_UNAVAILABLE";
+            previous?: components["schemas"]["AiOutputDto"];
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "Failed";
+        };
+        AiBlockStateGenerating: Omit<components["schemas"]["AiBlockStateDto"], "kind"> & {
+            previous?: components["schemas"]["AiOutputDto"];
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "Generating";
+        };
+        AiBlockStateHidden: Omit<components["schemas"]["AiBlockStateDto"], "kind"> & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "Hidden";
+        };
+        AiBlockStateMediaUnsupported: Omit<components["schemas"]["AiBlockStateDto"], "kind"> & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "MediaUnsupported";
+        };
+        AiBlockStateNoBenefit: Omit<components["schemas"]["AiBlockStateDto"], "kind"> & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "NoBenefit";
+        };
+        AiBlockStateNotEnoughData: Omit<components["schemas"]["AiBlockStateDto"], "kind"> & {
+            reasons: string[];
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "NotEnoughData";
+        };
+        AiBlockStateOutdated: Omit<components["schemas"]["AiBlockStateDto"], "kind"> & {
+            previous: components["schemas"]["AiOutputDto"];
+            /** @enum {string} */
+            refresh: "CREATE" | "NONE";
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "Outdated";
+        };
+        AiBlockStatePaused: Omit<components["schemas"]["AiBlockStateDto"], "kind"> & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "Paused";
+        };
+        AiBlockStateReady: Omit<components["schemas"]["AiBlockStateDto"], "kind"> & {
+            output: components["schemas"]["AiOutputDto"];
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "Ready";
+        };
         AiConfigResponse: {
             connections?: {
                 [key: string]: components["schemas"]["AiConnectionResponse"];
@@ -5208,6 +5329,16 @@ export interface components {
         AiModelsResponse: {
             fallback?: boolean;
             models?: string[];
+        };
+        AiOutputDto: {
+            content: {
+                [key: string]: Record<string, never>;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            underReview: boolean;
         };
         AiProbeRequest: {
             connections?: {
@@ -5558,6 +5689,12 @@ export interface components {
             name?: string;
             /** Format: int32 */
             toPosition?: number;
+        };
+        AttemptExplanationsResponse: {
+            /** Format: uuid */
+            attemptId: string;
+            items: components["schemas"]["ItemExplanationResponse"][];
+            locale: string;
         };
         /** @description Một dòng trong lịch sử luyện thi của học viên (LT §11) */
         AttemptHistoryItem: {
@@ -10518,6 +10655,11 @@ export interface components {
             severity?: string;
             subjectCode?: string;
             value?: string;
+        };
+        ItemExplanationResponse: {
+            /** Format: uuid */
+            itemId: string;
+            state: components["schemas"]["AiBlockStateCreatable"] | components["schemas"]["AiBlockStateFailed"] | components["schemas"]["AiBlockStateGenerating"] | components["schemas"]["AiBlockStateHidden"] | components["schemas"]["AiBlockStateMediaUnsupported"] | components["schemas"]["AiBlockStateNoBenefit"] | components["schemas"]["AiBlockStateNotEnoughData"] | components["schemas"]["AiBlockStateOutdated"] | components["schemas"]["AiBlockStatePaused"] | components["schemas"]["AiBlockStateReady"];
         };
         ItemShape: {
             /** Format: int32 */
@@ -51504,6 +51646,267 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAttemptAiExplanations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trạng thái giải thích theo từng câu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AttemptExplanationsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chưa đăng nhập */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không phải tài khoản học viên */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không tìm thấy lượt thi của học viên */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Lượt thi chưa ở trạng thái xem lại được */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    requestAttemptItemAiExplanation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trạng thái khối AI hiện tại của câu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AiBlockStateCreatable"] | components["schemas"]["AiBlockStateFailed"] | components["schemas"]["AiBlockStateGenerating"] | components["schemas"]["AiBlockStateHidden"] | components["schemas"]["AiBlockStateMediaUnsupported"] | components["schemas"]["AiBlockStateNoBenefit"] | components["schemas"]["AiBlockStateNotEnoughData"] | components["schemas"]["AiBlockStateOutdated"] | components["schemas"]["AiBlockStatePaused"] | components["schemas"]["AiBlockStateReady"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chưa đăng nhập */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không có quyền lợi giải thích AI hoặc không phải tài khoản học viên */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Lượt của người khác hoặc câu ngoài phạm vi xem lại */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Lượt chưa xem lại được hoặc câu có tệp chưa hỗ trợ AI */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Precondition Failed */
