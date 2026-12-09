@@ -38,10 +38,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,10 +68,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import vn.unicom.thi360.R
+import vn.unicom.thi360.Thi360Application
+import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewResponse
+import vn.unicom.thi360.core.session.AppSessionContainer
+import vn.unicom.thi360.core.session.SessionState
 import vn.unicom.thi360.core.theme.LocalAppLocale
 import vn.unicom.thi360.core.theme.Thi360Motion
 import vn.unicom.thi360.core.theme.Thi360Theme
@@ -75,11 +85,21 @@ import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.core.ui.LoadStateView
 import vn.unicom.thi360.core.ui.MotionValueRef
 import vn.unicom.thi360.core.ui.Thi360Button
+import vn.unicom.thi360.core.ui.Thi360ExpandableSection
+import vn.unicom.thi360.core.ui.Thi360FilledTonalButton
 import vn.unicom.thi360.core.ui.Thi360IconButton
 import vn.unicom.thi360.core.ui.Thi360OutlinedButton
 import vn.unicom.thi360.core.ui.thi360AnimateItem
+import vn.unicom.thi360.feature.ai.AiBlock
+import vn.unicom.thi360.feature.ai.AiBlockState
+import vn.unicom.thi360.feature.ai.AiIcons
+import vn.unicom.thi360.feature.ai.AiRepository
+import vn.unicom.thi360.feature.ai.ExplanationContent
+import vn.unicom.thi360.feature.ai.ExplanationContentData
+import vn.unicom.thi360.feature.ai.LocalAiRepositoryOverride
 import vn.unicom.thi360.feature.question.model.ItemOutcome
 import vn.unicom.thi360.feature.question.model.QuestionItem
+import vn.unicom.thi360.feature.question.ui.LocalQuestionAfterSolution
 import vn.unicom.thi360.feature.question.ui.QuestionSetView
 import vn.unicom.thi360.feature.question.ui.QuestionView
 import vn.unicom.thi360.feature.result.ResultClickGuard
@@ -107,11 +127,33 @@ fun ReviewScreen(
     assets: AttemptAssetSource? = null,
     formulaEngine: FormulaEngine? = null,
     clickGuard: ResultClickGuard = remember { ResultClickGuard() },
+    onToggleAiExplanation: ((String) -> Unit)? = null,
+    onCollapseAiExplanation: ((String) -> Unit)? = null,
+    onRequestAiExplanation: ((String) -> Unit)? = null,
+    onOpenAiOutput: ((String) -> Unit)? = null,
+    onReportAiOutput: ((String) -> Unit)? = null,
 ) {
     val colors = Thi360Theme.colors
     val subtitle = buildReviewSubtitle(uiState.headerResult)
     val serverErrorTitle = stringResource(R.string.review_errorTitle)
     val serverErrorDescription = stringResource(R.string.review_errorDescription)
+
+    val hasExternalAiCallbacks = onToggleAiExplanation != null ||
+        onCollapseAiExplanation != null ||
+        onRequestAiExplanation != null ||
+        onOpenAiOutput != null
+    val sessionAiBinding = rememberReviewAiSessionBinding(
+        attemptId = uiState.attemptId,
+        enabled = !hasExternalAiCallbacks &&
+            uiState.aiExplanations.isEmpty() &&
+            uiState.loadState is LoadState.Loaded,
+    )
+    val effectiveAiExplanations = sessionAiBinding?.explanations ?: uiState.aiExplanations
+    val effectiveAiOpenIds = sessionAiBinding?.openItemIds ?: uiState.aiOpenItemIds
+    val effectiveOnToggleAi = onToggleAiExplanation ?: sessionAiBinding?.onToggle ?: {}
+    val effectiveOnCollapseAi = onCollapseAiExplanation ?: sessionAiBinding?.onCollapse ?: {}
+    val effectiveOnRequestAi = onRequestAiExplanation ?: sessionAiBinding?.onRequest ?: {}
+    val effectiveOnOpenAiOutput = onOpenAiOutput ?: sessionAiBinding?.onOpenOutput
 
     Column(
         modifier = modifier
@@ -227,6 +269,13 @@ fun ReviewScreen(
                             onNextGroup = onNextGroup,
                             assets = assets,
                             formulaEngine = formulaEngine,
+                            aiExplanations = effectiveAiExplanations,
+                            aiOpenItemIds = effectiveAiOpenIds,
+                            onToggleAiExplanation = effectiveOnToggleAi,
+                            onCollapseAiExplanation = effectiveOnCollapseAi,
+                            onRequestAiExplanation = effectiveOnRequestAi,
+                            onOpenAiOutput = effectiveOnOpenAiOutput,
+                            onReportAiOutput = onReportAiOutput,
                         )
                     }
                 }
@@ -307,6 +356,13 @@ private fun ReviewLoadedBody(
     onNextGroup: () -> Int?,
     assets: AttemptAssetSource?,
     formulaEngine: FormulaEngine?,
+    aiExplanations: Map<String, AiBlockState<ExplanationContentData?>>,
+    aiOpenItemIds: Set<String>,
+    onToggleAiExplanation: (String) -> Unit,
+    onCollapseAiExplanation: (String) -> Unit,
+    onRequestAiExplanation: (String) -> Unit,
+    onOpenAiOutput: ((String) -> Unit)?,
+    onReportAiOutput: ((String) -> Unit)?,
 ) {
     val colors = Thi360Theme.colors
     val statusColors = Thi360Theme.statusColors
@@ -409,6 +465,13 @@ private fun ReviewLoadedBody(
                         listState = questionListState,
                         assets = assets,
                         formulaEngine = formulaEngine,
+                        aiExplanations = aiExplanations,
+                        aiOpenItemIds = aiOpenItemIds,
+                        onToggleAiExplanation = onToggleAiExplanation,
+                        onCollapseAiExplanation = onCollapseAiExplanation,
+                        onRequestAiExplanation = onRequestAiExplanation,
+                        onOpenAiOutput = onOpenAiOutput,
+                        onReportAiOutput = onReportAiOutput,
                         contentPadding = PaddingValues(bottom = 24.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -432,6 +495,13 @@ private fun ReviewLoadedBody(
                         listState = questionListState,
                         assets = assets,
                         formulaEngine = formulaEngine,
+                        aiExplanations = aiExplanations,
+                        aiOpenItemIds = aiOpenItemIds,
+                        onToggleAiExplanation = onToggleAiExplanation,
+                        onCollapseAiExplanation = onCollapseAiExplanation,
+                        onRequestAiExplanation = onRequestAiExplanation,
+                        onOpenAiOutput = onOpenAiOutput,
+                        onReportAiOutput = onReportAiOutput,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -973,6 +1043,13 @@ private fun ReviewQuestionList(
     listState: LazyListState,
     assets: AttemptAssetSource?,
     formulaEngine: FormulaEngine?,
+    aiExplanations: Map<String, AiBlockState<ExplanationContentData?>>,
+    aiOpenItemIds: Set<String>,
+    onToggleAiExplanation: (String) -> Unit,
+    onCollapseAiExplanation: (String) -> Unit,
+    onRequestAiExplanation: (String) -> Unit,
+    onOpenAiOutput: ((String) -> Unit)?,
+    onReportAiOutput: ((String) -> Unit)?,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -1016,29 +1093,309 @@ private fun ReviewQuestionList(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    val item = group.item
-                    if (item is QuestionItem.QuestionSet) {
-                        QuestionSetView(
-                            item = item,
-                            answers = group.childAnswers,
-                            mode = group.mode,
-                            assets = assets,
-                            formulaEngine = formulaEngine,
-                        )
-                    } else {
-                        QuestionView(
-                            item = item,
-                            answer = group.studentAnswer,
-                            mode = group.mode,
-                            assets = assets,
-                            formulaEngine = formulaEngine,
-                        )
+                    CompositionLocalProvider(
+                        LocalQuestionAfterSolution provides { questionItem ->
+                            if (questionItem !is QuestionItem.Essay && questionItem !is QuestionItem.QuestionSet) {
+                                ReviewAiSlot(
+                                    itemId = questionItem.id,
+                                    state = aiExplanations[questionItem.id],
+                                    open = questionItem.id in aiOpenItemIds,
+                                    onToggle = { onToggleAiExplanation(questionItem.id) },
+                                    onCollapse = { onCollapseAiExplanation(questionItem.id) },
+                                    onRequest = { onRequestAiExplanation(questionItem.id) },
+                                    onOpenOutput = onOpenAiOutput,
+                                    onReportOutput = onReportAiOutput,
+                                    formulaEngine = formulaEngine,
+                                )
+                            }
+                        },
+                    ) {
+                        val item = group.item
+                        if (item is QuestionItem.QuestionSet) {
+                            QuestionSetView(
+                                item = item,
+                                answers = group.childAnswers,
+                                mode = group.mode,
+                                assets = assets,
+                                formulaEngine = formulaEngine,
+                            )
+                        } else {
+                            QuestionView(
+                                item = item,
+                                answer = group.studentAnswer,
+                                mode = group.mode,
+                                assets = assets,
+                                formulaEngine = formulaEngine,
+                            )
+                        }
                     }
 
                     group.essayCriteriaBlocks.forEach { block ->
                         EssayCriteriaSection(block = block)
                     }
                 }
+            }
+        }
+    }
+}
+
+private data class ReviewAiSessionBinding(
+    val explanations: Map<String, AiBlockState<ExplanationContentData?>>,
+    val openItemIds: Set<String>,
+    val onToggle: (String) -> Unit,
+    val onCollapse: (String) -> Unit,
+    val onRequest: (String) -> Unit,
+    val onOpenOutput: (String) -> Unit,
+)
+
+@Composable
+private fun rememberReviewAiSessionBinding(
+    attemptId: String,
+    enabled: Boolean,
+): ReviewAiSessionBinding? {
+    if (!enabled) return null
+    val overrideRepo = LocalAiRepositoryOverride.current
+    val context = LocalContext.current
+    val repo = if (overrideRepo != null) {
+        overrideRepo
+    } else {
+        val app = remember(context) { context.applicationContext as? Thi360Application } ?: return null
+        val stack = remember(app) { AppSessionContainer.get(app) }
+        val sessionState by stack.sessionManager.state.collectAsState()
+        val generation by stack.sessionManager.sessionGeneration.collectAsState()
+        if (sessionState !is SessionState.Active) return null
+        remember(stack, generation) { AiRepository.fromSessionStack(stack) }
+    }
+
+    val locale = LocalAppLocale.current
+    val coroutineScope = rememberCoroutineScope()
+    var explanations by remember(attemptId, repo, locale) {
+        mutableStateOf<Map<String, AiBlockState<ExplanationContentData?>>>(emptyMap())
+    }
+    var openItemIds by remember(attemptId, repo, locale) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    val inFlight = remember(attemptId, repo, locale) { LinkedHashSet<String>() }
+
+    suspend fun refreshOnce() {
+        when (val outcome = repo.loadAttemptExplanations(attemptId)) {
+            is ApiResult.Success -> {
+                val merged = LinkedHashMap<String, AiBlockState<ExplanationContentData?>>(
+                    outcome.data.statesByItemId.size,
+                )
+                for ((itemId, incoming) in outcome.data.statesByItemId) {
+                    val existing = explanations[itemId]
+                    merged[itemId] = when {
+                        itemId in inFlight -> AiBlockState.Generating(previous = null)
+                        existing is AiBlockState.NoBenefit && existing.showNotice && incoming is AiBlockState.NoBenefit ->
+                            existing
+                        else -> incoming
+                    }
+                }
+                for ((itemId, existing) in explanations) {
+                    if (itemId !in merged && (itemId in inFlight || (existing is AiBlockState.NoBenefit && existing.showNotice))) {
+                        merged[itemId] = existing
+                    }
+                }
+                explanations = merged
+            }
+            else -> Unit
+        }
+    }
+
+    LaunchedEffect(attemptId, repo, locale) {
+        refreshOnce()
+    }
+
+    val hasGenerating = explanations.values.any { it is AiBlockState.Generating }
+    LaunchedEffect(attemptId, repo, locale, hasGenerating) {
+        if (!hasGenerating) return@LaunchedEffect
+        while (true) {
+            delay(ReviewViewModel.DEFAULT_AI_POLL_INTERVAL_MILLIS)
+            refreshOnce()
+            if (explanations.values.none { it is AiBlockState.Generating }) break
+        }
+    }
+
+    val requestItem: (String) -> Unit = { itemId ->
+        if (inFlight.add(itemId)) {
+            explanations = explanations + (itemId to AiBlockState.Generating(previous = null))
+            openItemIds = openItemIds + itemId
+            coroutineScope.launch {
+                try {
+                    val next = repo.requestAttemptItemExplanation(attemptId, itemId)
+                    explanations = explanations + (itemId to next)
+                } finally {
+                    inFlight.remove(itemId)
+                }
+            }
+        }
+    }
+
+    val toggleItem: (String) -> Unit = { itemId ->
+        if (itemId in openItemIds) {
+            openItemIds = openItemIds - itemId
+        } else {
+            val current = explanations[itemId]
+            openItemIds = openItemIds + itemId
+            if (current is AiBlockState.Creatable) {
+                requestItem(itemId)
+            }
+        }
+    }
+
+    val collapseItem: (String) -> Unit = { itemId ->
+        openItemIds = openItemIds - itemId
+    }
+
+    val openOutput: (String) -> Unit = { outputId ->
+        coroutineScope.launch { repo.recordOutputView(outputId) }
+    }
+
+    return ReviewAiSessionBinding(
+        explanations = explanations,
+        openItemIds = openItemIds,
+        onToggle = toggleItem,
+        onCollapse = collapseItem,
+        onRequest = requestItem,
+        onOpenOutput = openOutput,
+    )
+}
+
+@Composable
+private fun ReviewAiSlot(
+    itemId: String,
+    state: AiBlockState<ExplanationContentData?>?,
+    open: Boolean,
+    onToggle: () -> Unit,
+    onCollapse: () -> Unit,
+    onRequest: () -> Unit,
+    onOpenOutput: ((String) -> Unit)?,
+    onReportOutput: ((String) -> Unit)?,
+    formulaEngine: FormulaEngine?,
+) {
+    if (
+        state == null ||
+        state is AiBlockState.Hidden ||
+        state is AiBlockState.MediaUnsupported ||
+        (state is AiBlockState.NoBenefit && !state.showNotice)
+    ) {
+        return
+    }
+
+    val title = stringResource(R.string.ai_explanation_title)
+
+    if (
+        state is AiBlockState.Paused ||
+        state is AiBlockState.NotEnoughData ||
+        state is AiBlockState.Grading ||
+        state is AiBlockState.Analyzing ||
+        (state is AiBlockState.NoBenefit && state.showNotice)
+    ) {
+        AiBlock(
+            state = state,
+            title = title,
+            open = true,
+            showNoBenefit = state is AiBlockState.NoBenefit && state.showNotice,
+            renderContent = { output ->
+                ExplanationContent(
+                    content = output.content,
+                    formulaEngine = formulaEngine,
+                )
+            },
+            modifier = Modifier.testTag(ReviewTestTags.aiPanel(itemId)),
+        )
+        return
+    }
+
+    val colors = Thi360Theme.colors
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Thi360FilledTonalButton(
+            onClick = onToggle,
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = colors.primaryContainerStrong,
+                contentColor = colors.primaryText,
+            ),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag(ReviewTestTags.aiToggleButton(itemId)),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = AiIcons.Sparkles,
+                    contentDescription = null,
+                    tint = colors.primaryText,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.ai_explanation_button),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
+        Thi360ExpandableSection(
+            visible = open,
+            label = "review_ai_panel_$itemId",
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(ReviewTestTags.aiPanel(itemId)),
+            ) {
+                AiBlock(
+                    state = state,
+                    title = title,
+                    open = open,
+                    onCreate = onRequest,
+                    onRetry = onRequest,
+                    onOpen = onOpenOutput,
+                    onReport = onReportOutput,
+                    renderContent = { output ->
+                        ExplanationContent(
+                            content = output.content,
+                            formulaEngine = formulaEngine,
+                        )
+                    },
+                    headerAction = {
+                        Thi360OutlinedButton(
+                            onClick = onCollapse,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, colors.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textSecondary),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag(ReviewTestTags.aiCollapseButton(itemId)),
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = AiIcons.ChevronUp,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.ai_explanation_collapse),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                    },
+                )
             }
         }
     }
