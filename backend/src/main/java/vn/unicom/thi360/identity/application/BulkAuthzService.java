@@ -229,6 +229,11 @@ public class BulkAuthzService {
             allPermsByCode.put(pe.getCode(), pe);
         }
         List<PermissionEntity> orderedPerms = distinctPermIds.stream().map(permsById::get).toList();
+        EnumSet<Permission> requestedPerms = EnumSet.noneOf(Permission.class);
+        for (PermissionEntity pe : orderedPerms) {
+            Permission.findByCode(pe.getCode()).ifPresent(requestedPerms::add);
+        }
+        permissionSetNormalizer.assertAssignable(requestedPerms, "permissionIds");
         return new ValidatedTargets(distinctUserIds, List.of(), Map.of(), orderedPerms, allPermsByCode);
     }
 

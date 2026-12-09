@@ -122,6 +122,7 @@ public class UserAuthzService {
     private final UserRoleRepository userRoleRepository;
     private final UserPermissionRepository userPermissionRepository;
     private final PermissionQueryService permissionQueryService;
+    private final PermissionSetNormalizer permissionSetNormalizer;
     private final PrivilegeGuard privilegeGuard;
     private final AuthzSnapshotService authzSnapshotService;
     private final CurrentUserProvider currentUserProvider;
@@ -140,6 +141,7 @@ public class UserAuthzService {
             UserRoleRepository userRoleRepository,
             UserPermissionRepository userPermissionRepository,
             PermissionQueryService permissionQueryService,
+            PermissionSetNormalizer permissionSetNormalizer,
             PrivilegeGuard privilegeGuard,
             AuthzSnapshotService authzSnapshotService,
             CurrentUserProvider currentUserProvider,
@@ -154,6 +156,7 @@ public class UserAuthzService {
         this.userRoleRepository = userRoleRepository;
         this.userPermissionRepository = userPermissionRepository;
         this.permissionQueryService = permissionQueryService;
+        this.permissionSetNormalizer = permissionSetNormalizer;
         this.privilegeGuard = privilegeGuard;
         this.authzSnapshotService = authzSnapshotService;
         this.currentUserProvider = currentUserProvider;
@@ -276,6 +279,7 @@ public class UserAuthzService {
         UserAccount user = requireActiveUserForUpdate(userId);
 
         Set<Permission> requested = RoleService.parsePermissions(request.permissionCodes(), messages);
+        permissionSetNormalizer.assertAssignable(requested, "permissionCodes");
         List<UserPermission> existingRows = userPermissionRepository.findAllByIdUserId(userId);
         Map<UUID, PermissionEntity> allPermissionsById = new HashMap<>();
         Map<String, PermissionEntity> allPermissionsByCode = new HashMap<>();

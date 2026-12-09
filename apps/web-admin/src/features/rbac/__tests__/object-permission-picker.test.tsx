@@ -7,7 +7,11 @@ import {
   ObjectPermissionPicker,
   groupPermissionsByObject,
 } from "../components/object-permission-picker";
-import type { RbacTranslator } from "../messages";
+import {
+  KNOWN_OBJECT_CODES,
+  KNOWN_PERMISSION_CODES,
+  type RbacTranslator,
+} from "../messages";
 import type { PermissionResponse } from "../types";
 
 const SAMPLE_PERMISSIONS: PermissionResponse[] = [
@@ -220,5 +224,10 @@ describe("ObjectPermissionPicker (AC-1)", () => {
 
     await user.click(screen.getByRole("checkbox", { name: "Cấp đối tượng Nhật ký" }));
     expect(onChange).toHaveBeenCalledWith(["USER.ASSIGN", "AUDIT.VIEW"]);
+  });
+
+  it("danh mục quyền gán được ở màn Phân quyền không chứa AI_CONFIG.MANAGE", () => {
+    expect(KNOWN_PERMISSION_CODES).not.toContain("AI_CONFIG.MANAGE");
+    expect(KNOWN_OBJECT_CODES).not.toContain("AI_CONFIG");
   });
 });

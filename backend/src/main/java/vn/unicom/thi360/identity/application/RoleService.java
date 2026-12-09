@@ -202,6 +202,7 @@ public class RoleService {
         }
 
         Set<Permission> requested = parsePermissions(request.permissionCodes(), messages);
+        permissionSetNormalizer.assertAssignable(requested, "permissionCodes");
         validateScope(request.access(), requested);
         Set<Permission> normalized = permissionSetNormalizer.normalize(requested);
         privilegeGuard.assertCanGrant(actor, normalized);
@@ -372,6 +373,7 @@ public class RoleService {
         }
 
         Set<Permission> requested = parsePermissions(request.permissionCodes(), messages);
+        permissionSetNormalizer.assertAssignable(requested, "permissionCodes");
         validateScope(role.getAccess(), requested);
 
         List<String> beforeCodes = findRolePermissionCodes(roleId);

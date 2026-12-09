@@ -17,6 +17,7 @@ import vn.unicom.thi360.shared.web.AppMessages;
 public class PermissionSetNormalizer {
 
     public static final String ERROR_PERMISSION_REQUIRES_VIEW = "PERMISSION_REQUIRES_VIEW";
+    public static final String ERROR_PERMISSION_NOT_ASSIGNABLE = "PERMISSION_NOT_ASSIGNABLE";
 
     private final AppMessages messages;
 
@@ -61,6 +62,30 @@ public class PermissionSetNormalizer {
             result.add(p.code());
         }
         return Collections.unmodifiableSet(result);
+    }
+
+    public void assertAssignable(Collection<Permission> permissions) {
+        assertAssignable(permissions, "permissionCodes");
+    }
+
+    public void assertAssignable(Collection<Permission> permissions, String fieldName) {
+        if (permissions == null || permissions.isEmpty()) {
+            return;
+        }
+        String field = (fieldName == null || fieldName.isBlank()) ? "permissionCodes" : fieldName;
+        List<FieldError> errors = permissions.stream()
+                .filter(p -> p != null && !p.assignable())
+                .map(p -> new FieldError(
+                        field,
+                        ERROR_PERMISSION_NOT_ASSIGNABLE,
+                        "Quyền " + p.code() + " không thể gán cho vai trò hoặc tài khoản"))
+                .toList();
+        if (!errors.isEmpty()) {
+            throw new ValidationException(
+                    ERROR_PERMISSION_NOT_ASSIGNABLE,
+                    "Quyền này không thể gán cho vai trò hoặc tài khoản",
+                    errors);
+        }
     }
 
     public void validateRequiredViews(Collection<Permission> permissions) {

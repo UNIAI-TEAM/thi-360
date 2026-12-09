@@ -72,4 +72,15 @@ class PermissionSetNormalizerTest {
 
         assertThat(result).isEmpty();
     }
+
+    @Test
+    void assertAssignable_rejectsNonAssignablePermissionWithPermissionNotAssignable() {
+        assertThatThrownBy(() -> normalizer.assertAssignable(
+                        EnumSet.of(Permission.USER_VIEW, Permission.AI_CONFIG_MANAGE), "permissionCodes"))
+                .isInstanceOf(ValidationException.class)
+                .satisfies(ex -> assertThat(((ValidationException) ex).getCode())
+                        .isEqualTo(PermissionSetNormalizer.ERROR_PERMISSION_NOT_ASSIGNABLE));
+
+        normalizer.assertAssignable(EnumSet.of(Permission.USER_VIEW, Permission.USER_MODIFY), "permissionCodes");
+    }
 }

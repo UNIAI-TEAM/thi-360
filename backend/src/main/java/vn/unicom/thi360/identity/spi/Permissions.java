@@ -33,6 +33,7 @@ public final class Permissions {
     public static final String SUPPORT_MODIFY = "SUPPORT.MODIFY";
     public static final String REPORT_VIEW = "REPORT.VIEW";
     public static final String REPORT_EXPORT = "REPORT.EXPORT";
+    public static final String AI_CONFIG_MANAGE = "AI_CONFIG.MANAGE";
 
     private Permissions() {
     }
