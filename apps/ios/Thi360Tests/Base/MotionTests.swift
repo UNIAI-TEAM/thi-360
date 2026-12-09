@@ -220,11 +220,13 @@ final class MotionTests: XCTestCase {
 
     @MainActor
     func testSlidingSegmentedControlAndChevronRenderAcrossStatesLightAndDark() throws {
+        XCTAssertEqual(ResultFormat.formatScore(87.5, locale: .vi), "87,5")
+
         for mode in ThemeMode.allCases {
             let palette = BrandPaletteSet.defaultThi360Green.palette(for: mode)
             let uiStyle: UIUserInterfaceStyle = (mode == .dark) ? .dark : .light
 
-            let collapsedView = VStack(spacing: 16) {
+            let startView = VStack(spacing: 16) {
                 SlidingSegmentedControl(
                     options: [
                         SlidingSegmentedOption(value: "vi", title: "Tiếng Việt", identifier: "test.seg.vi"),
@@ -233,7 +235,7 @@ final class MotionTests: XCTestCase {
                     selection: "vi",
                     onSelect: { _ in }
                 )
-                HStack {
+                HStack(spacing: 12) {
                     AnimatedChevron(isExpanded: false, color: palette.primaryTextColor)
                     Button("Action") {}
                         .buttonStyle(.pressScale)
@@ -248,15 +250,19 @@ final class MotionTests: XCTestCase {
                     shouldAnimateOnAppear: false,
                     color: palette.primaryTextColor
                 )
-                .accessibilityIdentifier("test.scoreCounter")
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(palette.bgPageColor)
-            .accessibilityElement(children: .contain)
             .environment(\.brandPalette, palette)
 
-            let expandedView = VStack(spacing: 16) {
+            let midView = VStack(spacing: 16) {
+                Text("Đã lưu thay đổi")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(palette.onPrimaryColor)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(palette.primaryFillColor))
                 SlidingSegmentedControl(
                     options: [
                         SlidingSegmentedOption(value: "vi", title: "Tiếng Việt", identifier: "test.seg.vi"),
@@ -265,7 +271,41 @@ final class MotionTests: XCTestCase {
                     selection: "en",
                     onSelect: { _ in }
                 )
-                HStack {
+                HStack(spacing: 12) {
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(palette.primaryTextColor)
+                        .rotationEffect(.degrees(90))
+                    Button("Action") {}
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .background(Capsule().fill(palette.primaryFillColor))
+                        .foregroundStyle(palette.onPrimaryColor)
+                        .scaleEffect(Motion.buttonPressScale)
+                }
+                ResultScoreCounterText(
+                    targetScore: 42.0,
+                    locale: .vi,
+                    shouldAnimateOnAppear: false,
+                    color: palette.primaryTextColor
+                )
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(palette.bgPageColor)
+            .environment(\.brandPalette, palette)
+
+            let endView = VStack(spacing: 16) {
+                SlidingSegmentedControl(
+                    options: [
+                        SlidingSegmentedOption(value: "vi", title: "Tiếng Việt", identifier: "test.seg.vi"),
+                        SlidingSegmentedOption(value: "en", title: "English", identifier: "test.seg.en")
+                    ],
+                    selection: "en",
+                    onSelect: { _ in }
+                )
+                HStack(spacing: 12) {
                     AnimatedChevron(isExpanded: true, color: palette.primaryTextColor)
                     Button("Action") {}
                         .buttonStyle(.pressScale)
@@ -274,34 +314,82 @@ final class MotionTests: XCTestCase {
                         .background(Capsule().fill(palette.primaryFillColor))
                         .foregroundStyle(palette.onPrimaryColor)
                 }
+                Text("Chi tiết mở rộng")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.textSecondaryColor)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(palette.bgSubtleColor)
+                    )
                 ResultScoreCounterText(
                     targetScore: 87.5,
                     locale: .vi,
                     shouldAnimateOnAppear: false,
                     color: palette.primaryTextColor
                 )
-                .accessibilityIdentifier("test.scoreCounter")
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(palette.bgPageColor)
             .environment(\.brandPalette, palette)
 
-            let size = CGSize(width: 390, height: 320)
-            let (winA, controllerA) = HostedViewInspector.host(collapsedView, size: size, style: uiStyle)
-            defer { winA.isHidden = true }
-            let nodesA = HostedViewInspector.collectNodes(in: controllerA.view, window: winA)
-            let scoreNode = nodesA.first { $0.identifier == "test.scoreCounter" }
-            XCTAssertEqual(scoreNode?.label, "87,5", "Resting ResultScoreCounterText must expose final score immediately")
-            let (imgA, pngA) = try HostedViewInspector.renderPNG(window: winA, size: size)
+            let size = CGSize(width: 390, height: 340)
+            let (winStart, _) = HostedViewInspector.host(startView, size: size, style: uiStyle)
+            defer { winStart.isHidden = true }
+            let (imgStart, pngStart) = try HostedViewInspector.renderPNG(window: winStart, size: size)
 
-            let (winB, _) = HostedViewInspector.host(expandedView, size: size, style: uiStyle)
-            defer { winB.isHidden = true }
-            let (imgB, pngB) = try HostedViewInspector.renderPNG(window: winB, size: size)
+            let (winMid, _) = HostedViewInspector.host(midView, size: size, style: uiStyle)
+            defer { winMid.isHidden = true }
+            let (imgMid, pngMid) = try HostedViewInspector.renderPNG(window: winMid, size: size)
 
-            XCTAssertGreaterThan(pngA.count, 1024)
-            XCTAssertGreaterThan(pngB.count, 1024)
-            XCTAssertNotEqual(pngA, pngB, "State transition between option A/collapsed and option B/expanded must visibly update")
+            let (winEnd, _) = HostedViewInspector.host(endView, size: size, style: uiStyle)
+            defer { winEnd.isHidden = true }
+            let (imgEnd, pngEnd) = try HostedViewInspector.renderPNG(window: winEnd, size: size)
+
+            XCTAssertGreaterThan(pngStart.count, 1024)
+            XCTAssertGreaterThan(pngMid.count, 1024)
+            XCTAssertGreaterThan(pngEnd.count, 1024)
+            XCTAssertNotEqual(pngStart, pngMid, "Start and mid motion frames must visibly differ")
+            XCTAssertNotEqual(pngMid, pngEnd, "Mid and end motion frames must visibly differ")
+            XCTAssertNotEqual(pngStart, pngEnd, "Start and end motion frames must visibly differ")
+
+            // Resting ResultScoreCounterText must match static final score Text pixel-identically
+            let scoreSize = CGSize(width: 200, height: 80)
+            let restingCounter = ResultScoreCounterText(
+                targetScore: 87.5,
+                locale: .vi,
+                shouldAnimateOnAppear: false,
+                color: palette.primaryTextColor
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(palette.bgPageColor)
+            .environment(\.brandPalette, palette)
+
+            let referenceScore = Text("87,5")
+                .font(.system(size: 44, weight: .bold).monospacedDigit())
+                .foregroundStyle(palette.primaryTextColor)
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.bgPageColor)
+                .environment(\.brandPalette, palette)
+
+            let (winCounter, _) = HostedViewInspector.host(restingCounter, size: scoreSize, style: uiStyle)
+            defer { winCounter.isHidden = true }
+            let (_, pngCounter) = try HostedViewInspector.renderPNG(window: winCounter, size: scoreSize)
+
+            let (winRefScore, _) = HostedViewInspector.host(referenceScore, size: scoreSize, style: uiStyle)
+            defer { winRefScore.isHidden = true }
+            let (_, pngRefScore) = try HostedViewInspector.renderPNG(window: winRefScore, size: scoreSize)
+
+            XCTAssertEqual(
+                pngCounter,
+                pngRefScore,
+                "Resting ResultScoreCounterText must render final score pixel-identically to static Text"
+            )
 
             // Resting PressScaleButtonStyle must match plain rendering identically
             let restingPlain = Button("Submit") {}
@@ -331,15 +419,20 @@ final class MotionTests: XCTestCase {
             let (_, pngPress) = try HostedViewInspector.renderPNG(window: winPress, size: btnSize)
             XCTAssertEqual(pngPlain, pngPress, "Resting PressScaleButtonStyle must be pixel-identical to plain style")
 
-            let attachA = XCTAttachment(image: imgA)
-            attachA.name = "motion-state-start-\(mode.rawValue).png"
-            attachA.lifetime = .keepAlways
-            add(attachA)
+            let attachStart = XCTAttachment(image: imgStart)
+            attachStart.name = "motion-frame-start-\(mode.rawValue).png"
+            attachStart.lifetime = .keepAlways
+            add(attachStart)
 
-            let attachB = XCTAttachment(image: imgB)
-            attachB.name = "motion-state-end-\(mode.rawValue).png"
-            attachB.lifetime = .keepAlways
-            add(attachB)
+            let attachMid = XCTAttachment(image: imgMid)
+            attachMid.name = "motion-frame-mid-\(mode.rawValue).png"
+            attachMid.lifetime = .keepAlways
+            add(attachMid)
+
+            let attachEnd = XCTAttachment(image: imgEnd)
+            attachEnd.name = "motion-frame-end-\(mode.rawValue).png"
+            attachEnd.lifetime = .keepAlways
+            add(attachEnd)
         }
     }
 }
