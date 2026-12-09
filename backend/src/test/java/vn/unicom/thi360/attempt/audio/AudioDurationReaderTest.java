@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -23,6 +24,7 @@ import org.springframework.jdbc.core.RowMapper;
 import vn.unicom.thi360.attempt.application.AudioDurationReader;
 import vn.unicom.thi360.attempt.application.AudioDurationReader.AudioAssetInvalidException;
 import vn.unicom.thi360.attempt.application.AudioDurationReader.AudioAssetMissingException;
+import vn.unicom.thi360.attempt.spi.AudioDurationPort;
 import vn.unicom.thi360.questionbank.domain.QuestionAssetSignature;
 import vn.unicom.thi360.questionbank.domain.QuestionAssetSignature.AttachmentSignature;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
@@ -255,5 +257,149 @@ class AudioDurationReaderTest {
                 .thenThrow(new ExternalServiceException("STORAGE_DOWN"));
         assertThatThrownBy(() -> reader.resolveDurationMs(downId))
                 .isInstanceOf(ExternalServiceException.class);
+    }
+
+    @Test
+    void readsMp342SecondsThroughPort() {
+        AudioDurationPort port = newPort();
+        byte[] mp3 = AudioAssetFixture.readResource("ai/audio/silence-42s.mp3");
+
+        for (String mime : new String[] {"audio/mpeg", "audio/mp3", "AUDIO/MPEG; charset=binary", null}) {
+            AudioDurationPort.Duration duration = port.read(mp3, mime);
+            assertThat(duration.readable()).isTrue();
+            assertThat(duration.seconds()).isEqualByComparingTo("42");
+        }
+    }
+
+    @Test
+    void readsWavThreeSecondsThroughPort() {
+        AudioDurationPort port = newPort();
+        byte[] wav = AudioAssetFixture.readResource("ai/audio/silence-3s.wav");
+
+        for (String mime : new String[] {"audio/wav", "audio/x-wav", "audio/wave; codecs=1", null}) {
+            AudioDurationPort.Duration duration = port.read(wav, mime);
+            assertThat(duration.readable()).isTrue();
+            assertThat(duration.seconds()).isEqualByComparingTo("3");
+        }
+    }
+
+    @Test
+    void readsWavWithExtraChunksAndOddPadding() {
+        AudioDurationPort port = newPort();
+        byte[] junkData = "hello".getBytes(StandardCharsets.US_ASCII);
+        byte[] junkChunk = wavChunk("JUNK", junkData);
+        byte[] fmtBody = new byte[18];
+        writeUint16Le(fmtBody, 0, 1);
+        writeUint16Le(fmtBody, 2, 1);
+        writeUint32Le(fmtBody, 4, 8_000L);
+        writeUint32Le(fmtBody, 8, 16_000L);
+        writeUint16Le(fmtBody, 12, 2);
+        writeUint16Le(fmtBody, 14, 16);
+        byte[] fmtChunk = wavChunk("fmt ", fmtBody);
+        byte[] dataChunk = wavChunk("data", new byte[48_000]);
+        byte[] wav = wrapRiffWave(concat(junkChunk, fmtChunk, dataChunk));
+
+        AudioDurationPort.Duration duration = port.read(wav, "audio/wav");
+
+        assertThat(duration.readable()).isTrue();
+        assertThat(duration.seconds()).isEqualByComparingTo("3");
+    }
+
+    @Test
+    void returnsUnreadableForOggAndUnsupportedMimes() {
+        AudioDurationPort port = newPort();
+        byte[] ogg = AudioAssetFixture.readResource("ai/audio/sample.ogg");
+        byte[] mp3 = AudioAssetFixture.readResource("ai/audio/silence-42s.mp3");
+
+        for (String mime : new String[] {"audio/ogg", "application/octet-stream", null}) {
+            AudioDurationPort.Duration duration = port.read(ogg, mime);
+            assertThat(duration.readable()).isFalse();
+            assertThat(duration.seconds()).isEqualByComparingTo(BigDecimal.ZERO);
+        }
+
+        AudioDurationPort.Duration oggMimeWithMp3Bytes = port.read(mp3, "audio/ogg");
+        assertThat(oggMimeWithMp3Bytes.readable()).isFalse();
+        assertThat(oggMimeWithMp3Bytes.seconds()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void returnsUnreadableWithoutThrowingForCorruptInputs() {
+        AudioDurationPort port = newPort();
+        byte[] wav = AudioAssetFixture.readResource("ai/audio/silence-3s.wav");
+        byte[] truncatedWav = java.util.Arrays.copyOf(wav, wav.length - 10);
+        byte[] zeroByteRateWav = wav.clone();
+        writeUint32Le(zeroByteRateWav, 28, 0L);
+        byte[] overflowRiffSizeWav = wav.clone();
+        writeUint32Le(overflowRiffSizeWav, 4, 0xFFFF_FFFFL);
+        byte[] emptyDataWav =
+                wrapRiffWave(concat(wavChunk("fmt ", validPcmFmtBody()), wavChunk("data", new byte[0])));
+        byte[] missingDataWav = wrapRiffWave(wavChunk("fmt ", validPcmFmtBody()));
+        byte[] headerOnlyMp3 = AudioAssetFixture.readResource("attempt/audio/header-only.mp3");
+        byte[] garbage = "not valid audio".getBytes(StandardCharsets.UTF_8);
+
+        assertUnreadable(port.read(null, "audio/wav"));
+        assertUnreadable(port.read(new byte[0], "audio/mpeg"));
+        assertUnreadable(port.read(garbage, "audio/mpeg"));
+        assertUnreadable(port.read(garbage, "audio/wav"));
+        assertUnreadable(port.read(headerOnlyMp3, "audio/mpeg"));
+        assertUnreadable(port.read(truncatedWav, "audio/wav"));
+        assertUnreadable(port.read(zeroByteRateWav, "audio/wav"));
+        assertUnreadable(port.read(overflowRiffSizeWav, "audio/wav"));
+        assertUnreadable(port.read(emptyDataWav, "audio/wav"));
+        assertUnreadable(port.read(missingDataWav, "audio/wav"));
+    }
+
+    @Test
+    void durationRecordRejectsInvalidStates() {
+        assertThatThrownBy(() -> new AudioDurationPort.Duration(BigDecimal.ONE, false))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AudioDurationPort.Duration(BigDecimal.ZERO, true))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static AudioDurationPort newPort() {
+        return new AudioDurationReader(
+                mock(JdbcTemplate.class),
+                mock(QuestionAssetContentPort.class),
+                Clock.systemUTC());
+    }
+
+    private static void assertUnreadable(AudioDurationPort.Duration duration) {
+        assertThat(duration.readable()).isFalse();
+        assertThat(duration.seconds()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    private static byte[] validPcmFmtBody() {
+        byte[] fmtBody = new byte[16];
+        writeUint16Le(fmtBody, 0, 1);
+        writeUint16Le(fmtBody, 2, 1);
+        writeUint32Le(fmtBody, 4, 8_000L);
+        writeUint32Le(fmtBody, 8, 16_000L);
+        writeUint16Le(fmtBody, 12, 2);
+        writeUint16Le(fmtBody, 14, 16);
+        return fmtBody;
+    }
+
+    private static byte[] wavChunk(String id, byte[] payload) {
+        int pad = payload.length & 1;
+        byte[] chunk = new byte[8 + payload.length + pad];
+        System.arraycopy(id.getBytes(StandardCharsets.US_ASCII), 0, chunk, 0, 4);
+        writeUint32Le(chunk, 4, payload.length);
+        System.arraycopy(payload, 0, chunk, 8, payload.length);
+        return chunk;
+    }
+
+    private static byte[] wrapRiffWave(byte[] body) {
+        byte[] out = new byte[12 + body.length];
+        System.arraycopy("RIFF".getBytes(StandardCharsets.US_ASCII), 0, out, 0, 4);
+        writeUint32Le(out, 4, 4L + body.length);
+        System.arraycopy("WAVE".getBytes(StandardCharsets.US_ASCII), 0, out, 8, 4);
+        System.arraycopy(body, 0, out, 12, body.length);
+        return out;
+    }
+
+    private static void writeUint16Le(byte[] buf, int offset, int val) {
+        buf[offset] = (byte) (val & 0xFF);
+        buf[offset + 1] = (byte) ((val >>> 8) & 0xFF);
     }
 }
