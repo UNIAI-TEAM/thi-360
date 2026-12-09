@@ -249,9 +249,7 @@ final class ResultViewTests: XCTestCase {
         XCTAssertEqual(sinkPending.nodes["result.actions.pendingReviewNote"]?.label, "Câu tự luận xem lại được sau khi chấm xong.")
         winPending.isHidden = true
 
-        let legacyScored = try ResultTestFixtures.decodeResult(variant: "zero-score") { root in
-            root["reviewAvailable"] = true
-        }
+        let legacyScored = try ResultTestFixtures.decodeResult(variant: "zero-score")
         vm.setStateForTesting(loadState: .loaded(value: legacyScored, stale: false))
         let (winLegacyScored, _, sinkLegacyScored, _) = ResultViewTestHelper.host(
             ResultView(
@@ -269,9 +267,7 @@ final class ResultViewTests: XCTestCase {
         XCTAssertEqual(sinkLegacyScored.nodes["result.actions.reviewButton"]?.label, "Xem lại bài")
         winLegacyScored.isHidden = true
 
-        let regrading = try ResultTestFixtures.decodeResult(variant: "regrading") { root in
-            root["reviewAvailable"] = true
-        }
+        let regrading = try ResultTestFixtures.decodeResult(variant: "regrading")
         vm.setStateForTesting(loadState: .loaded(value: regrading, stale: false))
         let (winRegrading, _, sinkRegrading, _) = ResultViewTestHelper.host(
             ResultView(
