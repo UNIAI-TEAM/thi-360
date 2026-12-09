@@ -159,6 +159,7 @@ thi360:
     enc-key: ${THI360_FILE_ENC_KEY:}
   ai:
     enc-key: ${THI360_AI_ENC_KEY:}
+    call-timeout: ${THI360_AI_CALL_TIMEOUT:60s}
   outbox:
     scheduling:
       enabled: true
