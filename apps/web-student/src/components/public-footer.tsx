@@ -41,7 +41,6 @@ const categories = [
 const policies = [
   ["terms", "/dieu-khoan-giao-dich-chung"],
   ["privacy", "/chinh-sach-bao-mat-thong-tin"],
-  ["shipping", "/dieu-khoan-giao-dich-chung#delivery"],
 ] as const;
 
 export function PublicFooter({ variant = "default" }: { variant?: "default" | "landing" }) {
