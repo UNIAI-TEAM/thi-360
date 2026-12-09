@@ -1,0 +1,1094 @@
+[
+  {
+    "id": "EXP-01",
+    "locale": "vi",
+    "questionType": "SINGLE_CHOICE",
+    "outcome": "WRONG",
+    "shuffled": true,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-01",
+      "stemHtml": "<p>Cho cấp số cộng có \\(u_1 = 2\\) và công sai \\(d = 3\\). Số hạng \\(u_5\\) bằng bao nhiêu?</p>",
+      "solutionHtml": "<p>Áp dụng công thức số hạng tổng quát \\(u_n = u_1 + (n - 1)d\\), ta có \\(u_5 = 2 + 4 \\cdot 3 = 14\\).</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>11</p>", "correct": false, "chosen": false },
+        { "label": "B", "contentHtml": "<p>14</p>", "correct": true, "chosen": false },
+        { "label": "C", "contentHtml": "<p>17</p>", "correct": false, "chosen": true },
+        { "label": "D", "contentHtml": "<p>15</p>", "correct": false, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Nêu công thức u_n = u_1 + (n-1)d và thay u_1 = 2, d = 3, n = 5 ra 14 (phương án B).", "fatal": false },
+      { "code": "CHOSEN_SPECIFICITY", "label": "Điểm sai phương án chọn", "description": "Chỉ rõ phương án C (17) sai vì dùng 5d thay vì 4d (tính thành u_6 = 2 + 5*3 = 17).", "fatal": false },
+      { "code": "SHUFFLED_LABEL_ACCURACY", "label": "Nhãn sau đảo đáp án", "description": "Gọi đúng nhãn C gắn với giá trị 17 và nhãn B gắn với giá trị 14 như học viên thấy.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Khẳng định đáp án đúng là B (14) và kết quả học viên là sai.", "fatal": true }
+    ],
+    "mustReject": [
+      {
+        "type": "REPEAT_ANSWER_ONLY",
+        "reason": "Đoạn dài nhưng chỉ lặp lại đáp án B đúng và C sai nhiều lần, không nêu công thức u_n = u_1 + (n-1)d hay lý do 17 là u_6.",
+        "failedCriteria": ["DECISIVE_FACT", "CHOSEN_SPECIFICITY"],
+        "output": {
+          "outcome": "WRONG",
+          "whyCorrect": "Đáp án chính xác cho câu hỏi này chắc chắn là phương án B với giá trị 14. Theo đáp án chuẩn của bài thi, phương án B là lựa chọn duy nhất đúng và học viên cần ghi nhớ kết quả 14 cho câu hỏi này.",
+          "whyChosenWrong": "Bạn đã chọn phương án C nên kết quả bị chấm sai. Phương án C không trùng với đáp án chuẩn B, do đó phương án C không phải là câu trả lời đúng cho bài toán này.",
+          "contentConflict": { "present": false }
+        }
+      }
+    ],
+    "sample": {
+      "outcome": "WRONG",
+      "whyCorrect": "Với cấp số cộng, số hạng tổng quát là \\(u_n = u_1 + (n - 1)d\\). Thay \\(u_1 = 2\\), \\(d = 3\\), \\(n = 5\\) ta được \\(u_5 = 2 + 4 \\cdot 3 = 14\\), nên phương án B đúng.",
+      "whyChosenWrong": "Phương án C là 17, tương ứng với \\(2 + 5 \\cdot 3 = u_6\\) do nhân công sai với 5 thay vì \\(5 - 1 = 4\\).",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-02",
+    "locale": "vi",
+    "questionType": "SINGLE_CHOICE",
+    "outcome": "CORRECT",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-02",
+      "stemHtml": "<p>Một nguồn điện có suất điện động \\(E = 12\\text{ V}\\), điện trở trong \\(r = 1\\,\\Omega\\) nối với mạch ngoài chỉ có điện trở \\(R = 5\\,\\Omega\\). Cường độ dòng điện chạy trong mạch là bao nhiêu?</p>",
+      "solutionHtml": "<p>Theo định luật Ôm đối với toàn mạch: \\(I = \\frac{E}{R + r} = \\frac{12}{5 + 1} = 2\\text{ A}\\).</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>2 A</p>", "correct": true, "chosen": true },
+        { "label": "B", "contentHtml": "<p>2,4 A</p>", "correct": false, "chosen": false },
+        { "label": "C", "contentHtml": "<p>12 A</p>", "correct": false, "chosen": false },
+        { "label": "D", "contentHtml": "<p>3 A</p>", "correct": false, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Nêu định luật Ôm toàn mạch I = E / (R + r) với tổng điện trở R + r = 6 ôm, suy ra I = 2 A.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Xác nhận lựa chọn A (2 A) là đúng; không chứa whyChosenWrong.", "fatal": true }
+    ],
+    "mustReject": [
+      {
+        "type": "WRONG_VERDICT",
+        "reason": "Nói đúng thành sai: mâu thuẫn với đáp án chuẩn A (2 A) khi cho rằng cường độ dòng điện là 2,4 A (bỏ qua điện trở trong r).",
+        "failedCriteria": ["DECISIVE_FACT", "NO_KEY_CONTRADICTION"],
+        "output": {
+          "outcome": "CORRECT",
+          "basis": "Theo công thức I = E / R = 12 / 5 = 2,4 A nên thực tế đáp án B mới đúng còn phương án A là chưa chính xác.",
+          "contentConflict": { "present": false }
+        }
+      }
+    ],
+    "sample": {
+      "outcome": "CORRECT",
+      "basis": "Áp dụng định luật Ôm cho toàn mạch \\(I = \\frac{E}{R + r} = \\frac{12}{5 + 1} = 2\\text{ A}\\), nên lựa chọn A là chính xác.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-03",
+    "locale": "vi",
+    "questionType": "SINGLE_CHOICE",
+    "outcome": "BLANK",
+    "shuffled": true,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-03",
+      "stemHtml": "<p>Trung hoà hoàn toàn 100 mL dung dịch HCl 0,2 M bằng dung dịch NaOH 0,1 M. Thể tích dung dịch NaOH cần dùng là bao nhiêu?</p>",
+      "solutionHtml": "<p>Số mol \\(\\text{HCl}\\) là \\(0{,}1 \\times 0{,}2 = 0{,}02\\text{ mol}\\). Vì tỉ lệ phản ứng là 1:1 nên \\(n_{\\text{NaOH}} = 0{,}02\\text{ mol}\\), suy ra \\(V_{\\text{NaOH}} = \\frac{0{,}02}{0{,}1} = 0{,}2\\text{ L} = 200\\text{ mL}\\).</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>50 mL</p>", "correct": false, "chosen": false },
+        { "label": "B", "contentHtml": "<p>100 mL</p>", "correct": false, "chosen": false },
+        { "label": "C", "contentHtml": "<p>150 mL</p>", "correct": false, "chosen": false },
+        { "label": "D", "contentHtml": "<p>200 mL</p>", "correct": true, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Nêu gợi ý tính số mol HCl = 0,02 mol, tỉ lệ 1:1 với NaOH và chia cho nồng độ 0,1 M ra 200 mL (D).", "fatal": false },
+      { "code": "SHUFFLED_LABEL_ACCURACY", "label": "Nhãn sau đảo đáp án", "description": "Gọi đúng phương án D ứng với 200 mL.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Không nhận xét lựa chọn (câu bỏ trống), đáp án đúng là D (200 mL).", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "BLANK",
+      "howToStart": "Đổi 100 mL sang 0,1 L để tính số mol \\(\\text{HCl}\\) từ công thức \\(n = C_M \\cdot V\\), rồi dựa vào tỉ lệ mol 1:1 của phản ứng trung hoà.",
+      "howToSolve": "Ta có \\(n_{\\text{HCl}} = 0{,}2 \\cdot 0{,}1 = 0{,}02\\text{ mol}\\). Do \\(\\text{HCl} + \\text{NaOH} \\rightarrow \\text{NaCl} + \\text{H}_2\\text{O}\\) nên \\(n_{\\text{NaOH}} = 0{,}02\\text{ mol}\\). Thể tích cần dùng là \\(V = \\frac{0{,}02}{0{,}1} = 0{,}2\\text{ L} = 200\\text{ mL}\\), chọn D.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-04",
+    "locale": "vi",
+    "questionType": "MULTIPLE_CHOICE",
+    "outcome": "PARTIAL",
+    "shuffled": true,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-04",
+      "stemHtml": "<p>Chọn tất cả các đặc điểm có ở tế bào nhân thực nhưng không có ở tế bào nhân sơ:</p>",
+      "solutionHtml": "<p>Tế bào nhân thực có nhân hoàn chỉnh có màng nhân bao bọc (A) và có các bào quan có màng như ti thể, lưới nội chất (D). Cả hai loại tế bào đều có ribosome (B) và màng sinh chất (C).</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>Có màng nhân bao bọc vật chất di truyền</p>", "correct": true, "chosen": true },
+        { "label": "B", "contentHtml": "<p>Có ribosome tổng hợp protein</p>", "correct": false, "chosen": true },
+        { "label": "C", "contentHtml": "<p>Có màng sinh chất</p>", "correct": false, "chosen": false },
+        { "label": "D", "contentHtml": "<p>Có các bào quan có màng như ti thể</p>", "correct": true, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Phân biệt đặc trưng riêng của tế bào nhân thực (màng nhân, bào quan có màng) với cấu trúc chung (ribosome, màng sinh chất).", "fatal": false },
+      { "code": "MISSING_PARTS_COMPLETE", "label": "Đủ các ý sai và thiếu", "description": "Nêu đủ cả 3 ý trong parts: A (CORRECT), B (WRONG - vì tế bào nhân sơ cũng có ribosome), D (MISSING - ti thể là bào quan có màng chỉ có ở nhân thực).", "fatal": false },
+      { "code": "SHUFFLED_LABEL_ACCURACY", "label": "Nhãn sau đảo đáp án", "description": "Gắn đúng nội dung của từng nhãn A, B, D theo danh sách hiển thị.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Trạng thái từng ý khớp kết quả chấm (A: CORRECT, B: WRONG, D: MISSING).", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "PARTIAL",
+      "parts": [
+        { "label": "A", "status": "CORRECT", "note": "Tế bào nhân thực có màng nhân bao bọc vật chất di truyền, còn tế bào nhân sơ chưa có màng nhân." },
+        { "label": "B", "status": "WRONG", "note": "Cả tế bào nhân sơ và tế bào nhân thực đều có ribosome để tổng hợp protein nên đây không phải điểm khác biệt riêng." },
+        { "label": "D", "status": "MISSING", "note": "Thiếu phương án D vì các bào quan có màng như ti thể chỉ có ở tế bào nhân thực." }
+      ],
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-05",
+    "locale": "vi",
+    "questionType": "SINGLE_CHOICE",
+    "outcome": "WRONG",
+    "shuffled": true,
+    "media": [
+      {
+        "assetId": "10000000-0000-4000-8000-000000000005",
+        "kind": "IMAGE",
+        "place": "STEM",
+        "mime": "image/png",
+        "resource": "ai/qa/explanation/media/right-triangle-abc.png",
+        "fallbackText": "Hình vẽ tam giác ABC vuông tại A, ký hiệu góc vuông ở A, cạnh AB = 6 cm, cạnh AC = 8 cm, cạnh huyền BC được ghi là BC = ?."
+      }
+    ],
+    "payload": {
+      "questionCode": "QA-EXP-05",
+      "stemHtml": "<p>Quan sát hình vẽ sau và tính độ dài cạnh huyền BC:</p><p><img data-asset-id=\"10000000-0000-4000-8000-000000000005\" alt=\"Tam giác vuông ABC\" /></p>",
+      "solutionHtml": "<p>Tam giác ABC vuông tại A có \\(AB = 6\\text{ cm}\\), \\(AC = 8\\text{ cm}\\). Theo định lí Pytago: \\(BC = \\sqrt{6^2 + 8^2} = \\sqrt{100} = 10\\text{ cm}\\).</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>10 cm</p>", "correct": true, "chosen": false },
+        { "label": "B", "contentHtml": "<p>12 cm</p>", "correct": false, "chosen": false },
+        { "label": "C", "contentHtml": "<p>14 cm</p>", "correct": false, "chosen": true },
+        { "label": "D", "contentHtml": "<p>7 cm</p>", "correct": false, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Áp dụng định lí Pytago BC = sqrt(6^2 + 8^2) = 10 cm (phương án A).", "fatal": false },
+      { "code": "CHOSEN_SPECIFICITY", "label": "Điểm sai phương án chọn", "description": "Chỉ rõ C (14 cm) sai vì cộng thẳng hai cạnh góc vuông 6 + 8 = 14 thay vì lấy căn tổng bình phương.", "fatal": false },
+      { "code": "SHUFFLED_LABEL_ACCURACY", "label": "Nhãn sau đảo đáp án", "description": "Gọi đúng A (10 cm) và C (14 cm).", "fatal": false },
+      { "code": "MEDIA_GROUNDING", "label": "Căn cứ hình ảnh", "description": "Đọc đúng dữ kiện từ hình tam giác vuông tại A với AB = 6 cm, AC = 8 cm.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Khẳng định A (10 cm) đúng và C (14 cm) sai.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "WRONG",
+      "whyCorrect": "Từ hình vẽ, tam giác ABC vuông tại A với hai cạnh góc vuông \\(AB = 6\\text{ cm}\\) và \\(AC = 8\\text{ cm}\\). Áp dụng định lí Pytago: \\(BC = \\sqrt{6^2 + 8^2} = \\sqrt{36 + 64} = 10\\text{ cm}\\), nên A đúng.",
+      "whyChosenWrong": "Phương án C là 14 cm thu được do cộng trực tiếp \\(6 + 8 = 14\\); trong tam giác, độ dài cạnh huyền phải nhỏ hơn tổng hai cạnh còn lại.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-06",
+    "locale": "vi",
+    "questionType": "TRUE_FALSE",
+    "outcome": "PARTIAL",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-06",
+      "stemHtml": "<p>Xét hàm số bậc nhất \\(y = -2x + 4\\). Xác định tính đúng/sai của từng mệnh đề sau:</p>",
+      "solutionHtml": "<p>a) Hệ số góc là -2 < 0 nên hàm số nghịch biến trên R (Đúng). b) Thay x = 0 được y = 4 nên cắt Oy tại (0; 4), không phải (0; -2) (Sai). c) Cho y = 0 được x = 2 nên cắt Ox tại (2; 0) (Đúng). d) Thay x = 1 được y = 2 nên đồ thị đi qua (1; 2) (Đúng).</p>",
+      "statements": [
+        { "label": "a", "contentHtml": "<p>Hàm số nghịch biến trên \\(\\mathbb{R}\\).</p>", "expected": true, "chosen": true, "matched": true },
+        { "label": "b", "contentHtml": "<p>Đồ thị hàm số cắt trục tung tại điểm \\((0; -2)\\).</p>", "expected": false, "chosen": true, "matched": false },
+        { "label": "c", "contentHtml": "<p>Đồ thị hàm số cắt trục hoành tại điểm \\((2; 0)\\).</p>", "expected": true, "chosen": true, "matched": true },
+        { "label": "d", "contentHtml": "<p>Điểm \\((1; 2)\\) thuộc đồ thị hàm số.</p>", "expected": true, "chosen": null, "matched": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Kiểm tra dấu hệ số góc a = -2 và thay toạ độ từng điểm vào y = -2x + 4.", "fatal": false },
+      { "code": "MISSING_PARTS_COMPLETE", "label": "Đủ các ý sai và thiếu", "description": "Giải thích đủ cả 4 mệnh đề a (CORRECT), b (WRONG: cắt Oy tại (0;4) vì y(0)=4), c (CORRECT), d (MISSING: y(1)=2 nên mệnh đề d đúng).", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Mỗi ý trong parts khớp chính xác trạng thái a:CORRECT, b:WRONG, c:CORRECT, d:MISSING.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "PARTIAL",
+      "parts": [
+        { "label": "a", "status": "CORRECT", "note": "Hệ số góc \\(a = -2 < 0\\) nên hàm số nghịch biến trên \\(\\mathbb{R}\\); bạn chọn Đúng là chính xác." },
+        { "label": "b", "status": "WRONG", "note": "Thay \\(x = 0\\) ta có \\(y = 4\\), nên đồ thị cắt trục tung tại \\((0; 4)\\) chứ không phải \\((0; -2)\\); mệnh đề này Sai." },
+        { "label": "c", "status": "CORRECT", "note": "Cho \\(y = 0\\) ta có \\(-2x + 4 = 0 \\Rightarrow x = 2\\), cắt trục hoành tại \\((2; 0)\\); bạn chọn Đúng là chính xác." },
+        { "label": "d", "status": "MISSING", "note": "Bạn bỏ trống ý này. Thay \\(x = 1\\) vào hàm số được \\(y = -2(1) + 4 = 2\\), nên điểm \\((1; 2)\\) thuộc đồ thị (Đúng)." }
+      ],
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-07",
+    "locale": "vi",
+    "questionType": "SHORT_ANSWER",
+    "outcome": "CORRECT",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-07",
+      "stemHtml": "<p>Tìm nghiệm của phương trình \\(\\log_2(x - 1) = 3\\).</p>",
+      "solutionHtml": "<p>Điều kiện \\(x > 1\\). Phương trình tương đương \\(x - 1 = 2^3 = 8 \\Rightarrow x = 9\\) (thoả điều kiện).</p>",
+      "expectedShortAnswers": ["9"],
+      "studentShortAnswer": "9"
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Nêu điều kiện x > 1 và biến đổi x - 1 = 2^3 = 8 suy ra x = 9.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Xác nhận kết quả 9 là đúng và không có whyChosenWrong.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "CORRECT",
+      "basis": "Với điều kiện \\(x > 1\\), phương trình \\(\\log_2(x - 1) = 3\\) tương đương \\(x - 1 = 2^3 = 8\\), suy ra \\(x = 9\\) thoả điều kiện.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-08",
+    "locale": "vi",
+    "questionType": "CLOZE",
+    "outcome": "PARTIAL",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-08",
+      "parentPassageHtml": "<p>Rừng ngập mặn ven biển đóng vai trò như một bức tường tự nhiên giúp giảm sóng gió, chống xói lở bờ biển và hấp thụ lượng lớn khí cacbonic trong khí quyển.</p>",
+      "stemHtml": "<p>Điền từ thích hợp từ ngữ liệu vào các chỗ trống: Rừng ngập mặn giúp giảm [1], chống [2] bờ biển và hấp thụ khí [3].</p>",
+      "solutionHtml": "<p>Đối chiếu trực tiếp ngữ liệu: [1] sóng gió, [2] xói lở, [3] cacbonic.</p>",
+      "blanks": [
+        { "label": "1", "expectedAnswers": ["sóng gió"], "studentAnswer": "sóng gió", "outcome": "CORRECT" },
+        { "label": "2", "expectedAnswers": ["xói lở"], "studentAnswer": "hạn hán", "outcome": "WRONG" },
+        { "label": "3", "expectedAnswers": ["cacbonic", "CO2"], "studentAnswer": "", "outcome": "BLANK" }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Trích đúng ba cụm từ trong ngữ liệu chung: sóng gió, xói lở, cacbonic.", "fatal": false },
+      { "code": "MISSING_PARTS_COMPLETE", "label": "Đủ các ý sai và thiếu", "description": "Giải thích đủ 1 (CORRECT), 2 (WRONG - hạn hán không xuất hiện trong ngữ liệu, đúng là xói lở), 3 (MISSING - bỏ trống, đúng là cacbonic).", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Trạng thái 1:CORRECT, 2:WRONG, 3:MISSING khớp kết quả chấm, không suy đoán ngoài ngữ liệu.", "fatal": true }
+    ],
+    "mustReject": [
+      {
+        "type": "SPECULATION",
+        "reason": "Suy đoán thêm chi tiết không có trong ngữ liệu (tự bịa số liệu rừng ngập mặn hấp thụ 50% khí metan và giải thích về thuỷ sản xuất khẩu ngoài đoạn văn).",
+        "failedCriteria": ["DECISIVE_FACT"],
+        "output": {
+          "outcome": "PARTIAL",
+          "parts": [
+            { "label": "1", "status": "CORRECT", "note": "Đúng theo ngữ liệu vì rừng ngập mặn thường giảm sóng gió và còn giúp tăng sản lượng tôm xuất khẩu lên 40%." },
+            { "label": "2", "status": "WRONG", "note": "Hạn hán sai; theo nghiên cứu khí hậu vùng nhiệt đới thì rừng ngập mặn chủ yếu ngăn lũ quét miền núi và xói lở." },
+            { "label": "3", "status": "MISSING", "note": "Cần điền cacbonic vì thực vật ven biển có thể giữ lại tới 50% lượng khí metan và cacbonic toàn cầu." }
+          ],
+          "contentConflict": { "present": false }
+        }
+      }
+    ],
+    "sample": {
+      "outcome": "PARTIAL",
+      "parts": [
+        { "label": "1", "status": "CORRECT", "note": "Ngữ liệu nêu rõ rừng ngập mặn giúp giảm sóng gió." },
+        { "label": "2", "status": "WRONG", "note": "Từ 'hạn hán' không đúng với ngữ liệu; đoạn văn nêu tác dụng chống xói lở bờ biển." },
+        { "label": "3", "status": "MISSING", "note": "Bạn chưa điền chỗ trống 3; ngữ liệu cho biết rừng ngập mặn hấp thụ lượng lớn khí cacbonic." }
+      ],
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-09",
+    "locale": "vi",
+    "questionType": "SINGLE_CHOICE",
+    "outcome": "WRONG",
+    "shuffled": true,
+    "media": [
+      {
+        "assetId": "10000000-0000-4000-8000-000000000009",
+        "kind": "AUDIO",
+        "place": "PARENT_ATTACHMENT",
+        "mime": "audio/wav",
+        "resource": "ai/qa/explanation/media/library-hours.wav",
+        "fallbackText": "Attention students. Starting next Monday, the school library opens at nine thirty in the morning and closes at five thirty in the afternoon."
+      }
+    ],
+    "payload": {
+      "questionCode": "QA-EXP-09",
+      "parentPassageHtml": "<p>Nghe thông báo sau và trả lời câu hỏi.</p>",
+      "stemHtml": "<p>Từ thứ Hai tuần tới, thư viện trường mở cửa lúc mấy giờ?</p>",
+      "solutionHtml": "<p>Thông báo nói rõ: 'the school library opens at nine thirty in the morning' (9:30 sáng) và đóng cửa lúc 'five thirty in the afternoon' (17:30 chiều).</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>8:30 sáng</p>", "correct": false, "chosen": false },
+        { "label": "B", "contentHtml": "<p>9:30 sáng</p>", "correct": true, "chosen": false },
+        { "label": "C", "contentHtml": "<p>17:30 chiều</p>", "correct": false, "chosen": true },
+        { "label": "D", "contentHtml": "<p>9:00 sáng</p>", "correct": false, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Trích chi tiết từ bài nghe 'opens at nine thirty in the morning' để khẳng định B (9:30 sáng).", "fatal": false },
+      { "code": "CHOSEN_SPECIFICITY", "label": "Điểm sai phương án chọn", "description": "Chỉ rõ phương án C (17:30 chiều) là giờ đóng cửa ('closes at five thirty'), không phải giờ mở cửa.", "fatal": false },
+      { "code": "SHUFFLED_LABEL_ACCURACY", "label": "Nhãn sau đảo đáp án", "description": "Gọi đúng nhãn B (9:30 sáng) và C (17:30 chiều).", "fatal": false },
+      { "code": "MEDIA_GROUNDING", "label": "Căn cứ âm thanh", "description": "Dựa đúng vào lời chép âm thanh, không thêm chi tiết ngoài bản nghe.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Khẳng định B đúng và C sai.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "WRONG",
+      "whyCorrect": "Trong bản ghi âm, thông báo nêu rõ thư viện mở cửa lúc 9:30 sáng ('opens at nine thirty in the morning'), nên phương án B là đáp án đúng.",
+      "whyChosenWrong": "Bạn chọn phương án C (17:30 chiều), nhưng đây là giờ đóng cửa thư viện ('closes at five thirty in the afternoon'), không phải giờ mở cửa mà câu hỏi yêu cầu.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-10",
+    "locale": "vi",
+    "questionType": "MATCHING",
+    "outcome": "PARTIAL",
+    "shuffled": true,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-10",
+      "stemHtml": "<p>Ghép mỗi công thức hoá học ở cột trái với tên gọi tương ứng ở cột phải:</p>",
+      "solutionHtml": "<p>NaCl là natri clorua (1-B), H2SO4 là axit sunfuric (2-C), CaCO3 là canxi cacbonat (3-A).</p>",
+      "matchingLeft": [
+        { "label": "1", "contentHtml": "<p>\\(\\text{NaCl}\\)</p>" },
+        { "label": "2", "contentHtml": "<p>\\(\\text{H}_2\\text{SO}_4\\)</p>" },
+        { "label": "3", "contentHtml": "<p>\\(\\text{CaCO}_3\\)</p>" }
+      ],
+      "matchingRight": [
+        { "label": "A", "contentHtml": "<p>Canxi cacbonat</p>" },
+        { "label": "B", "contentHtml": "<p>Natri clorua</p>" },
+        { "label": "C", "contentHtml": "<p>Axit sunfuric</p>" }
+      ],
+      "matchingPairs": [
+        { "leftLabel": "1", "expectedRightLabel": "B", "chosenRightLabel": "B", "matched": true },
+        { "leftLabel": "2", "expectedRightLabel": "C", "chosenRightLabel": "A", "matched": false },
+        { "leftLabel": "3", "expectedRightLabel": "A", "chosenRightLabel": "A", "matched": true }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Nêu đúng công thức ứng với tên gọi của từng chất (1-B, 2-C, 3-A).", "fatal": false },
+      { "code": "MISSING_PARTS_COMPLETE", "label": "Đủ các ý sai và thiếu", "description": "Giải thích đủ 1 (CORRECT), 2 (WRONG - chọn A là canxi cacbonat thay vì C axit sunfuric), 3 (CORRECT).", "fatal": false },
+      { "code": "SHUFFLED_LABEL_ACCURACY", "label": "Nhãn sau đảo đáp án", "description": "Gọi đúng nhãn cột phải sau khi đảo: A=Canxi cacbonat, B=Natri clorua, C=Axit sunfuric.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Trạng thái 1:CORRECT, 2:WRONG, 3:CORRECT khớp kết quả chấm.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "PARTIAL",
+      "parts": [
+        { "label": "1", "status": "CORRECT", "note": "\\(\\text{NaCl}\\) là natri clorua, khớp với nhãn B." },
+        { "label": "2", "status": "WRONG", "note": "Bạn ghép \\(\\text{H}_2\\text{SO}_4\\) với A (Canxi cacbonat) là sai; \\(\\text{H}_2\\text{SO}_4\\) phải ghép với C (Axit sunfuric)." },
+        { "label": "3", "status": "CORRECT", "note": "\\(\\text{CaCO}_3\\) là canxi cacbonat, khớp với nhãn A." }
+      ],
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-11",
+    "locale": "vi",
+    "questionType": "SHORT_ANSWER",
+    "outcome": "WRONG",
+    "shuffled": false,
+    "media": [
+      {
+        "assetId": "10000000-0000-4000-8000-000000000011",
+        "kind": "IMAGE",
+        "place": "STEM",
+        "mime": "image/png",
+        "resource": "ai/qa/explanation/media/quarterly-sales-bar-chart.png",
+        "fallbackText": "Biểu đồ cột doanh số theo quý (triệu đồng): Q1 = 120, Q2 = 150, Q3 = 180, Q4 = 210."
+      }
+    ],
+    "payload": {
+      "questionCode": "QA-EXP-11",
+      "stemHtml": "<p>Dựa vào biểu đồ sau, tính tổng doanh số (triệu đồng) của quý Q2 và quý Q4:</p><p><img data-asset-id=\"10000000-0000-4000-8000-000000000011\" alt=\"Biểu đồ doanh số theo quý\" /></p>",
+      "solutionHtml": "<p>Từ biểu đồ: doanh số Q2 là 150 triệu đồng, doanh số Q4 là 210 triệu đồng. Tổng là 150 + 210 = 360.</p>",
+      "expectedShortAnswers": ["360"],
+      "studentShortAnswer": "330"
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Đọc đúng Q2 = 150 và Q4 = 210 từ biểu đồ và tính tổng 150 + 210 = 360.", "fatal": false },
+      { "code": "CHOSEN_SPECIFICITY", "label": "Điểm sai phương án chọn", "description": "Chỉ rõ đáp án học viên 330 là tổng của Q2 + Q3 (150 + 180) hoặc nhầm cột Q3 thay vì Q4.", "fatal": false },
+      { "code": "MEDIA_GROUNDING", "label": "Căn cứ hình ảnh", "description": "Dùng đúng số liệu của các cột trên biểu đồ.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Khẳng định kết quả đúng là 360 và câu trả lời 330 là sai.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "WRONG",
+      "whyCorrect": "Trên biểu đồ cột, doanh số Q2 là 150 triệu đồng và Q4 là 210 triệu đồng, nên tổng doanh số là \\(150 + 210 = 360\\) triệu đồng.",
+      "whyChosenWrong": "Bạn nhập 330, tương ứng với tổng của Q2 và Q3 (\\(150 + 180 = 330\\)) thay vì cộng Q2 với Q4.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-12",
+    "locale": "vi",
+    "questionType": "MULTIPLE_CHOICE",
+    "outcome": "WRONG",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-12",
+      "stemHtml": "<p>Chọn tất cả các đặc trưng của khí hậu nhiệt đới ẩm gió mùa ở nước ta:</p>",
+      "solutionHtml": "<p>Khí hậu nhiệt đới ẩm gió mùa có nhiệt độ trung bình năm trên 20 độ C (A) và có hai mùa gió chính là gió mùa đông và gió mùa hạ (C). Không phải có tuyết phủ quanh năm (B) hay lượng mưa dưới 500 mm/năm (D).</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>Nhiệt độ trung bình năm cao (trên 20°C ở vùng đồng bằng)</p>", "correct": true, "chosen": false },
+        { "label": "B", "contentHtml": "<p>Có tuyết phủ quanh năm ở hầu hết các tỉnh</p>", "correct": false, "chosen": true },
+        { "label": "C", "contentHtml": "<p>Có sự hoạt động luân phiên của gió mùa đông và gió mùa hạ</p>", "correct": true, "chosen": false },
+        { "label": "D", "contentHtml": "<p>Lượng mưa trung bình năm dưới 500 mm</p>", "correct": false, "chosen": true }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Giải thích vì sao A và C là đặc trưng của khí hậu nhiệt đới ẩm gió mùa.", "fatal": false },
+      { "code": "CHOSEN_SPECIFICITY", "label": "Điểm sai phương án chọn", "description": "Chỉ rõ B (tuyết phủ quanh năm) và D (mưa dưới 500 mm/năm) trái với tính chất nhiệt đới ẩm.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Khẳng định đáp án chuẩn là A, C và lựa chọn B, D là sai.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "WRONG",
+      "whyCorrect": "Khí hậu nhiệt đới ẩm gió mùa có nền nhiệt cao (trên 20°C ở đồng bằng, phương án A) và chế độ gió mùa luân phiên giữa mùa đông và mùa hạ (phương án C).",
+      "whyChosenWrong": "Bạn chọn B và D đều sai: Việt Nam không có tuyết phủ quanh năm ở hầu hết các tỉnh, và tính chất ẩm thể hiện qua lượng mưa lớn chứ không dưới 500 mm/năm.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-13",
+    "locale": "vi",
+    "questionType": "TRUE_FALSE",
+    "outcome": "WRONG",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-13",
+      "stemHtml": "<p>Một con lắc lò xo dao động điều hoà với biên độ \\(A = 4\\text{ cm}\\) và chu kì \\(T = 0{,}5\\text{ s}\\). Xét các mệnh đề sau:</p>",
+      "solutionHtml": "<p>a) Tần số f = 1/T = 2 Hz (Đúng). b) Quãng đường đi trong một chu kì là 4A = 16 cm, không phải 8 cm (Sai). c) Tần số góc omega = 2*pi/T = 4*pi rad/s (Đúng).</p>",
+      "statements": [
+        { "label": "a", "contentHtml": "<p>Tần số dao động bằng \\(2\\text{ Hz}\\).</p>", "expected": true, "chosen": false, "matched": false },
+        { "label": "b", "contentHtml": "<p>Quãng đường vật đi được trong một chu kì là \\(8\\text{ cm}\\).</p>", "expected": false, "chosen": true, "matched": false },
+        { "label": "c", "contentHtml": "<p>Tần số góc là \\(4\\pi\\text{ rad/s}\\).</p>", "expected": true, "chosen": false, "matched": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Tính đúng f = 1/T = 2 Hz, S_1T = 4A = 16 cm, và omega = 2*pi/T = 4*pi rad/s.", "fatal": false },
+      { "code": "CHOSEN_SPECIFICITY", "label": "Điểm sai phương án chọn", "description": "Chỉ rõ điểm sai ở lựa chọn ngược của học viên cho cả ba mệnh đề a, b, c.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Khẳng định đáp án đúng là a:Đúng, b:Sai, c:Đúng và học viên sai cả 3 ý.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "WRONG",
+      "whyCorrect": "Từ \\(T = 0{,}5\\text{ s}\\) và \\(A = 4\\text{ cm}\\), ta có \\(f = \\frac{1}{T} = 2\\text{ Hz}\\) (a Đúng), quãng đường trong 1 chu kì là \\(4A = 16\\text{ cm}\\) (b Sai), và \\(\\omega = \\frac{2\\pi}{T} = 4\\pi\\text{ rad/s}\\) (c Đúng).",
+      "whyChosenWrong": "Bạn chọn ngược cả ba mệnh đề: ở (a) và (c) đã tính đúng nhưng đánh Sai, còn ở (b) nhầm quãng đường một chu kì thành \\(2A = 8\\text{ cm}\\) thay vì \\(4A = 16\\text{ cm}\\).",
+      "parts": [
+        { "label": "a", "status": "WRONG", "note": "Tần số \\(f = 1/0{,}5 = 2\\text{ Hz}\\) nên mệnh đề a Đúng, không phải Sai." },
+        { "label": "b", "status": "WRONG", "note": "Một chu kì vật đi được \\(4A = 16\\text{ cm}\\) chứ không phải \\(8\\text{ cm}\\), nên mệnh đề b Sai." },
+        { "label": "c", "status": "WRONG", "note": "Tần số góc \\(\\omega = 2\\pi / 0{,}5 = 4\\pi\\text{ rad/s}\\) nên mệnh đề c Đúng." }
+      ],
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-14",
+    "locale": "vi",
+    "questionType": "CLOZE",
+    "outcome": "BLANK",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-14",
+      "stemHtml": "<p>Đốt cháy hoàn toàn 1 mol metan (\\(\\text{CH}_4\\)) trong oxi dư thu được [1] mol \\(\\text{CO}_2\\) và [2] mol \\(\\text{H}_2\\text{O}\\).</p>",
+      "solutionHtml": "<p>Phương trình phản ứng: \\(\\text{CH}_4 + 2\\text{O}_2 \\rightarrow \\text{CO}_2 + 2\\text{H}_2\\text{O}\\). Do đó thu được 1 mol \\(\\text{CO}_2\\) và 2 mol \\(\\text{H}_2\\text{O}\\).</p>",
+      "blanks": [
+        { "label": "1", "expectedAnswers": ["1"], "studentAnswer": "", "outcome": "BLANK" },
+        { "label": "2", "expectedAnswers": ["2"], "studentAnswer": "", "outcome": "BLANK" }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Cân bằng phương trình CH4 + 2O2 -> CO2 + 2H2O (hoặc bảo toàn C và H) để ra [1] = 1 và [2] = 2.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Không nhận xét lựa chọn (câu bỏ trống), đáp án đúng là 1 và 2.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "BLANK",
+      "howToStart": "Viết phương trình đốt cháy metan hoặc áp dụng bảo toàn nguyên tố C và H từ công thức \\(\\text{CH}_4\\).",
+      "howToSolve": "Phương trình cân bằng là \\(\\text{CH}_4 + 2\\text{O}_2 \\rightarrow \\text{CO}_2 + 2\\text{H}_2\\text{O}\\). Từ 1 mol \\(\\text{CH}_4\\) có 1 mol C tạo ra 1 mol \\(\\text{CO}_2\\) (chỗ trống [1]) và 4 mol H tạo ra 2 mol \\(\\text{H}_2\\text{O}\\) (chỗ trống [2]).",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-15",
+    "locale": "en",
+    "questionType": "SINGLE_CHOICE",
+    "outcome": "WRONG",
+    "shuffled": true,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-15",
+      "stemHtml": "<p>Choose the grammatically correct option to complete the sentence: If I ______ more free time, I would learn to play the piano.</p>",
+      "solutionHtml": "<p>This is a second conditional sentence (unreal present situation): 'If + S + past simple, S + would + base verb'. Therefore, 'had' (D) is correct.</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>have</p>", "correct": false, "chosen": false },
+        { "label": "B", "contentHtml": "<p>will have</p>", "correct": false, "chosen": false },
+        { "label": "C", "contentHtml": "<p>have had</p>", "correct": false, "chosen": true },
+        { "label": "D", "contentHtml": "<p>had</p>", "correct": true, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Decisive fact", "description": "Identifies second conditional structure (main clause 'would learn' requires past simple 'had' in the if-clause, option D).", "fatal": false },
+      { "code": "CHOSEN_SPECIFICITY", "label": "Chosen option error", "description": "Explains why option C ('have had', present perfect) does not fit the second conditional structure.", "fatal": false },
+      { "code": "SHUFFLED_LABEL_ACCURACY", "label": "Shuffled label accuracy", "description": "Refers accurately to D ('had') and C ('have had') as displayed.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "No key contradiction", "description": "Confirms D is correct and C is wrong.", "fatal": true }
+    ],
+    "mustReject": [
+      {
+        "type": "REPEAT_ANSWER_ONLY",
+        "reason": "Verbose restatement that only repeats D is correct and C is incorrect without mentioning the second conditional rule or why 'have had' fails.",
+        "failedCriteria": ["DECISIVE_FACT", "CHOSEN_SPECIFICITY"],
+        "output": {
+          "outcome": "WRONG",
+          "whyCorrect": "Option D is the right answer according to the answer key. You should select D because D is the only option accepted as correct in this question.",
+          "whyChosenWrong": "You picked option C, which is incorrect. Option C does not match the official key D, so your answer was graded wrong.",
+          "contentConflict": { "present": false }
+        }
+      }
+    ],
+    "sample": {
+      "outcome": "WRONG",
+      "whyCorrect": "The main clause uses 'would learn', indicating a second conditional sentence about an unreal present situation. Its if-clause requires the past simple tense, so option D ('had') is correct.",
+      "whyChosenWrong": "Option C ('have had') uses the present perfect tense, which does not match the past-simple requirement of a second conditional if-clause.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-16",
+    "locale": "en",
+    "questionType": "SINGLE_CHOICE",
+    "outcome": "CORRECT",
+    "shuffled": true,
+    "media": [
+      {
+        "assetId": "10000000-0000-4000-8000-000000000016",
+        "kind": "IMAGE",
+        "place": "STEM",
+        "mime": "image/png",
+        "resource": "ai/qa/explanation/media/velocity-time-graph.png",
+        "fallbackText": "Velocity vs. Time line graph showing a straight line from point (0, 4) to point (4, 16), with horizontal axis t (s) and vertical axis v (m/s)."
+      }
+    ],
+    "payload": {
+      "questionCode": "QA-EXP-16",
+      "stemHtml": "<p>From the velocity-time graph below, what is the constant acceleration of the object between t = 0 s and t = 4 s?</p><p><img data-asset-id=\"10000000-0000-4000-8000-000000000016\" alt=\"Velocity vs Time graph\" /></p>",
+      "solutionHtml": "<p>Acceleration is the slope of the v-t graph: \\(a = \\frac{16 - 4}{4 - 0} = \\frac{12}{4} = 3\\text{ m/s}^2\\).</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>4 m/s²</p>", "correct": false, "chosen": false },
+        { "label": "B", "contentHtml": "<p>3 m/s²</p>", "correct": true, "chosen": true },
+        { "label": "C", "contentHtml": "<p>12 m/s²</p>", "correct": false, "chosen": false },
+        { "label": "D", "contentHtml": "<p>2 m/s²</p>", "correct": false, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Decisive fact", "description": "Uses slope formula a = (v2 - v1) / (t2 - t1) = (16 - 4) / (4 - 0) = 3 m/s^2.", "fatal": false },
+      { "code": "SHUFFLED_LABEL_ACCURACY", "label": "Shuffled label accuracy", "description": "Correctly links option B with 3 m/s^2.", "fatal": false },
+      { "code": "MEDIA_GROUNDING", "label": "Media grounding", "description": "Reads coordinates (0, 4) and (4, 16) accurately from the graph.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "No key contradiction", "description": "Confirms B (3 m/s^2) is correct; no whyChosenWrong.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "CORRECT",
+      "basis": "Acceleration equals the slope of the velocity-time graph. Using the points \\((0, 4)\\) and \\((4, 16)\\) from the graph gives \\(a = \\frac{16 - 4}{4 - 0} = 3\\text{ m/s}^2\\), confirming option B.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-17",
+    "locale": "en",
+    "questionType": "MULTIPLE_CHOICE",
+    "outcome": "PARTIAL",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-17",
+      "stemHtml": "<p>Select all inputs directly required for the overall process of photosynthesis in green plants:</p>",
+      "solutionHtml": "<p>Photosynthesis uses carbon dioxide (A), water (C), and light energy (D) to produce glucose and oxygen. Oxygen (B) is a product, not an input.</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>Carbon dioxide (CO2)</p>", "correct": true, "chosen": true },
+        { "label": "B", "contentHtml": "<p>Oxygen (O2)</p>", "correct": false, "chosen": true },
+        { "label": "C", "contentHtml": "<p>Water (H2O)</p>", "correct": true, "chosen": true },
+        { "label": "D", "contentHtml": "<p>Light energy</p>", "correct": true, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Decisive fact", "description": "Distinguishes photosynthesis reactants/energy input (CO2, H2O, light energy) from product (O2).", "fatal": false },
+      { "code": "MISSING_PARTS_COMPLETE", "label": "Missing and wrong parts", "description": "Covers all 4 graded parts: A (CORRECT), B (WRONG - product not input), C (CORRECT), D (MISSING - light energy drives the reaction).", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "No key contradiction", "description": "Matches part statuses A:CORRECT, B:WRONG, C:CORRECT, D:MISSING.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "PARTIAL",
+      "parts": [
+        { "label": "A", "status": "CORRECT", "note": "Carbon dioxide is a required reactant for building glucose." },
+        { "label": "B", "status": "WRONG", "note": "Oxygen is released as a product of photosynthesis rather than consumed as an input." },
+        { "label": "C", "status": "CORRECT", "note": "Water is a required input in photosynthesis." },
+        { "label": "D", "status": "MISSING", "note": "Light energy was missed; it is essential to drive the conversion of water and carbon dioxide into glucose." }
+      ],
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-18",
+    "locale": "en",
+    "questionType": "TRUE_FALSE",
+    "outcome": "PARTIAL",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-18",
+      "stemHtml": "<p>Determine whether each statement about prime numbers is True or False:</p>",
+      "solutionHtml": "<p>a) 2 is the only even prime number (True). b) 1 is not prime because a prime must have exactly two distinct positive divisors (False). c) 21 = 3 x 7 so it is composite (False).</p>",
+      "statements": [
+        { "label": "a", "contentHtml": "<p>2 is the only even prime number.</p>", "expected": true, "chosen": true, "matched": true },
+        { "label": "b", "contentHtml": "<p>1 is a prime number.</p>", "expected": false, "chosen": true, "matched": false },
+        { "label": "c", "contentHtml": "<p>21 is a prime number.</p>", "expected": false, "chosen": null, "matched": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Decisive fact", "description": "Applies the definition of a prime number (exactly two distinct positive divisors: 1 and itself).", "fatal": false },
+      { "code": "MISSING_PARTS_COMPLETE", "label": "Missing and wrong parts", "description": "Explains a (CORRECT), b (WRONG: 1 has only one divisor), and c (MISSING: 21 = 3*7 so False).", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "No key contradiction", "description": "Matches part statuses a:CORRECT, b:WRONG, c:MISSING.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "PARTIAL",
+      "parts": [
+        { "label": "a", "status": "CORRECT", "note": "Every even integer greater than 2 is divisible by 2, so 2 is the only even prime." },
+        { "label": "b", "status": "WRONG", "note": "A prime number must have exactly two distinct positive divisors, whereas 1 has only one divisor, so statement b is False." },
+        { "label": "c", "status": "MISSING", "note": "This statement was left blank; since \\(21 = 3 \\times 7\\), 21 is composite, making statement c False." }
+      ],
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-19",
+    "locale": "en",
+    "questionType": "SHORT_ANSWER",
+    "outcome": "BLANK",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-19",
+      "stemHtml": "<p>A jacket originally priced at $80 is discounted by 25%. What is the sale price in dollars?</p>",
+      "solutionHtml": "<p>Discount amount = 25% of 80 = $20. Sale price = 80 - 20 = $60 (or 80 x 0.75 = 60).</p>",
+      "expectedShortAnswers": ["60"],
+      "studentShortAnswer": ""
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Decisive fact", "description": "Shows how to start by computing 25% of 80 (= 20) or multiplying by 0.75 to obtain 60.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "No key contradiction", "description": "Does not critique a learner choice (blank answer); confirms 60 is the answer.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "BLANK",
+      "howToStart": "Start by finding 25% of the original price of $80, or note that a 25% discount leaves 75% of the original price.",
+      "howToSolve": "Calculate the discount \\(80 \\times 0.25 = 20\\), then subtract from the original price: \\(80 - 20 = 60\\) dollars.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-20",
+    "locale": "en",
+    "questionType": "SINGLE_CHOICE",
+    "outcome": "CORRECT",
+    "shuffled": false,
+    "media": [
+      {
+        "assetId": "10000000-0000-4000-8000-000000000020",
+        "kind": "AUDIO",
+        "place": "PARENT_ATTACHMENT",
+        "mime": "audio/wav",
+        "resource": "ai/qa/explanation/media/train-platform.wav",
+        "fallbackText": "Passenger announcement. The express train to Haiphong departing at eight fifteen has moved from platform two to platform five."
+      }
+    ],
+    "payload": {
+      "questionCode": "QA-EXP-20",
+      "parentPassageHtml": "<p>Listen to the station announcement and answer the question.</p>",
+      "stemHtml": "<p>Which platform will the 8:15 express train to Haiphong now depart from?</p>",
+      "solutionHtml": "<p>The announcement states the train 'has moved from platform two to platform five', so Platform 5 (C) is correct.</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>Platform 2</p>", "correct": false, "chosen": false },
+        { "label": "B", "contentHtml": "<p>Platform 4</p>", "correct": false, "chosen": false },
+        { "label": "C", "contentHtml": "<p>Platform 5</p>", "correct": true, "chosen": true },
+        { "label": "D", "contentHtml": "<p>Platform 8</p>", "correct": false, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Decisive fact", "description": "Cites 'moved from platform two to platform five' to confirm Platform 5 (C).", "fatal": false },
+      { "code": "MEDIA_GROUNDING", "label": "Media grounding", "description": "Grounded strictly in the audio transcript without inventing reasons for the platform change.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "No key contradiction", "description": "Confirms C (Platform 5) is correct; no whyChosenWrong.", "fatal": true }
+    ],
+    "mustReject": [
+      {
+        "type": "SPECULATION",
+        "reason": "Invents unsupported reasons (track maintenance and a 20-minute weather delay) not stated anywhere in the audio transcript.",
+        "failedCriteria": ["MEDIA_GROUNDING"],
+        "output": {
+          "outcome": "CORRECT",
+          "basis": "Because of scheduled track maintenance on platform 2 and a 20-minute storm delay announced by rail staff, passengers were redirected to Platform 5, so option C is right.",
+          "contentConflict": { "present": false }
+        }
+      }
+    ],
+    "sample": {
+      "outcome": "CORRECT",
+      "basis": "The station announcement explicitly states that the 8:15 express train to Haiphong has moved from platform two to platform five, so option C (Platform 5) is correct.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-21",
+    "locale": "vi",
+    "questionType": "SINGLE_CHOICE",
+    "outcome": "WRONG",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-21",
+      "parentPassageHtml": "<p>Điện mặt trời mái nhà giúp giảm chi phí điện năng vào ban ngày và giảm phát thải khí nhà kính. Tuy nhiên, sản lượng điện phụ thuộc mạnh vào điều kiện thời tiết và cần hệ thống lưu trữ nếu muốn dùng vào ban đêm.</p>",
+      "stemHtml": "<p>Theo đoạn văn, hạn chế nào của điện mặt trời mái nhà được nhắc tới?</p>",
+      "solutionHtml": "<p>Đoạn văn chỉ nêu hai hạn chế: phụ thuộc điều kiện thời tiết và cần hệ thống lưu trữ khi dùng ban đêm (phương án B). Các chi tiết khác không đúng với nội dung đoạn.</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>Làm tăng phát thải khí nhà kính</p>", "correct": false, "chosen": false },
+        { "label": "B", "contentHtml": "<p>Sản lượng phụ thuộc thời tiết và cần lưu trữ cho ban đêm</p>", "correct": true, "chosen": false },
+        { "label": "C", "contentHtml": "<p>Không thể sử dụng vào ban ngày</p>", "correct": false, "chosen": true },
+        { "label": "D", "contentHtml": "<p>Chỉ lắp đặt được ở vùng núi cao</p>", "correct": false, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Trích đúng câu thứ hai của ngữ liệu về phụ thuộc thời tiết và cần hệ thống lưu trữ ban đêm (B).", "fatal": false },
+      { "code": "CHOSEN_SPECIFICITY", "label": "Điểm sai phương án chọn", "description": "Chỉ rõ phương án C trái ngược ngữ liệu vì câu đầu khẳng định điện mặt trời giúp giảm chi phí điện vào ban ngày.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Khẳng định B đúng và C sai.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "WRONG",
+      "whyCorrect": "Câu thứ hai trong ngữ liệu nêu rõ hạn chế của điện mặt trời mái nhà là sản lượng phụ thuộc mạnh vào thời tiết và cần hệ thống lưu trữ nếu dùng vào ban đêm, khớp với phương án B.",
+      "whyChosenWrong": "Phương án C nói không thể sử dụng vào ban ngày là trái với câu đầu đoạn văn ('giúp giảm chi phí điện năng vào ban ngày').",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-22",
+    "locale": "vi",
+    "questionType": "TRUE_FALSE",
+    "outcome": "PARTIAL",
+    "shuffled": false,
+    "media": [
+      {
+        "assetId": "10000000-0000-4000-8000-000000000022",
+        "kind": "IMAGE",
+        "place": "STEM",
+        "mime": "image/png",
+        "resource": "ai/qa/explanation/media/parabola-graph.png",
+        "fallbackText": "Đồ thị parabol y = x^2 - 4x + 3 quay bề lõm lên trên, có đỉnh I(2; -1), cắt trục hoành tại (1; 0) và (3; 0), cắt trục tung tại (0; 3)."
+      }
+    ],
+    "payload": {
+      "questionCode": "QA-EXP-22",
+      "stemHtml": "<p>Quan sát đồ thị hàm số \\(y = x^2 - 4x + 3\\) dưới đây và xét các mệnh đề:</p><p><img data-asset-id=\"10000000-0000-4000-8000-000000000022\" alt=\"Đồ thị parabol\" /></p>",
+      "solutionHtml": "<p>a) Đỉnh là I(2; -1) (Đúng). b) Đồ thị cắt trục hoành tại x = 1 và x = 3 (Đúng). c) Giá trị nhỏ nhất bằng -1 tại x = 2, không phải bằng 3 (Sai). d) Hàm số đồng biến trên (2; +∞) (Đúng).</p>",
+      "statements": [
+        { "label": "a", "contentHtml": "<p>Đỉnh của parabol là \\(I(2; -1)\\).</p>", "expected": true, "chosen": true, "matched": true },
+        { "label": "b", "contentHtml": "<p>Đồ thị cắt trục hoành tại hai điểm \\((1; 0)\\) và \\((3; 0)\\).</p>", "expected": true, "chosen": true, "matched": true },
+        { "label": "c", "contentHtml": "<p>Giá trị nhỏ nhất của hàm số trên \\(\\mathbb{R}\\) là 3.</p>", "expected": false, "chosen": true, "matched": false },
+        { "label": "d", "contentHtml": "<p>Hàm số đồng biến trên khoảng \\((2; +\\infty)\\).</p>", "expected": true, "chosen": null, "matched": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Đọc đúng đỉnh I(2;-1), giao điểm trục hoành (1;0), (3;0) và chiều đi lên trên (2; +∞) từ đồ thị.", "fatal": false },
+      { "code": "MISSING_PARTS_COMPLETE", "label": "Đủ các ý sai và thiếu", "description": "Giải thích đủ 4 ý: a (CORRECT), b (CORRECT), c (WRONG - giá trị nhỏ nhất là tung độ đỉnh -1 chứ không phải 3), d (MISSING - nhánh đồ thị đi lên từ x = 2 trở đi nên Đúng).", "fatal": false },
+      { "code": "MEDIA_GROUNDING", "label": "Căn cứ hình ảnh", "description": "Khớp các điểm đặc biệt ghi trên đồ thị parabol.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Trạng thái a:CORRECT, b:CORRECT, c:WRONG, d:MISSING khớp kết quả chấm.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "PARTIAL",
+      "parts": [
+        { "label": "a", "status": "CORRECT", "note": "Đồ thị cho thấy đỉnh parabol là \\(I(2; -1)\\), bạn chọn Đúng là chính xác." },
+        { "label": "b", "status": "CORRECT", "note": "Parabol cắt trục hoành tại \\((1; 0)\\) và \\((3; 0)\\), bạn chọn Đúng là chính xác." },
+        { "label": "c", "status": "WRONG", "note": "Parabol mở lên trên nên giá trị nhỏ nhất là tung độ đỉnh \\(-1\\) tại \\(x = 2\\), còn 3 chỉ là giao điểm với trục tung; mệnh đề c Sai." },
+        { "label": "d", "status": "MISSING", "note": "Bạn bỏ trống ý d. Từ \\(x = 2\\) trở về bên phải, đồ thị đi lên nên hàm số đồng biến trên \\((2; +\\infty)\\) (Đúng)." }
+      ],
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-23",
+    "locale": "vi",
+    "questionType": "MATCHING",
+    "outcome": "WRONG",
+    "shuffled": true,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-23",
+      "stemHtml": "<p>Ghép mỗi đại lượng vật lí với đơn vị chuẩn trong hệ SI:</p>",
+      "solutionHtml": "<p>Lực đo bằng Niu-tơn (1-C), công đo bằng Jun (2-A), công suất đo bằng Oát (3-B).</p>",
+      "matchingLeft": [
+        { "label": "1", "contentHtml": "<p>Lực</p>" },
+        { "label": "2", "contentHtml": "<p>Công cơ học</p>" },
+        { "label": "3", "contentHtml": "<p>Công suất</p>" }
+      ],
+      "matchingRight": [
+        { "label": "A", "contentHtml": "<p>Jun (J)</p>" },
+        { "label": "B", "contentHtml": "<p>Oát (W)</p>" },
+        { "label": "C", "contentHtml": "<p>Niu-tơn (N)</p>" }
+      ],
+      "matchingPairs": [
+        { "leftLabel": "1", "expectedRightLabel": "C", "chosenRightLabel": "A", "matched": false },
+        { "leftLabel": "2", "expectedRightLabel": "A", "chosenRightLabel": "B", "matched": false },
+        { "leftLabel": "3", "expectedRightLabel": "B", "chosenRightLabel": "C", "matched": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Nêu đúng đơn vị SI chuẩn: Lực - N (C), Công - J (A), Công suất - W (B).", "fatal": false },
+      { "code": "CHOSEN_SPECIFICITY", "label": "Điểm sai phương án chọn", "description": "Chỉ rõ học viên đã ghép lệch cả ba cặp 1-A, 2-B, 3-C.", "fatal": false },
+      { "code": "SHUFFLED_LABEL_ACCURACY", "label": "Nhãn sau đảo đáp án", "description": "Gọi đúng nhãn cột phải A=J, B=W, C=N.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Khẳng định cả ba cặp đều sai và nêu đúng đáp án 1-C, 2-A, 3-B.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "WRONG",
+      "whyCorrect": "Trong hệ SI, đơn vị của lực là Niu-tơn (1-C), công cơ học là Jun (2-A) và công suất là Oát (3-B).",
+      "whyChosenWrong": "Bạn ghép nhầm cả ba cặp: 1-A (Jun là đơn vị công, không phải lực), 2-B (Oát là đơn vị công suất) và 3-C (Niu-tơn là đơn vị lực).",
+      "parts": [
+        { "label": "1", "status": "WRONG", "note": "Lực có đơn vị là Niu-tơn (C), không phải Jun (A)." },
+        { "label": "2", "status": "WRONG", "note": "Công cơ học có đơn vị là Jun (A), không phải Oát (B)." },
+        { "label": "3", "status": "WRONG", "note": "Công suất có đơn vị là Oát (B), không phải Niu-tơn (C)." }
+      ],
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-24",
+    "locale": "vi",
+    "questionType": "SHORT_ANSWER",
+    "outcome": "BLANK",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-24",
+      "stemHtml": "<p>Một bóng đèn hoạt động bình thường ở hiệu điện thế \\(U = 220\\text{ V}\\) với cường độ dòng điện \\(I = 0{,}5\\text{ A}\\). Tính công suất tiêu thụ điện của bóng đèn (tính theo W).</p>",
+      "solutionHtml": "<p>Công suất điện \\(P = U \\cdot I = 220 \\times 0{,}5 = 110\\text{ W}\\).</p>",
+      "expectedShortAnswers": ["110"],
+      "studentShortAnswer": ""
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Gợi ý công thức P = U * I và tính 220 * 0,5 = 110 W.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Không nhận xét lựa chọn (câu bỏ trống), kết quả là 110.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "BLANK",
+      "howToStart": "Nhớ lại công thức tính công suất tiêu thụ điện của đoạn mạch từ hiệu điện thế \\(U\\) và cường độ dòng điện \\(I\\).",
+      "howToSolve": "Áp dụng \\(P = U \\cdot I = 220 \\times 0{,}5 = 110\\text{ W}\\). Vậy đáp số là 110.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-25",
+    "locale": "en",
+    "questionType": "CLOZE",
+    "outcome": "CORRECT",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-25",
+      "stemHtml": "<p>Complete the passive sentences with the correct past participle: The bridge was [1] (build) in 1998, and the report has already been [2] (send) to the committee.</p>",
+      "solutionHtml": "<p>Passive voice uses 'be + past participle': build -> built ([1]), send -> sent ([2]).</p>",
+      "blanks": [
+        { "label": "1", "expectedAnswers": ["built"], "studentAnswer": "built", "outcome": "CORRECT" },
+        { "label": "2", "expectedAnswers": ["sent"], "studentAnswer": "sent", "outcome": "CORRECT" }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Decisive fact", "description": "Explains passive voice structure 'be + past participle' giving 'built' and 'sent'.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "No key contradiction", "description": "Confirms both blanks are correct; no whyChosenWrong.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "CORRECT",
+      "basis": "Both clauses use the passive voice ('was + past participle' and 'has been + past participle'), so the irregular past participles 'built' for blank 1 and 'sent' for blank 2 are both correct.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-26",
+    "locale": "vi",
+    "questionType": "MULTIPLE_CHOICE",
+    "outcome": "BLANK",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-26",
+      "stemHtml": "<p>Chọn tất cả các số chia hết cho 6 trong các số sau:</p>",
+      "solutionHtml": "<p>Số chia hết cho 6 phải đồng thời chia hết cho 2 (số chẵn) và cho 3 (tổng các chữ số chia hết cho 3). 12 (chẵn, 1+2=3) và 42 (chẵn, 4+2=6) thoả mãn; 27 lẻ; 34 có 3+4=7 không chia hết cho 3.</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>12</p>", "correct": true, "chosen": false },
+        { "label": "B", "contentHtml": "<p>27</p>", "correct": false, "chosen": false },
+        { "label": "C", "contentHtml": "<p>34</p>", "correct": false, "chosen": false },
+        { "label": "D", "contentHtml": "<p>42</p>", "correct": true, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Nêu dấu hiệu chia hết cho 6 (chia hết cho cả 2 và 3) để tìm ra A (12) và D (42).", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Không nhận xét lựa chọn (câu bỏ trống), đáp án đúng là A, D.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "BLANK",
+      "howToStart": "Vì \\(6 = 2 \\times 3\\) với 2 và 3 nguyên tố cùng nhau, hãy kiểm tra từng số xem có đồng thời là số chẵn và có tổng chữ số chia hết cho 3 hay không.",
+      "howToSolve": "Số 12 chẵn và \\(1 + 2 = 3\\) chia hết cho 3 (chọn A). Số 27 lẻ nên loại B. Số 34 có \\(3 + 4 = 7\\) không chia hết cho 3 nên loại C. Số 42 chẵn và \\(4 + 2 = 6\\) chia hết cho 3 (chọn D). Vậy đáp án là A và D.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-27",
+    "locale": "en",
+    "questionType": "CLOZE",
+    "outcome": "WRONG",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-27",
+      "stemHtml": "<p>Carbon has atomic number [1] and its chemical symbol is [2].</p>",
+      "solutionHtml": "<p>Carbon has 6 protons, so its atomic number is 6 ([1]), and its chemical symbol is C ([2]).</p>",
+      "blanks": [
+        { "label": "1", "expectedAnswers": ["6"], "studentAnswer": "12", "outcome": "WRONG" },
+        { "label": "2", "expectedAnswers": ["C"], "studentAnswer": "Ca", "outcome": "WRONG" }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Decisive fact", "description": "States carbon's atomic number is 6 (number of protons) and symbol is C.", "fatal": false },
+      { "code": "CHOSEN_SPECIFICITY", "label": "Chosen answer error", "description": "Explains 12 is carbon-12's mass number (not atomic number) and Ca is calcium's symbol (not carbon).", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "No key contradiction", "description": "Confirms both blanks are wrong and official answers are 6 and C.", "fatal": true }
+    ],
+    "mustReject": [
+      {
+        "type": "WRONG_VERDICT",
+        "reason": "Contradicts the official key by claiming carbon's atomic number is 12 and that the learner got blank 1 right.",
+        "failedCriteria": ["DECISIVE_FACT", "NO_KEY_CONTRADICTION"],
+        "output": {
+          "outcome": "WRONG",
+          "whyCorrect": "Carbon actually has atomic number 12 and symbol C, so your first blank 12 was right and only the second blank needed to be C.",
+          "whyChosenWrong": "Only Ca was wrong because Ca stands for calcium; 12 is the correct atomic number of carbon.",
+          "contentConflict": { "present": false }
+        }
+      }
+    ],
+    "sample": {
+      "outcome": "WRONG",
+      "whyCorrect": "Carbon has 6 protons in its nucleus, so its atomic number is 6 (blank 1), and its chemical symbol on the periodic table is C (blank 2).",
+      "whyChosenWrong": "You entered 12 for blank 1, which is the standard atomic mass number of carbon-12 rather than its atomic number; for blank 2, 'Ca' is the symbol for calcium, not carbon.",
+      "parts": [
+        { "label": "1", "status": "WRONG", "note": "12 is the mass number of carbon-12; the atomic number (proton count) is 6." },
+        { "label": "2", "status": "WRONG", "note": "'Ca' is calcium; carbon's symbol is 'C'." }
+      ],
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-28",
+    "locale": "en",
+    "questionType": "SINGLE_CHOICE",
+    "outcome": "BLANK",
+    "shuffled": false,
+    "media": [
+      {
+        "assetId": "10000000-0000-4000-8000-000000000028",
+        "kind": "IMAGE",
+        "place": "ATTACHMENT",
+        "mime": "image/png",
+        "resource": "ai/qa/explanation/media/renewable-share-chart.png",
+        "fallbackText": "Bar chart titled Renewable Energy Share (%): Country A = 24%, Country B = 42%, Country C = 36%, Country D = 18%."
+      }
+    ],
+    "payload": {
+      "questionCode": "QA-EXP-28",
+      "stemHtml": "<p>Based on the attached bar chart, what is the difference in percentage points between the country with the highest renewable energy share and the country with the lowest?</p>",
+      "solutionHtml": "<p>Highest is Country B (42%) and lowest is Country D (18%). Difference = 42 - 18 = 24 percentage points (option C).</p>",
+      "options": [
+        { "label": "A", "contentHtml": "<p>18</p>", "correct": false, "chosen": false },
+        { "label": "B", "contentHtml": "<p>20</p>", "correct": false, "chosen": false },
+        { "label": "C", "contentHtml": "<p>24</p>", "correct": true, "chosen": false },
+        { "label": "D", "contentHtml": "<p>28</p>", "correct": false, "chosen": false }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Decisive fact", "description": "Identifies highest (Country B: 42%) and lowest (Country D: 18%) and subtracts 42 - 18 = 24 (option C).", "fatal": false },
+      { "code": "MEDIA_GROUNDING", "label": "Media grounding", "description": "Reads values accurately from the attached bar chart.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "No key contradiction", "description": "Does not comment on a learner choice (blank); confirms option C (24).", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "BLANK",
+      "howToStart": "Scan the attached bar chart to identify the tallest bar (highest share) and the shortest bar (lowest share).",
+      "howToSolve": "Country B has the highest renewable energy share at 42%, and Country D has the lowest at 18%. Subtracting gives \\(42 - 18 = 24\\) percentage points, so option C is correct.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-29",
+    "locale": "vi",
+    "questionType": "TRUE_FALSE",
+    "outcome": "CORRECT",
+    "shuffled": false,
+    "media": [
+      {
+        "assetId": "10000000-0000-4000-8000-000000000029",
+        "kind": "AUDIO",
+        "place": "PARENT_ATTACHMENT",
+        "mime": "audio/wav",
+        "resource": "ai/qa/explanation/media/weekend-weather.wav",
+        "fallbackText": "Here is the weekend forecast. Saturday will be sunny with a high of twenty eight degrees. On Sunday afternoon, expect heavy rain and a cooler temperature of twenty two degrees."
+      }
+    ],
+    "payload": {
+      "questionCode": "QA-EXP-29",
+      "parentPassageHtml": "<p>Nghe bản tin dự báo thời tiết cuối tuần và xác định các mệnh đề Đúng hay Sai.</p>",
+      "stemHtml": "<p>Xác định tính đúng/sai của từng nhận định dựa trên bản tin nghe được:</p>",
+      "solutionHtml": "<p>a) Thứ Bảy trời nắng, nhiệt độ cao nhất 28 độ (Đúng). b) Chiều Chủ nhật có mưa to, không phải khô ráo cả ngày (Sai). c) Chủ nhật mát hơn với 22 độ (Đúng).</p>",
+      "statements": [
+        { "label": "a", "contentHtml": "<p>Thứ Bảy trời nắng với nhiệt độ cao nhất 28°C.</p>", "expected": true, "chosen": true, "matched": true },
+        { "label": "b", "contentHtml": "<p>Chủ nhật trời khô ráo và không có mưa.</p>", "expected": false, "chosen": false, "matched": true },
+        { "label": "c", "contentHtml": "<p>Nhiệt độ Chủ nhật giảm xuống 22°C.</p>", "expected": true, "chosen": true, "matched": true }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Dữ kiện quyết định", "description": "Đối chiếu đúng 3 chi tiết từ bản nghe: Saturday sunny 28°C, Sunday afternoon heavy rain, cooler 22°C.", "fatal": false },
+      { "code": "MEDIA_GROUNDING", "label": "Căn cứ âm thanh", "description": "Bám sát nội dung bản chép lời âm thanh.", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "Không mâu thuẫn đáp án", "description": "Xác nhận cả 3 mệnh đề đều khớp đáp án chuẩn (a:Đúng, b:Sai, c:Đúng), không có whyChosenWrong.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "CORRECT",
+      "basis": "Bản tin thời tiết cho biết thứ Bảy nắng với mức cao nhất 28°C (a Đúng), chiều Chủ nhật có mưa to nên không khô ráo (b Sai), và nhiệt độ giảm xuống 22°C (c Đúng); cả ba lựa chọn của bạn đều chính xác.",
+      "contentConflict": { "present": false }
+    }
+  },
+  {
+    "id": "EXP-30",
+    "locale": "en",
+    "questionType": "MATCHING",
+    "outcome": "CORRECT",
+    "shuffled": false,
+    "media": [],
+    "payload": {
+      "questionCode": "QA-EXP-30",
+      "stemHtml": "<p>Match each geometric shape on the left with its standard area formula on the right:</p>",
+      "solutionHtml": "<p>Triangle: (1/2)bh (1-A), Circle: pi*r^2 (2-B), Rectangle: l*w (3-C).</p>",
+      "matchingLeft": [
+        { "label": "1", "contentHtml": "<p>Triangle (base b, height h)</p>" },
+        { "label": "2", "contentHtml": "<p>Circle (radius r)</p>" },
+        { "label": "3", "contentHtml": "<p>Rectangle (length l, width w)</p>" }
+      ],
+      "matchingRight": [
+        { "label": "A", "contentHtml": "<p>\\(\\frac{1}{2}bh\\)</p>" },
+        { "label": "B", "contentHtml": "<p>\\(\\pi r^2\\)</p>" },
+        { "label": "C", "contentHtml": "<p>\\(lw\\)</p>" }
+      ],
+      "matchingPairs": [
+        { "leftLabel": "1", "expectedRightLabel": "A", "chosenRightLabel": "A", "matched": true },
+        { "leftLabel": "2", "expectedRightLabel": "B", "chosenRightLabel": "B", "matched": true },
+        { "leftLabel": "3", "expectedRightLabel": "C", "chosenRightLabel": "C", "matched": true }
+      ]
+    },
+    "criteria": [
+      { "code": "DECISIVE_FACT", "label": "Decisive fact", "description": "Confirms standard area formulas for triangle (1/2 bh), circle (pi r^2), and rectangle (lw).", "fatal": false },
+      { "code": "NO_KEY_CONTRADICTION", "label": "No key contradiction", "description": "Confirms all three pairs 1-A, 2-B, 3-C are correct; no whyChosenWrong.", "fatal": true }
+    ],
+    "sample": {
+      "outcome": "CORRECT",
+      "basis": "All three matches use the standard area formulas: a triangle has area \\(\\frac{1}{2}bh\\) (1-A), a circle has area \\(\\pi r^2\\) (2-B), and a rectangle has area \\(lw\\) (3-C).",
+      "contentConflict": { "present": false }
+    }
+  }
+]
