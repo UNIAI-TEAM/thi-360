@@ -60,7 +60,6 @@ public class DefaultExamChecker implements ExamChecker {
     private final QuestionSourcePort source;
     private final QuestionAttachmentPort attachments;
     private final ExamCheckUnitEngine units;
-    private final ExamCheckTemplateFacts templateFacts;
     private final KindCheckRules kindCheckRules;
     private final ExamKindProfileRepository profiles;
     private final MessageSource messages;
@@ -68,16 +67,15 @@ public class DefaultExamChecker implements ExamChecker {
 
     public DefaultExamChecker(SolverInputBuilder builder, SolverLimits limits,
             Clock clock, ObjectMapper mapper, CatalogLookup catalog, QuestionSourcePort source,
-            QuestionAttachmentPort attachments, ExamCheckUnitEngine units, ExamCheckTemplateFacts templateFacts) {
-        this(builder, limits, clock, mapper, catalog, source, attachments, units, templateFacts, null, null, null,
-                null);
+            QuestionAttachmentPort attachments, ExamCheckUnitEngine units) {
+        this(builder, limits, clock, mapper, catalog, source, attachments, units, null, null, null, null);
     }
 
     public DefaultExamChecker(SolverInputBuilder builder, SolverLimits limits,
             Clock clock, ObjectMapper mapper, CatalogLookup catalog, QuestionSourcePort source,
-            QuestionAttachmentPort attachments, ExamCheckUnitEngine units, ExamCheckTemplateFacts templateFacts,
+            QuestionAttachmentPort attachments, ExamCheckUnitEngine units,
             KindCheckRules kindCheckRules, ExamKindProfileRepository profiles, MessageSource messages) {
-        this(builder, limits, clock, mapper, catalog, source, attachments, units, templateFacts, kindCheckRules,
+        this(builder, limits, clock, mapper, catalog, source, attachments, units, kindCheckRules,
                 profiles, messages, null);
     }
 
@@ -85,7 +83,7 @@ public class DefaultExamChecker implements ExamChecker {
     @Autowired
     public DefaultExamChecker(SolverInputBuilder builder, SolverLimits limits,
             Clock clock, ObjectMapper mapper, CatalogLookup catalog, QuestionSourcePort source,
-            QuestionAttachmentPort attachments, ExamCheckUnitEngine units, ExamCheckTemplateFacts templateFacts,
+            QuestionAttachmentPort attachments, ExamCheckUnitEngine units,
             KindCheckRules kindCheckRules, ExamKindProfileRepository profiles, MessageSource messages,
             ExamScoringStore scoringStore) {
         this.kindCheckRules = kindCheckRules;
@@ -100,7 +98,11 @@ public class DefaultExamChecker implements ExamChecker {
         this.source = source;
         this.attachments = attachments;
         this.units = units;
-        this.templateFacts = templateFacts;
+    }
+
+    private String kindCode(Exam exam) {
+        if (exam.getKindItemId() == null) return null;
+        return catalog.findItem(exam.getKindItemId()).map(CatalogItemView::code).orElse(null);
     }
 
     private ExamCheckRules.KindHook kindHook(Exam exam, String kindCode) {
@@ -138,7 +140,7 @@ public class DefaultExamChecker implements ExamChecker {
     private Evaluation evaluate(ExamCheckSnapshotReader.Snapshot snapshot, Instant deadline, Duration budget,
             ExamCheckScope scope, ExamKindStructureRules kindRules) {
         var combinations = ExamCheckUnitCombinations.forStructure(catalog, snapshot.exam().getKindItemId(), snapshot.structure());
-        String templateKind = templateFacts.kindCode(snapshot.exam());
+        String templateKind = kindCode(snapshot.exam());
         Map<String, ScoringRule> blockScoringRules = scoringRules(snapshot.exam(), snapshot.structure());
         var rules = new ExamCheckRules(mapper, snapshot.exam(), snapshot.structure(), combinations,
                 ExamCheckUnitCombinations.topicParents(catalog, snapshot.structure()),

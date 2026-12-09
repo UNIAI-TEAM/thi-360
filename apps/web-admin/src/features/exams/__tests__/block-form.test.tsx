@@ -7,7 +7,7 @@ import { renderWithProviders } from "@/test/render";
 import type { ContentReference } from "@/features/content/types";
 import { BlockEditor } from "../components/block-editor";
 import { blockFieldAnchor, BLOCK_FIELDS, focusBlockField } from "../components/block-form-fields";
-import type { ExamSection, ExamTemplate, ExamTemplateBlock, QuestionBlock } from "../types";
+import type { ExamSection, QuestionBlock } from "../types";
 
 // Danh mục là dữ liệu của lane Nội dung; dùng danh mục mẫu như `subject-matrix.test.tsx`.
 vi.mock(import("@/features/content/api"), async (importOriginal) => {
@@ -55,7 +55,7 @@ function setBlock(patch: Partial<QuestionBlock> = {}): QuestionBlock {
 }
 
 /** Giữ nhóm trong state như `ExamStructureView` và ghi lại nhóm mới nhất để kiểm tra giá trị lưu. */
-function renderEditor(initial: QuestionBlock, options: { examKind?: string; template?: ExamTemplate | null } = {}) {
+function renderEditor(initial: QuestionBlock, options: { examKind?: string } = {}) {
   const latest = { block: initial };
   function Harness() {
     const [block, setBlock_] = useState(initial);
@@ -71,7 +71,6 @@ function renderEditor(initial: QuestionBlock, options: { examKind?: string; temp
         labels={{ grade: (code) => code, difficulty: (code) => code }}
         reference={reference as unknown as ContentReference}
         examKind={options.examKind}
-        template={options.template}
         scoringDefaults={null}
         competencies={[]}
         onChange={(next) => {
@@ -295,43 +294,10 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
     // H-SCA Văn: Đọc hiểu (mã riêng, mẫu không lược) và Viết (mã riêng, mẫu lược); cả hai có `templateGroupCode`.
     const READING = { questionType: "ESSAY", questionCount: 1, templateGroupCode: "HSCA_VAN_INFORMATION" } as const;
     const WRITING = { questionType: "ESSAY", questionCount: 1, templateGroupCode: "HSCA_VAN_PARAGRAPH" } as const;
-    const templateBlock = (code: string, name: string): ExamTemplateBlock => ({
-      name,
-      questionType: "ESSAY",
-      questionCount: 1,
-      requiredPointsPerQuestion: 1,
-      templateGroupCode: code,
-    });
-    const vanTemplate = (patch: Partial<ExamTemplate> = {}): ExamTemplate => ({
-      code: "HSCA_SUBJECT_VAN",
-      kind: "HSCA",
-      scope: "SUBJECT",
-      name: "H-SCA Ngữ văn",
-      timing: "SHARED",
-      durationMinutes: null,
-      maxScore: 20,
-      parts: [
-        {
-          name: "Phần 1",
-          questionCount: 1,
-          durationMinutes: null,
-          mode: "FIXED",
-          sections: [
-            {
-              subjectCode: "LIT",
-              questionCount: 1,
-              blocks: [templateBlock("HSCA_VAN_INFORMATION", "Thông tin"), templateBlock("HSCA_VAN_PARAGRAPH", "Đoạn văn")],
-              omittedBlocks: [{ id: "tpl-paragraph", templateGroupCode: "HSCA_VAN_PARAGRAPH", name: "Đoạn văn", questionCount: 1 }],
-            },
-          ],
-        },
-      ],
-      ...patch,
-    });
 
-    it("nhóm đã lược theo mẫu (omittedLocked): công tắc Tạm bỏ qua vẫn bật tắt tự do", async () => {
+    it("nhóm đã lược theo mẫu: công tắc Tạm bỏ qua vẫn bật tắt tự do", async () => {
       const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }), { template: vanTemplate() });
+      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }));
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
       expect(toggle).toBeEnabled();
       expect(toggle).toBeChecked();
@@ -342,7 +308,7 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
 
     it("nhóm trùng id với nhóm đã lược của mẫu cũng bật tắt tự do", async () => {
       const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ id: "tpl-paragraph", questionType: "ESSAY", questionCount: 1, omitted: true }), { template: vanTemplate() });
+      const { latest } = renderEditor(makeBlock({ id: "tpl-paragraph", questionType: "ESSAY", questionCount: 1, omitted: true }));
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
       expect(toggle).toBeEnabled();
       await user.click(toggle);
@@ -351,7 +317,7 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
 
     it("Đọc hiểu đổi sang Tự luận (mẫu không lược nhóm này): bật Tạm bỏ qua không bị khóa, tắt lại được", async () => {
       const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...READING, omitted: false }), { template: vanTemplate() });
+      const { latest } = renderEditor(makeBlock({ ...READING, omitted: false }));
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
       expect(toggle).toBeEnabled();
       await user.click(toggle);
@@ -364,7 +330,7 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
 
     it("nhóm viết đang bật tắt sang Tạm bỏ qua rồi bật lại vẫn mở", async () => {
       const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: false }), { template: vanTemplate() });
+      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: false }));
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
       expect(toggle).toBeEnabled();
       expect(screen.queryByText(/Mẫu đã khóa nhóm này/)).not.toBeInTheDocument();
@@ -377,7 +343,7 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
 
     it("mẫu không đặt cờ (ví dụ SP2E): công tắc của nhóm đã lược vẫn bật tắt được", async () => {
       const user = userEvent.setup();
-      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }), { template: vanTemplate() });
+      const { latest } = renderEditor(makeBlock({ ...WRITING, omitted: true }));
       const toggle = screen.getByRole("switch", { name: "Tạm bỏ qua" });
       expect(toggle).toBeEnabled();
       await user.click(toggle);
@@ -385,7 +351,7 @@ describe("biểu mẫu nhóm: công tắc và dải vị trí", () => {
     });
 
     it("nhóm thêm tay (không có mã nhóm mẫu) không bị khóa, như bộ kiểm tra", () => {
-      renderEditor(makeBlock({ questionType: "ESSAY", questionCount: 1, omitted: true }), { template: vanTemplate() });
+      renderEditor(makeBlock({ questionType: "ESSAY", questionCount: 1, omitted: true }));
       expect(screen.getByRole("switch", { name: "Tạm bỏ qua" })).toBeEnabled();
     });
   });

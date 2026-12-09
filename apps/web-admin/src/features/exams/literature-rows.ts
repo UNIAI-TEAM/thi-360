@@ -23,7 +23,7 @@ export function rowLimitReached(part: ExamPart): boolean {
 }
 
 /** Nút thêm dòng: phần đủ 30 nhóm thì tắt kèm lý do; mở cả ở mục đang toàn dòng tạm bỏ qua (UNI-3060 / 1769). */
-export function rowAddState(part: ExamPart, _section?: ExamSection): "FULL" | "OPEN" {
+export function rowAddState(part: ExamPart): "FULL" | "OPEN" {
   return rowLimitReached(part) ? "FULL" : "OPEN";
 }
 

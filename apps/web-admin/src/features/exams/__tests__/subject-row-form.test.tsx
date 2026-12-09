@@ -136,8 +136,6 @@ const wireTemplate = (code: string, fields: Wire = {}, blocks: Wire[] = []): Wir
   timing: "SHARED",
   buildMode: "STANDARD",
   isDefault: true,
-  publishable: true,
-  omittedLocked: false,
   kindCode: "HSCA",
   maxScore: 10,
   ...fields,
@@ -201,7 +199,7 @@ describe("Danh sách dòng: khóa theo nguồn (R-7)", () => {
     const user = userEvent.setup();
     const writing = wireBlock("write-1", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true, templateGroupCode: "VAN_WRITE" });
     const writingPart = (): Wire[] => oneSection(wireSection("sec-van", "VAN", [writing], { questionCount: 0 }));
-    const omittedTemplate = wireTemplate(`${kind}_VAN`, { kindCode: kind, omittedLocked: kind !== "SP2E" }, [{ ...writing, id: null }]);
+    const omittedTemplate = wireTemplate(`${kind}_VAN`, { kindCode: kind }, [{ ...writing, id: null }]);
 
     boot({ kind, parts: writingPart(), templates: [omittedTemplate], examOverrides: { scope: "SUBJECT", templateCode: `${kind}_VAN` } });
     openStructure("?section=sec-van");

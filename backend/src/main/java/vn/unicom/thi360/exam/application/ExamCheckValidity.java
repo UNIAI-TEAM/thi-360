@@ -14,7 +14,6 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 
@@ -78,9 +77,13 @@ public class ExamCheckValidity {
         return !rows.isEmpty() && Boolean.TRUE.equals(rows.getFirst());
     }
 
-    /** Subject-form template limits were removed (UNI-1769); no saved check is invalidated by them. */
+    /**
+     * Saved whole-exam checks stamped under an older rule set (e.g. before UNI-1769 removed template locks) become
+     * {@code NEEDS_RECHECK} ({@code RULES_CHANGED}); unstamped uncertifiable runs stay as-is.
+     */
     String rulesChanged(String r, String e, String s) {
-        return "false";
+        return "(" + r + ".result->>'" + ExamCheckRulesStamp.KEY + "' IS NOT NULL AND "
+                + r + ".result->>'" + ExamCheckRulesStamp.KEY + "' <> '" + ExamCheckRulesStamp.CURRENT + "')";
     }
 
     @Transactional(readOnly = true)

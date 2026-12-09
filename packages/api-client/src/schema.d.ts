@@ -9686,14 +9686,10 @@ export interface components {
             matrixYear?: number;
             /** @description Thang điểm */
             maxScore?: number;
-            /** @description Nhóm đã lược của mẫu (phần viết) không bật lại được (kiểm tra báo OMITTED_BLOCK_LOCKED); tạo bài PART chỉ gồm nhóm đã lược bị từ chối */
-            omittedLocked: boolean;
             /** @description Mã phần khi scope = PART */
             partCode?: string;
             /** @description Mỗi phần của mẫu kèm số câu theo dạng câu (cho dòng thay đổi theo dạng câu khi đổi phiên bản) */
             parts: components["schemas"]["ExamTemplatePartSummary"][];
-            /** @description Mẫu cho phép công bố bài (false: chỉ lưu nháp) */
-            publishable: boolean;
             /** @description FULL | PART | SUBJECT */
             scope: string;
             /** @description Tài liệu cấu trúc nguyên bản {parts: [...]} (id để null — client sinh) */
@@ -14401,7 +14397,7 @@ export interface components {
              * @description Revision đang xem; lệch → 412 EXAM_REVISION_CONFLICT
              */
             expectedRevision: number;
-            /** @description Cấu trúc mới; server giữ giá trị của trường thuộc mẫu (answerTypeLocked, templateGroupCode) */
+            /** @description Cấu trúc mới; server giữ mã nhóm tham chiếu của mẫu (templateGroupCode) */
             parts: components["schemas"]["ExamPart"][];
         };
         /** @description Cập nhật mặc định loại đề (hoặc mẫu dùng chung) */

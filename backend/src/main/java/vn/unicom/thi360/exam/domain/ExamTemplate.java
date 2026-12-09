@@ -48,10 +48,6 @@ public class ExamTemplate {
     private JsonNode structure;
     @Column(nullable = false)
     private boolean active;
-    @Column(nullable = false)
-    private boolean publishable = true;
-    @Column(name = "omitted_locked", nullable = false)
-    private boolean omittedLocked;
 
     protected ExamTemplate() {
     }
@@ -91,6 +87,4 @@ public class ExamTemplate {
     public boolean isDefaultTemplate() { return defaultTemplate; }
     public JsonNode getStructure() { return structure; }
     public boolean isActive() { return active; }
-    public boolean isPublishable() { return publishable; }
-    public boolean isOmittedLocked() { return omittedLocked; }
 }

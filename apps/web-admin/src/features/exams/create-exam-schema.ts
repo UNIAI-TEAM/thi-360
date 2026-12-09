@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { CatalogOption, CombinationOption, ExamKindOption } from "@/features/content/types";
 import { questionHtmlText } from "@thi360/ui/rich-text";
-import { isAllOmittedTemplatePart, sectionCompetency } from "./create-exam-overview";
+import { sectionCompetency } from "./create-exam-overview";
 import type {
   CreateExamRequest,
   ExamBuildMode,

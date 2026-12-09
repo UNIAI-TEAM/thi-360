@@ -816,7 +816,6 @@ function StructureEditor({
     current?.kind === "part" || current?.kind === "option" ? draft.find((part) => part.id === current.partId) : null;
   const sectionStates = structure.sectionStates ?? null;
   const directOption = current?.kind === "option" ? selectedPart?.options.find((option) => option.id === current.optionId) : null;
-  const savedSection = (sectionId: string): ExamSection | null => findSection(baselineParts, sectionId)?.section ?? null;
   const sourceVerified = (section: ExamSection): boolean => {
     if (sectionStates?.find((item) => item.sectionId === section.id)?.state !== "CHECKED") return false;
     const saved = findSection(baselineParts, section.id)?.section;
@@ -1146,14 +1145,13 @@ function StructureEditor({
                   onExamQuotas={setQuotas}
                   examKind={exam.kind}
                   reviewMode={reviewMode}
-                  addState={literature(sectionContext.section) ? rowAddState(sectionContext.part, sectionContext.section) : undefined}
+                  addState={literature(sectionContext.section) ? rowAddState(sectionContext.part) : undefined}
                 />
               </>
             ) : blockContext ? (
               <BlockEditor
                 topicError={topicError}
                 partTotal={blockContext.part.questionCount}
-                template={template}
                 literature={literature(blockContext.section)}
                 removeLocked={
                   !literature(blockContext.section) || removableRow(blockContext.section, blockContext.block.id)

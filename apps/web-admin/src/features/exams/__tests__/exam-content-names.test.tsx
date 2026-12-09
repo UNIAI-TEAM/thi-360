@@ -457,8 +457,6 @@ describe("R1-4 / F-VIS-04: tên mẫu/DB ở cấu trúc, tổng quan, phiên b�
     const makeTemplate = (code: string, label: string, summary: string) =>
       mapExamTemplate({
         active: true,
-        publishable: true,
-        omittedLocked: false,
         buildMode: "STANDARD",
         isDefault: code === "QDA_2026",
         code,

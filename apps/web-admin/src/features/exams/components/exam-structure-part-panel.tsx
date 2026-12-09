@@ -329,7 +329,7 @@ function SectionsTable({
   const total = sum(part.sections.map(countOf));
   const title = common ? t("commonTitle") : t("sectionsTitle");
   const totalMismatch = !common && total !== part.questionCount;
-  const addState = (section: ExamSection) => (unlockedSection(section) ? rowAddState(part, section) : "OPEN");
+  const addState = (section: ExamSection) => (unlockedSection(section) ? rowAddState(part) : "OPEN");
   const addable = (section: ExamSection) => canAddBlock(section);
   const anyCanAddBlock = part.sections.some(addable);
   return (

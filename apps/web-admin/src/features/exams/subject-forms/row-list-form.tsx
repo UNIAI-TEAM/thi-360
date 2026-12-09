@@ -16,7 +16,6 @@ import { MapidLegacyNotice, MapidSection } from "../components/mapid-section";
 import { FRAME_WIDE_CELL, ScrollableTable } from "../components/scrollable-table";
 import { EXAMS_QUERY_KEYS } from "../keys";
 import { AddRowButton } from "../components/add-row-button";
-import { findSection } from "../components/exam-structure-draft";
 import { addLiteratureRow, newLiteratureRow, removableRow, removeLiteratureRow, rowAddState } from "../literature-rows";
 import { MAPID_RULE_TARGET_EVENT, mapidViewMode } from "../mapid-rules";
 import { isFlexibleSet, isSetBlock, type MatrixOrder } from "../matrix";
@@ -52,7 +51,6 @@ export function RowListForm({
   examQuotas = [],
   onExamQuotas,
   rawInputs,
-  baselineParts,
   rules = null,
   scope,
   onTarget,
@@ -78,7 +76,6 @@ export function RowListForm({
   const { section, part, option } = context;
   const kindCode = examKind ?? "";
   const entry = subjectFormFor(kindCode, section.subjectCode);
-  const saved = baselineParts ? (findSection(baselineParts, section.id)?.section ?? null) : null;
 
   const cancelCloseFocus = () => {
     if (closeFocusRafRef.current !== null) {
@@ -245,7 +242,7 @@ export function RowListForm({
     return from === undefined ? null : (segments.find((segment) => from >= segment.fromPosition && from <= segment.toPosition) ?? null);
   };
 
-  const addState = literatureSync ? rowAddState(part, section) : "HIDDEN";
+  const addState = literatureSync ? rowAddState(part) : "HIDDEN";
   const fullLimit = maxPartRows(rules);
   const fullPartReached = rowsEditable && partRowLimitReached(part, rules);
   const addRow = () => {

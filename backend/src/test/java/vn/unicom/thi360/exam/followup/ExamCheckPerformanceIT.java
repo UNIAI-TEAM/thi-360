@@ -56,9 +56,9 @@ class ExamCheckPerformanceIT extends AbstractIntegrationTest {
                 """.formatted(omitted);
     }
 
-    private void template(String code, boolean omittedLocked) {
-        jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, timing, structure, omitted_locked) "
-                + "VALUES (?, 'HSA', 'FULL', 'PER_PART', cast(? as jsonb), ?)", code, omittedOptionBlock(true), omittedLocked);
+    private void template(String code, boolean ignoredOmittedLocked) {
+        jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, timing, structure) "
+                + "VALUES (?, 'HSA', 'FULL', 'PER_PART', cast(? as jsonb))", code, omittedOptionBlock(true));
     }
 
     private UUID exam(String templateCode, String structure) {

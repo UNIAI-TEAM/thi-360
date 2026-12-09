@@ -637,10 +637,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "9121a1f1-c924-572a-82cd-614cfe31b94b",
@@ -941,10 +939,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "b31ccf5b-4097-53fd-a928-035b40482fdd",
@@ -1271,10 +1267,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "152a916b-f0d7-5032-a4a8-24f97f97bad6",
@@ -1341,10 +1335,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "90584377-3235-5b4d-884d-c6da776103b1",
@@ -1477,10 +1469,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "cc260580-77b6-57fd-9d88-7b0253f9aba3",
@@ -1603,10 +1593,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "fb3e8420-a7ef-513c-adca-55302f9267bf",
@@ -1729,10 +1717,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "0871083c-ef8b-5784-9f25-161f189f87e2",
@@ -1855,10 +1841,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "5513abe8-136f-517f-babb-7d83c5d0b70a",
@@ -1981,10 +1965,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "075434e2-a09b-50c2-a238-fda768459221",
@@ -2110,10 +2092,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "541fa66d-791f-5928-afbf-20e2e0123457",
@@ -2244,10 +2224,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "13d28cc5-fca3-5010-9592-77e7a712c5fd",
@@ -2327,10 +2305,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "bfa31689-b4ca-5ea8-8079-087d24055c33",
@@ -3131,10 +3107,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "d889340f-7b95-5d9f-bb29-033d3148d96a",
@@ -3391,10 +3365,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "6e12de38-b3bd-5c33-8265-102d8b48e3de",
@@ -3548,10 +3520,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "742bbd40-a65b-592c-a537-9ded8d044c1b",
@@ -3699,10 +3669,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "c67b0d64-6dd5-53b1-be54-face59125e3e",
@@ -4113,10 +4081,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "549c4027-dcf2-5681-ab6e-e81cff04cc6b",
@@ -4337,10 +4303,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "1e0b6599-1d00-5a25-99a9-aa339a7adc90",
@@ -4460,10 +4424,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "382cccf5-3425-5366-b9e7-4c433be1a9fd",
@@ -4591,10 +4553,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "f2441ee6-77d4-58a6-a289-a7abe4919067",
@@ -4726,10 +4686,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "5c16bc91-b0d8-5631-91b2-3857cd8ad82d",
@@ -4861,10 +4819,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "acdc4487-9433-5dd2-b6aa-e2aad0d7e40f",
@@ -4988,10 +4944,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "420c8dc0-10d8-59d6-bc91-f6ad08fc936c",
@@ -5139,10 +5093,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "0d14e032-ddd5-5f75-b4b3-5407d0f1781d",
@@ -5300,10 +5252,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "b255485c-de21-5243-b780-b949933cd8d3",
@@ -5435,10 +5385,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "71cd93c2-7d96-5c5d-8082-08ce917d04f8",
@@ -5657,10 +5605,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "c4935404-5ee1-5158-b645-641c48d2e7ac",
@@ -5957,10 +5903,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "9dae4aac-2ec4-51f5-b458-334828d0e75a",
@@ -6191,10 +6135,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "1c5e7a99-3cb8-555d-b595-f18e1f063ed4",
@@ -6491,10 +6433,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "f218e4cd-021d-5a0d-8178-b2d07a273d8b",
@@ -6725,10 +6665,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "b61b4fd7-32c3-5d76-a914-f20a128976b5",
@@ -7025,10 +6963,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "97b75b92-6845-576a-9f8e-6ffcbf184f84",
@@ -7259,10 +7195,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "48e21c0c-8b53-5e04-baf6-6ca3df5d5d3d",
@@ -7559,10 +7493,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "1ba5b586-6cfa-585a-9638-3bf1cbaa7c8b",
@@ -7829,10 +7761,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": true,
       "parts": [
         {
           "partId": "c7876f42-c71b-5e5e-8113-7c18ace0b7c9",
@@ -8528,10 +8458,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "9fcdde6a-e0af-5ccd-aac3-284d49562b8a",
@@ -8748,10 +8676,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "01e23eaf-34e6-5e43-81a3-14c85266a89c",
@@ -8896,10 +8822,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "e29e5534-cca5-537c-9d26-c605b54fc777",
@@ -9034,10 +8958,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "bb2f7ff8-a3ab-515c-b36d-89eb6fa64c98",
@@ -9394,10 +9316,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "19c0704e-5b2b-5668-9aff-405bf2fea89c",
@@ -9573,10 +9493,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "1825efd5-362e-56a2-9587-a9df032d83b6",
@@ -9682,10 +9600,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "2603e0aa-2d95-5d86-99fe-23e8acea7f7c",
@@ -9812,10 +9728,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "1188df95-cc12-5990-882a-032b8dfccb15",
@@ -9933,10 +9847,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "473cb25f-8b61-5083-9deb-467215bb7044",
@@ -10054,10 +9966,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "e66b1f0a-12e1-5cfc-9cf1-ba7bc11e3102",
@@ -10180,10 +10090,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "f27915b8-6ba7-5bf2-a620-996f8c013196",
@@ -10319,10 +10227,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "be5255ca-392f-5cc7-9ff6-b96201853603",
@@ -10480,10 +10386,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "34b82824-2665-521b-bee1-7b87e9cc305d",
@@ -10707,10 +10611,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "065f4a23-1a52-54b0-aa41-1e845efd2b94",
@@ -10911,10 +10813,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "471103bc-a6bb-5115-ae35-4b43f816461b",
@@ -11090,10 +10990,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "f080f96f-0aac-5566-bfc8-e532485806bf",
@@ -11286,10 +11184,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "fd54a46a-1065-56e5-9449-6e926689c28c",
@@ -11488,10 +11384,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "3ce15f32-7411-5839-b770-f8ffc576d3b4",
@@ -11692,10 +11586,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "042f70fe-ae0f-54f2-a129-c9df5acf0f5d",
@@ -11894,10 +11786,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "ab76ff60-e45a-58ee-9a13-cf7d2e084184",
@@ -12072,10 +11962,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "90658451-9aed-5abb-b299-0486f412b251",
@@ -12272,10 +12160,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "604bc0fd-d7fa-52fc-af3b-d11acc0ce716",
@@ -12480,10 +12366,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "3b717a82-46c1-5182-bce5-2f5df89c62dc",
@@ -12706,10 +12590,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "d9108c72-6266-55b5-82ce-9b691de3a146",
@@ -12874,10 +12756,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "c71f45a8-850c-50d9-b6f4-f98a37433f4d",
@@ -13064,10 +12944,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "8ed125c9-a721-591f-86fe-462d0c77d73e",
@@ -13258,10 +13136,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "83f0664c-4d15-5121-93a8-3fad86722f67",
@@ -13479,10 +13355,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "24c2d0ba-d5ab-5724-bc4d-799c1ba6277f",
@@ -13692,10 +13566,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "00f7710d-b8c2-5079-aabb-dbd1c44ea264",
@@ -13872,10 +13744,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "41524e10-1be7-5537-8b52-c4b5c8557a27",
@@ -14018,10 +13888,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "bb2abfbf-5804-5d98-87c6-ecdc473d678c",
@@ -14182,10 +14050,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "e900d289-17f7-5c1a-8037-923aafc57a6e",
@@ -14400,10 +14266,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "69faf359-18fd-57f9-a2a5-a63f8853c8b6",
@@ -14564,10 +14428,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "c6b85df2-552d-5ac6-9d04-2b3e06700b0f",
@@ -14740,10 +14602,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "43a3a974-76d4-5fe9-a66a-332d01373f38",
@@ -14916,10 +14776,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "570a3c79-b8a7-5b57-b152-090c44d41a3e",
@@ -15062,10 +14920,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "27bf22ec-f795-52a4-8ac9-782bad837fa5",
@@ -15226,10 +15082,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "3b46227c-4517-5f19-b513-ffad81a303d5",
@@ -15402,10 +15256,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "64e1f583-beb4-5731-a205-faf01c380b70",
@@ -15554,10 +15406,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "b4fe2397-7eb8-526d-b6cb-687a395372c5",
@@ -15703,10 +15553,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "0f52b7bd-3f01-58cf-a6a1-1fa2c1bb6bee",
@@ -15869,10 +15717,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "321760af-2e3a-5d4b-bf35-02fb408cf8b1",
@@ -16005,10 +15851,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "d40448bf-0776-585e-ab29-be685a5a6f34",
@@ -16162,10 +16006,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "03a8b981-c723-543d-a3f1-5334a29918d6",
@@ -16308,10 +16150,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "e9a2526a-3c58-5ca1-8a0f-7b48bd9762a2",
@@ -16444,10 +16284,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "3be164f3-ea8d-5ce4-b269-288fe3edaace",
@@ -16663,10 +16501,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "55f0b4e0-065a-56a4-a5b6-c1804e304eba",
@@ -16812,10 +16648,8 @@
           }
         ]
       },
-      "publishable": false,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "86f37764-4348-5061-a291-b021182d4d01",
@@ -16958,10 +16792,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "1fa851a2-7b2c-555e-ac24-4adb758831a6",
@@ -17124,10 +16956,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "3cc6bfc6-9df1-5d06-b259-378ce170ec9e",
@@ -17260,10 +17090,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "a34cc37f-c805-59ec-bd45-125c22f618a7",
@@ -17384,10 +17212,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "b0e7d9e4-6314-5f23-92cd-fb2e94b174e9",
@@ -17856,10 +17682,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": true,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "f1f4ad6a-83f6-54b5-ac31-f0c3d9467194",
@@ -18157,10 +17981,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "357a3c95-8ea3-5716-99da-98fc12b17c9a",
@@ -18262,10 +18084,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "d72f4893-0f2f-50de-8dbb-c6aace9e602c",
@@ -18363,10 +18183,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "b4d45de5-e83b-5786-a83e-4e3f1299efb7",
@@ -18510,10 +18328,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "01fe858f-5230-541d-888f-877de9b9419c",
@@ -18646,10 +18462,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "cd36c5d2-10b3-50b8-bc1a-d50575ee6cf6",
@@ -18774,10 +18588,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "6ade1b86-33e8-51ef-acdd-97331a204761",
@@ -18966,10 +18778,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "832cfaa9-c686-5e03-a7c0-4a8bb369d5c0",
@@ -19039,10 +18849,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "2faad4cf-4f4d-5f3f-b8c6-cbfd4a98f128",
@@ -19112,10 +18920,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "11c544dd-326b-5d4c-a557-6fb516747c8d",
@@ -19184,10 +18990,8 @@
         ],
         "examQuotas": []
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "d7a3c63b-f554-5ecc-ac3f-b2d21d2f09de",
@@ -19402,10 +19206,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "cbc4494c-a3c0-52da-8306-18dd748d34ca",
@@ -19680,10 +19482,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "9ef0c3b2-4266-561b-9f91-5b322a999306",
@@ -19956,10 +19756,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "f76fa6ed-ed12-53d1-85da-e8965a33c3be",
@@ -20232,10 +20030,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "151b30b5-10e9-5f68-978d-b0f1d973caa9",
@@ -20508,10 +20304,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "b03cd4d0-8a32-59ae-9e9c-a75a789e8425",
@@ -20784,10 +20578,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "43c2d52e-b762-545d-9a1f-572ad6daafca",
@@ -21060,10 +20852,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "9f7710e8-6dd9-5104-ab05-14e27db31413",
@@ -21336,10 +21126,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": false,
       "parts": [
         {
           "partId": "fcab97eb-7ae5-5584-a5d8-74ab4b6d8ad0",
@@ -21639,10 +21427,8 @@
           }
         ]
       },
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": true,
-      "omittedLocked": true,
       "parts": [
         {
           "partId": "feb4864d-8d4d-58e8-8fde-7dd02bcca66e",

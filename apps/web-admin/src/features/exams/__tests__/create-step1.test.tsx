@@ -434,7 +434,6 @@ const wireTemplate = (code: string, fields: Wire, parts: Wire[]): Wire => ({
   timing: "SHARED",
   buildMode: "STANDARD",
   isDefault: true,
-  publishable: true,
   ...fields,
   code,
   structure: { parts },
@@ -492,7 +491,7 @@ const THPTQG_TEMPLATES = [
     part(1, "Phần I", 24, 25, [section("HISTORY", 24)]),
     part(2, "Phần II", 4, 25, [section("HISTORY", 4)]),
   ]),
-  wireTemplate("THPTQG_LITERATURE", { ...THPT_SUBJECT, subjectCode: "LITERATURE", publishable: false }, [
+  wireTemplate("THPTQG_LITERATURE", { ...THPT_SUBJECT, subjectCode: "LITERATURE" }, [
     part(1, "Ngữ văn", 3, 120, [
       section("LITERATURE", 3, {}, [block("Tự luận", 3, { questionType: "ESSAY", omitted: true })]),
     ]),

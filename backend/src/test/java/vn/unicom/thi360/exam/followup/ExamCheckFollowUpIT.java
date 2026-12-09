@@ -30,10 +30,10 @@ class ExamCheckFollowUpIT extends AbstractIntegrationTest {
     @Autowired private ExamCheckSnapshotReader snapshots;
     @Autowired private ExamCheckResultStore store;
 
-    private void template(String code, String parts, boolean omittedLocked) {
-        jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, timing, structure, omitted_locked) "
-                + "VALUES (?, 'HSA', 'FULL', 'PER_PART', cast(? as jsonb), ?)", code,
-                "{\"parts\":" + parts + "}", omittedLocked);
+    private void template(String code, String parts, boolean ignoredOmittedLocked) {
+        jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, timing, structure) "
+                + "VALUES (?, 'HSA', 'FULL', 'PER_PART', cast(? as jsonb))", code,
+                "{\"parts\":" + parts + "}");
     }
 
     private UUID exam(String templateCode, String parts) {
@@ -171,16 +171,17 @@ class ExamCheckFollowUpIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void templateFlagChangesDoNotInvalidateCheckSave() throws Exception {
+    void templateChangesDoNotInvalidateCheckSave() throws Exception {
         String code = newCode();
         template(code, optionBlocks(5), false);
         UUID unchanged = exam(code, optionBlocks(5));
         assertThat(save(snapshots.read(unchanged).persistenceInput())).isTrue();
 
-        UUID flagged = exam(code, optionBlocks(5));
-        var flagInput = snapshots.read(flagged).persistenceInput();
-        jdbc.update("UPDATE exam.exam_template SET omitted_locked = true WHERE code = ?", code);
-        assertThat(save(flagInput)).isTrue();
+        UUID edited = exam(code, optionBlocks(5));
+        var input = snapshots.read(edited).persistenceInput();
+        jdbc.update("UPDATE exam.exam_template SET structure = cast(? as jsonb) WHERE code = ?",
+                "{\"parts\":" + optionBlocks(7) + "}", code);
+        assertThat(save(input)).isTrue();
     }
 
     // ---- AC-2: flexible diagnostic, SP2E statement points, BE-13 R3-1 --------------------------------------------

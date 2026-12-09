@@ -61,9 +61,6 @@ class ExamCheckRealTemplatesIT extends AbstractIntegrationTest {
 
     @Test
     void seededTestThptqg02ChecksValidWithoutTemplateBan() throws Exception {
-        assertThat(jdbc.queryForObject(
-                "SELECT publishable FROM exam.exam_template WHERE code = 'THPTQG_LITERATURE_2025'",
-                Boolean.class)).isFalse();
         UUID id = jdbc.queryForObject(
                 "SELECT id FROM exam.exam WHERE code_normalized = 'test-thptqg-02'", UUID.class);
         assertThat(id).isNotNull();

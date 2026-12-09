@@ -54,7 +54,7 @@ class HscaVsatTemplatesIT extends AbstractIntegrationTest {
                 assertThat(template.path("timing").asText()).as(code).isEqualTo("SHARED");
                 assertThat(template.has("fixedBlockCounts")).as(code).isFalse();
                 assertThat(template.has("fixedCounts")).as(code).isFalse();
-                assertThat(template.path("omittedLocked").asBoolean()).as(code).isFalse();
+                assertThat(template.has("omittedLocked")).as(code).isFalse();
                 assertThat(template.path("scope").asText()).as(code).isEqualTo("SUBJECT");
             }
         }
@@ -132,7 +132,7 @@ class HscaVsatTemplatesIT extends AbstractIntegrationTest {
         assertThat(totals(template).points).isEqualByComparingTo("20");
         assertThat(template.path("maxScore").decimalValue()).isEqualByComparingTo("20");
         assertThat(template.hasNonNull("durationMinutes")).isFalse();
-        assertThat(template.path("omittedLocked").asBoolean()).isTrue();
+        assertThat(template.has("omittedLocked")).isFalse();
         assertThat(template.has("fixedBlockCounts")).isFalse();
         JsonNode parts = template.path("structure").path("parts");
         assertThat(parts).hasSize(3);
@@ -167,7 +167,7 @@ class HscaVsatTemplatesIT extends AbstractIntegrationTest {
         assertThat(template.path("maxScore").decimalValue()).isEqualByComparingTo("75");
         assertThat(template.hasNonNull("durationMinutes")).isFalse();
         assertThat(template.has("fixedBlockCounts")).isFalse();
-        assertThat(template.path("omittedLocked").asBoolean()).isFalse();
+        assertThat(template.has("omittedLocked")).isFalse();
         JsonNode parts = template.path("structure").path("parts");
         assertThat(parts).hasSize(2);
         JsonNode listening = parts.get(0).path("sections").get(0);
@@ -206,7 +206,7 @@ class HscaVsatTemplatesIT extends AbstractIntegrationTest {
             assertThat(template.path("durationMinutes").asInt()).as(code).isEqualTo("TOAN".equals(subject) ? 90 : 60);
             assertThat(template.has("fixedBlockCounts")).as(code).isFalse();
             assertThat(template.has("fixedCounts")).as(code).isFalse();
-            assertThat(template.path("omittedLocked").asBoolean()).as(code).isFalse();
+            assertThat(template.has("omittedLocked")).as(code).isFalse();
             JsonNode parts = template.path("structure").path("parts");
             assertThat(parts).as(code).hasSize(4);
             int[] questions = {9, 6, 5, 5};
@@ -247,7 +247,7 @@ class HscaVsatTemplatesIT extends AbstractIntegrationTest {
         assertThat(totals.points).isEqualByComparingTo("120");
         assertThat(template.path("maxScore").decimalValue()).isEqualByComparingTo("120");
         assertThat(template.hasNonNull("durationMinutes")).as("the duration is entered at creation (Q-35)").isFalse();
-        assertThat(template.path("omittedLocked").asBoolean()).isTrue();
+        assertThat(template.has("omittedLocked")).isFalse();
         assertThat(template.has("fixedBlockCounts")).isFalse();
         JsonNode parts = template.path("structure").path("parts");
         assertThat(parts).hasSize(4);

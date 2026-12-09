@@ -20,10 +20,8 @@
       "durationMinutes": null,
       "maxScore": 100,
       "expertNote": null,
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "active": true,
       "structure": {
         "parts": [
@@ -504,10 +502,8 @@
       "durationMinutes": null,
       "maxScore": 40,
       "expertNote": null,
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "active": true,
       "structure": {
         "parts": [
@@ -662,10 +658,8 @@
       "durationMinutes": null,
       "maxScore": 20,
       "expertNote": null,
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "active": true,
       "structure": {
         "parts": [
@@ -758,10 +752,8 @@
       "durationMinutes": null,
       "maxScore": 40,
       "expertNote": null,
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "active": true,
       "structure": {
         "parts": [
@@ -1046,10 +1038,8 @@
       "durationMinutes": null,
       "maxScore": 40,
       "expertNote": null,
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "active": true,
       "structure": {
         "parts": [
@@ -1204,10 +1194,8 @@
       "durationMinutes": null,
       "maxScore": 20,
       "expertNote": null,
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "active": true,
       "structure": {
         "parts": [
@@ -1300,10 +1288,8 @@
       "durationMinutes": null,
       "maxScore": 14,
       "expertNote": null,
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "active": true,
       "structure": {
         "parts": [
@@ -1434,10 +1420,8 @@
       "durationMinutes": null,
       "maxScore": 13,
       "expertNote": null,
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "active": true,
       "structure": {
         "parts": [
@@ -1568,10 +1552,8 @@
       "durationMinutes": null,
       "maxScore": 13,
       "expertNote": null,
-      "publishable": true,
       "fixedCounts": false,
       "fixedBlockCounts": false,
-      "omittedLocked": false,
       "active": true,
       "structure": {
         "parts": [

@@ -21,7 +21,7 @@ import { rowCount } from "../literature-rows";
 import { useAvailableQuestions } from "../queries";
 import { configuredCount, configuredSets, resolveCounts, rowMatrixBlock, takesRemainder } from "../row-counts";
 import type { RawInputStore } from "../subject-forms/raw-input-store";
-import type { ExamSection, ExamTemplate, KnowledgeScope, QuestionBlock } from "../types";
+import type { ExamSection, KnowledgeScope, QuestionBlock } from "../types";
 import { applyBlockPatch, droppedSlotIndexes, rateSetMismatch, resizeSets, switchSetMode, withEveryChildDefault } from "./block-form";
 import { blockFieldAnchor, focusBlockField, type BlockField } from "./block-form-fields";
 import { blockFieldFromUrl, clearBlockFieldFromUrl, consumeBlockFieldRequest, useBlockFieldRequest } from "./block-field-focus";
@@ -85,8 +85,6 @@ interface BlockEditorProps {
   topicError?: TopicQuotaServerError;
   /** Tổng câu của phần chứa nhóm: mẫu số của "Tỷ lệ trong phần" (R-142); `null`: chưa biết. */
   partTotal?: number | null;
-  /** Mẫu của bài; khi mẫu khóa nhóm đã lược (H43), nhóm là bản sao nhóm đã lược của mẫu thì không bật lại được. */
-  template?: ExamTemplate | null;
   /** Dòng của Ngữ văn (R-17): không nhập tỷ lệ, số câu của môn theo các dòng. */
   literature?: boolean;
   /** Lý do không xóa được nhóm; `null`: xóa được. */
@@ -128,7 +126,6 @@ export function BlockEditor({
   headerAction,
   topicError = null,
   partTotal = null,
-  template = null,
   literature = false,
   removeLocked = null,
   commandCount = null,

@@ -170,8 +170,6 @@ describe("bảy kỳ thi cũ không sinh thêm trường (FE-6 dòng 8)", () => 
 describe("nạp cấu trúc từ mẫu và sửa số câu giữ trường mới (api-mapping, FE-6 dòng 9)", () => {
   const WIRE_TEMPLATE = {
     active: true,
-    publishable: true,
-    omittedLocked: false,
     buildMode: "STANDARD",
     isDefault: true,
     code: "VSAT_ANH",

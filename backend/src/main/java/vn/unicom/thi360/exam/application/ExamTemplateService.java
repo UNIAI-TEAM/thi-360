@@ -181,8 +181,6 @@ public class ExamTemplateService {
                 t.getExpertNote(),
                 t.isActive(),
                 structure,
-                t.isPublishable(),
-                t.isOmittedLocked(),
                 partSummaries(structure));
     }
 

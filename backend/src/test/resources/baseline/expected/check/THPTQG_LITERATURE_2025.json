@@ -89,32 +89,8 @@
       "severity" : "WARNING",
       "subjectCode" : "VAN",
       "subjectCount" : null
-    }, {
-      "affectedCodes" : [ ],
-      "answerType" : null,
-      "available" : null,
-      "blockId" : null,
-      "blockName" : null,
-      "code" : "TEMPLATE_NOT_PUBLISHABLE",
-      "competencyCode" : null,
-      "difficultyCode" : null,
-      "dimension" : null,
-      "excludedPoints" : null,
-      "gradeCode" : null,
-      "group" : "STRUCTURE",
-      "key" : "TEMPLATE_NOT_PUBLISHABLE|exam|||||||",
-      "location" : null,
-      "optionId" : null,
-      "partId" : null,
-      "partName" : null,
-      "questionCodes" : null,
-      "required" : null,
-      "sectionId" : null,
-      "severity" : "ERROR",
-      "subjectCode" : "VAN",
-      "subjectCount" : null
     } ],
-    "status" : "FAIL"
+    "status" : "WARN"
   }, {
     "group" : "MATRIX",
     "issues" : [ ],
@@ -141,7 +117,7 @@
     "status" : "PASS"
   } ],
   "invalidReason" : null,
-  "issueCount" : "n:4",
+  "issueCount" : "n:3",
   "maxScore" : "n:10",
   "partCount" : "n:1",
   "paths" : [ {
@@ -369,34 +345,10 @@
       "severity" : "WARNING",
       "subjectCode" : "VAN",
       "subjectCount" : null
-    }, {
-      "affectedCodes" : [ ],
-      "answerType" : null,
-      "available" : null,
-      "blockId" : null,
-      "blockName" : null,
-      "code" : "TEMPLATE_NOT_PUBLISHABLE",
-      "competencyCode" : null,
-      "difficultyCode" : null,
-      "dimension" : null,
-      "excludedPoints" : null,
-      "gradeCode" : null,
-      "group" : "STRUCTURE",
-      "key" : "TEMPLATE_NOT_PUBLISHABLE|exam|||||||",
-      "location" : null,
-      "optionId" : null,
-      "partId" : null,
-      "partName" : null,
-      "questionCodes" : null,
-      "required" : null,
-      "sectionId" : null,
-      "severity" : "ERROR",
-      "subjectCode" : "VAN",
-      "subjectCount" : null
     } ],
     "partIds" : [ "uuid-2" ],
     "pathId" : "default",
-    "result" : "INVALID",
+    "result" : "VALID",
     "selections" : [ ],
     "subjects" : [ {
       "answerQuotas" : [ ],
@@ -419,6 +371,6 @@
     "subjectCode" : "VAN"
   } ],
   "stale" : false,
-  "status" : "INVALID",
+  "status" : "VALID",
   "totalPoints" : "n:10"
 }

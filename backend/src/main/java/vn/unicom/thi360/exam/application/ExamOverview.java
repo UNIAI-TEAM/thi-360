@@ -67,14 +67,15 @@ final class ExamOverview {
             final boolean initialPartCountChanged = change != null && change.countChanged();
             final Integer initialCount = initialPartCountChanged ? row.questionCount() : part.questionCount();
             int commonCount = fixed.stream().mapToInt(s -> s.questionCount() == null ? 0 : s.questionCount()).sum();
+            boolean anyOptionSectionRow = part.options().stream()
+                    .flatMap(o -> o.sections().stream())
+                    .anyMatch(s -> sections.containsKey(part.id() + "\u0000" + s.id()));
             var options = part.options().stream().map(o -> {
-                boolean anySectionEdited = o.sections().stream()
-                        .anyMatch(s -> sections.containsKey(part.id() + "\u0000" + s.id()));
                 List<ExamSection> updated = o.sections().stream()
                         .map(s -> updateSection(part.id(), s, sections, matched)).toList();
                 List<Integer> nextCountsByPick = o.countsByPick();
                 if (propagateCount && part.codeSource() == null && initialPartCountChanged
-                        && initialCount != null && !anySectionEdited) {
+                        && initialCount != null && !anyOptionSectionRow) {
                     int optionTarget = Math.max(0, initialCount - commonCount);
                     if (o.kind() == OptionKind.SUBJECT_CHOICE) {
                         int k = o.chooseSubjects() != null && o.chooseSubjects() > 0

@@ -140,9 +140,8 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void thptqgLiteratureIsNotPublishableAndHasNoDefaultRowConditions() throws Exception {
-        var row = jdbc.queryForMap("SELECT publishable, structure::text AS doc FROM exam.exam_template WHERE code='THPTQG_LITERATURE_2025'");
-        assertThat(row.get("publishable")).isEqualTo(false);
+    void thptqgLiteratureHasNoDefaultRowConditions() throws Exception {
+        var row = jdbc.queryForMap("SELECT structure::text AS doc FROM exam.exam_template WHERE code='THPTQG_LITERATURE_2025'");
         JsonNode reading = mapper.readTree((String) row.get("doc")).path("parts").get(0)
                 .path("sections").get(0).path("blocks").get(0);
         // UNI-1759: row-list templates carry no default row-level matrix or tag conditions.
@@ -713,9 +712,10 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
         assertThat(codes).contains("THPTQG_MATH_2025", "THPTQG_REVIEW", "VACT_FULL", "VACT_REVIEW", "VACT_PART_LOGIC");
 
         // An unrelated template that an administrator deactivated and relabelled survives the migration.
-        // V202612081735 later dropped fixed_counts; temporarily restore it inside this @Transactional test so the
-        // historical V202611181305 script can still be replayed verbatim against the schema it targeted.
+        // V202612081735 and V202612091825 later dropped fixed_counts and publishable; temporarily restore them inside
+        // this @Transactional test so the historical V202611181305 script can still be replayed verbatim.
         jdbc.execute("ALTER TABLE exam.exam_template ADD COLUMN IF NOT EXISTS fixed_counts boolean NOT NULL DEFAULT false");
+        jdbc.execute("ALTER TABLE exam.exam_template ADD COLUMN IF NOT EXISTS publishable boolean NOT NULL DEFAULT true");
         jdbc.update("UPDATE exam.exam_template SET active = false, label = 'kept' WHERE code = 'HSA_PART_ENGLISH'");
         var before = jdbc.queryForList("SELECT * FROM exam.exam_template WHERE code <> ALL (?) ORDER BY code",
                 (Object) codes.toArray(String[]::new));

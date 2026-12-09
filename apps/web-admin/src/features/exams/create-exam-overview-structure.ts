@@ -130,10 +130,16 @@ export function applyOverviewToParts(parts: readonly ExamPart[], rows: readonly 
         if (synced.questionCount === questionCount && synced.questionCountRequired === questionCount) {
           return synced;
         }
+        // Khớp ExamOverview.onPaper của backend khi các phương án không cùng tổng: BRANCH lấy max(count, printed), còn lại max(onPaper, count).
+        const hasBranch = options.some((option) => option.kind === "BRANCH");
+        const branchSections = sum(options.flatMap((option) => option.sections.map(countOf)));
+        const questionCountOnPaper = hasBranch
+          ? Math.max(questionCount, commonCount + branchSections)
+          : Math.max(part.questionCountOnPaper, questionCount);
         return syncDisplaySegments({
           ...baseUpdated,
           questionCount,
-          questionCountOnPaper: Math.max(part.questionCountOnPaper, synced.questionCountOnPaper, questionCount),
+          questionCountOnPaper,
           questionCountRequired: questionCount,
         });
       }

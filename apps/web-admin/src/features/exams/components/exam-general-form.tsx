@@ -628,7 +628,7 @@ function ExamGeneralFormBody({
 
   const templatesApplied = useRef(templatesStatus === "ready");
   const reloadForTemplates = useEffectEvent(() => {
-    if (mode === "edit") return;
+    if (mode === "edit" || rowsDifferFromTemplate(draftRows)) return;
     const next = resolveScope(templates, kinds, reference.subjects, selection, {});
     applyScope(next, false);
   });

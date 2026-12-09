@@ -201,8 +201,7 @@ class ExamCheckRowLockTests {
                 new ExamCheckSnapshotReader.Snapshot(exam, document(structure), input, null));
         var states = new ExamCheckUnitStates(snapshots, mock(ExamCheckUnitStore.class),
                 new ExamCheckUnitFingerprint(mapper, new ExamCheckFingerprint(mapper)),
-                new SolverInputBuilder(catalog, source, limits), limits, catalog, mapper, source,
-                new ExamCheckTemplateFacts(catalog));
+                new SolverInputBuilder(catalog, source, limits), limits, catalog, mapper, source);
         return states.states(exam.getId()).stream().map(state -> state.sectionId() + "=" + state.state()).toList();
     }
 
@@ -228,8 +227,7 @@ class ExamCheckRowLockTests {
         var unitEngine = new ExamCheckUnitEngine(unitStore,
                 new ExamCheckUnitFingerprint(mapper, new ExamCheckFingerprint(mapper)), catalog, mapper, limits, clock);
         var checker = new DefaultExamChecker(new SolverInputBuilder(catalog, source, limits), limits, clock, mapper,
-                catalog, source, mock(QuestionAttachmentPort.class), unitEngine,
-                new ExamCheckTemplateFacts(catalog));
+                catalog, source, mock(QuestionAttachmentPort.class), unitEngine);
         var input = new ExamCheckResultStore.Input(exam.getId(), 0, "hash",
                 mapper.valueToTree(ExamCheckFingerprint.Config.from(exam)), null, catalog.revision(), "hash",
                 mapper.createObjectNode());

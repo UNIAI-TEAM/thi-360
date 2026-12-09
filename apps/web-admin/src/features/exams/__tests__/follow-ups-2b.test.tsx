@@ -848,8 +848,6 @@ describe("xem trước và đổi phiên bản 2B", () => {
   describe("DoiPhienBan2B: dòng đổi theo dạng câu từ API (FU-FE2-1)", () => {
     const wireTemplate = {
       active: true,
-      publishable: true,
-      omittedLocked: false,
       buildMode: "STANDARD",
       isDefault: true,
       code: "T_2026",

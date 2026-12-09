@@ -39,7 +39,6 @@ const template = (code: string, year: number) => ({
   structureYear: year,
   matrixYear: year,
   buildMode: "STANDARD",
-  publishable: true,
   structure: { parts: [] },
   parts: [],
 });

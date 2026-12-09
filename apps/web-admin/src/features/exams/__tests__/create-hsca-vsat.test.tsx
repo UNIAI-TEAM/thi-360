@@ -58,8 +58,6 @@ const wireTemplate = (code: string, fields: Wire, parts: Wire[]): Wire => ({
   timing: "SHARED",
   buildMode: "STANDARD",
   isDefault: true,
-  publishable: true,
-  omittedLocked: false,
   ...fields,
   code,
   structure: { parts },
@@ -83,7 +81,7 @@ const TEMPLATES: Wire[] = [
     part(1, "Nghe", 35, [section("ENGLISH", 35, { audioRequirement: "REQUIRED" })]),
     part(2, "Đọc", 40, [section("ENGLISH", 40, { audioRequirement: "FORBIDDEN" })]),
   ]),
-  wireTemplate("HSCA_LITERATURE", { ...HSCA, subjectCode: "LITERATURE", durationMinutes: null, omittedLocked: true }, [
+  wireTemplate("HSCA_LITERATURE", { ...HSCA, subjectCode: "LITERATURE", durationMinutes: null }, [
     part(1, "Đọc hiểu", 20, [section("LITERATURE", 20)]),
     omittedPart(2, "Viết đoạn", "LITERATURE"),
     omittedPart(3, "Viết bài", "LITERATURE"),
@@ -94,7 +92,7 @@ const TEMPLATES: Wire[] = [
     vsatPart(3, "Phần III · Ghép đôi", 5),
     vsatPart(4, "Phần IV · Trả lời ngắn", 5),
   ]),
-  wireTemplate("VSAT_LITERATURE", { ...VSAT, subjectCode: "LITERATURE", durationMinutes: null, omittedLocked: true }, [
+  wireTemplate("VSAT_LITERATURE", { ...VSAT, subjectCode: "LITERATURE", durationMinutes: null }, [
     vsatPart(1, "Phần I · Đúng/Sai", 9, "LITERATURE"),
     vsatPart(2, "Phần II · Một đáp án", 6, "LITERATURE"),
     vsatPart(3, "Phần III · Ghép đôi", 5, "LITERATURE"),

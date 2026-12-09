@@ -11337,10 +11337,6 @@
             "description" : "Thang điểm",
             "type" : "number"
           },
-          "omittedLocked" : {
-            "description" : "Nhóm đã lược của mẫu (phần viết) không bật lại được (kiểm tra báo OMITTED_BLOCK_LOCKED); tạo bài PART chỉ gồm nhóm đã lược bị từ chối",
-            "type" : "boolean"
-          },
           "partCode" : {
             "description" : "Mã phần khi scope = PART",
             "type" : "string"
@@ -11351,10 +11347,6 @@
               "$ref" : "#/components/schemas/ExamTemplatePartSummary"
             },
             "type" : "array"
-          },
-          "publishable" : {
-            "description" : "Mẫu cho phép công bố bài (false: chỉ lưu nháp)",
-            "type" : "boolean"
           },
           "scope" : {
             "description" : "FULL | PART | SUBJECT",
@@ -11382,7 +11374,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "active", "buildMode", "code", "isDefault", "kindCode", "omittedLocked", "parts", "publishable", "scope", "structure", "timing" ],
+        "required" : [ "active", "buildMode", "code", "isDefault", "kindCode", "parts", "scope", "structure", "timing" ],
         "type" : "object"
       },
       "ExamTrueFalseScoring" : {
@@ -21075,7 +21067,7 @@
             "type" : "integer"
           },
           "parts" : {
-            "description" : "Cấu trúc mới; server giữ giá trị của trường thuộc mẫu (answerTypeLocked, templateGroupCode)",
+            "description" : "Cấu trúc mới; server giữ mã nhóm tham chiếu của mẫu (templateGroupCode)",
             "items" : {
               "$ref" : "#/components/schemas/ExamPart"
             },

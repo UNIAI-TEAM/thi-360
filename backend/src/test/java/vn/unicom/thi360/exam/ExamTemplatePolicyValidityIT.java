@@ -20,31 +20,40 @@ import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.exam.application.ExamCheckValidity;
 import vn.unicom.thi360.identity.spi.Permissions;
 
-/** A saved VALID check must not authorize a publish once the template policy (publishable, omitted_locked) changed. */
+/** Saved checks stamped under an older rules version become NEEDS_RECHECK (RULES_CHANGED) under UNI_1769. */
 @Transactional
 class ExamTemplatePolicyValidityIT extends AbstractIntegrationTest {
-    private static final String TEMPLATE = "THPTQG_LITERATURE_2025";
-
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
     @Autowired private ExamCheckValidity validity;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
 
     @Test
-    void savedValidCheckStaysValidWhenTemplatePolicyFlagsChange() throws Exception {
-        flags("publishable = true, omitted_locked = false");
+    void olderRulesStampBecomesNeedsRecheckUntilRechecked() throws Exception {
         UUID id = examId("TEST-THPTQG-02");
-        assertThat(check(id).path("status").asText()).isEqualTo("VALID");
+        JsonNode initial = check(id);
+        assertThat(initial.path("status").asText()).isEqualTo("VALID");
+        assertThat(initial.path("groups").findValuesAsText("code")).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
         assertThat(policy(id)).isNull();
         assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo("VALID");
 
-        flags("publishable = false, omitted_locked = true");
-        assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo("VALID");
+        // Simulate a persisted check run from before UNI-1769 (stamped with FTM_R12).
+        jdbc.update("UPDATE exam.exam_check_run SET result = jsonb_set(result, '{rulesStamp}', '\"FTM_R12\"'::jsonb) "
+                + "WHERE exam_id = ?", id);
+        entityManager.clear();
+
+        var assessment = validity.assess(List.of(id)).get(id);
+        assertThat(assessment.status()).isEqualTo("NEEDS_RECHECK");
+        assertThat(assessment.invalidReason()).isEqualTo("RULES_CHANGED");
+        assertThat(listedAs(id, "NEEDS_RECHECK")).isTrue();
+        String refused = mockMvc.perform(publish(id, null)).andExpect(status().isConflict())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(refused).contains("CHECK_REQUIRED");
 
         JsonNode recheck = check(id);
         assertThat(recheck.path("status").asText()).isEqualTo("VALID");
-        assertThat(recheck.path("groups").findValuesAsText("code")).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
-        assertThat(policy(id)).isNull();
+        assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo("VALID");
+        mockMvc.perform(publish(id, recheck)).andExpect(status().isOk());
     }
 
     @Test
@@ -57,23 +66,6 @@ class ExamTemplatePolicyValidityIT extends AbstractIntegrationTest {
         assertThat(listedAs(id, "VALID")).isTrue();
 
         mockMvc.perform(publish(id, result)).andExpect(status().isOk());
-    }
-
-    /** The check reads templates through JPA; drop the session cache so it sees the changed flag like a new request. */
-    private void flags(String assignments) {
-        jdbc.update("UPDATE exam.exam_template SET " + assignments + " WHERE code = ?", TEMPLATE);
-        entityManager.clear();
-    }
-
-    private void assertStaleAndPublishRefused(UUID id) throws Exception {
-        var assessment = validity.assess(List.of(id)).get(id);
-        assertThat(assessment.status()).isEqualTo("NEEDS_RECHECK");
-        assertThat(assessment.invalidReason()).isEqualTo("CONFIG_CHANGED");
-        assertThat(listedAs(id, "NEEDS_RECHECK")).isTrue();
-        String body = mockMvc.perform(publish(id, null)).andExpect(status().isConflict())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(body).contains("CHECK_REQUIRED");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM exam.exam_version WHERE exam_id = ?", Long.class, id)).isZero();
     }
 
     private MockHttpServletRequestBuilder publish(UUID id, JsonNode checked) throws Exception {
