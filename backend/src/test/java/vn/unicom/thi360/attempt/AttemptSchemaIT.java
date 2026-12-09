@@ -213,7 +213,6 @@ class AttemptSchemaIT extends AbstractIntegrationTest {
                 Map.of(),
                 987L,
                 UUID.randomUUID(),
-                "FULL_SOLUTION",
                 "RAW",
                 new BigDecimal("150.0000"),
                 new BigDecimal("150.0000"),

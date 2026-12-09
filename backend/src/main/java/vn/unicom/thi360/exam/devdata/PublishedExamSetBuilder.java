@@ -260,7 +260,7 @@ public class PublishedExamSetBuilder {
         PublishedExamSetDefinition.Listing listing = def.listing();
         listings.update(id, new UpdateExamListingRequest(def.name() + " - sample exam of the published exam set",
                 "Practise the paper", "Students preparing for the exam", listing.priceVnd(), listing.attemptsGranted(),
-                true, true, true, null, listing.resultView(), def.name(), null, revision(id)));
+                true, true, null, def.name(), null, revision(id)));
         sync();
     }
 

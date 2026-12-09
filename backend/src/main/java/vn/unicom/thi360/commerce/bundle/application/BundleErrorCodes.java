@@ -16,7 +16,6 @@ public final class BundleErrorCodes {
     public static final String BUNDLE_ALREADY_DISCONTINUED = "BUNDLE_ALREADY_DISCONTINUED";
     public static final String BUNDLE_NOT_PUBLISHED = "BUNDLE_NOT_PUBLISHED";
     public static final String BUNDLE_EXAM_KIND_INVALID = "BUNDLE_EXAM_KIND_INVALID";
-    public static final String BUNDLE_RESULT_VIEW_INVALID = "BUNDLE_RESULT_VIEW_INVALID";
     public static final String BUNDLE_LIST_PRICE_NEGATIVE = "BUNDLE_LIST_PRICE_NEGATIVE";
     public static final String BUNDLE_COVER_INVALID = "BUNDLE_COVER_INVALID";
     public static final String BUNDLE_COVER_NOT_FOUND = "BUNDLE_COVER_NOT_FOUND";

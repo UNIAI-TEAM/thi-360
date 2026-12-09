@@ -41,9 +41,7 @@ public class ExamListingRequestReader {
         Long attempts = integer(body, "attemptsGranted", Integer.MIN_VALUE, Integer.MAX_VALUE, 1, 100, errors);
         Boolean aiExplanation = bool(body, "benefitAiExplanation", errors);
         Boolean strengthWeakness = bool(body, "benefitStrengthWeakness", errors);
-        Boolean practice = bool(body, "benefitPractice", errors);
         String benefitNote = text(body, "benefitNote", errors);
-        String resultView = text(body, "resultView", errors);
         String description = text(body, "description", errors);
         UUID cover = uuid(body, "coverAssetId", errors);
         Long revision = integer(body, "expectedRevision", Long.MIN_VALUE, Long.MAX_VALUE, 0, Long.MAX_VALUE, errors);
@@ -51,8 +49,8 @@ public class ExamListingRequestReader {
             throw new BusinessRuleException(INVALID, messages.get(INVALID), errors);
         }
         return new UpdateExamListingRequest(summary, objectives, audience, price,
-                attempts == null ? null : Math.toIntExact(attempts), aiExplanation, strengthWeakness, practice,
-                benefitNote, resultView, description, cover, revision);
+                attempts == null ? null : Math.toIntExact(attempts), aiExplanation, strengthWeakness,
+                benefitNote, description, cover, revision);
     }
 
     private String text(JsonNode body, String field, List<FieldError> errors) {

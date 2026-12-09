@@ -225,7 +225,7 @@ public class AttemptHistoryService {
                 maxScore,
                 scaleMax,
                 action,
-                attempt.getResultView(),
+                AttemptReviewSupport.isReviewableState(attempt.getState()),
                 attempt.getFaultFlag(),
                 attempt.getFaultReason(),
                 compensatedIds.contains(attempt.getId()));

@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -58,8 +57,6 @@ import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.catalog.spi.CatalogStatus;
-import vn.unicom.thi360.commerce.spi.EntitlementBenefits;
-import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Part;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PublishedVersion;
@@ -72,7 +69,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Version;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
-import vn.unicom.thi360.shared.api.ForbiddenException;
+import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 
 /**
@@ -89,7 +86,6 @@ class AttemptResultServiceUnitTest {
     private AttemptPartRepository attemptPartRepository;
     private AttemptItemRepository attemptItemRepository;
     private AttemptEventRepository attemptEventRepository;
-    private EntitlementPort entitlementPort;
     private QuestionSourcePort questionSourcePort;
     private QuestionAssetContentPort questionAssetContentPort;
     private PublishedExamPort publishedExamPort;
@@ -104,7 +100,6 @@ class AttemptResultServiceUnitTest {
         attemptPartRepository = mock(AttemptPartRepository.class);
         attemptItemRepository = mock(AttemptItemRepository.class);
         attemptEventRepository = mock(AttemptEventRepository.class);
-        entitlementPort = mock(EntitlementPort.class);
         questionSourcePort = mock(QuestionSourcePort.class);
         QuestionAttachmentPort questionAttachmentPort = mock(QuestionAttachmentPort.class);
         questionAssetContentPort = mock(QuestionAssetContentPort.class);
@@ -138,7 +133,6 @@ class AttemptResultServiceUnitTest {
                 attemptPartRepository,
                 attemptItemRepository,
                 attemptEventRepository,
-                entitlementPort,
                 questionSourcePort,
                 questionAttachmentPort,
                 publishedExamPort,
@@ -152,7 +146,6 @@ class AttemptResultServiceUnitTest {
                 accessGate,
                 attemptGuard,
                 attemptItemRepository,
-                entitlementPort,
                 questionSourcePort,
                 questionAssetContentPort,
                 txManager);
@@ -242,8 +235,6 @@ class AttemptResultServiceUnitTest {
 
         when(accessGate.requireLearner()).thenReturn(userId);
         when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(attempt);
-        when(entitlementPort.benefitsOf(attemptId))
-                .thenReturn(new EntitlementBenefits(UUID.randomUUID(), attempt.getExamId(), Map.of(), "SCORE", List.of(), 1));
         when(attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId)).thenReturn(List.of(part));
         when(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId)).thenReturn(List.of(item));
         when(catalogLookup.listGroupItems("SUBJECT"))
@@ -278,28 +269,13 @@ class AttemptResultServiceUnitTest {
     }
 
     @Test
-    void reviewRejectsNonAllowlistedResultViewsAndGradingErrorHidesScores() {
+    void gradingErrorHidesScoresAndRejectsReview() {
         UUID userId = UUID.randomUUID();
         UUID attemptId = UUID.randomUUID();
         Attempt attempt = scoredHsaAttempt(attemptId, userId, null);
 
         when(accessGate.requireLearner()).thenReturn(userId);
         when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(attempt);
-
-        for (String disallowed : new String[] {"SCORE", "UNKNOWN_TIER", null}) {
-            if (disallowed == null) {
-                ReflectionTestUtils.setField(attempt, "resultView", null);
-                when(entitlementPort.benefitsOf(attemptId))
-                        .thenReturn(new EntitlementBenefits(UUID.randomUUID(), attempt.getExamId(), Map.of(), null, List.of(), 1));
-            } else {
-                ReflectionTestUtils.setField(attempt, "resultView", disallowed);
-                when(entitlementPort.benefitsOf(attemptId))
-                        .thenReturn(new EntitlementBenefits(UUID.randomUUID(), attempt.getExamId(), Map.of(), disallowed, List.of(), 1));
-            }
-            assertThatThrownBy(() -> service.getReview(attemptId, null))
-                    .isInstanceOf(ForbiddenException.class)
-                    .satisfies(ex -> assertThat(((ForbiddenException) ex).getCode()).isEqualTo("REVIEW_NOT_INCLUDED"));
-        }
 
         // R1-51: Attempt.markGradingError clears rawScore/displayScore and getResult hides scores on GRADING_ERROR
         ReflectionTestUtils.setField(attempt, "state", AttemptState.GRADING);
@@ -312,8 +288,6 @@ class AttemptResultServiceUnitTest {
         assertThat(attempt.getRawScore()).isNull();
         assertThat(attempt.getDisplayScore()).isNull();
 
-        when(entitlementPort.benefitsOf(attemptId))
-                .thenReturn(new EntitlementBenefits(UUID.randomUUID(), attempt.getExamId(), Map.of(), "FULL_SOLUTION", List.of(), 1));
         when(attemptEventRepository.existsByAttemptIdAndType(attemptId, AttemptEventType.COMPENSATED)).thenReturn(false);
         when(attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId)).thenReturn(List.of());
         when(catalogLookup.listGroupItems("SUBJECT")).thenReturn(List.of());
@@ -327,85 +301,81 @@ class AttemptResultServiceUnitTest {
             assertThat(errRes.rawScore()).isNull();
             assertThat(errRes.displayScore()).isNull();
             assertThat(errRes.reviewAvailable()).isFalse();
+
+            assertThatThrownBy(() -> service.getReview(attemptId, null))
+                    .isInstanceOf(ConflictException.class)
+                    .satisfies(ex -> assertThat(((ConflictException) ex).getCode()).isEqualTo("REVIEW_NOT_AVAILABLE"));
         } finally {
             LocaleContextHolder.setLocale(prev);
         }
     }
 
     @Test
-    void entitlementGrantResultViewOverridesDivergentAttemptResultView() {
-        // R2-4 + R3-1: entitlement_grant.result_view overrides divergent attempt.result_view='FULL_SOLUTION'
+    void scoredAttemptExposesReviewAndSolutionAssetsAndPendingReviewHidesPendingItemAssets() {
         UUID userId = UUID.randomUUID();
         UUID attemptId = UUID.randomUUID();
         UUID partId = UUID.randomUUID();
-        UUID questionId = UUID.randomUUID();
-        UUID assetId = UUID.randomUUID();
+        UUID gradedQuestionId = UUID.randomUUID();
+        UUID pendingQuestionId = UUID.randomUUID();
+        UUID gradedAssetId = UUID.randomUUID();
+        UUID pendingAssetId = UUID.randomUUID();
         Attempt attempt = scoredHsaAttempt(attemptId, userId, null);
-        ReflectionTestUtils.setField(attempt, "resultView", "FULL_SOLUTION");
 
         AttemptPart part = AttemptPart.createPending(
-                partId, attemptId, "P1", "Phần 1", 0, 30, 1, new BigDecimal("10.00"), 1L);
+                partId, attemptId, "P1", "Phần 1", 0, 30, 2, new BigDecimal("10.00"), 1L);
         part.open(NOW, NOW.plusSeconds(1800));
         part.close(PartCloseReason.ATTEMPT_SUBMITTED, NOW.plusSeconds(100));
 
-        AttemptItem item = AttemptItem.create(
+        AttemptItem gradedItem = AttemptItem.create(
                 UUID.randomUUID(), attemptId, partId, null, "sec-1", null, "blk-1",
-                null, 0, 1, 1, questionId, 1, QuestionType.SINGLE_CHOICE, new BigDecimal("10.00"), List.of());
-        item.recordGrading(new BigDecimal("10.00"), ItemOutcome.CORRECT, Map.of("exactFraction", "1"));
+                null, 0, 1, 1, gradedQuestionId, 1, QuestionType.SINGLE_CHOICE, new BigDecimal("5.00"), List.of());
+        gradedItem.recordGrading(new BigDecimal("5.00"), ItemOutcome.CORRECT, Map.of("exactFraction", "1"));
 
-        JsonNode solutionSnap = MAPPER.createObjectNode()
-                .put("solution", "<p>Lời giải <img data-asset-id=\"" + assetId + "\"></p>");
-        AssetMeta stubbedAsset = new AssetMeta(
-                assetId, AssetKind.IMAGE, "solution.png", "image/png", 10);
+        AttemptItem pendingItem = AttemptItem.create(
+                UUID.randomUUID(), attemptId, partId, null, "sec-1", null, "blk-2",
+                null, 1, 2, 1, pendingQuestionId, 1, QuestionType.ESSAY, new BigDecimal("5.00"), List.of());
+        pendingItem.recordGrading(null, ItemOutcome.PENDING_REVIEW, Map.of());
+
+        JsonNode gradedSnap = MAPPER.createObjectNode()
+                .put("solution", "<p>Lời giải <img data-asset-id=\"" + gradedAssetId + "\"></p>");
+        JsonNode pendingSnap = MAPPER.createObjectNode()
+                .put("solution", "<p>Lời giải tự luận <img data-asset-id=\"" + pendingAssetId + "\"></p>");
+        AssetMeta stubbedGradedAsset = new AssetMeta(
+                gradedAssetId, AssetKind.IMAGE, "solution.png", "image/png", 10);
 
         when(accessGate.requireLearner()).thenReturn(userId);
         when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(attempt);
         when(attemptEventRepository.existsByAttemptIdAndType(attemptId, AttemptEventType.COMPENSATED))
                 .thenReturn(false);
         when(attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId)).thenReturn(List.of(part));
-        when(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId)).thenReturn(List.of(item));
-        when(questionSourcePort.loadVersions(List.of(new VersionKey(questionId, 1))))
-                .thenReturn(List.of(new Version(new VersionKey(questionId, 1), solutionSnap)));
-        when(questionAssetContentPort.findMeta(assetId)).thenReturn(Optional.of(stubbedAsset));
+        when(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId))
+                .thenReturn(List.of(gradedItem, pendingItem));
+        when(questionSourcePort.loadVersions(anyList()))
+                .thenReturn(List.of(
+                        new Version(new VersionKey(gradedQuestionId, 1), gradedSnap),
+                        new Version(new VersionKey(pendingQuestionId, 1), pendingSnap)));
+        when(questionAssetContentPort.findMeta(gradedAssetId)).thenReturn(Optional.of(stubbedGradedAsset));
         when(catalogLookup.listGroupItems("SUBJECT")).thenReturn(List.of());
 
         Locale prev = LocaleContextHolder.getLocale();
         LocaleContextHolder.setLocale(Locale.forLanguageTag("vi"));
         try {
-            for (String grantView : List.of("SCORE", "UNKNOWN_TIER")) {
-                when(entitlementPort.benefitsOf(attemptId))
-                        .thenReturn(new EntitlementBenefits(
-                                UUID.randomUUID(), attempt.getExamId(), Map.of(), grantView, List.of(), 1));
+            AttemptResultResponse res = service.getResult(attemptId);
+            assertThat(res.reviewAvailable()).isTrue();
+            assertThat(solutionAssetService.authorizeSolutionAsset(attemptId, gradedAssetId))
+                    .isSameAs(stubbedGradedAsset);
 
-                AttemptResultResponse res = service.getResult(attemptId);
-                assertThat(res.resultView()).isEqualTo(grantView);
-                assertThat(res.reviewAvailable()).isFalse();
-
-                assertThatThrownBy(() -> service.getReview(attemptId, null))
-                        .isInstanceOf(ForbiddenException.class)
-                        .satisfies(ex -> assertThat(((ForbiddenException) ex).getCode())
-                                .isEqualTo("REVIEW_NOT_INCLUDED"));
-            }
+            // First-time PENDING_REVIEW: graded item's solution asset is allowed, pending item's asset is 404
+            ReflectionTestUtils.setField(attempt, "state", AttemptState.PENDING_REVIEW);
+            ReflectionTestUtils.setField(attempt, "regrading", false);
+            assertThat(solutionAssetService.authorizeSolutionAsset(attemptId, gradedAssetId))
+                    .isSameAs(stubbedGradedAsset);
+            assertThatThrownBy(() -> solutionAssetService.authorizeSolutionAsset(attemptId, pendingAssetId))
+                    .isInstanceOf(NotFoundException.class)
+                    .satisfies(ex -> assertThat(((NotFoundException) ex).getCode()).isEqualTo("NOT_FOUND"));
         } finally {
             LocaleContextHolder.setLocale(prev);
         }
-
-        for (String grantView : List.of("SCORE", "SCORE_AND_ANSWERS")) {
-            when(entitlementPort.benefitsOf(attemptId))
-                    .thenReturn(new EntitlementBenefits(
-                            UUID.randomUUID(), attempt.getExamId(), Map.of(), grantView, List.of(), 1));
-
-            assertThatThrownBy(() -> solutionAssetService.authorizeSolutionAsset(attemptId, assetId))
-                    .isInstanceOf(NotFoundException.class)
-                    .satisfies(ex -> assertThat(((NotFoundException) ex).getCode()).isEqualTo("NOT_FOUND"));
-        }
-        verifyNoInteractions(questionAssetContentPort);
-
-        when(entitlementPort.benefitsOf(attemptId))
-                .thenReturn(new EntitlementBenefits(
-                        UUID.randomUUID(), attempt.getExamId(), Map.of(), "FULL_SOLUTION", List.of(), 1));
-        assertThat(solutionAssetService.authorizeSolutionAsset(attemptId, assetId)).isSameAs(stubbedAsset);
-        verify(questionAssetContentPort).findMeta(assetId);
     }
 
     @Test
@@ -417,7 +387,6 @@ class AttemptResultServiceUnitTest {
         UUID partId = UUID.randomUUID();
 
         Attempt attempt = scoredHsaAttempt(attemptId, userId, null);
-        ReflectionTestUtils.setField(attempt, "resultView", "SCORE_AND_ANSWERS");
         AttemptPart part = AttemptPart.createPending(
                 partId, attemptId, "P1", "Phần 1", 0, 60, 6, new BigDecimal("8.00"), 1L);
         part.open(NOW, NOW.plusSeconds(3600));
@@ -576,9 +545,6 @@ class AttemptResultServiceUnitTest {
 
         when(accessGate.requireLearner()).thenReturn(userId);
         when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(attempt);
-        when(entitlementPort.benefitsOf(attemptId))
-                .thenReturn(new EntitlementBenefits(
-                        UUID.randomUUID(), attempt.getExamId(), Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
         when(attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId)).thenReturn(List.of(part));
         when(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId))
                 .thenReturn(List.of(clozeItem, tfItem, matchItem, mcItem, saItem, setItem, scChild));
@@ -677,8 +643,6 @@ class AttemptResultServiceUnitTest {
 
         when(accessGate.requireLearner()).thenReturn(userId);
         when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(attempt);
-        when(entitlementPort.benefitsOf(attemptId))
-                .thenReturn(new EntitlementBenefits(UUID.randomUUID(), attempt.getExamId(), Map.of(), "SCORE", List.of(), 1));
         when(attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId)).thenReturn(List.of(part));
         when(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId)).thenReturn(List.of(i1, i2));
         when(publishedExamPort.loadVersion(attempt.getExamId(), attempt.getExamVersionNo()))
@@ -726,7 +690,6 @@ class AttemptResultServiceUnitTest {
                 Map.of(),
                 1L,
                 UUID.randomUUID(),
-                "FULL_SOLUTION",
                 "RAW",
                 null,
                 new BigDecimal("25.00"),
@@ -818,7 +781,6 @@ class AttemptResultServiceUnitTest {
                 Map.of(),
                 1L,
                 UUID.randomUUID(),
-                "SCORE",
                 "RAW",
                 null,
                 new BigDecimal("10.00"),

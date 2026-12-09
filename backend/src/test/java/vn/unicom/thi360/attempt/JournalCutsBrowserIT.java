@@ -60,7 +60,7 @@ class JournalCutsBrowserIT extends AbstractAttemptDsIT {
         http=mockMvc.perform(post("/api/v1/admin/classes/{classId}/exam-assignments",room).with(asUser(Permissions.CLASS_MODIFY))
                 .header("Idempotency-Key",UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(Map.of("examIds",List.of(exam),"attemptsGranted",2,
-                    "resultView","SCORE_AND_ANSWERS","autoGrantNewMembers",true,"note","Journal class grant"))))
+                    "autoGrantNewMembers",true,"note","Journal class grant"))))
                 .andExpect(status().isCreated()).andReturn().getResponse();
         var assigned=UUID.fromString(objectMapper.readTree(http.getContentAsByteArray()).at("/assignments/0/id").asText());
         var grant=jdbc.queryForObject("SELECT id FROM commerce.entitlement_grant WHERE class_assignment_id=?",UUID.class,assigned);

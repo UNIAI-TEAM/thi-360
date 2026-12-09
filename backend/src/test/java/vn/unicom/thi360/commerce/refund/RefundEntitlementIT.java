@@ -328,8 +328,8 @@ class RefundEntitlementIT extends AbstractIntegrationTest {
                 order.code(),
                 buyer.id(),
                 List.of(
-                        new GrantLine(p2.examId(), 1, 3, List.of("OPT-A"), Map.of(), "FULL_SOLUTION"),
-                        new GrantLine(p1.examId(), 1, 2, List.of("OPT-A"), Map.of(), "FULL_SOLUTION"))));
+                        new GrantLine(p2.examId(), 1, 3, List.of("OPT-A"), Map.of()),
+                        new GrantLine(p1.examId(), 1, 2, List.of("OPT-A"), Map.of()))));
         List<GrantRef> refs = refundGrantLookupRepository.findGrantRefsByOrderId(order.id());
         assertThat(refs).hasSize(2);
         assertThat(refs.get(0).examId().toString()).isLessThan(refs.get(1).examId().toString());

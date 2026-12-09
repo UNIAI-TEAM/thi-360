@@ -97,7 +97,7 @@ class TsaCardPrepareHandoffIT extends AbstractIntegrationTest {
         JsonNode card = listed(code);
         UUID student = AttemptTestFixtures.createStudentAccount(jdbc, "t16-" + scope + "-" + UUID.randomUUID().toString().substring(0, 6));
         students.add(student);
-        UUID entitlement = AttemptTestFixtures.grantExam(grantService, student, exam, 2, List.of(), "SCORE_ONLY",
+        UUID entitlement = AttemptTestFixtures.grantExam(grantService, student, exam, 2, List.of(),
                 versionNo).entitlementId();
         JsonNode prepare = mapper.readTree(mockMvc.perform(get("/api/v1/me/entitlements/{id}/prepare", entitlement)
                         .with(AttemptTestFixtures.asExamUser(student, "learner")))

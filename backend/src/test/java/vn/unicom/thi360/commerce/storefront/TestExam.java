@@ -187,8 +187,8 @@ final class TestExam {
     }
 
     private PublishedVersion publishedVersion(int number, List<Part> versionParts, List<String> pathIds) {
-        Listing listing = new Listing(summary, "Muc tieu", "Doi tuong", listPrice, attempts, true, false, true,
-                "Ghi chu", "SCORE_AND_ANSWERS", "Mo ta", coverAssetId);
+        Listing listing = new Listing(summary, "Muc tieu", "Doi tuong", listPrice, attempts, true, false,
+                "Ghi chu", "Mo ta", coverAssetId);
         return new PublishedVersion(examId, number, "SERVING", status, publishedAt, code, name, kindItemId, kindCode,
                 scope, partCode, subjectItemId, buildMode, timing, null, new BigDecimal("150"), null, "LINEAR", listing,
                 List.copyOf(versionParts), List.copyOf(combinations), List.copyOf(omitted), pathIds, pathIds);

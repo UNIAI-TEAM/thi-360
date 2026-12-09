@@ -186,7 +186,7 @@ class AttemptStartServiceTest {
         when(pathResolver.resolveStartPlan(serving, List.of(), null)).thenReturn(plan);
         when(entitlementPort.reservePrepared(any(), any(), any(), isNull()))
                 .thenReturn(new EntitlementBenefits(
-                        grantId, examId, Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
+                        grantId, examId, Map.of(), List.of(), 1));
 
         AtomicReference<Attempt> savedAttempt = new AtomicReference<>();
         when(attemptRepository.saveAndFlush(any(Attempt.class)))
@@ -318,7 +318,6 @@ class AttemptStartServiceTest {
                         Map.of(),
                         1L,
                         UUID.randomUUID(),
-                        "SCORE_AND_ANSWERS",
                         null,
                         BigDecimal.TEN,
                         BigDecimal.TEN,
@@ -345,7 +344,6 @@ class AttemptStartServiceTest {
                         Map.of(),
                         1L,
                         UUID.randomUUID(),
-                        "SCORE_AND_ANSWERS",
                         null,
                         BigDecimal.TEN,
                         BigDecimal.TEN,
@@ -572,7 +570,7 @@ class AttemptStartServiceTest {
         when(pathResolver.resolveStartPlan(serving, List.of(), null)).thenReturn(multiPlan);
         when(entitlementPort.reservePrepared(any(), any(), any(), isNull()))
                 .thenReturn(new EntitlementBenefits(
-                        grantId, examId, Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
+                        grantId, examId, Map.of(), List.of(), 1));
 
         AtomicReference<Attempt> savedAttempt = new AtomicReference<>();
         when(attemptRepository.saveAndFlush(any(Attempt.class)))
@@ -625,7 +623,6 @@ class AttemptStartServiceTest {
                                             Map.of(),
                                             savedAttempt.get().getSeed(),
                                             savedAttempt.get().getGenerationToken(),
-                                            "SCORE_AND_ANSWERS",
                                             null,
                                             BigDecimal.TEN,
                                             BigDecimal.TEN,

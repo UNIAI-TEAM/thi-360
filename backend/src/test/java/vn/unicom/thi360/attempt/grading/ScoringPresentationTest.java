@@ -338,7 +338,6 @@ class ScoringPresentationTest {
                 BigDecimal.TEN,
                 null,
                 null,
-                "SCORE",
                 false,
                 null,
                 null,
@@ -383,7 +382,6 @@ class ScoringPresentationTest {
                 null,
                 null,
                 null,
-                "SCORE_AND_ANSWERS",
                 false,
                 null,
                 null,
@@ -406,7 +404,6 @@ class ScoringPresentationTest {
         AttemptReviewResponse withoutPres = new AttemptReviewResponse(
                 UUID.randomUUID(),
                 AttemptState.SCORED,
-                "SCORE_AND_ANSWERS",
                 null,
                 List.of(),
                 List.of(),
@@ -418,7 +415,6 @@ class ScoringPresentationTest {
         AttemptReviewResponse withPres = new AttemptReviewResponse(
                 withoutPres.attemptId(),
                 AttemptState.SCORED,
-                "SCORE_AND_ANSWERS",
                 null,
                 List.of(),
                 List.of(),
@@ -559,18 +555,18 @@ class ScoringPresentationTest {
         when(partRepo.findByAttemptIdOrderByOrdAsc(any())).thenReturn(List.of());
         when(audioRepo.findByAttemptIdOrderByAssetIdAsc(any())).thenReturn(List.of());
 
-        Attempt tsaOpen = newAttempt(tsaAttemptId, userId, examId, "TSA", "SCORE_AND_ANSWERS");
+        Attempt tsaOpen = newAttempt(tsaAttemptId, userId, examId, "TSA");
         tsaOpen.open(1, NOW, NOW.plusSeconds(3600));
         when(guard.requireOwnedAttempt(tsaAttemptId, userId)).thenReturn(tsaOpen);
 
-        Attempt hsaOpen = newAttempt(hsaAttemptId, userId, examId, "HSA", "SCORE_AND_ANSWERS");
+        Attempt hsaOpen = newAttempt(hsaAttemptId, userId, examId, "HSA");
         hsaOpen.open(1, NOW, NOW.plusSeconds(3600));
         when(guard.requireOwnedAttempt(hsaAttemptId, userId)).thenReturn(hsaOpen);
 
-        Attempt tsaStarting = newAttempt(startingAttemptId, userId, examId, "TSA", "SCORE_AND_ANSWERS");
+        Attempt tsaStarting = newAttempt(startingAttemptId, userId, examId, "TSA");
         when(guard.requireOwnedAttempt(startingAttemptId, userId)).thenReturn(tsaStarting);
 
-        Attempt tsaAborted = newAttempt(abortedAttemptId, userId, examId, "TSA", "SCORE_AND_ANSWERS");
+        Attempt tsaAborted = newAttempt(abortedAttemptId, userId, examId, "TSA");
         tsaAborted.abort(AbortReason.GENERATION_FAILED, NOW);
         when(guard.requireOwnedAttempt(abortedAttemptId, userId)).thenReturn(tsaAborted);
 
@@ -602,7 +598,6 @@ class ScoringPresentationTest {
         AttemptPartRepository partRepo = mock(AttemptPartRepository.class);
         AttemptItemRepository itemRepo = mock(AttemptItemRepository.class);
         AttemptEventRepository eventRepo = mock(AttemptEventRepository.class);
-        EntitlementPort entitlementPort = mock(EntitlementPort.class);
         QuestionSourcePort sourcePort = mock(QuestionSourcePort.class);
         QuestionAttachmentPort attachmentPort = mock(QuestionAttachmentPort.class);
         PublishedExamPort publishedExamPort = mock(PublishedExamPort.class);
@@ -626,7 +621,6 @@ class ScoringPresentationTest {
                 partRepo,
                 itemRepo,
                 eventRepo,
-                entitlementPort,
                 sourcePort,
                 attachmentPort,
                 publishedExamPort,
@@ -637,38 +631,29 @@ class ScoringPresentationTest {
                 new AttemptSegmentResultBuilder());
 
         UUID tsaGradingId = UUID.randomUUID();
-        Attempt tsaGrading = newAttempt(tsaGradingId, userId, examId, "TSA", "SCORE_AND_ANSWERS");
+        Attempt tsaGrading = newAttempt(tsaGradingId, userId, examId, "TSA");
         tsaGrading.open(1, NOW, NOW.plusSeconds(3600));
         tsaGrading.close(EndReason.SUBMITTED, NOW.plusSeconds(60), NOW.plusSeconds(60));
         when(guard.requireOwnedAttempt(tsaGradingId, userId)).thenReturn(tsaGrading);
-        when(entitlementPort.benefitsOf(tsaGradingId))
-                .thenReturn(new EntitlementBenefits(
-                        UUID.randomUUID(), examId, Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
         when(partRepo.findByAttemptIdOrderByOrdAsc(tsaGradingId)).thenReturn(List.of());
         assertThat(service.getResult(tsaGradingId).scoringPresentation())
                 .isEqualTo(ScoringPresentation.forKind("TSA"));
 
         UUID tsaGradingErrorId = UUID.randomUUID();
-        Attempt tsaGradingError = newAttempt(tsaGradingErrorId, userId, examId, "TSA", "SCORE_AND_ANSWERS");
+        Attempt tsaGradingError = newAttempt(tsaGradingErrorId, userId, examId, "TSA");
         tsaGradingError.open(1, NOW, NOW.plusSeconds(3600));
         tsaGradingError.close(EndReason.SUBMITTED, NOW.plusSeconds(60), NOW.plusSeconds(60));
         tsaGradingError.markGradingError("ERR", NOW.plusSeconds(70));
         when(guard.requireOwnedAttempt(tsaGradingErrorId, userId)).thenReturn(tsaGradingError);
-        when(entitlementPort.benefitsOf(tsaGradingErrorId))
-                .thenReturn(new EntitlementBenefits(
-                        UUID.randomUUID(), examId, Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
         when(partRepo.findByAttemptIdOrderByOrdAsc(tsaGradingErrorId)).thenReturn(List.of());
         assertThat(service.getResult(tsaGradingErrorId).scoringPresentation())
                 .isEqualTo(ScoringPresentation.forKind("TSA"));
 
         UUID hsaGradingId = UUID.randomUUID();
-        Attempt hsaGrading = newAttempt(hsaGradingId, userId, examId, "HSA", "SCORE_AND_ANSWERS");
+        Attempt hsaGrading = newAttempt(hsaGradingId, userId, examId, "HSA");
         hsaGrading.open(1, NOW, NOW.plusSeconds(3600));
         hsaGrading.close(EndReason.SUBMITTED, NOW.plusSeconds(60), NOW.plusSeconds(60));
         when(guard.requireOwnedAttempt(hsaGradingId, userId)).thenReturn(hsaGrading);
-        when(entitlementPort.benefitsOf(hsaGradingId))
-                .thenReturn(new EntitlementBenefits(
-                        UUID.randomUUID(), examId, Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
         when(partRepo.findByAttemptIdOrderByOrdAsc(hsaGradingId)).thenReturn(List.of());
         assertThat(service.getResult(hsaGradingId).scoringPresentation()).isNull();
 
@@ -689,7 +674,7 @@ class ScoringPresentationTest {
         UUID tsaScoredId = UUID.randomUUID();
         UUID tsaPartId = UUID.randomUUID();
         UUID matchQuestionId = UUID.randomUUID();
-        Attempt tsaScored = newAttempt(tsaScoredId, userId, examId, "TSA", "SCORE_AND_ANSWERS");
+        Attempt tsaScored = newAttempt(tsaScoredId, userId, examId, "TSA");
         tsaScored.open(1, NOW, NOW.plusSeconds(3600));
         tsaScored.close(EndReason.SUBMITTED, NOW.plusSeconds(60), NOW.plusSeconds(60));
         tsaScored.applyGradingResult(false, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, Map.of(), NOW.plusSeconds(65), NOW.plusSeconds(65));
@@ -706,9 +691,6 @@ class ScoringPresentationTest {
         tsaMatchItem.recordGrading(tsaMatchRes.earnedPoints(), tsaMatchRes.outcome(), tsaMatchRes.gradingDetail());
 
         when(guard.requireOwnedAttempt(tsaScoredId, userId)).thenReturn(tsaScored);
-        when(entitlementPort.benefitsOf(tsaScoredId))
-                .thenReturn(new EntitlementBenefits(
-                        UUID.randomUUID(), examId, Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
         when(partRepo.findByAttemptIdOrderByOrdAsc(tsaScoredId)).thenReturn(List.of(tsaPart));
         when(itemRepo.findByAttemptIdOrderByPartIdAscOrdAsc(tsaScoredId)).thenReturn(List.of(tsaMatchItem));
         when(publishedExamPort.loadVersion(examId, 1)).thenReturn(Optional.empty());
@@ -734,7 +716,7 @@ class ScoringPresentationTest {
 
         UUID hsaScoredId = UUID.randomUUID();
         UUID hsaPartId = UUID.randomUUID();
-        Attempt hsaScored = newAttempt(hsaScoredId, userId, examId, "HSA", "SCORE_AND_ANSWERS");
+        Attempt hsaScored = newAttempt(hsaScoredId, userId, examId, "HSA");
         hsaScored.open(1, NOW, NOW.plusSeconds(3600));
         hsaScored.close(EndReason.SUBMITTED, NOW.plusSeconds(60), NOW.plusSeconds(60));
         hsaScored.applyGradingResult(false, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, Map.of(), NOW.plusSeconds(65), NOW.plusSeconds(65));
@@ -751,9 +733,6 @@ class ScoringPresentationTest {
         hsaMatchItem.recordGrading(hsaMatchRes.earnedPoints(), hsaMatchRes.outcome(), hsaMatchRes.gradingDetail());
 
         when(guard.requireOwnedAttempt(hsaScoredId, userId)).thenReturn(hsaScored);
-        when(entitlementPort.benefitsOf(hsaScoredId))
-                .thenReturn(new EntitlementBenefits(
-                        UUID.randomUUID(), examId, Map.of(), "SCORE_AND_ANSWERS", List.of(), 1));
         when(partRepo.findByAttemptIdOrderByOrdAsc(hsaScoredId)).thenReturn(List.of(hsaPart));
         when(itemRepo.findByAttemptIdOrderByPartIdAscOrdAsc(hsaScoredId)).thenReturn(List.of(hsaMatchItem));
 
@@ -793,7 +772,7 @@ class ScoringPresentationTest {
     }
 
     private static Attempt newAttempt(
-            UUID attemptId, UUID userId, UUID examId, String kindCode, String resultView) {
+            UUID attemptId, UUID userId, UUID examId, String kindCode) {
         return Attempt.start(
                 attemptId,
                 userId,
@@ -812,7 +791,6 @@ class ScoringPresentationTest {
                 Map.of(),
                 1L,
                 UUID.randomUUID(),
-                resultView,
                 "RAW",
                 null,
                 BigDecimal.TEN,

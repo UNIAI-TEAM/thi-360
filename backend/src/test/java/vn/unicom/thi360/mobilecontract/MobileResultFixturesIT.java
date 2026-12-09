@@ -81,10 +81,8 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
                 "api/attempts-result-200-zero-score.json",
                 "api/attempts-result-404-attempt-not-found.json",
                 "api/attempts-result-409-attempt-not-finished.json",
-                "api/attempts-review-200-score-and-answers.json",
                 "api/attempts-review-200-full-solution.json",
                 "api/attempts-review-200-pending-review.json",
-                "api/attempts-review-403-review-not-included.json",
                 "api/attempts-review-404-attempt-not-found.json",
                 "api/attempts-review-409-review-not-available.json");
 
@@ -221,7 +219,7 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
         certifier.certify("api/attempts-review-404-attempt-not-found.json", 404,
                 performGetReview(student, UUID.randomUUID()), Set.of("traceId"));
 
-        var scoredLine = grant(student, "DS-HSA-PART-MATH-MINI", 3, "SCORE_AND_ANSWERS");
+        var scoredLine = grant(student, "DS-HSA-PART-MATH-MINI", 3);
         Attempt scoredAttempt = startAndAwaitOpen(student, "mc-res-sc", scoredLine.entitlementId(), null);
         UUID scoredSid = claimSession(student, scoredAttempt.getId());
 
@@ -247,11 +245,9 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
 
         certifier.certify("api/attempts-result-200-scored.json", 200,
                 performGetResult(student, scoredAttempt.getId()), RESULT_DYNAMIC_FIELDS);
-        certifier.certify("api/attempts-review-200-score-and-answers.json", 200,
-                performGetReview(student, scoredAttempt.getId()), REVIEW_DYNAMIC_FIELDS);
 
         UUID uZero = createStudent("mc-res-zero");
-        var scoreOnlyLine = grant(uZero, "DS-HSA-PART-MATH-MINI", 3, "SCORE");
+        var scoreOnlyLine = grant(uZero, "DS-HSA-PART-MATH-MINI", 3);
         Attempt zeroAttempt = startAndAwaitOpen(uZero, "mc-res-z", scoreOnlyLine.entitlementId(), null);
         UUID zeroSid = claimSession(uZero, zeroAttempt.getId());
         assertThat(performSubmit(uZero, zeroAttempt.getId(), "mc-sub-z", zeroSid, new SubmitAttemptRequest(List.of()))
@@ -261,8 +257,6 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
 
         certifier.certify("api/attempts-result-200-zero-score.json", 200,
                 performGetResult(uZero, zeroAttempt.getId()), RESULT_DYNAMIC_FIELDS);
-        certifier.certify("api/attempts-review-403-review-not-included.json", 403,
-                performGetReview(uZero, zeroAttempt.getId()), Set.of("traceId"));
 
         jdbc.update("UPDATE attempt.attempt SET fault_flag = 'SYSTEM_FAULT', fault_reason = 'Transient worker fault' WHERE id = ?",
                 zeroAttempt.getId());
@@ -289,7 +283,7 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
                 performGetResult(uZero, errAttempt.getId()), RESULT_DYNAMIC_FIELDS);
 
         UUID uFull = createStudent("mc-res-full");
-        var fullSolLine = grant(uFull, "DS-HSA-PART-MATH-MINI", 2, "FULL_SOLUTION");
+        var fullSolLine = grant(uFull, "DS-HSA-PART-MATH-MINI", 2);
         Attempt fullAttempt = startAndAwaitOpen(uFull, "mc-res-fs", fullSolLine.entitlementId(), null);
         UUID fullSid = claimSession(uFull, fullAttempt.getId());
         assertThat(performSubmit(uFull, fullAttempt.getId(), "mc-sub-fs", fullSid, new SubmitAttemptRequest(List.of()))
@@ -300,7 +294,7 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
                 performGetReview(uFull, fullAttempt.getId()), REVIEW_DYNAMIC_FIELDS);
 
         UUID uPending = createStudent("mc-res-pend");
-        var bcaLine = grant(uPending, "DS-BCA-FULL-MINI", 2, "FULL_SOLUTION");
+        var bcaLine = grant(uPending, "DS-BCA-FULL-MINI", 2);
         Attempt bcaAttempt = startAndAwaitOpen(uPending, "mc-res-bca", bcaLine.entitlementId(), new PreChoiceInput("CA2", null));
         UUID bcaSid = claimSession(uPending, bcaAttempt.getId());
         List<AttemptPart> bcaParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(bcaAttempt.getId());
@@ -341,7 +335,7 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
                 performGetResult(uPending, bcaAttempt.getId()), RESULT_DYNAMIC_FIELDS);
 
         UUID uVact = createStudent("mc-res-vact");
-        var vactLine = grant(uVact, "DS-VACT-FULL", 2, "SCORE_AND_ANSWERS");
+        var vactLine = grant(uVact, "DS-VACT-FULL", 2);
         Attempt vactAttempt = startAndAwaitOpen(uVact, "mc-res-vact", vactLine.entitlementId(), null);
         UUID vactSid = claimSession(uVact, vactAttempt.getId());
         List<AttemptPart> vactParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(vactAttempt.getId());
@@ -382,11 +376,11 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
         return id;
     }
 
-    private GrantOrderResult.Line grant(UUID userId, String examCode, int attempts, String resultView) {
+    private GrantOrderResult.Line grant(UUID userId, String examCode, int attempts) {
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, examCode);
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         return AttemptTestFixtures.grantExam(
-                grantService, userId, examId, attempts, List.of(), resultView, serving.version().versionNo());
+                grantService, userId, examId, attempts, List.of(), serving.version().versionNo());
     }
 
     private Attempt startAndAwaitOpen(UUID userId, String keyPrefix, UUID entitlementId, PreChoiceInput preChoice)

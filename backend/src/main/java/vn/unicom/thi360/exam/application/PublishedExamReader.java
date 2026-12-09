@@ -287,8 +287,8 @@ public class PublishedExamReader implements PublishedExamPort {
         return new Listing(text(listing, "summary"), text(listing, "objectives"), text(listing, "audience"),
                 listing.hasNonNull("listPriceVnd") ? listing.path("listPriceVnd").asLong() : null,
                 integer(listing, "attemptsGranted"), listing.path("benefitAiExplanation").asBoolean(false),
-                listing.path("benefitStrengthWeakness").asBoolean(false), listing.path("benefitPractice").asBoolean(false),
-                text(listing, "benefitNote"), text(listing, "resultView"), text(listing, "description"),
+                listing.path("benefitStrengthWeakness").asBoolean(false),
+                text(listing, "benefitNote"), text(listing, "description"),
                 uuid(listing, "coverAssetId"));
     }
 

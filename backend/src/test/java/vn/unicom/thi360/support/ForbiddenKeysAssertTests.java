@@ -291,7 +291,7 @@ class ForbiddenKeysAssertTests {
                      "required": false, "options": [{"name": "Khoa học", "subjects": ["Vật lí", "Hóa học"]}]}],
                   "scoring": {"scale": "LINEAR", "byType": [{"type": "MCQ", "count": 40},
                     {"type": "TRUE_FALSE", "count": 10, "statementCount": 4, "pointsPerItem": 0.25}]},
-                  "benefits": ["a"], "resultView": "AFTER_SUBMIT"}}}
+                  "benefits": ["a"]}}}
                 """;
         assertThatCode(() -> ForbiddenKeysAssert.assertNoStorefrontForbiddenKeys(json)).doesNotThrowAnyException();
     }

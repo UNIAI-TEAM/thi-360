@@ -285,7 +285,6 @@ public class AttemptAdminService {
                 attempt.getMaxScore(),
                 attempt.getRawScore(),
                 attempt.getDisplayScore(),
-                attempt.getResultView(),
                 attempt.getEntitlementId(),
                 attempt.getGrantId(),
                 attempt.getEditSessionId(),

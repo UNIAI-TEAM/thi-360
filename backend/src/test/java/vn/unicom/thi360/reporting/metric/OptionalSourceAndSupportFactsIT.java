@@ -43,7 +43,11 @@ class OptionalSourceAndSupportFactsIT {
         @Bean FixtureMeasurements fixtureMeasurements() { return new FixtureMeasurements(); }
         @Bean DataSource dataSource() {
             var ds = new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
-            Flyway.configure().dataSource(ds).schemas("reporting").locations("classpath:db/migration/reporting")
+            Flyway.configure()
+                    .dataSource(ds)
+                    .schemas("reporting", "audit")
+                    .locations("classpath:db/migration/audit", "classpath:db/migration/reporting")
+                    .placeholders(Map.of("auditAppRole", PG.getUsername()))
                     .load().migrate();
             return ds;
         }
@@ -68,9 +72,9 @@ class OptionalSourceAndSupportFactsIT {
     void repeatDeliveryCountsOnlyTheLatestMeasuredChargeOfEachTask() {
         var p = new Partition(MetricEventConsumer.Dataset.PREVIEW, AI_TASK, null);
         UUID user = UUID.randomUUID(), task = UUID.randomUUID(), second = UUID.randomUUID();
-        var first = event("ai", "AI_TASK", "AI_TASK_RUNNING", task, Map.of("version", 1, "feature", "PRACTICE"));
-        var completed = event("ai", "AI_TASK", "AI_TASK_COMPLETED", task, Map.of("version", 2, "feature", "PRACTICE"));
-        var other = event("ai", "AI_TASK", "AI_TASK_COMPLETED", second, Map.of("version", 1, "feature", "PRACTICE"));
+        var first = event("ai", "AI_TASK", "AI_TASK_RUNNING", task, Map.of("version", 1, "feature", "STRENGTH_WEAKNESS"));
+        var completed = event("ai", "AI_TASK", "AI_TASK_COMPLETED", task, Map.of("version", 2, "feature", "STRENGTH_WEAKNESS"));
+        var other = event("ai", "AI_TASK", "AI_TASK_COMPLETED", second, Map.of("version", 1, "feature", "STRENGTH_WEAKNESS"));
         measured.rows.put(new AiTaskUsageSource.Transition(p.dataset(), task, 1, first.id()),
                 new AiTaskUsageSource.Measurement(user, 0));
         measured.rows.put(new AiTaskUsageSource.Transition(p.dataset(), task, 2, completed.id()),
@@ -84,7 +88,7 @@ class OptionalSourceAndSupportFactsIT {
         long m3 = store.importBatch(p, List.of(other), COVERED);
         assertEquals(2, read(p, m3).counts().orElseThrow().distinctIds());
         assertTrue(read(p, m3).counts().orElseThrow().usage().isEmpty());
-        var update = event("ai", "AI_TASK", "AI_TASK_COMPLETED", second, Map.of("version", 2, "feature", "PRACTICE"));
+        var update = event("ai", "AI_TASK", "AI_TASK_COMPLETED", second, Map.of("version", 2, "feature", "STRENGTH_WEAKNESS"));
         measured.rows.put(new AiTaskUsageSource.Transition(p.dataset(), second, 2, update.id()),
                 new AiTaskUsageSource.Measurement(user, 2));
         long m4 = store.importBatch(p, List.of(update), COVERED);
@@ -96,8 +100,8 @@ class OptionalSourceAndSupportFactsIT {
     void reopeningAStoredCheckpointKeepsHistoricalStatesAndCoverage() {
         var p = new Partition(TEST, AI_TASK, null);
         var task = UUID.randomUUID();
-        var queued = event("ai", "AI_TASK", "AI_TASK_REQUESTED", task, Map.of("version", 1, "feature", "PRACTICE"));
-        var completed = event("ai", "AI_TASK", "AI_TASK_COMPLETED", task, Map.of("version", 2, "feature", "PRACTICE"));
+        var queued = event("ai", "AI_TASK", "AI_TASK_REQUESTED", task, Map.of("version", 1, "feature", "STRENGTH_WEAKNESS"));
+        var completed = event("ai", "AI_TASK", "AI_TASK_COMPLETED", task, Map.of("version", 2, "feature", "STRENGTH_WEAKNESS"));
         long empty = store.importBatch(p, List.of(), COVERED);
         long processing = store.importBatch(p, List.of(queued), COVERED);
         long done = store.importBatch(p, List.of(completed, queued), COVERED);
@@ -109,6 +113,102 @@ class OptionalSourceAndSupportFactsIT {
         assertTrue(read(p, gap).counts().isEmpty());
         assertEquals(2, db.queryForObject("SELECT count(*) FROM reporting.metric_event_fact WHERE business_id=?",
                 Integer.class, task));
+    }
+
+    @Test
+    void dropAiPracticeMetricMigrationDeletesLegacyPracticeRowsAndEnforcesConstraint() {
+        String dbName = "rep_drop_practice_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        db.execute("CREATE DATABASE " + dbName);
+        try {
+            String url = PG.getJdbcUrl().replace("/" + PG.getDatabaseName(), "/" + dbName);
+            var ds = new DriverManagerDataSource(url, PG.getUsername(), PG.getPassword());
+            Flyway.configure()
+                    .dataSource(ds)
+                    .schemas("reporting", "audit")
+                    .locations("classpath:db/migration/audit", "classpath:db/migration/reporting")
+                    .placeholders(Map.of("auditAppRole", PG.getUsername()))
+                    .target("202612081201")
+                    .load()
+                    .migrate();
+            var isolated = new JdbcTemplate(ds);
+            UUID partitionId = UUID.randomUUID();
+            UUID practiceEvent = UUID.randomUUID();
+            UUID practiceArchiveEvent = UUID.randomUUID();
+            UUID explanationEvent = UUID.randomUUID();
+            UUID taskId = UUID.randomUUID();
+            isolated.update("""
+                    INSERT INTO reporting.metric_partition(id, dataset, feed, team_id)
+                    VALUES (?, 'OFFICIAL', 'AI_TASK', NULL)
+                    """, partitionId);
+            isolated.update("""
+                    INSERT INTO reporting.metric_event_fact
+                        (partition_id, event_id, business_id, occurred_at, import_order, task_version, feature, task_state)
+                    VALUES
+                        (?, ?, ?, now(), 1, 1, 'PRACTICE', 'COMPLETED'),
+                        (?, ?, ?, now(), 2, 1, 'EXPLANATION', 'COMPLETED')
+                    """, partitionId, practiceEvent, taskId, partitionId, explanationEvent, taskId);
+            isolated.update("""
+                    INSERT INTO audit.audit_event
+                        (id, occurred_at, actor_type, module, action, target_type, target_id, after, outcome)
+                    VALUES
+                        (?, now(), 3, 'ai', 'AI_TASK_COMPLETED', 'AI_TASK', ?, '{"feature":"PRACTICE","version":1}'::jsonb, 1),
+                        (?, now(), 3, 'ai', 'AI_TASK_COMPLETED', 'AI_TASK', ?, '{"feature":"EXPLANATION","version":1}'::jsonb, 1)
+                    """, practiceEvent, taskId.toString(), explanationEvent, taskId.toString());
+            isolated.update("""
+                    INSERT INTO audit.audit_event_archive
+                        (id, occurred_at, actor_type, module, action, target_type, target_id, after, outcome)
+                    VALUES
+                        (?, now(), 3, 'ai', 'AI_TASK_COMPLETED', 'AI_TASK', ?, '{"feature":"PRACTICE","version":1}'::jsonb, 1)
+                    """, practiceArchiveEvent, taskId.toString());
+            isolated.update("""
+                    INSERT INTO audit.operation_transition
+                        (module, target_type, target_id, transition_key, event_id, occurred_at, corrects_event_id)
+                    VALUES
+                        ('ai', 'AI_TASK', ?, 'AI_TASK_COMPLETED:1', ?, now(), NULL),
+                        ('ai', 'AI_TASK', ?, 'AI_TASK_COMPLETED:2', ?, now(), ?)
+                    """, taskId, practiceEvent, taskId, explanationEvent, practiceEvent);
+
+            Flyway.configure()
+                    .dataSource(ds)
+                    .schemas("reporting", "audit")
+                    .locations("classpath:db/migration/audit", "classpath:db/migration/reporting")
+                    .placeholders(Map.of("auditAppRole", PG.getUsername()))
+                    .load()
+                    .migrate();
+
+            assertEquals(0, isolated.queryForObject(
+                    "SELECT count(*) FROM reporting.metric_event_fact WHERE feature = 'PRACTICE'",
+                    Integer.class));
+            assertEquals(1, isolated.queryForObject(
+                    "SELECT count(*) FROM reporting.metric_event_fact WHERE feature = 'EXPLANATION'",
+                    Integer.class));
+            assertEquals(0, isolated.queryForObject(
+                    "SELECT count(*) FROM audit.audit_event WHERE id = ?",
+                    Integer.class, practiceEvent));
+            assertEquals(1, isolated.queryForObject(
+                    "SELECT count(*) FROM audit.audit_event WHERE id = ?",
+                    Integer.class, explanationEvent));
+            assertEquals(0, isolated.queryForObject(
+                    "SELECT count(*) FROM audit.audit_event_archive WHERE id = ?",
+                    Integer.class, practiceArchiveEvent));
+            assertEquals(0, isolated.queryForObject(
+                    "SELECT count(*) FROM audit.operation_transition WHERE event_id = ?",
+                    Integer.class, practiceEvent));
+            assertEquals(1, isolated.queryForObject(
+                    "SELECT count(*) FROM audit.operation_transition WHERE event_id = ? AND corrects_event_id IS NULL",
+                    Integer.class, explanationEvent));
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> isolated.update("""
+                    INSERT INTO reporting.metric_event_fact
+                        (partition_id, event_id, business_id, occurred_at, import_order, task_version, feature, task_state)
+                    VALUES (?, ?, ?, now(), 3, 1, 'PRACTICE', 'COMPLETED')
+                    """, partitionId, UUID.randomUUID(), UUID.randomUUID()));
+            assertThrows(org.springframework.dao.DataAccessException.class, () -> isolated.update(
+                    "DELETE FROM audit.audit_event WHERE id = ?", explanationEvent));
+            assertThrows(org.springframework.dao.DataAccessException.class, () -> isolated.update(
+                    "DELETE FROM audit.operation_transition WHERE event_id = ?", explanationEvent));
+        } finally {
+            db.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
+        }
     }
 
     @Test

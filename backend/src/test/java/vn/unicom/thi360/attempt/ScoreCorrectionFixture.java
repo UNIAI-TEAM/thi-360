@@ -104,7 +104,7 @@ abstract class ScoreCorrectionFixture extends AbstractKeycloakIntegrationTest {
     UUID scoredAttemptOf(UUID question, int version, Actor learner) {
         UUID exam = UUID.randomUUID(), id = UUID.randomUUID();
         AttemptTestFixtures.bindJdbc(db);
-        var grant = AttemptTestFixtures.grantExam(grants, learner.id(), exam, 1, List.of(), "SCORE", 1);
+        var grant = AttemptTestFixtures.grantExam(grants, learner.id(), exam, 1, List.of(), 1);
         assertThat(entitlements.reserve(learner.id(), grant.entitlementId(), id).grantId()).isEqualTo(grant.grantId());
         entitlements.confirmUse(id);
         return attempt(question, version, learner.id(), exam, grant.entitlementId(), grant.grantId(), id);
@@ -115,9 +115,9 @@ abstract class ScoreCorrectionFixture extends AbstractKeycloakIntegrationTest {
         db.update("""
                 INSERT INTO attempt.attempt(id,user_id,exam_id,exam_version_no,entitlement_id,grant_id,exam_name,
                  exam_kind_code,scope,timing,navigation_mode,seed,generation_token,state,started_at,finished_at,
-                 result_view,practice_scoring,max_score,raw_score,display_score,result,graded_at)
+                 practice_scoring,max_score,raw_score,display_score,result,graded_at)
                 VALUES (?,?,?,1,?,?,'Exam fixture','HSA','PART','SHARED','SEQUENTIAL',1,?,'GRADING',now(),now(),
-                 'SCORE','RAW',1,null,null,null,null)
+                 'RAW',1,null,null,null,null)
                 """, id, learner, exam, entitlement, grant, UUID.randomUUID());
         db.update("""
                 INSERT INTO attempt.attempt_part(id,attempt_id,part_code,part_name,ord,max_points,question_count_required,state,seed)

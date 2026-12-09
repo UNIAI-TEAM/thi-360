@@ -122,9 +122,9 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
         jdbc.update("""
                 INSERT INTO commerce.bundle
                     (id, code, code_normalized, name, exam_kind_item_id, list_price_vnd, attempts_per_exam,
-                     benefit_ai_explanation, benefit_strength_weakness, benefit_practice, result_view, status,
+                     benefit_ai_explanation, benefit_strength_weakness, status,
                      has_unpublished_changes, serving_version, revision, created_at, updated_at)
-                VALUES (?, ?, ?, 'Bộ đề luyện thi HSA', ?, 300000, 3, true, true, false, 'FULL_SOLUTION', 'PUBLISHED',
+                VALUES (?, ?, ?, 'Bộ đề luyện thi HSA', ?, 300000, 3, true, true, 'PUBLISHED',
                         false, 1, 1, ?, ?)
                 """,
                 bundleId, bundleCode, bundleCode.toLowerCase(), hsaItemId,
@@ -134,11 +134,11 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
                 INSERT INTO commerce.purchase_order
                     (id, code, user_id, buyer_username, buyer_full_name, product_type, bundle_id, bundle_version_no,
                      option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                     attempts_granted, benefits, result_view, payment_method, state, paid_at, fulfilled_at,
+                     attempts_granted, benefits, payment_method, state, paid_at, fulfilled_at,
                      created_at, updated_at, version)
                 VALUES (?, ?, ?, ?, ?, 'BUNDLE', ?, 1,
                         '{}'::text[], ?, 'Bộ đề luyện thi HSA', 300000, 'NONE', 300000,
-                        3, '{"aiExplanation":true}'::jsonb, 'FULL_SOLUTION', 'VNPAY', 'FULFILLED', ?, ?, ?, ?, 0)
+                        3, '{"aiExplanation":true}'::jsonb, 'VNPAY', 'FULFILLED', ?, ?, ?, ?, 0)
                 """,
                 bundleOrderId, bundleOrderCode, learner.id(), learner.username(), learner.fullName(),
                 bundleId, bundleCode, Timestamp.from(baseTime), Timestamp.from(baseTime),
@@ -146,8 +146,8 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
         jdbc.update("""
                 INSERT INTO commerce.purchase_order_item
                     (id, order_id, exam_id, exam_version_no, exam_code, exam_name, option_codes,
-                     attempts_granted, benefits, result_view, position)
-                VALUES (?, ?, ?, 1, ?, ?, '{}'::text[], 3, '{"aiExplanation":true}'::jsonb, 'FULL_SOLUTION', 1)
+                     attempts_granted, benefits, position)
+                VALUES (?, ?, ?, 1, ?, ?, '{}'::text[], 3, '{"aiExplanation":true}'::jsonb, 1)
                 """,
                 Ids.newId(), bundleOrderId, bundleExamProduct.examId(), bundleExamProduct.code(), bundleExamProduct.name());
         extraOrderIds.add(bundleOrderId);
@@ -198,8 +198,8 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
         jdbc.update("""
                 INSERT INTO commerce.class_exam_assignment
                     (id, class_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted,
-                     result_view, assigned_by, assigned_at, updated_at, version)
-                VALUES (?, ?, ?, 1, ?, ?, 2, 'FULL_SOLUTION', ?, ?, ?, 0)
+                     assigned_by, assigned_at, updated_at, version)
+                VALUES (?, ?, ?, 1, ?, ?, 2, ?, ?, ?, 0)
                 """,
                 classAssignmentId, classId, classProduct.examId(), classProduct.code(), classProduct.name(),
                 learner.id(), classTime, classTime);
@@ -214,10 +214,10 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
         jdbc.update("""
                 INSERT INTO commerce.entitlement_grant
                     (id, entitlement_id, kind, exam_id, class_assignment_id, option_codes, attempts, attempts_used,
-                     attempts_reserved, attempts_revoked, benefits, result_view, exam_version_no, granted_at,
+                     attempts_reserved, attempts_revoked, benefits, exam_version_no, granted_at,
                      granted_by, version)
                 VALUES (?, ?, 'CLASS', ?, ?, '{}'::text[], 2, 0, 0, 0, '{"aiExplanation":true}'::jsonb,
-                        'FULL_SOLUTION', 1, ?, 'TEACHER', 0)
+                        1, ?, 'TEACHER', 0)
                 """,
                 classGrantId, classEntitlementId, classProduct.examId(), classAssignmentId, classTime);
         extraEntitlementIds.add(classEntitlementId);
@@ -303,10 +303,10 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
                     (id, user_id, exam_id, exam_version_no, entitlement_id, grant_id, attempt_no,
                      exam_name, exam_kind_item_id, exam_kind_code, scope, timing, navigation_mode,
                      choices, seed, generation_token, state, regrading, end_reason,
-                     started_at, finished_at, graded_at, result_view, practice_scoring,
+                     started_at, finished_at, graded_at, practice_scoring,
                      max_score, raw_score, display_score, created_at, updated_at, version)
                 VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, 'FULL', 'PER_PART', 'SEQUENTIAL',
-                        '{}'::jsonb, 12345, ?, ?, false, ?, ?, ?, ?, 'FULL_SOLUTION', 'RAW',
+                        '{}'::jsonb, 12345, ?, ?, false, ?, ?, ?, ?, 'RAW',
                         ?, ?, ?, ?, ?, 0)
                 """,
                 attemptId, userId, examId, entitlementId, grantId, attemptNo,

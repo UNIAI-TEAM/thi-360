@@ -73,7 +73,7 @@ public class EntitlementGrantService {
             Instant now = clock.instant();
             EntitlementGrant grant = EntitlementGrant.purchase(
                     Ids.newId(), entitlement.getId(), command.orderId(), command.orderCode(), line.examId(),
-                    line.optionCodes(), line.attempts(), line.benefits(), line.resultView(),
+                    line.optionCodes(), line.attempts(), line.benefits(),
                     line.examVersionNo(), now, GRANTED_BY_SYSTEM);
             grantRepository.saveAndFlush(grant);
             entitlement.addAttempts(line.attempts(), now);

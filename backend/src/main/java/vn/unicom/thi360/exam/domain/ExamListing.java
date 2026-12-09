@@ -25,24 +25,17 @@ public class ExamListing {
     private boolean benefitAiExplanation;
     @Column(name = "benefit_strength_weakness", nullable = false)
     private boolean benefitStrengthWeakness;
-    @Column(name = "benefit_practice", nullable = false)
-    private boolean benefitPractice;
     @Column(name = "benefit_note")
     private String benefitNote;
-    @Column(name = "result_view", nullable = false)
-    private String resultView = ResultView.SCORE_AND_ANSWERS.name();
     @Column(name = "updated_by")
     private UUID updatedBy;
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /** What a student may see after grading (TM C16). */
-    public enum ResultView { SCORE, SCORE_AND_ANSWERS, FULL_SOLUTION }
-
     /** The editable columns, as one value so a save replaces them together. */
     public record Fields(String summary, String objectives, String audience, Long listPriceVnd,
                          Integer attemptsGranted, boolean benefitAiExplanation, boolean benefitStrengthWeakness,
-                         boolean benefitPractice, String benefitNote, ResultView resultView) { }
+                         String benefitNote) { }
 
     protected ExamListing() {
     }
@@ -60,9 +53,7 @@ public class ExamListing {
         this.attemptsGranted = fields.attemptsGranted();
         this.benefitAiExplanation = fields.benefitAiExplanation();
         this.benefitStrengthWeakness = fields.benefitStrengthWeakness();
-        this.benefitPractice = fields.benefitPractice();
         this.benefitNote = fields.benefitNote();
-        this.resultView = fields.resultView().name();
         this.updatedBy = actorId;
         this.updatedAt = now;
     }
@@ -74,7 +65,7 @@ public class ExamListing {
 
     public Fields fields() {
         return new Fields(summary, objectives, audience, listPriceVnd, attemptsGranted, benefitAiExplanation,
-                benefitStrengthWeakness, benefitPractice, benefitNote, ResultView.valueOf(resultView));
+                benefitStrengthWeakness, benefitNote);
     }
 
     public UUID getExamId() { return examId; }

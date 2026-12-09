@@ -123,7 +123,7 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
         UUID student = createStudent("tsa-ver-pin");
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 3, List.of(), "FULL_SOLUTION", serving.version().versionNo());
+                grantService, student, examId, 3, List.of(), serving.version().versionNo());
 
         Attempt attempt1 = startAndAwaitOpen(student, grant.entitlementId());
         UUID session1 = claimSession(student, attempt1.getId(), false);
@@ -270,9 +270,9 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
         UUID student = createStudent("tsa-ac38");
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line fullGrant = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 1, List.of(), "FULL_SOLUTION", serving.version().versionNo());
+                grantService, student, examId, 1, List.of(), serving.version().versionNo());
         GrantOrderResult.Line scoreGrant = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 1, List.of(), "SCORE", serving.version().versionNo());
+                grantService, student, examId, 1, List.of(), serving.version().versionNo());
 
         Attempt fullAttempt = startAndAwaitOpen(student, fullGrant.entitlementId());
         UUID fullSession = claimSession(student, fullAttempt.getId(), false);
@@ -341,22 +341,22 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
         assertThat(scRev.path("outcome").asText()).isEqualTo("CORRECT");
         assertThat(scRev.path("earnedPoints").decimalValue()).isEqualByComparingTo("1.00");
 
-        // SCORE entitlement keeps numeric score in /result while /review returns 403 REVIEW_NOT_INCLUDED
+        // Second scored attempt keeps pinned version A score and allows full review
         JsonNode scoreResult = getResultOk(student, scoreOnlyAttempt.getId());
         assertThat(scoreResult).isEqualTo(scoreResultBefore);
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(scoreResult);
         assertThat(scoreResult.path("rawScore").decimalValue()).isEqualByComparingTo("2.00");
         assertThat(scoreResult.path("displayScore").decimalValue()).isEqualByComparingTo("2.00");
-        assertThat(scoreResult.path("resultView").asText()).isEqualTo("SCORE");
-        assertThat(scoreResult.path("reviewAvailable").asBoolean()).isFalse();
+        assertThat(scoreResult.has("resultView")).isFalse();
+        assertThat(scoreResult.path("reviewAvailable").asBoolean()).isTrue();
 
-        MvcResult forbiddenReview = mockMvc.perform(get("/api/v1/me/attempts/{attemptId}/review", scoreOnlyAttempt.getId())
+        MvcResult secondReview = mockMvc.perform(get("/api/v1/me/attempts/{attemptId}/review", scoreOnlyAttempt.getId())
                         .with(AttemptTestFixtures.asExamUser(student, "learner")))
                 .andReturn();
-        assertThat(forbiddenReview.getResponse().getStatus()).isEqualTo(403);
-        String forbiddenBody = forbiddenReview.getResponse().getContentAsString();
-        ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(forbiddenBody);
-        assertThat(objectMapper.readTree(forbiddenBody).path("code").asText()).isEqualTo("REVIEW_NOT_INCLUDED");
+        assertThat(secondReview.getResponse().getStatus()).isEqualTo(200);
+        String secondReviewBody = secondReview.getResponse().getContentAsString();
+        ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(secondReviewBody);
+        assertThat(objectMapper.readTree(secondReviewBody).has("resultView")).isFalse();
     }
 
     private record SetIds(UUID parentId, UUID tfChildId, UUID matchChildId, UUID scChildId) {}

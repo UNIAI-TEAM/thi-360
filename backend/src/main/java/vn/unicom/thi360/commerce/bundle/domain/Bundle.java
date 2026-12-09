@@ -55,15 +55,8 @@ public class Bundle {
     @Column(name = "benefit_strength_weakness", nullable = false)
     private boolean benefitStrengthWeakness;
 
-    @Column(name = "benefit_practice", nullable = false)
-    private boolean benefitPractice;
-
     @Column(name = "benefit_note")
     private String benefitNote;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "result_view", nullable = false)
-    private BundleResultView resultView;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
@@ -117,9 +110,7 @@ public class Bundle {
             Integer attemptsPerExam,
             boolean benefitAiExplanation,
             boolean benefitStrengthWeakness,
-            boolean benefitPractice,
             String benefitNote,
-            BundleResultView resultView,
             Instant now,
             UUID actorId,
             String actorUsername) {
@@ -136,9 +127,7 @@ public class Bundle {
         b.attemptsPerExam = attemptsPerExam;
         b.benefitAiExplanation = benefitAiExplanation;
         b.benefitStrengthWeakness = benefitStrengthWeakness;
-        b.benefitPractice = benefitPractice;
         b.benefitNote = benefitNote;
-        b.resultView = resultView == null ? BundleResultView.SCORE_AND_ANSWERS : resultView;
         b.status = BundleStatus.DRAFT;
         b.hasUnpublishedChanges = false;
         b.servingVersion = null;
@@ -163,9 +152,7 @@ public class Bundle {
             Integer attemptsPerExam,
             boolean benefitAiExplanation,
             boolean benefitStrengthWeakness,
-            boolean benefitPractice,
             String benefitNote,
-            BundleResultView resultView,
             Instant now,
             UUID actorId,
             String actorUsername) {
@@ -180,9 +167,7 @@ public class Bundle {
         this.attemptsPerExam = attemptsPerExam;
         this.benefitAiExplanation = benefitAiExplanation;
         this.benefitStrengthWeakness = benefitStrengthWeakness;
-        this.benefitPractice = benefitPractice;
         this.benefitNote = benefitNote;
-        this.resultView = resultView == null ? BundleResultView.SCORE_AND_ANSWERS : resultView;
         if (this.status == BundleStatus.PUBLISHED) {
             this.hasUnpublishedChanges = true;
         }
@@ -260,16 +245,8 @@ public class Bundle {
         return benefitStrengthWeakness;
     }
 
-    public boolean isBenefitPractice() {
-        return benefitPractice;
-    }
-
     public String getBenefitNote() {
         return benefitNote;
-    }
-
-    public BundleResultView getResultView() {
-        return resultView;
     }
 
     public BundleStatus getStatus() {

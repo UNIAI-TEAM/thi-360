@@ -254,8 +254,8 @@ class OperationsEventProducerIT extends AbstractIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO attempt.attempt(id,user_id,exam_id,entitlement_id,grant_id,exam_kind_code,exam_name,
-                    exam_version_no,scope,timing,navigation_mode,seed,generation_token,state,result_view)
-                VALUES (?,?,?,?,?,'SYN','Synthetic',1,'FULL','SHARED','FREE',1,?,'STARTING','SCORE')
+                    exam_version_no,scope,timing,navigation_mode,seed,generation_token,state)
+                VALUES (?,?,?,?,?,'SYN','Synthetic',1,'FULL','SHARED','FREE',1,?,'STARTING')
                 """, id, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         Instant at = Instant.now();
         var started = new AttemptEvent(UUID.randomUUID(), id, AttemptEventType.STARTED, null, null, at,

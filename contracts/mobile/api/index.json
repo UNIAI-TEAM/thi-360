@@ -496,28 +496,36 @@
     "variant": "full-solution"
   },
   {
+    "file": "api/attempts-review-200-legacy-score-pending-review.json",
+    "operationId": "getReview",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/review",
+    "status": 200,
+    "variant": "legacy-score-pending-review"
+  },
+  {
+    "file": "api/attempts-review-200-legacy-score-regrading.json",
+    "operationId": "getReview",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/review",
+    "status": 200,
+    "variant": "legacy-score-regrading"
+  },
+  {
+    "file": "api/attempts-review-200-legacy-score-scored.json",
+    "operationId": "getReview",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/review",
+    "status": 200,
+    "variant": "legacy-score-scored"
+  },
+  {
     "file": "api/attempts-review-200-pending-review.json",
     "operationId": "getReview",
     "method": "GET",
     "path": "/api/v1/me/attempts/{attemptId}/review",
     "status": 200,
     "variant": "pending-review"
-  },
-  {
-    "file": "api/attempts-review-200-score-and-answers.json",
-    "operationId": "getReview",
-    "method": "GET",
-    "path": "/api/v1/me/attempts/{attemptId}/review",
-    "status": 200,
-    "variant": "score-and-answers"
-  },
-  {
-    "file": "api/attempts-review-403-review-not-included.json",
-    "operationId": "getReview",
-    "method": "GET",
-    "path": "/api/v1/me/attempts/{attemptId}/review",
-    "status": 403,
-    "variant": "review-not-included"
   },
   {
     "file": "api/attempts-review-404-attempt-not-found.json",

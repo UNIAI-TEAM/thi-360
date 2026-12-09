@@ -111,7 +111,7 @@ class AttemptSolutionAssetIT extends AbstractAttemptDsIT {
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-HSA-PART-MATH-MINI");
         var serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line fullSolGrant = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 3, List.of(), "FULL_SOLUTION", serving.version().versionNo());
+                grantService, student, examId, 3, List.of(), serving.version().versionNo());
         Attempt attempt = startAndAwaitOpen(
                 student, UUID.randomUUID().toString(), fullSolGrant.entitlementId(), null);
 
@@ -137,17 +137,35 @@ class AttemptSolutionAssetIT extends AbstractAttemptDsIT {
 
         outboxRelay.relayBatch(500);
 
-        // Non-regrading PENDING_REVIEW -> MUST 404
+        // Non-regrading PENDING_REVIEW: pending item's solution asset MUST 404, graded item's solution asset MUST 200
         jdbc.update(
                 "UPDATE attempt.attempt SET state = 'PENDING_REVIEW', regrading = false WHERE id = ?",
                 attempt.getId());
+        jdbc.update(
+                "UPDATE attempt.attempt_item SET outcome = 'PENDING_REVIEW' WHERE id = ?",
+                targetItem.getId());
         assertThat(downloadSolAsset(student, attempt.getId(), solAssetId).getResponse().getStatus())
                 .isEqualTo(404);
 
-        // PENDING_REVIEW with regrading=true -> MUST 200 (BS §15)
+        jdbc.update(
+                "UPDATE attempt.attempt_item SET outcome = 'CORRECT' WHERE id = ?",
+                targetItem.getId());
+        MvcResult partialGradedOk = downloadSolAsset(student, attempt.getId(), solAssetId);
+        assertThat(partialGradedOk.getResponse().getStatus()).isEqualTo(200);
+        assertThat(partialGradedOk.getResponse().getContentAsByteArray()).isEqualTo(solutionBytes);
+
+        // PENDING_REVIEW with regrading=true: pending item stays 404, graded item returns 200 (R-13)
+        jdbc.update(
+                "UPDATE attempt.attempt_item SET outcome = 'PENDING_REVIEW' WHERE id = ?",
+                targetItem.getId());
         jdbc.update(
                 "UPDATE attempt.attempt SET state = 'PENDING_REVIEW', regrading = true WHERE id = ?",
                 attempt.getId());
+        assertThat(downloadSolAsset(student, attempt.getId(), solAssetId).getResponse().getStatus())
+                .isEqualTo(404);
+        jdbc.update(
+                "UPDATE attempt.attempt_item SET outcome = 'CORRECT' WHERE id = ?",
+                targetItem.getId());
         MvcResult regradingOk = downloadSolAsset(student, attempt.getId(), solAssetId);
         assertThat(regradingOk.getResponse().getStatus()).isEqualTo(200);
         assertThat(regradingOk.getResponse().getContentAsByteArray()).isEqualTo(solutionBytes);
@@ -159,7 +177,7 @@ class AttemptSolutionAssetIT extends AbstractAttemptDsIT {
             return inv.callRealMethod();
         }).when(questionAssetContentPort).open(any(), any());
 
-        // SCORED + FULL_SOLUTION -> 200 with Cache-Control: private, no-store
+        // SCORED -> 200 with Cache-Control: private, no-store
         jdbc.update(
                 "UPDATE attempt.attempt SET state = 'SCORED', regrading = false, graded_at = now() WHERE id = ?",
                 attempt.getId());
@@ -239,32 +257,6 @@ class AttemptSolutionAssetIT extends AbstractAttemptDsIT {
         assertThat(downloadSolAsset(student, attempt.getId(), solAssetId).getResponse().getStatus())
                 .isEqualTo(404);
         jdbc.update("UPDATE attempt.attempt_item SET in_scope = true WHERE id = ?", targetItem.getId());
-
-        // Real EntitlementPort grants for SCORE_AND_ANSWERS and SCORE MUST 404 even when SCORED (R1-8, R1-9)
-        for (String lowerView : List.of("SCORE_AND_ANSWERS", "SCORE")) {
-            UUID lowerStudent = createStudent("sol-asset-" + lowerView);
-            GrantOrderResult.Line lowerGrant = AttemptTestFixtures.grantExam(
-                    grantService, lowerStudent, examId, 2, List.of(), lowerView, serving.version().versionNo());
-            Attempt lowerAttempt = startAndAwaitOpen(
-                    lowerStudent, UUID.randomUUID().toString(), lowerGrant.entitlementId(), null);
-            AttemptItem lowerTarget = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(lowerAttempt.getId())
-                    .stream()
-                    .filter(i -> i.getQuestionType() != QuestionType.QUESTION_SET)
-                    .findFirst()
-                    .orElseThrow();
-            jdbc.update(
-                    "UPDATE attempt.attempt_item SET question_id = ?, question_version_no = 1 WHERE id = ?",
-                    essayQ,
-                    lowerTarget.getId());
-            UUID lowerSession = claimSession(lowerStudent, lowerAttempt.getId());
-            performSubmit(lowerStudent, lowerAttempt.getId(), UUID.randomUUID().toString(), lowerSession, new SubmitAttemptRequest(List.of()));
-            outboxRelay.relayBatch(500);
-            jdbc.update("UPDATE attempt.attempt SET state = 'SCORED', graded_at = now() WHERE id = ?", lowerAttempt.getId());
-
-            assertThat(downloadSolAsset(lowerStudent, lowerAttempt.getId(), solAssetId).getResponse().getStatus())
-                    .as("resultView=" + lowerView + " must return 404 for solution assets")
-                    .isEqualTo(404);
-        }
 
         // Stranger 404, anon 401, MANAGE 403
         assertThat(downloadSolAsset(stranger, attempt.getId(), solAssetId).getResponse().getStatus())

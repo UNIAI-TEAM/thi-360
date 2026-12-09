@@ -27,12 +27,12 @@ class EntitlementCompensationIT extends EntitlementIntegrationTest {
         UUID examId = newId();
         UUID adminId = newId();
         GrantOrderResult.Line firstGrant =
-                grant(userId, examId, 1, List.of("OPT-A", "OPT-B"), Map.of("ai", true), "FULL", 3);
+                grant(userId, examId, 1, List.of("OPT-A", "OPT-B"), Map.of("aiExplanation", true), 3);
         UUID faultedAttempt = newId();
         port.reserve(userId, firstGrant.entitlementId(), faultedAttempt);
         port.confirmUse(faultedAttempt);
         GrantOrderResult.Line laterGrant =
-                grant(userId, examId, 2, List.of("OPT-C"), Map.of("ai", false), "SCORE_ONLY", 4);
+                grant(userId, examId, 2, List.of("OPT-C"), Map.of("aiExplanation", false), 4);
         UUID entitlementId = firstGrant.entitlementId();
 
         CompensationResult result = port.compensate(faultedAttempt, adminId, "paper generation failed");
@@ -46,13 +46,12 @@ class EntitlementCompensationIT extends EntitlementIntegrationTest {
         assertThat(count(grant, "attempts")).isEqualTo(1);
         assertThat(grant.get("compensation_attempt_id")).isEqualTo(faultedAttempt);
         assertThat(grant.get("exam_id")).isEqualTo(examId);
-        assertThat(grant.get("result_view")).isEqualTo("FULL");
         assertThat(count(grant, "exam_version_no")).isEqualTo(3);
         assertThat(jdbc.queryForObject(
                 "SELECT array_to_string(option_codes, ',') FROM commerce.entitlement_grant WHERE id = ?",
                 String.class, result.grantId())).isEqualTo("OPT-A,OPT-B");
         assertThat(jdbc.queryForObject(
-                "SELECT benefits ->> 'ai' FROM commerce.entitlement_grant WHERE id = ?", String.class,
+                "SELECT benefits ->> 'aiExplanation' FROM commerce.entitlement_grant WHERE id = ?", String.class,
                 result.grantId())).isEqualTo("true");
         assertThat(grant.get("granted_by")).isEqualTo(adminId.toString());
         assertThat(grant.get("reason")).isEqualTo("paper generation failed");
@@ -68,7 +67,7 @@ class EntitlementCompensationIT extends EntitlementIntegrationTest {
     @Test
     void compensationAttemptIsUsableAfterTheOlderGrants() {
         UUID userId = newId();
-        GrantOrderResult.Line granted = grant(userId, newId(), 1, List.of("OPT-A"), Map.of("ai", true), "FULL", 1);
+        GrantOrderResult.Line granted = grant(userId, newId(), 1, List.of("OPT-A"), Map.of("aiExplanation", true), 1);
         UUID faultedAttempt = newId();
         port.reserve(userId, granted.entitlementId(), faultedAttempt);
         port.confirmUse(faultedAttempt);
@@ -84,7 +83,7 @@ class EntitlementCompensationIT extends EntitlementIntegrationTest {
         UUID retry = newId();
         EntitlementBenefits benefits = port.reserve(userId, granted.entitlementId(), retry);
         assertThat(benefits.grantId()).isEqualTo(result.grantId());
-        assertThat(benefits.benefits()).containsEntry("ai", true);
+        assertThat(benefits.benefits()).containsEntry("aiExplanation", true);
         assertInvariants(granted.entitlementId());
     }
 

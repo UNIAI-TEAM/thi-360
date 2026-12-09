@@ -158,7 +158,7 @@ export async function ensureClassAssignment(admin, { classCode, examId, userIds,
   if (!assigned) {
     await admin.must("POST", `/admin/classes/${cls.id}/exam-assignments`, {
       headers: { "idempotency-key": randomUUID() },
-      body: { examIds: [examId], attemptsGranted, resultView: "SCORE_AND_ANSWERS", autoGrantNewMembers: true },
+      body: { examIds: [examId], attemptsGranted, autoGrantNewMembers: true },
     });
   }
   return cls.id;

@@ -172,7 +172,7 @@ class MeApiIdorIT extends AbstractIntegrationTest {
         Student alice = createVerifiedStudent("alice");
         Student bob = createVerifiedStudent("bob");
 
-        // 1. Alice fulfilled order + entitlement on DS-HSA-FULL-MINI (FULL_SOLUTION)
+        // 1. Alice fulfilled order + entitlement on DS-HSA-FULL-MINI
         UUID hsaFullMiniId = AttemptTestFixtures.dsExamId(jdbc, "DS-HSA-FULL-MINI");
         var hsaServing = publishedExamPort.findServing(hsaFullMiniId).orElseThrow();
         UUID aliceOrderId = Ids.newId();
@@ -195,8 +195,7 @@ class MeApiIdorIT extends AbstractIntegrationTest {
                                 hsaServing.version().versionNo(),
                                 5,
                                 List.of(),
-                                Map.of("aiExplanation", true),
-                                "FULL_SOLUTION"))))
+                                Map.of("aiExplanation", true)))))
                 .lines()
                 .getFirst();
         UUID aliceEntitlementId = aliceGrant.entitlementId();
@@ -347,7 +346,7 @@ class MeApiIdorIT extends AbstractIntegrationTest {
         var anhServing = publishedExamPort.findServing(hscaAnhId).orElseThrow();
         AttemptTestFixtures.bindJdbc(jdbc);
         GrantOrderResult.Line anhGrant = AttemptTestFixtures.grantExam(
-                grantService, alice.id(), hscaAnhId, 2, List.of(), "FULL_SOLUTION", anhServing.version().versionNo());
+                grantService, alice.id(), hscaAnhId, 2, List.of(), anhServing.version().versionNo());
         Attempt aliceAudioAttempt = startAttempt(alice, anhGrant.entitlementId(), null);
         UUID aliceAudioAttemptId = aliceAudioAttempt.getId();
         UUID aliceAudioSessionId = claimSession(alice, aliceAudioAttemptId, null, false);
@@ -705,7 +704,7 @@ class MeApiIdorIT extends AbstractIntegrationTest {
                         .content(objectMapper.writeValueAsString(new BulkQuestionStatusRequest(List.of(richQuestionId)))))
                 .andExpect(status().isOk());
         GrantOrderResult.Line bobGrant = AttemptTestFixtures.grantExam(
-                grantService, bob.id(), hsaFullMiniId, 2, List.of(), "FULL_SOLUTION", hsaServing.version().versionNo());
+                grantService, bob.id(), hsaFullMiniId, 2, List.of(), hsaServing.version().versionNo());
         Attempt bobAttempt = startAttempt(bob, bobGrant.entitlementId(), null);
         UUID bobAttemptId = bobAttempt.getId();
         assertThat(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(bobAttemptId))
@@ -806,7 +805,7 @@ class MeApiIdorIT extends AbstractIntegrationTest {
                 randomAttempt404Code,
                 forbiddenSubstrings);
 
-        // Score Bob's attempt (FULL_SOLUTION) and verify Bob's SCORED attemptId + Alice's solutionAssetId -> 404 NOT_FOUND
+        // Score Bob's attempt and verify Bob's SCORED attemptId + Alice's solutionAssetId -> 404 NOT_FOUND
         mockMvc.perform(post("/api/v1/me/attempts/{attemptId}/parts/{partId}/finish",
                         bobAttemptId, bobParts.get(0).getId())
                         .with(asStudent(bob))
@@ -975,7 +974,6 @@ class MeApiIdorIT extends AbstractIntegrationTest {
                     examId,
                     2,
                     List.of(),
-                    "SCORE_AND_ANSWERS",
                     serving.version().versionNo());
             fixture.retireQuestions(List.of(pos26QuestionId));
 
@@ -1108,8 +1106,7 @@ class MeApiIdorIT extends AbstractIntegrationTest {
                                 tsaServing.version().versionNo(),
                                 3,
                                 List.of(),
-                                Map.of(),
-                                "SCORE_AND_ANSWERS"))))
+                                Map.of()))))
                 .lines()
                 .getFirst();
         UUID tsaEntitlementId = tsaGrant.entitlementId();

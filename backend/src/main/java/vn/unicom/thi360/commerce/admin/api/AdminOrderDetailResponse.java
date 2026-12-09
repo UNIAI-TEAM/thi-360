@@ -43,7 +43,6 @@ public record AdminOrderDetailResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long amountDueVnd,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attemptsGranted,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Object> benefits,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String resultView,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PaymentMethod paymentMethod,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OrderState state,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) AdminPaymentStatus paymentStatus,
@@ -93,7 +92,6 @@ public record AdminOrderDetailResponse(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> optionCodes,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attemptsGranted,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Object> benefits,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String resultView,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int position
     ) {
         public OrderItemView {

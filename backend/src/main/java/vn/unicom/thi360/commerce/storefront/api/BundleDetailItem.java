@@ -1,9 +1,11 @@
 package vn.unicom.thi360.commerce.storefront.api;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
 
 @Schema(description = "Thông tin một bài thi thành phần trong chi tiết bộ đề (TM 16.4, BS 2)")
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record BundleDetailItem(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID examId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String code,
@@ -18,7 +20,6 @@ public record BundleDetailItem(
         @Schema(nullable = true) DecimalRange maxPoints,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attemptsGranted,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) DetailBenefits benefits,
-        @Schema(description = "SCORE, SCORE_AND_ANSWERS hoặc FULL_SOLUTION", types = {"string", "null"}) String resultView,
         @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) int versionNo) {
 
     public BundleDetailItem(
@@ -33,14 +34,13 @@ public record BundleDetailItem(
             IntRange durationMinutes,
             DecimalRange maxPoints,
             int attemptsGranted,
-            DetailBenefits benefits,
-            String resultView) {
+            DetailBenefits benefits) {
         this(examId, code, name, scope, partCode, null, subjectName, buildMode, questionCount, durationMinutes,
-                maxPoints, attemptsGranted, benefits, resultView, 1);
+                maxPoints, attemptsGranted, benefits, 1);
     }
 
     public BundleDetailItem withPartName(String resolvedPartName) {
         return new BundleDetailItem(examId, code, name, scope, partCode, resolvedPartName, subjectName, buildMode,
-                questionCount, durationMinutes, maxPoints, attemptsGranted, benefits, resultView, versionNo);
+                questionCount, durationMinutes, maxPoints, attemptsGranted, benefits, versionNo);
     }
 }

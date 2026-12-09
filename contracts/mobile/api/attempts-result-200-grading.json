@@ -15,7 +15,6 @@
   "startedAt" : "2026-11-20T10:00:00Z",
   "finishedAt" : "2026-11-20T10:00:00Z",
   "practiceScoring" : "RAW",
-  "resultView" : "SCORE_AND_ANSWERS",
   "reviewAvailable" : false,
   "compensated" : false,
   "parts" : [ ],

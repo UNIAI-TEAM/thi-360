@@ -247,7 +247,7 @@ public class MobileAttemptContentFixturesIT extends AbstractIntegrationTest {
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, examCode);
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         return AttemptTestFixtures.grantExam(
-                grantService, userId, examId, attempts, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                grantService, userId, examId, attempts, List.of(), serving.version().versionNo());
     }
 
     private Attempt startAndAwaitOpen(UUID userId, String keyPrefix, UUID entitlementId) throws Exception {

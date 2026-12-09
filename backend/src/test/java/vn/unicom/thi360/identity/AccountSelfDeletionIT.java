@@ -1238,9 +1238,9 @@ class AccountSelfDeletionIT extends AbstractAvatarMinioIT {
                 INSERT INTO attempt.attempt
                     (id, user_id, exam_id, exam_version_no, entitlement_id, grant_id, exam_name,
                      exam_kind_code, scope, timing, navigation_mode, choices, seed, generation_token,
-                     state, regrading, result_view, version, created_at, updated_at)
+                     state, regrading, version, created_at, updated_at)
                 VALUES (?, ?, ?, 1, ?, ?, 'Exam Test', 'HSA', 'FULL', 'SHARED', 'FREE', '{}'::jsonb,
-                        1, ?, ?, false, 'FULL_SOLUTION', 0, ?, ?)
+                        1, ?, ?, false, 0, ?, ?)
                 """, id, userId, examId, Ids.newId(), Ids.newId(), Ids.newId(), state, now, now);
         attemptIds.add(id);
         return id;
@@ -1256,10 +1256,10 @@ class AccountSelfDeletionIT extends AbstractAvatarMinioIT {
                 INSERT INTO attempt.attempt
                     (id, user_id, exam_id, exam_version_no, entitlement_id, grant_id, attempt_no, exam_name,
                      exam_kind_code, scope, timing, navigation_mode, choices, seed, generation_token,
-                     state, regrading, end_reason, started_at, finished_at, result_view,
+                     state, regrading, end_reason, started_at, finished_at,
                      max_score, raw_score, display_score, graded_at, version, created_at, updated_at)
                 VALUES (?, ?, ?, 1, ?, ?, 1, 'Retain Exam', 'HSA', 'FULL', 'SHARED', 'FREE', '{}'::jsonb,
-                        42, ?, 'SCORED', false, 'SUBMITTED', ?, ?, 'FULL_SOLUTION',
+                        42, ?, 'SCORED', false, 'SUBMITTED', ?, ?,
                         10.0000, 8.5000, 8.5000, ?, 0, ?, ?)
                 """, attemptId, userId, examId, entitlementId, grantId, Ids.newId(), now, now, now, now, now);
         jdbc.update("""

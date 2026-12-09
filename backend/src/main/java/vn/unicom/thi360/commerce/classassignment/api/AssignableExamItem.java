@@ -15,5 +15,4 @@ public record AssignableExamItem(
         @Schema(nullable = true) LocalizedName scopeLabel,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String buildMode,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int versionNo,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String defaultResultView,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean activeInClass) {}

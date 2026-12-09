@@ -38,8 +38,8 @@ class TraceFeedBindingIT extends AbstractIntegrationTest {
                 """).params(ent, user, exam).update();
         db.sql("""
                 INSERT INTO commerce.entitlement_grant(id,entitlement_id,kind,exam_id,compensation_attempt_id,
-                  attempts,result_view,exam_version_no,granted_at,granted_by,reason)
-                VALUES (?,?,'COMPENSATION',?,?,1,'FULL',3,now(),'SYSTEM','fixture')
+                  attempts,exam_version_no,granted_at,granted_by,reason)
+                VALUES (?,?,'COMPENSATION',?,?,1,3,now(),'SYSTEM','fixture')
                 """).params(grant, ent, exam, original).update();
         db.sql("""
                 INSERT INTO commerce.entitlement_usage(id,grant_id,attempt_id,state) VALUES (?,?,?,'RESERVED')
@@ -58,8 +58,8 @@ class TraceFeedBindingIT extends AbstractIntegrationTest {
 
         db.sql("""
                 INSERT INTO attempt.attempt(id,user_id,exam_id,exam_version_no,entitlement_id,grant_id,attempt_no,
-                  exam_name,exam_kind_code,scope,timing,navigation_mode,seed,generation_token,state,result_view)
-                VALUES (?,?,?,4,?,?,1,'fixture','HSA','FULL','PER_PART','SEQUENTIAL',1,?,'IN_PROGRESS','FULL')
+                  exam_name,exam_kind_code,scope,timing,navigation_mode,seed,generation_token,state)
+                VALUES (?,?,?,4,?,?,1,'fixture','HSA','FULL','PER_PART','SEQUENTIAL',1,?,'IN_PROGRESS')
                 """).params(attempt, user, exam, ent, grant, id()).update();
         assertThat(attempts.exam(attempt)).contains(new IssuedAttemptReader.IssuedExam(attempt, grant, exam, 4));
         UUID part = id(), question = id(), item = id();

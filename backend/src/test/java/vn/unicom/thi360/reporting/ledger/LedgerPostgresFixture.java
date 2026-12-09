@@ -70,9 +70,9 @@ abstract class LedgerPostgresFixture {
         db.update("""
                 INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
                     exam_id,exam_version_no,product_code,product_name,list_price_vnd,discount_applied,amount_due_vnd,
-                    attempts_granted,result_view,payment_method,state,paid_at,created_at,updated_at,creation_channel)
+                    attempts_granted,payment_method,state,paid_at,created_at,updated_at,creation_channel)
                 VALUES (?,?,?,'ledger','Ledger','EXAM',?,1,?,'Example',120000,'NONE',?,1,
-                    'FULL_SOLUTION',?,?,?,?,?,?)
+                    ?,?,?,?,?,?)
                 """, id, id.toString(), UUID.randomUUID(), UUID.randomUUID(), id.toString(), free ? 0 : 120000,
                 free ? "FREE" : "VNPAY", free ? "PAID" : "PENDING_PAYMENT", free ? Timestamp.from(T) : null,
                 Timestamp.from(T.minusSeconds(1)), Timestamp.from(T), creationChannel);

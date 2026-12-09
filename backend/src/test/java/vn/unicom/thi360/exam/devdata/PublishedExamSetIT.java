@@ -376,21 +376,17 @@ class PublishedExamSetIT extends AbstractIntegrationTest {
         }
         assertThat(benefits.path("aiExplanation").isBoolean()).isTrue();
         assertThat(benefits.path("strengthWeakness").isBoolean()).isTrue();
-        assertThat(benefits.path("practice").isBoolean()).isTrue();
+        assertThat(benefits.has("practice")).isFalse();
         for (var exam : definition.exams()) {
             var listing = serving(exam.code()).version().listing();
             assertThat(listing).as("serving listing of %s", exam.code()).isNotNull();
             assertThat(listing.listPriceVnd()).as("price of %s", exam.code()).isEqualTo(exam.listing().priceVnd());
             assertThat(listing.attemptsGranted()).as("attempts of %s", exam.code())
                     .isEqualTo(exam.listing().attemptsGranted());
-            assertThat(listing.resultView()).as("result view of %s", exam.code())
-                    .isEqualTo(exam.listing().resultView());
             assertThat(listing.benefitAiExplanation()).as("AI benefit of %s", exam.code())
                     .isEqualTo(benefits.path("aiExplanation").asBoolean());
             assertThat(listing.benefitStrengthWeakness()).as("analysis benefit of %s", exam.code())
                     .isEqualTo(benefits.path("strengthWeakness").asBoolean());
-            assertThat(listing.benefitPractice()).as("practice benefit of %s", exam.code())
-                    .isEqualTo(benefits.path("practice").asBoolean());
             if (listing.listPriceVnd() != null && listing.listPriceVnd() > 0) {
                 assertThat(listing.listPriceVnd()).as("price of %s (E26)", exam.code())
                         .isGreaterThanOrEqualTo(10_000L);
@@ -453,7 +449,6 @@ class PublishedExamSetIT extends AbstractIntegrationTest {
     void scoreOnlyExamIsPublished() {
         ServingExam serving = serving(definition.scoreOnlyExam());
         assertThat(serving.status()).isEqualTo("PUBLISHED");
-        assertThat(serving.version().listing().resultView()).isEqualTo("SCORE");
     }
 
     @Test

@@ -48,14 +48,8 @@ public record CreateBundleRequest(
         Boolean benefitStrengthWeakness,
 
         @Schema(nullable = true)
-        Boolean benefitPractice,
-
-        @Schema(nullable = true)
         @Size(max = 1000, message = "{validation.bundle.benefitNote.size}")
         String benefitNote,
-
-        @Schema(description = "SCORE, SCORE_AND_ANSWERS hoặc FULL_SOLUTION; mặc định SCORE_AND_ANSWERS", nullable = true)
-        String resultView,
 
         @Schema(description = "Danh sách 2–12 bài thi trong bộ theo thứ tự", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "{validation.bundle.examIds.notNull}")

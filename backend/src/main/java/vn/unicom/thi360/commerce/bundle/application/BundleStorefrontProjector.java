@@ -92,7 +92,6 @@ public class BundleStorefrontProjector {
         DetailBenefits benefits = new DetailBenefits(
                 snap.benefits().aiExplanation(),
                 snap.benefits().strengthWeakness(),
-                snap.benefits().practice(),
                 snap.benefits().note());
 
         List<BundleDetailItem> detailItems = new ArrayList<>(snap.items().size());
@@ -189,7 +188,6 @@ public class BundleStorefrontProjector {
                     pRange,
                     snap.attemptsPerExam(),
                     benefits,
-                    snap.resultView(),
                     itemVersionNo));
         }
 
@@ -243,7 +241,6 @@ public class BundleStorefrontProjector {
                 new DetailScoring(null, null, null, null),
                 List.of(),
                 benefits,
-                snap.resultView(),
                 "BUNDLE",
                 detailItems);
 

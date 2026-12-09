@@ -446,8 +446,8 @@
           "regradingLabel" : {
             "type" : "string"
           },
-          "resultView" : {
-            "type" : "string"
+          "reviewAvailable" : {
+            "type" : "boolean"
           },
           "scaleMax" : {
             "type" : "number"
@@ -893,9 +893,6 @@
             "type" : "boolean"
           },
           "regradingLabel" : {
-            "type" : "string"
-          },
-          "resultView" : {
             "type" : "string"
           },
           "reviewAvailable" : {
@@ -1432,7 +1429,7 @@
         "type" : "object"
       },
       "AttemptReviewResponse" : {
-        "description" : "Xem lại bài làm theo mức result_view (SCORE_AND_ANSWERS hoặc FULL_SOLUTION, LT §10.2)",
+        "description" : "Xem lại bài làm gồm đáp án, lời giải và nhận xét tự luận đã chấm",
         "properties" : {
           "attemptId" : {
             "format" : "uuid",
@@ -1449,9 +1446,6 @@
               "$ref" : "#/components/schemas/AttemptReviewPart"
             },
             "type" : "array"
-          },
-          "resultView" : {
-            "type" : "string"
           },
           "scoringPresentation" : {
             "$ref" : "#/components/schemas/ScoringPresentation",
@@ -1820,10 +1814,6 @@
               "type" : "null"
             } ]
           },
-          "resultView" : {
-            "description" : "SCORE, SCORE_AND_ANSWERS hoặc FULL_SOLUTION",
-            "type" : [ "string", "null" ]
-          },
           "scope" : {
             "description" : "PART hoặc SUBJECT",
             "type" : "string"
@@ -2177,14 +2167,11 @@
             "description" : "Ghi chú về quyền lợi",
             "type" : "string"
           },
-          "practice" : {
-            "type" : "boolean"
-          },
           "strengthWeakness" : {
             "type" : "boolean"
           }
         },
-        "required" : [ "aiExplanation", "practice", "strengthWeakness" ],
+        "required" : [ "aiExplanation", "strengthWeakness" ],
         "type" : "object"
       },
       "DetailChoiceGroup" : {
@@ -2827,6 +2814,11 @@
             "enum" : [ "MANAGE", "EXAM" ],
             "type" : "string"
           },
+          "avatarUrl" : {
+            "description" : "Đường dẫn ảnh đại diện (cần đăng nhập); null khi chưa có ảnh",
+            "example" : "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000001",
+            "type" : [ "string", "null" ]
+          },
           "fullName" : {
             "description" : "Họ và tên hiển thị",
             "type" : "string"
@@ -3358,9 +3350,6 @@
             "format" : "uuid",
             "type" : "string"
           },
-          "resultView" : {
-            "type" : "string"
-          },
           "state" : {
             "enum" : [ "PENDING_PAYMENT", "PAID", "FULFILLED", "EXPIRED", "REPLACED", "CANCELLED", "REFUNDED" ],
             "type" : "string"
@@ -3385,7 +3374,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "amountDueVnd", "attemptsGranted", "benefits", "buyerFullName", "buyerUsername", "code", "createdAt", "discountApplied", "history", "id", "items", "listPriceVnd", "optionCodes", "paymentMethod", "payments", "productCode", "productName", "productType", "promotionDiscountVnd", "resultView", "state", "updatedAt", "userId", "voucherDiscountVnd" ],
+        "required" : [ "amountDueVnd", "attemptsGranted", "benefits", "buyerFullName", "buyerUsername", "code", "createdAt", "discountApplied", "history", "id", "items", "listPriceVnd", "optionCodes", "paymentMethod", "payments", "productCode", "productName", "productType", "promotionDiscountVnd", "state", "updatedAt", "userId", "voucherDiscountVnd" ],
         "type" : "object"
       },
       "OrderHistoryView" : {
@@ -3451,12 +3440,9 @@
           "position" : {
             "format" : "int32",
             "type" : "integer"
-          },
-          "resultView" : {
-            "type" : "string"
           }
         },
-        "required" : [ "attemptsGranted", "benefits", "examCode", "examId", "examName", "examVersionNo", "id", "optionCodes", "position", "resultView" ],
+        "required" : [ "attemptsGranted", "benefits", "examCode", "examId", "examName", "examVersionNo", "id", "optionCodes", "position" ],
         "type" : "object"
       },
       "OrderPaymentView" : {
@@ -4425,10 +4411,6 @@
           },
           "questionCount" : {
             "$ref" : "#/components/schemas/IntRange"
-          },
-          "resultView" : {
-            "description" : "SCORE, SCORE_AND_ANSWERS hoặc FULL_SOLUTION",
-            "type" : "string"
           },
           "scopeLabel" : {
             "$ref" : "#/components/schemas/LocalizedName"
@@ -9929,7 +9911,7 @@
                 }
               }
             },
-            "description" : "Chi tiết từng câu và đáp án / lời giải"
+            "description" : "Chi tiết từng câu, đáp án và lời giải"
           },
           "400" : {
             "content" : {
@@ -9959,7 +9941,7 @@
                 }
               }
             },
-            "description" : "Gói lượt thi chỉ cho xem điểm (SCORE)"
+            "description" : "Forbidden"
           },
           "404" : {
             "content" : {
@@ -10052,7 +10034,7 @@
             "description" : "Bad Gateway"
           }
         },
-        "summary" : "Xem lại bài làm theo quyền result_view",
+        "summary" : "Xem lại bài làm của học viên",
         "tags" : [ "My Attempts Results" ]
       }
     },
@@ -10366,7 +10348,7 @@
             "description" : "Bad Gateway"
           }
         },
-        "summary" : "Tải ảnh hoặc tệp thuộc lời giải câu hỏi trong lượt đã chấm (FULL_SOLUTION)",
+        "summary" : "Tải ảnh hoặc tệp thuộc lời giải câu hỏi trong lượt có thể xem lại",
         "tags" : [ "My Attempts Solution Assets" ]
       }
     },
@@ -15990,9 +15972,6 @@
     "description" : "Báo giá mua bài thi cho học viên",
     "name" : "Price quote"
   }, {
-    "description" : "Tải ảnh/tệp trong lời giải câu hỏi khi xem lại FULL_SOLUTION (BS §15)",
-    "name" : "My Attempts Solution Assets"
-  }, {
     "description" : "Tra cứu danh mục đang hoạt động cho các module khác",
     "name" : "Catalog Options"
   }, {
@@ -16007,6 +15986,9 @@
   }, {
     "description" : "Tạo, xem, tiếp tục thanh toán và hủy đơn mua bài thi",
     "name" : "Learner orders"
+  }, {
+    "description" : "Tải ảnh/tệp trong lời giải câu hỏi của lượt có thể xem lại",
+    "name" : "My Attempts Solution Assets"
   }, {
     "description" : "Bài thi của tài khoản đang đăng nhập",
     "name" : "My exams"

@@ -162,8 +162,8 @@ class ExamListingPublishIT extends AbstractExamPublishIT {
         jdbc.update("INSERT INTO exam.exam_cover_asset (id, exam_id, object_key, content_type, size_bytes, width, height) "
                 + "VALUES (?, ?, ?, 'image/png', 10, 600, 600)", cover, exam, "exam-covers/" + cover);
         saveListing(exam, "\"summary\":\"Tom tat\",\"objectives\":\"Muc tieu\",\"audience\":\"Doi tuong\",\"listPriceVnd\":150000,"
-                + "\"attemptsGranted\":4,\"benefitAiExplanation\":true,\"benefitStrengthWeakness\":true,\"benefitPractice\":false,"
-                + "\"benefitNote\":\"Ghi chu\",\"resultView\":\"FULL_SOLUTION\",\"description\":\"Mo ta v1\",\"coverAssetId\":\"" + cover + "\"");
+                + "\"attemptsGranted\":4,\"benefitAiExplanation\":true,\"benefitStrengthWeakness\":true,"
+                + "\"benefitNote\":\"Ghi chu\",\"description\":\"Mo ta v1\",\"coverAssetId\":\"" + cover + "\"");
         publish(exam, "default").andExpect(status().isOk());
         JsonNode frozen = mapper.readTree(jdbc.queryForObject("SELECT config->'listing' FROM exam.exam_version WHERE exam_id = ? AND version_no = 1",
                 String.class, exam));
@@ -174,9 +174,9 @@ class ExamListingPublishIT extends AbstractExamPublishIT {
         assertThat(frozen.path("attemptsGranted").asInt()).isEqualTo(4);
         assertThat(frozen.path("benefitAiExplanation").asBoolean()).isTrue();
         assertThat(frozen.path("benefitStrengthWeakness").asBoolean()).isTrue();
-        assertThat(frozen.path("benefitPractice").asBoolean()).isFalse();
+        assertThat(frozen.has("benefitPractice")).isFalse();
         assertThat(frozen.path("benefitNote").asText()).isEqualTo("Ghi chu");
-        assertThat(frozen.path("resultView").asText()).isEqualTo("FULL_SOLUTION");
+        assertThat(frozen.has("resultView")).isFalse();
         assertThat(frozen.path("name").asText()).isEqualTo("E24 test");
         assertThat(frozen.path("description").asText()).isEqualTo("Mo ta v1");
         assertThat(frozen.path("coverAssetId").asText()).isEqualTo(cover.toString());
@@ -225,6 +225,46 @@ class ExamListingPublishIT extends AbstractExamPublishIT {
         entityManager.clear();
         saveCheck(exam, paths("default=VALID"));
         publish(exam, "default").andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+    }
+
+    /** AC-5 (UNI-3105): frozen exam_version snapshots containing removed legacy keys do not trigger false republish. */
+    @Test
+    void legacyRemovedListingKeysInFrozenSnapshotDoNotTriggerRepublish() throws Exception {
+        UUID exam = publishable();
+        publish(exam, "default").andExpect(status().isOk());
+        jdbc.update("""
+                UPDATE exam.exam_version
+                SET config = jsonb_set(
+                        config,
+                        '{listing}',
+                        (config->'listing') || '{"benefitPractice": true, "resultView": "SCORE"}'::jsonb)
+                WHERE exam_id = ? AND version_no = 1
+                """, exam);
+        jdbc.update("UPDATE exam.exam SET has_unpublished_changes = true WHERE id = ?", exam);
+        entityManager.clear();
+
+        mockMvc.perform(get("/api/v1/admin/exams/" + exam + "/versions").with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes").isEmpty())
+                .andExpect(jsonPath("$.workingCopy.unpublishedPaths").isEmpty());
+        publish(exam, "default")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NOTHING_TO_PUBLISH"));
+        assertThat(versions(exam)).isEqualTo(1);
+
+        // Editing an active field next to the legacy snapshot is still detected and publishes v2 cleanly.
+        jdbc.update("UPDATE exam.exam_listing SET list_price_vnd = list_price_vnd + 5000 WHERE exam_id = ?", exam);
+        entityManager.clear();
+        saveCheck(exam, paths("default=VALID"));
+        mockMvc.perform(get("/api/v1/admin/exams/" + exam + "/versions").with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes").isNotEmpty());
+        publish(exam, "default").andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        JsonNode v2Listing = mapper.readTree(jdbc.queryForObject(
+                "SELECT config->'listing' FROM exam.exam_version WHERE exam_id = ? AND version_no = 2",
+                String.class, exam));
+        assertThat(v2Listing.has("benefitPractice")).isFalse();
+        assertThat(v2Listing.has("resultView")).isFalse();
     }
 
     /**

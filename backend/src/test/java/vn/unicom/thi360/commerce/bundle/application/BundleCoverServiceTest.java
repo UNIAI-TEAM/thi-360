@@ -35,7 +35,6 @@ import vn.unicom.thi360.catalog.spi.CatalogStatus;
 import vn.unicom.thi360.commerce.bundle.api.BundleCoverResponse;
 import vn.unicom.thi360.commerce.bundle.domain.Bundle;
 import vn.unicom.thi360.commerce.bundle.domain.BundleCoverAsset;
-import vn.unicom.thi360.commerce.bundle.domain.BundleResultView;
 import vn.unicom.thi360.commerce.bundle.domain.BundleSnapshot;
 import vn.unicom.thi360.commerce.bundle.domain.BundleVersion;
 import vn.unicom.thi360.commerce.bundle.infrastructure.BundleCoverAssetRepository;
@@ -189,12 +188,12 @@ class BundleCoverServiceTest {
         UUID bundleId = UUID.randomUUID();
         Bundle bundle = Bundle.createDraft(
                 bundleId, "BO-SP2E-001", "Bộ đề SP2E", "Tóm tắt", "Mô tả", coverId,
-                kindId, 200_000L, 2, false, false, false, null, BundleResultView.SCORE_AND_ANSWERS,
+                kindId, 200_000L, 2, false, false, null,
                 NOW, UUID.randomUUID(), "admin");
         BundleSnapshot snapshot = new BundleSnapshot(
                 "BO-SP2E-001", kindId, "Bộ đề SP2E", "Tóm tắt", "Mô tả", coverId,
-                200_000L, 2, new BundleSnapshot.BundleBenefits(false, false, false, null),
-                "SCORE_AND_ANSWERS", List.of());
+                200_000L, 2, new BundleSnapshot.BundleBenefits(false, false, null),
+                List.of());
         BundleVersion version = new BundleVersion(UUID.randomUUID(), bundleId, 1, snapshot, NOW, UUID.randomUUID(), "admin");
 
         BundleStorefrontProjector projector = new BundleStorefrontProjector(

@@ -742,7 +742,6 @@ class AttemptPaperAssemblerTest {
                 Map.of(),
                 1L,
                 UUID.randomUUID(),
-                "SCORE_AND_ANSWERS",
                 "RAW",
                 BigDecimal.TEN,
                 BigDecimal.TEN,

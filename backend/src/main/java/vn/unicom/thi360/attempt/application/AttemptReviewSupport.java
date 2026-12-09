@@ -12,33 +12,47 @@ import java.util.Set;
 import java.util.UUID;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
+import vn.unicom.thi360.attempt.domain.AttemptState;
+import vn.unicom.thi360.attempt.domain.ItemOutcome;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
-import vn.unicom.thi360.commerce.spi.EntitlementBenefits;
-import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Version;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
-import vn.unicom.thi360.shared.api.NotFoundException;
 
 /**
- * Shared helpers for review and solution-asset authorization, parent/child visibility filtering,
- * and issued version snapshot loading.
+ * Shared review gate, parent/child visibility filtering, and issued version snapshot loading
+ * for attempt review and solution-asset authorization.
  */
 final class AttemptReviewSupport {
 
     private AttemptReviewSupport() {}
 
-    static String resolveEffectiveResultView(EntitlementPort entitlementPort, Attempt attempt) {
-        try {
-            EntitlementBenefits benefits = entitlementPort.benefitsOf(attempt.getId());
-            if (benefits != null && benefits.resultView() != null && !benefits.resultView().isBlank()) {
-                return benefits.resultView();
+    sealed interface ReviewGate permits ReviewGate.NotFinished, ReviewGate.Reviewable {
+        record NotFinished() implements ReviewGate {}
+
+        record Reviewable(List<AttemptItem> visibleItems, boolean partialPending) implements ReviewGate {
+            boolean exposesSolution(AttemptItem item) {
+                boolean partialSetContainer = partialPending
+                        && item.getQuestionType() == QuestionType.QUESTION_SET
+                        && (item.getOutcome() == null || item.getOutcome() == ItemOutcome.PENDING_REVIEW);
+                return !partialSetContainer && item.getOutcome() != ItemOutcome.PENDING_REVIEW;
             }
-        } catch (NotFoundException ignored) {
-            // Fall back to persisted resultView when synthetic test rows have no entitlement_usage row
         }
-        return attempt.getResultView();
+    }
+
+    static boolean isReviewableState(AttemptState state) {
+        return state == AttemptState.SCORED || state == AttemptState.PENDING_REVIEW;
+    }
+
+    static ReviewGate evaluateReviewGate(Attempt attempt, List<AttemptItem> allItems) {
+        if (!isReviewableState(attempt.getState())) {
+            return new ReviewGate.NotFinished();
+        }
+        List<AttemptItem> inScope = filterStudentVisibleItems(allItems);
+        boolean partialPending = attempt.getState() == AttemptState.PENDING_REVIEW;
+        List<AttemptItem> visible = partialPending ? filterAutoGradedForPendingReview(inScope) : inScope;
+        return new ReviewGate.Reviewable(visible, partialPending);
     }
 
     /**
@@ -81,6 +95,30 @@ final class AttemptReviewSupport {
             visible.add(item);
         }
         return visible;
+    }
+
+    static List<AttemptItem> filterAutoGradedForPendingReview(List<AttemptItem> items) {
+        Set<UUID> nonPendingParents = new HashSet<>();
+        for (AttemptItem item : items) {
+            if (item.getParentItemId() != null
+                    && item.getOutcome() != null
+                    && item.getOutcome() != ItemOutcome.PENDING_REVIEW) {
+                nonPendingParents.add(item.getParentItemId());
+            }
+        }
+        List<AttemptItem> filtered = new ArrayList<>(items.size());
+        for (AttemptItem item : items) {
+            if (item.getQuestionType() == QuestionType.QUESTION_SET) {
+                if (nonPendingParents.contains(item.getId())) {
+                    filtered.add(item);
+                }
+                continue;
+            }
+            if (item.getOutcome() != null && item.getOutcome() != ItemOutcome.PENDING_REVIEW) {
+                filtered.add(item);
+            }
+        }
+        return filtered;
     }
 
     static Map<VersionKey, JsonNode> loadSnapshots(

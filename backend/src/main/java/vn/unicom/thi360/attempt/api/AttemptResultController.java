@@ -57,10 +57,9 @@ public class AttemptResultController {
     }
 
     @GetMapping("/{attemptId}/review")
-    @Operation(summary = "Xem lại bài làm theo quyền result_view")
+    @Operation(summary = "Xem lại bài làm của học viên")
     @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "Chi tiết từng câu và đáp án / lời giải"),
-        @ApiResponse(responseCode = "403", description = "Gói lượt thi chỉ cho xem điểm (SCORE)"),
+        @ApiResponse(responseCode = "200", description = "Chi tiết từng câu, đáp án và lời giải"),
         @ApiResponse(responseCode = "404", description = "Lượt hoặc phần không tồn tại"),
         @ApiResponse(responseCode = "409", description = "Lượt chưa ở trạng thái xem lại được")
     })

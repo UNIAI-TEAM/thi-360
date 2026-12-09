@@ -135,13 +135,12 @@ class LatePaymentAfterExpiryIT extends AbstractIntegrationTest {
 
         Map<String, Object> grant = jdbc.queryForMap("""
                 SELECT attempts, array_to_string(option_codes, ',') AS option_codes_csv,
-                       result_view, benefits::text AS benefits_json
+                       benefits::text AS benefits_json
                 FROM commerce.entitlement_grant
                 WHERE order_id = ?
                 """, o1.orderId());
         assertThat(grant.get("attempts")).isEqualTo(4);
         assertThat(grant.get("option_codes_csv")).isEqualTo("OPT-A,OPT-B");
-        assertThat(grant.get("result_view")).isEqualTo("FULL_SOLUTION");
         assertThat((String) grant.get("benefits_json")).contains("aiExplanation");
 
         assertThat(redemptionState(o1.orderId(), singleUseVoucher.getId())).isEqualTo("CONFIRMED");

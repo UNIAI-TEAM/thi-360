@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.commerce.entitlement.domain.Entitlement;
 import vn.unicom.thi360.commerce.entitlement.domain.EntitlementGrant;
+import vn.unicom.thi360.commerce.entitlement.domain.GrantBenefits;
 import vn.unicom.thi360.commerce.entitlement.domain.EntitlementUsage;
 import vn.unicom.thi360.commerce.entitlement.domain.UsageState;
 import vn.unicom.thi360.commerce.entitlement.infrastructure.EntitlementGrantRepository;
@@ -203,8 +204,7 @@ public class EntitlementPortImpl implements EntitlementPort {
         return new EntitlementBenefits(
                 grant.getId(),
                 grant.getExamId(),
-                grant.getBenefits(),
-                grant.getResultView(),
+                GrantBenefits.fromSource(grant.getBenefits()).toMap(),
                 grant.getOptionCodes(),
                 grant.getExamVersionNo());
     }

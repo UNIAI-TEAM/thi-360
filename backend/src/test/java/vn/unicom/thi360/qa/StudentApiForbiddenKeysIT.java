@@ -101,13 +101,7 @@ import vn.unicom.thi360.support.PublishedExamSetSupport;
 class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
 
     private static final String PUBLIC_CLIENT_IP = "203.0.113.220";
-    private static final Set<String> REVIEW_SCORE_AND_ANSWERS_FORBIDDEN_KEYS = Set.of(
-            "solution", "essayFeedback", "comment", "criteria",
-            "gradingGuide", "rubric", "sampleAnswer", "commonMistakes",
-            "scoreTable", "trueFalseTable",
-            "knowledge", "knowledgeItemIds", "mapId", "mapIds", "mapidIds",
-            "levelItemId", "difficulty", "difficultyCode");
-    private static final Set<String> REVIEW_FULL_SOLUTION_FORBIDDEN_KEYS = Set.of(
+    private static final Set<String> REVIEW_FORBIDDEN_KEYS = Set.of(
             "gradingGuide", "rubric", "sampleAnswer", "commonMistakes",
             "scoreTable", "trueFalseTable", "exactFraction",
             "knowledge", "knowledgeItemIds", "mapId", "mapIds", "mapidIds",
@@ -231,7 +225,7 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
 
         // 3. Student commerce: create order, pay order, list orders, order detail, exam-access/query, my exams
         StudentAccount student = createVerifiedStudent("fk-commerce");
-        grantExam(student.id(), "DS-HSA-FULL-MINI", 3, "SCORE_AND_ANSWERS");
+        grantExam(student.id(), "DS-HSA-FULL-MINI", 3);
 
         String accessQueryJson = mockMvc.perform(post("/api/v1/me/exam-access/query")
                         .with(AttemptTestFixtures.asExamUser(student.id(), student.username()))
@@ -337,8 +331,8 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
         UUID linkedSolAssetId = saveSolutionAsset("fk-sol.png", "image/png", solutionBytes);
         UUID solQuestionId = createReadyQuestionWithSolutionAsset(linkedSolAssetId);
 
-        // A. Multi-part DS-HSA-FULL-MINI (SCORE_AND_ANSWERS): prepare, start, state, finish, choice, retry, submit, result, review, policy gate
-        GrantOrderResult.Line hsaGrant = grantExam(student.id(), "DS-HSA-FULL-MINI", 3, "SCORE_AND_ANSWERS");
+        // A. Multi-part DS-HSA-FULL-MINI: prepare, start, state, finish, choice, retry, submit, result, review, solution-assets
+        GrantOrderResult.Line hsaGrant = grantExam(student.id(), "DS-HSA-FULL-MINI", 3);
         String prepareJson = mockMvc.perform(get("/api/v1/me/entitlements/{entitlementId}/prepare", hsaGrant.entitlementId())
                         .with(AttemptTestFixtures.asExamUser(student.id(), student.username())))
                 .andExpect(status().isOk())
@@ -446,7 +440,7 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
         collectObservedQuestionTypes(hsaAfterPart3Node, observedTypes);
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(hsaAfterPart3Json);
 
-        // Submit, relay, result, review (SCORE_AND_ANSWERS)
+        // Submit, relay, result, review
         String submitJson = mockMvc.perform(post("/api/v1/me/attempts/{attemptId}/submit", hsaAttemptId)
                         .with(AttemptTestFixtures.asExamUser(student.id(), student.username()))
                         .header("Idempotency-Key", "fk-sub-" + UUID.randomUUID())
@@ -479,18 +473,22 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
         assertThat(reviewNode.path("items")).isNotEmpty();
         ForbiddenKeysAssert.assertNoForbiddenKeys(
                 reviewNode,
-                REVIEW_SCORE_AND_ANSWERS_FORBIDDEN_KEYS,
+                REVIEW_FORBIDDEN_KEYS,
                 ForbiddenKeysAssert.ATTEMPT_FORBIDDEN_SCOPED_KEYS,
-                "review-score-and-answers");
+                "review-scored");
 
-        // SCORE_AND_ANSWERS policy gate: even after SCORED and even for a genuinely linked solution asset, /solution-assets MUST 404
-        mockMvc.perform(get("/api/v1/me/attempts/{attemptId}/solution-assets/{assetId}",
+        // After SCORED, linked solution asset MUST return 200 with exact stored bytes (R-13)
+        assertThat(mockMvc.perform(get("/api/v1/me/attempts/{attemptId}/solution-assets/{assetId}",
                         hsaAttemptId, linkedSolAssetId)
                         .with(AttemptTestFixtures.asExamUser(student.id(), student.username())))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray())
+                .isEqualTo(solutionBytes);
 
-        // A2. Non-vacuous IN_PROGRESS -> 404 vs SCORED -> 200 proof on FULL_SOLUTION attempt (DS-HSA-PART-MATH-MINI)
-        Attempt fullSolAttempt = startAttemptForExam(student, "DS-HSA-PART-MATH-MINI", "FULL_SOLUTION");
+        // A2. Non-vacuous IN_PROGRESS -> 404 vs SCORED -> 200 proof (DS-HSA-PART-MATH-MINI)
+        Attempt fullSolAttempt = startAttemptForExam(student, "DS-HSA-PART-MATH-MINI");
         AttemptItem fullSolTarget = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(fullSolAttempt.getId())
                 .stream()
                 .filter(i -> i.getQuestionType() == QuestionType.SINGLE_CHOICE)
@@ -546,12 +544,12 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
         assertThat(fullSolReviewNode.path("items")).isNotEmpty();
         ForbiddenKeysAssert.assertNoForbiddenKeys(
                 fullSolReviewNode,
-                REVIEW_FULL_SOLUTION_FORBIDDEN_KEYS,
+                REVIEW_FORBIDDEN_KEYS,
                 ForbiddenKeysAssert.ATTEMPT_FORBIDDEN_SCOPED_KEYS,
-                "review-full-solution");
+                "review-scored-part");
 
         // B. DS-VSAT-ANH: TRUE_FALSE (statements[]), MATCHING (save answer.pairs), CLOZE, QUESTION_SET
-        Attempt vsatAttempt = startAttemptForExam(student, "DS-VSAT-ANH", "SCORE_AND_ANSWERS");
+        Attempt vsatAttempt = startAttemptForExam(student, "DS-VSAT-ANH");
         String vsatStateJson = getAttemptState(student, vsatAttempt.getId());
         JsonNode vsatStateNode = objectMapper.readTree(vsatStateJson);
         assertThat(vsatStateNode.path("parts").get(0).path("items")).isNotEmpty();
@@ -599,7 +597,7 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(vsatAfterSaveJson);
 
         // C. DS-HSCA-TOAN: MULTIPLE_CHOICE
-        Attempt hscaToanAttempt = startAttemptForExam(student, "DS-HSCA-TOAN", "SCORE_AND_ANSWERS");
+        Attempt hscaToanAttempt = startAttemptForExam(student, "DS-HSCA-TOAN");
         String hscaToanStateJson = getAttemptState(student, hscaToanAttempt.getId());
         JsonNode hscaToanNode = objectMapper.readTree(hscaToanStateJson);
         assertThat(hscaToanNode.path("parts").get(0).path("items")).isNotEmpty();
@@ -608,7 +606,7 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
 
         // D. DS-BCA-FULL-MINI: ESSAY (requires preChoice subject CA2)
         Attempt bcaAttempt = startAttemptForExam(
-                student, "DS-BCA-FULL-MINI", "SCORE_AND_ANSWERS", new StartAttemptRequest.PreChoiceInput("CA2", null));
+                student, "DS-BCA-FULL-MINI", new StartAttemptRequest.PreChoiceInput("CA2", null));
         String bcaStateJson = getAttemptState(student, bcaAttempt.getId());
         JsonNode bcaNode = objectMapper.readTree(bcaStateJson);
         assertThat(bcaNode.path("parts").get(0).path("items")).isNotEmpty();
@@ -616,7 +614,7 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(bcaStateJson);
 
         // E. DS-HSCA-ANH-MINI: Audio attempt state & audio play lifecycle (/plays, /resume, /progress, /end)
-        Attempt audioAttempt = startAttemptForExam(student, "DS-HSCA-ANH-MINI", "SCORE_AND_ANSWERS");
+        Attempt audioAttempt = startAttemptForExam(student, "DS-HSCA-ANH-MINI");
         String audioStateJson = getAttemptState(student, audioAttempt.getId());
         JsonNode audioNode = objectMapper.readTree(audioStateJson);
         assertThat(audioNode.path("audioPolicy").path("maxPlays").asInt()).isPositive();
@@ -862,7 +860,6 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
                     examId,
                     2,
                     List.of(),
-                    "SCORE_AND_ANSWERS",
                     serving.version().versionNo());
             fixture.retireQuestions(List.of(pos26QuestionId));
 
@@ -985,22 +982,22 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
         return new StudentAccount(userId, username);
     }
 
-    private GrantOrderResult.Line grantExam(UUID userId, String examCode, int attempts, String resultView) {
+    private GrantOrderResult.Line grantExam(UUID userId, String examCode, int attempts) {
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, examCode);
         var serving = publishedExamPort.findServing(examId).orElseThrow();
         AttemptTestFixtures.bindJdbc(jdbc);
         return AttemptTestFixtures.grantExam(
-                grantService, userId, examId, attempts, List.of(), resultView, serving.version().versionNo());
+                grantService, userId, examId, attempts, List.of(), serving.version().versionNo());
     }
 
-    private Attempt startAttemptForExam(StudentAccount student, String examCode, String resultView) throws Exception {
-        return startAttemptForExam(student, examCode, resultView, null);
+    private Attempt startAttemptForExam(StudentAccount student, String examCode) throws Exception {
+        return startAttemptForExam(student, examCode, null);
     }
 
     private Attempt startAttemptForExam(
-            StudentAccount student, String examCode, String resultView, StartAttemptRequest.PreChoiceInput preChoice)
+            StudentAccount student, String examCode, StartAttemptRequest.PreChoiceInput preChoice)
             throws Exception {
-        GrantOrderResult.Line grant = grantExam(student.id(), examCode, 2, resultView);
+        GrantOrderResult.Line grant = grantExam(student.id(), examCode, 2);
         MvcResult startRes = mockMvc.perform(post("/api/v1/me/attempts")
                         .with(AttemptTestFixtures.asExamUser(student.id(), student.username()))
                         .header("Idempotency-Key", "fk-" + examCode + "-" + UUID.randomUUID())

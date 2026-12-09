@@ -31,8 +31,6 @@ import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
  */
 abstract class EntitlementIntegrationTest extends AbstractIntegrationTest {
 
-    protected static final String RESULT_VIEW_FULL = "FULL";
-
     @Autowired
     protected EntitlementGrantService grantService;
 
@@ -57,7 +55,7 @@ abstract class EntitlementIntegrationTest extends AbstractIntegrationTest {
     }
 
     protected static GrantLine line(UUID examId, int attempts) {
-        return new GrantLine(examId, 1, attempts, List.of("OPT-A"), Map.of("ai", true), RESULT_VIEW_FULL);
+        return new GrantLine(examId, 1, attempts, List.of("OPT-A"), Map.of("aiExplanation", true));
     }
 
     protected GrantOrderCommand order(UUID orderId, UUID userId, GrantLine... lines) {
@@ -76,9 +74,9 @@ abstract class EntitlementIntegrationTest extends AbstractIntegrationTest {
     /** Grants one order line with its own snapshot; returns the grant that line produced. */
     protected GrantOrderResult.Line grant(
             UUID userId, UUID examId, int attempts, List<String> optionCodes, Map<String, Object> benefits,
-            String resultView, int examVersionNo) {
+            int examVersionNo) {
         return grantService.grantForOrder(order(newId(), userId,
-                new GrantLine(examId, examVersionNo, attempts, optionCodes, benefits, resultView))).lines().get(0);
+                new GrantLine(examId, examVersionNo, attempts, optionCodes, benefits))).lines().get(0);
     }
 
     protected Map<String, Object> entitlementRow(UUID entitlementId) {
