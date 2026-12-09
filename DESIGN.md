@@ -1,6 +1,6 @@
 # DESIGN — Thi360
 
-> Cập nhật: 2026-11-28 (đã cập nhật hết đợt 3 · QA UNI-2744 và đợt port cổng thi lên app học viên · UNI-2820 / DOC-1 UNI-2872) · Tham khảo phong cách: https://hsavnu.edu.vn (đã xem trang chủ, Thi thử, Khóa học, chi tiết khóa học, Tin tức, Đăng nhập). Số liệu dưới đây đo trực tiếp từ các trang đó.
+> Cập nhật: 2026-12-10 (đã cập nhật hết đợt 3 · QA UNI-2744, đợt port cổng thi lên app học viên · UNI-2820 / DOC-1 UNI-2872, và lô 2 AI cho học viên · UNI-3087 / T17 UNI-3137) · Tham khảo phong cách: https://hsavnu.edu.vn (đã xem trang chủ, Thi thử, Khóa học, chi tiết khóa học, Tin tức, Đăng nhập). Số liệu dưới đây đo trực tiếp từ các trang đó.
 >
 > Chỉ tham khảo **phong cách**. Không dùng logo, tên, ảnh hay nội dung của HSA Education. Hai web dùng logo thi360.vn (09/12) ở `packages/ui/src/components/brand-logo.tsx`: `BrandLogo` là hình dấu (vòng xanh `#058AFC`, dấu tích cam `#FB7409`), `BrandWordmark` là logo chữ ngang 1946×490 vẽ thẳng bằng SVG, chữ "thi" màu `#071940` ở chế độ sáng và trắng ở chế độ tối (không lót nền). Tài sản tĩnh của mỗi web: `public/logo.svg`, `public/logo.png` (700×700, nền trong suốt), favicon `src/app/icon.svg`, `src/app/apple-icon.png` (700×700, nền trắng); quy tắc logo và biểu tượng riêng của hai app native xem mục 11.
 
@@ -253,6 +253,8 @@ Thanh dọc 4px màu `primary-600` (hoặc màu của nhóm) bên trái, tiêu �
   - **Nội dung:** Ngân hàng câu hỏi (`/questions`, `QUESTION.VIEW`), Bài thi (`/exams`, `EXAM.VIEW`), **Chấm tự luận** (`/grading`, `GRADING.VIEW`), Cấu hình chung (`/catalog`, `CATALOG.VIEW`).
   - **Thương mại:** Khuyến mãi (`/promotions`, `PROMOTION.VIEW`), Đơn hàng (`/orders`, `ORDER.VIEW`), Bộ đề (`/bundles`, `EXAM.VIEW`).
   - **Học viên:** Lượt thi (`/attempts`, `ATTEMPT.VIEW`).
+  - **Vận hành:** Hỗ trợ (`/support`, `SUPPORT.VIEW`, lọc theo phạm vi hàng được cấp), Báo cáo (`/reports`, `REPORT.VIEW`, lọc theo phạm vi).
+  - **Hệ thống:** Nhật ký (`/audit`, `AUDIT.VIEW`, lọc theo phạm vi), Phân quyền (`/rbac`, `ROLE.VIEW`/`PERMISSION.VIEW`), Tùy chỉnh giao diện (`/appearance`, `APPEARANCE.MODIFY`), **Cấu hình AI** (`/ai-config`, `AI_CONFIG.MANAGE`, icon `Sparkles`, chỉ platform admin thấy và truy cập; mục 5.17).
   - Chức năng phụ vẫn là nút hoặc tab trong trang chi tiết: Cấp hàng loạt là nút trong Tài khoản; Vai trò, Quyền, Người dùng theo vai trò, Người dùng theo quyền, Gán hàng loạt là năm tab của Phân quyền (UNI-2892: tab Người dùng theo vai trò `?role=CODE` cùng bố cục hai khung với Người dùng theo quyền, cần `ROLE.VIEW` và `USER.VIEW`; số "Tài khoản đang giữ" ở tab Vai trò là liên kết sang tab này như cột "Tài khoản đang có" ở tab Quyền, số 0 chỉ là chữ; tên tài khoản dẫn tới `/users/[id]?tab=roles`); Thông tin bán (`/exams/[id]/listing`) là tab trong khung soạn bài thi; Hồ sơ học tập (`?tab=learning`) là tab trong chi tiết tài khoản (`/users/[id]`).
 
 - **Trình soạn bài thi, hàng thao tác:** bước 2 dùng thanh công cụ dính đầu trong khung soạn; bước 1, 3, 4 dùng `EditorStepToolbar` (`sticky top-0`, viền, nền `surface/95` blur) đặt đầu vùng soạn, nên đi tiếp, lưu nháp, công bố không phải cuộn hết trang. Thứ tự nút: Quay lại → phụ (Lưu nháp và thoát, Kiểm tra) → chính. Nhãn nút chính viết "Tiếp tục: <bước sau>" kèm icon mũi tên, không ghi mũi tên trong chữ (UNI-2876).
@@ -578,6 +580,43 @@ Hộp riêng (`insert/word/`) mở từ nút "Dán từ Word" của form soạn 
 - **Màn hình quản trị Đợt 3 (`apps/web-admin`):**
   - Tab Thông tin bán (`/exams/[id]/listing`, `ExamListingView`; nút Người mua (cần `ORDER.VIEW`) gắn lên hàng tiêu đề khung soạn qua `ExamEditorActions`, cạnh Lịch sử phiên bản + ảnh bìa + cảnh báo chấm tay `MANUAL_GRADING_REQUIRED`), Khuyến mãi (`/promotions`), Bộ đề (`/bundles`), Đơn hàng, người mua, hoàn tiền & đối soát (`/orders`, `/orders/[code]`, `/orders/buyers`, `OrderAttentionStrip` 6 loại gồm khoản thu thừa `DUPLICATE_UNREFUNDED` & thanh toán báo thành công muộn `LATE_SUCCESS_PENDING`), Hồ sơ học tập (`/users/[id]?tab=learning`, `LearningProfileTab` nối Quyền sử dụng và Lịch sử lượt thi).
   - Chấm tự luận, Vận hành lượt & Làm thử: `GradingListView` (bộ lọc + số đếm theo trạng thái), `GradingItemView` (chấm ẩn danh, tiêu chí chấm, đếm chữ, lưu nháp/hoàn tất/mở lại), `AttemptListView` / `AttemptDetailView` (tra cứu lượt, chấm lại `GRADING_ERROR`, đánh dấu hỏng `FAULT_CLOSED`, cấp bù 1 lượt với `ATTEMPT.COMPENSATE`), `PreviewTrialView` ("Làm thử như học viên" tại `/exams/[id]/preview/[previewId]/try`, từ màn Sinh thử trong `/exams/[id]/review`, dùng chung `@thi360/ui/question` + `AttemptAudioPlayer` cho mọi kỳ thi).
+
+### 5.17 Thành phần AI và màn quản trị AI (lô 2)
+
+Ghi lại các thành phần đã gộp trên nhánh cho màn Cấu hình AI (đối chiếu D-01), khối AI dùng chung và bảng trạng thái giải thích (đối chiếu D-06), cùng phần phiếu nội bộ lỗi câu hỏi và ngăn xem nguồn AI ở bàn hỗ trợ. Phần tab Phân tích luyện thi (lô 3) và app native (lô 4) cập nhật ở các lô sau.
+
+- **Menu và màn Cấu hình AI (`apps/web-admin/src/app/(shell)/ai-config/page.tsx`, `apps/web-admin/src/features/ai-config/`, đối chiếu D-01):**
+  - **Lối vào và bảo vệ quyền:** mục **Cấu hình AI** (`/ai-config`, icon `Sparkles`) trong nhóm **Hệ thống** (`apps/web-admin/src/lib/navigation.ts`), chỉ hiện khi có quyền `AI_CONFIG.MANAGE` (không liệt kê ở màn Phân quyền vì `assignable = false`; chỉ platform admin truy cập). `AiConfigView` kiểm tra `can("AI_CONFIG.MANAGE")` và phản hồi 403 để hiển thị `ForbiddenView`.
+  - **Bố cục hai khu vực (`AiConfigView`):** xếp dọc trên màn hẹp, xếp ngang từ `lg` với cột điều hướng trái `272px` (`Card`) và khung nội dung phải co giãn (`min-w-0 flex-1`). Cột trái chia hai nhóm tiêu đề `overline`: **Kết nối model** (`Model chính` icon `Cpu`, `Đọc ảnh` icon `ImageIcon`, `Chuyển giọng nói` icon `Mic` — mỗi mục có dòng tóm tắt nhà cung cấp/chế độ/model và `StatusChip` Bật/Tắt) và **Theo dõi** (`Thống kê token` icon `BarChart3`, tóm tắt kỳ + số lời gọi và `Badge` `tabular-nums` tổng token vào).
+  - **Bốn trạng thái chuẩn:** đang tải (`AiConfigSkeleton` với `role="status"`), rỗng chưa cấu hình (dải thông tin `info-bg` / `info` nhắc thiết lập ban đầu), lỗi tải (`EmptyState` có nút Thử lại), có dữ liệu (biểu mẫu kèm dải cảnh báo xung đột phiên bản 409 `warning-bg` có nút Tải lại, dải lỗi chung `danger-bg` `role="alert"` và `LiveStatus`).
+  - **Biểu mẫu kết nối (`ConnectionPanel`):** công tắc `Switch` bật/tắt AI (ở `MAIN`) hoặc bật/tắt kết nối phụ (`VISION`, `STT`); khối phụ chọn chế độ *Dùng chung kết nối của model chính* (`SHARED`, hiện dòng tóm tắt kế thừa nhà cung cấp, chuẩn API cho `VISION`, URL và 4 ký tự cuối của khóa) hoặc *Kết nối riêng* (`OWN`). Chọn nhà cung cấp (`OPENAI`, `ANTHROPIC`, `CUSTOM`; riêng `STT` là `OPENAI`, `CUSTOM`, `ELEVENLABS`, không có `ANTHROPIC` và cảnh báo xung đột nếu `STT` dùng chung khi `MAIN` là `ANTHROPIC`). Ô **Chuẩn API** (`CHAT_COMPLETIONS` / `RESPONSES`) chỉ hiện cho `MAIN` và `VISION` kết nối riêng kiểu `OPENAI`/`CUSTOM` (ẩn ở `STT` và `ANTHROPIC`). Ô **Khóa API** chỉ hiện 4 ký tự cuối đã lưu; đổi kiểu nhà cung cấp hoặc `Base URL` yêu cầu nhập khóa mới. Ô **Model** dùng `Select` sau khi bấm *Tải danh sách* hoặc chuyển sang nhập tay (riêng `ELEVENLABS` luôn kèm gợi ý `scribe_v2`, `scribe_v1`). Nút *Kiểm tra kết nối* hiển thị kết quả ngay trong thẻ (thành công kèm độ trễ, model trả về; lỗi kèm mã HTTP/mã nhà cung cấp). Chân thẻ hiện phiên bản, thời điểm cập nhật và cặp nút *Hủy thay đổi* / *Lưu*.
+  - **Thống kê token (`UsagePanel`):** thanh `Tabs variant="content"` chọn kỳ (`TODAY`, `D30`, `ALL`), lưới 4 thẻ số liệu (`grid-cols-2 md:grid-cols-4`, `tabular-nums`: Số lời gọi, Token vào, Token ra, Âm thanh kèm `StatusChip` `warning` nếu có tệp không đọc được thời lượng), `Table` dùng chung (tự chuyển `ListCard` ở `breakpoint: 520`, đủ trạng thái `loading`/`refreshing`/`empty`/`error`; cột model dùng `font-mono`, các cột số căn phải `tabular-nums`, lời gọi thiếu `usage` ghi nhãn "không rõ token" kèm ghi chú số lời gọi) và dải tổng kết cuối bảng.
+
+- **Khối AI dùng chung web học viên và trạng thái giải thích (`apps/web-student/src/features/ai/`, đối chiếu D-06):**
+  - **Thành phần:** `AiBlock` (`ai-block.tsx`), `AiText` (`ai-text.tsx`), `AiFeedbackLink` (`ai-feedback-link.tsx`), kiểu hợp nhất phân biệt `AiBlockState` (`types.ts`) và `recordAiOutputView` (`api.ts`).
+  - **Khung `AiBlock`:** dựng từ `Card` (`border-border-strong bg-surface`), `LiveStatus` phát thông báo trạng thái cho trình đọc màn hình, tiêu đề `h4` kèm icon `Sparkles` màu `primary-text`, khe `headerAction` (cho nút thu gọn/mở ở màn tích hợp). Khi khối đang mở và có bản hiển thị (`displayedAiOutput`), `AiBlock` tự gọi `onOpen(outputId)` đúng một lần cho mỗi `outputId` trong phiên để ghi nhận lượt mở xem (`POST /api/v1/me/ai-outputs/{outputId}/view`).
+  - **10 trạng thái hiển thị của `AiBlockState`:**
+
+| Trạng thái (`kind`) | Hiển thị trong `AiBlock` |
+|---|---|
+| `Hidden`, `NoBenefit`, `MediaUnsupported` | Không render khối (`return null`) |
+| `Creatable` | Dòng gợi ý + nút `Button variant="soft" size="sm"` tạo nội dung AI (`onCreate`) |
+| `Generating` (chưa có `previous`) | Vùng `aria-busy="true"`, icon `LoaderCircle` xoay (`motion-reduce:animate-[spin_6s_linear_infinite]`), chữ `"Đang tạo…"` và 3 thanh `Skeleton` |
+| `Generating` (có `previous`) | Hiện bản cũ + chip `info-bg`/`info` `"Đang cập nhật"` kèm spinner ở đầu khối |
+| `Failed` (chưa có `previous`) | Hộp `danger-bg` viền `danger/30` chữ `danger` kèm icon `AlertCircle` (`"Lỗi dịch vụ"`) + nút `secondary` `"Thử lại"` (`onRetry`) |
+| `Failed` (có `previous`) | Hiện bản cũ + chip `danger-bg`/`danger` `"Không cập nhật được"` ở đầu khối + nút `secondary` `"Thử lại"` |
+| `Ready` | Hiện nội dung bản AI hiện tại qua `renderContent(output)` |
+| `Outdated` | Hiện `previous`; khi `refresh = "CREATE"` kèm chip `info` `"Đang cập nhật"` ở đầu khối; khi `refresh = "NONE"` chỉ hiện bản cũ |
+| `Paused` | Tiêu đề `"Tính năng AI tạm ngưng"` và dòng phụ `"Chưa có bản nội dung AI."`, không có nút tạo |
+| `NotEnoughData` | Tiêu đề `"Chưa đủ dữ liệu"` kèm danh sách gạch đầu dòng `reasons` |
+
+  - **Nội dung văn bản thuần + công thức (`AiText`):** tách văn bản thuần và công thức `\(...\)` / `\[...\]` bằng `parseAiTextSegments`, dựng công thức bằng `renderMath` (`@thi360/ui/rich-text`, KaTeX), **không** dùng `dangerouslySetInnerHTML`; công thức khối dùng `block overflow-x-auto`.
+  - **Cảnh báo rà soát, dấu thời gian và liên kết báo:** khi `output.underReview === true`, hiện dải `warning-bg` viền `warning/40` chữ `warning` kèm icon `Info` (`"Nội dung câu này đang được kiểm tra lại"`). Chân khối (ngăn bằng `border-t border-border`) gồm thẻ `<time>` định dạng `Bản ngày dd/MM/yyyy · HH:mm` theo `APP_TIME_ZONE` (`tabular-nums`, `formatAiTimestamp`) và liên kết `AiFeedbackLink` (`"Báo nội dung AI chưa đúng"`, icon `Flag`, vùng bấm tối thiểu `min-h-11`, `focusRing`, trỏ tới luồng tạo phiếu hỗ trợ loại `AI` qua `composeLink("AI", outputId, from)`).
+
+- **Bàn xử lý hỗ trợ web admin: phiếu nội bộ lỗi câu hỏi và ngăn xem nguồn AI (`apps/web-admin/src/features/support/`):**
+  - Bộ lọc và danh sách (`filters.ts`, `queue.tsx`): bổ sung loại `QUESTION` (*Lỗi câu hỏi*) và kênh `SYSTEM`; phiếu nội bộ không có chủ phiếu hiển thị `—`.
+  - Chi tiết phiếu (`detail.tsx`): phiếu `QUESTION` hiện `QuestionConflictPanel` (`Card` + `SectionTitle` kèm số lần báo, danh sách `<dl>` mã câu hỏi `font-mono`, phiên bản, số lần báo `tabular-nums`, mô tả từ AI và nút `"Mở bản AI"` kèm `Badge` `outputId`).
+  - Ngăn trượt `AiSourceDrawer` (`ai-source-drawer.tsx`, `Drawer` rộng tối đa `600px` từ `sm`): dùng chung cho phiếu loại `AI` (`variant="ai"`) và `QUESTION` (`variant="question"`), tải `GET /api/v1/admin/support/tickets/{id}/ai-source`; đủ bốn trạng thái (`Skeleton` khi tải, `EmptyState` khi rỗng hoặc lỗi 403/404/chung kèm nút Thử lại, có dữ liệu); hiện `Badge` tính năng/ngôn ngữ, thời điểm công bố (`EventTime`), khối `QuestionContextSection` (bọc `data-exam-content`, dùng `RichTextView`/`SafeMathText`, `OutcomeChip`, `OutcomeGlyph`) và nội dung AI dạng văn bản thuần + KaTeX (`SafeMathText`).
 
 ## 6. Icon và hình ảnh
 
