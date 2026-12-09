@@ -76,7 +76,7 @@ const source=entries.map(([suffix,subject,name,questions,duration])=>{
     expertNote:subject==='VAN'?'Đọc hiểu là một chùm 5 câu tự luận, tổng 4 điểm; điểm từng câu theo hướng dẫn chấm.':null,
     label:`THPTQG – ${name} – Cấu trúc 2025`,summary:`${questions} câu, ${duration} phút, thang 10 điểm.`,
     buildMode:'STANDARD',isDefault:true,existing:true,expected:{questions,maxPoints:10},structure,
-    ...(subject==='VAN'?{publishable:false}:{}),...(idVersion?{idVersion}:{})};
+    ...(idVersion?{idVersion}:{})};
   assignGroups(template,({block,subjectCode})=>groupNames[block.name]?`THPTQG_${subjectCode}_${groupNames[block.name]}`:null);
   return template;
 });

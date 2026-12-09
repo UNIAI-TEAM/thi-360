@@ -31,7 +31,7 @@ final class PreviewSectionTarget {
                     if (counts == null || counts.isEmpty()) return fixed(part, section, requestedCount);
                     int high = counts.stream().mapToInt(Integer::intValue).max().orElseThrow();
                     int target = requestedCount != null ? requestedCount
-                            : (section.questionCount() != null ? section.questionCount() : high);
+                            : (section.questionCount() != null ? Math.min(section.questionCount(), high) : high);
                     if (target < 1 || target > high || high - target > 1) {
                         throw new ValidationException((String) null);
                     }

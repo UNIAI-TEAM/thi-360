@@ -81,7 +81,7 @@ public class ExamCheckValidity {
      * Saved whole-exam checks stamped under an older rule set (e.g. before UNI-1769 removed template locks) become
      * {@code NEEDS_RECHECK} ({@code RULES_CHANGED}); unstamped uncertifiable runs stay as-is.
      */
-    String rulesChanged(String r, String e, String s) {
+    String rulesChanged(String r) {
         return "(" + r + ".result->>'" + ExamCheckRulesStamp.KEY + "' IS NOT NULL AND "
                 + r + ".result->>'" + ExamCheckRulesStamp.KEY + "' <> '" + ExamCheckRulesStamp.CURRENT + "')";
     }
@@ -101,7 +101,7 @@ public class ExamCheckValidity {
                 + "s.structure_hash AS current_hash, r.structure_hash AS saved_hash, "
                 + "r.profile_revision, p.revision AS current_profile_revision, "
                 + "r.catalog_revision, r.source_revisions::text AS source_revisions, "
-                + configMatches("r", "e") + " AS config_matches, " + rulesChanged("r", "e", "s") + " AS rules_changed, "
+                + configMatches("r", "e") + " AS config_matches, " + rulesChanged("r") + " AS rules_changed, "
                 + setupMatches("r", "e") + " AS setup_matches "
                 + "FROM exam.exam e LEFT JOIN exam.exam_structure s ON s.exam_id = e.id "
                 + "LEFT JOIN exam.exam_kind_profile p ON p.exam_item_id = e.kind_item_id "

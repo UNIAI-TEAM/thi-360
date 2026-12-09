@@ -95,14 +95,14 @@ export function applyOverviewToParts(parts: readonly ExamPart[], rows: readonly 
       partChange?.questionCount ?? (rollUpGroup ? sections.reduce((acc, section) => acc + (section.questionCount ?? 0), 0) : part.questionCount);
     const countChanged = partChange?.questionCount !== undefined || rollUpGroup;
     const commonCount = sum(sections.map(countOf));
+    const anyOptionSectionEdited = part.options.some((option) => option.sections.some((section) => sectionCount(section) !== undefined));
     const options: ExamPartOption[] = part.options.map((option) => {
-      const anyEdited = option.sections.some((section) => sectionCount(section) !== undefined);
       let updatedSections = option.sections.map((section) => {
         const edited = sectionCount(section);
         return edited !== undefined ? { ...section, questionCount: edited } : section;
       });
       let nextCountsByPick = option.countsByPick;
-      if (!part.codeSource && partChange?.questionCount !== undefined && !anyEdited) {
+      if (!part.codeSource && partChange?.questionCount !== undefined && !anyOptionSectionEdited) {
         const optionTarget = Math.max(0, questionCount - commonCount);
         if (option.kind === "SUBJECT_CHOICE") {
           const k = option.chooseSubjects && option.chooseSubjects > 0 ? option.chooseSubjects : Math.max(1, option.countsByPick?.length ?? 1);

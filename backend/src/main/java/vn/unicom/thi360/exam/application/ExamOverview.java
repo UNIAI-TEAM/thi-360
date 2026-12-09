@@ -176,7 +176,7 @@ final class ExamOverview {
         }
         boolean allMatch = !options.isEmpty() && options.stream().allMatch(o -> {
             int optTotal = o.kind() == OptionKind.SUBJECT_CHOICE
-                    ? o.countsByPick().stream().mapToInt(Integer::intValue).sum()
+                    ? (o.countsByPick() == null ? 0 : o.countsByPick().stream().mapToInt(Integer::intValue).sum())
                     : o.sections().stream().mapToInt(s -> s.questionCount() == null ? 0 : s.questionCount()).sum();
             return commonCount + optTotal == count;
         });

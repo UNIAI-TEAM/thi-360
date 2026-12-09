@@ -73088,11 +73088,11 @@
     "description" : "Ngân hàng câu hỏi: lưu, trạng thái, tìm kiếm",
     "name" : "Admin Question Bank"
   }, {
-    "description" : "Cấp tài khoản học viên hàng loạt từ tệp Excel",
-    "name" : "Admin Import Batches"
-  }, {
     "description" : "Bài thi, cấu trúc và mẫu",
     "name" : "Exam"
+  }, {
+    "description" : "Cấp tài khoản học viên hàng loạt từ tệp Excel",
+    "name" : "Admin Import Batches"
   }, {
     "description" : "Báo giá mua bài thi cho học viên",
     "name" : "Price quote"

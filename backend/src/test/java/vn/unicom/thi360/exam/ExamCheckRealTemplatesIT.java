@@ -24,12 +24,9 @@ import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.identity.spi.Permissions;
 
 /**
- * R1-6 acceptance on the real seeded templates (BE-13): the unpublishable THPTQG Ngữ văn under every
- * build scope and the fixed-count locks of VACT_FULL, exercised through create, duplicate, PUT structure
- * and check/publish over HTTP. Plan section 2 rows 1-6 plus ADV:BE-15:2/3 (BE-15).
- *
- * <p>Since uniworkos 1765 the seeded VACT_FULL no longer fixes its counts. The lock rows turn the flag back on
- * inside their own transaction ({@link #lockVactFull()}), so the lock still runs on the real V-ACT structure.
+ * R1-6 acceptance on the real seeded templates (updated for UNI-1769): THPTQG Ngữ văn under every build scope
+ * and VACT_FULL are unlocked so templates serve only as editable defaults across create, duplicate, PUT structure,
+ * and check/publish over HTTP.
  */
 @Transactional
 class ExamCheckRealTemplatesIT extends AbstractIntegrationTest {

@@ -78,7 +78,7 @@ class ExamCheckRowLockTests {
         assertThat(codes(rules.common())).doesNotContain("STRUCTURE_COUNT_LOCKED", "BLOCK_COUNT_LOCKED");
     }
 
-    // ---- row 4: OMITTED_BLOCK_LOCKED -----------------------------------------------------------------------
+    // ---- row 4: omitted groups unlocked (UNI-1769) ---------------------------------------------------------
 
     private static final String WRITING = """
             {"parts":[{"id":"p1","name":"Reading","questionCount":20,"sections":[
@@ -116,7 +116,7 @@ class ExamCheckRowLockTests {
 
     @Test
     void aScaleThatCountsTheOmittedPartIsNamedAndReplacesThePointsMismatch() throws Exception {
-        JsonNode result = checkScale(VSAT_VAN, true, "150");
+        JsonNode result = checkScale(VSAT_VAN, "150");
         JsonNode issue = issue(result, "SCALE_INCLUDES_EXCLUDED_PART");
         assertThat(issue.path("severity").asText()).isEqualTo("ERROR");
         assertThat(issue.path("group").asText()).isEqualTo("POINTS");
@@ -131,13 +131,13 @@ class ExamCheckRowLockTests {
 
     @Test
     void anyOtherGapKeepsThePointsMismatchAsBefore() throws Exception {
-        JsonNode other = checkScale(VSAT_VAN, true, "140");
+        JsonNode other = checkScale(VSAT_VAN, "140");
         assertThat(issueCodes(other)).contains("POINTS_TOTAL_MISMATCH").doesNotContain("SCALE_INCLUDES_EXCLUDED_PART");
         assertThat(issue(other, "POINTS_TOTAL_MISMATCH").path("available").decimalValue()).isEqualByComparingTo("120");
         // SP2E-like structure: omitted writing of 4 points, scale 10 over a paper of 6 also names the omitted part.
         String sp2e = VSAT_VAN.replace("\"requiredPointsPerQuestion\":6", "\"requiredPointsPerQuestion\":0.3")
                 .replace("\"requiredPointsPerQuestion\":30", "\"requiredPointsPerQuestion\":4");
-        JsonNode result = checkScale(sp2e, false, "10");
+        JsonNode result = checkScale(sp2e, "10");
         assertThat(issueCodes(result)).contains("SCALE_INCLUDES_EXCLUDED_PART").doesNotContain("POINTS_TOTAL_MISMATCH");
         assertThat(issue(result, "SCALE_INCLUDES_EXCLUDED_PART").path("excludedPoints").decimalValue())
                 .isEqualByComparingTo("4");
@@ -147,16 +147,16 @@ class ExamCheckRowLockTests {
     void theScaleRuleNamesTheOmittedPartOnlyWhenTheGapEqualsItsPointsNumerically() throws Exception {
         // 30.000 against a scale of 150.0: the same numbers with different scales still match.
         JsonNode equal = checkScale(VSAT_VAN.replace("\"requiredPointsPerQuestion\":30", "\"requiredPointsPerQuestion\":30.000"),
-                true, "150.0");
+                "150.0");
         assertThat(issueCodes(equal)).contains("SCALE_INCLUDES_EXCLUDED_PART").doesNotContain("POINTS_TOTAL_MISMATCH");
         assertThat(issue(equal, "SCALE_INCLUDES_EXCLUDED_PART").path("excludedPoints").decimalValue()).isEqualByComparingTo("30");
         // 30.0000005 is not the gap of 30 (the tolerance only decides that a mismatch exists): no claim about its cause.
         JsonNode near = checkScale(VSAT_VAN.replace("\"requiredPointsPerQuestion\":30", "\"requiredPointsPerQuestion\":30.0000005"),
-                true, "150");
+                "150");
         assertThat(issueCodes(near)).contains("POINTS_TOTAL_MISMATCH").doesNotContain("SCALE_INCLUDES_EXCLUDED_PART");
     }
 
-    private JsonNode checkScale(String structure, boolean omittedLocked, String scale) throws Exception {
+    private JsonNode checkScale(String structure, String scale) throws Exception {
         UUID subjectId = UUID.randomUUID();
         subjects.put("VAN", subjectId);
         List<Candidate> pool = new ArrayList<>();

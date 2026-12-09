@@ -536,4 +536,25 @@ describe("bước 1 khi mẫu cấu trúc về sau lựa chọn của người t
     expect(sharedDuration()).toHaveValue("150");
     expect(screen.queryByText(/^Đổi sang/)).toBeNull();
   }, 20_000);
+
+  it("mẫu lỗi, người tạo đã sửa số câu, thử lại thì mẫu về: giữ nguyên số câu đã sửa (UNI-3060 / 1769)", async () => {
+    backend = new ExamsBackend();
+    backend.server.on("GET", TEMPLATES_PATH, { status: 500, body: { code: "BOOM" } }, { status: 200, body: [...TEMPLATES, BCA_FULL] });
+    backend.install();
+    const user = userEvent.setup();
+    renderExamsUi(<ExamGeneralForm mode="create" />);
+    await screen.findByRole("form", { name: "Tạo bài thi" });
+    await pickKind(user, "BCA");
+    const alert = await screen.findByRole("alert");
+    const [countInput] = await screen.findAllByRole("textbox", { name: /^Số câu của/ });
+    await user.clear(countInput!);
+    await user.type(countInput!, "42");
+    expect(countInput).toHaveValue("42");
+
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    // Số câu người tạo đã nhập được giữ nguyên, không bị reloadForTemplates ghi đè bằng mẫu BCA_FULL (30 / 20).
+    expect(countInput).toHaveValue("42");
+    expect(screen.queryByRole("textbox", { name: "Số câu của Phần 1 · Toán" })).toBeNull();
+  }, 20_000);
 });

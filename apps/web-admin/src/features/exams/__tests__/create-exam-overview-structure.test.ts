@@ -140,7 +140,7 @@ describe("applyOverviewToParts", () => {
     expect(next!.options[0]!.sections.map((s) => s.questionCount)).toEqual([15, 15, 15, 15, 15]);
     expect(next!.options[1]!.sections[0]!.questionCount).toBe(45);
 
-    // Sửa đồng thời số câu phần và số câu một phương án làm tổng phương án lệch: giữ số câu người dùng nhập và onPaper = max(onPaper, count).
+    // Sửa đồng thời số câu phần và số câu một phương án: khớp ExamOverview.java — không lan số câu phần sang phương án khác, giữ số câu người dùng nhập và onPaper = max(onPaper, count).
     const rowsWithAnh = (partCount: string, anhCount: string) => [
       ...updateRowCell(overviewRowsFromParts(parts), "p:0", "questionCount", partCount),
       {
@@ -163,14 +163,14 @@ describe("applyOverviewToParts", () => {
     expect(grownMismatch!.questionCount).toBe(60);
     expect(grownMismatch!.questionCountOnPaper).toBe(60);
     expect(grownMismatch!.questionCountRequired).toBe(60);
-    expect(grownMismatch!.options[0]!.countsByPick).toEqual([20, 20, 20]);
+    expect(grownMismatch!.options[0]!.countsByPick).toEqual([17, 17, 16]);
     expect(grownMismatch!.options[1]!.sections[0]!.questionCount).toBe(45);
 
     const [shrunkMismatch] = applyOverviewToParts(parts, rowsWithAnh("40", "45"));
     expect(shrunkMismatch!.questionCount).toBe(40);
     expect(shrunkMismatch!.questionCountOnPaper).toBe(50);
     expect(shrunkMismatch!.questionCountRequired).toBe(40);
-    expect(shrunkMismatch!.options[0]!.countsByPick).toEqual([14, 13, 13]);
+    expect(shrunkMismatch!.options[0]!.countsByPick).toEqual([17, 17, 16]);
     expect(shrunkMismatch!.options[1]!.sections[0]!.questionCount).toBe(45);
   });
 

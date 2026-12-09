@@ -37,7 +37,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Candidate;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Unit;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 
-/** BE-15 rules on fixtures that set the template flags directly (publishable). */
+/** BE-15 rules on fixtures after UNI-1769 unlocked template checks. */
 class ExamCheckTemplateRulesTests {
     private static final UUID KIND = UUID.randomUUID();
     private static final UUID SUBJECT_ITEM = UUID.randomUUID();

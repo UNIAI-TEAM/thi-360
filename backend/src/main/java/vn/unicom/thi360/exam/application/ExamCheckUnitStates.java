@@ -52,8 +52,7 @@ public class ExamCheckUnitStates {
         var document = snapshot.structure();
         if (ExamStoredIdCollision.find(document).isPresent()) return allIncomplete(document);
         var combinations = ExamCheckUnitCombinations.forStructure(catalog, snapshot.exam().getKindItemId(), document);
-        String kindCode = snapshot.exam().getKindItemId() == null ? null
-                : catalog.findItem(snapshot.exam().getKindItemId()).map(item -> item.code()).orElse(null);
+        String kindCode = ExamCheckUnitCombinations.kindCode(catalog, snapshot.exam().getKindItemId());
         var rules = new ExamCheckRules(mapper, snapshot.exam(), document, combinations,
                 ExamCheckUnitCombinations.topicParents(catalog, document), kindCode);
         Set<String> incomplete = new HashSet<>();

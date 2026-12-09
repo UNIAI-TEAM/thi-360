@@ -142,7 +142,7 @@ export function omittedRow(
 }
 
 /** Phần của mẫu mà mọi nhóm đều tạm bỏ qua (quy tắc chung ở `isAllOmittedPart`). */
-export function isAllOmittedTemplatePart(part: ExamTemplate["parts"][number]): boolean {
+function isAllOmittedTemplatePart(part: ExamTemplate["parts"][number]): boolean {
   return isAllOmittedPart(
     (part.sections ?? []).map((section) => ({ blockCount: section.blocks?.length ?? 0, omittedCount: section.omittedBlocks?.length ?? 0 })),
   );

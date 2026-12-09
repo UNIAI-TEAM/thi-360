@@ -101,8 +101,7 @@ public class DefaultExamChecker implements ExamChecker {
     }
 
     private String kindCode(Exam exam) {
-        if (exam.getKindItemId() == null) return null;
-        return catalog.findItem(exam.getKindItemId()).map(CatalogItemView::code).orElse(null);
+        return ExamCheckUnitCombinations.kindCode(catalog, exam.getKindItemId());
     }
 
     private ExamCheckRules.KindHook kindHook(Exam exam, String kindCode) {
@@ -334,8 +333,7 @@ public class DefaultExamChecker implements ExamChecker {
         SolveOutcome outcome = computed.outcome();
         // A witnessed fact belongs to the unit proof that holds its question; units sharing a section differ in it.
         Map<ObjectNode, vn.unicom.thi360.exam.domain.solver.SubjectWitness> owners = new java.util.IdentityHashMap<>();
-        String kindCode = snapshot.exam().getKindItemId() == null ? null
-                : catalog.findItem(snapshot.exam().getKindItemId()).map(vn.unicom.thi360.catalog.spi.CatalogItemView::code).orElse(null);
+        String kindCode = kindCode(snapshot.exam());
         ExamCheckUnitEvidence.ownedWitnessFacts(source, attachments, snapshot.structure(), outcome.results(), combinations, kindCode)
                 .forEach((path, owned) -> {
                     List<ObjectNode> found = new ArrayList<>();

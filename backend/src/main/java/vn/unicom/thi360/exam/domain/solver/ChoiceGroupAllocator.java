@@ -38,11 +38,10 @@ public final class ChoiceGroupAllocator implements SubjectCountAllocator {
             Arrays.fill(counts, high);
             return List.of(counts);
         }
-        int lowCount = (int) choice.countsByPick().stream().filter(c -> c == low).count();
-        long highCount = choice.countsByPick().stream().filter(c -> c == high).count();
-        if (lowCount + highCount != k) {
-            throw new IllegalArgumentException("countsByPick may have at most two distinct values");
+        if (high - low > 1) {
+            throw new IllegalArgumentException("countsByPick values may differ by at most one");
         }
+        int lowCount = (int) choice.countsByPick().stream().filter(c -> c == low).count();
         long natural = picked.stream().filter(s -> "NATURAL".equals(s.choiceGroup())).count();
         long social = k - nulls - natural;
         List<int[]> result = new ArrayList<>();

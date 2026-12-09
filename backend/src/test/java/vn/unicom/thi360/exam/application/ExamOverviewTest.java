@@ -145,6 +145,27 @@ class ExamOverviewTest {
         assertThat(next.options().getFirst().sections().getFirst().questionCount()).isEqualTo(50);
     }
 
+    @Test
+    void editingChoicePartWithNullCountsByPickDoesNotThrow() {
+        ExamSection ly = new ExamSection("s-ly", "LY", 17, null, null, null, ChoiceGroup.NATURAL, List.of());
+        ExamSection anh = new ExamSection("s-anh", "ANH", 50, null, null, null, null, List.of());
+        ExamPartOption science = new ExamPartOption("opt-sci", OptionKind.SUBJECT_CHOICE, "SCIENCE", "Khoa học",
+                3, null, List.of(ly), List.of(), null);
+        ExamPartOption english = new ExamPartOption("opt-anh", OptionKind.SUBJECT, "ANH", "Tiếng Anh",
+                null, null, List.of(anh), List.of(), null);
+        ExamPart part = new ExamPart("p3", 3, "Phần 3", 60, 50, 50, 50,
+                new PartParticipation(ParticipationMode.CHOICE, 1), new BigDecimal("50"),
+                List.of(), List.of(science, english));
+
+        var updated = ExamOverview.apply(new ExamStructureDocument(List.of(part)),
+                List.of(new ExamOverviewRequest.Row("p3", null, null, null, 40, null, null),
+                        new ExamOverviewRequest.Row("p3", "s-anh", "opt-anh", "ANH", 45, null, null)));
+        ExamPart next = updated.parts().getFirst();
+        assertThat(next.questionCount()).isEqualTo(40);
+        assertThat(next.questionCountOnPaper()).isEqualTo(50);
+        assertThat(next.questionCountRequired()).isEqualTo(40);
+    }
+
     private ExamPart part(BigDecimal points) {
         return new ExamPart("part", 1, "Part", null, 10, null, null, null, points, List.of(), List.of());
     }
