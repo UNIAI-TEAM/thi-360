@@ -8,6 +8,7 @@ struct PlayerNarrowBottomBar: View {
     let onOpenGrid: () -> Void
 
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var ratio: Double {
         totalCount > 0 ? min(1.0, max(0.0, Double(answeredCount) / Double(totalCount))) : 0.0
@@ -44,6 +45,10 @@ struct PlayerNarrowBottomBar: View {
                             Capsule()
                                 .fill(palette.primaryFillColor)
                                 .frame(width: proxy.size.width * ratio, height: 4)
+                                .animation(
+                                    Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
+                                    value: ratio
+                                )
                         }
                     }
                     .frame(height: 4)
@@ -242,6 +247,7 @@ struct QuestionGridBody: View {
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let columns = [GridItem(.adaptive(minimum: 44, maximum: 56), spacing: 8)]
 
@@ -356,6 +362,7 @@ struct QuestionGridBody: View {
                     Capsule(style: .continuous)
                         .strokeBorder(isSelected ? palette.primaryFillColor : palette.borderColor, lineWidth: 1)
                 )
+                .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
                 .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)

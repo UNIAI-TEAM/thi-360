@@ -303,7 +303,7 @@ struct MyExamsStaleBannerView: View {
                     .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .disabled(isReloading)
                 .accessibilityLabel(AppStrings.common("common.retry", locale: locale))
                 .accessibilityIdentifier("myExams.staleBanner.retryButton")
@@ -390,7 +390,7 @@ struct CheckingExamCardView: View {
                             )
                             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .accessibilityLabel(MyExamsStrings.text("home.checking.viewOrder", locale: locale))
                     .accessibilityIdentifier("myExams.checkingCard.viewOrder.\(orderCode)")
                     .reportMyExamsFrame("myExams.checkingCard.viewOrder.\(orderCode)")
@@ -427,7 +427,7 @@ struct CheckingExamCardView: View {
                     .opacity(isReloading ? 0.65 : 1.0)
                     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .disabled(isReloading)
                 .accessibilityLabel(MyExamsStrings.text("home.checking.reload", locale: locale))
                 .accessibilityIdentifier("myExams.checkingCard.reload.\(card.code)")
@@ -716,7 +716,7 @@ struct MyExamCardView: View {
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .accessibilityLabel(title)
         .accessibilityIdentifier(identifier)
         .reportMyExamsFrame(identifier)
@@ -742,7 +742,7 @@ struct MyExamCardView: View {
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .accessibilityLabel(title)
         .accessibilityIdentifier(identifier)
         .reportMyExamsFrame(identifier)

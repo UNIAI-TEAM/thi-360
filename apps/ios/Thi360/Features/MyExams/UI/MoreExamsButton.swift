@@ -32,7 +32,7 @@ struct MoreExamsButton: View {
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier(identifier)
             .reportMyExamsFrame(identifier)

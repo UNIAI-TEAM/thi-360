@@ -33,6 +33,7 @@ struct EssayQuestionView<Attachments: View>: View {
     @ViewBuilder let attachments: () -> Attachments
 
     @Environment(\.brandPalette) private var brandPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.statusPalette) private var statusPalette
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -271,7 +272,13 @@ struct EssayQuestionView<Attachments: View>: View {
                                 locale: locale
                             )
                             Button {
-                                isEssayExpanded.toggle()
+                                Motion.withAnimation(
+                                    reduceMotion: reduceMotion,
+                                    Motion.smooth,
+                                    reducedFallback: Motion.fast
+                                ) {
+                                    isEssayExpanded.toggle()
+                                }
                             } label: {
                                 Text(toggleLabel)
                                 .font(.subheadline.weight(.semibold))
@@ -285,7 +292,15 @@ struct EssayQuestionView<Attachments: View>: View {
                                 label: toggleLabel,
                                 isButton: true,
                                 isEnabled: true,
-                                action: { isEssayExpanded.toggle() }
+                                action: {
+                                    Motion.withAnimation(
+                                        reduceMotion: reduceMotion,
+                                        Motion.smooth,
+                                        reducedFallback: Motion.fast
+                                    ) {
+                                        isEssayExpanded.toggle()
+                                    }
+                                }
                             )
                         }
 

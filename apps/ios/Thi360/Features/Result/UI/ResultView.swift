@@ -19,13 +19,23 @@ struct ResultView: View {
         ScreenSpacing.horizontalPadding(horizontalSizeClass: horizontalSizeClass, shellWidth: shellWidth)
     }
 
+    private var resultLoadStatePhase: Int {
+        switch viewModel.loadState {
+        case .loading: 0
+        case .failed(kind: .server, canRetry: _, retryAfter: _): 1
+        default: 2
+        }
+    }
+
     var body: some View {
         Group {
             switch viewModel.loadState {
             case .loading:
                 loadingSkeleton
+                    .transition(Motion.contentReplaceTransition)
             case let .failed(kind: .server, canRetry: canRetry, retryAfter: _):
                 genericErrorView(canRetry: canRetry)
+                    .transition(Motion.contentReplaceTransition)
             default:
                 LoadStateView(
                     state: viewModel.loadState,
@@ -42,8 +52,10 @@ struct ResultView: View {
                         customErrorView(kind: kind)
                     }
                 )
+                .transition(Motion.contentReplaceTransition)
             }
         }
+        .animation(Motion.fast, value: resultLoadStatePhase)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(palette.bgPageColor.ignoresSafeArea())
         .navigationTitle(ResultStrings.text("result.pageTitle", locale: locale))
@@ -484,7 +496,7 @@ struct ResultView: View {
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.borderStrongColor, lineWidth: 1))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .disabled(viewModel.isReloadingFromTimeout)
                     .accessibilityIdentifier("result.grading.reloadButton")
                     .resultProbe(
@@ -612,18 +624,20 @@ struct ResultView: View {
                     let maxString = resolvedScore.max.map { "/\(ResultFormat.formatScore($0, locale: locale))" }
 
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(scoreString)
-                            .font(.system(size: 44, weight: .bold).monospacedDigit())
-                            .foregroundStyle(palette.primaryTextColor)
-                            .minimumScaleFactor(0.6)
-                            .lineLimit(1)
+                        ResultScoreCounterText(
+                            targetScore: resolvedScore.score,
+                            locale: locale,
+                            shouldAnimateOnAppear: autoLoadOnAppear,
+                            color: palette.primaryTextColor
+                        )
                         if let maxString {
                             Text(maxString)
                                 .font(.title2.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(palette.textMutedColor)
                         }
                     }
-                    .accessibilityElement(children: .combine)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(scoreString + (maxString ?? ""))
                     .accessibilityIdentifier("result.total.scoreValue")
                     .resultProbe(id: "result.total.scoreValue", label: scoreString + (maxString ?? ""))
 
@@ -916,7 +930,7 @@ struct ResultView: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.primaryFillColor))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .accessibilityIdentifier(identifier)
         .resultProbe(
             id: identifier,
@@ -945,7 +959,7 @@ struct ResultView: View {
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.borderStrongColor, lineWidth: 1))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .accessibilityIdentifier(identifier)
         .resultProbe(
             id: identifier,

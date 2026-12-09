@@ -20,7 +20,7 @@ struct RecoveryCircleNavButton: View {
                 )
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScaleIcon)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(accessibilityIdentifier)
     }
@@ -109,6 +109,7 @@ struct RecoveryTextFieldRow: View {
     let onSubmit: () -> Void
 
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let inputBackground = usesCardSurfaceInput ? palette.bgPageColor : palette.bgSubtleColor
@@ -140,6 +141,8 @@ struct RecoveryTextFieldRow: View {
                             borderColor(hasError: errorMessage != nil, isFocused: isFocused),
                             lineWidth: (isFocused || errorMessage != nil) ? 1.5 : 1
                         )
+                        .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isFocused)
+                        .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: errorMessage != nil)
                 )
                 .accessibilityLabel(label)
                 .accessibilityIdentifier(fieldIdentifier)
@@ -150,6 +153,7 @@ struct RecoveryTextFieldRow: View {
                     .foregroundStyle(palette.dangerTextColor)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 4)
+                    .transition(.opacity)
                     .accessibilityIdentifier(errorIdentifier)
             } else if let hint {
                 Text(hint)
@@ -159,6 +163,7 @@ struct RecoveryTextFieldRow: View {
                     .padding(.leading, 4)
             }
         }
+        .animation(Motion.fast, value: errorMessage != nil)
     }
 
     private func borderColor(hasError: Bool, isFocused: Bool) -> Color {
@@ -187,6 +192,7 @@ struct RecoveryPasswordFieldRow: View {
     let onSubmit: () -> Void
 
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let inputBackground = usesCardSurfaceInput ? palette.bgPageColor : palette.bgSubtleColor
@@ -224,7 +230,7 @@ struct RecoveryPasswordFieldRow: View {
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScaleIcon)
                 .accessibilityLabel(isVisible ? hideLabel : showLabel)
                 .accessibilityIdentifier(toggleIdentifier)
             }
@@ -238,6 +244,8 @@ struct RecoveryPasswordFieldRow: View {
                         borderColor(hasError: errorMessage != nil, isFocused: isFocused),
                         lineWidth: (isFocused || errorMessage != nil) ? 1.5 : 1
                     )
+                    .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isFocused)
+                    .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: errorMessage != nil)
             )
 
             if let errorMessage {
@@ -246,9 +254,11 @@ struct RecoveryPasswordFieldRow: View {
                     .foregroundStyle(palette.dangerTextColor)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 4)
+                    .transition(.opacity)
                     .accessibilityIdentifier(errorIdentifier)
             }
         }
+        .animation(Motion.fast, value: errorMessage != nil)
     }
 
     private func borderColor(hasError: Bool, isFocused: Bool) -> Color {
@@ -263,6 +273,7 @@ struct PasswordRulesChecklistView: View {
     let locale: AppLocale
 
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let column = GridItem(.flexible(minimum: 120), spacing: 12, alignment: .leading)
@@ -297,6 +308,7 @@ struct PasswordRulesChecklistView: View {
                         .foregroundStyle(item.isMet ? palette.primaryTextColor : palette.textMutedColor)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: item.isMet)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(label)
                 .accessibilityValue(stateLabel)
@@ -352,7 +364,7 @@ struct RecoveryPrimaryButton: View {
             )
             .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(isLoading || isDisabled)
         .accessibilityIdentifier(identifier)
     }

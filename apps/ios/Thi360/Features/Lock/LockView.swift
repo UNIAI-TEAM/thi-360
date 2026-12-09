@@ -6,6 +6,7 @@ struct LockView: View {
     var displayName: String? = nil
 
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var locale: AppLocale { preferences.locale }
 
@@ -96,8 +97,13 @@ struct LockView: View {
                             )
                             .accessibilityElement(children: .combine)
                             .accessibilityIdentifier("lock.statusBanner")
+                            .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
                         }
                     }
+                    .animation(
+                        Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+                        value: viewModel.errorMessage(locale: locale) != nil
+                    )
                     .frame(maxWidth: 440)
                     .padding(.horizontal, 20)
 
@@ -129,7 +135,7 @@ struct LockView: View {
                                 )
                                 .contentShape(Capsule(style: .continuous))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressScale)
                             .disabled(viewModel.isAuthenticating)
                             .accessibilityIdentifier("lock.unlockBiometricButton")
                         }
@@ -150,7 +156,7 @@ struct LockView: View {
                                 )
                                 .contentShape(Capsule(style: .continuous))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressScale)
                         .accessibilityIdentifier("lock.enterPasswordButton")
 
                         Button {
@@ -163,7 +169,7 @@ struct LockView: View {
                                 .padding(.horizontal, 8)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressScale)
                         .disabled(viewModel.isSigningOut)
                         .accessibilityIdentifier("lock.otherAccountButton")
                     }

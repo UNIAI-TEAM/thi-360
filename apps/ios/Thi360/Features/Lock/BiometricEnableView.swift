@@ -6,6 +6,7 @@ struct BiometricEnableView: View {
     let sessionStore: SessionStore
 
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var errorMessageKey: String?
     @State private var didAttemptEnable: Bool = false
 
@@ -110,8 +111,13 @@ struct BiometricEnableView: View {
                                     .fill(palette.dangerBgColor)
                             )
                             .accessibilityIdentifier("biometric.enable.errorBanner")
+                            .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
                         }
                     }
+                    .animation(
+                        Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+                        value: errorMessageKey
+                    )
                     .frame(maxWidth: 440)
                     .padding(.horizontal, 20)
 
@@ -144,7 +150,7 @@ struct BiometricEnableView: View {
                             )
                             .contentShape(Capsule(style: .continuous))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressScale)
                         .disabled(biometricManager.isEvaluatingBiometrics)
                         .accessibilityIdentifier("biometric.enable.confirmButton")
 
@@ -158,7 +164,7 @@ struct BiometricEnableView: View {
                                     .frame(maxWidth: .infinity, minHeight: 44)
                                     .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressScale)
                             .accessibilityIdentifier("biometric.enable.continueWithoutButton")
                         } else {
                             Button {
@@ -170,7 +176,7 @@ struct BiometricEnableView: View {
                                     .frame(maxWidth: .infinity, minHeight: 44)
                                     .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressScale)
                             .accessibilityIdentifier("biometric.enable.laterButton")
                         }
                     }

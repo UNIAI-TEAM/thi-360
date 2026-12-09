@@ -105,6 +105,7 @@ struct PreparePreChoiceSection: View {
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let model = rendered
@@ -237,7 +238,13 @@ struct PreparePreChoiceSection: View {
 
         return Button {
             guard !code.isEmpty else { return }
-            onSelectOption(code)
+            Motion.withAnimation(
+                reduceMotion: reduceMotion,
+                Motion.snappy,
+                reducedFallback: Motion.fast
+            ) {
+                onSelectOption(code)
+            }
         } label: {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
@@ -251,8 +258,14 @@ struct PreparePreChoiceSection: View {
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(palette.onPrimaryColor)
+                            .transition(
+                                reduceMotion
+                                    ? .opacity
+                                    : .scale(scale: Motion.radioDotInitialScale).combined(with: .opacity)
+                            )
                     }
                 }
+                .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
                 .padding(.top, 2)
                 .accessibilityHidden(true)
 
@@ -360,7 +373,13 @@ struct PreparePreChoiceSection: View {
 
                     Button {
                         guard !subCode.isEmpty else { return }
-                        onToggleSubject(subCode)
+                        Motion.withAnimation(
+                            reduceMotion: reduceMotion,
+                            Motion.snappy,
+                            reducedFallback: Motion.fast
+                        ) {
+                            onToggleSubject(subCode)
+                        }
                     } label: {
                         HStack(spacing: 12) {
                             Text(label)
@@ -380,8 +399,14 @@ struct PreparePreChoiceSection: View {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 11, weight: .bold))
                                         .foregroundStyle(palette.onPrimaryColor)
+                                        .transition(
+                                            reduceMotion
+                                                ? .opacity
+                                                : .scale(scale: Motion.radioDotInitialScale).combined(with: .opacity)
+                                        )
                                 }
                             }
+                            .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isChecked)
                             .accessibilityHidden(true)
                         }
                         .padding(.horizontal, 12)
@@ -888,7 +913,7 @@ struct PrepareReadySection: View {
                 .frame(minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityIdentifier("prepare.backToMyExamsButton")
         }
         .accessibilityElement(children: .contain)
@@ -983,7 +1008,7 @@ struct PrepareActionBlock: View {
                                 .fill(palette.accentColor)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityIdentifier("prepare.continueButton")
 
             case .exhausted:
@@ -1118,7 +1143,7 @@ struct PrepareActionBlock: View {
                     .opacity(enabled ? 1.0 : 0.45)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(!enabled)
         .accessibilityIdentifier("prepare.startButton")
     }
