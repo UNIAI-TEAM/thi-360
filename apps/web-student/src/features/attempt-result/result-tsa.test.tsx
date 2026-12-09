@@ -71,7 +71,6 @@ function makeTsaFullResult(): AttemptResultResponse {
     examKindCode: "TSA",
     scope: "FULL",
     state: "SCORED",
-    resultView: "FULL_SOLUTION",
     reviewAvailable: true,
     rawScore: 67,
     rawMaxScore: 100,

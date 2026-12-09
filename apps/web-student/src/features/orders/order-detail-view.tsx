@@ -94,7 +94,6 @@ export function OrderDetailView({
   const t = useTranslations("orders");
   const common = useTranslations("common");
   const storefront = useTranslations("storefront");
-  const detailRights = useTranslations("storefront.detail.rights");
   const support = useTranslations("landing.support");
   const queryClient = useQueryClient();
 
@@ -497,9 +496,6 @@ export function OrderDetailView({
             {(() => {
               const benefits = readBenefitsSnapshot(order.benefits);
               const versionNo = order.bundleVersionNo ?? order.examVersionNo;
-              const resultViewLabel = detailRights.has(`resultViews.${order.resultView}`)
-                ? detailRights(`resultViews.${order.resultView}`)
-                : order.resultView;
 
               return (
                 <section
@@ -595,7 +591,7 @@ export function OrderDetailView({
 
                   <div className="border-t border-border pt-4">
                     <h3 className="mb-2 text-label font-semibold text-text">{t("detail.fields.benefits")}</h3>
-                    <BenefitList benefits={benefits} resultViewLabel={resultViewLabel} />
+                    <BenefitList benefits={benefits} />
                   </div>
 
                   {order.items.length > 0 && (order.productType === "BUNDLE" || order.items.length > 1) && (

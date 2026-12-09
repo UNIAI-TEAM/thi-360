@@ -80,9 +80,11 @@ describe("ExamDetailView", () => {
 
     const rights = screen.getByRole("region", { name: "Quyền lợi sử dụng" });
     expect(rights).toHaveTextContent("3 lượt thi mỗi lần mua");
-    expect(rights).toHaveTextContent("Điểm, đáp án và lời giải");
     expect(rights).toHaveTextContent("Ngay sau khi chấm xong");
+    expect(rights).toHaveTextContent("Giải thích bằng AI");
+    expect(rights).toHaveTextContent("Đánh giá điểm mạnh, điểm yếu");
     expect(rights).toHaveTextContent("AI cho phan 1 va 2");
+    expect(rights).not.toHaveTextContent(/Mức xem kết quả|Ôn luyện bổ sung|Điểm, đáp án và lời giải/);
 
     const aside = screen.getByRole("complementary");
     expect(within(aside).getByText("199.000 đ")).toBeInTheDocument();

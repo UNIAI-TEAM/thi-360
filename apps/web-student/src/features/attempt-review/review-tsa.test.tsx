@@ -22,7 +22,6 @@ function buildTsaReviewPayload(withScoring: boolean): AttemptReviewResponse {
   return {
     attemptId: withScoring ? ATTEMPT_UUID_TSA : ATTEMPT_UUID_NORMAL,
     state: "SCORED",
-    resultView: "FULL_SOLUTION",
     selectedPartCode: "TSA_MATH",
     ...(withScoring
       ? {

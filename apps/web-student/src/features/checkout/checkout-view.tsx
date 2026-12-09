@@ -924,11 +924,6 @@ export function CheckoutView({
                             const d = rangeText(item.durationMinutes, locale);
                             const p = scoreRangeText(item.maxPoints, locale);
                             const existing = accessByExamCode.get(item.code);
-                            const resultViewLabel = item.resultView
-                              ? detailRights.has(`resultViews.${item.resultView}`)
-                                ? detailRights(`resultViews.${item.resultView}`)
-                                : item.resultView
-                              : null;
 
                             return (
                               <li key={item.examId || item.code} className="flex flex-col gap-1.5 px-3.5 py-3">
@@ -982,12 +977,6 @@ export function CheckoutView({
                                       })}
                                     </dd>
                                   </div>
-                                  {resultViewLabel && (
-                                    <div className="flex items-baseline gap-1">
-                                      <dt className="sr-only">{detailRights("resultView")}</dt>
-                                      <dd className="m-0">{resultViewLabel}</dd>
-                                    </div>
-                                  )}
                                 </dl>
                                 {existing && existing.attemptsLeft > 0 && (
                                   <p className="text-caption font-medium text-primary-text">
@@ -1029,13 +1018,6 @@ export function CheckoutView({
                     dense
                     className="border-t border-border pt-3"
                     benefits={product.benefits}
-                    resultViewLabel={
-                      product.resultView
-                        ? detailRights.has(`resultViews.${product.resultView}`)
-                          ? detailRights(`resultViews.${product.resultView}`)
-                          : product.resultView
-                        : null
-                    }
                   />
                 </section>
 

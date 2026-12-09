@@ -1575,7 +1575,6 @@
       "pendingReviewNote": "Câu tự luận xem lại được sau khi chấm xong.",
       "reviewAutoGraded": "Xem lại câu đã chấm tự động",
       "reviewFull": "Xem lại bài",
-      "scoreOnlyNote": "Bài thi này chỉ cho xem điểm, không có phần xem lại bài làm.",
       "unavailableNote": "Chưa thể xem lại bài làm ở trạng thái hiện tại."
     },
     "adminNotice": {
@@ -1797,11 +1796,6 @@
       "toHistory": "Lịch sử luyện thi",
       "toHome": "Bài thi của tôi"
     },
-    "notIncluded": {
-      "backToResult": "Về kết quả",
-      "description": "Bài thi bạn đã mua chỉ cho xem điểm. Bạn vẫn xem được điểm của lượt này ở trang kết quả.",
-      "title": "Bài thi này không có phần xem lại bài làm"
-    },
     "outcomes": {
       "BLANK": "bỏ trống",
       "CORRECT": "đúng",
@@ -1813,7 +1807,6 @@
     "pendingBanner": "Lượt thi còn câu tự luận đang chờ chấm. Bạn chỉ xem lại được các câu đã chấm tự động cho tới khi chấm xong.",
     "questionLabel": "Câu {no}",
     "questionRangeLabel": "Câu {from}–{to}",
-    "scoreOnlyNotice": "Không hiển thị lời giải cho mức quyền lợi hiện tại.",
     "skippedPart": {
       "description": "Phần này đã bị bỏ qua nên không có câu để xem lại. Phần được {score}/{max} điểm.",
       "descriptionNoScore": "Phần này đã bị bỏ qua nên không có câu để xem lại.",
@@ -1946,14 +1939,7 @@
         "attempts": "Số lượt",
         "no": "Không",
         "noteLabel": "Ghi chú:",
-        "practice": "Ôn luyện bổ sung",
         "resultTiming": "Thời điểm xem kết quả",
-        "resultView": "Mức xem kết quả",
-        "resultViews": {
-          "FULL_SOLUTION": "Điểm, đáp án và lời giải",
-          "SCORE": "Chỉ điểm",
-          "SCORE_AND_ANSWERS": "Điểm và đáp án"
-        },
         "strengths": "Đánh giá điểm mạnh, điểm yếu",
         "title": "Quyền lợi sử dụng",
         "yes": "Có"

@@ -116,7 +116,7 @@ export function QuestionFrame({
   );
 }
 
-/** Khối "Lời giải" soạn sẵn của câu (LT 10.2 `FULL_SOLUTION`): nhãn là chữ giao diện, chỉ phần lời giải là nội dung đề. */
+/** Khối "Lời giải" soạn sẵn của câu ở chế độ xem lại: nhãn là chữ giao diện, chỉ phần lời giải là nội dung đề. */
 export function SolutionBlock({ html }: { html: string }) {
   const strings = useUiStrings().question;
   return (

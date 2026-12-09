@@ -93,21 +93,8 @@ function BundleExamRow({ item, index }: { item: BundleDetailItem; index: number 
           <span className="font-medium text-text">
             {t("examRightsPrefix")} {storefront("units.attempts", { count: item.attemptsGranted })}
           </span>
-          {item.resultView && (
-            <span>
-              {detail.has(`rights.resultViews.${item.resultView}`)
-                ? detail(`rights.resultViews.${item.resultView}`)
-                : item.resultView}
-            </span>
-          )}
         </div>
         <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1">
-          <span className="flex items-baseline justify-between gap-2 sm:inline-flex sm:items-center sm:justify-start sm:gap-1.5">
-            <span className="min-w-0">{detail("rights.practice")}:</span>
-            <span className="shrink-0 whitespace-nowrap">
-              <YesNo value={item.benefits.practice} />
-            </span>
-          </span>
           <span className="flex items-baseline justify-between gap-2 sm:inline-flex sm:items-center sm:justify-start sm:gap-1.5">
             <span className="min-w-0">{detail("rights.strengths")}:</span>
             <span className="shrink-0 whitespace-nowrap">
