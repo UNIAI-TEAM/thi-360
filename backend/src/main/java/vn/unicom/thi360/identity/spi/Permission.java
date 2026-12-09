@@ -258,7 +258,16 @@ public enum Permission {
             30,
             Access.MANAGE,
             "Xuất báo cáo",
-            "Xuất báo cáo trong phạm vi được cấp");
+            "Xuất báo cáo trong phạm vi được cấp"),
+    AI_CONFIG_MANAGE(
+            PermissionObject.AI_CONFIG,
+            Kind.MODIFY,
+            Permissions.AI_CONFIG_MANAGE,
+            31,
+            Access.MANAGE,
+            "Quản lý cấu hình AI",
+            "Cấu hình nhà cung cấp, model, khoá API và xem thống kê token AI",
+            false);
 
     public enum Kind {
         VIEW,
@@ -305,6 +314,7 @@ public enum Permission {
     private final Access scope;
     private final String displayName;
     private final String description;
+    private final boolean assignable;
 
     Permission(
             PermissionObject object,
@@ -314,6 +324,18 @@ public enum Permission {
             Access scope,
             String displayName,
             String description) {
+        this(object, kind, code, bitIndex, scope, displayName, description, true);
+    }
+
+    Permission(
+            PermissionObject object,
+            Kind kind,
+            String code,
+            int bitIndex,
+            Access scope,
+            String displayName,
+            String description,
+            boolean assignable) {
         this.object = object;
         this.kind = kind;
         this.code = code;
@@ -321,6 +343,7 @@ public enum Permission {
         this.scope = scope;
         this.displayName = displayName;
         this.description = description;
+        this.assignable = assignable;
     }
 
     public PermissionObject object() {
@@ -349,6 +372,10 @@ public enum Permission {
 
     public String description() {
         return description;
+    }
+
+    public boolean assignable() {
+        return assignable;
     }
 
     public static Optional<Permission> findByCode(String code) {

@@ -15,7 +15,8 @@ public enum PermissionObject {
     GRADING("GRADING", "Chấm bài"),
     ATTEMPT("ATTEMPT", "Lượt thi"),
     SUPPORT("SUPPORT", "Hỗ trợ"),
-    REPORT("REPORT", "Báo cáo");
+    REPORT("REPORT", "Báo cáo"),
+    AI_CONFIG("AI_CONFIG", "Cấu hình AI");
 
     private final String code;
     private final String displayName;
