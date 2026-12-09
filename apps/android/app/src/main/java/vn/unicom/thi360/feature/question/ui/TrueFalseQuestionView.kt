@@ -328,7 +328,7 @@ private fun TrueFalseReviewBody(
     val brand = Thi360Theme.colors
     val locale = LocalAppLocale.current
     val expectedMap = (review.key as? ItemReviewKey.TrueFalse)?.statements
-    val showAnswers = review.showsAnswers && !expectedMap.isNullOrEmpty()
+    val showAnswers = !expectedMap.isNullOrEmpty()
     val effectiveMethod = review.scoringMethod ?: item.scoringMethod
     val perStatement = effectiveMethod == TrueFalseScoringMethod.PER_STATEMENT
 

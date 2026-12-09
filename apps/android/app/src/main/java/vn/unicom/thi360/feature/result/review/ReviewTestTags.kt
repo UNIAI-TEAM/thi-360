@@ -7,14 +7,12 @@ object ReviewTestTags {
     const val BACK_BUTTON = "review_back_button"
     const val HEADER_SUBTITLE = "review_header_subtitle"
     const val LOADING = "review_loading"
-    const val NOT_INCLUDED = "review_not_included"
     const val NOT_AVAILABLE = "review_not_available"
     const val NOT_FOUND = "review_not_found"
     const val BACK_TO_RESULT_BUTTON = "review_back_to_result_button"
     const val MY_EXAMS_BUTTON = "review_my_exams_button"
     const val HISTORY_BUTTON = "review_history_button"
 
-    const val SCORE_ONLY_BANNER = "review_score_only_banner"
     const val PENDING_BANNER = "review_pending_banner"
 
     const val PARTS_BAR = "review_parts_bar"

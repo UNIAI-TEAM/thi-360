@@ -151,8 +151,7 @@ class ReviewViewModel(
                     }
 
                     is ApiResult.HttpFailure -> {
-                        val errorCode = outcome.error?.code
-                        val failed = if (outcome.statusCode == 403 && errorCode != REVIEW_NOT_INCLUDED_CODE) {
+                        val failed = if (outcome.statusCode == 403) {
                             LoadState.Failed(kind = LoadFailureKind.Server, canRetry = true)
                         } else {
                             outcome.toLoadFailed()
@@ -192,7 +191,6 @@ class ReviewViewModel(
     }
 
     companion object {
-        const val REVIEW_NOT_INCLUDED_CODE: String = "REVIEW_NOT_INCLUDED"
         const val REVIEW_NOT_AVAILABLE_CODE: String = "REVIEW_NOT_AVAILABLE"
     }
 }

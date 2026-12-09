@@ -20,7 +20,6 @@ import vn.unicom.thi360.feature.question.model.ItemReviewKey
 import vn.unicom.thi360.feature.question.model.PartReviewResult
 import vn.unicom.thi360.feature.question.model.QuestionItem
 import vn.unicom.thi360.feature.question.model.QuestionMode
-import vn.unicom.thi360.feature.question.model.ReviewLevel
 import vn.unicom.thi360.feature.question.model.TrueFalseScoringMethod
 
 @Immutable
@@ -79,14 +78,11 @@ data class ReviewPart(
 @Immutable
 data class ReviewModel(
     val state: AttemptReviewResponse.State?,
-    val resultView: String?,
-    val level: ReviewLevel,
     val parts: List<ReviewPart>,
 )
 
 object ReviewMapper {
     fun map(response: AttemptReviewResponse): ReviewModel {
-        val level = reviewLevel(response.resultView)
         val sortedParts = response.parts.orEmpty()
             .sortedBy { it.ord ?: Int.MAX_VALUE }
         val rawItems = response.items.orEmpty()
@@ -98,7 +94,7 @@ object ReviewMapper {
                 groupedBuckets.getOrPut(bucketKey) { mutableListOf() }.add(item)
             }
             val mappedGroups = groupedBuckets.values.flatMap { bucketItems ->
-                mapPartItems(bucketItems, level)
+                mapPartItems(bucketItems)
             }
             listOf(
                 ReviewPart(
@@ -135,7 +131,7 @@ object ReviewMapper {
             sortedParts.mapIndexed { index, part ->
                 val partIdStr = part.partId?.toString()
                 val partCode = part.partCode
-                val partGroups = mapPartItems(itemsByPartIndex[index], level)
+                val partGroups = mapPartItems(itemsByPartIndex[index])
                 ReviewPart(
                     key = partCode ?: partIdStr ?: "part-$index",
                     partId = partIdStr,
@@ -154,18 +150,14 @@ object ReviewMapper {
 
         return ReviewModel(
             state = response.state,
-            resultView = response.resultView,
-            level = level,
             parts = parts,
         )
     }
 
     private fun mapPartItems(
         partItems: List<AttemptReviewItem>,
-        level: ReviewLevel,
     ): List<ReviewGroup> {
         if (partItems.isEmpty()) return emptyList()
-        val includeSolution = level == ReviewLevel.FULL_SOLUTION
         val setById = LinkedHashMap<String, AttemptReviewItem>()
         for (item in partItems) {
             if (item.questionType == AttemptReviewItem.QuestionType.QUESTION_SET) {
@@ -226,12 +218,12 @@ object ReviewMapper {
                 visibleChildren.forEach { child ->
                     val mappedChild = QuestionItemMapper.mapReviewItem(child, children = emptyList())
                         ?: return@forEach
-                    val childReview = buildLeafReview(child, level)
+                    val childReview = buildLeafReview(child)
                     childQuestionItems.add(mappedChild)
                     child.studentAnswer?.let { childAnswers[mappedChild.id] = it }
                     childReviews[mappedChild.id] = childReview
 
-                    if (includeSolution && child.outcome != AttemptReviewItem.Outcome.BLANK) {
+                    if (child.outcome != AttemptReviewItem.Outcome.BLANK) {
                         buildEssayCriteriaBlock(
                             id = mappedChild.id,
                             childDisplayNo = mappedChild.displayNo,
@@ -268,8 +260,7 @@ object ReviewMapper {
                     outcome = groupOutcome,
                     earned = item.earnedPoints,
                     max = item.pointsMax ?: BigDecimal.ONE,
-                    level = level,
-                    solutionHtml = if (includeSolution) item.solution?.takeIf { it.isNotBlank() } else null,
+                    solutionHtml = item.solution?.takeIf { it.isNotBlank() },
                     children = childReviews,
                 )
 
@@ -301,7 +292,7 @@ object ReviewMapper {
             }
 
             val question = QuestionItemMapper.mapReviewItem(item, children = emptyList()) ?: continue
-            val leafReview = buildLeafReview(item, level)
+            val leafReview = buildLeafReview(item)
             val clozeBlankCount = if (item.questionType == AttemptReviewItem.QuestionType.CLOZE) {
                 item.body?.blanks?.size ?: 0
             } else {
@@ -310,7 +301,7 @@ object ReviewMapper {
             val rangeFrom = if (clozeBlankCount > 1) question.displayNo else null
             val rangeTo = if (clozeBlankCount > 1) question.displayNo + clozeBlankCount - 1 else null
 
-            val criteriaBlocks = if (includeSolution && item.outcome != AttemptReviewItem.Outcome.BLANK) {
+            val criteriaBlocks = if (item.outcome != AttemptReviewItem.Outcome.BLANK) {
                 listOfNotNull(
                     buildEssayCriteriaBlock(
                         id = question.id,
@@ -391,12 +382,6 @@ object ReviewMapper {
         }
     }
 
-    private fun reviewLevel(resultView: String?): ReviewLevel = when (resultView?.uppercase()) {
-        "FULL_SOLUTION" -> ReviewLevel.FULL_SOLUTION
-        "SCORE_AND_ANSWERS" -> ReviewLevel.SCORE_AND_ANSWERS
-        else -> ReviewLevel.SCORE_ONLY
-    }
-
     private fun matchesPart(
         itemPartId: String?,
         itemPartCode: String?,
@@ -415,16 +400,14 @@ object ReviewMapper {
 
     private fun buildLeafReview(
         item: AttemptReviewItem,
-        level: ReviewLevel,
     ): ItemReview {
-        val includeSolution = level == ReviewLevel.FULL_SOLUTION
         val outcome = item.outcome?.let { mapOutcome(it) }
-        val key = if (level.showsAnswers) mapExpectedKey(item) else null
+        val key = mapExpectedKey(item)
         val detail = mapPartDetails(item)
         val scoringMethod = TrueFalseScoringMethod.fromWire(
             item.gradingDetail?.scoringMethod,
         )
-        val solutionHtml = if (includeSolution) item.solution?.takeIf { it.isNotBlank() } else null
+        val solutionHtml = item.solution?.takeIf { it.isNotBlank() }
         val essay = if (item.questionType == AttemptReviewItem.QuestionType.ESSAY) {
             val isBlank = outcome == ItemOutcome.BLANK
             val state = if (outcome == ItemOutcome.PENDING_REVIEW) {
@@ -434,7 +417,7 @@ object ReviewMapper {
             }
             val wordCount = (item.studentAnswer as? EssayAnswer)?.wordCount
                 ?: item.gradingDetail?.wordCount
-            val comment = if (includeSolution && !isBlank) {
+            val comment = if (!isBlank) {
                 item.essayFeedback?.comment?.takeIf { it.isNotBlank() }
             } else {
                 null
@@ -454,7 +437,6 @@ object ReviewMapper {
             outcome = outcome,
             earned = item.earnedPoints,
             max = item.pointsMax ?: BigDecimal.ONE,
-            level = level,
             key = key,
             detail = detail,
             scoringMethod = scoringMethod,

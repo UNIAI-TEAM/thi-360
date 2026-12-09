@@ -39,7 +39,6 @@ import vn.unicom.thi360.feature.question.model.ItemReviewKey
 import vn.unicom.thi360.feature.question.model.MatchingSideItem
 import vn.unicom.thi360.feature.question.model.PartReviewResult
 import vn.unicom.thi360.feature.question.model.QuestionItem
-import vn.unicom.thi360.feature.question.model.ReviewLevel
 import vn.unicom.thi360.feature.question.model.TrueFalseScoringMethod
 import vn.unicom.thi360.feature.question.model.TrueFalseStatementItem
 
@@ -279,11 +278,6 @@ internal object QuestionAndroidTestSupport {
     private fun parseReview(qObj: JsonObject, childObjs: List<JsonObject>, reviewObj: JsonObject): ItemReview {
         val showAnswers = reviewObj["showAnswers"]?.jsonPrimitive?.booleanOrNull != false
         val solutionHtml = reviewObj["solutionHtml"]?.jsonPrimitive?.contentOrNull
-        val level = when {
-            !showAnswers -> ReviewLevel.SCORE_ONLY
-            !solutionHtml.isNullOrBlank() -> ReviewLevel.FULL_SOLUTION
-            else -> ReviewLevel.SCORE_AND_ANSWERS
-        }
         val outcome = reviewObj["outcome"]?.jsonPrimitive?.contentOrNull?.let { ItemOutcome.valueOf(it) }
         val earned = reviewObj["earned"]?.jsonPrimitive?.doubleOrNull?.let { BigDecimal.valueOf(it) }
         val max = reviewObj["max"]?.jsonPrimitive?.doubleOrNull?.let { BigDecimal.valueOf(it) } ?: BigDecimal.ONE
@@ -326,7 +320,6 @@ internal object QuestionAndroidTestSupport {
             outcome = outcome,
             earned = earned,
             max = max,
-            level = level,
             key = key,
             detail = detail,
             scoringMethod = TrueFalseScoringMethod.fromWire(body["scoringMethod"]?.jsonPrimitive?.contentOrNull),

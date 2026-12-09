@@ -142,6 +142,7 @@ class ResultScreenTest {
         val gradingTemplate = ResultTestFixtures.loadResult("grading")
         val gradingErrorTemplate = ResultTestFixtures.loadResult("grading-error")
         val pendingTemplate = ResultTestFixtures.loadResult("pending-review")
+        val regradingTemplate = ResultTestFixtures.loadResult("regrading")
 
         val states = listOf(
             AttemptResultResponse.State.GRADING,
@@ -149,20 +150,17 @@ class ResultScreenTest {
             AttemptResultResponse.State.PENDING_REVIEW,
             AttemptResultResponse.State.SCORED,
         )
-        val views = listOf("SCORE", "SCORE_AND_ANSWERS", "FULL_SOLUTION")
         for (st in states) {
-            for (view in views) {
-                for (avail in listOf(true, false)) {
-                    val expected = avail && view != "SCORE" &&
-                        (st == AttemptResultResponse.State.SCORED || st == AttemptResultResponse.State.PENDING_REVIEW)
-                    val sample = scoredTemplate.copy(state = st, resultView = view, reviewAvailable = avail)
-                    assertEquals("canOpenReview($st, $view, $avail)", expected, ResultFormat.canOpenReview(sample))
-                }
+            for (avail in listOf(true, false)) {
+                val expected = avail &&
+                    (st == AttemptResultResponse.State.SCORED || st == AttemptResultResponse.State.PENDING_REVIEW)
+                val sample = scoredTemplate.copy(state = st, reviewAvailable = avail)
+                assertEquals("canOpenReview($st, $avail)", expected, ResultFormat.canOpenReview(sample))
             }
         }
 
         var activeResult by mutableStateOf(
-            scoredTemplate.copy(resultView = "SCORE_AND_ANSWERS", reviewAvailable = true),
+            scoredTemplate.copy(reviewAvailable = true),
         )
         composeRule.setContent {
             Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
@@ -189,7 +187,7 @@ class ResultScreenTest {
             .performScrollToNode(hasTestTag(ResultTestTags.REVIEW_BUTTON))
         composeRule.onNodeWithTag(ResultTestTags.REVIEW_BUTTON).assertTextContains("Xem lại bài")
 
-        activeResult = pendingTemplate.copy(resultView = "FULL_SOLUTION", reviewAvailable = true)
+        activeResult = pendingTemplate.copy(reviewAvailable = true)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
             .performScrollToNode(hasTestTag(ResultTestTags.REVIEW_BUTTON))
@@ -197,14 +195,15 @@ class ResultScreenTest {
             .assertTextContains("Xem lại câu đã chấm tự động")
         composeRule.onNodeWithTag(ResultTestTags.PENDING_REVIEW_NOTE).assertExists()
 
-        activeResult = scoredTemplate.copy(resultView = "SCORE", reviewAvailable = true)
+        activeResult = regradingTemplate.copy(reviewAvailable = true)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
-            .performScrollToNode(hasTestTag(ResultTestTags.SCORE_ONLY_NOTE))
-        composeRule.onNodeWithTag(ResultTestTags.REVIEW_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(ResultTestTags.SCORE_ONLY_NOTE).assertExists()
+            .performScrollToNode(hasTestTag(ResultTestTags.REVIEW_BUTTON))
+        composeRule.onNodeWithTag(ResultTestTags.REVIEW_BUTTON)
+            .assertTextContains("Xem lại câu đã chấm tự động")
+        composeRule.onNodeWithTag(ResultTestTags.PENDING_REVIEW_NOTE).assertExists()
 
-        activeResult = gradingTemplate.copy(reviewAvailable = true, resultView = "FULL_SOLUTION")
+        activeResult = gradingTemplate.copy(reviewAvailable = true)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(ResultTestTags.GRADING_CARD).assertIsDisplayed()
         composeRule.onNodeWithTag(ResultTestTags.TOTAL_SCORE_CARD).assertDoesNotExist()

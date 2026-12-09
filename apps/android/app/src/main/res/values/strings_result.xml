@@ -4,7 +4,6 @@
     <string name="result_actions_pendingReviewNote">Câu tự luận xem lại được sau khi chấm xong.</string>
     <string name="result_actions_reviewAutoGraded">Xem lại câu đã chấm tự động</string>
     <string name="result_actions_reviewFull">Xem lại bài</string>
-    <string name="result_actions_scoreOnlyNote">Bài thi này chỉ cho xem điểm, không có phần xem lại bài làm.</string>
     <string name="result_actions_unavailableNote">Chưa thể xem lại bài làm ở trạng thái hiện tại.</string>
 
     <string name="result_attemptNo">Lần %1$d</string>
@@ -186,10 +185,6 @@
     <string name="review_notFound_toHistory">Lịch sử luyện thi</string>
     <string name="review_notFound_toHome">Bài thi của tôi</string>
 
-    <string name="review_notIncluded_backToResult">Về kết quả</string>
-    <string name="review_notIncluded_description">Bài thi bạn đã mua chỉ cho xem điểm. Bạn vẫn xem được điểm của lượt này ở màn hình kết quả.</string>
-    <string name="review_notIncluded_title">Bài thi này không có phần xem lại bài làm</string>
-
     <string name="review_outcomes_BLANK">bỏ trống</string>
     <string name="review_outcomes_CORRECT">đúng</string>
     <string name="review_outcomes_PARTIAL">đúng một phần</string>
@@ -200,7 +195,6 @@
     <string name="review_pendingBanner">Lượt thi còn câu tự luận đang chờ chấm. Bạn chỉ xem lại được các câu đã chấm tự động cho tới khi chấm xong.</string>
     <string name="review_questionLabel">Câu %1$d</string>
     <string name="review_questionRangeLabel">Câu %1$d–%2$d</string>
-    <string name="review_scoreOnlyNotice">Không hiển thị lời giải cho mức quyền lợi hiện tại.</string>
 
     <string name="review_skippedPart_description">Phần này đã bị bỏ qua nên không có câu để xem lại. Phần được %1$s/%2$s điểm.</string>
     <string name="review_skippedPart_descriptionNoScore">Phần này đã bị bỏ qua nên không có câu để xem lại.</string>

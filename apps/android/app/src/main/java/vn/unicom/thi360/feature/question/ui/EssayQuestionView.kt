@@ -306,7 +306,7 @@ private fun EssayReviewBody(
             )
         }
 
-        val criteria = if (review.level.showsSolution) essayReview?.criteria.orEmpty() else emptyList()
+        val criteria = essayReview?.criteria.orEmpty()
         if (criteria.isNotEmpty()) {
             val criterionCol = stringResource(R.string.question_criterionCol)
             val pointsCol = stringResource(R.string.question_pointsCol)
@@ -366,7 +366,7 @@ private fun EssayReviewBody(
             }
         }
 
-        val comment = if (review.level.showsSolution) essayReview?.comment else null
+        val comment = essayReview?.comment
         if (!comment.isNullOrBlank()) {
             Column(
                 modifier = Modifier

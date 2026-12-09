@@ -76,10 +76,8 @@
     <string name="orders_detail_fields_paidAt">Paid at</string>
     <string name="orders_detail_fields_fulfilledAt">Granted at</string>
     <string name="orders_detail_fields_benefits">Benefits</string>
-    <string name="orders_detail_benefits_resultView">Result view</string>
     <string name="orders_detail_benefits_ai">AI explanations</string>
     <string name="orders_detail_benefits_strengths">Strengths and weaknesses</string>
-    <string name="orders_detail_benefits_practice">Extra practice</string>
     <string name="orders_detail_benefits_yes">Yes</string>
     <string name="orders_detail_benefits_no">No</string>
 
@@ -143,8 +141,5 @@
     <string name="orders_vnpayReasons_generic">The bank or VNPAY declined the transaction.</string>
 
     <string name="payment_price">%1$s VND</string>
-    <string name="payment_detail_resultViews_SCORE">Score only</string>
-    <string name="payment_detail_resultViews_SCORE_AND_ANSWERS">Score and answers</string>
-    <string name="payment_detail_resultViews_FULL_SOLUTION">Score, answers and solutions</string>
     <string name="payment_back">Back</string>
 </resources>

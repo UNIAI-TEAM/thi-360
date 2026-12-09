@@ -80,7 +80,6 @@ import vn.unicom.thi360.core.ui.Thi360OutlinedButton
 import vn.unicom.thi360.core.ui.thi360AnimateItem
 import vn.unicom.thi360.feature.question.model.ItemOutcome
 import vn.unicom.thi360.feature.question.model.QuestionItem
-import vn.unicom.thi360.feature.question.model.ReviewLevel
 import vn.unicom.thi360.feature.question.ui.QuestionSetView
 import vn.unicom.thi360.feature.question.ui.QuestionView
 import vn.unicom.thi360.feature.result.ResultClickGuard
@@ -177,16 +176,6 @@ fun ReviewScreen(
                     val load = (uiState.loadState as? LoadState.Failed) ?: lastFailed.value
                     if (load != null) {
                         when {
-                            load.kind is LoadFailureKind.Forbidden -> {
-                                ReviewTerminalMessageView(
-                                    tag = ReviewTestTags.NOT_INCLUDED,
-                                    title = stringResource(R.string.review_notIncluded_title),
-                                    description = stringResource(R.string.review_notIncluded_description),
-                                    primaryLabel = stringResource(R.string.review_notIncluded_backToResult),
-                                    onPrimary = { clickGuard.tryRun(onBack) },
-                                )
-                            }
-
                             load.kind is LoadFailureKind.Conflict &&
                                 load.kind.code == ReviewViewModel.REVIEW_NOT_AVAILABLE_CODE -> {
                                 ReviewTerminalMessageView(
@@ -332,15 +321,6 @@ private fun ReviewLoadedBody(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (model.level == ReviewLevel.SCORE_AND_ANSWERS) {
-            ReviewBanner(
-                text = stringResource(R.string.review_scoreOnlyNotice),
-                containerColor = statusColors.infoBg,
-                contentColor = statusColors.info,
-                icon = ResultIcons.Info,
-                tag = ReviewTestTags.SCORE_ONLY_BANNER,
-            )
-        }
         if (model.state == AttemptReviewResponse.State.PENDING_REVIEW) {
             ReviewBanner(
                 text = stringResource(R.string.review_pendingBanner),
