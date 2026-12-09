@@ -37,36 +37,36 @@ class CommentarySchemaTest {
         CommentaryContext ctx = twoFocusAndOneStrengthContext();
         String json = """
                 {
-                  "summary": "ToÃ¡n cÃ³ 2 chá»§ Ä‘á» cáº§n cá»§ng cá»‘; Ngá»¯ vÄƒn lÃ  tháº¿ máº¡nh á»•n Ä‘á»‹nh.",
+                  "summary": "Toán có 2 chủ đề cần củng cố; Ngữ văn là thế mạnh ổn định.",
                   "priorities": [
                     {
                       "targetKind": "TOPIC",
                       "targetId": "%s",
-                      "focus": "Cáº¥p sá»‘ cá»™ng",
-                      "evidence": "ÄÃºng 8/25 cÃ¢u (2 Ä‘Ãºng má»™t pháº§n, 15 sai) qua 3 lÆ°á»£t trong 90 ngÃ y",
-                      "observation": "ThÆ°á»ng nháº§m cÃ´ng thá»©c \\\\(u_n = u_1 + (n-1)d\\\\) khi \\\\(n > 1\\\\)",
-                      "whyPriority": "Tá»· lá»‡ Ä‘Ãºng tháº¥p nháº¥t trong pháº¡m vi ToÃ¡n",
-                      "nextAction": "Xem láº¡i cÃ¡c cÃ¢u sai vÃ  luyá»‡n thÃªm bÃ i thi thá»­ cÃ³ chá»§ Ä‘á» nÃ y",
-                      "selfCheck": "Kiá»ƒm tra dáº¥u cá»§a cÃ´ng sai trÆ°á»›c khi chá»‘t Ä‘Ã¡p Ã¡n"
+                      "focus": "Cấp số cộng",
+                      "evidence": "Đúng 8/25 câu (2 đúng một phần, 15 sai) qua 3 lượt trong 90 ngày",
+                      "observation": "Thường nhầm công thức \\\\(u_n = u_1 + (n-1)d\\\\) khi \\\\(n > 1\\\\)",
+                      "whyPriority": "Tỷ lệ đúng thấp nhất trong phạm vi Toán",
+                      "nextAction": "Xem lại các câu sai và luyện thêm bài thi thử có chủ đề này",
+                      "selfCheck": "Kiểm tra dấu của công sai trước khi chốt đáp án"
                     },
                     {
                       "targetKind": "TOPIC",
                       "targetId": "%s",
-                      "focus": "HÃ m sá»‘",
-                      "evidence": "ÄÃºng 10/30 cÃ¢u qua 4 lÆ°á»£t trong 90 ngÃ y",
-                      "observation": "Hay bá» sÃ³t Ä‘iá»ƒm cá»±c trá»‹ trÃªn Ä‘oáº¡n Ä‘Ã³ng",
-                      "whyPriority": "Sá»‘ cÃ¢u sai cao qua 4 lÆ°á»£t lÃ m bÃ i",
-                      "nextAction": "Ã”n báº£ng biáº¿n thiÃªn vÃ  kiá»ƒm tra hai Ä‘áº§u mÃºt",
-                      "selfCheck": "Láº­p báº£ng biáº¿n thiÃªn Ä‘á»§ bÆ°á»›c trÆ°á»›c khi chá»n phÆ°Æ¡ng Ã¡n"
+                      "focus": "Hàm số",
+                      "evidence": "Đúng 10/30 câu qua 4 lượt trong 90 ngày",
+                      "observation": "Hay bỏ sót điểm cực trị trên đoạn đóng",
+                      "whyPriority": "Số câu sai cao qua 4 lượt làm bài",
+                      "nextAction": "Ôn bảng biến thiên và kiểm tra hai đầu mút",
+                      "selfCheck": "Lập bảng biến thiên đủ bước trước khi chọn phương án"
                     }
                   ],
                   "strengths": [
                     {
                       "targetKind": "SUBJECT",
                       "targetId": "%s",
-                      "focus": "Ngá»¯ vÄƒn",
-                      "evidence": "ÄÃºng 42/48 cÃ¢u qua 4 lÆ°á»£t trong 90 ngÃ y",
-                      "keepUpAction": "Duy trÃ¬ nhá»‹p lÃ m 1 Ä‘á» tá»•ng há»£p má»—i tuáº§n"
+                      "focus": "Ngữ văn",
+                      "evidence": "Đúng 42/48 câu qua 4 lượt trong 90 ngày",
+                      "keepUpAction": "Duy trì nhịp làm 1 đề tổng hợp mỗi tuần"
                     }
                   ]
                 }
@@ -85,36 +85,36 @@ class CommentarySchemaTest {
 
         String unknownTargetJson = """
                 {
-                  "summary": "Tá»•ng quan",
+                  "summary": "Tổng quan",
                   "priorities": [
                     {
                       "targetKind": "TOPIC",
                       "targetId": "%s",
-                      "focus": "Chá»§ Ä‘á» láº¡",
-                      "evidence": "ÄÃºng 8/25 cÃ¢u qua 3 lÆ°á»£t",
-                      "observation": "Quan sÃ¡t",
-                      "whyPriority": "LÃ½ do",
-                      "nextAction": "HÃ nh Ä‘á»™ng",
-                      "selfCheck": "Tá»± kiá»ƒm"
+                      "focus": "Chủ đề lạ",
+                      "evidence": "Đúng 8/25 câu qua 3 lượt",
+                      "observation": "Quan sát",
+                      "whyPriority": "Lý do",
+                      "nextAction": "Hành động",
+                      "selfCheck": "Tự kiểm"
                     },
                     {
                       "targetKind": "TOPIC",
                       "targetId": "%s",
-                      "focus": "HÃ m sá»‘",
-                      "evidence": "ÄÃºng 10/30 cÃ¢u qua 4 lÆ°á»£t",
-                      "observation": "Quan sÃ¡t",
-                      "whyPriority": "LÃ½ do",
-                      "nextAction": "HÃ nh Ä‘á»™ng",
-                      "selfCheck": "Tá»± kiá»ƒm"
+                      "focus": "Hàm số",
+                      "evidence": "Đúng 10/30 câu qua 4 lượt",
+                      "observation": "Quan sát",
+                      "whyPriority": "Lý do",
+                      "nextAction": "Hành động",
+                      "selfCheck": "Tự kiểm"
                     }
                   ],
                   "strengths": [
                     {
                       "targetKind": "SUBJECT",
                       "targetId": "%s",
-                      "focus": "Ngá»¯ vÄƒn",
-                      "evidence": "ÄÃºng 42/48 cÃ¢u qua 4 lÆ°á»£t",
-                      "keepUpAction": "Duy trÃ¬"
+                      "focus": "Ngữ văn",
+                      "evidence": "Đúng 42/48 câu qua 4 lượt",
+                      "keepUpAction": "Duy trì"
                     }
                   ]
                 }
@@ -123,36 +123,36 @@ class CommentarySchemaTest {
 
         String strengthInPriorityJson = """
                 {
-                  "summary": "Tá»•ng quan",
+                  "summary": "Tổng quan",
                   "priorities": [
                     {
                       "targetKind": "SUBJECT",
                       "targetId": "%s",
-                      "focus": "Ngá»¯ vÄƒn",
-                      "evidence": "ÄÃºng 42/48 cÃ¢u qua 4 lÆ°á»£t",
-                      "observation": "Quan sÃ¡t",
-                      "whyPriority": "LÃ½ do",
-                      "nextAction": "HÃ nh Ä‘á»™ng",
-                      "selfCheck": "Tá»± kiá»ƒm"
+                      "focus": "Ngữ văn",
+                      "evidence": "Đúng 42/48 câu qua 4 lượt",
+                      "observation": "Quan sát",
+                      "whyPriority": "Lý do",
+                      "nextAction": "Hành động",
+                      "selfCheck": "Tự kiểm"
                     },
                     {
                       "targetKind": "TOPIC",
                       "targetId": "%s",
-                      "focus": "HÃ m sá»‘",
-                      "evidence": "ÄÃºng 10/30 cÃ¢u qua 4 lÆ°á»£t",
-                      "observation": "Quan sÃ¡t",
-                      "whyPriority": "LÃ½ do",
-                      "nextAction": "HÃ nh Ä‘á»™ng",
-                      "selfCheck": "Tá»± kiá»ƒm"
+                      "focus": "Hàm số",
+                      "evidence": "Đúng 10/30 câu qua 4 lượt",
+                      "observation": "Quan sát",
+                      "whyPriority": "Lý do",
+                      "nextAction": "Hành động",
+                      "selfCheck": "Tự kiểm"
                     }
                   ],
                   "strengths": [
                     {
                       "targetKind": "SUBJECT",
                       "targetId": "%s",
-                      "focus": "Ngá»¯ vÄƒn",
-                      "evidence": "ÄÃºng 42/48 cÃ¢u qua 4 lÆ°á»£t",
-                      "keepUpAction": "Duy trÃ¬"
+                      "focus": "Ngữ văn",
+                      "evidence": "Đúng 42/48 câu qua 4 lượt",
+                      "keepUpAction": "Duy trì"
                     }
                   ]
                 }
@@ -161,36 +161,36 @@ class CommentarySchemaTest {
 
         String swappedEvidenceJson = """
                 {
-                  "summary": "Tá»•ng quan",
+                  "summary": "Tổng quan",
                   "priorities": [
                     {
                       "targetKind": "TOPIC",
                       "targetId": "%s",
-                      "focus": "Cáº¥p sá»‘ cá»™ng",
-                      "evidence": "ÄÃºng 10/30 cÃ¢u qua 4 lÆ°á»£t trong 90 ngÃ y",
-                      "observation": "Quan sÃ¡t",
-                      "whyPriority": "LÃ½ do",
-                      "nextAction": "HÃ nh Ä‘á»™ng",
-                      "selfCheck": "Tá»± kiá»ƒm"
+                      "focus": "Cấp số cộng",
+                      "evidence": "Đúng 10/30 câu qua 4 lượt trong 90 ngày",
+                      "observation": "Quan sát",
+                      "whyPriority": "Lý do",
+                      "nextAction": "Hành động",
+                      "selfCheck": "Tự kiểm"
                     },
                     {
                       "targetKind": "TOPIC",
                       "targetId": "%s",
-                      "focus": "HÃ m sá»‘",
-                      "evidence": "ÄÃºng 10/30 cÃ¢u qua 4 lÆ°á»£t trong 90 ngÃ y",
-                      "observation": "Quan sÃ¡t",
-                      "whyPriority": "LÃ½ do",
-                      "nextAction": "HÃ nh Ä‘á»™ng",
-                      "selfCheck": "Tá»± kiá»ƒm"
+                      "focus": "Hàm số",
+                      "evidence": "Đúng 10/30 câu qua 4 lượt trong 90 ngày",
+                      "observation": "Quan sát",
+                      "whyPriority": "Lý do",
+                      "nextAction": "Hành động",
+                      "selfCheck": "Tự kiểm"
                     }
                   ],
                   "strengths": [
                     {
                       "targetKind": "SUBJECT",
                       "targetId": "%s",
-                      "focus": "Ngá»¯ vÄƒn",
-                      "evidence": "ÄÃºng 42/48 cÃ¢u qua 4 lÆ°á»£t trong 90 ngÃ y",
-                      "keepUpAction": "Duy trÃ¬"
+                      "focus": "Ngữ văn",
+                      "evidence": "Đúng 42/48 câu qua 4 lượt trong 90 ngày",
+                      "keepUpAction": "Duy trì"
                     }
                   ]
                 }
@@ -199,7 +199,7 @@ class CommentarySchemaTest {
 
         String unsafeJson = """
                 {
-                  "summary": "Xem thÃªm táº¡i https://example.com",
+                  "summary": "Xem thêm tại https://example.com",
                   "priorities": [],
                   "strengths": []
                 }
@@ -213,12 +213,12 @@ class CommentarySchemaTest {
 
         String validEmptyPriorities = """
                 {
-                  "summary": "ChÆ°a Ä‘á»§ dá»¯ liá»‡u Ä‘á»ƒ xáº¿p nhÃ£n.",
+                  "summary": "Chưa đủ dữ liệu để xếp nhãn.",
                   "priorities": [],
                   "strengths": [],
                   "notEnoughData": {
-                    "whatIsMissing": "Cáº§n thÃªm 15 cÃ¢u khÃ¡c nhau vÃ  1 lÆ°á»£t thi ná»¯a",
-                    "recommendedNextStep": "HoÃ n thÃ nh thÃªm má»™t Ä‘á» thi thá»­ trong ká»³ HSA"
+                    "whatIsMissing": "Cần thêm 15 câu khác nhau và 1 lượt thi nữa",
+                    "recommendedNextStep": "Hoàn thành thêm một đề thi thử trong kỳ HSA"
                   }
                 }
                 """;
@@ -228,17 +228,17 @@ class CommentarySchemaTest {
 
         String unexpectedPriority = """
                 {
-                  "summary": "TÃ³m táº¯t",
+                  "summary": "Tóm tắt",
                   "priorities": [
                     {
                       "targetKind": "TOPIC",
                       "targetId": "%s",
-                      "focus": "Cáº¥p sá»‘ cá»™ng",
-                      "evidence": "ÄÃºng 5/10 cÃ¢u qua 1 lÆ°á»£t",
-                      "observation": "Quan sÃ¡t",
-                      "whyPriority": "LÃ½ do",
-                      "nextAction": "HÃ nh Ä‘á»™ng",
-                      "selfCheck": "Tá»± kiá»ƒm"
+                      "focus": "Cấp số cộng",
+                      "evidence": "Đúng 5/10 câu qua 1 lượt",
+                      "observation": "Quan sát",
+                      "whyPriority": "Lý do",
+                      "nextAction": "Hành động",
+                      "selfCheck": "Tự kiểm"
                     }
                   ],
                   "strengths": []
@@ -252,15 +252,15 @@ class CommentarySchemaTest {
         LabelSummary strength = new LabelSummary(LabelCode.STRENGTH, 48, 45, 4, 3, 0, 0, List.of(), false);
 
         FocusTarget t1 = new FocusTarget(
-                TargetKind.TOPIC, MATH_ID, "TOAN", "ToÃ¡n há»c", "Math",
-                TOPIC_A, "CSC", "Cáº¥p sá»‘ cá»™ng", "Arithmetic Progression",
+                TargetKind.TOPIC, MATH_ID, "TOAN", "Toán học", "Math",
+                TOPIC_A, "CSC", "Cấp số cộng", "Arithmetic Progression",
                 needsWork, 25, 3, 8, 2, 15, 0.58, List.of());
         FocusTarget t2 = new FocusTarget(
-                TargetKind.TOPIC, MATH_ID, "TOAN", "ToÃ¡n há»c", "Math",
-                TOPIC_B, "HS", "HÃ m sá»‘", "Functions",
+                TargetKind.TOPIC, MATH_ID, "TOAN", "Toán học", "Math",
+                TOPIC_B, "HS", "Hàm số", "Functions",
                 needsWork, 30, 4, 10, 0, 20, 0.51, List.of());
         StrengthTarget s1 = new StrengthTarget(
-                TargetKind.SUBJECT, LIT_ID, "VAN", "Ngá»¯ vÄƒn", "Literature",
+                TargetKind.SUBJECT, LIT_ID, "VAN", "Ngữ văn", "Literature",
                 null, null, null, null,
                 strength, 48, 4, 42, 0.75);
 

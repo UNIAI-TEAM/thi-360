@@ -81,19 +81,19 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
                 "0987654321",
                 student);
 
-        KnowledgeChain topic = db.analysis().insertKnowledgeChain("PAY", "ChÆ°Æ¡ng 1", "Cáº¥p sá»‘ cá»™ng", "TÃ¬m u_n");
+        KnowledgeChain topic = db.analysis().insertKnowledgeChain("PAY", "Chương 1", "Cấp số cộng", "Tìm u_n");
         UUID exam = db.analysis().insertPublishedExamVersion(
-                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA ToÃ¡n", Map.of());
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
 
         UUID readyImgId = UUID.randomUUID();
         byte[] readyImgBytes = "ready-img-bytes".getBytes(StandardCharsets.UTF_8);
         assetContentPort.put(readyImgId, AssetKind.IMAGE, "ready.png", "image/png", readyImgBytes);
-        db.insertMediaText(readyImgId, readyImgBytes, MediaKind.IMAGE_DESCRIPTION, "HÃ¬nh tam giÃ¡c vuÃ´ng ABC", "gpt-6.1-terra");
+        db.insertMediaText(readyImgId, readyImgBytes, MediaKind.IMAGE_DESCRIPTION, "Hình tam giác vuông ABC", "gpt-6.1-terra");
         UUID qReadyImg = db.insertQuestionVersion(
                 AnalysisFixtures.TOAN_ID,
                 QuestionType.SINGLE_CHOICE,
                 null,
-                "<p>TÃ­nh diá»‡n tÃ­ch <img data-asset-id=\"" + readyImgId + "\"/></p>",
+                "<p>Tính diện tích <img data-asset-id=\"" + readyImgId + "\"/></p>",
                 List.of("10", "20"),
                 List.of());
 
@@ -113,20 +113,20 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
         assetContentPort.put(readyAudioId, AssetKind.ATTACHMENT, "secret-folder/track.mp3", "audio/mpeg", readyAudioBytes);
         db.insertQuestionAttachmentRow(readyAudioId, "secret-folder/track.mp3", "audio/mpeg", readyAudioBytes.length);
         db.insertMediaText(
-                readyAudioId, readyAudioBytes, MediaKind.AUDIO_TRANSCRIPT, "Báº£n chÃ©p lá»i bÃ i nghe máº«u", "scribe_v2");
+                readyAudioId, readyAudioBytes, MediaKind.AUDIO_TRANSCRIPT, "Bản chép lời bài nghe mẫu", "scribe_v2");
         UUID parentSetId = db.insertQuestionVersion(
                 AnalysisFixtures.TOAN_ID,
                 QuestionType.QUESTION_SET,
                 null,
-                "<p>Ngá»¯ liá»‡u chung cho cÃ¢u nghe</p>",
+                "<p>Ngữ liệu chung cho câu nghe</p>",
                 List.of(),
                 List.of(readyAudioId));
         UUID qAudioChild = db.insertQuestionVersion(
                 AnalysisFixtures.TOAN_ID,
                 QuestionType.SINGLE_CHOICE,
                 parentSetId,
-                "<p>CÃ¢u há»i con nghe hiá»ƒu</p>",
-                List.of("ÄÃºng", "Sai"),
+                "<p>Câu hỏi con nghe hiểu</p>",
+                List.of("Đúng", "Sai"),
                 List.of());
 
         List<ItemSpec> items1 = new ArrayList<>();
@@ -150,7 +150,7 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
                     NOW.minusSeconds(2000L - i * 10L), List.of(topic.leafId())));
         }
         UUID a1 = db.analysis().insertAttempt(
-                student, exam, 1, "HSA ToÃ¡n 1", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                student, exam, 1, "HSA Toán 1", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                 AttemptState.SCORED, null, NOW.minusSeconds(5),
                 BigDecimal.valueOf(4), BigDecimal.valueOf(items1.size()), items1);
         db.linkGrantForAttempt(student, exam, a1, true);
@@ -167,7 +167,7 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
                     NOW.minusSeconds(3500L - i * 10L), List.of(topic.leafId())));
         }
         UUID a2 = db.analysis().insertAttempt(
-                student, exam, 1, "HSA ToÃ¡n 2", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                student, exam, 1, "HSA Toán 2", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                 AttemptState.SCORED, null, NOW.minusSeconds(2500),
                 BigDecimal.valueOf(4), BigDecimal.valueOf(items2.size()), items2);
         db.linkGrantForAttempt(student, exam, a2, true);
@@ -179,7 +179,7 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
             mainProvider.expectKey(mainKey)
                     .chatReply(
                             CommentaryTestSupport.validTopicCommentaryJson(
-                                    topic.topicId(), 8, 25, 2, "Nháº­n xÃ©t kiá»ƒm payload"),
+                                    topic.topicId(), 8, 25, 2, "Nhận xét kiểm payload"),
                             "gpt-6.1-terra",
                             220,
                             90);
@@ -209,12 +209,12 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
 
             String body = mainProvider.lastRequest().bodyAsText();
             assertThat(body)
-                    .contains("Cáº¥p sá»‘ cá»™ng")
-                    .contains("TÃ¬m u_n")
-                    .contains("HÃ¬nh tam giÃ¡c vuÃ´ng ABC")
-                    .contains("Ngá»¯ liá»‡u chung cho cÃ¢u nghe")
-                    .contains("Báº£n chÃ©p lá»i bÃ i nghe máº«u")
-                    .contains("CÃ¢u há»i con nghe hiá»ƒu");
+                    .contains("Cấp số cộng")
+                    .contains("Tìm u_n")
+                    .contains("Hình tam giác vuông ABC")
+                    .contains("Ngữ liệu chung cho câu nghe")
+                    .contains("Bản chép lời bài nghe mẫu")
+                    .contains("Câu hỏi con nghe hiểu");
 
             assertThat(body).doesNotContain("NO_SEND_MISSING_MEDIA_MARKER");
 

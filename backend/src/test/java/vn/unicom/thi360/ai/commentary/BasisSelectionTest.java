@@ -98,7 +98,7 @@ class BasisSelectionTest {
                 1,
                 UUID.randomUUID(),
                 List.of(UUID.randomUUID()),
-                List.of("Dáº¡ng 1"),
+                List.of("Dạng 1"),
                 List.of("Form 1"),
                 outcome,
                 answeredAt,

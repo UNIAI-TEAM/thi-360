@@ -69,9 +69,9 @@ class CommentaryApiIT extends AbstractIntegrationTest {
     @Test
     void ac2_and_ac10_readyOutdatedRefreshCycleAndGetNeverCreatesTaskOrModelCall() throws Exception {
         UUID student = db.createStudent("ac2-cycle");
-        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC2", "ChÆ°Æ¡ng 1", "Cáº¥p sá»‘ cá»™ng", "TÃ¬m u_n");
+        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC2", "Chương 1", "Cấp số cộng", "Tìm u_n");
         UUID exam = db.analysis().insertPublishedExamVersion(
-                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA ToÃ¡n", Map.of());
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
 
         UUID repeatedQuestionId = UUID.randomUUID();
         List<ItemSpec> a1Items = new java.util.ArrayList<>();
@@ -89,7 +89,7 @@ class CommentaryApiIT extends AbstractIntegrationTest {
                     NOW.minusSeconds(3000L - i * 10L), List.of(topic.leafId())));
         }
         UUID a1 = db.analysis().insertAttempt(
-                student, exam, 1, "HSA ToÃ¡n 1", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                student, exam, 1, "HSA Toán 1", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                 AttemptState.SCORED, null, NOW.minusSeconds(1800),
                 BigDecimal.valueOf(4), BigDecimal.valueOf(13), a1Items);
         db.linkGrantForAttempt(student, exam, a1, true);
@@ -106,7 +106,7 @@ class CommentaryApiIT extends AbstractIntegrationTest {
                     NOW.minusSeconds(1000L - i * 10L), List.of(topic.leafId())));
         }
         UUID a2 = db.analysis().insertAttempt(
-                student, exam, 1, "HSA ToÃ¡n 2", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                student, exam, 1, "HSA Toán 2", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                 AttemptState.SCORED, null, NOW.minusSeconds(600),
                 BigDecimal.valueOf(4), BigDecimal.valueOf(12), a2Items);
         db.linkGrantForAttempt(student, exam, a2, true);
@@ -116,7 +116,7 @@ class CommentaryApiIT extends AbstractIntegrationTest {
             provider.expectKey(key)
                     .chatReply(
                             CommentaryTestSupport.validTopicCommentaryJson(
-                                    topic.topicId(), 8, 25, 2, "Nháº­n xÃ©t báº£n 1"),
+                                    topic.topicId(), 8, 25, 2, "Nhận xét bản 1"),
                             "gpt-6.1-terra",
                             150,
                             60);
@@ -150,7 +150,7 @@ class CommentaryApiIT extends AbstractIntegrationTest {
             assertThat(countModelCalls()).isEqualTo(callsAfterFirst);
 
             UUID a3 = db.analysis().insertAttempt(
-                    student, exam, 1, "HSA ToÃ¡n 3", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                    student, exam, 1, "HSA Toán 3", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                     AttemptState.SCORED, null, NOW.minusSeconds(60),
                     BigDecimal.ONE, BigDecimal.ONE,
                     List.of(ItemSpec.simple(
@@ -172,7 +172,7 @@ class CommentaryApiIT extends AbstractIntegrationTest {
 
             provider.chatReply(
                     CommentaryTestSupport.validTopicCommentaryJson(
-                            topic.topicId(), 8, 25, 2, "Nháº­n xÃ©t báº£n 2 sau lÆ°á»£t láº·p"),
+                            topic.topicId(), 8, 25, 2, "Nhận xét bản 2 sau lượt lặp"),
                     "gpt-6.1-terra",
                     160,
                     65);
@@ -186,16 +186,16 @@ class CommentaryApiIT extends AbstractIntegrationTest {
             assertThat(ready2.at("/fingerprint").asText()).isEqualTo(fp2);
             assertThat(ready2.at("/state/output/id").asText()).isNotEqualTo(output1Id);
             assertThat(ready2.at("/state/output/content/summary").asText())
-                    .isEqualTo("Nháº­n xÃ©t báº£n 2 sau lÆ°á»£t láº·p");
+                    .isEqualTo("Nhận xét bản 2 sau lượt lặp");
         }
     }
 
     @Test
     void ac8_and_ac9_localeSwitchingEmptyPrioritiesAndChatToResponsesApiStyle() throws Exception {
         UUID student = db.createStudent("ac8-ac9-locale-style");
-        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC8", "ChÆ°Æ¡ng 1", "Logarit", "PhÆ°Æ¡ng trÃ¬nh");
+        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC8", "Chương 1", "Logarit", "Phương trình");
         UUID exam = db.analysis().insertPublishedExamVersion(
-                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA ToÃ¡n", Map.of());
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
 
         List<ItemSpec> fewItems = new java.util.ArrayList<>();
         for (int i = 0; i < 5; i++) {
@@ -204,7 +204,7 @@ class CommentaryApiIT extends AbstractIntegrationTest {
                     NOW.minusSeconds(600L - i * 10L), List.of(topic.leafId())));
         }
         UUID a1 = db.analysis().insertAttempt(
-                student, exam, 1, "HSA ToÃ¡n ngáº¯n", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                student, exam, 1, "HSA Toán ngắn", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                 AttemptState.SCORED, null, NOW.minusSeconds(300),
                 BigDecimal.ZERO, BigDecimal.valueOf(5), fewItems);
         db.linkGrantForAttempt(student, exam, a1, true);
@@ -213,7 +213,7 @@ class CommentaryApiIT extends AbstractIntegrationTest {
             String key = "sk-test-comm-ac9-3333";
             provider.expectKey(key)
                     .chatReply(
-                            CommentaryTestSupport.validNotEnoughDataJson("Báº£n tiáº¿ng Viá»‡t chÆ°a Ä‘á»§ máº«u"),
+                            CommentaryTestSupport.validNotEnoughDataJson("Bản tiếng Việt chưa đủ mẫu"),
                             "gpt-6.1-terra",
                             111,
                             22)
@@ -232,12 +232,12 @@ class CommentaryApiIT extends AbstractIntegrationTest {
             assertThat(worker.drainAll()).isEqualTo(1);
 
             assertThat(provider.lastRequest().path()).isEqualTo("/v1/chat/completions");
-            assertThat(provider.lastRequest().bodyAsText()).contains("tiáº¿ng Viá»‡t");
+            assertThat(provider.lastRequest().bodyAsText()).contains("tiếng Việt");
 
             JsonNode readyVi = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90", "vi");
             assertThat(readyVi.at("/state/kind").asText()).isEqualTo("Ready");
             assertThat(readyVi.at("/state/output/content/summary").asText())
-                    .isEqualTo("Báº£n tiáº¿ng Viá»‡t chÆ°a Ä‘á»§ máº«u");
+                    .isEqualTo("Bản tiếng Việt chưa đủ mẫu");
             assertThat(readyVi.at("/state/output/content/priorities")).isEmpty();
 
             Map<String, Object> chatCall = jdbc.queryForMap(
@@ -286,7 +286,7 @@ class CommentaryApiIT extends AbstractIntegrationTest {
             JsonNode backToVi = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90", "vi");
             assertThat(backToVi.at("/state/kind").asText()).isEqualTo("Ready");
             assertThat(backToVi.at("/state/output/content/summary").asText())
-                    .isEqualTo("Báº£n tiáº¿ng Viá»‡t chÆ°a Ä‘á»§ máº«u");
+                    .isEqualTo("Bản tiếng Việt chưa đủ mẫu");
             assertThat(provider.requestCount()).isEqualTo(callsBeforeBackToVi);
         }
     }

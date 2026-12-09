@@ -82,9 +82,9 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
     @Test
     void ac3_newAttemptDuringRunningTaskPreventsStalePublishAndAllowsFreshFingerprint() throws Exception {
         UUID student = db.createStudent("ac3-stale-publish");
-        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC3", "ChÆ°Æ¡ng 1", "Cáº¥p sá»‘ cá»™ng", "TÃ¬m u_n");
+        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC3", "Chương 1", "Cấp số cộng", "Tìm u_n");
         UUID exam = db.analysis().insertPublishedExamVersion(
-                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA ToÃ¡n", Map.of());
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
 
         db.seedTwoAttemptsForNeedsWorkTopic(
                 student, exam, AnalysisFixtures.TOAN_ID, topic.leafId(), NOW, true, 9, 4, 8, 4);
@@ -96,7 +96,7 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
                     .holdResponsesUntil(releaseFirstCall)
                     .chatReply(
                             CommentaryTestSupport.validTopicCommentaryJson(
-                                    topic.topicId(), 8, 25, 2, "Báº£n cÅ© cho dáº¥u vÃ¢n Ä‘áº§u"),
+                                    topic.topicId(), 8, 25, 2, "Bản cũ cho dấu vân đầu"),
                             "gpt-6.1-terra",
                             200,
                             80);
@@ -123,7 +123,7 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
                 assertThat(provider.requestCount()).isEqualTo(1);
 
                 UUID extraAttempt = db.analysis().insertAttempt(
-                        student, exam, 1, "HSA ToÃ¡n 3", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                        student, exam, 1, "HSA Toán 3", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                         AttemptState.SCORED, null, NOW.minusSeconds(30),
                         BigDecimal.ONE, BigDecimal.ONE,
                         List.of(ItemSpec.simple(
@@ -156,7 +156,7 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
             provider.holdResponsesUntil(null)
                     .chatReply(
                             CommentaryTestSupport.validTopicCommentaryJson(
-                                    topic.topicId(), 8, 26, 3, "Báº£n má»›i cho dáº¥u vÃ¢n 2"),
+                                    topic.topicId(), 8, 26, 3, "Bản mới cho dấu vân 2"),
                             "gpt-6.1-terra",
                             210,
                             85);
@@ -167,16 +167,16 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
             JsonNode ready = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
             assertThat(ready.at("/state/kind").asText()).isEqualTo("Ready");
             assertThat(ready.at("/fingerprint").asText()).isEqualTo(fp2);
-            assertThat(ready.at("/state/output/content/summary").asText()).isEqualTo("Báº£n má»›i cho dáº¥u vÃ¢n 2");
+            assertThat(ready.at("/state/output/content/summary").asText()).isEqualTo("Bản mới cho dấu vân 2");
         }
     }
 
     @Test
     void ac5_mediaDescriptionAppearingAfterPublishAndDuringRunningTask() throws Exception {
         UUID student = db.createStudent("ac5-media-appear");
-        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC5", "ChÆ°Æ¡ng 2", "HÃ m sá»‘", "Äá»“ thá»‹");
+        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC5", "Chương 2", "Hàm số", "Đồ thị");
         UUID exam = db.analysis().insertPublishedExamVersion(
-                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA ToÃ¡n", Map.of());
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
 
         UUID imageAssetId = UUID.randomUUID();
         byte[] imageBytes = "fake-png-w4-content".getBytes(StandardCharsets.UTF_8);
@@ -186,7 +186,7 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
                 AnalysisFixtures.TOAN_ID,
                 QuestionType.SINGLE_CHOICE,
                 null,
-                "<p>Xem Ä‘á»“ thá»‹ <img data-asset-id=\"" + imageAssetId + "\"/> tÃ¬m cá»±c trá»‹</p>",
+                "<p>Xem đồ thị <img data-asset-id=\"" + imageAssetId + "\"/> tìm cực trị</p>",
                 List.of("A", "B", "C", "D"),
                 List.of());
 
@@ -202,7 +202,7 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
                     NOW.minusSeconds(3000L - i * 10L), List.of(topic.leafId())));
         }
         UUID a1 = db.analysis().insertAttempt(
-                student, exam, 1, "HSA ToÃ¡n 1", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                student, exam, 1, "HSA Toán 1", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                 AttemptState.SCORED, null, NOW.minusSeconds(2000),
                 BigDecimal.valueOf(4), BigDecimal.valueOf(12), items1);
         db.linkGrantForAttempt(student, exam, a1, true);
@@ -223,7 +223,7 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
                     NOW.minusSeconds(1000L - i * 10L), List.of(topic.leafId())));
         }
         UUID a2 = db.analysis().insertAttempt(
-                student, exam, 1, "HSA ToÃ¡n 2", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                student, exam, 1, "HSA Toán 2", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                 AttemptState.SCORED, null, NOW.minusSeconds(5),
                 BigDecimal.valueOf(4), BigDecimal.valueOf(13), items2);
         db.linkGrantForAttempt(student, exam, a2, true);
@@ -233,7 +233,7 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
             provider.expectKey(key)
                     .chatReply(
                             CommentaryTestSupport.validTopicCommentaryJson(
-                                    topic.topicId(), 8, 25, 2, "Báº£n trÆ°á»›c khi cÃ³ mÃ´ táº£ áº£nh W4"),
+                                    topic.topicId(), 8, 25, 2, "Bản trước khi có mô tả ảnh W4"),
                             "gpt-6.1-terra",
                             180,
                             70);
@@ -244,14 +244,14 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
             JsonNode post1 = postCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
             String fp1 = post1.at("/fingerprint").asText();
             assertThat(worker.drainAll()).isEqualTo(1);
-            assertThat(provider.lastRequest().bodyAsText()).doesNotContain("tÃ¬m cá»±c trá»‹");
+            assertThat(provider.lastRequest().bodyAsText()).doesNotContain("tìm cực trị");
 
             JsonNode ready1 = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
             assertThat(ready1.at("/state/kind").asText()).isEqualTo("Ready");
             String firstOutputId = ready1.at("/state/output/id").asText();
 
             db.insertMediaText(
-                    imageAssetId, imageBytes, MediaKind.IMAGE_DESCRIPTION, "Parabol Ä‘á»‰nh táº¡i (1, -2)", "gpt-6.1-terra");
+                    imageAssetId, imageBytes, MediaKind.IMAGE_DESCRIPTION, "Parabol đỉnh tại (1, -2)", "gpt-6.1-terra");
 
             JsonNode outdated = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
             String fp2 = outdated.at("/fingerprint").asText();
@@ -262,7 +262,7 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
 
             provider.chatReply(
                     CommentaryTestSupport.validTopicCommentaryJson(
-                            topic.topicId(), 8, 25, 2, "Báº£n sau khi cÃ³ mÃ´ táº£ áº£nh W4"),
+                            topic.topicId(), 8, 25, 2, "Bản sau khi có mô tả ảnh W4"),
                     "gpt-6.1-terra",
                     200,
                     75);
@@ -270,12 +270,12 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
             assertThat(post2.at("/state/kind").asText()).isEqualTo("Generating");
             assertThat(post2.at("/state/previous/id").asText()).isEqualTo(firstOutputId);
             assertThat(worker.drainAll()).isEqualTo(1);
-            assertThat(provider.lastRequest().bodyAsText()).contains("Parabol Ä‘á»‰nh táº¡i (1, -2)");
+            assertThat(provider.lastRequest().bodyAsText()).contains("Parabol đỉnh tại (1, -2)");
 
             int callsBefore = provider.requestCount();
             JsonNode ready2 = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
             assertThat(ready2.at("/state/kind").asText()).isEqualTo("Ready");
-            assertThat(ready2.at("/state/output/content/summary").asText()).isEqualTo("Báº£n sau khi cÃ³ mÃ´ táº£ áº£nh W4");
+            assertThat(ready2.at("/state/output/content/summary").asText()).isEqualTo("Bản sau khi có mô tả ảnh W4");
             assertThat(provider.requestCount()).isEqualTo(callsBefore);
 
             UUID imageAssetId2 = UUID.randomUUID();
@@ -285,11 +285,11 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
                     AnalysisFixtures.TOAN_ID,
                     QuestionType.SINGLE_CHOICE,
                     null,
-                    "<p>CÃ¢u W5 <img data-asset-id=\"" + imageAssetId2 + "\"/></p>",
+                    "<p>Câu W5 <img data-asset-id=\"" + imageAssetId2 + "\"/></p>",
                     List.of("A", "B"),
                     List.of());
             UUID a3 = db.analysis().insertAttempt(
-                    student, exam, 1, "HSA ToÃ¡n 3", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                    student, exam, 1, "HSA Toán 3", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                     AttemptState.SCORED, null, NOW.minusSeconds(2),
                     BigDecimal.ZERO, BigDecimal.ONE,
                     List.of(new ItemSpec(
@@ -301,7 +301,7 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
             provider.holdResponsesUntil(releaseInFlight)
                     .chatReply(
                             CommentaryTestSupport.validTopicCommentaryJson(
-                                    topic.topicId(), 8, 26, 3, "Báº£n bá»‹ trá»… khi W5 cÃ³ mÃ´ táº£"),
+                                    topic.topicId(), 8, 26, 3, "Bản bị trễ khi W5 có mô tả"),
                             "gpt-6.1-terra",
                             205,
                             78);
@@ -320,7 +320,7 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
                 assertThat(provider.requestCount()).isEqualTo(countBeforeInFlight + 1);
 
                 db.insertMediaText(
-                        imageAssetId2, imageBytes2, MediaKind.IMAGE_DESCRIPTION, "Äá»“ thá»‹ hÃ m báº­c ba", "gpt-6.1-terra");
+                        imageAssetId2, imageBytes2, MediaKind.IMAGE_DESCRIPTION, "Đồ thị hàm bậc ba", "gpt-6.1-terra");
 
                 releaseInFlight.countDown();
                 assertThat(f.get(15, TimeUnit.SECONDS)).isTrue();

@@ -274,7 +274,7 @@ public final class CommentaryTestSupport {
                         baseTime.minusSeconds(3600L - (seq++ * 10L)), List.of(leafId)));
             }
             UUID a1 = analysis.insertAttempt(
-                    student, examId, 1, "HSA ToÃ¡n 1", "HSA", "SUBJECT", subjectId,
+                    student, examId, 1, "HSA Toán 1", "HSA", "SUBJECT", subjectId,
                     AttemptState.SCORED, null, baseTime.minusSeconds(1800),
                     BigDecimal.valueOf(attempt1CorrectCount), BigDecimal.valueOf(items1.size()), items1);
             linkGrantForAttempt(student, examId, a1, withBenefit);
@@ -291,7 +291,7 @@ public final class CommentaryTestSupport {
                         baseTime.minusSeconds(1200L - (seq++ * 10L)), List.of(leafId)));
             }
             UUID a2 = analysis.insertAttempt(
-                    student, examId, 1, "HSA ToÃ¡n 2", "HSA", "SUBJECT", subjectId,
+                    student, examId, 1, "HSA Toán 2", "HSA", "SUBJECT", subjectId,
                     AttemptState.SCORED, null, baseTime.minusSeconds(300),
                     BigDecimal.valueOf(attempt2CorrectCount), BigDecimal.valueOf(items2.size()), items2);
             linkGrantForAttempt(student, examId, a2, withBenefit);
@@ -339,12 +339,12 @@ public final class CommentaryTestSupport {
                     {
                       "targetKind": "TOPIC",
                       "targetId": "%s",
-                      "focus": "Cáº¥p sá»‘ cá»™ng",
-                      "evidence": "ÄÃºng %d/%d cÃ¢u qua %d lÆ°á»£t trong 90 ngÃ y gáº§n Ä‘Ã¢y",
-                      "observation": "Sai táº­p trung á»Ÿ bÆ°á»›c tÃ¬m cÃ´ng sai vÃ  tá»•ng n sá»‘ háº¡ng Ä‘áº§u",
-                      "whyPriority": "Tá»· lá»‡ Ä‘Ãºng hiá»‡n tháº¥p hÆ¡n ngÆ°á»¡ng á»•n Ä‘á»‹nh",
-                      "nextAction": "Xem láº¡i cÃ¡c cÃ¢u sai vÃ  lÃ m thÃªm má»™t Ä‘á» luyá»‡n cÃ¹ng chá»§ Ä‘á»",
-                      "selfCheck": "TÃ­nh láº¡i u_n vÃ  S_n tá»« Ä‘iá»u kiá»‡n ban Ä‘áº§u"
+                      "focus": "Cấp số cộng",
+                      "evidence": "Đúng %d/%d câu qua %d lượt trong 90 ngày gần đây",
+                      "observation": "Sai tập trung ở bước tìm công sai và tổng n số hạng đầu",
+                      "whyPriority": "Tỷ lệ đúng hiện thấp hơn ngưỡng ổn định",
+                      "nextAction": "Xem lại các câu sai và làm thêm một đề luyện cùng chủ đề",
+                      "selfCheck": "Tính lại u_n và S_n từ điều kiện ban đầu"
                     }
                   ],
                   "strengths": []
@@ -359,8 +359,8 @@ public final class CommentaryTestSupport {
                   "priorities": [],
                   "strengths": [],
                   "notEnoughData": {
-                    "whatIsMissing": "ChÆ°a Ä‘á»§ sá»‘ cÃ¢u khÃ¡c nhau vÃ  sá»‘ lÆ°á»£t Ä‘á»ƒ xáº¿p nhÃ£n",
-                    "recommendedNextStep": "HoÃ n thÃ nh thÃªm cÃ¡c lÆ°á»£t thi thá»­ trong pháº¡m vi nÃ y"
+                    "whatIsMissing": "Chưa đủ số câu khác nhau và số lượt để xếp nhãn",
+                    "recommendedNextStep": "Hoàn thành thêm các lượt thi thử trong phạm vi này"
                   }
                 }
                 """.formatted(summary);

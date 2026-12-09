@@ -69,9 +69,9 @@ class CommentaryVisibilityIT extends AbstractIntegrationTest {
     void ac6_threeFixturesFaultFlagHidesOutputAiOffReturnsRefreshNoneAndRevokedGrantDoesNotHide()
             throws Exception {
         UUID student = db.createStudent("ac6-visibility");
-        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC6", "ChÆ°Æ¡ng 1", "Cáº¥p sá»‘ cá»™ng", "TÃ¬m u_n");
+        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC6", "Chương 1", "Cấp số cộng", "Tìm u_n");
         UUID exam = db.analysis().insertPublishedExamVersion(
-                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA ToÃ¡n", Map.of());
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
 
         List<UUID> attempts = db.seedTwoAttemptsForNeedsWorkTopic(
                 student, exam, AnalysisFixtures.TOAN_ID, topic.leafId(), NOW, true, 9, 4, 8, 4);
@@ -85,7 +85,7 @@ class CommentaryVisibilityIT extends AbstractIntegrationTest {
             provider.expectKey(key)
                     .chatReply(
                             CommentaryTestSupport.validTopicCommentaryJson(
-                                    topic.topicId(), 8, 25, 2, "Báº£n nháº­n xÃ©t an toÃ n ban Ä‘áº§u"),
+                                    topic.topicId(), 8, 25, 2, "Bản nhận xét an toàn ban đầu"),
                             "gpt-6.1-terra",
                             180,
                             60);
@@ -105,7 +105,7 @@ class CommentaryVisibilityIT extends AbstractIntegrationTest {
             assertThat(afterRevoke.at("/state/output/id").asText()).isEqualTo(output1Id);
 
             UUID attempt3 = db.analysis().insertAttempt(
-                    student, exam, 1, "HSA ToÃ¡n 3", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                    student, exam, 1, "HSA Toán 3", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                     AttemptState.SCORED, null, NOW.minusSeconds(60),
                     BigDecimal.ZERO, BigDecimal.ONE,
                     List.of(ItemSpec.simple(
@@ -162,9 +162,9 @@ class CommentaryVisibilityIT extends AbstractIntegrationTest {
     void ac7_noBenefitReturnsNoBenefitAnd403OnPost_butAllowsReadyAndOutdatedNoneWhenOutputExists()
             throws Exception {
         UUID student = db.createStudent("ac7-no-benefit");
-        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC7", "ChÆ°Æ¡ng 1", "TÃ­ch phÃ¢n", "Äá»•i biáº¿n");
+        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC7", "Chương 1", "Tích phân", "Đổi biến");
         UUID exam = db.analysis().insertPublishedExamVersion(
-                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA ToÃ¡n", Map.of());
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
 
         List<UUID> attempts = db.seedTwoAttemptsForNeedsWorkTopic(
                 student, exam, AnalysisFixtures.TOAN_ID, topic.leafId(), NOW, false, 9, 4, 8, 4);
@@ -174,7 +174,7 @@ class CommentaryVisibilityIT extends AbstractIntegrationTest {
             provider.expectKey(key)
                     .chatReply(
                             CommentaryTestSupport.validTopicCommentaryJson(
-                                    topic.topicId(), 8, 25, 2, "Báº£n cÅ© táº¡o khi cÃ²n quyá»n lá»£i"),
+                                    topic.topicId(), 8, 25, 2, "Bản cũ tạo khi còn quyền lợi"),
                             "gpt-6.1-terra",
                             180,
                             60);
@@ -217,7 +217,7 @@ class CommentaryVisibilityIT extends AbstractIntegrationTest {
             assertThat(readyWithoutBenefit.at("/state/output/id").asText()).isEqualTo(existingOutputId);
 
             UUID a3 = db.analysis().insertAttempt(
-                    student, exam, 1, "HSA ToÃ¡n 3", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                    student, exam, 1, "HSA Toán 3", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
                     AttemptState.SCORED, null, NOW.minusSeconds(60),
                     BigDecimal.ZERO, BigDecimal.ONE,
                     List.of(ItemSpec.simple(
