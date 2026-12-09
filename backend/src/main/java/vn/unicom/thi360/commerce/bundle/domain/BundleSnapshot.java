@@ -1,5 +1,6 @@
 package vn.unicom.thi360.commerce.bundle.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
 import java.util.UUID;
 import vn.unicom.thi360.commerce.storefront.api.DecimalRange;
@@ -9,6 +10,7 @@ import vn.unicom.thi360.commerce.storefront.api.LocalizedName;
 /**
  * Immutable snapshot stored in {@code commerce.bundle_version.snapshot} at bundle publish time (TM 16.1).
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record BundleSnapshot(
         String code,
         UUID examKindItemId,
@@ -19,7 +21,6 @@ public record BundleSnapshot(
         long listPriceVnd,
         int attemptsPerExam,
         BundleBenefits benefits,
-        String resultView,
         List<SnapshotItem> items) {
 
     public BundleSnapshot {
@@ -33,18 +34,18 @@ public record BundleSnapshot(
             long listPriceVnd,
             int attemptsPerExam,
             BundleBenefits benefits,
-            String resultView,
             List<SnapshotItem> items) {
-        this(null, null, name, summary, description, null, listPriceVnd, attemptsPerExam, benefits, resultView, items);
+        this(null, null, name, summary, description, null, listPriceVnd, attemptsPerExam, benefits, items);
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record BundleBenefits(
             boolean aiExplanation,
             boolean strengthWeakness,
-            boolean practice,
             String note) {
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record SnapshotItem(
             UUID examId,
             String code,

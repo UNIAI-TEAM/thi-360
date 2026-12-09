@@ -138,8 +138,7 @@ public class StorefrontProjector {
                         version.practiceScoring()),
                 version.omittedGroups().stream().map(g -> new OmittedEssayGroup(g.name(), g.points())).toList(),
                 new DetailBenefits(listing.benefitAiExplanation(), listing.benefitStrengthWeakness(),
-                        listing.benefitPractice(), listing.benefitNote()),
-                listing.resultView());
+                        listing.benefitNote()));
 
         SaleState state = "DISCONTINUED".equals(serving.status()) ? SaleState.DISCONTINUED : SaleState.ON_SALE;
         StorefrontRow unhashed = new StorefrontRow(serving.examId(), version.code(), key(version.code()),

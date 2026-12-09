@@ -8,13 +8,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import vn.unicom.thi360.commerce.entitlement.domain.GrantBenefits;
 
 @Entity
 @Table(name = "class_exam_assignment", schema = "commerce")
@@ -52,9 +52,6 @@ public class ClassExamAssignment {
 
     @Column(name = "attempts_granted", nullable = false, updatable = false)
     private int attemptsGranted;
-
-    @Column(name = "result_view", nullable = false, updatable = false)
-    private String resultView;
 
     @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(name = "option_codes", nullable = false, updatable = false, columnDefinition = "text[]")
@@ -106,7 +103,6 @@ public class ClassExamAssignment {
             String examCode,
             String examName,
             int attemptsGranted,
-            String resultView,
             List<String> optionCodes,
             Map<String, Object> benefits,
             boolean autoGrantNewMembers,
@@ -125,7 +121,6 @@ public class ClassExamAssignment {
                 null,
                 null,
                 attemptsGranted,
-                resultView,
                 optionCodes,
                 benefits,
                 autoGrantNewMembers,
@@ -146,7 +141,6 @@ public class ClassExamAssignment {
             String bundleCode,
             String bundleName,
             int attemptsGranted,
-            String resultView,
             List<String> optionCodes,
             Map<String, Object> benefits,
             boolean autoGrantNewMembers,
@@ -172,9 +166,8 @@ public class ClassExamAssignment {
         this.bundleCode = bundleCode;
         this.bundleName = bundleName;
         this.attemptsGranted = attemptsGranted;
-        this.resultView = Objects.requireNonNull(resultView, "resultView must not be null");
         this.optionCodes = optionCodes == null ? new String[0] : optionCodes.toArray(String[]::new);
-        this.benefits = copyNonNull(benefits);
+        this.benefits = GrantBenefits.fromSource(benefits).toMap();
         this.autoGrantNewMembers = autoGrantNewMembers;
         this.note = note;
         this.status = ClassExamAssignmentStatus.ACTIVE;
@@ -201,19 +194,6 @@ public class ClassExamAssignment {
         return true;
     }
 
-    private static Map<String, Object> copyNonNull(Map<String, Object> source) {
-        if (source == null || source.isEmpty()) {
-            return Map.of();
-        }
-        Map<String, Object> copy = new LinkedHashMap<>();
-        source.forEach((k, v) -> {
-            if (k != null && v != null) {
-                copy.put(k, v);
-            }
-        });
-        return Map.copyOf(copy);
-    }
-
     public UUID getId() { return id; }
     public UUID getClassId() { return classId; }
     public UUID getExamId() { return examId; }
@@ -225,7 +205,6 @@ public class ClassExamAssignment {
     public String getBundleCode() { return bundleCode; }
     public String getBundleName() { return bundleName; }
     public int getAttemptsGranted() { return attemptsGranted; }
-    public String getResultView() { return resultView; }
     public List<String> getOptionCodes() { return List.of(optionCodes); }
     public Map<String, Object> getBenefits() { return benefits; }
     public boolean isAutoGrantNewMembers() { return autoGrantNewMembers; }

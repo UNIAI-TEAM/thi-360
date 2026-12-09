@@ -118,9 +118,6 @@ public class Attempt {
     @Column(name = "last_position", columnDefinition = "jsonb")
     private Map<String, Object> lastPosition;
 
-    @Column(name = "result_view", nullable = false, updatable = false)
-    private String resultView;
-
     @Column(name = "practice_scoring", updatable = false)
     private String practiceScoring;
 
@@ -189,7 +186,6 @@ public class Attempt {
             Map<String, Object> choices,
             long seed,
             UUID generationToken,
-            String resultView,
             String practiceScoring,
             BigDecimal referenceMax,
             BigDecimal maxScore,
@@ -214,7 +210,6 @@ public class Attempt {
         this.generationToken = Objects.requireNonNull(generationToken, "generationToken must not be null");
         this.state = AttemptState.STARTING;
         this.regrading = false;
-        this.resultView = Objects.requireNonNull(resultView, "resultView must not be null");
         this.practiceScoring = practiceScoring;
         this.referenceMax = referenceMax;
         this.maxScore = maxScore;
@@ -241,7 +236,6 @@ public class Attempt {
             Map<String, Object> choices,
             long seed,
             UUID generationToken,
-            String resultView,
             String practiceScoring,
             BigDecimal referenceMax,
             BigDecimal maxScore,
@@ -251,7 +245,7 @@ public class Attempt {
                 id, userId, examId, examVersionNo, entitlementId, grantId,
                 examName, examKindItemId, examKindCode, scope, partCode, subjectItemId,
                 timing, navigationMode, choices, seed, generationToken,
-                resultView, practiceScoring, referenceMax, maxScore, idempotencyKey, now);
+                practiceScoring, referenceMax, maxScore, idempotencyKey, now);
     }
 
     /** Opens the attempt after background paper generation succeeds (LT §5.2 step 3, F13). */
@@ -518,10 +512,6 @@ public class Attempt {
 
     public Map<String, Object> getLastPosition() {
         return lastPosition;
-    }
-
-    public String getResultView() {
-        return resultView;
     }
 
     public String getPracticeScoring() {

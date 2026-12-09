@@ -55,6 +55,7 @@ import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewStatementResult;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewStatementView;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewTrueFalseKey;
 import vn.unicom.thi360.attempt.api.ScoringPresentation;
+import vn.unicom.thi360.attempt.application.AttemptReviewSupport.ReviewGate;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptEventType;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
@@ -76,7 +77,6 @@ import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
-import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PublishedVersion;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
@@ -86,7 +86,6 @@ import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
 import vn.unicom.thi360.shared.api.ConflictException;
-import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 
 /**
@@ -106,7 +105,6 @@ public class AttemptResultService {
     private final AttemptPartRepository attemptPartRepository;
     private final AttemptItemRepository attemptItemRepository;
     private final AttemptEventRepository attemptEventRepository;
-    private final EntitlementPort entitlementPort;
     private final QuestionSourcePort questionSourcePort;
     private final QuestionAttachmentPort questionAttachmentPort;
     private final PublishedExamPort publishedExamPort;
@@ -127,7 +125,6 @@ public class AttemptResultService {
             AttemptPartRepository attemptPartRepository,
             AttemptItemRepository attemptItemRepository,
             AttemptEventRepository attemptEventRepository,
-            EntitlementPort entitlementPort,
             QuestionSourcePort questionSourcePort,
             QuestionAttachmentPort questionAttachmentPort,
             PublishedExamPort publishedExamPort,
@@ -142,7 +139,6 @@ public class AttemptResultService {
         this.attemptPartRepository = Objects.requireNonNull(attemptPartRepository);
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
         this.attemptEventRepository = Objects.requireNonNull(attemptEventRepository);
-        this.entitlementPort = Objects.requireNonNull(entitlementPort);
         this.questionSourcePort = Objects.requireNonNull(questionSourcePort);
         this.questionAttachmentPort = Objects.requireNonNull(questionAttachmentPort);
         this.publishedExamPort = Objects.requireNonNull(publishedExamPort);
@@ -166,14 +162,12 @@ public class AttemptResultService {
                     msg("ATTEMPT_NOT_FINISHED", "Lượt thi chưa kết thúc nên chưa có kết quả"));
         }
 
-        String effectiveResultView = AttemptReviewSupport.resolveEffectiveResultView(entitlementPort, attempt);
         Locale locale = LocaleContextHolder.getLocale();
 
-        return readOnlyTx.execute(status -> buildResultResponse(attempt, effectiveResultView, locale));
+        return readOnlyTx.execute(status -> buildResultResponse(attempt, locale));
     }
 
-    private AttemptResultResponse buildResultResponse(
-            Attempt attempt, String effectiveResultView, Locale locale) {
+    private AttemptResultResponse buildResultResponse(Attempt attempt, Locale locale) {
         UUID attemptId = attempt.getId();
         SubjectCatalog subjects = loadSubjectCatalog(locale);
         String subjectCode = resolveSubjectCode(attempt.getSubjectItemId(), subjects);
@@ -181,8 +175,7 @@ public class AttemptResultService {
         boolean compensated =
                 attemptEventRepository.existsByAttemptIdAndType(attemptId, AttemptEventType.COMPENSATED);
         String faultMessage = resolveFaultMessage(attempt, compensated, locale);
-        boolean reviewAvailable = allowsReview(effectiveResultView)
-                && (attempt.getState() == AttemptState.SCORED || attempt.getState() == AttemptState.PENDING_REVIEW);
+        boolean reviewAvailable = AttemptReviewSupport.isReviewableState(attempt.getState());
 
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
         String partName = AttemptHistoryService.resolveScopePartName(attempt, parts);
@@ -225,7 +218,6 @@ public class AttemptResultService {
                     null,
                     null,
                     null,
-                    effectiveResultView,
                     false,
                     attempt.getFaultFlag(),
                     attempt.getFaultReason(),
@@ -335,7 +327,6 @@ public class AttemptResultService {
                 aggregated.scaleMax(),
                 scoreLabel,
                 practiceScoreNote,
-                effectiveResultView,
                 reviewAvailable,
                 attempt.getFaultFlag(),
                 attempt.getFaultReason(),
@@ -353,23 +344,16 @@ public class AttemptResultService {
         UUID userId = accessGate.requireLearner();
         Attempt attempt = attemptGuard.requireOwnedAttempt(attemptId, userId);
 
-        String effectiveResultView = AttemptReviewSupport.resolveEffectiveResultView(entitlementPort, attempt);
-        if (!allowsReview(effectiveResultView)) {
-            throw new ForbiddenException(
-                    "REVIEW_NOT_INCLUDED",
-                    msg("REVIEW_NOT_INCLUDED", "Gói lượt thi này không bao gồm quyền xem lại bài làm"));
-        }
-        if (attempt.getState() != AttemptState.SCORED && attempt.getState() != AttemptState.PENDING_REVIEW) {
+        if (!AttemptReviewSupport.isReviewableState(attempt.getState())) {
             throw new ConflictException(
                     "REVIEW_NOT_AVAILABLE",
                     msg("REVIEW_NOT_AVAILABLE", "Chưa thể xem lại bài làm ở trạng thái hiện tại"));
         }
 
-        return readOnlyTx.execute(status -> buildReviewResponse(attempt, effectiveResultView, partFilter));
+        return readOnlyTx.execute(status -> buildReviewResponse(attempt, partFilter));
     }
 
-    private AttemptReviewResponse buildReviewResponse(
-            Attempt attempt, String effectiveResultView, String partFilter) {
+    private AttemptReviewResponse buildReviewResponse(Attempt attempt, String partFilter) {
         UUID attemptId = attempt.getId();
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
         AttemptPart selectedPart = resolvePartFilter(parts, partFilter);
@@ -385,15 +369,15 @@ public class AttemptResultService {
             partById.put(p.getId(), p);
         }
 
-        List<AttemptItem> inScopeItems = AttemptReviewSupport.filterStudentVisibleItems(allItems).stream()
+        ReviewGate gate = AttemptReviewSupport.evaluateReviewGate(attempt, allItems);
+        if (!(gate instanceof ReviewGate.Reviewable reviewable)) {
+            throw new ConflictException(
+                    "REVIEW_NOT_AVAILABLE",
+                    msg("REVIEW_NOT_AVAILABLE", "Chưa thể xem lại bài làm ở trạng thái hiện tại"));
+        }
+        List<AttemptItem> visibleCandidates = reviewable.visibleItems().stream()
                 .filter(i -> selectedPart == null || Objects.equals(i.getPartId(), selectedPart.getId()))
                 .toList();
-
-        boolean partialPending = attempt.getState() == AttemptState.PENDING_REVIEW;
-        // LT §10.2: during PENDING_REVIEW only return auto-graded / non-pending items
-        List<AttemptItem> visibleCandidates = partialPending
-                ? filterAutoGradedForPendingReview(inScopeItems)
-                : inScopeItems;
 
         Map<VersionKey, JsonNode> snapshots = AttemptReviewSupport.loadSnapshots(
                 visibleCandidates, allItemsById, attemptItemRepository, questionSourcePort);
@@ -405,8 +389,6 @@ public class AttemptResultService {
         Map<VersionKey, List<Attachment>> attachmentsByVersion = attachmentKeys.isEmpty()
                 ? Map.of()
                 : questionAttachmentPort.attachments(attachmentKeys, false);
-
-        boolean fullSolution = "FULL_SOLUTION".equals(effectiveResultView);
 
         List<ReviewItemView> itemViews = new ArrayList<>(visibleCandidates.size());
         for (AttemptItem item : visibleCandidates) {
@@ -423,7 +405,7 @@ public class AttemptResultService {
             }
             AttemptPart part = partById.get(item.getPartId());
             itemViews.add(toReviewItemView(
-                    attempt, part, item, snapshot, attachmentsByVersion.get(key), fullSolution, partialPending));
+                    attempt, part, item, snapshot, attachmentsByVersion.get(key), reviewable));
         }
 
         AggregatedScore agg = ScoreAggregator.aggregate(
@@ -451,39 +433,10 @@ public class AttemptResultService {
         return new AttemptReviewResponse(
                 attempt.getId(),
                 attempt.getState(),
-                effectiveResultView,
                 selectedPartCode,
                 partViews,
                 itemViews,
                 ScoringPresentation.forKind(attempt.getExamKindCode()));
-    }
-
-    static boolean allowsReview(String resultView) {
-        return "SCORE_AND_ANSWERS".equals(resultView) || "FULL_SOLUTION".equals(resultView);
-    }
-
-    private List<AttemptItem> filterAutoGradedForPendingReview(List<AttemptItem> items) {
-        Set<UUID> nonPendingParents = new HashSet<>();
-        for (AttemptItem item : items) {
-            if (item.getParentItemId() != null
-                    && item.getOutcome() != null
-                    && item.getOutcome() != ItemOutcome.PENDING_REVIEW) {
-                nonPendingParents.add(item.getParentItemId());
-            }
-        }
-        List<AttemptItem> filtered = new ArrayList<>(items.size());
-        for (AttemptItem item : items) {
-            if (item.getQuestionType() == QuestionType.QUESTION_SET) {
-                if (nonPendingParents.contains(item.getId())) {
-                    filtered.add(item);
-                }
-                continue;
-            }
-            if (item.getOutcome() != null && item.getOutcome() != ItemOutcome.PENDING_REVIEW) {
-                filtered.add(item);
-            }
-        }
-        return filtered;
     }
 
     private AttemptPart resolvePartFilter(List<AttemptPart> parts, String partFilter) {
@@ -505,8 +458,7 @@ public class AttemptResultService {
             AttemptItem item,
             JsonNode snapshot,
             List<Attachment> resolvedAttachments,
-            boolean fullSolution,
-            boolean partialPending) {
+            ReviewGate.Reviewable reviewable) {
         UUID attemptId = attempt.getId();
         String content = sanitizer.rewriteAssetUrls(attemptId, textOrNull(snapshot, "content"));
         List<ReviewAttachmentView> attachments = projectAttachments(attemptId, snapshot, resolvedAttachments);
@@ -516,7 +468,7 @@ public class AttemptResultService {
         ReviewQuestionBody reviewBody = projectReviewBody(attemptId, item, body);
         ReviewExpectedAnswer expectedAnswer = projectExpectedAnswer(type, body);
 
-        boolean partialSetContainer = partialPending
+        boolean partialSetContainer = reviewable.partialPending()
                 && type == QuestionType.QUESTION_SET
                 && (item.getOutcome() == null || item.getOutcome() == ItemOutcome.PENDING_REVIEW);
 
@@ -526,7 +478,7 @@ public class AttemptResultService {
 
         String solution = null;
         ReviewEssayFeedback essayFeedback = null;
-        if (fullSolution && !partialSetContainer && item.getOutcome() != ItemOutcome.PENDING_REVIEW) {
+        if (reviewable.exposesSolution(item)) {
             String rawSolution = textOrNull(snapshot, "solution");
             if (rawSolution != null && !rawSolution.isBlank()) {
                 solution = rewriteSolutionAssetUrls(attemptId, rawSolution);

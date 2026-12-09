@@ -1,10 +1,12 @@
 package vn.unicom.thi360.commerce.storefront.api;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.PriceResult;
 
 @Schema(description = "Chi tiết sản phẩm (TM 10.1, 10.2, 16.4). Không có id hay nội dung câu hỏi, đáp án, lời giải.")
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record ProductDetail(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String code,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
@@ -34,7 +36,6 @@ public record ProductDetail(
         @Schema(description = "Nhóm tự luận tạm bỏ qua; rỗng nếu không có", requiredMode = Schema.RequiredMode.REQUIRED)
         List<OmittedEssayGroup> omittedEssayGroups,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) DetailBenefits benefits,
-        @Schema(description = "SCORE, SCORE_AND_ANSWERS hoặc FULL_SOLUTION", nullable = true) String resultView,
         @Schema(description = "EXAM hoặc BUNDLE", requiredMode = Schema.RequiredMode.NOT_REQUIRED) String productType,
         @Schema(description = "Danh sách bài thi trong bộ đề; rỗng với bài thi đơn",
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
@@ -64,11 +65,10 @@ public record ProductDetail(
             List<DetailChoiceGroup> choices,
             DetailScoring scoring,
             List<OmittedEssayGroup> omittedEssayGroups,
-            DetailBenefits benefits,
-            String resultView) {
+            DetailBenefits benefits) {
         this(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount, durationMinutes,
                 maxPoints, attemptsGranted, listPrice, price, promotion, versionNo, description, objectives, audience,
-                parts, choices, scoring, omittedEssayGroups, benefits, resultView, "EXAM", List.of());
+                parts, choices, scoring, omittedEssayGroups, benefits, "EXAM", List.of());
     }
 
     public ProductDetail {
@@ -85,7 +85,7 @@ public record ProductDetail(
                 ? null : new PromotionBadge(result.promotion().name(), result.promotion().endsAt());
         return new ProductDetail(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount,
                 durationMinutes, maxPoints, attemptsGranted, result.listPrice(), result.price(), badge, versionNo,
-                description, objectives, audience, parts, choices, scoring, omittedEssayGroups, benefits, resultView,
+                description, objectives, audience, parts, choices, scoring, omittedEssayGroups, benefits,
                 productType, items);
     }
 
@@ -93,7 +93,7 @@ public record ProductDetail(
     public ProductDetail withItems(List<BundleDetailItem> updatedItems) {
         return new ProductDetail(code, name, summary, coverUrl, examKind, format, scopeLabel, buildMode, questionCount,
                 durationMinutes, maxPoints, attemptsGranted, listPrice, price, promotion, versionNo,
-                description, objectives, audience, parts, choices, scoring, omittedEssayGroups, benefits, resultView,
+                description, objectives, audience, parts, choices, scoring, omittedEssayGroups, benefits,
                 productType, updatedItems);
     }
 }

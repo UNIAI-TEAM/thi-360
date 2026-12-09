@@ -452,7 +452,6 @@ public class AttemptStartService {
                         plan.choices(),
                         seed,
                         generationToken,
-                        benefits.resultView(),
                         version.practiceScoring(),
                         version.referenceMax(),
                         plan.totalMaxScore(),

@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -40,7 +39,6 @@ public class ExamListingService {
     static final int LONG_TEXT_MAX = 2_000;
     static final int BENEFIT_NOTE_MAX = 1_000;
     static final int DESCRIPTION_MAX = 4_000;
-    private static final Set<String> RESULT_VIEWS = Set.of("SCORE", "SCORE_AND_ANSWERS", "FULL_SOLUTION");
 
     private final ExamRepository exams;
     private final ExamListingRepository listings;
@@ -99,10 +97,6 @@ public class ExamListingService {
         if (request.attemptsGranted() != null && (request.attemptsGranted() < 1 || request.attemptsGranted() > 100)) {
             errors.add(fieldError("attemptsGranted", "OUT_OF_RANGE", messages.get("EXAM_LISTING_FIELD_OUT_OF_RANGE", 1, 100)));
         }
-        String resultView = request.resultView() == null ? ExamListing.ResultView.SCORE_AND_ANSWERS.name() : request.resultView();
-        if (!RESULT_VIEWS.contains(resultView)) {
-            errors.add(fieldError("resultView", "UNKNOWN_VALUE", messages.get("EXAM_LISTING_FIELD_UNKNOWN_VALUE")));
-        }
         // The cover row is locked until this transaction ends: the cleanup sweep claims rows with SKIP LOCKED and its
         // claim marks the row, so either this save sees the claim (not found) or the sweep skips the row.
         if (request.coverAssetId() != null && covers.lockAttachable(request.coverAssetId(), examId).isEmpty()) {
@@ -117,8 +111,8 @@ public class ExamListingService {
         Map<String, Object> before = auditView(exam, listing.fields());
         listing.replace(new ExamListing.Fields(summary, objectives, audience, request.listPriceVnd(),
                 request.attemptsGranted(), Boolean.TRUE.equals(request.benefitAiExplanation()),
-                Boolean.TRUE.equals(request.benefitStrengthWeakness()), Boolean.TRUE.equals(request.benefitPractice()),
-                benefitNote, ExamListing.ResultView.valueOf(resultView)), actor, now);
+                Boolean.TRUE.equals(request.benefitStrengthWeakness()),
+                benefitNote), actor, now);
         listings.save(listing);
         exam.changeListing(description, request.coverAssetId(), actor, now);
         exams.saveAndFlush(exam);
@@ -184,8 +178,7 @@ public class ExamListingService {
                 fields == null ? null : fields.audience(), fields == null ? null : fields.listPriceVnd(),
                 fields == null ? null : fields.attemptsGranted(),
                 fields != null && fields.benefitAiExplanation(), fields != null && fields.benefitStrengthWeakness(),
-                fields != null && fields.benefitPractice(), fields == null ? null : fields.benefitNote(),
-                fields == null ? ExamListing.ResultView.SCORE_AND_ANSWERS.name() : fields.resultView().name(),
+                fields == null ? null : fields.benefitNote(),
                 exam.getDescription(), cover, cover == null ? null : ExamCoverService.urlOf(exam.getId(), cover),
                 listing == null ? null : listing.getUpdatedAt(), published(exam.getId()), issues, checks.minPriceVnd());
     }
@@ -227,9 +220,7 @@ public class ExamListingService {
         view.put("attemptsGranted", fields.attemptsGranted());
         view.put("benefitAiExplanation", fields.benefitAiExplanation());
         view.put("benefitStrengthWeakness", fields.benefitStrengthWeakness());
-        view.put("benefitPractice", fields.benefitPractice());
         view.put("benefitNote", fields.benefitNote());
-        view.put("resultView", fields.resultView().name());
         view.put("description", exam.getDescription());
         view.put("coverAssetId", exam.getCoverAssetId() == null ? null : exam.getCoverAssetId().toString());
         return view;

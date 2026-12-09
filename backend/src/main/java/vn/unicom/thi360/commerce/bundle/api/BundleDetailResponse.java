@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import vn.unicom.thi360.commerce.bundle.domain.BundleResultView;
 import vn.unicom.thi360.commerce.bundle.domain.BundleStatus;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
 
@@ -24,7 +23,6 @@ public record BundleDetailResponse(
         @Schema(types = {"integer", "null"}) Long listPriceVnd,
         @Schema(types = {"integer", "null"}) Integer attemptsPerExam,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) BundleBenefitsView benefits,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) BundleResultView resultView,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) BundleStatus status,
         @Schema(types = {"string", "null"}) SaleState saleState,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasUnpublishedChanges,

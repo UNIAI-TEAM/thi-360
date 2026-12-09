@@ -47,9 +47,6 @@ public class PurchaseOrderItem {
     @Column(name = "benefits", nullable = false, updatable = false, columnDefinition = "jsonb")
     private Map<String, Object> benefits;
 
-    @Column(name = "result_view", nullable = false, updatable = false)
-    private String resultView;
-
     @Column(name = "position", nullable = false, updatable = false)
     private int position;
 
@@ -66,7 +63,6 @@ public class PurchaseOrderItem {
             List<String> optionCodes,
             int attemptsGranted,
             Map<String, Object> benefits,
-            String resultView,
             int position) {
         this.id = Objects.requireNonNull(id, "id must not be null");
         this.orderId = Objects.requireNonNull(orderId, "orderId must not be null");
@@ -77,7 +73,6 @@ public class PurchaseOrderItem {
         this.optionCodes = optionCodes == null ? new String[0] : optionCodes.toArray(String[]::new);
         this.attemptsGranted = attemptsGranted;
         this.benefits = PurchaseOrder.copyNonNullEntries(benefits);
-        this.resultView = Objects.requireNonNull(resultView, "resultView must not be null");
         this.position = position;
     }
 
@@ -90,6 +85,5 @@ public class PurchaseOrderItem {
     public List<String> getOptionCodes() { return List.of(optionCodes); }
     public int getAttemptsGranted() { return attemptsGranted; }
     public Map<String, Object> getBenefits() { return benefits; }
-    public String getResultView() { return resultView; }
     public int getPosition() { return position; }
 }

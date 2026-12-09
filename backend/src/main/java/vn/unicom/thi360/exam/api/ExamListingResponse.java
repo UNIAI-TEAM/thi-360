@@ -18,9 +18,7 @@ public record ExamListingResponse(
         @Schema(description = "Attempts granted by one purchase, 1 to 100", nullable = true) Integer attemptsGranted,
         boolean benefitAiExplanation,
         boolean benefitStrengthWeakness,
-        boolean benefitPractice,
         String benefitNote,
-        @Schema(allowableValues = {"SCORE", "SCORE_AND_ANSWERS", "FULL_SOLUTION"}) String resultView,
         @Schema(description = "exam.description; lives on the exam row") String description,
         UUID coverAssetId,
         @Schema(description = "Where the admin web reads the draft cover") String coverUrl,
@@ -47,7 +45,5 @@ public record ExamListingResponse(
             Integer attemptsGranted,
             boolean benefitAiExplanation,
             boolean benefitStrengthWeakness,
-            boolean benefitPractice,
-            String benefitNote,
-            @Schema(allowableValues = {"SCORE", "SCORE_AND_ANSWERS", "FULL_SOLUTION"}) String resultView) { }
+            String benefitNote) { }
 }
