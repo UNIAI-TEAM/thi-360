@@ -6587,7 +6587,7 @@
         "levelsHint": "Nhập điểm khi đúng 0, 1, 2… ý. Mức sau không nhỏ hơn mức trước.",
         "levelLabel": "Đúng {count} ý",
         "levelUnits": "Số ý mỗi câu",
-        "levelUnitsOption": "{count} ý",
+        "levelUnitsOption": "{count, plural, other {# ý}}",
         "levelUnitsFixed": "Theo cấu trúc đề, không đổi ở đây.",
         "manualPoints": "Điểm tối đa của câu tự luận"
       },
