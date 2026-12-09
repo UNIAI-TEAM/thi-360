@@ -208,12 +208,12 @@ public final class AnalysisFixtures {
                 INSERT INTO attempt.attempt (
                     id, user_id, exam_id, exam_version_no, entitlement_id, grant_id,
                     exam_name, exam_kind_code, scope, subject_item_id, timing, navigation_mode,
-                    choices, seed, generation_token, state, regrading, result_view,
+                    choices, seed, generation_token, state, regrading,
                     started_at, finished_at, graded_at, max_score, raw_score, display_score,
                     fault_flag, created_at, updated_at
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PER_PART', 'SEQUENTIAL',
-                        '{}'::jsonb, 1, ?, ?, false, 'FULL_SOLUTION',
+                        '{}'::jsonb, 1, ?, ?, false,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 attemptId, userId, examId, examVersionNo, entitlementId, grantId,

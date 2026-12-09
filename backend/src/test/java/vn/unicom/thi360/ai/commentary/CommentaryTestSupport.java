@@ -92,43 +92,18 @@ public final class CommentaryTestSupport {
                     ? "{\"strengthWeakness\":true}"
                     : "{\"aiExplanation\":false,\"strengthWeakness\":false}";
 
-            boolean hasResultView = Boolean.TRUE.equals(jdbc.queryForObject(
+            jdbc.update(
                     """
-                    SELECT EXISTS (
-                        SELECT 1 FROM information_schema.columns
-                        WHERE table_schema = 'commerce'
-                          AND table_name = 'entitlement_grant'
-                          AND column_name = 'result_view'
-                    )
+                    INSERT INTO commerce.entitlement_grant (
+                        id, entitlement_id, kind, exam_id, compensation_attempt_id, attempts,
+                        attempts_used, benefits, exam_version_no, granted_at, granted_by, reason
+                    ) VALUES (?, ?, 'COMPENSATION', ?, ?, 1, 1, ?::jsonb, 1, now(), 'TEST', 'fixture')
                     """,
-                    Boolean.class));
-            if (hasResultView) {
-                jdbc.update(
-                        """
-                        INSERT INTO commerce.entitlement_grant (
-                            id, entitlement_id, kind, exam_id, compensation_attempt_id, attempts,
-                            attempts_used, benefits, result_view, exam_version_no, granted_at, granted_by, reason
-                        ) VALUES (?, ?, 'COMPENSATION', ?, ?, 1, 1, ?::jsonb, 'FULL_SOLUTION', 1, now(), 'TEST', 'fixture')
-                        """,
-                        grantId,
-                        entitlementId,
-                        examId,
-                        UUID.randomUUID(),
-                        benefitsJson);
-            } else {
-                jdbc.update(
-                        """
-                        INSERT INTO commerce.entitlement_grant (
-                            id, entitlement_id, kind, exam_id, compensation_attempt_id, attempts,
-                            attempts_used, benefits, exam_version_no, granted_at, granted_by, reason
-                        ) VALUES (?, ?, 'COMPENSATION', ?, ?, 1, 1, ?::jsonb, 1, now(), 'TEST', 'fixture')
-                        """,
-                        grantId,
-                        entitlementId,
-                        examId,
-                        UUID.randomUUID(),
-                        benefitsJson);
-            }
+                    grantId,
+                    entitlementId,
+                    examId,
+                    UUID.randomUUID(),
+                    benefitsJson);
             createdGrants.add(grantId);
 
             jdbc.update(
