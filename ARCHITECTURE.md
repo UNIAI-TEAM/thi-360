@@ -325,7 +325,7 @@ thi360-worker ──► AiTaskWorker.Scheduler (thi360.ai.poll-delay, mặc đ�
 
 ### 5.12 Phân tích luyện thi, đề xuất bài thi thử và nhận xét AI
 
-Nguồn: đặc tả `docs/specs/2026-12-09-ai-hoc-vien.md` (R-8, R-9, R-10, R-11 phần A), migration `attempt/V202612101000__practice_analysis_run.sql`.
+Nguồn: đặc tả `docs/specs/2026-12-09-ai-hoc-vien.md` (R-8, R-9, R-10, R-11 phần A), migration `attempt/V202612101200__practice_analysis_run.sql`.
 
 ```
 Web học viên (/history/analysis?kind=&subject=&range=)
