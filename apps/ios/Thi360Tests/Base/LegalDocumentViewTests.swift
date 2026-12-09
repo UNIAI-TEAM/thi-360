@@ -99,6 +99,7 @@ final class LegalDocumentViewTests: XCTestCase {
 
     func testPublishedShowsEffectiveDate() throws {
         let repo = LegalRepository(bundle: .main)
+        let expectedDates: [LegalId: String] = [.terms: "26/11/2026", .privacy: "09/12/2026"]
         for id in LegalId.allCases {
             let result = repo.load(id, locale: .vi)
             guard case let .success(doc) = result else {
@@ -107,9 +108,9 @@ final class LegalDocumentViewTests: XCTestCase {
             XCTAssertEqual(doc.status, .published, "\(id.rawValue).vi.json must be published")
             let date = try XCTUnwrap(doc.effectiveDate, "\(id.rawValue).vi.json must declare effectiveDate")
             let formatted = LegalDocument.formatEffectiveDate(date)
-            XCTAssertEqual(formatted, "26/11/2026")
+            XCTAssertEqual(formatted, expectedDates[id])
             let display = AppStrings.legal("legal.effectiveFrom", locale: .vi, replacements: ["date": formatted])
-            XCTAssertEqual(display, "Có hiệu lực từ 26/11/2026")
+            XCTAssertEqual(display, "Có hiệu lực từ \(formatted)")
         }
     }
 

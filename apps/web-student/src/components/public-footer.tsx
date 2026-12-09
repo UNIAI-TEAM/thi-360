@@ -54,7 +54,7 @@ export function PublicFooter({ variant = "default" }: { variant?: "default" | "l
       <div className={cn(styles.wrap, styles.columns)}>
         <div className={styles.company}>
           <Link href="/" className={styles.wordmark}>
-            <BrandWordmark alt={common("appName")} className="h-9 [[data-theme='dark']_&]:bg-transparent [[data-theme='dark']_&]:p-0" />
+            <BrandWordmark alt={common("appName")} className="h-9" />
           </Link>
           <h3>{t("company.name")}</h3>
           <ul className={styles.addresses}>

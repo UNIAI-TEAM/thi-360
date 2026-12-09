@@ -8,22 +8,6 @@ import XCTest
 
 @MainActor
 final class BrandMarkTests: XCTestCase {
-    func testNameContrast() throws {
-        let lightPairs: [(name: String, fg: String, bg: String)] = [
-            ("light text on bgPage", BrandPalette.defaultLight.text, BrandPalette.defaultLight.bgPage),
-            ("light text on bgSurface", BrandPalette.defaultLight.text, BrandPalette.defaultLight.bgSurface)
-        ]
-        let darkPairs: [(name: String, fg: String, bg: String)] = [
-            ("dark text on bgPage", BrandPalette.defaultDark.text, BrandPalette.defaultDark.bgPage),
-            ("dark text on bgSurface", BrandPalette.defaultDark.text, BrandPalette.defaultDark.bgSurface)
-        ]
-
-        for pair in lightPairs + darkPairs {
-            let ratio = try Self.contrastRatio(fgHex: pair.fg, bgHex: pair.bg)
-            XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(pair.name) contrast \(ratio) < 4.5")
-        }
-    }
-
     func testNeverUpscaled() throws {
         XCTAssertEqual(BrandMark.maxMarkSize, 96)
         XCTAssertEqual(BrandMark(markSize: 28, locale: .vi).clampedMarkSize, 28)
@@ -31,24 +15,21 @@ final class BrandMarkTests: XCTestCase {
         XCTAssertEqual(BrandMark(markSize: 140, locale: .vi).clampedMarkSize, 96)
 
         let imagesetURL = ContractFixtureLoader.repoRootURL
-            .appendingPathComponent("apps/ios/Thi360/Resources/Assets.xcassets/BrandMark.imageset", isDirectory: true)
+            .appendingPathComponent("apps/ios/Thi360/Resources/Assets.xcassets/BrandLogoFull.imageset", isDirectory: true)
         let contentsData = try Data(contentsOf: imagesetURL.appendingPathComponent("Contents.json"))
         let contentsJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: contentsData) as? [String: Any])
         let properties = try XCTUnwrap(contentsJSON["properties"] as? [String: Any])
         XCTAssertEqual(properties["template-rendering-intent"] as? String, "original")
-
-        let expectedFiles: [(String, Int)] = [
-            ("BrandMark@1x.png", 96),
-            ("BrandMark@2x.png", 192),
-            ("BrandMark@3x.png", 288)
-        ]
-        for (filename, dim) in expectedFiles {
-            let url = imagesetURL.appendingPathComponent(filename)
-            let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil), "Missing \(filename)")
-            let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
-            XCTAssertEqual(props[kCGImagePropertyPixelWidth] as? Int, dim, "\(filename) width")
-            XCTAssertEqual(props[kCGImagePropertyPixelHeight] as? Int, dim, "\(filename) height")
-        }
+        XCTAssertEqual(properties["preserves-vector-representation"] as? Bool, true)
+        let images = try XCTUnwrap(contentsJSON["images"] as? [[String: Any]])
+        XCTAssertEqual(images.compactMap { $0["filename"] as? String }.sorted(), ["logo-full-dark.svg", "logo-full.svg"])
+        let darkEntry = try XCTUnwrap(images.first { ($0["filename"] as? String) == "logo-full-dark.svg" })
+        let appearances = try XCTUnwrap(darkEntry["appearances"] as? [[String: String]])
+        XCTAssertEqual(appearances.first?["value"], "dark")
+        let lightSVG = try String(contentsOf: imagesetURL.appendingPathComponent("logo-full.svg"), encoding: .utf8)
+        let darkSVG = try String(contentsOf: imagesetURL.appendingPathComponent("logo-full-dark.svg"), encoding: .utf8)
+        XCTAssertTrue(lightSVG.contains("#071940"), "Light logo draws 'thi' in ink #071940")
+        XCTAssertTrue(darkSVG.contains("fill=\"white\"") && !darkSVG.contains("#071940"), "Dark logo draws 'thi' in white")
 
         let appRoot = ContractFixtureLoader.repoRootURL.appendingPathComponent("apps/ios/Thi360", isDirectory: true)
         let regex = try NSRegularExpression(pattern: #"BrandMark\([^)]*markSize:\s*([0-9]+(?:\.[0-9]+)?)"#)
@@ -90,27 +71,10 @@ final class BrandMarkTests: XCTestCase {
         let greenImage = try renderBrandMark(palette: .defaultLight)
         let navyImage = try renderBrandMark(palette: navyPalette)
 
-        // With 240x180pt @ 2x (480x360px) centered BrandMark(48pt), icon sits at x=[20..116], text sits to the right.
-        let iconCropRect = CGRect(x: 20, y: 132, width: 96, height: 96)
-        let greenIcon = try XCTUnwrap(greenImage.cropping(to: iconCropRect))
-        let navyIcon = try XCTUnwrap(navyImage.cropping(to: iconCropRect))
-
-        let greenIconPixels = try Self.rgbaBytes(of: greenIcon)
-        let navyIconPixels = try Self.rgbaBytes(of: navyIcon)
-        XCTAssertTrue(
-            greenIconPixels.contains { $0 < 240 },
-            "Icon crop must contain actual rendered BrandMark pixels, not blank white"
-        )
-        XCTAssertEqual(greenIconPixels, navyIconPixels, "BrandMark icon pixels must not change when BrandPalette changes")
-
-        let textCropRect = CGRect(x: 132, y: 132, width: 320, height: 96)
-        let greenText = try XCTUnwrap(greenImage.cropping(to: textCropRect))
-        let navyText = try XCTUnwrap(navyImage.cropping(to: textCropRect))
-        XCTAssertNotEqual(
-            try Self.rgbaBytes(of: greenText),
-            try Self.rgbaBytes(of: navyText),
-            "BrandMark name text must follow BrandPalette.textColor"
-        )
+        let greenPixels = try Self.rgbaBytes(of: greenImage)
+        let navyPixels = try Self.rgbaBytes(of: navyImage)
+        XCTAssertTrue(greenPixels.contains { $0 < 240 }, "Render must contain actual BrandMark pixels, not blank white")
+        XCTAssertEqual(greenPixels, navyPixels, "BrandMark logo pixels must not change when BrandPalette changes")
     }
 
     private func renderBrandMark(palette: BrandPalette) throws -> CGImage {
@@ -158,18 +122,4 @@ final class BrandMarkTests: XCTestCase {
         return bytes
     }
 
-    private static func contrastRatio(fgHex: String, bgHex: String) throws -> Double {
-        let l1 = try luminance(fgHex)
-        let l2 = try luminance(bgHex)
-        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
-    }
-
-    private static func luminance(_ hex: String) throws -> Double {
-        let clean = hex.replacingOccurrences(of: "#", with: "")
-        guard let v = UInt64(clean, radix: 16) else { throw NSError(domain: "BrandMarkTests", code: 1) }
-        func lin(_ c: Double) -> Double { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-        return 0.2126 * lin(Double((v >> 16) & 0xFF) / 255)
-            + 0.7152 * lin(Double((v >> 8) & 0xFF) / 255)
-            + 0.0722 * lin(Double(v & 0xFF) / 255)
-    }
 }

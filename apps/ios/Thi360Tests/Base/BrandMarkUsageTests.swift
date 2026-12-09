@@ -48,7 +48,7 @@ final class BrandMarkUsageTests: XCTestCase {
         defer { phWindow.isHidden = true }
         XCTAssertGreaterThan(phVC.view.bounds.width, 0)
 
-        XCTAssertNotNil(UIImage(named: "BrandMark"), "BrandMark asset must load from main asset catalog")
+        XCTAssertNotNil(UIImage(named: "BrandLogoFull"), "BrandLogoFull asset must load from main asset catalog")
         let brandMarkSource = try String(
             contentsOf: ContractFixtureLoader.repoRootURL
                 .appendingPathComponent("apps/ios/Thi360/Core/Brand/BrandMark.swift"),

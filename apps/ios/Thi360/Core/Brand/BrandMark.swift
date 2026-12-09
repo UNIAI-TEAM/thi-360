@@ -1,41 +1,28 @@
 import SwiftUI
 
+/// Logo đầy đủ "thi360.vn" (asset `BrandLogoFull`, vector, bản nền tối có chữ "thi" trắng theo appearance).
+/// `markSize` là chiều cao logo; logo không đổi theo bộ màu của app.
 struct BrandMark: View {
     static let maxMarkSize: CGFloat = 96
+    /// Tỉ lệ ngang/dọc của khung vẽ logo 1946×490.
+    static let aspectRatio: CGFloat = 1946.0 / 490.0
 
     let markSize: CGFloat
     let locale: AppLocale
-    var titleFont: Font? = nil
-
-    @Environment(\.brandPalette) private var palette
 
     var clampedMarkSize: CGFloat {
         min(max(16, markSize), Self.maxMarkSize)
     }
 
-    private var resolvedTitleFont: Font {
-        if let titleFont {
-            return titleFont
-        }
-        return clampedMarkSize <= 32 ? .headline.weight(.bold) : .title2.weight(.bold)
-    }
-
     var body: some View {
-        HStack(spacing: clampedMarkSize <= 32 ? 8 : 10) {
-            Image("BrandMark")
-                .renderingMode(.original)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: clampedMarkSize, height: clampedMarkSize)
-                .accessibilityHidden(true)
-
-            Text(ShellStrings.text("shell.app.name", locale: locale))
-                .font(resolvedTitleFont)
-                .foregroundStyle(palette.textColor)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(ShellStrings.text("shell.app.name", locale: locale))
-        .accessibilityIdentifier("brand.mark")
+        Image("BrandLogoFull")
+            .renderingMode(.original)
+            .resizable()
+            .interpolation(.high)
+            .aspectRatio(Self.aspectRatio, contentMode: .fit)
+            .frame(width: clampedMarkSize * Self.aspectRatio, height: clampedMarkSize)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(ShellStrings.text("shell.app.name", locale: locale))
+            .accessibilityIdentifier("brand.mark")
     }
 }

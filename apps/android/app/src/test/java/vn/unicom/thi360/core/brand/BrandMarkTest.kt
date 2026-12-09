@@ -2,14 +2,13 @@ package vn.unicom.thi360.core.brand
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -19,8 +18,6 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import java.io.File
 import javax.imageio.ImageIO
-import kotlin.math.max
-import kotlin.math.min
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import vn.unicom.thi360.R
 import vn.unicom.thi360.core.appearance.AppearanceTokensParser
 import vn.unicom.thi360.core.appearance.PaletteApplicationTest
 import vn.unicom.thi360.core.preferences.AppLocale
@@ -51,18 +49,15 @@ class BrandMarkTest {
             ?: error("Cannot locate src/main/res")
     }
 
-    private fun contrastRatio(fg: Color, bg: Color): Double {
-        val l1 = fg.luminance().toDouble()
-        val l2 = bg.luminance().toDouble()
-        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
-    }
-
     @Test
-    fun nameContrast() {
-        val lightRatio = contrastRatio(BrandPalette.Default.light.text, BrandPalette.Default.light.bgPage)
-        val darkRatio = contrastRatio(BrandPalette.Default.dark.text, BrandPalette.Default.dark.bgPage)
-        assertTrue("Light mode BrandMark name contrast was $lightRatio, expected >= 4.5", lightRatio >= 4.5)
-        assertTrue("Dark mode BrandMark name contrast was $darkRatio, expected >= 4.5", darkRatio >= 4.5)
+    fun logoFullFollowsThemeMode() {
+        assertEquals(R.drawable.ic_brand_logo_full, brandLogoFullRes(ThemeMode.LIGHT))
+        assertEquals(R.drawable.ic_brand_logo_full_dark, brandLogoFullRes(ThemeMode.DARK))
+        val resDir = resolveResDir()
+        val light = File(resDir, "drawable/ic_brand_logo_full.xml").readText()
+        val dark = File(resDir, "drawable/ic_brand_logo_full_dark.xml").readText()
+        assertTrue("Light logo must draw 'thi' in ink #071940", light.contains("#FF071940"))
+        assertTrue("Dark logo must draw 'thi' in white", dark.contains("#FFFFFFFF") && !dark.contains("#FF071940"))
     }
 
     @Test
@@ -86,12 +81,17 @@ class BrandMarkTest {
             assertTrue("BrandMark bitmap must never exceed source 700px", img.width <= 700 && img.height <= 700)
         }
 
-        // 2. Even if caller passes markSize > 96.dp, BrandMark clamps rendered icon size to <= 96.dp.
+        // 2. Even if caller passes markSize > 96.dp, BrandMark clamps rendered icon and full logo height to <= 96.dp.
         composeRule.setContent {
             Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
-                BrandMark(markSize = 180.dp)
+                Column {
+                    BrandMark(markSize = 180.dp, showName = false)
+                    BrandMark(markSize = 180.dp)
+                }
             }
         }
+        val logoBounds = composeRule.onNodeWithTag(BrandMarkTestTags.LOGO_FULL).getUnclippedBoundsInRoot()
+        assertTrue("Full logo height must be clamped <= 96.dp, got ${logoBounds.height}", logoBounds.height <= 96.5.dp)
         val iconBounds = composeRule.onNodeWithTag(BrandMarkTestTags.ICON).getUnclippedBoundsInRoot()
         assertTrue("BrandMark width must be clamped <= 96.dp, got ${iconBounds.width}", iconBounds.width <= 96.5.dp)
         assertTrue("BrandMark height must be clamped <= 96.dp, got ${iconBounds.height}", iconBounds.height <= 96.5.dp)
@@ -119,20 +119,20 @@ class BrandMarkTest {
         }
 
         composeRule.waitForIdle()
-        val defaultIconBitmap = composeRule.onNodeWithTag(BrandMarkTestTags.ICON).captureToImage().asAndroidBitmap()
+        val defaultIconBitmap = composeRule.onNodeWithTag(BrandMarkTestTags.LOGO_FULL).captureToImage().asAndroidBitmap()
         val defaultPixels = IntArray(defaultIconBitmap.width * defaultIconBitmap.height)
         defaultIconBitmap.getPixels(defaultPixels, 0, defaultIconBitmap.width, 0, 0, defaultIconBitmap.width, defaultIconBitmap.height)
 
         composeRule.runOnIdle { palette = navy }
         composeRule.waitForIdle()
-        val navyIconBitmap = composeRule.onNodeWithTag(BrandMarkTestTags.ICON).captureToImage().asAndroidBitmap()
+        val navyIconBitmap = composeRule.onNodeWithTag(BrandMarkTestTags.LOGO_FULL).captureToImage().asAndroidBitmap()
         val navyPixels = IntArray(navyIconBitmap.width * navyIconBitmap.height)
         navyIconBitmap.getPixels(navyPixels, 0, navyIconBitmap.width, 0, 0, navyIconBitmap.width, navyIconBitmap.height)
 
         assertEquals(defaultIconBitmap.width, navyIconBitmap.width)
         assertEquals(defaultIconBitmap.height, navyIconBitmap.height)
         assertArrayEquals(
-            "BrandMark icon pixels must stay identical when BrandPalette changes from default to navy",
+            "BrandMark logo pixels must stay identical when BrandPalette changes from default to navy",
             defaultPixels,
             navyPixels,
         )

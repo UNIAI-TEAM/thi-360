@@ -1,20 +1,20 @@
 {
   "id": "privacy",
   "locale": "en",
-  "version": "2026-11-26",
+  "version": "2026-12-09",
   "status": "published",
-  "contentHash": "9581517d7d77cfa9d2e6d838a8270bfd0269fef3ef3013398dc0e961e1cb766c",
-  "effectiveDate": "2026-11-26",
-  "title": "Information Privacy Policy of Thi360",
+  "contentHash": "e9ff17aedc208cbe46cf7e59b42e0eeb16da3e3ebc344fe767a427ee07dbba73",
+  "effectiveDate": "2026-12-09",
+  "title": "Information Privacy Policy of thi360.vn",
   "note": "This English version is a translation. If it differs from the Vietnamese version, the Vietnamese version prevails.",
   "blocks": [
     {
       "type": "paragraph",
-      "text": "This policy explains what information Thi360 collects from users of the website thi360.vn and the Thi360 app (Android, iOS), how it is used, how long it is retained, who may access it, and what rights users have. Thi360 is operated by HSA Education Investment and Development Joint Stock Company."
+      "text": "This policy explains what information thi360.vn collects from users of the website thi360.vn and the Thi360 app (Android, iOS), how it is used, how long it is retained, who may access it, and what rights users have. thi360.vn is operated by HSA Education Investment and Development Joint Stock Company."
     },
     {
       "type": "paragraph",
-      "text": "Thi360 does not sell or trade users' personal information to third parties for commercial purposes."
+      "text": "thi360.vn does not sell or trade users' personal information to third parties for commercial purposes."
     },
     {
       "type": "heading",
@@ -23,7 +23,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Thi360 collects the following information:"
+      "text": "thi360.vn collects the following information:"
     },
     {
       "type": "table",
@@ -40,7 +40,7 @@
         ],
         [
           "Sign-in",
-          "Password (stored in hashed form; unreadable by Thi360), sign-in timestamps, sign-in sessions",
+          "Password (stored in hashed form; unreadable by thi360.vn), sign-in timestamps, sign-in sessions",
           "Signing in, changing password"
         ],
         [
@@ -67,7 +67,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Thi360 does not collect or store card numbers, bank accounts, or payment passwords. Customers enter those details directly on the VNPAY gateway page."
+      "text": "thi360.vn does not collect or store card numbers, bank accounts, or payment passwords. Customers enter those details directly on the VNPAY gateway page."
     },
     {
       "type": "paragraph",
@@ -115,7 +115,7 @@
       "items": [
         "Account information and exam submissions are retained for as long as the account exists.",
         "When a user self-deletes their account in the app or on the website, the account is closed immediately and full name, email, phone number, and profile photo are removed immediately from the account profile; exam submissions are retained without personal identifiers. System audit logs (which may retain username and email in past entries) are kept for system security and dispute resolution; emails sent to the user are retained for 30 days. Deletion cannot be undone.",
-        "When a user requests account deletion via email or phone, Thi360 completes it within 30 days after verifying the request.",
+        "When a user requests account deletion via email or phone, thi360.vn completes it within 30 days after verifying the request.",
         "Order, payment, and invoice records are retained for the period required by accounting and tax laws, including after account deletion.",
         "Technical logs are retained for as long as needed for operations and security."
       ]
@@ -130,7 +130,7 @@
       "ordered": false,
       "items": [
         "Authorized personnel of HSA Education Investment and Development Joint Stock Company, within the scope of their duties.",
-        "Contracted service providers working for Thi360, receiving only the data required for their work: VNPAY payment gateway (transaction details), server and storage infrastructure providers, email delivery providers, and technical development and operations providers.",
+        "Contracted service providers working for thi360.vn, receiving only the data required for their work: VNPAY payment gateway (transaction details), server and storage infrastructure providers, email delivery providers, and technical development and operations providers.",
         "Competent state authorities when requested in accordance with applicable law."
       ]
     },
@@ -164,7 +164,7 @@
         "View and edit full name, phone number, profile photo, and email in the Profile section of the website and app.",
         "Change password in the Account section.",
         "Self-delete account: in the app, go to Account and choose \"Delete account\"; on the website, open thi360.vn/account/delete. Users confirm with their password. Accounts with an in-progress attempt or an order being checked must finish them first.",
-        "Request a copy of personal data, request deletion of the account and personal data instead of self-deletion, or withdraw consent to product updates by emailing hsaeducation.jsc@gmail.com from the registered email address or calling 0968964334. Thi360 responds within 3 business days.",
+        "Request a copy of personal data, request deletion of the account and personal data instead of self-deletion, or withdraw consent to product updates by emailing hsaeducation.jsc@gmail.com from the registered email address or calling 0968964334. thi360.vn responds within 3 business days.",
         "Users under 15 years old require parent or legal guardian consent when registering; a parent or legal guardian may exercise the rights above on their behalf."
       ]
     },
@@ -180,7 +180,7 @@
         "Data transmitted between devices and servers is encrypted (HTTPS).",
         "Passwords are stored in hashed form; app sign-in sessions are stored in the operating system's secure storage.",
         "Staff data access is role-based and logged.",
-        "In the event of a personal data breach, Thi360 notifies affected users and competent authorities in accordance with applicable law."
+        "In the event of a personal data breach, thi360.vn notifies affected users and competent authorities in accordance with applicable law."
       ]
     },
     {
@@ -190,7 +190,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Users may submit complaints about misuse of personal information by calling 0968964334 or emailing hsaeducation.jsc@gmail.com. Thi360 receives, verifies, and responds within 7 business days. Thi360 commits to using information solely to provide and improve services, resolve disputes, and comply with requests from competent authorities under applicable law."
+      "text": "Users may submit complaints about misuse of personal information by calling 0968964334 or emailing hsaeducation.jsc@gmail.com. thi360.vn receives, verifies, and responds within 7 business days. thi360.vn commits to using information solely to provide and improve services, resolve disputes, and comply with requests from competent authorities under applicable law."
     },
     {
       "type": "heading",
@@ -199,7 +199,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Thi360 may update this policy. Updated versions are published on thi360.vn and in the app with an effective date."
+      "text": "thi360.vn may update this policy. Updated versions are published on thi360.vn and in the app with an effective date."
     }
   ]
 }

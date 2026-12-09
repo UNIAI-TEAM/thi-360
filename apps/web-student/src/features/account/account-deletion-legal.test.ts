@@ -34,13 +34,13 @@ function findListAfterHeading(doc: LegalDocument, headingPattern: RegExp): strin
 }
 
 describe("Chính sách bảo mật thông tin nêu quyền tự xóa tài khoản (AC-14)", () => {
-  it("privacy.vi.json và privacy.en.json ở phiên bản 2026-11-26, trạng thái published và nêu tự xóa trong app lẫn trên website", () => {
+  it("privacy.vi.json và privacy.en.json ở phiên bản 2026-12-09, trạng thái published và nêu tự xóa trong app lẫn trên website", () => {
     const viDoc = readLegal("privacy.vi.json");
     const enDoc = readLegal("privacy.en.json");
 
-    expect(viDoc.version).toBe("2026-11-26");
+    expect(viDoc.version).toBe("2026-12-09");
     expect(viDoc.status).toBe("published");
-    expect(enDoc.version).toBe("2026-11-26");
+    expect(enDoc.version).toBe("2026-12-09");
     expect(enDoc.status).toBe("published");
 
     const viRightsItems = findListAfterHeading(viDoc, /Quyền của người dùng/i);

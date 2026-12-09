@@ -15,7 +15,6 @@ let repoRoot = scriptURL
 let sourceURL = repoRoot.appendingPathComponent("docs/design/app-hoc-vien/brand/thi360-icon.png")
 let assetsRoot = repoRoot.appendingPathComponent("apps/ios/Thi360/Resources/Assets.xcassets", isDirectory: true)
 let appIconDir = assetsRoot.appendingPathComponent("AppIcon.appiconset", isDirectory: true)
-let brandMarkDir = assetsRoot.appendingPathComponent("BrandMark.imageset", isDirectory: true)
 
 func fail(_ message: String) -> Never {
     fputs("make-brand-images: \(message)\n", stderr)
@@ -115,39 +114,8 @@ func renderIconOnWhite(canvasSize: Int, markSize: Int) -> CGImage {
     return rendered
 }
 
-func writeTransparentPNG(size: Int, to url: URL) throws {
-    guard size <= sourceImage.width else {
-        fail("Refusing to upscale BrandMark to \(size)px from \(sourceImage.width)px")
-    }
-    guard let ctx = CGContext(
-        data: nil,
-        width: size,
-        height: size,
-        bitsPerComponent: 8,
-        bytesPerRow: 0,
-        space: srgbSpace,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-    ) else {
-        fail("Failed creating BrandMark context")
-    }
-    ctx.clear(CGRect(x: 0, y: 0, width: size, height: size))
-    ctx.interpolationQuality = .high
-    ctx.draw(sourceImage, in: CGRect(x: 0, y: 0, width: size, height: size))
-    guard let rendered = ctx.makeImage() else {
-        fail("Failed extracting BrandMark image")
-    }
-    guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-        fail("Failed creating PNG destination at \(url.path)")
-    }
-    CGImageDestinationAddImage(destination, rendered, nil)
-    guard CGImageDestinationFinalize(destination) else {
-        fail("Failed writing BrandMark PNG at \(url.path)")
-    }
-}
-
 do {
     try fileManager.createDirectory(at: appIconDir, withIntermediateDirectories: true)
-    try fileManager.createDirectory(at: brandMarkDir, withIntermediateDirectories: true)
 
     let appIconImage = renderIconOnWhite(canvasSize: 1024, markSize: 700)
     try writeOpaquePNG(appIconImage, to: appIconDir.appendingPathComponent("AppIcon.png"))
@@ -170,40 +138,6 @@ do {
     """
     try appIconContents.write(to: appIconDir.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
 
-    try writeTransparentPNG(size: 96, to: brandMarkDir.appendingPathComponent("BrandMark@1x.png"))
-    try writeTransparentPNG(size: 192, to: brandMarkDir.appendingPathComponent("BrandMark@2x.png"))
-    try writeTransparentPNG(size: 288, to: brandMarkDir.appendingPathComponent("BrandMark@3x.png"))
-
-    let brandMarkContents = """
-    {
-      "images" : [
-        {
-          "filename" : "BrandMark@1x.png",
-          "idiom" : "universal",
-          "scale" : "1x"
-        },
-        {
-          "filename" : "BrandMark@2x.png",
-          "idiom" : "universal",
-          "scale" : "2x"
-        },
-        {
-          "filename" : "BrandMark@3x.png",
-          "idiom" : "universal",
-          "scale" : "3x"
-        }
-      ],
-      "info" : {
-        "author" : "xcode",
-        "version" : 1
-      },
-      "properties" : {
-        "template-rendering-intent" : "original"
-      }
-    }
-    """
-    try brandMarkContents.write(to: brandMarkDir.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
-
     let args = CommandLine.arguments
     if let previewFlagIndex = args.firstIndex(of: "--preview-dir"), previewFlagIndex + 1 < args.count {
         let previewDir = URL(fileURLWithPath: args[previewFlagIndex + 1], isDirectory: true)
@@ -215,7 +149,7 @@ do {
         }
     }
 
-    print("Generated AppIcon (1024x1024, mark 700x700) and BrandMark (96/192/288 px).")
+    print("Generated AppIcon (1024x1024, mark 700x700).")
 } catch {
     fail(error.localizedDescription)
 }

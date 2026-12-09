@@ -43,8 +43,9 @@
   width: 2.375rem;
   overflow: hidden;
 }
-.brandClip img {
-  width: 6.5625rem;
+/* Logo chữ 1946×490: rộng 9rem cao 2,25rem; thu gọn chỉ lộ hình dấu (24% bề ngang ≈ 2,1rem, chữ "t" bắt đầu ở 2,6rem). */
+.brandClip svg {
+  width: 9rem;
   height: auto;
   max-width: none;
 }
@@ -52,7 +53,7 @@
   padding-inline-start: 1.5rem;
 }
 .shell[data-expanded="true"] .brandClip {
-  width: 6.5625rem;
+  width: 9rem;
 }
 .crumbs {
   padding-inline-start: var(--gutter);

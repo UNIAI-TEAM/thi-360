@@ -7,6 +7,12 @@ import type { LegalDocument } from "./legal-document";
 import { LegalDocumentPage } from "./legal-document-page";
 import { getLegalDocument } from "./legal-documents";
 
+function dmy(isoDate: string | null): string {
+  if (!isoDate) throw new Error("published legal document has no effective date");
+  const [year, month, day] = isoDate.split("-");
+  return `${day}/${month}/${year}`;
+}
+
 describe("LegalDocumentPage", () => {
   it("rendersEveryBlock", () => {
     for (const [id, breadcrumbTitle] of [
@@ -21,7 +27,7 @@ describe("LegalDocumentPage", () => {
       expect(within(nav).getByText(breadcrumbTitle)).toHaveAttribute("aria-current", "page");
 
       expect(screen.getByRole("heading", { level: 1, name: doc.title })).toBeInTheDocument();
-      expect(screen.getByText("Có hiệu lực từ 26/11/2026")).toBeInTheDocument();
+      expect(screen.getByText(`Có hiệu lực từ ${dmy(doc.effectiveDate)}`)).toBeInTheDocument();
 
       for (const block of doc.blocks) {
         if (block.type === "heading") {
@@ -64,7 +70,7 @@ describe("LegalDocumentPage", () => {
       });
 
       expect(screen.getByRole("heading", { level: 1, name: doc.title })).toBeInTheDocument();
-      expect(screen.getByText("Effective from 26/11/2026")).toBeInTheDocument();
+      expect(screen.getByText(`Effective from ${dmy(doc.effectiveDate)}`)).toBeInTheDocument();
       expect(
         screen.getByText(
           "This English version is a translation. If it differs from the Vietnamese version, the Vietnamese version prevails.",
@@ -97,7 +103,7 @@ describe("LegalDocumentPage", () => {
       const viDoc = getLegalDocument(id, "vi");
       const viView = renderWithProviders(<LegalDocumentPage doc={viDoc} breadcrumbTitle={viDoc.title} />);
       expect(screen.queryByText("Bản nháp, chờ đơn vị vận hành xác nhận.")).not.toBeInTheDocument();
-      expect(screen.getByText("Có hiệu lực từ 26/11/2026")).toBeInTheDocument();
+      expect(screen.getByText(`Có hiệu lực từ ${dmy(viDoc.effectiveDate)}`)).toBeInTheDocument();
       viView.unmount();
 
       const enDoc = getLegalDocument(id, "en");
@@ -106,7 +112,7 @@ describe("LegalDocumentPage", () => {
         messages: enMessages,
       });
       expect(screen.queryByText("Draft, pending confirmation by the operator.")).not.toBeInTheDocument();
-      expect(screen.getByText("Effective from 26/11/2026")).toBeInTheDocument();
+      expect(screen.getByText(`Effective from ${dmy(enDoc.effectiveDate)}`)).toBeInTheDocument();
       enView.unmount();
     }
   });

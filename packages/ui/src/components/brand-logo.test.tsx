@@ -3,21 +3,15 @@ import { describe, expect, it } from "vitest";
 import { BrandLogo, BrandWordmark } from "./brand-logo";
 
 describe("BrandLogo", () => {
-  it("is decorative by default and uses unique gradient IDs across instances", () => {
-    const { container } = render(
-      <div>
-        <BrandLogo />
-        <BrandLogo />
-      </div>,
-    );
-    const svgs = container.querySelectorAll("svg");
-    expect(svgs).toHaveLength(2);
-    expect(svgs[0]).toHaveAttribute("aria-hidden", "true");
-    expect(svgs[0]).not.toHaveAttribute("role");
-
-    const gradientIds = [...container.querySelectorAll("linearGradient")].map((node) => node.getAttribute("id"));
-    expect(gradientIds).toHaveLength(4);
-    expect(new Set(gradientIds).size).toBe(4);
+  it("is decorative by default and draws the blue ring and orange tick", () => {
+    const { container } = render(<BrandLogo />);
+    const svg = container.querySelector("svg");
+    expect(svg).toHaveAttribute("aria-hidden", "true");
+    expect(svg).not.toHaveAttribute("role");
+    expect([...container.querySelectorAll("path")].map((path) => path.getAttribute("fill"))).toEqual([
+      "#058AFC",
+      "#FB7409",
+    ]);
   });
 
   it("exposes role=img and aria-label when label is provided", () => {
@@ -28,17 +22,25 @@ describe("BrandLogo", () => {
 });
 
 describe("BrandWordmark", () => {
-  it("renders the horizontal lockup asset with accessible alt text", () => {
+  it("renders the horizontal lockup inline with an accessible name", () => {
     render(<BrandWordmark alt="Thi360" />);
-    const img = screen.getByRole("img", { name: "Thi360" });
-    expect(img).toHaveAttribute("src", "/logo-full.png");
-    expect(img).not.toHaveAttribute("aria-hidden");
+    const logo = screen.getByRole("img", { name: "Thi360" });
+    expect(logo.tagName.toLowerCase()).toBe("svg");
+    expect(logo).toHaveAttribute("viewBox", "0 0 1946 490");
+    expect(logo).not.toHaveAttribute("aria-hidden");
+  });
+
+  it("switches the 'thi' letters to white under the dark theme instead of adding a light backing", () => {
+    const { container } = render(<BrandWordmark alt="Thi360" />);
+    const ink = container.querySelector("path[class]");
+    expect(ink).toHaveClass("fill-[#071940]", "[[data-theme='dark']_&]:fill-white");
+    expect(container.querySelector("svg")?.getAttribute("class")).not.toContain("bg-white");
   });
 
   it("marks empty alt wordmarks as aria-hidden", () => {
     const { container } = render(<BrandWordmark alt="" />);
-    const img = container.querySelector("img");
-    expect(img).toHaveAttribute("aria-hidden", "true");
-    expect(img).toHaveAttribute("alt", "");
+    const svg = container.querySelector("svg");
+    expect(svg).toHaveAttribute("aria-hidden", "true");
+    expect(svg).not.toHaveAttribute("role");
   });
 });

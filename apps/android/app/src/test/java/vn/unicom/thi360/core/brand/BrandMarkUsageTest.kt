@@ -42,8 +42,7 @@ class BrandMarkUsageTest {
             }
         }
         composeRule.onNodeWithTag(BrandMarkTestTags.CONTAINER).assertIsDisplayed()
-        composeRule.onNodeWithTag(BrandMarkTestTags.ICON).assertIsDisplayed()
-        composeRule.onNodeWithTag(BrandMarkTestTags.NAME).assertIsDisplayed()
+        composeRule.onNodeWithTag(BrandMarkTestTags.LOGO_FULL).assertIsDisplayed()
     }
 
     @Test
@@ -63,8 +62,7 @@ class BrandMarkUsageTest {
             }
         }
         composeRule.onNodeWithTag(BrandMarkTestTags.CONTAINER).assertIsDisplayed()
-        composeRule.onNodeWithTag(BrandMarkTestTags.ICON).assertIsDisplayed()
-        composeRule.onNodeWithTag(BrandMarkTestTags.NAME).assertIsDisplayed()
+        composeRule.onNodeWithTag(BrandMarkTestTags.LOGO_FULL).assertIsDisplayed()
     }
 
     @Test

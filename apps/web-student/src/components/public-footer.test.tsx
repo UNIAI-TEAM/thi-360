@@ -11,7 +11,7 @@ describe("PublicFooter", () => {
   it("renders web logo, company details, 4 columns, legal links and copyright bar in Vietnamese without dead social links", () => {
     renderWithProviders(<PublicFooter variant="landing" />);
 
-    expect(screen.getByRole("img", { name: "Thi360" })).toHaveAttribute("src", "/logo-full.png");
+    expect(screen.getByRole("img", { name: "Thi360" })).toHaveAttribute("viewBox", "0 0 1946 490");
     expect(screen.getByText("CÔNG TY CỔ PHẦN ĐẦU TƯ VÀ PHÁT TRIỂN GIÁO DỤC HSA")).toBeInTheDocument();
     expect(screen.getByText(/0109600534/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "hsaeducation.jsc@gmail.com" })).toHaveAttribute(
@@ -73,12 +73,12 @@ describe("PublicFooter", () => {
     const defaultView = renderWithProviders(<PublicFooter />);
     const defaultFooter = screen.getByRole("contentinfo");
     expect(defaultFooter).not.toHaveClass(landingClass);
-    expect(defaultFooter.querySelectorAll("svg").length).toBeGreaterThan(0);
+    expect(defaultFooter.querySelectorAll("svg:not([role=img])").length).toBeGreaterThan(0);
     defaultView.unmount();
 
     renderWithProviders(<PublicFooter variant="landing" />);
     const landingFooter = screen.getByRole("contentinfo");
     expect(landingFooter).toHaveClass(landingClass);
-    expect(landingFooter.querySelectorAll("svg")).toHaveLength(0);
+    expect(landingFooter.querySelectorAll("svg:not([role=img])")).toHaveLength(0);
   });
 });
