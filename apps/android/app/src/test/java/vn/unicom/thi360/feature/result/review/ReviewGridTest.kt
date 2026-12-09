@@ -45,7 +45,6 @@ class ReviewGridTest {
         val response = AttemptReviewResponse(
             attemptId = UUID.fromString(ResultTestFixtures.ATTEMPT_UUID_1),
             state = AttemptReviewResponse.State.SCORED,
-            resultView = "FULL_SOLUTION",
             parts = listOf(AttemptReviewPart(partId = partId, partCode = "P1", ord = 0, state = "CLOSED")),
             items = listOf(
                 leafItem(partId, 1, 1, AttemptReviewItem.Outcome.CORRECT, "Câu hỏi số 1"),

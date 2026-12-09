@@ -20,6 +20,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.mockwebserver.MockResponse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +32,8 @@ import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.StaleBannerTestTags
+import vn.unicom.thi360.feature.orders.domain.OrderBenefits
+import vn.unicom.thi360.feature.orders.domain.PaymentFormatters
 import vn.unicom.thi360.feature.orders.ui.OrderDetailScreen
 import vn.unicom.thi360.feature.orders.ui.PaymentTestTags
 import vn.unicom.thi360.feature.orders.viewmodel.OrderDetailViewModel
@@ -248,6 +251,87 @@ class OrderDetailScreenTest {
         } finally {
             scope2.cancel()
             staleHarness.close()
+        }
+    }
+
+    @Test
+    fun readBenefitsSnapshotIgnoresLegacyPracticeAndUnknownKeys() {
+        val raw = mapOf(
+            "aiExplanation" to JsonPrimitive(true),
+            "strengthWeakness" to JsonPrimitive(false),
+            "practice" to JsonPrimitive(true),
+            "futureFlag" to JsonPrimitive(true),
+            "note" to JsonPrimitive("  Áp dụng cho mỗi lượt làm bài  "),
+        )
+        assertEquals(
+            OrderBenefits(
+                aiExplanation = true,
+                strengthWeakness = false,
+                note = "Áp dụng cho mỗi lượt làm bài",
+            ),
+            PaymentFormatters.readBenefitsSnapshot(raw),
+        )
+    }
+
+    @Test
+    fun legacyOrderWithPracticeShowsOnlyTwoBenefitsWithoutErrorsInViAndEn() {
+        val legacyDetail = PaymentTestFixtures.mutateJson("orders-detail-200-fulfilled.json") { obj ->
+            JsonObject(
+                obj + mapOf(
+                    "benefits" to buildJsonObject {
+                        put("aiExplanation", true)
+                        put("strengthWeakness", true)
+                        put("practice", true)
+                        put("note", "Áp dụng cho mỗi lượt làm bài trong thời hạn đã mua.")
+                    },
+                ),
+            )
+        }
+        val host = ComposeSlotHost(composeRule)
+        for (locale in listOf(AppLocale.VI, AppLocale.EN)) {
+            val harness = PaymentTestFixtures.createHarness {
+                respondJson("GET", "/api/v1/me/orders/${PaymentTestFixtures.ORDER_CODE}", 200, legacyDetail)
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            val vm = OrderDetailViewModel(
+                orderCode = PaymentTestFixtures.ORDER_CODE,
+                gateway = PaymentTestFixtures.createGateway(harness),
+                scope = scope,
+            )
+            try {
+                vm.load()
+                host.set {
+                    Thi360Theme(preferences = AppPreferences(locale = locale)) {
+                        OrderDetailScreen(
+                            viewModel = vm,
+                            supportContact = SupportContact(),
+                            onBack = {},
+                            onOpenOrders = {},
+                            onOpenOrder = {},
+                            onOpenMyExams = {},
+                            onSwitchAccount = {},
+                        )
+                    }
+                }
+                composeRule.waitUntil(5_000) {
+                    composeRule.onAllNodesWithTag(PaymentTestTags.ORDER_DETAIL_SNAPSHOT_CARD).fetchSemanticsNodes().isNotEmpty()
+                }
+                if (locale == AppLocale.VI) {
+                    composeRule.onNodeWithText("Giải thích bằng AI: Có").performScrollTo().assertIsDisplayed()
+                    composeRule.onNodeWithText("Đánh giá điểm mạnh, điểm yếu: Có").performScrollTo().assertIsDisplayed()
+                    composeRule.onNodeWithText("Ôn luyện bổ sung", substring = true).assertDoesNotExist()
+                    composeRule.onNodeWithText("Xem kết quả", substring = true).assertDoesNotExist()
+                } else {
+                    composeRule.onNodeWithText("AI explanations: Yes").performScrollTo().assertIsDisplayed()
+                    composeRule.onNodeWithText("Strengths and weaknesses: Yes").performScrollTo().assertIsDisplayed()
+                    composeRule.onNodeWithText("Extra practice", substring = true).assertDoesNotExist()
+                    composeRule.onNodeWithText("Result view", substring = true).assertDoesNotExist()
+                }
+                composeRule.onNodeWithText("Áp dụng cho mỗi lượt làm bài trong thời hạn đã mua.").performScrollTo().assertIsDisplayed()
+            } finally {
+                scope.cancel()
+                harness.close()
+            }
         }
     }
 }

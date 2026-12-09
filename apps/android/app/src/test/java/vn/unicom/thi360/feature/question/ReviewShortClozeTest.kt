@@ -13,7 +13,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import vn.unicom.thi360.feature.question.model.QuestionMode
-import vn.unicom.thi360.feature.question.model.ReviewLevel
 import vn.unicom.thi360.feature.question.ui.QuestionTestTags
 import vn.unicom.thi360.feature.question.ui.QuestionView
 
@@ -45,15 +44,15 @@ class ReviewShortClozeTest {
     }
 
     @Test
-    fun shortAnswerScoreOnlyHidesAcceptedAnswersAndSolution() {
+    fun shortAnswerWithoutKeyOrSolutionHidesAcceptedAnswersAndSolution() {
         val sample = QuestionSamplesLoader.loadByKey("short")
-        val scoreOnly = sample.review.copy(level = ReviewLevel.SCORE_ONLY)
+        val withoutKeyOrSolution = sample.review.copy(key = null, solutionHtml = null)
         composeRule.setContent {
             QuestionTestHost {
                 QuestionView(
                     item = sample.item,
                     answer = sample.submitted,
-                    mode = QuestionMode.Review(scoreOnly),
+                    mode = QuestionMode.Review(withoutKeyOrSolution),
                 )
             }
         }

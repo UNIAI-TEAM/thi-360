@@ -47,6 +47,95 @@ internal object ResultTestFixtures {
             readIndexedRaw("getReview", 200, variant),
         )
 
+    fun loadLegacyScoreReview(stateVariant: String): AttemptReviewResponse {
+        val indexed = ContractFixtureIndex.loadAll().firstOrNull {
+            it.operationId == "getReview" &&
+                it.statusCode == 200 &&
+                it.variant == "legacy-score-$stateVariant"
+        }
+        if (indexed != null) {
+            return json.decodeFromString(
+                AttemptReviewResponse.serializer(),
+                indexed.file.readText(Charsets.UTF_8),
+            )
+        }
+        val partId = "00000000-0000-7000-8000-000000000901"
+        val mcqId = "00000000-0000-7000-8000-000000000911"
+        val essayId = "00000000-0000-7000-8000-000000000912"
+        val mcqAsset = "/api/v1/me/attempts/$ATTEMPT_UUID_1/assets/00000000-0000-7000-8000-000000000921"
+        val essayAsset = "/api/v1/me/attempts/$ATTEMPT_UUID_1/assets/00000000-0000-7000-8000-000000000922"
+        val mcqItemJson = """
+            {
+              "itemId": "$mcqId",
+              "partId": "$partId",
+              "partCode": "P1",
+              "displayNo": 1,
+              "ord": 1,
+              "questionType": "SINGLE_CHOICE",
+              "content": "<p>Câu trắc nghiệm lượt cũ</p>",
+              "body": {
+                "options": [
+                  {"id": "a", "content": "<p>Phương án A</p>"},
+                  {"id": "b", "content": "<p>Phương án B</p>"}
+                ]
+              },
+              "studentAnswer": {"type": "SINGLE_CHOICE", "optionId": "a"},
+              "pointsMax": 1,
+              "earnedPoints": 1,
+              "outcome": "CORRECT",
+              "expectedAnswer": {"expectedOptionIds": ["a"]},
+              "solution": "<p>Lời giải trắc nghiệm</p><p><img src=\"$mcqAsset\" alt=\"Hinh MCQ\" /></p>"
+            }
+        """.trimIndent()
+        val gradedEssayJson = """
+            {
+              "itemId": "$essayId",
+              "partId": "$partId",
+              "partCode": "P1",
+              "displayNo": 2,
+              "ord": 2,
+              "questionType": "ESSAY",
+              "content": "<p>Câu tự luận lượt cũ</p>",
+              "studentAnswer": {"type": "ESSAY", "html": "<p>Bài làm tự luận</p>", "wordCount": 4},
+              "pointsMax": 5,
+              "earnedPoints": 4.5,
+              "outcome": "PARTIAL",
+              "solution": "<p>Lời giải tự luận</p><p><img src=\"$essayAsset\" alt=\"Hinh Essay\" /></p>",
+              "essayFeedback": {
+                "comment": "Lập luận rõ ràng, đủ ý.",
+                "points": 4.5,
+                "criteria": [
+                  {"id": "Nội dung", "points": 4.5, "comment": "Đáp ứng yêu cầu"}
+                ]
+              }
+            }
+        """.trimIndent()
+        val raw = when (stateVariant) {
+            "scored" -> """
+                {
+                  "attemptId": "$ATTEMPT_UUID_1",
+                  "state": "SCORED",
+                  "parts": [
+                    {"partId": "$partId", "partCode": "P1", "partName": "Phần 1", "ord": 0, "state": "CLOSED", "pendingReview": false, "score": 5.5, "maxScore": 6}
+                  ],
+                  "items": [$mcqItemJson, $gradedEssayJson]
+                }
+            """.trimIndent()
+            "pending-review", "regrading" -> """
+                {
+                  "attemptId": "$ATTEMPT_UUID_1",
+                  "state": "PENDING_REVIEW",
+                  "parts": [
+                    {"partId": "$partId", "partCode": "P1", "partName": "Phần 1", "ord": 0, "state": "CLOSED", "pendingReview": true, "score": 1, "maxScore": 6}
+                  ],
+                  "items": [$mcqItemJson]
+                }
+            """.trimIndent()
+            else -> error("Unknown legacy state variant: $stateVariant")
+        }
+        return json.decodeFromString(AttemptReviewResponse.serializer(), raw)
+    }
+
     fun loadCatalogOptions(variant: String): Map<String, CatalogOptionItem> {
         val raw = readIndexedRaw("getOptions", 200, variant)
         val dtos = json.decodeFromString(ListSerializer(CatalogOptionResponse.serializer()), raw)
