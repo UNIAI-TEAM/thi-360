@@ -28,6 +28,7 @@ export function ShortAnswerQuestion({
   onToggleFlag,
   review,
   headingLevel,
+  renderAfterSolution,
   showSymbolBar,
   className,
 }: KitQuestionProps<KitQuestionOf<ShortAnswerBody>, ShortAnswerAnswer> & {
@@ -61,6 +62,7 @@ export function ShortAnswerQuestion({
         ) : undefined
       }
       reviewSolutionHtml={reviewSolution(mode, resolved)}
+      afterSolution={mode === "review" ? renderAfterSolution?.(question.id) : undefined}
       className={className}
     >
       <div className="flex max-w-[26rem] flex-col gap-2">

@@ -48,6 +48,7 @@ export function MatchingQuestion({
   onToggleFlag,
   review,
   headingLevel,
+  renderAfterSolution,
   className,
   matchUi = "select",
   locked = false,
@@ -89,6 +90,7 @@ export function MatchingQuestion({
         ) : undefined
       }
       reviewSolutionHtml={reviewSolution(mode, resolved)}
+      afterSolution={mode === "review" ? renderAfterSolution?.(question.id) : undefined}
       scoring={scoring}
       className={className}
     >

@@ -34,6 +34,7 @@ export function TrueFalseQuestion({
   onToggleFlag,
   review,
   headingLevel,
+  renderAfterSolution,
   className,
   scoring,
 }: KitQuestionProps<KitQuestionOf<TrueFalseBody>, TrueFalseAnswer> & {
@@ -58,6 +59,7 @@ export function TrueFalseQuestion({
         ) : undefined
       }
       reviewSolutionHtml={reviewSolution(mode, resolved)}
+      afterSolution={mode === "review" ? renderAfterSolution?.(question.id) : undefined}
       scoring={scoring}
       className={className}
     >

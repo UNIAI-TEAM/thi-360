@@ -1,8 +1,10 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { UI_STRINGS_VI } from "../../messages/ui-strings";
+import { Question } from "../question";
+import { QuestionFrame } from "../question-frame";
 import type { AnswerValue, KitQuestion, QuestionReview } from "../types";
-import { all, Live, questionSet, setChildA, setChildB } from "./fixtures";
+import { all, Live, questionSet, setChildA, setChildB, single } from "./fixtures";
 
 const t = UI_STRINGS_VI.question;
 const SOLUTION = "<p>Lời giải mẫu: lấy 7 nhân 6.</p>";
@@ -79,5 +81,137 @@ describe("Lời giải soạn sẵn ở chế độ xem lại, mọi dạng câu
     const { question, value } = cases[0]!;
     render(<Live question={question} initial={value} review={review({ solutionHtml: SOLUTION })} />);
     expect(screen.queryByText(t.solutionLabel)).toBeNull();
+  });
+});
+
+describe("afterSolution và renderAfterSolution (T15, D-31)", () => {
+  it("QuestionFrame dựng afterSolution ngay sau SolutionBlock và giữ nguyên khi không truyền", () => {
+    const withoutSlot = render(
+      <QuestionFrame question={single} reviewOutcome="CORRECT" reviewSolutionHtml={SOLUTION}>
+        <div>answer-body</div>
+      </QuestionFrame>,
+    );
+    const baselineHtml = withoutSlot.container.innerHTML;
+    withoutSlot.unmount();
+
+    const { container, rerender } = render(
+      <QuestionFrame
+        question={single}
+        reviewOutcome="CORRECT"
+        reviewSolutionHtml={SOLUTION}
+        afterSolution={<div data-testid="after-slot">AI slot</div>}
+      >
+        <div>answer-body</div>
+      </QuestionFrame>,
+    );
+    const solutionEl = screen.getByText(t.solutionLabel).parentElement!;
+    const slotEl = screen.getByTestId("after-slot");
+    expect(solutionEl.nextElementSibling).toBe(slotEl);
+
+    rerender(
+      <QuestionFrame question={single} reviewOutcome="CORRECT" reviewSolutionHtml={SOLUTION}>
+        <div>answer-body</div>
+      </QuestionFrame>,
+    );
+    expect(container.innerHTML).toBe(baselineHtml);
+  });
+
+  it.each(all.map(({ question, value }) => ({ name: question.body.type, question, value })))(
+    "$name: renderAfterSolution(itemId) dựng ngay dưới Lời giải (hoặc sau phần đáp án khi không có lời giải)",
+    ({ question, value }) => {
+      const renderAfterSolution = vi.fn((itemId: string) => <div data-testid={`slot-${itemId}`}>slot-{itemId}</div>);
+      const { rerender } = render(
+        <Question
+          question={question}
+          mode="review"
+          value={value}
+          review={review({ solutionHtml: SOLUTION })}
+          renderAfterSolution={renderAfterSolution}
+        />,
+      );
+      expect(renderAfterSolution).toHaveBeenCalledWith(question.id);
+      const solutionEl = screen.getByText(t.solutionLabel).parentElement!;
+      expect(solutionEl.nextElementSibling).toBe(screen.getByTestId(`slot-${question.id}`));
+
+      rerender(
+        <Question
+          question={question}
+          mode="review"
+          value={value}
+          review={review({ solutionHtml: null })}
+          renderAfterSolution={renderAfterSolution}
+        />,
+      );
+      expect(screen.queryByText(t.solutionLabel)).toBeNull();
+      expect(screen.getByTestId(`slot-${question.id}`)).toBeInTheDocument();
+    },
+  );
+
+  it("QUESTION_SET: mỗi câu con gọi renderAfterSolution(child.id), câu cha không gọi và không dựng", () => {
+    const seen: string[] = [];
+    render(
+      <Question
+        question={questionSet}
+        mode="review"
+        value={{ children: { "q-set-a": { optionId: "o1" }, "q-set-b": { text: "42" } } }}
+        review={{
+          outcome: "CORRECT",
+          earned: 2,
+          max: 2,
+          solutionHtml: SOLUTION,
+          children: {
+            "q-set-a": review({ solutionHtml: SOLUTION }),
+            "q-set-b": review({ solutionHtml: null }),
+          },
+        }}
+        renderAfterSolution={(itemId) => {
+          seen.push(itemId);
+          return <button type="button" data-testid={`ai-${itemId}`}>AI {itemId}</button>;
+        }}
+      >
+        {[setChildA, setChildB]}
+      </Question>,
+    );
+
+    expect(seen).toEqual(["q-set-a", "q-set-b"]);
+    expect(seen).not.toContain(questionSet.id);
+    expect(screen.getByTestId("ai-q-set-a")).toBeInTheDocument();
+    expect(screen.getByTestId("ai-q-set-b")).toBeInTheDocument();
+    expect(screen.queryByTestId(`ai-${questionSet.id}`)).toBeNull();
+  });
+
+  it("không truyền renderAfterSolution thì DOM giữ nguyên; chế độ làm bài không gọi renderAfterSolution", () => {
+    const withoutProp = render(
+      <Question
+        question={questionSet}
+        mode="review"
+        value={{ children: { "q-set-a": { optionId: "o1" }, "q-set-b": { text: "42" } } }}
+        review={{
+          outcome: "CORRECT",
+          earned: 2,
+          max: 2,
+          children: {
+            "q-set-a": review({ solutionHtml: SOLUTION }),
+            "q-set-b": review({ solutionHtml: null }),
+          },
+        }}
+      >
+        {[setChildA, setChildB]}
+      </Question>,
+    );
+    expect(withoutProp.container.querySelector('[data-testid^="ai-"]')).toBeNull();
+    withoutProp.unmount();
+
+    const answerSpy = vi.fn((itemId: string) => <div data-testid={`ans-${itemId}`}>AI</div>);
+    render(
+      <Question
+        question={single}
+        mode="answer"
+        value={{ optionId: "o1" }}
+        renderAfterSolution={answerSpy}
+      />,
+    );
+    expect(answerSpy).not.toHaveBeenCalled();
+    expect(screen.queryByTestId(`ans-${single.id}`)).toBeNull();
   });
 });
