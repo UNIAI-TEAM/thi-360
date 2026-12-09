@@ -239,6 +239,14 @@
   padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
   flex: none;
 }
+/* Logo trong ngăn kéo menu: cùng cỡ 7rem như thanh bên, mép trái thẳng cột icon menu (đệm .groups 0,625rem + đệm dòng 0,75rem). */
+.drawerBrand {
+  padding-inline-start: 1.375rem;
+}
+.drawerBrand svg {
+  width: 7rem;
+  height: auto;
+}
 .drawerNav {
   min-height: 0;
   display: flex;

@@ -74,7 +74,7 @@ export function NavDrawer() {
       >
         <DrawerHeader className="pb-2">
           <DrawerTitle className="sr-only">{t("navDrawer.title")}</DrawerTitle>
-          <BrandMark />
+          <BrandMark className={styles.drawerBrand} />
         </DrawerHeader>
         <nav aria-label={t("menuLabel")} className={styles.drawerNav}>
           <NavigationGroups drawer onNavigate={() => setOpen(false)} />
