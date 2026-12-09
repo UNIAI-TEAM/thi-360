@@ -115,6 +115,58 @@ struct ReviewPaletteSummary: Equatable, Hashable, Sendable {
     let blank: Int
 }
 
+enum ReviewAiPresentation: Equatable, Sendable {
+    case hidden
+    case inlineCard(showNoBenefitCard: Bool)
+    case expandableButton
+}
+
+enum ReviewAiDisplayPolicy {
+    static func supportsExplanation(item: QuestionItem, outcome: QuestionOutcome?) -> Bool {
+        if outcome == .pendingReview {
+            return false
+        }
+        switch item {
+        case .questionSet, .essay:
+            return false
+        case .singleChoice, .multipleChoice, .shortAnswer, .cloze, .trueFalse, .matching:
+            return true
+        }
+    }
+
+    static func presentation(
+        for state: AiBlockState<AiExplanationContent>?,
+        rejectedNoBenefitCode: String?
+    ) -> ReviewAiPresentation {
+        guard let state else { return .hidden }
+        switch state {
+        case .hidden, .mediaUnsupported:
+            return .hidden
+        case .noBenefit:
+            return rejectedNoBenefitCode != nil ? .inlineCard(showNoBenefitCard: true) : .hidden
+        case .paused, .notEnoughData:
+            return .inlineCard(showNoBenefitCard: false)
+        case .creatable, .generating, .failed, .ready, .outdated:
+            return .expandableButton
+        }
+    }
+
+    static func normalizeExplanationState(
+        _ state: AiBlockState<AiExplanationContent>
+    ) -> AiBlockState<AiExplanationContent> {
+        switch state {
+        case .generating:
+            return .generating(previous: nil)
+        case let .failed(failure, _):
+            return .failed(failure: failure, previous: nil)
+        case let .outdated(_, refresh):
+            return refresh == .create ? .creatable : .paused
+        case .hidden, .creatable, .ready, .paused, .noBenefit, .mediaUnsupported, .notEnoughData:
+            return state
+        }
+    }
+}
+
 struct ReviewModel: Equatable, Sendable {
     let attemptId: String
     let state: AttemptResultState?

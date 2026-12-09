@@ -209,6 +209,27 @@ enum ReviewMapper {
         return .partial
     }
 
+    static func explanationEligibleItemIds(in model: ReviewModel) -> Set<String> {
+        var ids = Set<String>()
+        for group in model.groups {
+            if case let .questionSet(_, _, _, _, _, children) = group.item {
+                let childReviews = group.mode.reviewData?.children ?? [:]
+                for child in children where ReviewAiDisplayPolicy.supportsExplanation(
+                    item: child,
+                    outcome: childReviews[child.id]?.outcome
+                ) {
+                    ids.insert(child.id)
+                }
+            } else if ReviewAiDisplayPolicy.supportsExplanation(
+                item: group.item,
+                outcome: group.outcome
+            ) {
+                ids.insert(group.item.id)
+            }
+        }
+        return ids
+    }
+
     private static func partitionHierarchy(
         _ rawItems: [Components.Schemas.AttemptReviewItem]
     ) -> (topLevel: [Components.Schemas.AttemptReviewItem], childrenByParent: [String: [Components.Schemas.AttemptReviewItem]]) {
