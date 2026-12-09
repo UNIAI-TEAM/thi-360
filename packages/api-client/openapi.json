@@ -76335,6 +76335,9 @@
     "description" : "Biểu điểm của bản nháp bài thi: mặc định loại đề, ghi đè môn/phần, chấm thử",
     "name" : "Exam scoring"
   }, {
+    "description" : "Đọc trạng thái và yêu cầu giải thích câu hỏi bằng AI cho học viên",
+    "name" : "Attempt AI Explanations"
+  }, {
     "description" : "Tạo, xem, tiếp tục thanh toán và hủy đơn mua bài thi",
     "name" : "Learner orders"
   }, {
@@ -76412,9 +76415,6 @@
   }, {
     "description" : "Hàng chờ chấm tự luận ẩn danh cho người chấm",
     "name" : "Admin Grading"
-  }, {
-    "description" : "Đọc trạng thái và yêu cầu giải thích câu hỏi bằng AI cho học viên",
-    "name" : "Attempt AI Explanations"
   }, {
     "description" : "Ảnh bìa của bài thi",
     "name" : "Exam listing"
