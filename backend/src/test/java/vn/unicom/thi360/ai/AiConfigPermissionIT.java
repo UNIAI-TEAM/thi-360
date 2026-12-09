@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.ai.support.FakeAiProvider;
 import vn.unicom.thi360.identity.domain.PermissionEntity;
 import vn.unicom.thi360.identity.domain.Role;
 import vn.unicom.thi360.identity.domain.RolePermission;
@@ -56,6 +57,7 @@ class AiConfigPermissionIT extends AbstractIntegrationTest {
             jdbcTemplate.update("DELETE FROM identity.role WHERE id = ?", createdRoleId);
             createdRoleId = null;
         }
+        jdbcTemplate.update("DELETE FROM ai.model_call");
         jdbcTemplate.update("UPDATE ai.config SET enabled = false, version = 0, updated_by = NULL WHERE id = 1");
         jdbcTemplate.update(
                 """
@@ -74,7 +76,7 @@ class AiConfigPermissionIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void appUserWithAllAssignablePermissionsGets403AndWritesNothing_unauthenticatedGets401_platformAdminGets200()
+    void appUserWithAllAssignablePermissionsGets403WithZeroProviderRequests_unauthenticatedGets401_platformAdminGets200()
             throws Exception {
         String roleCode = "ALL_ASSIGNABLE_" + UUID.randomUUID().toString().substring(0, 8);
         Role allAssignableRole = new Role(
@@ -92,91 +94,103 @@ class AiConfigPermissionIT extends AbstractIntegrationTest {
             }
         }
 
-        long versionBefore = jdbcTemplate.queryForObject(
-                "SELECT version FROM ai.config WHERE id = 1", Long.class);
-        String updateBody = objectMapper.writeValueAsString(Map.of(
-                "version", versionBefore,
-                "enabled", true,
-                "connections", Map.of(
-                        "MAIN", Map.of(
-                                "enabled", true,
-                                "mode", "OWN",
-                                "provider", "CUSTOM",
-                                "apiStyle", "CHAT_COMPLETIONS",
-                                "baseUrl", "https://relay.example.test/v1",
-                                "apiKey", "sk-test-perm-" + UUID.randomUUID(),
-                                "model", "gpt-6.1-terra"))));
+        String rawKey = "sk-test-perm-" + UUID.randomUUID();
+        try (FakeAiProvider fakeProvider = new FakeAiProvider()) {
+            fakeProvider.expectKey(rawKey).models(List.of("gpt-6.1-terra"));
 
-        mockMvc.perform(get("/api/v1/admin/ai/config")).andExpect(status().isUnauthorized());
-        mockMvc.perform(put("/api/v1/admin/ai/config")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(updateBody))
-                .andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/api/v1/admin/ai/config/models")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/api/v1/admin/ai/config/test")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/v1/admin/ai/usage").param("period", "TODAY"))
-                .andExpect(status().isUnauthorized());
+            long versionBefore = jdbcTemplate.queryForObject(
+                    "SELECT version FROM ai.config WHERE id = 1", Long.class);
+            Map<String, Object> mainConn = Map.of(
+                    "enabled", true,
+                    "mode", "OWN",
+                    "provider", "CUSTOM",
+                    "apiStyle", "CHAT_COMPLETIONS",
+                    "baseUrl", fakeProvider.baseUrl(),
+                    "apiKey", rawKey,
+                    "model", "gpt-6.1-terra");
+            String updateBody = objectMapper.writeValueAsString(Map.of(
+                    "version", versionBefore,
+                    "enabled", true,
+                    "connections", Map.of("MAIN", mainConn)));
+            String probeBody = objectMapper.writeValueAsString(Map.of(
+                    "role", "MAIN",
+                    "connections", Map.of("MAIN", mainConn)));
 
-        mockMvc.perform(get("/api/v1/admin/ai/config").with(asRole(roleCode)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
-        mockMvc.perform(put("/api/v1/admin/ai/config")
-                        .with(asRole(roleCode))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(updateBody))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
-        mockMvc.perform(post("/api/v1/admin/ai/config/models")
-                        .with(asRole(roleCode))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
-        mockMvc.perform(post("/api/v1/admin/ai/config/test")
-                        .with(asRole(roleCode))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
-        mockMvc.perform(get("/api/v1/admin/ai/usage").param("period", "TODAY").with(asRole(roleCode)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+            mockMvc.perform(get("/api/v1/admin/ai/config")).andExpect(status().isUnauthorized());
+            mockMvc.perform(put("/api/v1/admin/ai/config")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(updateBody))
+                    .andExpect(status().isUnauthorized());
+            mockMvc.perform(post("/api/v1/admin/ai/config/models")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(probeBody))
+                    .andExpect(status().isUnauthorized());
+            mockMvc.perform(post("/api/v1/admin/ai/config/test")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(probeBody))
+                    .andExpect(status().isUnauthorized());
+            mockMvc.perform(get("/api/v1/admin/ai/usage").param("period", "TODAY"))
+                    .andExpect(status().isUnauthorized());
 
-        assertThat(jdbcTemplate.queryForObject("SELECT version FROM ai.config WHERE id = 1", Long.class))
-                .isEqualTo(versionBefore);
-        assertThat(jdbcTemplate.queryForObject("SELECT enabled FROM ai.config WHERE id = 1", Boolean.class))
-                .isFalse();
-        assertThat(jdbcTemplate.queryForObject("SELECT key_enc FROM ai.connection WHERE role = 'MAIN'", String.class))
-                .isNull();
+            mockMvc.perform(get("/api/v1/admin/ai/config").with(asRole(roleCode)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+            mockMvc.perform(put("/api/v1/admin/ai/config")
+                            .with(asRole(roleCode))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(updateBody))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+            mockMvc.perform(post("/api/v1/admin/ai/config/models")
+                            .with(asRole(roleCode))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(probeBody))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+            mockMvc.perform(post("/api/v1/admin/ai/config/test")
+                            .with(asRole(roleCode))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(probeBody))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+            mockMvc.perform(get("/api/v1/admin/ai/usage").param("period", "TODAY").with(asRole(roleCode)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
-        mockMvc.perform(get("/api/v1/admin/ai/config").with(asPlatformAdmin()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value(versionBefore));
-        mockMvc.perform(put("/api/v1/admin/ai/config")
-                        .with(asPlatformAdmin())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(updateBody))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value(versionBefore + 1))
-                .andExpect(jsonPath("$.enabled").value(true));
-        mockMvc.perform(post("/api/v1/admin/ai/config/models")
-                        .with(asPlatformAdmin())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/admin/ai/config/test")
-                        .with(asPlatformAdmin())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/admin/ai/usage").param("period", "TODAY").with(asPlatformAdmin()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.period").value("TODAY"));
+            assertThat(fakeProvider.requestCount()).isZero();
+            assertThat(jdbcTemplate.queryForObject("SELECT version FROM ai.config WHERE id = 1", Long.class))
+                    .isEqualTo(versionBefore);
+            assertThat(jdbcTemplate.queryForObject("SELECT enabled FROM ai.config WHERE id = 1", Boolean.class))
+                    .isFalse();
+            assertThat(jdbcTemplate.queryForObject("SELECT key_enc FROM ai.connection WHERE role = 'MAIN'", String.class))
+                    .isNull();
+
+            mockMvc.perform(get("/api/v1/admin/ai/config").with(asPlatformAdmin()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.version").value(versionBefore));
+            mockMvc.perform(put("/api/v1/admin/ai/config")
+                            .with(asPlatformAdmin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(updateBody))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.version").value(versionBefore + 1))
+                    .andExpect(jsonPath("$.enabled").value(true));
+            mockMvc.perform(post("/api/v1/admin/ai/config/models")
+                            .with(asPlatformAdmin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.models[0]").value("gpt-6.1-terra"));
+            mockMvc.perform(post("/api/v1/admin/ai/config/test")
+                            .with(asPlatformAdmin())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.ok").value(true));
+            mockMvc.perform(get("/api/v1/admin/ai/usage").param("period", "TODAY").with(asPlatformAdmin()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.period").value("TODAY"))
+                    .andExpect(jsonPath("$.rows[0].usageFeature").value("CONNECTION_TEST"));
+        }
     }
 }
