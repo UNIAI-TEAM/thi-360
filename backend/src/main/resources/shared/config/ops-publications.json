@@ -1,1 +1,32 @@
-{}
+{
+  "WEB": {
+    "channel": "WEB",
+    "version": "privacy-2026-12-10",
+    "effectiveAt": "2026-12-09T17:00:00Z",
+    "viSha256": "880369ae54853bdf657ca0a0720ccaba197356eec6716b53bcb037310a324cdf",
+    "enSha256": "98dab24e0dbfa7355e42ddcb0a08173c019b832e3e0e83437ab4b84091114256",
+    "operationsApproval": "hsa-operations-2026-12-10",
+    "privacyApproval": "hsa-privacy-2026-12-10",
+    "publicationRef": "thi360.vn/legal/privacy/2026-12-10"
+  },
+  "ANDROID": {
+    "channel": "ANDROID",
+    "version": "privacy-2026-12-10",
+    "effectiveAt": "2026-12-09T17:00:00Z",
+    "viSha256": "880369ae54853bdf657ca0a0720ccaba197356eec6716b53bcb037310a324cdf",
+    "enSha256": "98dab24e0dbfa7355e42ddcb0a08173c019b832e3e0e83437ab4b84091114256",
+    "operationsApproval": "hsa-operations-2026-12-10",
+    "privacyApproval": "hsa-privacy-2026-12-10",
+    "publicationRef": "thi360.vn/legal/privacy/2026-12-10"
+  },
+  "IOS": {
+    "channel": "IOS",
+    "version": "privacy-2026-12-10",
+    "effectiveAt": "2026-12-09T17:00:00Z",
+    "viSha256": "880369ae54853bdf657ca0a0720ccaba197356eec6716b53bcb037310a324cdf",
+    "enSha256": "98dab24e0dbfa7355e42ddcb0a08173c019b832e3e0e83437ab4b84091114256",
+    "operationsApproval": "hsa-operations-2026-12-10",
+    "privacyApproval": "hsa-privacy-2026-12-10",
+    "publicationRef": "thi360.vn/legal/privacy/2026-12-10"
+  }
+}

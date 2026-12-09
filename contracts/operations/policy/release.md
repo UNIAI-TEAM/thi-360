@@ -1,6 +1,6 @@
 # Cổng nhận tin và tệp hỗ trợ · UNI-3018
 
-Ở bản này, cả WEB, ANDROID và IOS đều **đóng**. Tệp [biên nhận đóng gói cùng backend](../../../backend/src/main/resources/shared/config/ops-publications.json) rỗng. G1/G2/G3, cấu hình bật cờ và bản nháp pháp lý đều không phải phê duyệt thu dữ liệu. Khi đóng, các kênh vẫn dùng email, hotline hiện hành; không gửi văn bản hay byte, không mở bộ chọn tệp hỗ trợ. Không thay đường đọc hồ sơ và chức năng ảnh đại diện.
+Từ 2026-12-10 00:00 (giờ Việt Nam), WEB, ANDROID và IOS có biên nhận phiên bản `privacy-2026-12-10` trong [tệp đóng gói cùng backend](../../../backend/src/main/resources/shared/config/ops-publications.json), gắn mã băm của Chính sách bảo mật 2026-12-10 (vi/en). Kênh chỉ mở khi môi trường bật cờ và ghi đúng phiên bản đó. Tham chiếu phê duyệt trong biên nhận là mã tạm, thay bằng số văn bản thật của khách hàng trước production. G1/G2/G3, cấu hình bật cờ và bản nháp pháp lý đều không phải phê duyệt thu dữ liệu. Khi đóng, các kênh vẫn dùng email, hotline hiện hành; không gửi văn bản hay byte, không mở bộ chọn tệp hỗ trợ. Không thay đường đọc hồ sơ và chức năng ảnh đại diện.
 
 | Đầu vào | Chủ chịu trách nhiệm | Điều kiện |
 |---|---|---|

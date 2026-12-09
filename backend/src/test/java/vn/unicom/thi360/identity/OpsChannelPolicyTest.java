@@ -6,6 +6,8 @@ import static vn.unicom.thi360.shared.config.VerifiedIntakeChannel.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -31,6 +33,32 @@ class OpsChannelPolicyTest {
         for (var channel : VerifiedIntakeChannel.values()) {
             select(channel, "true", "fixture-1");
             assertThat(policy.permits(channel)).as(channel.name()).isFalse();
+        }
+    }
+
+    @Test
+    void bundledPublicationMatchesThePublishedPrivacyPolicyAndOpensFromItsEffectiveTime() throws IOException {
+        var catalog = json.readTree(new ClassPathResource("shared/config/ops-publications.json").getInputStream());
+        var vi = json.readTree(Files.readString(Path.of("..", "contracts", "mobile", "legal", "privacy.vi.json")));
+        var en = json.readTree(Files.readString(Path.of("..", "contracts", "mobile", "legal", "privacy.en.json")));
+        String version = "privacy-" + vi.path("version").asText();
+        for (var channel : new VerifiedIntakeChannel[] {WEB, ANDROID, IOS}) {
+            var receipt = catalog.path(channel.name());
+            assertThat(receipt.path("version").asText()).as(channel.name()).isEqualTo(version);
+            assertThat(receipt.path("viSha256").asText()).as(channel.name()).isEqualTo(vi.path("contentHash").asText());
+            assertThat(receipt.path("enSha256").asText()).as(channel.name()).isEqualTo(en.path("contentHash").asText());
+        }
+        Instant effective = Instant.parse(catalog.path("WEB").path("effectiveAt").asText());
+        var before = new OpsChannelPolicy(env, Clock.fixed(effective.minusSeconds(1), ZoneOffset.UTC),
+                new ClassPathResource("shared/config/ops-publications.json"));
+        var after = new OpsChannelPolicy(env, Clock.fixed(effective, ZoneOffset.UTC),
+                new ClassPathResource("shared/config/ops-publications.json"));
+        for (var channel : new VerifiedIntakeChannel[] {WEB, ANDROID, IOS}) {
+            select(channel, "false", version);
+            assertThat(after.permits(channel)).as("%s switched off", channel).isFalse();
+            select(channel, "true", version);
+            assertThat(before.permits(channel)).as("%s before effective time", channel).isFalse();
+            assertThat(after.permits(channel)).as("%s published and switched on", channel).isTrue();
         }
     }
 
