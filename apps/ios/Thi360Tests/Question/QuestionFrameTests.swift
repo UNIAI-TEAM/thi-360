@@ -88,7 +88,7 @@ final class QuestionFrameTests: XCTestCase {
         let (reviewWindow, _) = QuestionViewTestHelper.host(
             QuestionFrame(
                 item: item,
-                mode: .review(ItemReview(outcome: .correct, earned: 1, max: 1, level: .fullSolution)),
+                mode: .review(ItemReview(outcome: .correct, earned: 1, max: 1)),
                 flagged: true
             ) { EmptyView() },
             size: CGSize(width: 390, height: 240)

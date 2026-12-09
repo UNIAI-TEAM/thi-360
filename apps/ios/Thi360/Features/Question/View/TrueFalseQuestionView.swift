@@ -206,7 +206,7 @@ struct TrueFalseQuestionView<Attachments: View>: View {
 
     @ViewBuilder
     private func reviewContent(review: ItemReview) -> some View {
-        let showAnswerCol = review.showAnswers && statements.contains(where: { $0.answer != nil })
+        let showAnswerCol = statements.contains(where: { $0.answer != nil })
         let useTable = horizontalSizeClass == .regular && (fixedWidth ?? 1000) >= 600
         let showCountSummary = scoringMethod != .perStatement && review.earned != nil
 

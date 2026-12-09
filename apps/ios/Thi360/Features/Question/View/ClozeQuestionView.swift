@@ -154,7 +154,7 @@ struct ClozeQuestionView<Attachments: View>: View {
 
     @ViewBuilder
     private func clozeReviewTable(review: ItemReview) -> some View {
-        let showAnswers = review.showAnswers
+        let showAnswers = blanks.contains { !$0.answers.isEmpty }
         let hasPoints = blanks.contains { review.detail[$0.id]?.earned != nil }
         let useTable = horizontalSizeClass == .regular
 

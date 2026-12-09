@@ -740,16 +740,6 @@ struct ResultView: View {
                 )
             }
 
-            if result.resultView == .score {
-                let scoreOnly = ResultStrings.text("result.actions.scoreOnlyNote", locale: locale)
-                Text(scoreOnly)
-                    .font(.footnote)
-                    .foregroundStyle(palette.textMutedColor)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("result.actions.scoreOnlyNote")
-                    .resultProbe(id: "result.actions.scoreOnlyNote", label: scoreOnly)
-            }
-
             if result.canOpenReview && result.state == .pendingReview {
                 let pendingNote = ResultStrings.text("result.actions.pendingReviewNote", locale: locale)
                 Text(pendingNote)

@@ -53,10 +53,6 @@ final class ReviewSnapshotTests: XCTestCase {
             try ResultTestFixtures.decodeReviewPayload(variant: "full-solution"),
             resultSummary: scoredResult
         )
-        let scoreAndAnswers = ReviewMapper.map(
-            try ResultTestFixtures.decodeReviewPayload(variant: "score-and-answers"),
-            resultSummary: scoredResult
-        )
         let pendingReview = ReviewMapper.map(
             try ResultTestFixtures.decodeReviewPayload(variant: "pending-review"),
             resultSummary: pendingResult
@@ -64,7 +60,6 @@ final class ReviewSnapshotTests: XCTestCase {
 
         let states: [(String, ReviewModel, Int)] = [
             ("full-solution", fullSolution, 0),
-            ("score-and-answers", scoreAndAnswers, 0),
             ("pending-review", pendingReview, 1)
         ]
 

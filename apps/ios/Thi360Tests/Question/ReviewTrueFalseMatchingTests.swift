@@ -70,7 +70,6 @@ final class ReviewTrueFalseMatchingTests: XCTestCase {
             outcome: .partial,
             earned: 0.25,
             max: 1,
-            level: .scoreAndAnswers,
             detail: [
                 "s1": PartResult(key: "s1", outcome: .correct),
                 "s2": PartResult(key: "s2", outcome: .wrong)
@@ -127,8 +126,6 @@ final class ReviewTrueFalseMatchingTests: XCTestCase {
             outcome: .blank,
             earned: 0,
             max: 2,
-            level: .scoreAndAnswers,
-            showAnswers: true,
             detail: [:]
         )
         let (blankWindow, _) = QuestionViewTestHelper.host(

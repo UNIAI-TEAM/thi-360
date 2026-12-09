@@ -159,7 +159,7 @@ struct ShortAnswerQuestionView<Attachments: View>: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    if review.showAnswers && !acceptedAnswers.isEmpty {
+                    if !acceptedAnswers.isEmpty {
                         reviewAcceptedLine(review: review)
                     }
                 }

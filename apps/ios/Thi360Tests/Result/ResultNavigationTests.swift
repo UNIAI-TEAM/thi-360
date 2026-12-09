@@ -118,7 +118,7 @@ final class ResultNavigationTests: XCTestCase {
             repository: repo,
             assetSource: ResultViewTestHelper.makeOfflineAssetSource(attemptId: attemptId)
         )
-        reviewVM.setFailedStateForTesting(.forbidden)
+        reviewVM.setFailedStateForTesting(.conflict(code: "REVIEW_NOT_AVAILABLE"))
 
         let (window, _, sink, _) = ResultViewTestHelper.host(
             NavigationStack {
@@ -134,7 +134,7 @@ final class ResultNavigationTests: XCTestCase {
         )
         defer { window.isHidden = true }
 
-        XCTAssertTrue(sink.performAction(for: "review.notIncluded.backToResult"))
+        XCTAssertTrue(sink.performAction(for: "review.notAvailable.backToResult"))
         XCTAssertEqual(router.path(for: .history), [.result(attemptId: attemptId)])
 
         await resultVM.loadResultNow()

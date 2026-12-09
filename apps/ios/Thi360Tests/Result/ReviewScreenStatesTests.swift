@@ -108,8 +108,8 @@ final class ReviewScreenStatesTests: XCTestCase {
         XCTAssertEqual(sink.nodes["review.loading"]?.label, "Đang tải bài làm để xem lại")
     }
 
-    func test403NotIncludedAnd409NotAvailableAnd404And5xxAndOfflineAutoRetry() async throws {
-        let forbiddenData = try ResultTestFixtures.loadData(operationId: Operations.getReview.id, status: 403, variant: "review-not-included")
+    func test403GenericErrorAnd409NotAvailableAnd404And5xxAndOfflineAutoRetry() async throws {
+        let forbiddenData = Data(#"{"code":"FORBIDDEN"}"#.utf8)
         let conflictData = try ResultTestFixtures.loadData(operationId: Operations.getReview.id, status: 409, variant: "review-not-available")
         let notFoundData = try ResultTestFixtures.loadData(operationId: Operations.getReview.id, status: 404, variant: "attempt-not-found")
         let okReviewData = try ResultTestFixtures.loadData(operationId: Operations.getReview.id, status: 200, variant: "full-solution")
@@ -127,23 +127,18 @@ final class ReviewScreenStatesTests: XCTestCase {
         await vm403.loadNow()
         XCTAssertEqual(vm403.loadState, .failed(kind: .forbidden, canRetry: false, retryAfter: nil))
 
-        var backCount403 = 0
         let (win403, _, sink403, _) = ResultViewTestHelper.host(
             ReviewView(
                 viewModel: vm403,
                 locale: .vi,
-                onBackToResult: { backCount403 += 1 },
+                onBackToResult: {},
                 onGoMyExams: {},
                 onGoHistory: {},
                 autoLoadOnAppear: false
             )
         )
-        XCTAssertEqual(sink403.nodes["review.state.notIncluded.title"]?.label, "Bài thi này không có phần xem lại bài làm")
-        XCTAssertTrue(sink403.nodes["review.state.notIncluded.description"]?.label.contains("màn hình") == true)
-        XCTAssertEqual(sink403.nodes["review.notIncluded.backToResult"]?.label, "Về kết quả")
-        XCTAssertTrue(sink403.performAction(for: "review.notIncluded.backToResult"))
-        XCTAssertTrue(sink403.performAction(for: "review.notIncluded.backToResult"))
-        XCTAssertEqual(backCount403, 1)
+        XCTAssertEqual(sink403.nodes["review.state.error.title"]?.label, ResultStrings.text("review.errorTitle", locale: .vi))
+        XCTAssertEqual(sink403.nodes["review.error.retryButton"]?.label, AppStrings.common("common.retry", locale: .vi))
         win403.isHidden = true
 
         let (repo409, _, _, conn409) = try makeStack { transport in

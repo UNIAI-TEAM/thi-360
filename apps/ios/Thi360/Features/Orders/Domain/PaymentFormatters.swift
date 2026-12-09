@@ -9,23 +9,20 @@ enum PaymentStatusTone: Equatable, Sendable {
     case neutral
 }
 
-struct OrderBenefitsSnapshot: Equatable, Sendable {
+struct OrderBenefits: Equatable, Sendable {
     let aiExplanation: Bool
     let strengthWeakness: Bool
-    let practice: Bool
     let note: String?
 
-    static func parse(from container: OpenAPIObjectContainer) -> OrderBenefitsSnapshot {
+    static func parse(from container: OpenAPIObjectContainer) -> OrderBenefits {
         let dict = container.value
         let ai = (dict["aiExplanation"] as? Bool) == true
         let sw = (dict["strengthWeakness"] as? Bool) == true
-        let pr = (dict["practice"] as? Bool) == true
         let rawNote = (dict["note"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = (rawNote?.isEmpty == false) ? rawNote : nil
-        return OrderBenefitsSnapshot(
+        return OrderBenefits(
             aiExplanation: ai,
             strengthWeakness: sw,
-            practice: pr,
             note: note
         )
     }
@@ -64,18 +61,6 @@ enum PaymentFormatters {
             locale: locale,
             replacements: ["amount": formattedNumber]
         )
-    }
-
-    static func resultViewLabel(_ raw: String?, locale: AppLocale) -> String? {
-        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-            return nil
-        }
-        switch trimmed {
-        case "SCORE", "SCORE_AND_ANSWERS", "FULL_SOLUTION":
-            return PaymentStrings.text("payment.detail.resultViews.\(trimmed)", locale: locale)
-        default:
-            return trimmed
-        }
     }
 
     static func formatSupportSummary(_ contact: SupportContact) -> String? {

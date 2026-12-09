@@ -1,3 +1,4 @@
+import OpenAPIRuntime
 import SwiftUI
 import XCTest
 @testable import Thi360
@@ -73,9 +74,8 @@ final class OrderDetailViewTests: XCTestCase {
                     "examName": "Đề thi Toán HSA",
                     "examVersionNo": 1,
                     "attemptsGranted": 2,
-                    "resultView": "FULL",
                     "optionCodes": [],
-                    "benefits": ["aiExplanation": true, "strengthWeakness": true, "practice": false]
+                    "benefits": ["aiExplanation": true, "strengthWeakness": true]
                 ]
             ]
         }
@@ -116,6 +116,83 @@ final class OrderDetailViewTests: XCTestCase {
         XCTAssertNil(vm.loadedOrder?.bundleVersionNo)
         XCTAssertEqual(vm.loadedOrder?.payments.count, 0)
         XCTAssertEqual(PaymentStrings.text("orders.detail.payments.empty", locale: .vi), "Đơn miễn phí, không phát sinh giao dịch VNPAY.")
+    }
+
+    func testLegacyOrderWithPracticeShowsTwoBenefitsAndIgnoresUnknownKeys() async throws {
+        let container = try MobileAPIClient.makeJSONDecoder().decode(
+            OpenAPIObjectContainer.self,
+            from: Data(#"{"aiExplanation":true,"strengthWeakness":false,"practice":true,"unknownLegacyKey":"ignored","note":"  Áp dụng cho mỗi lượt  "}"#.utf8)
+        )
+        XCTAssertEqual(
+            OrderBenefits.parse(from: container),
+            OrderBenefits(aiExplanation: true, strengthWeakness: false, note: "Áp dụng cho mỗi lượt")
+        )
+
+        let legacyOrderData = try PaymentFixtureHelper.mutatingFixture("orders-detail-200-fulfilled.json") { obj in
+            obj["benefits"] = [
+                "aiExplanation": true,
+                "strengthWeakness": true,
+                "practice": true,
+                "unknownLegacyKey": 42,
+                "note": "Áp dụng cho mỗi lượt làm bài trong thời hạn đã mua."
+            ]
+        }
+        let harness = try PaymentTestFactory.makeHarness { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/orders/DH261126000001", statusCode: 200, data: legacyOrderData)
+        }
+        defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
+
+        let vm = OrderDetailViewModel(
+            orderCode: "DH261126000001",
+            gateway: harness.gateway
+        )
+        await vm.load(isRefresh: false)
+        let loadedOrder = try XCTUnwrap(vm.loadedOrder)
+        XCTAssertEqual(
+            OrderBenefits.parse(from: loadedOrder.benefits.additionalProperties),
+            OrderBenefits(
+                aiExplanation: true,
+                strengthWeakness: true,
+                note: "Áp dụng cho mỗi lượt làm bài trong thời hạn đã mua."
+            )
+        )
+
+        for locale in [AppLocale.vi, AppLocale.en] {
+            let view = OrderDetailView(
+                viewModel: vm,
+                locale: locale,
+                supportContact: .empty,
+                onGoMyExams: {},
+                onOpenOrder: { _ in },
+                onBackToOrders: {},
+                onSwitchAccount: {}
+            )
+            let (window, _) = QuestionViewTestHelper.host(view, size: CGSize(width: 390, height: 1800), sizeClass: .compact)
+            defer { window.isHidden = true }
+
+            let sink = try XCTUnwrap(QuestionViewTestHelper.sink(for: window))
+            let benefitKeys = Set(sink.nodes.keys.filter { $0.hasPrefix("orderDetail.benefits.") })
+            XCTAssertEqual(
+                benefitKeys,
+                ["orderDetail.benefits.ai", "orderDetail.benefits.strengths", "orderDetail.benefits.note"]
+            )
+            let allText = QuestionViewTestHelper.allAccessibilityStrings(in: window).joined(separator: "\n")
+            if locale == .vi {
+                XCTAssertEqual(sink.nodes["orderDetail.benefits.ai"]?.label, "Giải thích bằng AI")
+                XCTAssertEqual(sink.nodes["orderDetail.benefits.strengths"]?.label, "Đánh giá điểm mạnh, điểm yếu")
+                XCTAssertFalse(allText.contains("Ôn luyện bổ sung"))
+                XCTAssertFalse(allText.contains("Xem kết quả"))
+            } else {
+                XCTAssertEqual(sink.nodes["orderDetail.benefits.ai"]?.label, "AI explanations")
+                XCTAssertEqual(sink.nodes["orderDetail.benefits.strengths"]?.label, "Strengths and weaknesses")
+                XCTAssertFalse(allText.contains("Extra practice"))
+                XCTAssertFalse(allText.contains("Result view"))
+            }
+            XCTAssertEqual(
+                sink.nodes["orderDetail.benefits.note"]?.label,
+                "Áp dụng cho mỗi lượt làm bài trong thời hạn đã mua."
+            )
+        }
     }
 
     func testNotFound404AndStaleRefreshError() async throws {

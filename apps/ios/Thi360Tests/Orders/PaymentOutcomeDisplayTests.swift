@@ -89,4 +89,56 @@ final class PaymentOutcomeDisplayTests: XCTestCase {
         await detailVM.reload()
         XCTAssertEqual(detailVM.loadedOrder?.state, .FULFILLED)
     }
+
+    func testLegacyOrderWithPracticeRendersOutcomeAndTwoBenefitsWithoutError() async throws {
+        let legacyData = try PaymentFixtureHelper.mutatingFixture("orders-detail-200-fulfilled.json") { obj in
+            obj["benefits"] = [
+                "aiExplanation": true,
+                "strengthWeakness": false,
+                "practice": true,
+                "note": "Ghi chú đơn cũ"
+            ]
+        }
+        let harness = try PaymentTestFactory.makeHarness { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/orders/DH261126000001", statusCode: 200, data: legacyData)
+        }
+        defer { try? FileManager.default.removeItem(at: harness.storeDirURL) }
+
+        let detailVM = OrderDetailViewModel(
+            orderCode: "DH261126000001",
+            gateway: harness.gateway
+        )
+        await detailVM.load(isRefresh: false)
+        let order = try XCTUnwrap(detailVM.loadedOrder)
+        XCTAssertEqual(order.state, .FULFILLED)
+        XCTAssertEqual(
+            OrderBenefits.parse(from: order.benefits.additionalProperties),
+            OrderBenefits(aiExplanation: true, strengthWeakness: false, note: "Ghi chú đơn cũ")
+        )
+
+        let view = OrderDetailView(
+            viewModel: detailVM,
+            locale: .vi,
+            supportContact: .empty,
+            onGoMyExams: {},
+            onOpenOrder: { _ in },
+            onBackToOrders: {},
+            onSwitchAccount: {}
+        )
+        let (window, _) = QuestionViewTestHelper.host(view, size: CGSize(width: 390, height: 1800), sizeClass: .compact)
+        defer { window.isHidden = true }
+
+        let sink = try XCTUnwrap(QuestionViewTestHelper.sink(for: window))
+        let benefitKeys = Set(sink.nodes.keys.filter { $0.hasPrefix("orderDetail.benefits.") })
+        XCTAssertEqual(
+            benefitKeys,
+            ["orderDetail.benefits.ai", "orderDetail.benefits.strengths", "orderDetail.benefits.note"]
+        )
+        let allText = QuestionViewTestHelper.allAccessibilityStrings(in: window).joined(separator: "\n")
+        XCTAssertEqual(sink.nodes["orderDetail.benefits.ai"]?.label, "Giải thích bằng AI")
+        XCTAssertEqual(sink.nodes["orderDetail.benefits.strengths"]?.label, "Đánh giá điểm mạnh, điểm yếu")
+        XCTAssertEqual(sink.nodes["orderDetail.benefits.note"]?.label, "Ghi chú đơn cũ")
+        XCTAssertFalse(allText.contains("Ôn luyện bổ sung"))
+        XCTAssertFalse(allText.contains("Xem kết quả"))
+    }
 }
