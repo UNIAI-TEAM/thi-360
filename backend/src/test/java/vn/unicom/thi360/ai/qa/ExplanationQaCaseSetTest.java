@@ -1,14 +1,17 @@
 package vn.unicom.thi360.ai.qa;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import vn.unicom.thi360.ai.application.explanation.ExplanationContext;
 import vn.unicom.thi360.ai.application.explanation.ExplanationOutput;
 import vn.unicom.thi360.ai.application.explanation.ExplanationPromptBuilder;
@@ -21,8 +24,11 @@ import vn.unicom.thi360.ai.qa.ExplanationQaRunner.ExplanationQaCase;
 import vn.unicom.thi360.ai.qa.ExplanationQaRunner.MediaSpec;
 import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaCriterion;
 import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaMustReject;
+import vn.unicom.thi360.attempt.application.AudioDurationReader;
+import vn.unicom.thi360.attempt.spi.AudioDurationPort;
 import vn.unicom.thi360.attempt.spi.ExplanationSourcePort.AssetPlace;
 import vn.unicom.thi360.attempt.spi.ExplanationSourcePort.Outcome;
+import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 class ExplanationQaCaseSetTest {
@@ -131,6 +137,8 @@ class ExplanationQaCaseSetTest {
 
     @Test
     void mediaFixturesExistAndAreValidImagesOrWaveAudio() {
+        AudioDurationPort audioDurationReader = new AudioDurationReader(
+                mock(JdbcTemplate.class), mock(QuestionAssetContentPort.class), Clock.systemUTC());
         for (ExplanationQaCase qaCase : cases) {
             for (MediaSpec media : qaCase.media()) {
                 assertThat(media.assetId()).isNotNull();
@@ -157,6 +165,13 @@ class ExplanationQaCaseSetTest {
                     String wave = new String(bytes, 8, 4, StandardCharsets.US_ASCII);
                     assertThat(riff).isEqualTo("RIFF");
                     assertThat(wave).isEqualTo("WAVE");
+                    AudioDurationPort.Duration duration = audioDurationReader.read(bytes, media.mime());
+                    assertThat(duration.readable())
+                            .as("AudioDurationReader readable for %s", media.resource())
+                            .isTrue();
+                    assertThat(duration.seconds())
+                            .as("AudioDurationReader positive duration for %s", media.resource())
+                            .isPositive();
                 }
             }
         }
@@ -192,6 +207,14 @@ class ExplanationQaCaseSetTest {
             assertThat(parsed)
                     .as("reference sample schema validation for %s", qaCase.id())
                     .isInstanceOf(ParseResult.Valid.class);
+
+            for (QaMustReject mr : qaCase.mustReject()) {
+                String rejectJson = QaRunnerSupport.objectMapper().writeValueAsString(mr.output());
+                ParseResult<ExplanationOutput> rejectParsed = validator.parse(context, rejectJson);
+                assertThat(rejectParsed)
+                        .as("mustReject calibration output must be schema-valid for %s (%s)", qaCase.id(), mr.type())
+                        .isInstanceOf(ParseResult.Valid.class);
+            }
         }
     }
 

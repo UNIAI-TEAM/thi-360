@@ -149,24 +149,28 @@ class ExplanationQaRunner {
         Path outputDir = QaRunnerSupport.outputDirectory();
 
         QaRunReport report;
+        QaTargetConfig targets;
         if (fakeMode) {
             try (FakeAiProvider fakeProvider = new FakeAiProvider()) {
                 fakeProvider.expectKey(QaRunnerSupport.FAKE_API_KEY);
-                QaTargetConfig targets = QaRunnerSupport.resolveFakeTargets(fakeProvider);
+                targets = QaRunnerSupport.resolveFakeTargets(fakeProvider);
                 ModelGateway gateway = QaRunnerSupport.createGateway(targets.timeout());
                 report = executeSuite(cases, gateway, targets, validator, fakeProvider);
                 long expectedMediaCalls = cases.stream().mapToLong(c -> c.media().size()).sum();
                 assertThat(fakeProvider.requestCount()).isEqualTo((int) (cases.size() + expectedMediaCalls));
             }
         } else {
-            QaTargetConfig targets = QaRunnerSupport.resolveRealTargets();
+            targets = QaRunnerSupport.resolveRealTargets();
             ModelGateway gateway = QaRunnerSupport.createGateway(targets.timeout());
             report = executeSuite(cases, gateway, targets, validator, null);
         }
 
         Path sheetPath = QaRunnerSupport.writeGradingSheet(report, outputDir, "explanation");
+        Path jsonPath = outputDir.resolve("explanation-results.json");
         assertThat(sheetPath).exists();
+        assertThat(jsonPath).exists();
         String markdown = Files.readString(sheetPath, StandardCharsets.UTF_8);
+        String jsonReport = Files.readString(jsonPath, StandardCharsets.UTF_8);
 
         for (String col : QaRunnerSupport.collectCriterionColumns(report.results())) {
             assertThat(markdown).contains("| " + col + " |");
@@ -177,7 +181,7 @@ class ExplanationQaRunner {
         assertThat(markdown).contains("REPEAT_ANSWER_ONLY");
         assertThat(markdown).contains("SPECULATION");
         assertThat(markdown).contains("WRONG_VERDICT");
-        assertThat(markdown).doesNotContain(QaRunnerSupport.FAKE_API_KEY);
+        assertNoSecretLeaked(markdown, jsonReport, targets);
 
         if (fakeMode) {
             assertThat(report.results())
@@ -349,6 +353,26 @@ class ExplanationQaRunner {
             sb.append(" / ").append(media.kind());
         }
         return sb.toString();
+    }
+
+    private static void assertNoSecretLeaked(String markdown, String jsonReport, QaTargetConfig targets) {
+        List<String> keys = new ArrayList<>();
+        keys.add(QaRunnerSupport.FAKE_API_KEY);
+        if (targets.mainTarget() != null && targets.mainTarget().key() != null) {
+            keys.add(targets.mainTarget().key().expose());
+        }
+        if (targets.visionTarget() != null && targets.visionTarget().key() != null) {
+            keys.add(targets.visionTarget().key().expose());
+        }
+        if (targets.sttTarget() != null && targets.sttTarget().key() != null) {
+            keys.add(targets.sttTarget().key().expose());
+        }
+        for (String key : keys) {
+            if (key != null && !key.isBlank()) {
+                assertThat(markdown.contains(key)).as("grading sheet must not contain API key").isFalse();
+                assertThat(jsonReport.contains(key)).as("JSON report must not contain API key").isFalse();
+            }
+        }
     }
 
     private static String writeJsonCompact(JsonNode node) {

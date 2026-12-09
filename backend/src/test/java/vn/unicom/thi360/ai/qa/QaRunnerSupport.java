@@ -14,7 +14,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,9 +40,6 @@ public final class QaRunnerSupport {
     public static final String FAKE_API_KEY = "sk-test-qa-fake-key";
 
     private static final int MAX_ATTEMPTS = 3;
-    private static final URI DEFAULT_OPENAI_BASE = URI.create("https://api.openai.com/v1");
-    private static final URI DEFAULT_ANTHROPIC_BASE = URI.create("https://api.anthropic.com");
-    private static final URI DEFAULT_ELEVENLABS_BASE = URI.create("https://api.elevenlabs.io");
 
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .registerModule(new JavaTimeModule())
@@ -181,13 +177,18 @@ public final class QaRunnerSupport {
         ProviderKind mainKind = parseEnum(
                 ProviderKind.class,
                 readSetting("thi360.ai.qa.main.provider", "THI360_QA_MAIN_PROVIDER", "CUSTOM"));
-        ApiStyle mainStyle = mainKind == ProviderKind.ANTHROPIC
-                ? null
-                : parseEnum(
+        if (mainKind == ProviderKind.ELEVENLABS) {
+            throw new IllegalStateException("Main provider cannot be ELEVENLABS");
+        }
+        ApiStyle mainStyle = mainKind.supportsApiStyle()
+                ? parseEnum(
                         ApiStyle.class,
-                        readSetting("thi360.ai.qa.main.apiStyle", "THI360_QA_MAIN_API_STYLE", "CHAT_COMPLETIONS"));
+                        readSetting("thi360.ai.qa.main.apiStyle", "THI360_QA_MAIN_API_STYLE", "CHAT_COMPLETIONS"))
+                : null;
         URI mainBase = resolveBaseUrl(
-                mainKind, readSetting("thi360.ai.qa.main.baseUrl", "THI360_QA_MAIN_BASE_URL", null));
+                mainKind,
+                readSetting("thi360.ai.qa.main.baseUrl", "THI360_QA_MAIN_BASE_URL", null),
+                "THI360_QA_MAIN_BASE_URL");
         String rawMainKey = firstNonBlank(
                 readSetting("thi360.ai.qa.main.apiKey", "THI360_QA_MAIN_API_KEY", null),
                 System.getenv("THI360_QA_RELAY_KEY"));
@@ -363,13 +364,18 @@ public final class QaRunnerSupport {
         ProviderKind kind = parseEnum(
                 ProviderKind.class,
                 readSetting("thi360.ai.qa.vision.provider", "THI360_QA_VISION_PROVIDER", main.kind().name()));
-        ApiStyle style = kind == ProviderKind.ANTHROPIC
-                ? null
-                : parseEnum(
+        if (kind == ProviderKind.ELEVENLABS) {
+            throw new IllegalStateException("Vision provider cannot be ELEVENLABS");
+        }
+        ApiStyle style = kind.supportsApiStyle()
+                ? parseEnum(
                         ApiStyle.class,
-                        readSetting("thi360.ai.qa.vision.apiStyle", "THI360_QA_VISION_API_STYLE", "CHAT_COMPLETIONS"));
+                        readSetting("thi360.ai.qa.vision.apiStyle", "THI360_QA_VISION_API_STYLE", "CHAT_COMPLETIONS"))
+                : null;
         URI base = resolveBaseUrl(
-                kind, readSetting("thi360.ai.qa.vision.baseUrl", "THI360_QA_VISION_BASE_URL", null));
+                kind,
+                readSetting("thi360.ai.qa.vision.baseUrl", "THI360_QA_VISION_BASE_URL", null),
+                "THI360_QA_VISION_BASE_URL");
         String key = readSetting("thi360.ai.qa.vision.apiKey", "THI360_QA_VISION_API_KEY", null);
         if (key == null) {
             throw new IllegalStateException("Missing vision API key for OWN mode (THI360_QA_VISION_API_KEY)");
@@ -383,14 +389,22 @@ public final class QaRunnerSupport {
                 .trim()
                 .toUpperCase(Locale.ROOT);
         if ("SHARED".equals(mode)) {
+            if (main.kind() == ProviderKind.ANTHROPIC) {
+                throw new IllegalStateException("STT cannot share an ANTHROPIC main connection (set THI360_QA_STT_MODE=OWN)");
+            }
             String sharedModel = readSetting("thi360.ai.qa.stt.model", "THI360_QA_STT_MODEL", "whisper-1");
             return new ResolvedTarget(main.kind(), null, main.baseUrl(), main.key(), sharedModel);
         }
         ProviderKind kind = parseEnum(
                 ProviderKind.class,
                 readSetting("thi360.ai.qa.stt.provider", "THI360_QA_STT_PROVIDER", "ELEVENLABS"));
+        if (kind == ProviderKind.ANTHROPIC) {
+            throw new IllegalStateException("STT provider cannot be ANTHROPIC");
+        }
         URI base = resolveBaseUrl(
-                kind, readSetting("thi360.ai.qa.stt.baseUrl", "THI360_QA_STT_BASE_URL", null));
+                kind,
+                readSetting("thi360.ai.qa.stt.baseUrl", "THI360_QA_STT_BASE_URL", null),
+                "THI360_QA_STT_BASE_URL");
         String rawKey = firstNonBlank(
                 readSetting("thi360.ai.qa.stt.apiKey", "THI360_QA_STT_API_KEY", null),
                 kind == ProviderKind.ELEVENLABS ? System.getenv("ELEVENLABS_API_KEY") : null);
@@ -402,17 +416,16 @@ public final class QaRunnerSupport {
         return new ResolvedTarget(kind, null, base, new SecretKey(rawKey), model);
     }
 
-    private static URI resolveBaseUrl(ProviderKind kind, String configured) {
+    private static URI resolveBaseUrl(ProviderKind kind, String configured, String envVarHint) {
         if (configured != null && !configured.isBlank()) {
             return URI.create(configured.trim());
         }
-        return switch (kind) {
-            case OPENAI -> DEFAULT_OPENAI_BASE;
-            case ANTHROPIC -> DEFAULT_ANTHROPIC_BASE;
-            case ELEVENLABS -> DEFAULT_ELEVENLABS_BASE;
-            case CUSTOM -> throw new IllegalStateException(
-                    "Missing base URL for CUSTOM provider (set THI360_QA_MAIN_BASE_URL)");
-        };
+        URI defaultBase = kind.defaultBaseUrl();
+        if (defaultBase != null) {
+            return defaultBase;
+        }
+        throw new IllegalStateException(
+                "Missing base URL for " + kind + " provider (set " + envVarHint + ")");
     }
 
     private static <E extends Enum<E>> E parseEnum(Class<E> enumType, String raw) {

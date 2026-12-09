@@ -51,7 +51,7 @@ cd backend && ./mvnw -B -ntp test -Dtest=ExplanationQaRunner -Dgroups=ai-qa \
 ```
 
 Các thuộc tính hệ thống tương ứng (ưu tiên hơn biến môi trường nếu truyền cả hai):
-`thi360.ai.qa.main.{provider,apiStyle,baseUrl,apiKey,model}`, `thi360.ai.qa.vision.{mode,provider,apiStyle,baseUrl,apiKey,model}`, `thi360.ai.qa.stt.{provider,baseUrl,apiKey,model}`, `thi360.ai.qa.timeoutSeconds`, `thi360.ai.qa.outputDir`.
+`thi360.ai.qa.main.{provider,apiStyle,baseUrl,apiKey,model}`, `thi360.ai.qa.vision.{mode,provider,apiStyle,baseUrl,apiKey,model}`, `thi360.ai.qa.stt.{mode,provider,baseUrl,apiKey,model}`, `thi360.ai.qa.timeoutSeconds`, `thi360.ai.qa.outputDir`.
 
 ## 2. Kết quả xuất ra
 
