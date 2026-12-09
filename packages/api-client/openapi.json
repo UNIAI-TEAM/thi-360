@@ -15538,6 +15538,735 @@
         },
         "type" : "object"
       },
+      "PracticeAnalysisBasisItem" : {
+        "properties" : {
+          "answeredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "itemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leafNamesEn" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "leafNamesVi" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "outcome" : {
+            "type" : "string"
+          },
+          "questionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisFilters" : {
+        "properties" : {
+          "availableKinds" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisKindOption"
+            },
+            "type" : "array"
+          },
+          "availableSubjects" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisSubjectOption"
+            },
+            "type" : "array"
+          },
+          "selectedKindCode" : {
+            "type" : "string"
+          },
+          "selectedRange" : {
+            "type" : "string"
+          },
+          "selectedSubjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisFocusItem" : {
+        "properties" : {
+          "basisItems" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisBasisItem"
+            },
+            "type" : "array"
+          },
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "partialCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleAttemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleQuestionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "subjectCode" : {
+            "type" : "string"
+          },
+          "subjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "subjectLabelCode" : {
+            "type" : "string"
+          },
+          "subjectNameEn" : {
+            "type" : "string"
+          },
+          "subjectNameVi" : {
+            "type" : "string"
+          },
+          "topicCode" : {
+            "type" : "string"
+          },
+          "topicItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "topicNameEn" : {
+            "type" : "string"
+          },
+          "topicNameVi" : {
+            "type" : "string"
+          },
+          "wrongCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisFullScore" : {
+        "properties" : {
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "displayScore" : {
+            "type" : "number"
+          },
+          "examId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "examName" : {
+            "type" : "string"
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "scaleMax" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisKindOption" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "latestFinishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "nameEn" : {
+            "type" : "string"
+          },
+          "nameVi" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisLabel" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "coverageUnknown" : {
+            "type" : "boolean"
+          },
+          "missingAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingStrands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisMissingStrand"
+            },
+            "type" : "array"
+          },
+          "requiredAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "requiredQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wilsonLower" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "wilsonUpper" : {
+            "format" : "double",
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisMilestone" : {
+        "properties" : {
+          "fromLabel" : {
+            "type" : "string"
+          },
+          "targetCode" : {
+            "type" : "string"
+          },
+          "targetId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "targetKind" : {
+            "type" : "string"
+          },
+          "targetNameEn" : {
+            "type" : "string"
+          },
+          "targetNameVi" : {
+            "type" : "string"
+          },
+          "toLabel" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisMissingStrand" : {
+        "properties" : {
+          "actualCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "requiredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "strandKey" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisNotice" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "params" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisProgressPoint" : {
+        "properties" : {
+          "accuracyRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "answeredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attemptId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "attemptScope" : {
+            "type" : "string"
+          },
+          "blankCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "completionRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "countableCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "examId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "examName" : {
+            "type" : "string"
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "fullExamScaleMax" : {
+            "type" : "number"
+          },
+          "fullExamScore" : {
+            "type" : "number"
+          },
+          "milestones" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisMilestone"
+            },
+            "type" : "array"
+          },
+          "noAnsweredItems" : {
+            "type" : "boolean"
+          },
+          "partialCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "topicMilestones" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisMilestone"
+            },
+            "type" : "array"
+          },
+          "wrongCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisResponse" : {
+        "description" : "Kết quả phân tích luyện thi của học viên theo kỳ thi, phạm vi và khoảng thời gian (R-8, R-9)",
+        "properties" : {
+          "analysisRunId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "computedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "crossSubjectPriorityEnabled" : {
+            "type" : "boolean"
+          },
+          "filters" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisFilters"
+          },
+          "focusItems" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisFocusItem"
+            },
+            "type" : "array"
+          },
+          "fullExamScores" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisFullScore"
+            },
+            "type" : "array"
+          },
+          "notices" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisNotice"
+            },
+            "type" : "array"
+          },
+          "progress" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisProgressPoint"
+            },
+            "type" : "array"
+          },
+          "rangeFrom" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "ruleVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "scopeLabel" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "strengthItems" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisStrengthItem"
+            },
+            "type" : "array"
+          },
+          "subjectStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisSubjectRow"
+            },
+            "type" : "array"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisSummary"
+          },
+          "topicStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisTopicRow"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisStrand" : {
+        "properties" : {
+          "covered" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "requiredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "strandKey" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisStrengthItem" : {
+        "properties" : {
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "label" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "sampleAttemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleQuestionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "subjectCode" : {
+            "type" : "string"
+          },
+          "subjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "subjectNameEn" : {
+            "type" : "string"
+          },
+          "subjectNameVi" : {
+            "type" : "string"
+          },
+          "topicCode" : {
+            "type" : "string"
+          },
+          "topicItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "topicNameEn" : {
+            "type" : "string"
+          },
+          "topicNameVi" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisSubjectOption" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "nameEn" : {
+            "type" : "string"
+          },
+          "nameVi" : {
+            "type" : "string"
+          },
+          "subjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisSubjectRow" : {
+        "properties" : {
+          "accuracyRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "answeredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "blankCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "completionRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "countableCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "label" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "mandatory" : {
+            "type" : "boolean"
+          },
+          "partialCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "practiceStatus" : {
+            "type" : "string"
+          },
+          "sampleAttemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleQuestionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "strands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisStrand"
+            },
+            "type" : "array"
+          },
+          "subjectCode" : {
+            "type" : "string"
+          },
+          "subjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "subjectNameEn" : {
+            "type" : "string"
+          },
+          "subjectNameVi" : {
+            "type" : "string"
+          },
+          "wrongCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisSummary" : {
+        "properties" : {
+          "accuracyRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "answeredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "blankCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "completionRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "countableCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "partialCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wrongCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisTopicRow" : {
+        "properties" : {
+          "accuracyRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "answeredCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "basisItems" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisBasisItem"
+            },
+            "type" : "array"
+          },
+          "blankCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "chapterItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "chapterNameEn" : {
+            "type" : "string"
+          },
+          "chapterNameVi" : {
+            "type" : "string"
+          },
+          "completionRate" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "correctCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "countableCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "label" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "partialCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleAttemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sampleQuestionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "topicCode" : {
+            "type" : "string"
+          },
+          "topicItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "topicNameEn" : {
+            "type" : "string"
+          },
+          "topicNameVi" : {
+            "type" : "string"
+          },
+          "wrongCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PreChoiceInput" : {
         "properties" : {
           "optionCode" : {
@@ -69180,6 +69909,168 @@
         "tags" : [ "Learner orders" ]
       }
     },
+    "/api/v1/me/practice-analysis" : {
+      "get" : {
+        "operationId" : "getPracticeAnalysis",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "kind",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "subjectItemId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "range",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PracticeAnalysisResponse"
+                }
+              }
+            },
+            "description" : "Số liệu, nhãn, mục cần ôn, thế mạnh, tiến bộ và chi tiết thống kê"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Tham số lọc không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Phân tích luyện thi của học viên hiện tại",
+        "tags" : [ "Practice Analysis" ]
+      }
+    },
     "/api/v1/me/price-quote" : {
       "post" : {
         "operationId" : "quoteMyPrice",
@@ -73047,6 +73938,9 @@
   }, {
     "description" : "Gán vai trò, quyền trực tiếp và xem quyền hiệu lực của tài khoản",
     "name" : "Admin User Authz"
+  }, {
+    "description" : "Số liệu, nhãn phân tích luyện thi và tiến bộ của học viên (R-8, R-9)",
+    "name" : "Practice Analysis"
   }, {
     "description" : "Gia hạn, đọc đề làm thử không đáp án và chấm bài thử từ bản xem trước",
     "name" : "Admin Preview Trial"
