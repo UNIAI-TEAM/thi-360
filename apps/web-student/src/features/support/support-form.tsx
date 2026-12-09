@@ -149,7 +149,7 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
         {props => <select {...props} {...form.register("category", { onChange: () => setSource("") })} defaultValue={initialKind ?? ""} required disabled={frozen}
             aria-invalid={!!form.formState.errors.category} className={control}>
             <option value="">{t("choose")}</option>
-            {(["ORDER", "ATTEMPT", "RESULT", ...(ai.data?.some(s => s.kind === "AI") ? ["AI" as const] : []), "OTHER"] as const).map(k => <option key={k} value={k}>{t(k)}</option>)}
+            {(["ORDER", "ATTEMPT", "RESULT", ...(initialKind === "AI" || ai.data?.some(s => s.kind === "AI") ? ["AI" as const] : []), "OTHER"] as const).map(k => <option key={k} value={k}>{t(k)}</option>)}
           </select>}
         </FormField>
         {category && category !== "OTHER" && <FormField label={t("source")}>

@@ -2105,5 +2105,27 @@
     "expired": "Cannot continue with the current session.",
     "deadlineUnavailable": "There is no published response deadline for this request.",
     "latest": "Latest public activity"
+  },
+  "ai": {
+    "status": {
+      "generating": "Generating…",
+      "updating": "Updating",
+      "serviceError": "Service error",
+      "updateFailed": "Could not update",
+      "paused": "AI features are temporarily paused",
+      "notEnoughData": "Not enough data",
+      "ready": "AI content is ready"
+    },
+    "empty": {
+      "creatable": "No AI content yet for this item.",
+      "paused": "No AI content is available yet."
+    },
+    "actions": {
+      "create": "Generate AI content",
+      "retry": "Retry"
+    },
+    "generatedAt": "Generated on {timestamp}",
+    "underReview": "This question's content is currently under review",
+    "reportLink": "Report inaccurate AI content"
   }
 }
