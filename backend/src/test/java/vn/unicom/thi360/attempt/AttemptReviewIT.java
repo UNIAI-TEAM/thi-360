@@ -54,12 +54,12 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
     }
 
     @Test
-    void scoreViewForbidden() throws Exception {
+    void scoredAttemptAlwaysAllowsReview() throws Exception {
         UUID student = createStudent("rev-score");
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-HSA-PART-MATH-MINI");
         var serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line line = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 2, List.of(), "SCORE", serving.version().versionNo());
+                grantService, student, examId, 2, List.of(), serving.version().versionNo());
         Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), line.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
         performSubmit(student, attempt.getId(), UUID.randomUUID().toString(), sessionId, new SubmitAttemptRequest(List.of()));
@@ -69,34 +69,33 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
                         get("/api/v1/me/attempts/{id}/review", attempt.getId())
                                 .with(AttemptTestFixtures.asExamUser(student, "learner")))
                 .andReturn();
-        assertThat(review.getResponse().getStatus()).isEqualTo(403);
-        String errorJson = review.getResponse().getContentAsString();
-        ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(errorJson);
-        assertThat(objectMapper.readTree(errorJson).path("code").asText()).isEqualTo("REVIEW_NOT_INCLUDED");
+        assertThat(review.getResponse().getStatus()).isEqualTo(200);
+        String reviewJson = review.getResponse().getContentAsString();
+        JsonNode reviewNode = objectMapper.readTree(reviewJson);
+        ForbiddenKeysAssert.assertNoForbiddenKeys(
+                reviewNode,
+                Set.of("gradingGuide", "rubric", "sampleAnswer", "commonMistakes", "exactFraction"),
+                "review-scored");
+        assertThat(reviewNode.has("resultView")).isFalse();
+        assertThat(reviewNode.path("items")).isNotEmpty();
 
-        // R1-7/8: unrecognized or null resultView must fail closed with 403 REVIEW_NOT_INCLUDED
-        jdbc.update("UPDATE commerce.entitlement_grant SET result_view = 'UNKNOWN_TIER' WHERE id = ?", line.grantId());
-        assertThat(mockMvc.perform(
-                                get("/api/v1/me/attempts/{id}/review", attempt.getId())
-                                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
-                        .andReturn().getResponse().getStatus())
-                .isEqualTo(403);
         MvcResult resultCheck = mockMvc.perform(
                         get("/api/v1/me/attempts/{id}/result", attempt.getId())
                                 .with(AttemptTestFixtures.asExamUser(student, "learner")))
                 .andReturn();
-        assertThat(objectMapper.readTree(resultCheck.getResponse().getContentAsString()).path("reviewAvailable").asBoolean())
-                .isFalse();
+        JsonNode resultNode = objectMapper.readTree(resultCheck.getResponse().getContentAsString());
+        assertThat(resultNode.path("reviewAvailable").asBoolean()).isTrue();
+        assertThat(resultNode.has("resultView")).isFalse();
     }
 
     @Test
-    void answersViewHasNoSolution() throws Exception {
+    void scoredReviewIncludesExpectedAnswersAndEssayFeedbackWhileHidingRubric() throws Exception {
         UUID student = createStudent("rev-answers");
         UUID stranger = createStudent("rev-stranger");
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-BCA-FULL-MINI");
         var serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line line = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 2, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                grantService, student, examId, 2, List.of(), serving.version().versionNo());
         Attempt attempt = startAndAwaitOpen(
                 student, UUID.randomUUID().toString(), line.entitlementId(), new PreChoiceInput("CA2", null));
 
@@ -121,13 +120,12 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
         performSubmit(student, attempt.getId(), UUID.randomUUID().toString(), sessionId, new SubmitAttemptRequest(List.of()));
         outboxRelay.relayBatch(500);
 
-        // Simulate finalized essay with comment & criteria — SCORE_AND_ANSWERS must NEVER leak them (R1-10, R1-11)
         jdbc.update(
                 """
                         UPDATE attempt.attempt_item
                         SET earned_points = 15.00,
                             outcome = 'PARTIAL',
-                            grading_detail = '{"wordCount":4,"exactFraction":"15","comment":"Nhận xét mật","criteria":[{"id":"c1","points":15,"comment":"Tiêu chí mật"}]}'::jsonb
+                            grading_detail = '{"wordCount":4,"exactFraction":"15","comment":"Nhận xét chi tiết","criteria":[{"id":"c1","points":15,"comment":"Tiêu chí rõ ràng"}]}'::jsonb
                         WHERE id = ?
                         """,
                 essayItem.getId());
@@ -141,26 +139,20 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
                 .andReturn();
         assertThat(review.getResponse().getStatus()).isEqualTo(200);
         String rawJson = review.getResponse().getContentAsString();
-        assertThat(rawJson).doesNotContain("Nhận xét mật");
-        assertThat(rawJson).doesNotContain("Tiêu chí mật");
         assertThat(rawJson).doesNotContain("exactFraction");
 
-        // solution, essayFeedback, comment, criteria and internal rubric keys MUST NOT exist on SCORE_AND_ANSWERS
+        // Internal rubric keys MUST NOT exist on review
         ForbiddenKeysAssert.assertNoForbiddenKeys(
                 objectMapper.readTree(rawJson),
                 Set.of(
-                        "solution",
-                        "essayFeedback",
-                        "comment",
-                        "criteria",
                         "gradingGuide",
                         "rubric",
                         "sampleAnswer",
                         "commonMistakes"),
-                "review-score-and-answers");
+                "review-scored");
 
         JsonNode json = objectMapper.readTree(rawJson);
-        assertThat(json.path("resultView").asText()).isEqualTo("SCORE_AND_ANSWERS");
+        assertThat(json.has("resultView")).isFalse();
         assertThat(json.path("items")).isNotEmpty();
         boolean foundNonEssayExpected = false;
         boolean foundFinalizedEssay = false;
@@ -169,7 +161,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
                     && item.path("itemId").asText().equals(essayItem.getId().toString())) {
                 foundFinalizedEssay = true;
                 assertThat(item.path("gradingDetail").path("wordCount").asInt()).isEqualTo(4);
-                assertThat(item.has("essayFeedback")).isFalse();
+                assertThat(item.path("essayFeedback").path("comment").asText()).isEqualTo("Nhận xét chi tiết");
             } else if (!"QUESTION_SET".equals(item.path("questionType").asText())) {
                 foundNonEssayExpected = true;
                 assertThat(item.path("expectedAnswer").isNull()).isFalse();
@@ -213,7 +205,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
             UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-HSA-PART-MATH-MINI");
             var serving = publishedExamPort.findServing(examId).orElseThrow();
             GrantOrderResult.Line line = AttemptTestFixtures.grantExam(
-                    grantService, student, examId, 2, List.of(), "FULL_SOLUTION", serving.version().versionNo());
+                    grantService, student, examId, 2, List.of(), serving.version().versionNo());
             Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), line.entitlementId(), null);
 
             AttemptItem targetItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId())
@@ -243,7 +235,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
                     "review-full-solution");
 
             JsonNode json = objectMapper.readTree(rawJson);
-            assertThat(json.path("resultView").asText()).isEqualTo("FULL_SOLUTION");
+            assertThat(json.has("resultView")).isFalse();
             assertThat(json.path("items")).isNotEmpty();
 
             JsonNode richNode = null;
@@ -282,7 +274,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
             UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-HSA-PART-MATH-MINI");
             var serving = publishedExamPort.findServing(examId).orElseThrow();
             GrantOrderResult.Line line = AttemptTestFixtures.grantExam(
-                    grantService, student, examId, 2, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                    grantService, student, examId, 2, List.of(), serving.version().versionNo());
             Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), line.entitlementId(), null);
 
             List<AttemptItem> items = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId());
@@ -337,7 +329,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-BCA-FULL-MINI");
         var serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line line = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 2, List.of(), "FULL_SOLUTION", serving.version().versionNo());
+                grantService, student, examId, 2, List.of(), serving.version().versionNo());
         Attempt attempt = startAndAwaitOpen(
                 student, UUID.randomUUID().toString(), line.entitlementId(), new PreChoiceInput("CA2", null));
         UUID sessionId = claimSession(student, attempt.getId());
@@ -403,7 +395,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
                         .andReturn().getResponse().getStatus())
                 .isEqualTo(404);
 
-        // Once essay finalized & SCORED, FULL_SOLUTION review includes essayFeedback
+        // Once essay finalized & SCORED, review includes essayFeedback
         jdbc.update(
                 """
                         UPDATE attempt.attempt_item
@@ -498,7 +490,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
             UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-HSA-PART-MATH-MINI");
             var serving = publishedExamPort.findServing(examId).orElseThrow();
             GrantOrderResult.Line line = AttemptTestFixtures.grantExam(
-                    grantService, student, examId, 2, List.of(), "FULL_SOLUTION", serving.version().versionNo());
+                    grantService, student, examId, 2, List.of(), serving.version().versionNo());
             Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), line.entitlementId(), null);
 
             List<AttemptItem> items = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId());

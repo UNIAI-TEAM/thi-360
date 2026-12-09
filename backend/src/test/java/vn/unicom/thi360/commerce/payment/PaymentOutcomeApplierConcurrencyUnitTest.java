@@ -49,7 +49,7 @@ class PaymentOutcomeApplierConcurrencyUnitTest {
                 o1Id, "DH261121ORD001", userId, "u", "User",
                 examId, 1, List.of(), "HSA01", "Exam", 200_000L,
                 null, 0L, null, null, 0L, DiscountApplied.NONE,
-                200_000L, 1, Map.of(), "FULL_SOLUTION", FIXED_NOW.plusSeconds(900), FIXED_NOW);
+                200_000L, 1, Map.of(), FIXED_NOW.plusSeconds(900), FIXED_NOW);
         o1.markReplaced(o2Id, FIXED_NOW);
 
         // Giả lập O2 ban đầu không có người kế nhiệm khi pre-lock query chạy, nhưng khi khóa xong O2 đã trỏ sang O3.
@@ -57,7 +57,7 @@ class PaymentOutcomeApplierConcurrencyUnitTest {
                 o2Id, "DH261121ORD002", userId, "u", "User",
                 examId, 1, List.of(), "HSA01", "Exam", 200_000L,
                 null, 0L, null, null, 0L, DiscountApplied.NONE,
-                200_000L, 1, Map.of(), "FULL_SOLUTION", FIXED_NOW.plusSeconds(900), FIXED_NOW);
+                200_000L, 1, Map.of(), FIXED_NOW.plusSeconds(900), FIXED_NOW);
         o2.markReplaced(o3Id, FIXED_NOW);
 
         UUID p1Id = UUID.randomUUID();

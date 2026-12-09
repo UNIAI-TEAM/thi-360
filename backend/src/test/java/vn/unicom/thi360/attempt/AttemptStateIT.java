@@ -315,7 +315,6 @@ class AttemptStateIT extends AbstractAttemptDsIT {
                         Map.of(),
                         12L,
                         Ids.newId(),
-                        "SCORE_AND_ANSWERS",
                         v.practiceScoring(),
                         v.referenceMax(),
                         v.maxScore(),

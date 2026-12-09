@@ -717,7 +717,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
         UUID student = createStudent("hsca-trial-parity");
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 2, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                grantService, student, examId, 2, List.of(), serving.version().versionNo());
         Attempt attempt = startAndAwaitOpen(student, grant.entitlementId());
         UUID sessionId = claimSession(student, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
@@ -896,7 +896,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
         UUID student = createStudent(label);
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 3, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                grantService, student, examId, 3, List.of(), serving.version().versionNo());
         Attempt attempt = startAndAwaitOpen(student, grant.entitlementId());
         UUID sessionId = claimSession(student, attempt.getId());
 
@@ -927,7 +927,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, examCode);
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         return AttemptTestFixtures.grantExam(
-                grantService, userId, examId, 3, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                grantService, userId, examId, 3, List.of(), serving.version().versionNo());
     }
 
     private Attempt startAndAwaitOpen(UUID userId, UUID entitlementId) throws Exception {

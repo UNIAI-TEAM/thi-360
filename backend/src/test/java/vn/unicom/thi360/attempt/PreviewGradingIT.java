@@ -772,7 +772,7 @@ class PreviewGradingIT extends AbstractAttemptDsIT {
 
         UUID student = createStudent("preview-compare-student");
         GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                grantService, student, bcaExam, 1, List.of(), "SCORE_AND_ANSWERS", 1);
+                grantService, student, bcaExam, 1, List.of(), 1);
         Attempt realAttempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, realAttempt.getId());
         AttemptItem realMcItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(realAttempt.getId())

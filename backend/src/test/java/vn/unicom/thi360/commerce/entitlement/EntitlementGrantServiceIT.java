@@ -109,10 +109,10 @@ class EntitlementGrantServiceIT extends EntitlementIntegrationTest {
         UUID secondOrder = newId();
 
         GrantOrderResult.Line first = grantService.grantForOrder(order(firstOrder, userId,
-                new GrantLine(examId, 1, 2, List.of("OPT-A", "OPT-B"), Map.of("ai", true), "FULL")))
+                new GrantLine(examId, 1, 2, List.of("OPT-A", "OPT-B"), Map.of("aiExplanation", true))))
                 .lines().get(0);
         GrantOrderResult.Line second = grantService.grantForOrder(order(secondOrder, userId,
-                new GrantLine(examId, 2, 3, List.of("OPT-C"), Map.of("ai", false), "SCORE_ONLY")))
+                new GrantLine(examId, 2, 3, List.of("OPT-C"), Map.of("aiExplanation", false))))
                 .lines().get(0);
 
         assertThat(second.entitlementId()).isEqualTo(first.entitlementId());
@@ -128,14 +128,12 @@ class EntitlementGrantServiceIT extends EntitlementIntegrationTest {
         assertThat(oldGrant.getOrderId()).isEqualTo(firstOrder);
         assertThat(oldGrant.getAttempts()).isEqualTo(2);
         assertThat(oldGrant.getOptionCodes()).containsExactly("OPT-A", "OPT-B");
-        assertThat(oldGrant.getBenefits()).containsEntry("ai", true);
-        assertThat(oldGrant.getResultView()).isEqualTo("FULL");
+        assertThat(oldGrant.getBenefits()).containsEntry("aiExplanation", true);
         assertThat(oldGrant.getExamVersionNo()).isEqualTo(1);
         assertThat(newGrant.getOrderId()).isEqualTo(secondOrder);
         assertThat(newGrant.getAttempts()).isEqualTo(3);
         assertThat(newGrant.getOptionCodes()).containsExactly("OPT-C");
-        assertThat(newGrant.getBenefits()).containsEntry("ai", false);
-        assertThat(newGrant.getResultView()).isEqualTo("SCORE_ONLY");
+        assertThat(newGrant.getBenefits()).containsEntry("aiExplanation", false);
         assertThat(newGrant.getExamVersionNo()).isEqualTo(2);
         assertCountsEqualGrantSums(first.entitlementId());
     }

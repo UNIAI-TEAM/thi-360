@@ -44,7 +44,7 @@ class ReportAsOfMutationIT extends ReportComponentFixture {
     private static vn.unicom.thi360.audit.spi.AuditEventView aiEvent(UUID task,java.time.Instant at) {
         return new vn.unicom.thi360.audit.spi.AuditEventView(UUID.randomUUID(),at,null,null,List.of(),
                 vn.unicom.thi360.audit.spi.AuditActorType.SYSTEM,"ai","AI_TASK_COMPLETED","AI_TASK",task.toString(),
-                null,null,Map.of("version",1,"feature","PRACTICE"),null,
+                null,null,Map.of("version",1,"feature","STRENGTH_WEAKNESS"),null,
                 vn.unicom.thi360.audit.spi.AuditOutcome.SUCCESS,null,null,null);
     }
 

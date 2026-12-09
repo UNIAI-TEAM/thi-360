@@ -83,6 +83,7 @@ class MobileFixtureInventoryTest {
                 MobileAttemptFixturesIT.Fixtures.SET,
                 MobileAttemptContentFixturesIT.Fixtures.SET,
                 MobileResultFixturesIT.Fixtures.SET,
+                vn.unicom.thi360.attempt.ResultViewRemovalMatrixIT.Fixtures.SET,
                 MobileProfileFixturesIT.Fixtures.SET,
                 MeAccountDeletionContractIT.Fixtures.SET,
                 TsaMobileContractIT.Fixtures.SET);
@@ -569,10 +570,11 @@ class MobileFixtureInventoryTest {
                 "api/attempts-result-200-zero-score.json",
                 "api/attempts-result-404-attempt-not-found.json",
                 "api/attempts-result-409-attempt-not-finished.json",
-                "api/attempts-review-200-score-and-answers.json",
                 "api/attempts-review-200-full-solution.json",
+                "api/attempts-review-200-legacy-score-pending-review.json",
+                "api/attempts-review-200-legacy-score-regrading.json",
+                "api/attempts-review-200-legacy-score-scored.json",
                 "api/attempts-review-200-pending-review.json",
-                "api/attempts-review-403-review-not-included.json",
                 "api/attempts-review-404-attempt-not-found.json",
                 "api/attempts-review-409-review-not-available.json",
                 // 6.7 Profile, Avatar, Email (17)

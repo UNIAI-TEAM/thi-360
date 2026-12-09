@@ -117,8 +117,8 @@ VALUES (?,?,?,?,'Trace graph',1,2)
                 exam);
         jdbc.update(
                 """
-INSERT INTO commerce.entitlement_grant(id,entitlement_id,kind,order_id,order_code,exam_id,attempts,result_view,
-  exam_version_no,granted_at,granted_by) VALUES (?,?,'PURCHASE',?,?,?,2,'FULL',3,now(),'SYSTEM')
+INSERT INTO commerce.entitlement_grant(id,entitlement_id,kind,order_id,order_code,exam_id,attempts,
+  exam_version_no,granted_at,granted_by) VALUES (?,?,'PURCHASE',?,?,?,2,3,now(),'SYSTEM')
 """,
                 grant,
                 entitlement,
@@ -134,8 +134,8 @@ INSERT INTO commerce.entitlement_grant(id,entitlement_id,kind,order_id,order_cod
         jdbc.update(
                 """
 INSERT INTO attempt.attempt(id,user_id,exam_id,exam_version_no,entitlement_id,grant_id,attempt_no,
-  exam_name,exam_kind_code,scope,timing,navigation_mode,seed,generation_token,state,result_view)
-VALUES (?,?,?,4,?,?,1,'Trace','HSA','FULL','PER_PART','SEQUENTIAL',1,?,'IN_PROGRESS','FULL')
+  exam_name,exam_kind_code,scope,timing,navigation_mode,seed,generation_token,state)
+VALUES (?,?,?,4,?,?,1,'Trace','HSA','FULL','PER_PART','SEQUENTIAL',1,?,'IN_PROGRESS')
 """,
                 attempt,
                 viewer,

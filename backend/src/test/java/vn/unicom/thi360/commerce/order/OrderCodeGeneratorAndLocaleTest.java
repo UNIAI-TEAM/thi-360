@@ -75,7 +75,7 @@ class OrderCodeGeneratorAndLocaleTest {
                 UUID.randomUUID(), orderCode, userId, "hocvien", "Hoc Vien",
                 examId, 1, List.of(), "HSA01", "Exam HSA01", 200_000L,
                 null, 0L, null, null, 0L, DiscountApplied.NONE,
-                200_000L, 2, Map.of(), "FULL_SOLUTION", FIXED_NOW.plusSeconds(900), FIXED_NOW);
+                200_000L, 2, Map.of(), FIXED_NOW.plusSeconds(900), FIXED_NOW);
 
         ExamLearnerGate learnerGate = mock(ExamLearnerGate.class);
         when(learnerGate.requireLearner()).thenReturn(userId);

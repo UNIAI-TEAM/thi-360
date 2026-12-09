@@ -233,7 +233,7 @@ class StorefrontFrozenShapeIT extends AbstractIntegrationTest {
         }
         config.putObject("listing").put("summary", "Tom tat").put("objectives", "Muc tieu").put("audience", "Doi tuong")
                 .put("listPriceVnd", 150_000).put("attemptsGranted", 3).put("benefitAiExplanation", true)
-                .put("benefitStrengthWeakness", false).put("benefitPractice", true).put("resultView", "SCORE_AND_ANSWERS");
+                .put("benefitStrengthWeakness", false);
         config.putArray("combinations");
         config.putArray("omittedGroups");
         jdbc.update("INSERT INTO exam.exam_version (id, exam_id, version_no, config, parts, published_path_ids, "

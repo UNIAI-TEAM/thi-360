@@ -342,7 +342,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
 
         var freeNavExam = publishThptqgMath2025Exam();
         var freeNavLine = AttemptTestFixtures.grantExam(
-                grantService, student, freeNavExam.examId(), 2, List.of(), "SCORE_AND_ANSWERS", freeNavExam.versionNo());
+                grantService, student, freeNavExam.examId(), 2, List.of(), freeNavExam.versionNo());
         certifier.certify("api/entitlements-prepare-200-free-navigation.json", 200,
                 performPrepare(student, freeNavLine.entitlementId()),
                 Set.of("preparationToken", "entitlementId", "examId", "examCode", "orderCode", "grantedAt"));
@@ -685,7 +685,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
         UUID uFree = createStudent("mc-fin-free");
         var freeExam = publishThptqgMath2025Exam();
         var freeLine = AttemptTestFixtures.grantExam(
-                grantService, uFree, freeExam.examId(), 2, List.of(), "SCORE_AND_ANSWERS", freeExam.versionNo());
+                grantService, uFree, freeExam.examId(), 2, List.of(), freeExam.versionNo());
         Attempt freeAttempt = startAndAwaitOpen(uFree, "mc-free", freeLine.entitlementId(), null);
         UUID freeSid = claimSession(uFree, freeAttempt.getId());
         AttemptPart freePart0 = attemptPartRepository.findByAttemptIdOrderByOrdAsc(freeAttempt.getId()).getFirst();
@@ -838,8 +838,8 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
             jdbc.update("""
                     INSERT INTO commerce.class_exam_assignment
                         (id, class_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted,
-                         result_view, assigned_by, assigned_at, updated_at, version)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 'SCORE_AND_ANSWERS', ?, ?, ?, 0)
+                         assigned_by, assigned_at, updated_at, version)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                     """,
                     classAssignmentId, sourceRef, examId, serving.version().versionNo(),
                     serving.version().code(), serving.version().name(), total, userId, now, now);
@@ -855,9 +855,9 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 INSERT INTO commerce.entitlement_grant
                     (id, entitlement_id, kind, exam_id, compensation_attempt_id, class_assignment_id,
                      option_codes, attempts, attempts_used, attempts_reserved, attempts_revoked,
-                     benefits, result_view, exam_version_no, granted_at, granted_by, version)
+                     benefits, exam_version_no, granted_at, granted_by, version)
                 VALUES (?, ?, ?, ?, ?, ?, '{}'::text[], ?, ?, 0, 0, '{"aiExplanation":true}'::jsonb,
-                        'SCORE_AND_ANSWERS', ?, ?, 'SYSTEM', 0)
+                        ?, ?, 'SYSTEM', 0)
                 """, grantId, entId, grantKind, examId, compensationAttemptId, classAssignmentId,
                 total, used, serving.version().versionNo(), now);
         return entId;
@@ -872,7 +872,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 attemptId, userId, line.examId(), v.versionNo(), line.entitlementId(), line.grantId(),
                 v.name(), v.kindItemId(), v.kindCode(), v.scope(), v.partCode(), v.subjectItemId(),
                 AttemptTiming.valueOf(v.timing()), NavigationMode.SEQUENTIAL, Map.of(), 42L,
-                Ids.newId(), "SCORE_AND_ANSWERS", v.practiceScoring(), v.referenceMax(), v.maxScore(),
+                Ids.newId(), v.practiceScoring(), v.referenceMax(), v.maxScore(),
                 "seed-starting-" + attemptId, mutableClock.instant()));
         return attemptId;
     }
@@ -881,7 +881,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, examCode);
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         return AttemptTestFixtures.grantExam(
-                grantService, userId, examId, attempts, optionCodes, "SCORE_AND_ANSWERS", serving.version().versionNo());
+                grantService, userId, examId, attempts, optionCodes, serving.version().versionNo());
     }
 
     private MvcResult performPrepare(UUID userId, UUID entitlementId) throws Exception {
@@ -1183,7 +1183,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                     created.id(),
                     new UpdateExamListingRequest(
                             "Tóm tắt", "Mục tiêu", "Học sinh lớp 12", 50_000L, 3,
-                            true, true, true, null, "SCORE_AND_ANSWERS", "Mô tả", null, revForListing));
+                            true, true, null, "Mô tả", null, revForListing));
             var checkResult = examCheckOrchestrator.check(
                     created.id(),
                     ExamCheckScope.from(null, null, null),

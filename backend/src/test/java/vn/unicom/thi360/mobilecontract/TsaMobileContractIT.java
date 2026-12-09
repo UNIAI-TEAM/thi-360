@@ -205,7 +205,7 @@ public class TsaMobileContractIT extends AbstractIntegrationTest {
             UUID examId = insertCheckPublishAndProject(spec, subjectId, tagCode);
             ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
             GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                    grantService, student, examId, 2, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                    grantService, student, examId, 2, List.of(), serving.version().versionNo());
 
             MvcResult storefrontRes = mockMvc.perform(get("/api/v1/public/storefront/products")
                             .param("q", spec.examCode())

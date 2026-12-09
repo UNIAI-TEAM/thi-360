@@ -27,8 +27,8 @@ class ExamDuplicateListingIT extends AbstractExamPublishIT {
                 + "VALUES (?, ?, ?, 'image/png', 5, 600, 700)", cover, source, "exam-covers/" + cover);
         jdbc.update("UPDATE exam.exam SET cover_asset_id = ?, description = 'Mo ta goc' WHERE id = ?", cover, source);
         jdbc.update("UPDATE exam.exam_listing SET summary = 'Tom tat', objectives = 'Muc tieu', audience = 'Doi tuong', "
-                + "list_price_vnd = 200000, attempts_granted = 7, benefit_ai_explanation = true, benefit_note = 'Ghi chu', "
-                + "result_view = 'FULL_SOLUTION' WHERE exam_id = ?", source);
+                + "list_price_vnd = 200000, attempts_granted = 7, benefit_ai_explanation = true, benefit_note = 'Ghi chu' "
+                + "WHERE exam_id = ?", source);
         entityManager.clear();
 
         JsonNode copy = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams/" + source + "/duplicate")
@@ -40,11 +40,10 @@ class ExamDuplicateListingIT extends AbstractExamPublishIT {
         entityManager.flush();
         assertThat(copy.path("revision").asLong()).as("the response carries the stored revision").isEqualTo(revision(copyId));
         var row = jdbc.queryForMap("SELECT summary, objectives, audience, list_price_vnd, attempts_granted, benefit_ai_explanation, "
-                + "benefit_note, result_view FROM exam.exam_listing WHERE exam_id = ?", copyId);
+                + "benefit_note FROM exam.exam_listing WHERE exam_id = ?", copyId);
         assertThat(row).containsEntry("summary", "Tom tat").containsEntry("objectives", "Muc tieu").containsEntry("audience", "Doi tuong")
                 .containsEntry("list_price_vnd", 200000L).containsEntry("attempts_granted", 7)
-                .containsEntry("benefit_ai_explanation", true).containsEntry("benefit_note", "Ghi chu")
-                .containsEntry("result_view", "FULL_SOLUTION");
+                .containsEntry("benefit_ai_explanation", true).containsEntry("benefit_note", "Ghi chu");
         assertThat(jdbc.queryForObject("SELECT description FROM exam.exam WHERE id = ?", String.class, copyId)).isEqualTo("Mo ta goc");
         // The cover is a new image of the copy, with its own object, holding the same bytes.
         UUID copiedCover = jdbc.queryForObject("SELECT cover_asset_id FROM exam.exam WHERE id = ?", UUID.class, copyId);

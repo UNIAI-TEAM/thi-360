@@ -164,7 +164,7 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         UUID student = createStudent("tsa-parity");
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 4, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                grantService, student, examId, 4, List.of(), serving.version().versionNo());
 
         for (JsonNode caseNode : dataset.path("cases")) {
             String caseName = caseNode.path("name").asText();
@@ -265,7 +265,7 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         UUID student = createStudent("tsa-sa-ver");
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 2, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                grantService, student, examId, 2, List.of(), serving.version().versionNo());
 
         Attempt oldAttempt = startAndAwaitOpen(student, grant.entitlementId());
         UUID oldSession = claimSession(student, oldAttempt.getId());
@@ -442,7 +442,7 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         UUID student = createStudent("tsa-full-67");
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 1, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                grantService, student, examId, 1, List.of(), serving.version().versionNo());
 
         Attempt attempt = startAndAwaitOpen(student, grant.entitlementId());
         UUID sessionId = claimSession(student, attempt.getId());
@@ -542,7 +542,7 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         UUID student = createStudent("tsa-ac7");
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 1, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                grantService, student, examId, 1, List.of(), serving.version().versionNo());
         Attempt attempt = startAndAwaitOpen(student, grant.entitlementId());
         UUID sessionId = claimSession(student, attempt.getId());
 
@@ -663,7 +663,7 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         UUID tsaStudent = createStudent("tsa-pres");
         ServingExam tsaServing = publishedExamPort.findServing(tsaExam).orElseThrow();
         GrantOrderResult.Line tsaGrant = AttemptTestFixtures.grantExam(
-                grantService, tsaStudent, tsaExam, 1, List.of(), "SCORE_AND_ANSWERS", tsaServing.version().versionNo());
+                grantService, tsaStudent, tsaExam, 1, List.of(), tsaServing.version().versionNo());
 
         JsonNode tsaPrepare = getPrepareOk(tsaStudent, tsaGrant.entitlementId());
         assertThat(tsaPrepare.has("scoringPresentation")).isTrue();
@@ -700,7 +700,7 @@ class TsaGradingParityIT extends AbstractIntegrationTest {
         UUID thptStudent = createStudent("thpt-pres");
         ServingExam thptServing = publishedExamPort.findServing(thptExam).orElseThrow();
         GrantOrderResult.Line thptGrant = AttemptTestFixtures.grantExam(
-                grantService, thptStudent, thptExam, 1, List.of(), "SCORE_AND_ANSWERS", thptServing.version().versionNo());
+                grantService, thptStudent, thptExam, 1, List.of(), thptServing.version().versionNo());
 
         JsonNode thptPrepare = getPrepareOk(thptStudent, thptGrant.entitlementId());
         assertThat(thptPrepare.has("scoringPresentation")).isFalse();

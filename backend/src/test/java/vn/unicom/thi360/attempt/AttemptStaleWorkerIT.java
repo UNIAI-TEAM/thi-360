@@ -113,7 +113,7 @@ class AttemptStaleWorkerIT extends AbstractIntegrationTest {
         UUID userId = student();
         UUID examId = UUID.randomUUID();
         GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                grantService, userId, examId, 2, List.of("FULL"), "FULL_SOLUTION", 1);
+                grantService, userId, examId, 2, List.of("FULL"), 1);
 
         UUID attemptId = UUID.randomUUID();
         entitlementPort.reserve(userId, grant.entitlementId(), attemptId);
@@ -154,7 +154,7 @@ class AttemptStaleWorkerIT extends AbstractIntegrationTest {
         UUID userId = student();
         UUID examId = UUID.randomUUID();
         GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                grantService, userId, examId, 2, List.of("FULL"), "FULL_SOLUTION", 1);
+                grantService, userId, examId, 2, List.of("FULL"), 1);
 
         UUID attemptId = UUID.randomUUID();
         entitlementPort.reserve(userId, grant.entitlementId(), attemptId);
@@ -200,9 +200,9 @@ class AttemptStaleWorkerIT extends AbstractIntegrationTest {
         UUID u2 = student();
         UUID examId = UUID.randomUUID();
         GrantOrderResult.Line g1 = AttemptTestFixtures.grantExam(
-                grantService, u1, examId, 2, List.of("FULL"), "FULL_SOLUTION", 1);
+                grantService, u1, examId, 2, List.of("FULL"), 1);
         GrantOrderResult.Line g2 = AttemptTestFixtures.grantExam(
-                grantService, u2, examId, 2, List.of("FULL"), "FULL_SOLUTION", 1);
+                grantService, u2, examId, 2, List.of("FULL"), 1);
 
         UUID oldestId = UUID.randomUUID();
         UUID newerId = UUID.randomUUID();
@@ -261,7 +261,6 @@ class AttemptStaleWorkerIT extends AbstractIntegrationTest {
                 Map.of(),
                 123L,
                 UUID.randomUUID(),
-                "FULL_SOLUTION",
                 "RAW",
                 new BigDecimal("150.0000"),
                 new BigDecimal("150.0000"),

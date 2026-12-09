@@ -84,8 +84,8 @@ class CashLedgerCalendarIT extends CashLedgerReadFixture {
                 buyer, bundle, a);
         for (var child : List.of(child1, child2)) {
             db.update("""
-                    INSERT INTO commerce.purchase_order_item(id,order_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted,result_view)
-                    VALUES (?,?,?,1,?,'Same name',1,'SCORE')
+                    INSERT INTO commerce.purchase_order_item(id,order_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted)
+                    VALUES (?,?,?,1,?,'Same name',1)
                     """, UUID.randomUUID(), a, child, child.toString());
         }
         UUID voucher = UUID.randomUUID();

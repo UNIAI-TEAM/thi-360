@@ -369,7 +369,6 @@ class TsaQuestionPoolTest {
             assertThat(exam.miniCode()).isNull();
             assertThat(exam.listing().priceVnd()).isGreaterThanOrEqualTo(10_000L);
             assertThat(exam.listing().attemptsGranted()).isEqualTo(3);
-            assertThat(exam.listing().resultView()).isEqualTo("SCORE_AND_ANSWERS");
         }
         assertThat(byCode.get("DS-TSA-FULL").scope()).isEqualTo("FULL");
         assertThat(byCode.get("DS-TSA-FULL").template()).isEqualTo("TSA_FULL");

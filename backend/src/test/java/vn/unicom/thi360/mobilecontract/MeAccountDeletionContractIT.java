@@ -254,9 +254,9 @@ public class MeAccountDeletionContractIT extends AbstractKeycloakIntegrationTest
                 INSERT INTO attempt.attempt
                     (id, user_id, exam_id, exam_version_no, entitlement_id, grant_id, exam_name,
                      exam_kind_code, scope, timing, navigation_mode, choices, seed, generation_token,
-                     state, regrading, result_view, version, created_at, updated_at)
+                     state, regrading, version, created_at, updated_at)
                 VALUES (?, ?, ?, 1, ?, ?, 'Exam Test', 'HSA', 'FULL', 'SHARED', 'FREE', '{}'::jsonb,
-                        1, ?, ?, false, 'FULL_SOLUTION', 0, ?, ?)
+                        1, ?, ?, false, 0, ?, ?)
                 """,
                 id, userId, examId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), state, now, now);
         createdAttemptIds.add(id);

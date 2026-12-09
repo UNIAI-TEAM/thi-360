@@ -61,7 +61,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-HSA-PART-MATH-MINI");
         var serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line line = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 2, List.of(), "SCORE", serving.version().versionNo());
+                grantService, student, examId, 2, List.of(), serving.version().versionNo());
 
         Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), line.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
@@ -88,8 +88,8 @@ class AttemptResultIT extends AbstractAttemptDsIT {
 
         JsonNode json = objectMapper.readTree(body);
         assertThat(json.path("state").asText()).isEqualTo("SCORED");
-        assertThat(json.path("reviewAvailable").asBoolean()).isFalse();
-        assertThat(json.path("resultView").asText()).isEqualTo("SCORE");
+        assertThat(json.path("reviewAvailable").asBoolean()).isTrue();
+        assertThat(json.has("resultView")).isFalse();
 
         // Auth & ownership gates
         assertThat(mockMvc.perform(get("/api/v1/me/attempts/{id}/result", attempt.getId()))
@@ -423,7 +423,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-HSA-FULL-MINI");
         var serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line grant = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 2, List.of(), "FULL_SOLUTION", serving.version().versionNo());
+                grantService, student, examId, 2, List.of(), serving.version().versionNo());
         Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
@@ -509,7 +509,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-HSA-PART-MATH-MINI");
         var serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line line = AttemptTestFixtures.grantExam(
-                grantService, student, examId, 2, List.of(), "FULL_SOLUTION", serving.version().versionNo());
+                grantService, student, examId, 2, List.of(), serving.version().versionNo());
         Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), line.entitlementId(), null);
 
         mutableClock.advance(Duration.ofHours(5));
