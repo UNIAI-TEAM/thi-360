@@ -76410,26 +76410,17 @@
     "description" : "Ghi nhận học viên đã mở nội dung bản AI đã công bố",
     "name" : "My AI Outputs"
   }, {
-    "description" : "Ghi nhận học viên đã mở nội dung bản AI đã công bố",
-    "name" : "My AI Outputs"
-  }, {
     "description" : "Quản trị cấu hình giao diện toàn hệ thống",
     "name" : "Admin Appearance"
   }, {
     "description" : "Hàng chờ chấm tự luận ẩn danh cho người chấm",
     "name" : "Admin Grading"
   }, {
-    "description" : "Đọc trạng thái và yêu cầu giải thích câu hỏi bằng AI cho học viên",
-    "name" : "Attempt AI Explanations"
-  }, {
     "description" : "Ảnh bìa của bài thi",
     "name" : "Exam listing"
   }, {
     "description" : "Gán vai trò, quyền trực tiếp và xem quyền hiệu lực của tài khoản",
     "name" : "Admin User Authz"
-  }, {
-    "description" : "Cấu hình AI, kiểm tra kết nối và thống kê token (chỉ platform admin)",
-    "name" : "Admin AI Config"
   }, {
     "description" : "Gia hạn, đọc đề làm thử không đáp án và chấm bài thử từ bản xem trước",
     "name" : "Admin Preview Trial"
