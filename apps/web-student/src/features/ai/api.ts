@@ -9,7 +9,7 @@ interface AiOutputViewClient {
 }
 
 export async function recordAiOutputView(outputId: string): Promise<void> {
-  if (!outputId || outputId === "." || outputId === "..") {
+  if (!outputId || outputId === "." || outputId === ".." || /[\s/?#\\]/.test(outputId)) {
     throw new TypeError("Invalid AI output id");
   }
   const client = createBrowserApiClient() as unknown as AiOutputViewClient;

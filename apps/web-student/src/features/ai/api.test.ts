@@ -54,7 +54,9 @@ describe("recordAiOutputView", () => {
     });
   });
 
-  it.each(["", ".", ".."])("từ chối outputId không hợp lệ (%s) trước khi gửi", async (badId) => {
+  it.each(["", "   ", ".", "..", "../other", "a/b"])(
+    "từ chối outputId không hợp lệ (%s) trước khi gửi",
+    async (badId) => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     await expect(recordAiOutputView(badId)).rejects.toThrow(TypeError);
     expect(fetchSpy).not.toHaveBeenCalled();

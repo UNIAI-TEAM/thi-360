@@ -26,7 +26,7 @@ describe("AiText", () => {
     const payload =
       'Cảnh báo: <script>window.__xss=1</script> và <a href="https://evil.example">bấm vào</a> ' +
       "cùng https://example.com/path và javascript:alert(1) và <img src=x onerror=alert(1)> " +
-      "và trong công thức \\(\\href{javascript:alert(1)}{trap}\\).";
+      "và trong công thức \\(\\href{javascript:alert(1)}{trap}\\) cùng \\(\\href{https://evil.example}{link}\\) và \\(\\url{https://evil.example}\\).";
 
     const { container } = render(<AiText as="p" text={payload} />);
 
@@ -56,6 +56,9 @@ describe("AiText", () => {
     rerender(<AiText text={"Sau cập nhật \\(x^2 + 1\\)"} />);
     expect(container.querySelector(".math-inline .katex")).not.toBeNull();
     expect(container.textContent).toContain("Sau cập nhật ");
+
+    rerender(<AiText as="p" text={"Sau cập nhật \\(x^2 + 1\\)"} />);
+    expect(container.querySelector("p .math-inline .katex")).not.toBeNull();
   });
 
   it("parseAiTextSegments tách đúng thứ tự văn bản và công thức", () => {

@@ -61,7 +61,7 @@ export function AiText({ text, as = "span", className }: AiTextProps) {
   useEffect(() => {
     if (!rootRef.current) return;
     renderMath(rootRef.current);
-  }, [text]);
+  }, [text, as]);
 
   const content = segments.map((segment, index) => {
     if (segment.kind === "text") {

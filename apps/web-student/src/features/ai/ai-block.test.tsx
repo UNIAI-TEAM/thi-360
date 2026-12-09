@@ -236,6 +236,27 @@ describe("AiBlock", () => {
     expect(screen.getByText("Bản ngày 09/12/2026 · 09:15")).toBeVisible();
   });
 
+  it("hiện hành động tiêu đề (headerAction) khi truyền từ màn gọi", async () => {
+    const user = userEvent.setup();
+    const onCollapse = vi.fn();
+
+    renderWithProviders(
+      <AiBlock
+        state={{ kind: "Ready", output: SAMPLE_OUTPUT }}
+        title="Giải thích của AI"
+        headerAction={
+          <button type="button" onClick={onCollapse}>
+            Thu gọn
+          </button>
+        }
+        renderContent={(output) => <p>{output.content}</p>}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Thu gọn" }));
+    expect(onCollapse).toHaveBeenCalledTimes(1);
+  });
+
   it("AC-4: gọi onOpen đúng một lần mỗi outputId khi mở nội dung, không gọi lại khi polling đổi trạng thái", () => {
     const onOpen = vi.fn();
     const { rerender } = renderWithProviders(
