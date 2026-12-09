@@ -2,11 +2,19 @@ package vn.unicom.thi360.commerce.entitlement.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.unicom.thi360.commerce.classassignment.application.AssignmentStartWindowSource.Window;
 import vn.unicom.thi360.commerce.entitlement.domain.Entitlement;
 import vn.unicom.thi360.commerce.entitlement.domain.EntitlementGrant;
+import vn.unicom.thi360.commerce.entitlement.domain.EntitlementSource;
 import vn.unicom.thi360.commerce.entitlement.domain.GrantBenefits;
 import vn.unicom.thi360.commerce.entitlement.domain.EntitlementUsage;
 import vn.unicom.thi360.commerce.entitlement.domain.UsageState;
@@ -40,6 +48,7 @@ public class EntitlementPortImpl implements EntitlementPort {
     private final EntitlementGrantRepository grantRepository;
     private final EntitlementUsageRepository usageRepository;
     private final EntitlementDescriptionQuery descriptionQuery;
+    private final GrantStartWindowResolver startWindowResolver;
     private final Clock clock;
 
     public EntitlementPortImpl(
@@ -48,12 +57,14 @@ public class EntitlementPortImpl implements EntitlementPort {
             EntitlementGrantRepository grantRepository,
             EntitlementUsageRepository usageRepository,
             EntitlementDescriptionQuery descriptionQuery,
+            GrantStartWindowResolver startWindowResolver,
             Clock clock) {
         this.locker = locker;
         this.entitlementRepository = entitlementRepository;
         this.grantRepository = grantRepository;
         this.usageRepository = usageRepository;
         this.descriptionQuery = descriptionQuery;
+        this.startWindowResolver = startWindowResolver;
         this.clock = clock;
     }
 
@@ -172,6 +183,85 @@ public class EntitlementPortImpl implements EntitlementPort {
         grantRepository.saveAndFlush(compensation);
         entitlement.addAttempts(compensation.getAttempts(), now);
         return new CompensationResult(entitlement.getId(), compensation.getId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PreparableGrant> preparableGrant(UUID owner, UUID examId) {
+        if (owner == null || examId == null) {
+            return Optional.empty();
+        }
+        List<Entitlement> matching = entitlementRepository.findByUserIdOrderByCreatedAtAscIdAsc(owner).stream()
+                .filter(e -> examId.equals(e.getExamId()))
+                .toList();
+        if (matching.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<UUID, GrantStartWindowResolver.Selection> selections = startWindowResolver.selections(
+                owner, matching.stream().map(Entitlement::getId).toList());
+        return pickPreparable(matching, selections);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PreparableGrant> preparableGrants(UUID owner) {
+        if (owner == null) {
+            return List.of();
+        }
+        List<Entitlement> entitlements = entitlementRepository.findByUserIdOrderByCreatedAtAscIdAsc(owner);
+        if (entitlements.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, GrantStartWindowResolver.Selection> selections = startWindowResolver.selections(
+                owner, entitlements.stream().map(Entitlement::getId).toList());
+        Map<UUID, List<Entitlement>> byExam = new LinkedHashMap<>();
+        for (Entitlement entitlement : entitlements) {
+            byExam.computeIfAbsent(entitlement.getExamId(), ignored -> new ArrayList<>()).add(entitlement);
+        }
+        List<PreparableGrant> result = new ArrayList<>();
+        for (List<Entitlement> group : byExam.values()) {
+            pickPreparable(group, selections).ifPresent(result::add);
+        }
+        return List.copyOf(result);
+    }
+
+    private static Optional<PreparableGrant> pickPreparable(
+            List<Entitlement> group, Map<UUID, GrantStartWindowResolver.Selection> selections) {
+        record CandidateEntry(
+                Entitlement entitlement,
+                GrantStartWindowResolver.Selection selection,
+                GrantStartWindowResolver.Candidate next) {}
+
+        Comparator<CandidateEntry> order = Comparator
+                .comparingInt((CandidateEntry e) -> e.entitlement().getSource() == EntitlementSource.CLASS ? 0 : 1)
+                .thenComparing(e -> deadlineOf(e.next()), Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(e -> e.next().grantedAt(), Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(e -> e.entitlement().getId());
+
+        return group.stream()
+                .map(entitlement -> {
+                    GrantStartWindowResolver.Selection selection = selections.get(entitlement.getId());
+                    GrantStartWindowResolver.Candidate next = selection == null ? null : selection.first();
+                    return next == null || selection.attemptsLeft() <= 0
+                            ? null
+                            : new CandidateEntry(entitlement, selection, next);
+                })
+                .filter(entry -> entry != null)
+                .min(order)
+                .map(entry -> new PreparableGrant(
+                        entry.entitlement().getId(),
+                        entry.next().id(),
+                        entry.entitlement().getExamId(),
+                        entry.next().options(),
+                        entry.selection().attemptsLeft(),
+                        deadlineOf(entry.next())));
+    }
+
+    private static Instant deadlineOf(GrantStartWindowResolver.Candidate candidate) {
+        if (candidate != null && candidate.window() instanceof Window.Until until) {
+            return until.exclusive();
+        }
+        return null;
     }
 
     /**

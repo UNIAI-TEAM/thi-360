@@ -29,6 +29,8 @@ import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAn
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisStrengthItem;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisSubjectOption;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisSubjectRow;
+import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisSuggestion;
+import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisSuggestions;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisSummary;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisTopicRow;
 import vn.unicom.thi360.attempt.analysis.domain.AnalysisNotice;
@@ -50,6 +52,8 @@ import vn.unicom.thi360.attempt.analysis.domain.Strand;
 import vn.unicom.thi360.attempt.analysis.infrastructure.PracticeAnalysisRepository;
 import vn.unicom.thi360.attempt.analysis.infrastructure.PracticeAnalysisRepository.KindOptionRow;
 import vn.unicom.thi360.attempt.analysis.infrastructure.PracticeAnalysisRepository.PersistedRun;
+import vn.unicom.thi360.attempt.analysis.suggestion.PracticeSuggestion;
+import vn.unicom.thi360.attempt.analysis.suggestion.PracticeSuggestionService;
 import vn.unicom.thi360.attempt.application.AttemptAccessGate;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
@@ -72,6 +76,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
     private final CatalogLookup catalogLookup;
     private final PublishedExamPort publishedExamPort;
     private final EntitlementPort entitlementPort;
+    private final PracticeSuggestionService suggestionService;
     private final Clock clock;
 
     public PracticeAnalysisService(
@@ -80,12 +85,14 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
             CatalogLookup catalogLookup,
             PublishedExamPort publishedExamPort,
             EntitlementPort entitlementPort,
+            PracticeSuggestionService suggestionService,
             Clock clock) {
         this.accessGate = Objects.requireNonNull(accessGate);
         this.repository = Objects.requireNonNull(repository);
         this.catalogLookup = Objects.requireNonNull(catalogLookup);
         this.publishedExamPort = Objects.requireNonNull(publishedExamPort);
         this.entitlementPort = Objects.requireNonNull(entitlementPort);
+        this.suggestionService = Objects.requireNonNull(suggestionService);
         this.clock = Objects.requireNonNull(clock);
     }
 
@@ -160,6 +167,16 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 .toList();
 
         PracticeAnalysisEngine.AnalysisResult result = computed.result();
+        List<FocusList.FocusItem> focusItems = result.focusResult().focusItems();
+        Map<UUID, String> subjectCodeById = new HashMap<>(subjectDir.size() * 2);
+        subjectDir.forEach((id, info) -> subjectCodeById.put(id, info.code()));
+        List<PracticeSuggestion.Suggestions> suggestionsList =
+                suggestionService.suggestForFocusItems(ownerId, selectedKind, focusItems, subjectCodeById);
+        List<PracticeAnalysisFocusItem> focusDtos = new ArrayList<>(focusItems.size());
+        for (int i = 0; i < focusItems.size(); i++) {
+            focusDtos.add(toFocusDto(focusItems.get(i), suggestionsList.get(i)));
+        }
+
         return new PracticeAnalysisResponse(
                 computed.persisted().id(),
                 result.ruleVersion(),
@@ -174,7 +191,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 toSummaryDto(result.summary()),
                 result.scopeLabel() != null ? toLabelDto(result.scopeLabel()) : null,
                 result.focusResult().crossSubjectPriorityEnabled(),
-                result.focusResult().focusItems().stream().map(PracticeAnalysisService::toFocusDto).toList(),
+                focusDtos,
                 result.focusResult().strengthItems().stream().map(PracticeAnalysisService::toStrengthDto).toList(),
                 result.progressPoints().stream().map(PracticeAnalysisService::toProgressDto).toList(),
                 result.fullExamScores().stream().map(PracticeAnalysisService::toFullScoreDto).toList(),
@@ -469,7 +486,8 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                         .toList());
     }
 
-    private static PracticeAnalysisFocusItem toFocusDto(FocusList.FocusItem item) {
+    private static PracticeAnalysisFocusItem toFocusDto(
+            FocusList.FocusItem item, PracticeSuggestion.Suggestions suggestions) {
         return new PracticeAnalysisFocusItem(
                 item.kind().name(),
                 item.subjectItemId(),
@@ -490,7 +508,28 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 item.sampleItems().stream()
                         .limit(MAX_HTTP_BASIS_ITEMS)
                         .map(PracticeAnalysisService::toBasisDto)
-                        .toList());
+                        .toList(),
+                toSuggestionsDto(suggestions));
+    }
+
+    private static PracticeAnalysisSuggestions toSuggestionsDto(PracticeSuggestion.Suggestions suggestions) {
+        return switch (suggestions) {
+            case PracticeSuggestion.Suggestions.Exams exams -> new PracticeAnalysisSuggestions(
+                    "EXAMS",
+                    exams.items().stream()
+                            .map(s -> new PracticeAnalysisSuggestion(
+                                    s.entitlementId(),
+                                    s.examId(),
+                                    s.title(),
+                                    s.scope().name(),
+                                    s.remainingAttempts(),
+                                    s.expiresAt(),
+                                    s.attemptsTaken()))
+                            .toList(),
+                    null);
+            case PracticeSuggestion.Suggestions.Storefront sf ->
+                    new PracticeAnalysisSuggestions("STOREFRONT", null, sf.storefrontKind());
+        };
     }
 
     private static PracticeAnalysisStrengthItem toStrengthDto(FocusList.StrengthItem item) {
