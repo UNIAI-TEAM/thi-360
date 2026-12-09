@@ -754,11 +754,7 @@ private struct VactComponentCard: View {
                 Divider()
 
                 Button {
-                    Motion.withAnimation(
-                        reduceMotion: reduceMotion,
-                        Motion.smooth,
-                        reducedFallback: Motion.fast
-                    ) {
+                    Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
                         isExpanded.toggle()
                     }
                 } label: {
@@ -798,11 +794,7 @@ private struct VactComponentCard: View {
                     isEnabled: true,
                     isSelected: isExpanded,
                     action: {
-                        Motion.withAnimation(
-                            reduceMotion: reduceMotion,
-                            Motion.smooth,
-                            reducedFallback: Motion.fast
-                        ) {
+                        Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
                             isExpanded.toggle()
                         }
                     }
@@ -866,7 +858,7 @@ private struct VactComponentCard: View {
             }
         }
         .animation(
-            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: Motion.fast),
+            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
             value: isExpanded
         )
         .clipped()

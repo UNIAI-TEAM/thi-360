@@ -282,7 +282,7 @@ struct HistoryScreen: View {
                         .opacity(feed.isSwitchingFilter ? 0.6 : 1.0)
                         .animation(Motion.fast, value: feed.isSwitchingFilter)
                         .animation(
-                            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: Motion.fast),
+                            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
                             value: page.items.map(\.attemptId)
                         )
                         .accessibilityIdentifier(feed.isSwitchingFilter ? "history.list.dimmed" : "history.list")

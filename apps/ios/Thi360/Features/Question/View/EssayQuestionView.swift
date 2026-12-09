@@ -272,11 +272,7 @@ struct EssayQuestionView<Attachments: View>: View {
                                 locale: locale
                             )
                             Button {
-                                Motion.withAnimation(
-                                    reduceMotion: reduceMotion,
-                                    Motion.smooth,
-                                    reducedFallback: Motion.fast
-                                ) {
+                                Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
                                     isEssayExpanded.toggle()
                                 }
                             } label: {
@@ -293,11 +289,7 @@ struct EssayQuestionView<Attachments: View>: View {
                                 isButton: true,
                                 isEnabled: true,
                                 action: {
-                                    Motion.withAnimation(
-                                        reduceMotion: reduceMotion,
-                                        Motion.smooth,
-                                        reducedFallback: Motion.fast
-                                    ) {
+                                    Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
                                         isEssayExpanded.toggle()
                                     }
                                 }

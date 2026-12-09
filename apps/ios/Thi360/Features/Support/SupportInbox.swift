@@ -40,7 +40,7 @@ struct SupportInbox: View {
             if cursor != nil { Button(s("support.more")) { Task { await load(reset: false) } }.disabled(loading) }
         }
         .animation(
-            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: Motion.fast),
+            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
             value: visible.map(\.id)
         )
         .task { await load(reset: true) }

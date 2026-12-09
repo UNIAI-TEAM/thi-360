@@ -568,13 +568,7 @@ struct AdaptiveShellView: View {
         let title = ShellStrings.text(destination.titleKey, locale: preferences.locale)
 
         return Button {
-            Motion.withAnimation(
-                reduceMotion: reduceMotion,
-                Motion.snappy,
-                reducedFallback: Motion.fast
-            ) {
-                router.selectedDestination = destination
-            }
+            router.selectedDestination = destination
         } label: {
             HStack(spacing: 12) {
                 ZStack {
@@ -641,19 +635,7 @@ struct AdaptiveShellView: View {
             selectedDestination: router.selectedDestination,
             locale: preferences.locale,
             onSelect: { destination in
-                let keepsLayoutMode = destinationSpansBothPanesOnPhoneBook(router.selectedDestination)
-                    == destinationSpansBothPanesOnPhoneBook(destination)
-                if keepsLayoutMode {
-                    Motion.withAnimation(
-                        reduceMotion: reduceMotion,
-                        Motion.snappy,
-                        reducedFallback: Motion.fast
-                    ) {
-                        router.selectedDestination = destination
-                    }
-                } else {
-                    router.selectedDestination = destination
-                }
+                router.selectedDestination = destination
             }
         )
     }

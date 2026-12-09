@@ -405,13 +405,7 @@ struct ReviewView: View {
                     let fullLabel = part.isSkipped ? "\(part.displayTitle), \(skippedBadge)" : part.displayTitle
 
                     Button {
-                        Motion.withAnimation(
-                            reduceMotion: reduceMotion,
-                            Motion.snappy,
-                            reducedFallback: Motion.fast
-                        ) {
-                            viewModel.selectPart(at: index)
-                        }
+                        viewModel.selectPart(at: index)
                     } label: {
                         HStack(spacing: 6) {
                             Text(part.displayTitle)

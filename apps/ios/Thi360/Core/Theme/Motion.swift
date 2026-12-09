@@ -270,13 +270,7 @@ struct SlidingSegmentedControl<Value: Hashable>: View {
             ForEach(options) { option in
                 let isSelected = selection == option.value
                 Button {
-                    Motion.withAnimation(
-                        reduceMotion: reduceMotion,
-                        Motion.snappy,
-                        reducedFallback: Motion.fast
-                    ) {
-                        onSelect(option.value)
-                    }
+                    onSelect(option.value)
                 } label: {
                     Text(option.title)
                         .font(.footnote.weight(isSelected ? .semibold : .medium))

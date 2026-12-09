@@ -804,11 +804,7 @@ struct ProfileView: View {
                 }
 
                 Button {
-                    Motion.withAnimation(
-                        reduceMotion: reduceMotion,
-                        Motion.smooth,
-                        reducedFallback: Motion.fast
-                    ) {
+                    Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
                         viewModel.toggleChangeEmailForm()
                     }
                 } label: {
@@ -847,7 +843,7 @@ struct ProfileView: View {
                 }
             }
             .animation(
-                Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: Motion.fast),
+                Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
                 value: viewModel.isShowingChangeEmailForm
             )
             .clipped()

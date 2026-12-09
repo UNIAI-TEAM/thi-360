@@ -143,7 +143,7 @@ struct SupportEditor: View {
         }
         .frame(maxWidth:.infinity,alignment:.leading)
         .animation(
-            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: Motion.fast),
+            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
             value: intent.attachments.map(\.id)
         )
     }

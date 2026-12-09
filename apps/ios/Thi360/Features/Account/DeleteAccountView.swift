@@ -342,13 +342,7 @@ struct DeleteAccountView: View {
                 }
 
                 Button {
-                    Motion.withAnimation(
-                        reduceMotion: reduceMotion,
-                        Motion.snappy,
-                        reducedFallback: Motion.fast
-                    ) {
-                        viewModel.toggleAcknowledge()
-                    }
+                    viewModel.toggleAcknowledge()
                 } label: {
                     HStack(alignment: .center, spacing: 12) {
                         Image(systemName: viewModel.isAcknowledged ? "checkmark.square.fill" : "square")
