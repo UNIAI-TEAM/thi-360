@@ -144,6 +144,7 @@ export {
 export { Textarea, type TextareaProps } from "./components/textarea";
 export { notify, Toaster, toast, type ToasterProps } from "./components/toaster";
 export { Tooltip, type TooltipProps } from "./components/tooltip";
+export { UserAvatar, type UserAvatarProps } from "./components/user-avatar";
 export { HelpPopover } from "./components/help-popover";
 export { LocaleSwitcher, type LocaleSwitcherProps } from "./components/locale-switcher";
 export { ThemeToggle, type ThemeToggleProps } from "./components/theme-toggle";

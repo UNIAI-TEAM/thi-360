@@ -10540,6 +10540,11 @@ export interface components {
              * @enum {string}
              */
             access: "MANAGE" | "EXAM";
+            /**
+             * @description Đường dẫn ảnh đại diện (cần đăng nhập); null khi chưa có ảnh
+             * @example /api/v1/avatars/0192f3a1-0000-7000-8000-000000000001
+             */
+            avatarUrl?: string | null;
             /** @description Họ và tên hiển thị */
             fullName: string;
             /**

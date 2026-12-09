@@ -12,6 +12,7 @@ import {
   cn,
   focusRing,
   notify,
+  UserAvatar,
 } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import { webUrl } from "@/lib/env";
@@ -48,12 +49,11 @@ export function UserMenu() {
           focusRing,
         )}
       >
-        <span
-          aria-hidden
-          className="flex size-7.5 items-center justify-center rounded-full bg-primary-50 text-caption font-semibold text-primary-700"
-        >
-          {initialsOf(session.fullName, session.username)}
-        </span>
+        <UserAvatar
+          src={session.avatarUrl}
+          initials={initialsOf(session.fullName, session.username)}
+          className="size-7.5 bg-primary-50 text-caption font-semibold text-primary-700"
+        />
         {/* Dưới `sm` chỉ còn avatar để thanh trên vừa một hàng ở 360px; tên đăng nhập hiện ở đầu menu (như web học viên). */}
         <span className="hidden sm:inline">{session.username}</span>
         <ChevronDown aria-hidden className="hidden size-4 text-text-muted sm:block" />

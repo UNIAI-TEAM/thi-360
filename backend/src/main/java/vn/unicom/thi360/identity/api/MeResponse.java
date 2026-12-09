@@ -27,6 +27,10 @@ public record MeResponse(
         List<String> permissions,
 
         @Schema(description = "Trang chủ mặc định theo vai trò", example = "http://localhost:3000/home", requiredMode = Schema.RequiredMode.REQUIRED)
-        String homeUrl
+        String homeUrl,
+
+        @Schema(types = {"string", "null"}, description = "Đường dẫn ảnh đại diện (cần đăng nhập); null khi chưa có ảnh",
+                example = "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000001")
+        String avatarUrl
 ) {
 }

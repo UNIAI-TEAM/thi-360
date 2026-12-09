@@ -21,9 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.unicom.thi360.identity.application.AuthService;
 import vn.unicom.thi360.identity.application.PasswordForgotDispatcher;
 import vn.unicom.thi360.identity.application.PasswordResetService;
+import vn.unicom.thi360.identity.application.ProfileService;
 import vn.unicom.thi360.identity.application.SelfRegistrationService;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 import vn.unicom.thi360.shared.security.ClientIpResolver;
+import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 @RestController
@@ -38,6 +40,7 @@ public class AuthController {
     private final PasswordResetService passwordResetService;
     private final ClientIpResolver clientIpResolver;
     private final AppMessages appMessages;
+    private final ProfileService profileService;
 
     public AuthController(
             AuthService authService,
@@ -45,13 +48,15 @@ public class AuthController {
             PasswordForgotDispatcher passwordForgotDispatcher,
             PasswordResetService passwordResetService,
             ClientIpResolver clientIpResolver,
-            AppMessages appMessages) {
+            AppMessages appMessages,
+            ProfileService profileService) {
         this.authService = authService;
         this.selfRegistrationService = selfRegistrationService;
         this.passwordForgotDispatcher = passwordForgotDispatcher;
         this.passwordResetService = passwordResetService;
         this.clientIpResolver = clientIpResolver;
         this.appMessages = appMessages;
+        this.profileService = profileService;
     }
 
     @PostMapping(value = "/auth/login", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -184,6 +189,7 @@ public class AuthController {
                 result.realm(),
                 result.access(),
                 result.permissions(),
-                result.homeUrl());
+                result.homeUrl(),
+                result.realm() == Realm.APP ? profileService.avatarUrlOf(result.id()) : null);
     }
 }

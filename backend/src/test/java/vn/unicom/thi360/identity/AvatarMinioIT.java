@@ -160,6 +160,10 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(first))).as("replaced object is deleted").isFalse();
         assertThat(objectExists(AVATAR_BUCKET, avatarKey(second))).isTrue();
         mockMvc.perform(get("/api/v1/avatars/{id}", first).with(sessionOf(account))).andExpect(status().isNotFound());
+        // Menu tài khoản đọc ảnh từ /me (uniworkos 1793).
+        mockMvc.perform(get("/api/v1/me").with(sessionOf(account)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").value("/api/v1/avatars/" + second));
 
         mockMvc.perform(delete("/api/v1/me/avatar").with(sessionOf(account))).andExpect(status().isNoContent());
 
@@ -170,6 +174,9 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
         // Xóa lần nữa khi không còn ảnh: không làm gì.
         mockMvc.perform(delete("/api/v1/me/avatar").with(sessionOf(account))).andExpect(status().isNoContent());
         mockMvc.perform(get("/api/v1/me/profile").with(sessionOf(account)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").doesNotExist());
+        mockMvc.perform(get("/api/v1/me").with(sessionOf(account)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.avatarUrl").doesNotExist());
     }

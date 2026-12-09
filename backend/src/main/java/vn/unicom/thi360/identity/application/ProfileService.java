@@ -82,6 +82,11 @@ public class ProfileService {
         return toResponse(user);
     }
 
+    /** Đường dẫn ảnh đại diện của tài khoản cho `/me`; null khi chưa có ảnh. */
+    public String avatarUrlOf(UUID userId) {
+        return avatarRepository.findById(userId).map(avatar -> AVATAR_URL_PREFIX + avatar.getAssetId()).orElse(null);
+    }
+
     public ProfileResponse update(UUID userId, ProfileUpdateRequest request) {
         String fullName = null;
         String phone = null;

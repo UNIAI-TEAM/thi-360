@@ -10,6 +10,7 @@ import {
   focusRing,
   notify,
   Skeleton,
+  UserAvatar,
 } from "@thi360/ui";
 import { initialsOf } from "@thi360/web-kit/client";
 import { ChevronDown, Headset, KeyRound, LogOut, ShieldCheck } from "lucide-react";
@@ -61,12 +62,11 @@ export function StudentUserMenu({
           focusRing,
         )}
       >
-        <span
-          aria-hidden
-          className="flex size-8 items-center justify-center rounded-full bg-primary-50 text-caption font-semibold text-primary-text"
-        >
-          {initialsOf(session.fullName, session.username)}
-        </span>
+        <UserAvatar
+          src={session.avatarUrl}
+          initials={initialsOf(session.fullName, session.username)}
+          className="size-8 bg-primary-50 text-caption font-semibold text-primary-text"
+        />
         {/* Dưới `sm` chỉ còn avatar để thanh trên cùng vừa một hàng; tên đầy đủ có trong menu và nút đã có `aria-label`. */}
         <span className="hidden sm:inline">{session.username}</span>
         <ChevronDown aria-hidden className="hidden size-4 text-text-muted sm:block" />
