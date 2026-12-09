@@ -730,13 +730,28 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
             int wrong,
             int blank) {
         for (int i = 0; i < correct; i++) {
-            target.add(ItemSpec.simple(UUID.randomUUID(), subjectId, ItemOutcome.CORRECT, answeredAt, List.of(leafId)));
+            target.add(ItemSpec.simple(
+                    UUID.randomUUID(),
+                    subjectId,
+                    ItemOutcome.CORRECT,
+                    answeredAt.minusSeconds(300L - target.size()),
+                    List.of(leafId)));
         }
         for (int i = 0; i < partial; i++) {
-            target.add(ItemSpec.simple(UUID.randomUUID(), subjectId, ItemOutcome.PARTIAL, answeredAt, List.of(leafId)));
+            target.add(ItemSpec.simple(
+                    UUID.randomUUID(),
+                    subjectId,
+                    ItemOutcome.PARTIAL,
+                    answeredAt.minusSeconds(300L - target.size()),
+                    List.of(leafId)));
         }
         for (int i = 0; i < wrong; i++) {
-            target.add(ItemSpec.simple(UUID.randomUUID(), subjectId, ItemOutcome.WRONG, answeredAt, List.of(leafId)));
+            target.add(ItemSpec.simple(
+                    UUID.randomUUID(),
+                    subjectId,
+                    ItemOutcome.WRONG,
+                    answeredAt.minusSeconds(300L - target.size()),
+                    List.of(leafId)));
         }
         for (int i = 0; i < blank; i++) {
             target.add(ItemSpec.simple(UUID.randomUUID(), subjectId, ItemOutcome.BLANK, null, List.of(leafId)));
