@@ -258,8 +258,6 @@ interface DimensionBlockProps {
   budget?: DifficultyBudgetCells;
   maxPercentDecimals?: number;
   onPruneUnit: (unit: MatrixUnit) => void;
-  /** Số thứ tự khối cấp 1 ở bước 2. */
-  step?: number | string;
   onChange: (update: (section: ExamSection) => ExamSection) => void;
 }
 

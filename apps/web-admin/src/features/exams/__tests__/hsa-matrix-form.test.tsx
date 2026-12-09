@@ -317,7 +317,6 @@ describe("HSA MT: Cấu trúc câu, chỉ tiêu và giới hạn (CR-2H AC-1..AC
 
     await user.click(within(screen.getByRole("navigation", { name: "Cấu trúc" })).getByRole("button", { name: /Lịch sử|SU/ }));
     expect(await screen.findByRole("heading", { level: 3, name: "Phạm vi kiến thức" })).toBeInTheDocument();
-    expect(screen.queryByTestId("hsa-strand-section")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -353,10 +352,9 @@ describe("HSA Sử & Địa lí: thống nhất giao diện với các môn MT k
     const structure = document.querySelector<HTMLElement>('[data-form-field="STRUCTURE"]')!;
     const mapid = document.querySelector<HTMLElement>('[data-form-field="MAPID_RULES"]')!;
     const difficulty = document.querySelector<HTMLElement>('[data-form-field="DIFFICULTY"]')!;
-    expect(structure).not.toHaveAttribute("data-structure-variant");
-    expect(screen.queryByTestId("hsa-strand-section")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("hsa-mapid-allocation")).not.toBeInTheDocument();
     expect(screen.queryByText(/Tóm tắt theo định dạng:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Mạch kiến thức/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đã phân bổ MAPID/)).not.toBeInTheDocument();
     expect(within(structure).getByRole("heading", { level: 3, name: MATRIX_STRUCTURE_HEADING })).toBeInTheDocument();
     expect(within(mapid).getByRole("heading", { level: 3, name: "Phạm vi kiến thức" })).toBeInTheDocument();
     expect(within(difficulty).getByRole("heading", { level: 3, name: "Độ khó" })).toBeInTheDocument();
@@ -365,8 +363,6 @@ describe("HSA Sử & Địa lí: thống nhất giao diện với các môn MT k
     suBoot.view.unmount();
 
     await openHsa("sec-toan", [wirePart([wireHsaMath("sec-toan", { mapidMode: "MATRIX", mapidRules: [] })])]);
-    expect(screen.queryByTestId("hsa-strand-section")).not.toBeInTheDocument();
-    expect(document.querySelector('[data-form-field="STRUCTURE"]')).not.toHaveAttribute("data-structure-variant");
     expect(screen.getByRole("heading", { level: 3, name: "Phạm vi kiến thức" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "Khối lớp và độ khó" })).toBeInTheDocument();
   });
@@ -390,8 +386,8 @@ describe("HSA Sử & Địa lí: thống nhất giao diện với các môn MT k
   it("hsaGeographyOmitsMaterialAndGrade: HSA Địa lí dùng đúng component chung như các môn MT khác, không Điều kiện tư liệu, không Mạch kiến thức, không Khối lớp", async () => {
     const firstDia = await openHsa("sec-dia", [wirePart([wireHsaSocial("sec-dia", "DIA")])]);
     expect(screen.queryByTestId("hsa-dia-material-section")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("hsa-strand-section")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("hsa-mapid-allocation")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Mạch kiến thức/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đã phân bổ MAPID/)).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "Độ khó" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 4, name: "Độ khó" })).not.toBeInTheDocument();
@@ -466,8 +462,6 @@ describe("HSA Sử & Địa lí: thống nhất giao diện với các môn MT k
     window.history.replaceState(null, "", `/exams/${EXAM_ID}/structure?section=sec-dia`);
     renderWithProviders(<ExamStructureView examId={EXAM_ID} />, { locale: "en", messages: en });
     const mapidHeading = await screen.findByRole("heading", { level: 3, name: "Knowledge scope" });
-    expect(screen.queryByTestId("hsa-strand-section")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("hsa-mapid-allocation")).not.toBeInTheDocument();
     expect(screen.queryByTestId("hsa-dia-material-section")).not.toBeInTheDocument();
     const vnRe = /[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]/i;
     expect(mapidHeading.textContent).not.toMatch(vnRe);

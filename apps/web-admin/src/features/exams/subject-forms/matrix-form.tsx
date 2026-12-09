@@ -5,7 +5,7 @@ import { useMemo, useSyncExternalStore, type ComponentType } from "react";
 import { recomputeMapidRules } from "../mapid-rules";
 import { sectionCaseCounts } from "../subject-matrix";
 import type { SubjectFormRendererProps } from "./form-renderers";
-import type { MatrixBlockProps, MatrixKindSlotOptionsResolver } from "./matrix-block-props";
+import type { MatrixBlockProps, MatrixKindSlotOptions } from "./matrix-block-props";
 import { MatrixDistributionBlock } from "./matrix-distribution-block";
 import { HsaRoleScopeFooter, MatrixFormHsa } from "./matrix-form-hsa";
 import { resolveMatrixDefaultSnapshot, structureOf } from "./matrix-form-model";
@@ -16,9 +16,9 @@ import { SubjectTargetField } from "./subject-target-field";
 
 type MatrixKindSlot = ComponentType<MatrixBlockProps>;
 
-const DEFAULT_MATRIX_SLOT_OPTIONS = { placement: "after-structure", structureVariant: "default" } as const;
+const DEFAULT_MATRIX_SLOT_OPTIONS: MatrixKindSlotOptions = { placement: "after-structure" };
 
-const kindSlots: Record<string, { slot: MatrixKindSlot; options: MatrixKindSlotOptionsResolver }> = {
+const kindSlots: Record<string, { slot: MatrixKindSlot; options: MatrixKindSlotOptions }> = {
   HSA: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
   QDA: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
   BCA: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
@@ -32,7 +32,7 @@ const kindSlots: Record<string, { slot: MatrixKindSlot; options: MatrixKindSlotO
   [REVIEW_FORM_KIND]: { slot: MatrixFormHsa, options: DEFAULT_MATRIX_SLOT_OPTIONS },
 };
 
-export function registerMatrixKindSlot(kindCode: string, slot: MatrixKindSlot, options: MatrixKindSlotOptionsResolver = {}): () => void {
+export function registerMatrixKindSlot(kindCode: string, slot: MatrixKindSlot, options: MatrixKindSlotOptions = {}): () => void {
   const previous = kindSlots[kindCode];
   kindSlots[kindCode] = { slot, options };
   return () => {
@@ -121,7 +121,7 @@ export function MatrixForm(props: SubjectFormRendererProps) {
     rules,
   };
   const kindSlot = kindSlots[kindCode];
-  const slotOptions = kindSlot ? (typeof kindSlot.options === "function" ? kindSlot.options(section) : kindSlot.options) : {};
+  const slotOptions = kindSlot ? kindSlot.options : {};
   const beforeStructure = slotOptions.placement === "before-structure";
   const slotStep = beforeStructure ? 1 : 2;
   const structureStep = beforeStructure && kindSlot ? 2 : 1;
@@ -147,7 +147,6 @@ export function MatrixForm(props: SubjectFormRendererProps) {
         <MatrixStructureBlock
           {...blockProps}
           step={structureStep}
-          compact={slotOptions.structureVariant === "compact"}
           renderRoleFooter={(block) => <HsaRoleScopeFooter section={section} block={block} reference={reference} />}
         />
         {!beforeStructure && kindSlot && <kindSlot.slot {...blockProps} step={slotStep} />}

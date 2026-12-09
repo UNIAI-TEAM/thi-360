@@ -100,8 +100,8 @@ describe("UNI-3109: đồng nhất bước 2 Cấu trúc đề trên cả 10 d�
           }
 
           expect(screen.queryByText(/Tóm tắt theo định dạng/)).not.toBeInTheDocument();
-          expect(screen.queryByTestId("hsa-strand-section")).not.toBeInTheDocument();
-          expect(screen.queryByTestId("hsa-mapid-allocation")).not.toBeInTheDocument();
+          expect(screen.queryByText(/Mạch kiến thức/)).not.toBeInTheDocument();
+          expect(screen.queryByText(/Đã phân bổ MAPID/)).not.toBeInTheDocument();
         } else {
           const h1 = await screen.findByRole("heading", { level: 3, name: "Các dòng lấy câu" });
           const h2 = screen.getByRole("heading", { level: 3, name: "Phạm vi kiến thức" });

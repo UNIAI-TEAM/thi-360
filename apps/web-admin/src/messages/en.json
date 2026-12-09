@@ -7841,7 +7841,7 @@
       "goToQuota": "Go to quota",
       "goToQuotaAria": "Go to quota: {issue}",
       "deviationHintSingle": "Tip: Turn on «Apply when generating» (Required) on this target to enforce exact counts, or adjust the reference target in Exam-level targets.",
-      "deviationHintMulti": "Tip: Turn on «Apply when generating» in {dimension, select, DIFFICULTY {3B · Difficulty} other {3A · Grade}} inside each subject in scope, or adjust the reference target in Exam-level targets.",
+      "deviationHintMulti": "Tip: Turn on «Apply when generating» in the {dimension, select, DIFFICULTY {Difficulty table} other {Grade table}} inside each subject in scope, or adjust the reference target in Exam-level targets.",
       "jumpToSubject": "Open subject:",
       "openSubjectAria": "Open settings for subject {subject}"
     },

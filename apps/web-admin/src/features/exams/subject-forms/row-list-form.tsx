@@ -372,259 +372,259 @@ export function RowListForm({
           data-rows-card
         >
           <div className="flex flex-col gap-3 p-4">
-          {panels && panelProps && <panels.SectionHeaderPanel {...panelProps} />}
-          {section.blocks.length === 0 ? (
-            <p className="text-body text-text-muted">{t("table.empty")}</p>
-          ) : (
-            <ScrollableTable label={t("table.caption", { subject: subjectName })} className="rounded-md border border-border">
-              <table className="w-full table-auto border-separate border-spacing-0 text-body [&_tbody_tr:last-child>*]:border-b-0">
-                <caption className="sr-only">{t("table.caption", { subject: subjectName })}</caption>
-                <thead>
-                  <tr className="text-left text-caption text-text-muted">
-                    <th scope="col" className="border-b border-border bg-subtle px-2.5 py-2 font-semibold whitespace-nowrap">
-                      {t("table.columns.order")}
-                    </th>
-                    <th scope="col" className="min-w-44 border-b border-border bg-subtle px-2.5 py-2 font-semibold">
-                      {t("table.columns.name")}
-                    </th>
-                    <th scope="col" className="border-b border-border bg-subtle px-2.5 py-2 font-semibold whitespace-nowrap">
-                      {t("table.columns.quantity")}
-                    </th>
-                    <th scope="col" className="border-b border-border bg-subtle px-2.5 py-2 font-semibold whitespace-nowrap">
-                      {t("table.columns.conditions")}
-                    </th>
-                    <th scope="col" className="border-b border-border bg-subtle px-2.5 py-2 text-right font-semibold whitespace-nowrap">
-                      <span className="sr-only">{t("table.columns.actions")}</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody ref={tbodyRef}>
-                  {section.blocks.map((block, index) => {
-                    const segment = segmentOf(block);
-                    const previous = index > 0 ? segmentOf(section.blocks[index - 1]!) : null;
-                    const showSegment = segment !== null && segment.code !== previous?.code;
-                    const slots = (block.slots ?? []).filter((slot) => (slot.tagCodes?.length ?? 0) > 0 || (slot.knowledgeScope?.nodeIds.length ?? 0) > 0);
-                    const name = block.name || t("table.untitled");
-                    const figures = figuresText(block);
-                    const rowType = rowAnswerType(block);
-                    const rowNameId = `${tableId}-row-${index}`;
-                    const editBtnId = `${tableId}-edit-${index}`;
-                    const upBtnId = `${tableId}-up-${index}`;
-                    const downBtnId = `${tableId}-down-${index}`;
-                    const dupBtnId = `${tableId}-dup-${index}`;
-                    const deleteBtnId = `${tableId}-delete-${index}`;
-                    const slotsListId = `${tableId}-slots-${index}`;
-                    const isOpen = openId === block.id && editing !== null;
-                    const rowBorder = isOpen && slots.length === 0 ? "border-b border-primary-200" : "border-b border-border";
-                    return (
-                      <Fragment key={block.id}>
-                        {showSegment && (
-                          <tr data-form-segment={segment.code}>
-                            <td colSpan={columns} className="border-b border-border bg-subtle/60 px-2.5 py-1.5 text-left text-label font-semibold text-text">
-                              <ExamName>{segment.name}</ExamName>
-                            </td>
-                          </tr>
-                        )}
-                        <tr
-                          data-form-row={block.id}
-                          data-flip-key={block.id}
-                          className={cn(
-                            "transition-colors duration-(--duration-fast) ease-(--ease-out)",
-                            isOpen ? "bg-primary-50/70" : "hover:bg-subtle/35",
+            {panels && panelProps && <panels.SectionHeaderPanel {...panelProps} />}
+            {section.blocks.length === 0 ? (
+              <p className="text-body text-text-muted">{t("table.empty")}</p>
+            ) : (
+              <ScrollableTable label={t("table.caption", { subject: subjectName })} className="rounded-md border border-border">
+                <table className="w-full table-auto border-separate border-spacing-0 text-body [&_tbody_tr:last-child>*]:border-b-0">
+                  <caption className="sr-only">{t("table.caption", { subject: subjectName })}</caption>
+                  <thead>
+                    <tr className="text-left text-caption text-text-muted">
+                      <th scope="col" className="border-b border-border bg-subtle px-2.5 py-2 font-semibold whitespace-nowrap">
+                        {t("table.columns.order")}
+                      </th>
+                      <th scope="col" className="min-w-44 border-b border-border bg-subtle px-2.5 py-2 font-semibold">
+                        {t("table.columns.name")}
+                      </th>
+                      <th scope="col" className="border-b border-border bg-subtle px-2.5 py-2 font-semibold whitespace-nowrap">
+                        {t("table.columns.quantity")}
+                      </th>
+                      <th scope="col" className="border-b border-border bg-subtle px-2.5 py-2 font-semibold whitespace-nowrap">
+                        {t("table.columns.conditions")}
+                      </th>
+                      <th scope="col" className="border-b border-border bg-subtle px-2.5 py-2 text-right font-semibold whitespace-nowrap">
+                        <span className="sr-only">{t("table.columns.actions")}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody ref={tbodyRef}>
+                    {section.blocks.map((block, index) => {
+                      const segment = segmentOf(block);
+                      const previous = index > 0 ? segmentOf(section.blocks[index - 1]!) : null;
+                      const showSegment = segment !== null && segment.code !== previous?.code;
+                      const slots = (block.slots ?? []).filter((slot) => (slot.tagCodes?.length ?? 0) > 0 || (slot.knowledgeScope?.nodeIds.length ?? 0) > 0);
+                      const name = block.name || t("table.untitled");
+                      const figures = figuresText(block);
+                      const rowType = rowAnswerType(block);
+                      const rowNameId = `${tableId}-row-${index}`;
+                      const editBtnId = `${tableId}-edit-${index}`;
+                      const upBtnId = `${tableId}-up-${index}`;
+                      const downBtnId = `${tableId}-down-${index}`;
+                      const dupBtnId = `${tableId}-dup-${index}`;
+                      const deleteBtnId = `${tableId}-delete-${index}`;
+                      const slotsListId = `${tableId}-slots-${index}`;
+                      const isOpen = openId === block.id && editing !== null;
+                      const rowBorder = isOpen && slots.length === 0 ? "border-b border-primary-200" : "border-b border-border";
+                      return (
+                        <Fragment key={block.id}>
+                          {showSegment && (
+                            <tr data-form-segment={segment.code}>
+                              <td colSpan={columns} className="border-b border-border bg-subtle/60 px-2.5 py-1.5 text-left text-label font-semibold text-text">
+                                <ExamName>{segment.name}</ExamName>
+                              </td>
+                            </tr>
                           )}
-                        >
-                          <td className={cn(rowBorder, "px-2.5 py-2.5 align-top text-caption whitespace-nowrap tabular-nums text-text-secondary")}>
-                            {block.positionRange ? t("table.range", { from: block.positionRange.from, to: block.positionRange.to, same: block.positionRange.from === block.positionRange.to ? "yes" : "no" }) : index + 1}
-                          </td>
-                          <th scope="row" className={cn(rowBorder, "min-w-44 px-2.5 py-2.5 align-top text-left font-medium text-text")}>
-                            <span className="flex flex-wrap items-center gap-1.5">
-                              <span id={rowNameId} data-exam-content>{name}</span>
-                              {block.questionType === "ESSAY" && <Badge className="font-medium">{tBlock("manualGrading")}</Badge>}
-                              {block.omitted === true && <Badge className="font-medium">{tForm("omittedBadge")}</Badge>}
-                              {panels?.RowBadges && panelProps && <panels.RowBadges {...panelProps} block={block} />}
-                              {audio && <AudioChip audio={audio} />}
-                            </span>
-                            <div className="mt-0.5 text-caption font-normal text-text-muted">{kindText(block)}</div>
-                            {kindRules && (rowType === "TRUE_FALSE" || rowType === "MATCHING") && (
-                              <div data-whole-item-note className="mt-0.5 text-caption font-normal text-text-muted">
-                                {tTsa("wholeItemNote")}
-                              </div>
+                          <tr
+                            data-form-row={block.id}
+                            data-flip-key={block.id}
+                            className={cn(
+                              "transition-colors duration-(--duration-fast) ease-(--ease-out)",
+                              isOpen ? "bg-primary-50/70" : "hover:bg-subtle/35",
                             )}
-                          </th>
-                          <td className={cn(rowBorder, "px-2.5 py-2.5 align-top tabular-nums text-text")}>
-                            <span className="inline-flex flex-wrap items-center gap-1.5">
-                              <span>{quantityText(block)}</span>
-                            </span>
-                            {figures && (
-                              <div data-row-figures className="mt-0.5 text-caption text-text-muted">
-                                {figures}
-                              </div>
-                            )}
-                          </td>
-                          <td className={cn(rowBorder, "px-2.5 py-2.5 align-top text-caption text-text-secondary")}>{conditionsText(block)}</td>
-                          <td className={cn(rowBorder, "px-2.5 py-2 align-top text-right whitespace-nowrap")}>
-                            <span className="inline-flex items-center gap-1">
-                              <Button
-                                id={editBtnId}
-                                type="button"
-                                variant={isOpen ? "primary" : "secondary"}
-                                size="sm"
-                                aria-label={labelBeforeName(t, "table.editAria", "name")}
-                                aria-labelledby={`${editBtnId} ${rowNameId}`}
-                                aria-expanded={openId === block.id}
-                                onClick={() => openFromRow(block.id)}
-                              >
-                                {t("table.edit")}
-                              </Button>
-                              {rowsEditable && (
-                                <>
-                                  <IconButton
-                                    icon={<ArrowUp />}
-                                    id={upBtnId}
-                                    data-row-move-up={block.id}
-                                    aria-label={labelBeforeName(tTsa, "moveUpAria", "name")}
-                                    aria-labelledby={`${upBtnId} ${rowNameId}`}
-                                    tooltip={tTsa("moveUpTooltip")}
-                                    disabled={index === 0}
-                                    className="size-8"
-                                    onClick={() => moveRow(block.id, -1)}
-                                  />
-                                  <IconButton
-                                    icon={<ArrowDown />}
-                                    id={downBtnId}
-                                    data-row-move-down={block.id}
-                                    aria-label={labelBeforeName(tTsa, "moveDownAria", "name")}
-                                    aria-labelledby={`${downBtnId} ${rowNameId}`}
-                                    tooltip={tTsa("moveDownTooltip")}
-                                    disabled={index === section.blocks.length - 1}
-                                    className="size-8"
-                                    onClick={() => moveRow(block.id, 1)}
-                                  />
-                                  <IconButton
-                                    icon={<Copy />}
-                                    id={dupBtnId}
-                                    data-row-duplicate={block.id}
-                                    aria-label={labelBeforeName(tTsa, "duplicateAria", "name")}
-                                    aria-labelledby={`${dupBtnId} ${rowNameId}`}
-                                    tooltip={fullPartReached ? t("rowLimit", { count: fullLimit }) : tTsa("duplicateTooltip")}
-                                    disabled={fullPartReached}
-                                    className="size-8"
-                                    onClick={() => duplicateRow(block.id)}
-                                  />
-                                  {literatureSync ? (
-                                    <IconButton
-                                      tone="danger"
-                                      icon={<X />}
-                                      id={deleteBtnId}
-                                      data-row-delete={block.id}
-                                      aria-label={labelBeforeName(t, "deleteAria", "name")}
-                                      aria-labelledby={`${deleteBtnId} ${rowNameId}`}
-                                      tooltip={
-                                        removableRow(section, block.id)
-                                          ? labelBeforeName(t, "deleteAria", "name")
-                                          : t("deleteLast")
-                                      }
-                                      disabled={!removableRow(section, block.id)}
-                                      className="size-8"
-                                      onClick={() => removeRow(block.id)}
-                                    />
-                                  ) : (
-                                    <IconButton
-                                      tone="danger"
-                                      icon={<X />}
-                                      id={deleteBtnId}
-                                      data-row-delete={block.id}
-                                      aria-label={labelBeforeName(t, "deleteAria", "name")}
-                                      aria-labelledby={`${deleteBtnId} ${rowNameId}`}
-                                      tooltip={canRemoveFullRow(section, block.id) ? labelBeforeName(t, "deleteAria", "name") : tTsa("deleteLast")}
-                                      disabled={!canRemoveFullRow(section, block.id)}
-                                      className="size-8"
-                                      onClick={() => removeFull(block.id)}
-                                    />
-                                  )}
-                                </>
+                          >
+                            <td className={cn(rowBorder, "px-2.5 py-2.5 align-top text-caption whitespace-nowrap tabular-nums text-text-secondary")}>
+                              {block.positionRange ? t("table.range", { from: block.positionRange.from, to: block.positionRange.to, same: block.positionRange.from === block.positionRange.to ? "yes" : "no" }) : index + 1}
+                            </td>
+                            <th scope="row" className={cn(rowBorder, "min-w-44 px-2.5 py-2.5 align-top text-left font-medium text-text")}>
+                              <span className="flex flex-wrap items-center gap-1.5">
+                                <span id={rowNameId} data-exam-content>{name}</span>
+                                {block.questionType === "ESSAY" && <Badge className="font-medium">{tBlock("manualGrading")}</Badge>}
+                                {block.omitted === true && <Badge className="font-medium">{tForm("omittedBadge")}</Badge>}
+                                {panels?.RowBadges && panelProps && <panels.RowBadges {...panelProps} block={block} />}
+                                {audio && <AudioChip audio={audio} />}
+                              </span>
+                              <div className="mt-0.5 text-caption font-normal text-text-muted">{kindText(block)}</div>
+                              {kindRules && (rowType === "TRUE_FALSE" || rowType === "MATCHING") && (
+                                <div data-whole-item-note className="mt-0.5 text-caption font-normal text-text-muted">
+                                  {tTsa("wholeItemNote")}
+                                </div>
                               )}
-                            </span>
-                          </td>
-                        </tr>
-                        {slots.length > 0 && (
-                          <tr data-form-slots={block.id} className={isOpen ? "bg-primary-50/40" : undefined}>
-                            <td className={isOpen ? "border-b border-primary-200" : "border-b border-border"} />
-                            <td colSpan={columns - 1} className={cn(isOpen ? "border-b border-primary-200" : "border-b border-border", "px-2.5 py-2")}>
-                              <ul
-                                id={slotsListId}
-                                className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-text-secondary"
-                                aria-label={labelBeforeName(t, "table.slotsLabel", "name")}
-                                aria-labelledby={`${slotsListId} ${rowNameId}`}
-                              >
-                                {slots.map((slot) => (
-                                  <li key={slot.index} data-form-slot={slot.index} className="min-w-0 wrap-break-word">
-                                    {richNodes(t, "table.slot", {
-                                      index: slot.index,
-                                      tags: <ExamName key="tags">{(slot.tagCodes ?? []).map(tagName).join(", ")}</ExamName>,
-                                      hasTags: (slot.tagCodes?.length ?? 0) > 0 ? "yes" : "no",
-                                      nodes: slot.knowledgeScope?.nodeIds.length ?? 0,
-                                    })}
-                                  </li>
-                                ))}
-                              </ul>
+                            </th>
+                            <td className={cn(rowBorder, "px-2.5 py-2.5 align-top tabular-nums text-text")}>
+                              <span className="inline-flex flex-wrap items-center gap-1.5">
+                                <span>{quantityText(block)}</span>
+                              </span>
+                              {figures && (
+                                <div data-row-figures className="mt-0.5 text-caption text-text-muted">
+                                  {figures}
+                                </div>
+                              )}
+                            </td>
+                            <td className={cn(rowBorder, "px-2.5 py-2.5 align-top text-caption text-text-secondary")}>{conditionsText(block)}</td>
+                            <td className={cn(rowBorder, "px-2.5 py-2 align-top text-right whitespace-nowrap")}>
+                              <span className="inline-flex items-center gap-1">
+                                <Button
+                                  id={editBtnId}
+                                  type="button"
+                                  variant={isOpen ? "primary" : "secondary"}
+                                  size="sm"
+                                  aria-label={labelBeforeName(t, "table.editAria", "name")}
+                                  aria-labelledby={`${editBtnId} ${rowNameId}`}
+                                  aria-expanded={openId === block.id}
+                                  onClick={() => openFromRow(block.id)}
+                                >
+                                  {t("table.edit")}
+                                </Button>
+                                {rowsEditable && (
+                                  <>
+                                    <IconButton
+                                      icon={<ArrowUp />}
+                                      id={upBtnId}
+                                      data-row-move-up={block.id}
+                                      aria-label={labelBeforeName(tTsa, "moveUpAria", "name")}
+                                      aria-labelledby={`${upBtnId} ${rowNameId}`}
+                                      tooltip={tTsa("moveUpTooltip")}
+                                      disabled={index === 0}
+                                      className="size-8"
+                                      onClick={() => moveRow(block.id, -1)}
+                                    />
+                                    <IconButton
+                                      icon={<ArrowDown />}
+                                      id={downBtnId}
+                                      data-row-move-down={block.id}
+                                      aria-label={labelBeforeName(tTsa, "moveDownAria", "name")}
+                                      aria-labelledby={`${downBtnId} ${rowNameId}`}
+                                      tooltip={tTsa("moveDownTooltip")}
+                                      disabled={index === section.blocks.length - 1}
+                                      className="size-8"
+                                      onClick={() => moveRow(block.id, 1)}
+                                    />
+                                    <IconButton
+                                      icon={<Copy />}
+                                      id={dupBtnId}
+                                      data-row-duplicate={block.id}
+                                      aria-label={labelBeforeName(tTsa, "duplicateAria", "name")}
+                                      aria-labelledby={`${dupBtnId} ${rowNameId}`}
+                                      tooltip={fullPartReached ? t("rowLimit", { count: fullLimit }) : tTsa("duplicateTooltip")}
+                                      disabled={fullPartReached}
+                                      className="size-8"
+                                      onClick={() => duplicateRow(block.id)}
+                                    />
+                                    {literatureSync ? (
+                                      <IconButton
+                                        tone="danger"
+                                        icon={<X />}
+                                        id={deleteBtnId}
+                                        data-row-delete={block.id}
+                                        aria-label={labelBeforeName(t, "deleteAria", "name")}
+                                        aria-labelledby={`${deleteBtnId} ${rowNameId}`}
+                                        tooltip={
+                                          removableRow(section, block.id)
+                                            ? labelBeforeName(t, "deleteAria", "name")
+                                            : t("deleteLast")
+                                        }
+                                        disabled={!removableRow(section, block.id)}
+                                        className="size-8"
+                                        onClick={() => removeRow(block.id)}
+                                      />
+                                    ) : (
+                                      <IconButton
+                                        tone="danger"
+                                        icon={<X />}
+                                        id={deleteBtnId}
+                                        data-row-delete={block.id}
+                                        aria-label={labelBeforeName(t, "deleteAria", "name")}
+                                        aria-labelledby={`${deleteBtnId} ${rowNameId}`}
+                                        tooltip={canRemoveFullRow(section, block.id) ? labelBeforeName(t, "deleteAria", "name") : tTsa("deleteLast")}
+                                        disabled={!canRemoveFullRow(section, block.id)}
+                                        className="size-8"
+                                        onClick={() => removeFull(block.id)}
+                                      />
+                                    )}
+                                  </>
+                                )}
+                              </span>
                             </td>
                           </tr>
-                        )}
-                        {isOpen && editing && editingIndex >= 0 && (
-                          <tr data-form-row-editor-row={block.id}>
-                            <td colSpan={columns} className="border-b border-border bg-subtle/35 p-0">
-                              <div className={cn(FRAME_WIDE_CELL, "admin-subrow-in p-3 sm:p-4")}>
-                                <RowEditor
-                                  key={editing.id}
-                                  block={editing}
-                                  section={section}
-                                  kindCode={kindCode}
-                                  entry={entry}
-                                  position={editingIndex + 1}
-                                  total={section.blocks.length}
-                                  axes={axes}
-                                  labels={labels}
-                                  reference={reference}
-                                  topicError={topicError}
-                                  onChange={(patch) => onChange((current) => writeRow(current, editing.id, patch))}
-                                  onRules={(mapidRules) => onChange((current) => ({ ...current, mapidRules }))}
-                                  onClose={closeEditor}
-                                  focusNonce={focusNonce}
-                                  focusField={focusField}
-                                  sectionCount={count}
-                                  budgetCount={budgetCount}
-                                  rawInputs={rawInputs}
-                                  split={splitState(editing, section, entry)}
-                                  counts={counts}
-                                  rules={rules}
-                                  RowPanel={panels?.RowPanel}
-                                  panelProps={panelProps ?? undefined}
-                                  ownsSetEditor={panels?.ownsSetEditor}
-                                  onSplit={(parts) => {
-                                    rawInputs.clear(section.id, editing.id, COUNT_FIELD);
-                                    rawInputs.clear(section.id, editing.id, SPLIT_FIELD);
-                                    onChange((current) => {
-                                      const parent = readRow(current, editing.id);
-                                      return parent ? replaceWithSplit(current, parent.id, splitBlock(parent, parts, undefined, entry.rowsPlain)) : current;
-                                    });
-                                  }}
-                                />
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </ScrollableTable>
-          )}
-          {literatureSync
-            ? addState !== "HIDDEN" && <AddRowButton buttonRef={addButtonRef} label={t("addRow")} full={addState === "FULL"} onAdd={addRow} />
-            : rowsEditable && <AddRowButton buttonRef={addButtonRef} label={t("addRow")} full={fullPartReached} limit={fullLimit} onAdd={addFull} />}
-          {panels && panelProps && <panels.AnswerQuotas {...panelProps} />}
+                          {slots.length > 0 && (
+                            <tr data-form-slots={block.id} className={isOpen ? "bg-primary-50/40" : undefined}>
+                              <td className={isOpen ? "border-b border-primary-200" : "border-b border-border"} />
+                              <td colSpan={columns - 1} className={cn(isOpen ? "border-b border-primary-200" : "border-b border-border", "px-2.5 py-2")}>
+                                <ul
+                                  id={slotsListId}
+                                  className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-text-secondary"
+                                  aria-label={labelBeforeName(t, "table.slotsLabel", "name")}
+                                  aria-labelledby={`${slotsListId} ${rowNameId}`}
+                                >
+                                  {slots.map((slot) => (
+                                    <li key={slot.index} data-form-slot={slot.index} className="min-w-0 wrap-break-word">
+                                      {richNodes(t, "table.slot", {
+                                        index: slot.index,
+                                        tags: <ExamName key="tags">{(slot.tagCodes ?? []).map(tagName).join(", ")}</ExamName>,
+                                        hasTags: (slot.tagCodes?.length ?? 0) > 0 ? "yes" : "no",
+                                        nodes: slot.knowledgeScope?.nodeIds.length ?? 0,
+                                      })}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </td>
+                            </tr>
+                          )}
+                          {isOpen && editing && editingIndex >= 0 && (
+                            <tr data-form-row-editor-row={block.id}>
+                              <td colSpan={columns} className="border-b border-border bg-subtle/35 p-0">
+                                <div className={cn(FRAME_WIDE_CELL, "admin-subrow-in p-3 sm:p-4")}>
+                                  <RowEditor
+                                    key={editing.id}
+                                    block={editing}
+                                    section={section}
+                                    kindCode={kindCode}
+                                    entry={entry}
+                                    position={editingIndex + 1}
+                                    total={section.blocks.length}
+                                    axes={axes}
+                                    labels={labels}
+                                    reference={reference}
+                                    topicError={topicError}
+                                    onChange={(patch) => onChange((current) => writeRow(current, editing.id, patch))}
+                                    onRules={(mapidRules) => onChange((current) => ({ ...current, mapidRules }))}
+                                    onClose={closeEditor}
+                                    focusNonce={focusNonce}
+                                    focusField={focusField}
+                                    sectionCount={count}
+                                    budgetCount={budgetCount}
+                                    rawInputs={rawInputs}
+                                    split={splitState(editing, section, entry)}
+                                    counts={counts}
+                                    rules={rules}
+                                    RowPanel={panels?.RowPanel}
+                                    panelProps={panelProps ?? undefined}
+                                    ownsSetEditor={panels?.ownsSetEditor}
+                                    onSplit={(parts) => {
+                                      rawInputs.clear(section.id, editing.id, COUNT_FIELD);
+                                      rawInputs.clear(section.id, editing.id, SPLIT_FIELD);
+                                      onChange((current) => {
+                                        const parent = readRow(current, editing.id);
+                                        return parent ? replaceWithSplit(current, parent.id, splitBlock(parent, parts, undefined, entry.rowsPlain)) : current;
+                                      });
+                                    }}
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </ScrollableTable>
+            )}
+            {literatureSync
+              ? addState !== "HIDDEN" && <AddRowButton buttonRef={addButtonRef} label={t("addRow")} full={addState === "FULL"} onAdd={addRow} />
+              : rowsEditable && <AddRowButton buttonRef={addButtonRef} label={t("addRow")} full={fullPartReached} limit={fullLimit} onAdd={addFull} />}
+            {panels && panelProps && <panels.AnswerQuotas {...panelProps} />}
           </div>
         </StructureSectionCard>
 

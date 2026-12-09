@@ -259,11 +259,10 @@ function MatrixTwoColumnCells({
 }
 
 export function MatrixStructureBlock({
-  compact = false,
   step = 1,
   renderRoleFooter,
   ...props
-}: MatrixBlockProps & { compact?: boolean; renderRoleFooter?: (block: QuestionBlock) => ReactNode }) {
+}: MatrixBlockProps & { renderRoleFooter?: (block: QuestionBlock) => ReactNode }) {
   const { section, entry, kindCode, total, reference, raw, onChange, defaultSnapshot = null, rules = null } = props;
   const locale = useLocale();
   const t = useTranslations("exams.subjectForm.matrix.structure");
@@ -481,9 +480,8 @@ export function MatrixStructureBlock({
       step={step}
       title={t("title")}
       ariaLabel={t("title")}
-      hint={!compact ? t("hint") : undefined}
+      hint={t("hint")}
       data-form-field={MATRIX_FIELDS.structure}
-      data-structure-variant={compact ? "compact" : undefined}
       actions={
         <>
           <div

@@ -324,8 +324,6 @@ describe("MT: QDA/BCA/V-ACT dùng quy tắc MAPID giống HSA (UNI-1729, UNI-173
   it("UNI-1729 & UNI-3109: BCA Lịch sử dùng quy tắc MAPID thống nhất (không nhánh mạch kiến thức riêng), ẩn Khối lớp và giữ Nguồn chùm chỉ cho Nhãn nguồn", async () => {
     const user = userEvent.setup();
     await openSection("sec-su", [wirePart([wireBcaHistory("sec-su")])], "BCA");
-    expect(screen.queryByTestId("hsa-strand-section")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("hsa-mapid-allocation")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "Phạm vi kiến thức" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "Độ khó" })).toBeInTheDocument();
@@ -516,26 +514,22 @@ describe("MT: QDA/BCA/V-ACT dùng quy tắc MAPID giống HSA (UNI-1729, UNI-173
 describe("MT: chỗ gắn theo kỳ (ADV:CR-2:2; R-3, R-15)", () => {
   const slotBlock = () => <section data-testid="kind-slot" aria-label="Phần thử theo kỳ" />;
 
-  it("slot trước Cấu trúc câu với biến thể gọn: phần thử đứng trên khối Cấu trúc câu, khối mang data-structure-variant compact, gỡ đăng ký khôi phục", async () => {
-    const unregister = registerMatrixKindSlot("QDA", slotBlock, { placement: "before-structure", structureVariant: "compact" });
+  it("slot trước Cấu trúc câu: phần thử đứng trên khối Cấu trúc câu, gỡ đăng ký khôi phục", async () => {
+    const unregister = registerMatrixKindSlot("QDA", slotBlock, { placement: "before-structure" });
     try {
       await openSection("sec-ly", lyParts());
       const slot = screen.getByTestId("kind-slot");
       const structure = document.querySelector<HTMLElement>('[data-form-field="STRUCTURE"]');
       expect(structure).not.toBeNull();
       expect(slot.compareDocumentPosition(structure!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-      expect(structure).toHaveAttribute("data-structure-variant", "compact");
-      // Bản gọn: ô xếp ngang, không câu nhắc; vẫn giữ toàn bộ ô và lỗi như bản mặc định.
-      expect(within(structure!).queryByText(/Khai báo số lượng câu theo từng loại câu hỏi/), "hint paragraph hidden in compact").toBeNull();
     } finally {
       unregister();
     }
     await openSection("sec-hoa", lyParts());
     expect(screen.queryByTestId("kind-slot")).toBeNull();
-    expect(document.querySelector('[data-form-field="STRUCTURE"]')).not.toHaveAttribute("data-structure-variant");
   });
 
-  it("slot không tuỳ chọn giữ vị trí mặc định: đứng sau Cấu trúc câu, trước Khối lớp và Độ khó, khối không mang biến thể", async () => {
+  it("slot không tuỳ chọn giữ vị trí mặc định: đứng sau Cấu trúc câu, trước Khối lớp và Độ khó", async () => {
     const unregister = registerMatrixKindSlot("QDA", slotBlock);
     try {
       await openSection("sec-ly", lyParts());
@@ -544,7 +538,6 @@ describe("MT: chỗ gắn theo kỳ (ADV:CR-2:2; R-3, R-15)", () => {
       const distribution = screen.getByRole("heading", { level: 4, name: "Độ khó" }).closest("[data-form-field]");
       expect(slot.compareDocumentPosition(structure!) & Node.DOCUMENT_POSITION_PRECEDING).not.toBe(0);
       expect(distribution!.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_PRECEDING).not.toBe(0);
-      expect(structure).not.toHaveAttribute("data-structure-variant");
     } finally {
       unregister();
     }

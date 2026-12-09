@@ -234,229 +234,228 @@ export function ExamStructureSubjectPanel({
 
       <StructureSectionCard step={1} title={t("quotaTitle")} ariaLabel={t("quotaTitle")} hint={t("quotaHint")}>
         <div className="flex flex-col gap-4 p-4">
-
-        <div className="flex flex-col gap-2 rounded-md border border-border p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-label font-semibold text-text">{t("answerTypes.title")}</h4>
-            {quotas ? (
-              <Button type="button" variant="link" size="sm" onClick={() => setQuotas(null)}>
-                {t("answerTypes.remove")}
-              </Button>
+          <div className="flex flex-col gap-2 rounded-md border border-border p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-label font-semibold text-text">{t("answerTypes.title")}</h4>
+              {quotas ? (
+                <Button type="button" variant="link" size="sm" onClick={() => setQuotas(null)}>
+                  {t("answerTypes.remove")}
+                </Button>
+              ) : (
+                <Button type="button" variant="secondary" size="sm" onClick={() => setQuotas({ unit: "COUNT", items: [] })}>
+                  <Plus />
+                  <span>{t("answerTypes.declare")}</span>
+                </Button>
+              )}
+            </div>
+            {quotas === null ? (
+              <p className="text-body text-text-muted">{t("answerTypes.none")}</p>
             ) : (
-              <Button type="button" variant="secondary" size="sm" onClick={() => setQuotas({ unit: "COUNT", items: [] })}>
-                <Plus />
-                <span>{t("answerTypes.declare")}</span>
-              </Button>
-            )}
-          </div>
-          {quotas === null ? (
-            <p className="text-body text-text-muted">{t("answerTypes.none")}</p>
-          ) : (
-            <>
-              <ChoiceCardGroup
-                variant="pill"
-                legend={t("unit")}
-                name={`${section.id}-quota-unit`}
-                value={quotas.unit}
-                onChange={setUnit}
-                options={[
-                  { value: "COUNT", label: t("unitCount") },
-                  { value: "PERCENT", label: t("unitPercent") },
-                ]}
-              />
-              <div role="region" tabIndex={0} aria-label={t("answerTypes.title")} className={cn("relative overflow-x-auto rounded-md border border-border", focusRing)}>
-                <table className="w-full border-separate border-spacing-0 text-body tabular-nums">
-                  <caption className="sr-only">{t("answerTypes.caption", { subject: subjectName })}</caption>
-                  <thead>
-                    <tr className="text-left text-caption text-text-muted">
-                      <th scope="col" className="border-b border-border bg-subtle px-3 py-2 font-semibold">{t("answerTypes.type")}</th>
-                      <th scope="col" className="border-b border-border bg-subtle px-2 py-2 text-right font-semibold">{t("answerTypes.quota")}</th>
-                      <th scope="col" className="border-b border-border bg-subtle px-2 py-2 text-right font-semibold">{t("answerTypes.resolved")}</th>
-                      <th scope="col" className="border-b border-border bg-subtle px-2 py-2 text-right font-semibold">{t("answerTypes.allocated")}</th>
-                      <th scope="col" className="border-b border-border bg-subtle px-2 py-2 text-right font-semibold">{t("answerTypes.missing")}</th>
-                      <th scope="col" className="border-b border-border bg-subtle px-2 py-2 text-right font-semibold">{t("answerTypes.source")}</th>
-                      <th scope="col" className="border-b border-border bg-subtle px-3 py-2 text-right font-semibold"><span className="sr-only">{t("actions")}</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {quotas.items.map((item, index) => {
-                      const quotaKey = answerQuotaKey(item);
-                      const row = allocation.answerTypes?.find((candidate) => candidate.key === quotaKey);
-                      const source = sourceOf(item.answerType);
-                      return (
-                        <tr key={quotaKey}>
-                          <th scope="row" className="border-b border-border px-3 py-2 text-left font-medium text-text">{typeLabel(item.answerType)}</th>
+              <>
+                <ChoiceCardGroup
+                  variant="pill"
+                  legend={t("unit")}
+                  name={`${section.id}-quota-unit`}
+                  value={quotas.unit}
+                  onChange={setUnit}
+                  options={[
+                    { value: "COUNT", label: t("unitCount") },
+                    { value: "PERCENT", label: t("unitPercent") },
+                  ]}
+                />
+                <div role="region" tabIndex={0} aria-label={t("answerTypes.title")} className={cn("relative overflow-x-auto rounded-md border border-border", focusRing)}>
+                  <table className="w-full border-separate border-spacing-0 text-body tabular-nums">
+                    <caption className="sr-only">{t("answerTypes.caption", { subject: subjectName })}</caption>
+                    <thead>
+                      <tr className="text-left text-caption text-text-muted">
+                        <th scope="col" className="border-b border-border bg-subtle px-3 py-2 font-semibold">{t("answerTypes.type")}</th>
+                        <th scope="col" className="border-b border-border bg-subtle px-2 py-2 text-right font-semibold">{t("answerTypes.quota")}</th>
+                        <th scope="col" className="border-b border-border bg-subtle px-2 py-2 text-right font-semibold">{t("answerTypes.resolved")}</th>
+                        <th scope="col" className="border-b border-border bg-subtle px-2 py-2 text-right font-semibold">{t("answerTypes.allocated")}</th>
+                        <th scope="col" className="border-b border-border bg-subtle px-2 py-2 text-right font-semibold">{t("answerTypes.missing")}</th>
+                        <th scope="col" className="border-b border-border bg-subtle px-2 py-2 text-right font-semibold">{t("answerTypes.source")}</th>
+                        <th scope="col" className="border-b border-border bg-subtle px-3 py-2 text-right font-semibold"><span className="sr-only">{t("actions")}</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {quotas.items.map((item, index) => {
+                        const quotaKey = answerQuotaKey(item);
+                        const row = allocation.answerTypes?.find((candidate) => candidate.key === quotaKey);
+                        const source = sourceOf(item.answerType);
+                        return (
+                          <tr key={quotaKey}>
+                            <th scope="row" className="border-b border-border px-3 py-2 text-left font-medium text-text">{typeLabel(item.answerType)}</th>
+                            <td className="border-b border-border px-2 py-2 text-right">
+                              <BlockNumberInput
+                                className="ml-auto h-9 w-20"
+                                value={item.value}
+                                aria-label={t("answerTypes.quotaAria", { type: typeLabel(item.answerType) })}
+                                onValueChange={(value) =>
+                                  setQuotas({ ...quotas, items: quotas.items.map((entry, position) => (position === index ? { ...entry, value } : entry)) })
+                                }
+                              />
+                            </td>
+                            <td className="border-b border-border px-2 py-2 text-right">{row ? row.quota : "—"}</td>
+                            <td className="border-b border-border px-2 py-2 text-right">{row ? row.allocated : "—"}</td>
+                            <td className="border-b border-border px-2 py-2 text-right">
+                              {row ? <AllocationGap missing={row.missing} /> : "—"}
+                            </td>
+                            <td className="border-b border-border px-2 py-2 text-right text-text-muted">
+                              {availableState === "ready" && source !== undefined ? source : "—"}
+                            </td>
+                            <td className="border-b border-border px-3 py-1 text-right">
+                              <IconButton
+                                icon={<CircleMinus />}
+                                aria-label={t("answerTypes.removeType", { type: typeLabel(item.answerType) })}
+                                onClick={() => setQuotas({ ...quotas, items: quotas.items.filter((_, position) => position !== index) })}
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {undeclaredRows.map((row) => (
+                        <tr key={row.key}>
+                          <th scope="row" className="border-b border-border px-3 py-2 text-left font-medium text-text">
+                            {typeLabel(row.key as QuestionType)}
+                            <span className="block text-caption font-normal text-warning">{t("answerTypes.undeclared")}</span>
+                          </th>
+                          <td className="border-b border-border px-2 py-2 text-right text-text-muted">—</td>
+                          <td className="border-b border-border px-2 py-2 text-right">{row.quota}</td>
+                          <td className="border-b border-border px-2 py-2 text-right">{row.allocated}</td>
                           <td className="border-b border-border px-2 py-2 text-right">
-                            <BlockNumberInput
-                              className="ml-auto h-9 w-20"
-                              value={item.value}
-                              aria-label={t("answerTypes.quotaAria", { type: typeLabel(item.answerType) })}
-                              onValueChange={(value) =>
-                                setQuotas({ ...quotas, items: quotas.items.map((entry, position) => (position === index ? { ...entry, value } : entry)) })
-                              }
-                            />
-                          </td>
-                          <td className="border-b border-border px-2 py-2 text-right">{row ? row.quota : "—"}</td>
-                          <td className="border-b border-border px-2 py-2 text-right">{row ? row.allocated : "—"}</td>
-                          <td className="border-b border-border px-2 py-2 text-right">
-                            {row ? <AllocationGap missing={row.missing} /> : "—"}
+                            <AllocationGap missing={row.missing} />
                           </td>
                           <td className="border-b border-border px-2 py-2 text-right text-text-muted">
-                            {availableState === "ready" && source !== undefined ? source : "—"}
+                            {availableState === "ready" && sourceOf(row.key) !== undefined ? sourceOf(row.key) : "—"}
                           </td>
-                          <td className="border-b border-border px-3 py-1 text-right">
-                            <IconButton
-                              icon={<CircleMinus />}
-                              aria-label={t("answerTypes.removeType", { type: typeLabel(item.answerType) })}
-                              onClick={() => setQuotas({ ...quotas, items: quotas.items.filter((_, position) => position !== index) })}
-                            />
-                          </td>
+                          <td className="border-b border-border px-3 py-1" />
                         </tr>
-                      );
-                    })}
-                    {undeclaredRows.map((row) => (
-                      <tr key={row.key}>
-                        <th scope="row" className="border-b border-border px-3 py-2 text-left font-medium text-text">
-                          {typeLabel(row.key as QuestionType)}
-                          <span className="block text-caption font-normal text-warning">{t("answerTypes.undeclared")}</span>
-                        </th>
-                        <td className="border-b border-border px-2 py-2 text-right text-text-muted">—</td>
-                        <td className="border-b border-border px-2 py-2 text-right">{row.quota}</td>
-                        <td className="border-b border-border px-2 py-2 text-right">{row.allocated}</td>
-                        <td className="border-b border-border px-2 py-2 text-right">
-                          <AllocationGap missing={row.missing} />
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="font-semibold text-text">
+                        <th scope="row" className="px-3 py-2 text-left">{t("total")}</th>
+                        <td className={cn("px-2 py-2 text-right", quotaMismatch && quotas.unit === "PERCENT" && "text-danger")}>
+                          <output>
+                            {quotas.unit === "PERCENT"
+                              ? t("totalPercent", { total: quotaTotal })
+                              : count === null
+                                ? quotaTotal
+                                : t("totalOf", { total: quotaTotal, count })}
+                          </output>
+                          {quotas.unit === "COUNT" && quotaMismatch && count !== null && (
+                            <span className="block text-caption">
+                              <AllocationGap missing={count - quotaTotal} />
+                            </span>
+                          )}
                         </td>
-                        <td className="border-b border-border px-2 py-2 text-right text-text-muted">
-                          {availableState === "ready" && sourceOf(row.key) !== undefined ? sourceOf(row.key) : "—"}
-                        </td>
-                        <td className="border-b border-border px-3 py-1" />
+                        <td colSpan={5} />
                       </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="font-semibold text-text">
-                      <th scope="row" className="px-3 py-2 text-left">{t("total")}</th>
-                      <td className={cn("px-2 py-2 text-right", quotaMismatch && quotas.unit === "PERCENT" && "text-danger")}>
-                        <output>
-                          {quotas.unit === "PERCENT"
-                            ? t("totalPercent", { total: quotaTotal })
-                            : count === null
-                              ? quotaTotal
-                              : t("totalOf", { total: quotaTotal, count })}
-                        </output>
-                        {quotas.unit === "COUNT" && quotaMismatch && count !== null && (
-                          <span className="block text-caption">
-                            <AllocationGap missing={count - quotaTotal} />
-                          </span>
-                        )}
-                      </td>
-                      <td colSpan={5} />
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-              {quotaMismatch && (
-                <p className="text-caption text-danger">
-                  {quotas.unit === "PERCENT" ? t("answerTypes.percentMismatch", { total: quotaTotal }) : t("answerTypes.countMismatch", { total: quotaTotal, count: count ?? 0 })}
-                </p>
-              )}
-              {quotaVaries && <p className="text-caption text-danger">{t("countVariesError")}</p>}
-              {allocation.openAllocated > 0 && allocation.openMissing !== null && (
-                <p className="text-caption text-text-muted">
-                  {allocation.openMissing === 0
-                    ? t("answerTypes.openSplit", {
-                        count: allocation.openAllocated,
-                        split: allocation.openSplit.map((row) => `${row.count} ${typeLabel(row.key as QuestionType)}`).join(" + "),
-                      })
-                    : t("answerTypes.openDiff", { count: allocation.openAllocated, missing: allocation.openMissing })}
-                </p>
-              )}
-              <div className="flex items-center gap-2">
-                <Select
-                  aria-label={t("answerTypes.addType")}
-                  value=""
-                  placeholder={t("answerTypes.addType")}
-                  onValueChange={(value) => setQuotas({ ...quotas, items: [...quotas.items, { answerType: value as QuestionType, value: 0 }] })}
-                  options={QUESTION_TYPES.filter((type) => !usedTypes.has(type)).map((type) => ({ value: type, label: typeLabel(type) }))}
-                />
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-3 rounded-md border border-border p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-label font-semibold text-text">{t("matrix.title")}</h4>
-            {section.matrix ? (
-              <Button type="button" variant="link" size="sm" onClick={() => { budget?.clear(); onChange((current) => ({ ...current, matrix: null })); }}>
-                {t("matrix.remove")}
-              </Button>
-            ) : (
-              <Button type="button" variant="secondary" size="sm" onClick={() => onChange((current) => ({ ...current, matrix: emptyMatrix() }))}>
-                <Plus />
-                <span>{t("matrix.declare")}</span>
-              </Button>
+                    </tfoot>
+                  </table>
+                </div>
+                {quotaMismatch && (
+                  <p className="text-caption text-danger">
+                    {quotas.unit === "PERCENT" ? t("answerTypes.percentMismatch", { total: quotaTotal }) : t("answerTypes.countMismatch", { total: quotaTotal, count: count ?? 0 })}
+                  </p>
+                )}
+                {quotaVaries && <p className="text-caption text-danger">{t("countVariesError")}</p>}
+                {allocation.openAllocated > 0 && allocation.openMissing !== null && (
+                  <p className="text-caption text-text-muted">
+                    {allocation.openMissing === 0
+                      ? t("answerTypes.openSplit", {
+                          count: allocation.openAllocated,
+                          split: allocation.openSplit.map((row) => `${row.count} ${typeLabel(row.key as QuestionType)}`).join(" + "),
+                        })
+                      : t("answerTypes.openDiff", { count: allocation.openAllocated, missing: allocation.openMissing })}
+                  </p>
+                )}
+                <div className="flex items-center gap-2">
+                  <Select
+                    aria-label={t("answerTypes.addType")}
+                    value=""
+                    placeholder={t("answerTypes.addType")}
+                    onValueChange={(value) => setQuotas({ ...quotas, items: [...quotas.items, { answerType: value as QuestionType, value: 0 }] })}
+                    options={QUESTION_TYPES.filter((type) => !usedTypes.has(type)).map((type) => ({ value: type, label: typeLabel(type) }))}
+                  />
+                </div>
+              </>
             )}
           </div>
-          {matrixBlock && section.matrix ? (
-            <>
-              {matrixVaries && <p className="text-caption text-danger">{t("countVariesError")}</p>}
-              <BlockMatrixEditor
-                key={`${section.id}-${count}`}
-                block={subjectMatrixBlock(matrixBlock, section.matrix, count)}
-                axes={axes}
-                labels={labels}
-                competencies={[]}
-                onChange={(matrix) => onChange((current) => ({ ...current, matrix }))}
-                available={availableQuery.data}
-                availableState={availableState}
-                budget={budget}
-              />
-              {groupQuotaDeclared && (
-                <>
-                  <DimensionTable title={t("matrix.gradeTitle")} rows={allocation.grades} label={labels.grade} />
-                  <DimensionTable title={t("matrix.difficultyTitle")} rows={allocation.difficulties} label={labels.difficulty} />
-                </>
+
+          <div className="flex flex-col gap-3 rounded-md border border-border p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-label font-semibold text-text">{t("matrix.title")}</h4>
+              {section.matrix ? (
+                <Button type="button" variant="link" size="sm" onClick={() => { budget?.clear(); onChange((current) => ({ ...current, matrix: null })); }}>
+                  {t("matrix.remove")}
+                </Button>
+              ) : (
+                <Button type="button" variant="secondary" size="sm" onClick={() => onChange((current) => ({ ...current, matrix: emptyMatrix() }))}>
+                  <Plus />
+                  <span>{t("matrix.declare")}</span>
+                </Button>
               )}
+            </div>
+            {matrixBlock && section.matrix ? (
+              <>
+                {matrixVaries && <p className="text-caption text-danger">{t("countVariesError")}</p>}
+                <BlockMatrixEditor
+                  key={`${section.id}-${count}`}
+                  block={subjectMatrixBlock(matrixBlock, section.matrix, count)}
+                  axes={axes}
+                  labels={labels}
+                  competencies={[]}
+                  onChange={(matrix) => onChange((current) => ({ ...current, matrix }))}
+                  available={availableQuery.data}
+                  availableState={availableState}
+                  budget={budget}
+                />
+                {groupQuotaDeclared && (
+                  <>
+                    <DimensionTable title={t("matrix.gradeTitle")} rows={allocation.grades} label={labels.grade} />
+                    <DimensionTable title={t("matrix.difficultyTitle")} rows={allocation.difficulties} label={labels.difficulty} />
+                  </>
+                )}
+              </>
+            ) : (
+              <p className="text-body text-text-muted">{t("matrix.none")}</p>
+            )}
+          </div>
+
+          {mapidMode !== null ? (
+            <>
+              <MapidSection section={section} subjectName={subjectName} reference={reference} onChange={onChange} />
+              <ReferenceDistributions entries={references} labels={labels} subjectName={subjectName} onUse={copyReference} onApply={applyReference} />
             </>
           ) : (
-            <p className="text-body text-text-muted">{t("matrix.none")}</p>
+            <>
+              {supported && <MapidLegacyNotice section={section} onChange={onChange} />}
+              <KnowledgeScopeField
+                value={section.knowledgeScope}
+                onChange={setScope}
+                reference={reference}
+                subjectCode={section.subjectCode}
+                name={subjectName}
+                everyChild={{ checked: section.knowledgeScope?.everyChildInScope ?? false, onChange: setEveryChild }}
+              />
+
+              <ReferenceDistributions entries={references} labels={labels} subjectName={subjectName} onUse={copyReference} onApply={applyReference} />
+
+              <TopicQuotaTable
+                id={section.id}
+                quotas={topicQuotas}
+                onChange={(next) => onChange((current) => ({ ...current, topicQuotas: next }))}
+                total={count ?? 0}
+                levelName={subjectName}
+                subjectCode={section.subjectCode}
+                reference={reference}
+                axes={axes}
+                labels={labels}
+                serverError={topicError}
+              />
+            </>
           )}
-        </div>
-
-        {mapidMode !== null ? (
-          <>
-            <MapidSection section={section} subjectName={subjectName} reference={reference} onChange={onChange} />
-            <ReferenceDistributions entries={references} labels={labels} subjectName={subjectName} onUse={copyReference} onApply={applyReference} />
-          </>
-        ) : (
-          <>
-            {supported && <MapidLegacyNotice section={section} onChange={onChange} />}
-            <KnowledgeScopeField
-              value={section.knowledgeScope}
-              onChange={setScope}
-              reference={reference}
-              subjectCode={section.subjectCode}
-              name={subjectName}
-              everyChild={{ checked: section.knowledgeScope?.everyChildInScope ?? false, onChange: setEveryChild }}
-            />
-
-            <ReferenceDistributions entries={references} labels={labels} subjectName={subjectName} onUse={copyReference} onApply={applyReference} />
-
-            <TopicQuotaTable
-              id={section.id}
-              quotas={topicQuotas}
-              onChange={(next) => onChange((current) => ({ ...current, topicQuotas: next }))}
-              total={count ?? 0}
-              levelName={subjectName}
-              subjectCode={section.subjectCode}
-              reference={reference}
-              axes={axes}
-              labels={labels}
-              serverError={topicError}
-            />
-          </>
-        )}
         </div>
       </StructureSectionCard>
 
@@ -622,81 +621,81 @@ function GroupList({
       actions={onAddBlock && <AddRowButton label={t("add")} ariaLabel={t("addAria", { subject: subjectName })} full={addFull} onAdd={onAddBlock} />}
     >
       <div className="flex flex-col gap-2 p-4">
-      {audio && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-label font-semibold text-text tabular-nums">
-            {richNodes(t, "partSummary", { part: <ExamName>{partName}</ExamName>, known: partTotal !== null && partTotal > 0 ? "yes" : "no", count: partTotal ?? 0 })}
-          </p>
-          <AudioChip audio={audio} />
-          <span className="text-caption text-text-muted">{tRows("audioNote")}</span>
-        </div>
-      )}
-      {remainderGroups > 1 && <p className="text-caption text-danger">{t("remainderConflict", { count: remainderGroups })}</p>}
-      {section.blocks.length === 0 ? (
-        <p className="text-body text-text-muted">{t("empty")}</p>
-      ) : (
-        <ScrollableTable label={t("caption", { subject: subjectName })} className="rounded-md border border-border">
-          <table className="w-full border-separate border-spacing-0 text-body">
-            <caption className="sr-only">{t("caption", { subject: subjectName })}</caption>
-            <thead>
-              <tr className="text-left text-caption text-text-muted">
-                <th scope="col" className="border-b border-border bg-subtle px-3 py-2 font-semibold whitespace-nowrap">{t("name")}</th>
-                {mapid && <th scope="col" className={headCell}>{t("scope")}</th>}
-                <th scope="col" className={headCell}>{t("type")}</th>
-                {audio && <th scope="col" className={headCell}>{t("audioHeader")}</th>}
-                <th scope="col" className={headCell}>{t(audio ? "quantityHeader" : "countHeader")}</th>
-                {audio && <th scope="col" className={cn(headCell, "text-right")}>{t("totalHeader")}</th>}
-                <th scope="col" className={headCell}>{t(audio ? "shareHeader" : "rateHeader")}</th>
-                {audio && <th scope="col" className={headCell}>{t("availableHeader")}</th>}
-                {!mapid && <th scope="col" className={headCell}>{t("scope")}</th>}
-                <th scope="col" className="border-b border-border bg-subtle px-3 py-2 text-right font-semibold whitespace-nowrap"><span className="sr-only">{t("actions")}</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {section.blocks.map((block) => (
-                <tr key={block.id} data-form-row={block.id}>
-                  <th scope="row" className={cn("border-b border-border px-3 py-2 text-left font-medium text-text", !mapid && "whitespace-nowrap")}>
-                    {block.name ? <ExamName>{block.name}</ExamName> : t("untitled")}
-                  </th>
-                  {mapid && <td className="min-w-56 border-b border-border px-2 py-2 text-text-secondary">{scopeCell(block)}</td>}
-                  <td className={cn("border-b border-border px-2 py-2 text-text", !mapid && "whitespace-nowrap")}>
-                    <span className="inline-flex items-center gap-1.5">{typeText(block)}</span>
-                  </td>
-                  {audio && (
-                    <td className="border-b border-border px-2 py-2 whitespace-nowrap">
-                      <AudioChip audio={audio} />
-                    </td>
-                  )}
-                  <td className={cn("border-b border-border px-2 py-2 tabular-nums text-text", !mapid && "whitespace-nowrap")}>{audio ? quantityText(block) : countText(block)}</td>
-                  {audio && <td className="border-b border-border px-2 py-2 text-right font-semibold whitespace-nowrap tabular-nums text-text">{format.number(questionsOf(block))}</td>}
-                  <td className="border-b border-border px-2 py-2 whitespace-nowrap tabular-nums text-text">{rateText(block)}</td>
-                  {audio && (
-                    <td className="border-b border-border px-2 py-2 whitespace-nowrap tabular-nums text-text-secondary">
-                      <AvailableSource block={block} section={section} />
-                    </td>
-                  )}
-                  {!mapid && <td className="border-b border-border px-2 py-2 whitespace-nowrap text-text-secondary">{scopeCell(block)}</td>}
-                  <td className="border-b border-border px-3 py-1 text-right">
-                    <Button type="button" variant="secondary" size="sm" aria-label={t("openAria", { name: block.name || t("untitled") })} onClick={() => onSelectBlock(block.id)}>
-                      {t("open")}
-                    </Button>
-                  </td>
+        {audio && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-label font-semibold text-text tabular-nums">
+              {richNodes(t, "partSummary", { part: <ExamName>{partName}</ExamName>, known: partTotal !== null && partTotal > 0 ? "yes" : "no", count: partTotal ?? 0 })}
+            </p>
+            <AudioChip audio={audio} />
+            <span className="text-caption text-text-muted">{tRows("audioNote")}</span>
+          </div>
+        )}
+        {remainderGroups > 1 && <p className="text-caption text-danger">{t("remainderConflict", { count: remainderGroups })}</p>}
+        {section.blocks.length === 0 ? (
+          <p className="text-body text-text-muted">{t("empty")}</p>
+        ) : (
+          <ScrollableTable label={t("caption", { subject: subjectName })} className="rounded-md border border-border">
+            <table className="w-full border-separate border-spacing-0 text-body">
+              <caption className="sr-only">{t("caption", { subject: subjectName })}</caption>
+              <thead>
+                <tr className="text-left text-caption text-text-muted">
+                  <th scope="col" className="border-b border-border bg-subtle px-3 py-2 font-semibold whitespace-nowrap">{t("name")}</th>
+                  {mapid && <th scope="col" className={headCell}>{t("scope")}</th>}
+                  <th scope="col" className={headCell}>{t("type")}</th>
+                  {audio && <th scope="col" className={headCell}>{t("audioHeader")}</th>}
+                  <th scope="col" className={headCell}>{t(audio ? "quantityHeader" : "countHeader")}</th>
+                  {audio && <th scope="col" className={cn(headCell, "text-right")}>{t("totalHeader")}</th>}
+                  <th scope="col" className={headCell}>{t(audio ? "shareHeader" : "rateHeader")}</th>
+                  {audio && <th scope="col" className={headCell}>{t("availableHeader")}</th>}
+                  {!mapid && <th scope="col" className={headCell}>{t("scope")}</th>}
+                  <th scope="col" className="border-b border-border bg-subtle px-3 py-2 text-right font-semibold whitespace-nowrap"><span className="sr-only">{t("actions")}</span></th>
                 </tr>
-              ))}
-            </tbody>
-            {audio && (
-              <tfoot>
-                <tr className="bg-subtle font-bold tabular-nums text-text">
-                  <th scope="row" colSpan={4} className="px-3 py-2.5 text-left">{richNodes(t, "partTotal", { part: <ExamName>{partName}</ExamName> })}</th>
-                  <td className="px-2 py-2.5 text-right">{format.number(sumQuestions)}</td>
-                  <td className="px-2 py-2.5 whitespace-nowrap">{percentText(blockShare(sumQuestions, partTotal))}</td>
-                  <td colSpan={3} />
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </ScrollableTable>
-      )}
+              </thead>
+              <tbody>
+                {section.blocks.map((block) => (
+                  <tr key={block.id} data-form-row={block.id}>
+                    <th scope="row" className={cn("border-b border-border px-3 py-2 text-left font-medium text-text", !mapid && "whitespace-nowrap")}>
+                      {block.name ? <ExamName>{block.name}</ExamName> : t("untitled")}
+                    </th>
+                    {mapid && <td className="min-w-56 border-b border-border px-2 py-2 text-text-secondary">{scopeCell(block)}</td>}
+                    <td className={cn("border-b border-border px-2 py-2 text-text", !mapid && "whitespace-nowrap")}>
+                      <span className="inline-flex items-center gap-1.5">{typeText(block)}</span>
+                    </td>
+                    {audio && (
+                      <td className="border-b border-border px-2 py-2 whitespace-nowrap">
+                        <AudioChip audio={audio} />
+                      </td>
+                    )}
+                    <td className={cn("border-b border-border px-2 py-2 tabular-nums text-text", !mapid && "whitespace-nowrap")}>{audio ? quantityText(block) : countText(block)}</td>
+                    {audio && <td className="border-b border-border px-2 py-2 text-right font-semibold whitespace-nowrap tabular-nums text-text">{format.number(questionsOf(block))}</td>}
+                    <td className="border-b border-border px-2 py-2 whitespace-nowrap tabular-nums text-text">{rateText(block)}</td>
+                    {audio && (
+                      <td className="border-b border-border px-2 py-2 whitespace-nowrap tabular-nums text-text-secondary">
+                        <AvailableSource block={block} section={section} />
+                      </td>
+                    )}
+                    {!mapid && <td className="border-b border-border px-2 py-2 whitespace-nowrap text-text-secondary">{scopeCell(block)}</td>}
+                    <td className="border-b border-border px-3 py-1 text-right">
+                      <Button type="button" variant="secondary" size="sm" aria-label={t("openAria", { name: block.name || t("untitled") })} onClick={() => onSelectBlock(block.id)}>
+                        {t("open")}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              {audio && (
+                <tfoot>
+                  <tr className="bg-subtle font-bold tabular-nums text-text">
+                    <th scope="row" colSpan={4} className="px-3 py-2.5 text-left">{richNodes(t, "partTotal", { part: <ExamName>{partName}</ExamName> })}</th>
+                    <td className="px-2 py-2.5 text-right">{format.number(sumQuestions)}</td>
+                    <td className="px-2 py-2.5 whitespace-nowrap">{percentText(blockShare(sumQuestions, partTotal))}</td>
+                    <td colSpan={3} />
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </ScrollableTable>
+        )}
       </div>
     </StructureSectionCard>
   );
