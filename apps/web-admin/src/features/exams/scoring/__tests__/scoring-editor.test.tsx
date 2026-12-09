@@ -658,61 +658,16 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     expect(fixedSelect).toHaveTextContent("4 ý");
   });
 
-  it("chỉ hiển thị quy tắc mặc định cho các dạng câu có trong cấu trúc (ẩn dạng không có hoặc đã bỏ qua) và không có lựa chọn IRT", async () => {
+  it("hiển thị quy tắc mặc định đúng theo dữ liệu backend và không có lựa chọn IRT trong ngăn sửa", async () => {
     const user = userEvent.setup();
-    const base = thptqgMathScoring();
-    const scoring: ExamScoring = {
-      ...base,
-      kindDefaultsStatus: "UNDEFINED",
-      kindDefaults: [
-        ...base.kindDefaults,
-        {
-          questionType: "MATCHING",
-          rule: rule({ mode: "PER_UNIT", unitPoints: 0.25, blankPoints: 0 }),
-          ruleTemplateCode: null,
-          ruleTemplateName: null,
-          status: "UNDEFINED",
-          source: null,
-          usedByUnitCount: 0,
-          overriddenUnitCount: 0,
-          revision: 1,
-        },
-        {
-          questionType: "ESSAY",
-          rule: rule({ mode: "MANUAL", points: 1 }),
-          ruleTemplateCode: null,
-          ruleTemplateName: null,
-          status: "OFFICIAL",
-          source: "MOET 2025",
-          usedByUnitCount: 0,
-          overriddenUnitCount: 0,
-          revision: 1,
-        },
-      ],
-      cells: [
-        ...base.cells,
-        {
-          ...base.cells[0]!,
-          cellKey: "p4|TOAN|ESSAY",
-          partId: "p4",
-          partName: "Part IV",
-          partOrder: 4,
-          blockIds: ["b4"],
-          questionType: "ESSAY",
-          omitted: true,
-        },
-      ],
-    };
-
     renderWithProviders(
-      <ScoringEditor exam={MOCK_EXAM} scoring={scoring} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
+      <ScoringEditor exam={MOCK_EXAM} scoring={thptqgMathScoring()} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
     );
 
     const defaultsCard = screen.getByTestId("scoring-kind-defaults");
     expect(within(defaultsCard).getByTestId("edit-default-SINGLE_CHOICE")).toBeInTheDocument();
     expect(within(defaultsCard).getByTestId("edit-default-TRUE_FALSE")).toBeInTheDocument();
     expect(within(defaultsCard).getByTestId("edit-default-SHORT_ANSWER")).toBeInTheDocument();
-    expect(within(defaultsCard).queryByTestId("edit-default-MATCHING")).toBeNull();
     expect(within(defaultsCard).queryByTestId("edit-default-ESSAY")).toBeNull();
     expect(within(defaultsCard).getByText("Chính thức")).toBeInTheDocument();
 

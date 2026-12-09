@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "8201a47d3cf55538bccdc6d99b2e0a1ae0d96ca4257f78615204d6c50825cff2",
+  "checkFingerprint" : "be00ada3abe8e0be89516f77563c508d8281b35dde1238891d2a4b8ebf22acf7",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : null,
@@ -61,6 +61,7 @@
           "omitted" : false,
           "questionCount" : "n:4",
           "questionType" : "SINGLE_CHOICE",
+          "requiredPointsPerQuestion" : "n:10",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -119,6 +120,7 @@
           "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "SINGLE_CHOICE",
+          "requiredPointsPerQuestion" : "n:10",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -133,6 +135,7 @@
           "omitted" : false,
           "questionCount" : "n:6",
           "questionType" : "QUESTION_SET",
+          "requiredPointsPerQuestion" : "n:10",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -180,6 +183,7 @@
           "omitted" : false,
           "questionCount" : "n:6",
           "questionType" : "QUESTION_SET",
+          "requiredPointsPerQuestion" : "n:10",
           "setCount" : "n:2",
           "setSize" : "n:3",
           "shuffleEditable" : false,
@@ -200,5 +204,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "51d689d6820c53d9b04bb84d3f9d69961d0a0e0103bc3b1ef91db4d3174cd1d6"
+  "structureHash" : "c57021c6b36e33d3b8eaed342ab5068c43035166ac3ce07f62f46cabd6ae3cdd"
 }

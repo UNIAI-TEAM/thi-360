@@ -59,13 +59,11 @@ public final class ScoringSync {
         List<ExamScoringSheet.Override> nextOverrides = current.overrides().stream()
                 .filter(ov -> {
                     if (ov.scope() == ExamScoringSheet.OverrideScope.PART) {
-                        return cells.stream().anyMatch(c -> !c.omitted()
-                                && Objects.equals(c.partId(), ov.partId())
+                        return cells.stream().anyMatch(c -> Objects.equals(c.partId(), ov.partId())
                                 && (ov.subjectCode() == null || Objects.equals(c.subjectCode(), ov.subjectCode()))
                                 && c.questionType() == ov.questionType());
                     }
-                    return ov.subjectCode() != null && cells.stream().anyMatch(c -> !c.omitted()
-                            && Objects.equals(c.subjectCode(), ov.subjectCode())
+                    return ov.subjectCode() != null && cells.stream().anyMatch(c -> Objects.equals(c.subjectCode(), ov.subjectCode())
                             && c.questionType() == ov.questionType());
                 })
                 .toList();

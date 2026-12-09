@@ -463,7 +463,116 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
         assertThat(initialScoring.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
                 .containsExactly("SINGLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER");
 
-        // 2. Bỏ Phần III (SHORT_ANSWER) ở bước 2 -> quy tắc mặc định và ghi đè của SHORT_ANSWER tự biến mất.
+        // 1b. Thêm khối ESSAY với ghi đè riêng 2,5 đ, tắt tạm (omitted=true) -> ẩn khỏi kindDefaults, không chặn lưu;
+        // bật lại (omitted=false) -> giữ nguyên ghi đè 2,5 đ.
+        JsonNode structBeforeEssay = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", examId)
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        String part1IdForEssay = structBeforeEssay.path("parts").get(0).path("id").asText();
+        ObjectNode addEssayStruct = mapper.createObjectNode()
+                .put("expectedRevision", structBeforeEssay.path("revision").asLong());
+        var withEssayParts = structBeforeEssay.path("parts").deepCopy();
+        ((com.fasterxml.jackson.databind.node.ArrayNode) withEssayParts.get(0).path("sections").get(0).path("blocks"))
+                .addObject()
+                .put("id", "b-essay-toggle")
+                .put("name", "Tự luận phụ")
+                .put("questionType", "ESSAY")
+                .put("questionCount", 1);
+        addEssayStruct.set("parts", withEssayParts);
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/structure", examId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(addEssayStruct.toString()))
+                .andExpect(status().isOk());
+
+        JsonNode withEssayScoring = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", examId)
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(withEssayScoring.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
+                .contains("ESSAY");
+        ObjectNode saveEssayOverride = mapper.createObjectNode()
+                .put("expectedRevision", withEssayScoring.path("revision").asLong());
+        var essayOverrides = ((com.fasterxml.jackson.databind.node.ArrayNode) withEssayScoring.path("overrides").deepCopy());
+        essayOverrides.addObject()
+                .put("scope", "PART")
+                .put("partId", part1IdForEssay)
+                .put("subjectCode", "TOAN")
+                .put("questionType", "ESSAY")
+                .put("status", "CONVENTION")
+                .putObject("rule").put("mode", "MANUAL").put("points", 2.5);
+        saveEssayOverride.set("overrides", essayOverrides);
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", examId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(saveEssayOverride.toString()))
+                .andExpect(status().isOk());
+
+        // Tắt tạm khối ESSAY (omitted=true) -> ESSAY biến mất khỏi kindDefaults, lưu biểu điểm bình thường.
+        JsonNode structBeforeOmit = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", examId)
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        ObjectNode omitEssay = mapper.createObjectNode()
+                .put("expectedRevision", structBeforeOmit.path("revision").asLong());
+        var omitParts = structBeforeOmit.path("parts").deepCopy();
+        var p1Blocks = omitParts.get(0).path("sections").get(0).path("blocks");
+        ((ObjectNode) p1Blocks.get(p1Blocks.size() - 1)).put("omitted", true);
+        omitEssay.set("parts", omitParts);
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/structure", examId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(omitEssay.toString()))
+                .andExpect(status().isOk());
+
+        JsonNode whileOmitted = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", examId)
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(whileOmitted.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
+                .containsExactly("SINGLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER");
+        ObjectNode saveWhileOmitted = mapper.createObjectNode()
+                .put("expectedRevision", whileOmitted.path("revision").asLong());
+        saveWhileOmitted.set("overrides", whileOmitted.path("overrides"));
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", examId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(saveWhileOmitted.toString()))
+                .andExpect(status().isOk());
+
+        // Bật lại khối ESSAY (omitted=false) -> ghi đè 2,5 đ/câu vẫn còn nguyên.
+        JsonNode structToReEnable = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", examId)
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        ObjectNode reEnableEssay = mapper.createObjectNode()
+                .put("expectedRevision", structToReEnable.path("revision").asLong());
+        var reEnableParts = structToReEnable.path("parts").deepCopy();
+        var reBlocks = reEnableParts.get(0).path("sections").get(0).path("blocks");
+        ((ObjectNode) reBlocks.get(reBlocks.size() - 1)).put("omitted", false);
+        reEnableEssay.set("parts", reEnableParts);
+        mockMvc.perform(put("/api/v1/admin/exams/{id}/structure", examId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reEnableEssay.toString()))
+                .andExpect(status().isOk());
+
+        JsonNode afterReEnable = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", examId)
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(afterReEnable.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
+                .contains("ESSAY");
+        JsonNode essayCell = null;
+        for (JsonNode c : afterReEnable.path("cells")) {
+            if ("ESSAY".equals(c.path("questionType").asText())) essayCell = c;
+        }
+        assertThat(essayCell).isNotNull();
+        assertThat(essayCell.path("overridden").asBoolean()).isTrue();
+        assertThat(essayCell.path("maxPerQuestion").decimalValue()).isEqualByComparingTo("2.5");
+
+        // 2. Bỏ Phần III (SHORT_ANSWER) và bỏ khối ESSAY phụ ở bước 2 -> quy tắc mặc định và ghi đè của SHORT_ANSWER/ESSAY biến mất.
         JsonNode struct = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/structure", examId)
                         .with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isOk())
@@ -471,7 +580,10 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
         ObjectNode removeShortAnswer = mapper.createObjectNode()
                 .put("expectedRevision", struct.path("revision").asLong());
         var parts = removeShortAnswer.putArray("parts");
-        parts.add(struct.path("parts").get(0));
+        var p1Clean = struct.path("parts").get(0).deepCopy();
+        var p1CleanBlocks = (com.fasterxml.jackson.databind.node.ArrayNode) p1Clean.path("sections").get(0).path("blocks");
+        p1CleanBlocks.remove(p1CleanBlocks.size() - 1);
+        parts.add(p1Clean);
         parts.add(struct.path("parts").get(1));
         mockMvc.perform(put("/api/v1/admin/exams/{id}/structure", examId)
                         .with(asUser(Permissions.EXAM_MODIFY))

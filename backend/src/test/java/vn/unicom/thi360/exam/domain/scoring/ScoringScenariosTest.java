@@ -350,6 +350,22 @@ class ScoringScenariosTest {
         assertThat(reconciled.overrides().getFirst().questionType()).isEqualTo(QuestionType.SINGLE_CHOICE);
         assertThat(reconciled.tracks()).extracting(ExamScoringSheet.ReviewTrack::questionType)
                 .containsExactly(QuestionType.SINGLE_CHOICE);
+
+        // Tắt tạm (omitted=true) mọi khối của một loại câu vẫn giữ ghi đè đã lưu; khi bật lại thì áp dụng lại.
+        ExamStructureDocument temporarilyOmitted = doc("{\"id\":\"b1\",\"questionType\":\"SINGLE_CHOICE\",\"questionCount\":10},"
+                + "{\"id\":\"b2\",\"questionType\":\"SHORT_ANSWER\",\"questionCount\":5,\"omitted\":true}");
+        ExamScoringSheet whileOmitted = ScoringSync.reconcile(sheet, temporarilyOmitted);
+        assertThat(whileOmitted.overrides()).hasSize(3);
+        ScoringEvaluation.Result evalOmitted = ScoringEvaluation.evaluate(temporarilyOmitted, whileOmitted, STANDARD,
+                ScoringEvaluation.Context.minimal("THPTQG"));
+        assertThat(evalOmitted.blocking()).isFalse();
+        assertThat(evalOmitted.cells().get(1).cellMax()).isNull();
+
+        ExamScoringSheet reEnabled = ScoringSync.reconcile(whileOmitted, before);
+        ScoringEvaluation.Result evalBack = ScoringEvaluation.evaluate(before, reEnabled, STANDARD,
+                ScoringEvaluation.Context.minimal("THPTQG"));
+        assertThat(evalBack.cells().get(1).isOverridden()).isTrue();
+        assertThat(evalBack.cells().get(1).maxPerQuestion()).isEqualByComparingTo("1");
     }
 
     // Mục 7: Câu tự chọn (Tin học 2 Đ/S chung + nhánh CS 2 Đ/S / ICT 2 Đ/S = 4 câu phải làm trên 6 câu in đề).

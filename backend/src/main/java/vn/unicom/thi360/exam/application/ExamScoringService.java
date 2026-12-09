@@ -594,15 +594,14 @@ public class ExamScoringService {
                 }
             }
             String partId = scope == ExamScoringSheet.OverrideScope.PART ? input.partId() : null;
-            boolean matchesStructureCell = scope == ExamScoringSheet.OverrideScope.PART
-                    ? allCells.stream().anyMatch(c -> !c.omitted()
-                            && Objects.equals(c.partId(), partId)
-                            && (input.subjectCode() == null || Objects.equals(c.subjectCode(), input.subjectCode()))
-                            && c.questionType() == type)
-                    : allCells.stream().anyMatch(c -> !c.omitted()
-                            && Objects.equals(c.subjectCode(), input.subjectCode())
-                            && c.questionType() == type);
-            if (!matchesStructureCell) {
+            boolean matchesActiveCell = matchesCell(allCells, scope, partId, input.subjectCode(), type, false);
+            if (!matchesActiveCell) {
+                if (matchesCell(allCells, scope, partId, input.subjectCode(), type, true)) {
+                    current.findOverride(scope, partId, input.subjectCode(), type)
+                            .ifPresent(existing -> {
+                                if (seenKeys.add(existing.key())) overrides.add(existing);
+                            });
+                }
                 continue;
             }
             String key = ExamScoringSheet.Override.keyOf(scope, partId, input.subjectCode(), type);
@@ -668,6 +667,19 @@ public class ExamScoringService {
 
         return new ExamScoringSheet(current.source() != null ? current.source() : store.source(exam, false),
                 request.examRule(), overrides, tracks, settings);
+    }
+
+    private static boolean matchesCell(List<ScoringPositions.Cell> cells, ExamScoringSheet.OverrideScope scope,
+            String partId, String subjectCode, QuestionType type, boolean omitted) {
+        if (scope == ExamScoringSheet.OverrideScope.PART) {
+            return cells.stream().anyMatch(c -> c.omitted() == omitted
+                    && Objects.equals(c.partId(), partId)
+                    && (subjectCode == null || Objects.equals(c.subjectCode(), subjectCode))
+                    && c.questionType() == type);
+        }
+        return cells.stream().anyMatch(c -> c.omitted() == omitted
+                && Objects.equals(c.subjectCode(), subjectCode)
+                && c.questionType() == type);
     }
 
     private void validateRule(String field, ScoringRule rule, ScoringRule legacy, List<FieldError> errors) {
@@ -889,7 +901,7 @@ public class ExamScoringService {
                 result.examTargetScale(),
                 result.examComplete(),
                 result.blocking(),
-                !sheet.overrides().isEmpty());
+                result.units().stream().anyMatch(ScoringEvaluation.UnitSummary::hasOverride));
     }
 
     private static String localizedTemplateName(ScoringCatalog catalog, String code, String fallback, boolean english) {

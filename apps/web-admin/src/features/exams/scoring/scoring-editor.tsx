@@ -128,20 +128,10 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
   const canCompleteStep3 =
     scaleMatched && allTypesHaveRules && !hasInvalidShape && !hasBlockingBand && (dirty || scoring.checks.canCompleteStep3);
 
-  const structureQuestionTypes = useMemo(
-    () => new Set(scoring.cells.filter((c) => !c.omitted).map((c) => c.questionType)),
+  const distinctQuestionTypeCount = useMemo(
+    () => new Set(scoring.cells.filter((c) => !c.omitted).map((c) => c.questionType)).size,
     [scoring.cells],
   );
-  const distinctQuestionTypeCount = structureQuestionTypes.size;
-  const visibleKindDefaults = useMemo(
-    () => scoring.kindDefaults.filter((kd) => structureQuestionTypes.has(kd.questionType)),
-    [scoring.kindDefaults, structureQuestionTypes],
-  );
-  const visibleKindDefaultsStatus: ScoringStatus = useMemo(() => {
-    if (visibleKindDefaults.some((d) => d.status === "UNDEFINED")) return "UNDEFINED";
-    if (visibleKindDefaults.some((d) => d.status === "CONVENTION")) return "CONVENTION";
-    return "OFFICIAL";
-  }, [visibleKindDefaults]);
 
   // Đếm số đơn vị đang dùng / đang ghi đè trực tiếp trên draft cho bảng mặc định loại đề
   const kindDefaultStats = useMemo(() => {
@@ -462,14 +452,14 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                   <h2 className="text-title font-semibold text-text-primary">
                     {t("defaults.title", { kind: scoring.source?.kindCode ?? t("customKind") })}
                   </h2>
-                  <StatusChip tone={statusTone(visibleKindDefaultsStatus)}>
-                    {t(`dataStatus.${visibleKindDefaultsStatus}`)}
+                  <StatusChip tone={statusTone(scoring.kindDefaultsStatus)}>
+                    {t(`dataStatus.${scoring.kindDefaultsStatus}`)}
                   </StatusChip>
                 </div>
                 <span className="text-caption text-text-muted">{t("defaults.subtitle")}</span>
               </div>
 
-              {visibleKindDefaults.length === 0 ? (
+              {scoring.kindDefaults.length === 0 ? (
                 <p className="text-body text-text-secondary">{t("defaults.empty")}</p>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-border">
@@ -485,7 +475,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                       </tr>
                     </thead>
                     <tbody>
-                      {visibleKindDefaults.map((kd) => {
+                      {scoring.kindDefaults.map((kd) => {
                         const usedCount = kindDefaultStats.used.get(kd.questionType)?.size ?? kd.usedByUnitCount;
                         const ovCount = kindDefaultStats.overridden.get(kd.questionType)?.size ?? kd.overriddenUnitCount;
                         return (

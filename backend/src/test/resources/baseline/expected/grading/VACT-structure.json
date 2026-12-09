@@ -6,29 +6,29 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:1",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-0000000001f9",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:2",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-0000000001fd",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:3",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -39,29 +39,29 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:4",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-0000000001fc",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-3"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:5",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000206",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-3"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:6",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -72,18 +72,18 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:7",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000205",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:8",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -94,7 +94,7 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:9",
       "outcome" : "WRONG",
       "pendingReview" : false,
@@ -103,18 +103,18 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:10",
       "outcome" : "BLANK",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000231",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:11",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -123,40 +123,40 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:12",
       "outcome" : "BLANK",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000211",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:13",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000212",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:14",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000240",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:15",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -167,18 +167,18 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:16",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000242",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:17",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -187,7 +187,7 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:18",
       "outcome" : "BLANK",
       "pendingReview" : false,
@@ -198,7 +198,7 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:19",
       "outcome" : "WRONG",
       "pendingReview" : false,
@@ -206,8 +206,8 @@
       "type" : "SINGLE_CHOICE"
     } ],
     "kindCode" : "VACT",
-    "maxScore" : "n:19",
-    "rawScore" : "n:10",
+    "maxScore" : "n:190",
+    "rawScore" : "n:100",
     "statistics" : {
       "blankCount" : "n:3",
       "correctCount" : "n:10",
@@ -220,13 +220,13 @@
   "linear" : {
     "displayScore" : "n:631.5789473684",
     "parts" : [ {
-      "maxScore" : "n:19",
+      "maxScore" : "n:190",
       "ord" : "n:1",
       "partCode" : "ALL",
       "partId" : "ba5e0000-0000-7000-8000-0000000000ff",
       "partName" : "All",
       "pendingReview" : false,
-      "score" : "n:10",
+      "score" : "n:100",
       "skipped" : false,
       "stats" : {
         "blankCount" : "n:3",
@@ -239,8 +239,8 @@
     } ],
     "pendingReview" : false,
     "practiceScoring" : "LINEAR",
-    "rawMaxScore" : "n:19",
-    "rawScore" : "n:10",
+    "rawMaxScore" : "n:190",
+    "rawScore" : "n:100",
     "scaleMax" : "n:1200",
     "statistics" : {
       "blankCount" : "n:3",
@@ -262,29 +262,29 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:1",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-0000000001f9",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:2",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-0000000001fb",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:3",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -293,7 +293,7 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:4",
       "outcome" : "BLANK",
       "pendingReview" : false,
@@ -302,40 +302,40 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:5",
       "outcome" : "BLANK",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000207",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:6",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000020c",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:7",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000209",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-3"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:8",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -346,29 +346,29 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:9",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000020f",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-3"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:10",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000022a",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:11",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -379,40 +379,40 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:12",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000022c",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:13",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000022d",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:14",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000023c",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:15",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -421,29 +421,29 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:16",
       "outcome" : "BLANK",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000023e",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:17",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000024c",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:18",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -454,7 +454,7 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:19",
       "outcome" : "WRONG",
       "pendingReview" : false,
@@ -462,8 +462,8 @@
       "type" : "SINGLE_CHOICE"
     } ],
     "kindCode" : "VACT",
-    "maxScore" : "n:19",
-    "rawScore" : "n:12",
+    "maxScore" : "n:190",
+    "rawScore" : "n:120",
     "statistics" : {
       "blankCount" : "n:3",
       "correctCount" : "n:12",
@@ -476,13 +476,13 @@
   "linear" : {
     "displayScore" : "n:757.8947368421",
     "parts" : [ {
-      "maxScore" : "n:19",
+      "maxScore" : "n:190",
       "ord" : "n:1",
       "partCode" : "ALL",
       "partId" : "ba5e0000-0000-7000-8000-0000000000ff",
       "partName" : "All",
       "pendingReview" : false,
-      "score" : "n:12",
+      "score" : "n:120",
       "skipped" : false,
       "stats" : {
         "blankCount" : "n:3",
@@ -495,8 +495,8 @@
     } ],
     "pendingReview" : false,
     "practiceScoring" : "LINEAR",
-    "rawMaxScore" : "n:19",
-    "rawScore" : "n:12",
+    "rawMaxScore" : "n:190",
+    "rawScore" : "n:120",
     "scaleMax" : "n:1200",
     "statistics" : {
       "blankCount" : "n:3",
@@ -514,11 +514,11 @@
   "graded" : {
     "hasPendingManualGrading" : false,
     "items" : [ {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:1",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -529,18 +529,18 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:2",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-0000000001f9",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:3",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -549,7 +549,7 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:4",
       "outcome" : "BLANK",
       "pendingReview" : false,
@@ -558,7 +558,7 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:5",
       "outcome" : "BLANK",
       "pendingReview" : false,
@@ -569,18 +569,18 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:6",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000208",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-3"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:7",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -589,18 +589,18 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:8",
       "outcome" : "BLANK",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000211",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:9",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -611,29 +611,29 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:10",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000234",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:11",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000235",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:12",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -644,29 +644,29 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:13",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000237",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:14",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000024c",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:15",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -677,18 +677,18 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:16",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000024e",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:17",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -697,7 +697,7 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:18",
       "outcome" : "BLANK",
       "pendingReview" : false,
@@ -708,7 +708,7 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:19",
       "outcome" : "WRONG",
       "pendingReview" : false,
@@ -716,8 +716,8 @@
       "type" : "SINGLE_CHOICE"
     } ],
     "kindCode" : "VACT",
-    "maxScore" : "n:19",
-    "rawScore" : "n:9",
+    "maxScore" : "n:190",
+    "rawScore" : "n:90",
     "statistics" : {
       "blankCount" : "n:4",
       "correctCount" : "n:9",
@@ -730,13 +730,13 @@
   "linear" : {
     "displayScore" : "n:568.4210526316",
     "parts" : [ {
-      "maxScore" : "n:19",
+      "maxScore" : "n:190",
       "ord" : "n:1",
       "partCode" : "ALL",
       "partId" : "ba5e0000-0000-7000-8000-0000000000ff",
       "partName" : "All",
       "pendingReview" : false,
-      "score" : "n:9",
+      "score" : "n:90",
       "skipped" : false,
       "stats" : {
         "blankCount" : "n:4",
@@ -749,8 +749,8 @@
     } ],
     "pendingReview" : false,
     "practiceScoring" : "LINEAR",
-    "rawMaxScore" : "n:19",
-    "rawScore" : "n:9",
+    "rawMaxScore" : "n:190",
+    "rawScore" : "n:90",
     "scaleMax" : "n:1200",
     "statistics" : {
       "blankCount" : "n:4",
@@ -772,29 +772,29 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:1",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-0000000001fc",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:2",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-0000000001fd",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:3",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -805,18 +805,18 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:4",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000202",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-3"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:5",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -827,7 +827,7 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:6",
       "outcome" : "WRONG",
       "pendingReview" : false,
@@ -838,18 +838,18 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:7",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000205",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-3"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:8",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -860,18 +860,18 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:9",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000020f",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:10",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -882,7 +882,7 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:11",
       "outcome" : "WRONG",
       "pendingReview" : false,
@@ -891,40 +891,40 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:12",
       "outcome" : "BLANK",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000231",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:13",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000232",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-3"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:14",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000244",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:15",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -935,29 +935,29 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:16",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000246",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:17",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000250",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:18",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -968,7 +968,7 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:19",
       "outcome" : "WRONG",
       "pendingReview" : false,
@@ -976,8 +976,8 @@
       "type" : "SINGLE_CHOICE"
     } ],
     "kindCode" : "VACT",
-    "maxScore" : "n:19",
-    "rawScore" : "n:10",
+    "maxScore" : "n:190",
+    "rawScore" : "n:100",
     "statistics" : {
       "blankCount" : "n:1",
       "correctCount" : "n:10",
@@ -990,13 +990,13 @@
   "linear" : {
     "displayScore" : "n:631.5789473684",
     "parts" : [ {
-      "maxScore" : "n:19",
+      "maxScore" : "n:190",
       "ord" : "n:1",
       "partCode" : "ALL",
       "partId" : "ba5e0000-0000-7000-8000-0000000000ff",
       "partName" : "All",
       "pendingReview" : false,
-      "score" : "n:10",
+      "score" : "n:100",
       "skipped" : false,
       "stats" : {
         "blankCount" : "n:1",
@@ -1009,8 +1009,8 @@
     } ],
     "pendingReview" : false,
     "practiceScoring" : "LINEAR",
-    "rawMaxScore" : "n:19",
-    "rawScore" : "n:10",
+    "rawMaxScore" : "n:190",
+    "rawScore" : "n:100",
     "scaleMax" : "n:1200",
     "statistics" : {
       "blankCount" : "n:1",
@@ -1028,11 +1028,11 @@
   "graded" : {
     "hasPendingManualGrading" : false,
     "items" : [ {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:1",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -1041,7 +1041,7 @@
     }, {
       "earnedPoints" : "n:0",
       "gradingDetail" : { },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:2",
       "outcome" : "BLANK",
       "pendingReview" : false,
@@ -1052,18 +1052,18 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:3",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-0000000001fc",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:4",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -1074,40 +1074,40 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:5",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000208",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:6",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000209",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-3"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:7",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000206",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:8",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -1118,29 +1118,29 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:9",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000218",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-3"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:10",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000022a",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:11",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -1151,40 +1151,40 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:12",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000022c",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-2"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:13",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-00000000022d",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:14",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000250",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:15",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -1195,29 +1195,29 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:16",
       "outcome" : "WRONG",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000252",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-4"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:17",
       "outcome" : "CORRECT",
       "pendingReview" : false,
       "questionId" : "ba5e0010-0000-7000-8000-000000000240",
       "type" : "SINGLE_CHOICE"
     }, {
-      "earnedPoints" : "n:1",
+      "earnedPoints" : "n:10",
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:18",
       "outcome" : "CORRECT",
       "pendingReview" : false,
@@ -1228,7 +1228,7 @@
       "gradingDetail" : {
         "selectedOptionId" : "opt-1"
       },
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:10",
       "number" : "n:19",
       "outcome" : "WRONG",
       "pendingReview" : false,
@@ -1236,8 +1236,8 @@
       "type" : "SINGLE_CHOICE"
     } ],
     "kindCode" : "VACT",
-    "maxScore" : "n:19",
-    "rawScore" : "n:12",
+    "maxScore" : "n:190",
+    "rawScore" : "n:120",
     "statistics" : {
       "blankCount" : "n:1",
       "correctCount" : "n:12",
@@ -1250,13 +1250,13 @@
   "linear" : {
     "displayScore" : "n:757.8947368421",
     "parts" : [ {
-      "maxScore" : "n:19",
+      "maxScore" : "n:190",
       "ord" : "n:1",
       "partCode" : "ALL",
       "partId" : "ba5e0000-0000-7000-8000-0000000000ff",
       "partName" : "All",
       "pendingReview" : false,
-      "score" : "n:12",
+      "score" : "n:120",
       "skipped" : false,
       "stats" : {
         "blankCount" : "n:1",
@@ -1269,8 +1269,8 @@
     } ],
     "pendingReview" : false,
     "practiceScoring" : "LINEAR",
-    "rawMaxScore" : "n:19",
-    "rawScore" : "n:12",
+    "rawMaxScore" : "n:190",
+    "rawScore" : "n:120",
     "scaleMax" : "n:1200",
     "statistics" : {
       "blankCount" : "n:1",
