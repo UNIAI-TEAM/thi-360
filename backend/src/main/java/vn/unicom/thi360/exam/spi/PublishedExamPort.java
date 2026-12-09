@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -215,4 +216,18 @@ public interface PublishedExamPort {
 
     /** An essay group left out of the exam (2B K1): its name and the points the part would have carried. */
     record OmittedGroup(String name, BigDecimal points) { }
+
+    record RequiredGroup(UUID examId, int versionNo, String subjectCode, String name, Set<UUID> nodeIds) {
+        public RequiredGroup {
+            nodeIds = nodeIds == null ? Set.of() : Set.copyOf(nodeIds);
+        }
+    }
+
+    default Map<VersionKey, List<RequiredGroup>> requiredGroups(Collection<VersionKey> keys) {
+        return Map.of();
+    }
+
+    default List<String> mandatorySubjectCodes(String kindCode) {
+        return List.of();
+    }
 }

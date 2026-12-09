@@ -1,0 +1,323 @@
+package vn.unicom.thi360.attempt.analysis;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MvcResult;
+import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.attempt.AttemptTestFixtures;
+import vn.unicom.thi360.attempt.analysis.AnalysisFixtures.ItemSpec;
+import vn.unicom.thi360.attempt.analysis.AnalysisFixtures.KnowledgeChain;
+import vn.unicom.thi360.attempt.analysis.AnalysisFixtures.TopicQuotaSpec;
+import vn.unicom.thi360.attempt.domain.AttemptState;
+import vn.unicom.thi360.attempt.domain.ItemOutcome;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort;
+import vn.unicom.thi360.questionbank.spi.QuestionType;
+import vn.unicom.thi360.shared.testapi.MutableClock;
+
+@Import(AttemptTestFixtures.MutableClockConfig.class)
+class PracticeAnalysisIT extends AbstractIntegrationTest {
+
+    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final Instant NOW = ZonedDateTime.of(2026, 12, 9, 15, 0, 0, 0, VN).toInstant();
+
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private MutableClock mutableClock;
+    @Autowired private PracticeAnalysisPort practiceAnalysisPort;
+
+    private AnalysisFixtures fixtures;
+
+    @BeforeEach
+    void setUp() {
+        mutableClock.setAt(NOW);
+        fixtures = new AnalysisFixtures(jdbc);
+    }
+
+    @AfterEach
+    void tearDown() {
+        fixtures.cleanup();
+    }
+
+    @Test
+    void ac7_defaultFilterPicksMostRecentExamKindWholeExamAnd90Days() throws Exception {
+        UUID student = fixtures.createStudent("ac7-default");
+        UUID hsaExam = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "FULL", null, "HSA Full", Map.of());
+        UUID qdaExam = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.QDA_KIND_ID, "QDA", "FULL", null, "QDA Full", Map.of());
+
+        Instant yesterday = NOW.minusSeconds(86400);
+        Instant lastWeek = NOW.minusSeconds(7L * 86400);
+
+        fixtures.insertAttempt(
+                student, qdaExam, 1, "QDA Full", "QDA", "FULL", null,
+                AttemptState.SCORED, null, lastWeek, new BigDecimal("100"), new BigDecimal("150"),
+                List.of(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, lastWeek, List.of())));
+
+        fixtures.insertAttempt(
+                student, hsaExam, 1, "HSA Full", "HSA", "FULL", null,
+                AttemptState.SCORED, null, yesterday, new BigDecimal("110"), new BigDecimal("150"),
+                List.of(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, yesterday, List.of())));
+
+        JsonNode body = getAnalysis(student, "/api/v1/me/practice-analysis");
+        assertThat(body.at("/filters/selectedKindCode").asText()).isEqualTo("HSA");
+        assertThat(body.at("/filters/selectedSubjectItemId").isNull()).isTrue();
+        assertThat(body.at("/filters/selectedRange").asText()).isEqualTo("D90");
+        assertThat(body.at("/filters/availableKinds")).hasSize(2);
+        assertThat(body.at("/filters/availableKinds/0/code").asText()).isEqualTo("HSA");
+        assertThat(body.at("/filters/availableKinds/1/code").asText()).isEqualTo("QDA");
+        // AC-42: QDA Math did not leak into HSA analysis
+        assertThat(body.at("/summary/attemptCount").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void ac2_metricsExcludeInvalidAttemptsAndQuestionSetParentsAndMarkMandatoryUnpracticed() throws Exception {
+        UUID student = fixtures.createStudent("ac2-metrics");
+        UUID otherStudent = fixtures.createStudent("ac2-other");
+        UUID exam = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
+
+        Instant t = NOW.minusSeconds(3600);
+        // Rush B + question set parent/2 children + out-of-scope item + PENDING_REVIEW essay
+        UUID parentId = UUID.randomUUID();
+        List<ItemSpec> items = new ArrayList<>();
+        // Parent QUESTION_SET must NOT be counted; its 2 children ARE counted (AC-39)
+        items.add(new ItemSpec(parentId, UUID.randomUUID(), AnalysisFixtures.TOAN_ID,
+                QuestionType.QUESTION_SET, null, true, ItemOutcome.CORRECT, t, List.of()));
+        items.add(new ItemSpec(UUID.randomUUID(), UUID.randomUUID(), AnalysisFixtures.TOAN_ID,
+                QuestionType.SINGLE_CHOICE, parentId, true, ItemOutcome.CORRECT, t, List.of()));
+        items.add(new ItemSpec(UUID.randomUUID(), UUID.randomUUID(), AnalysisFixtures.TOAN_ID,
+                QuestionType.SINGLE_CHOICE, parentId, true, ItemOutcome.CORRECT, t, List.of()));
+        // 1 more CORRECT, 9 WRONG, 38 BLANK -> total 50 countable, 12 answered (24%), 3 correct (25%) (AC-37)
+        items.add(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, t, List.of()));
+        for (int i = 0; i < 9; i++) {
+            items.add(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.WRONG, t, List.of()));
+        }
+        for (int i = 0; i < 38; i++) {
+            items.add(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.BLANK, t, List.of()));
+        }
+        // PENDING_REVIEW item excluded from countable (AC-44)
+        items.add(new ItemSpec(UUID.randomUUID(), UUID.randomUUID(), AnalysisFixtures.TOAN_ID,
+                QuestionType.ESSAY, null, true, ItemOutcome.PENDING_REVIEW, t, List.of()));
+        // Out-of-scope item excluded
+        items.add(new ItemSpec(UUID.randomUUID(), UUID.randomUUID(), AnalysisFixtures.LY_ID,
+                QuestionType.SINGLE_CHOICE, null, false, ItemOutcome.CORRECT, t, List.of()));
+
+        fixtures.insertAttempt(student, exam, 1, "HSA Toán", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.PENDING_REVIEW, null, t, null, null, items);
+
+        // Faulted, ABORTED, GRADING_ERROR, and another student's attempt must all be excluded (AC-44 + isolation)
+        fixtures.insertAttempt(student, exam, 1, "Faulted", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.SCORED, "SYSTEM_FAULT", t, null, null,
+                List.of(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, t, List.of())));
+        fixtures.insertAttempt(student, exam, 1, "Aborted", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.ABORTED, null, t, null, null,
+                List.of(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, t, List.of())));
+        fixtures.insertAttempt(student, exam, 1, "Error", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.GRADING_ERROR, null, t, null, null,
+                List.of(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, t, List.of())));
+        fixtures.insertAttempt(otherStudent, exam, 1, "Other Student", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.SCORED, null, t, null, null,
+                List.of(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, t, List.of())));
+
+        JsonNode whole = getAnalysis(student, "/api/v1/me/practice-analysis?kind=HSA&range=D90");
+        assertThat(whole.at("/summary/attemptCount").asInt()).isEqualTo(1);
+        assertThat(whole.at("/summary/countableCount").asInt()).isEqualTo(50);
+        assertThat(whole.at("/summary/answeredCount").asInt()).isEqualTo(12);
+        assertThat(whole.at("/summary/correctCount").asInt()).isEqualTo(3);
+        assertThat(whole.at("/summary/completionRate").asDouble()).isCloseTo(0.24, within(1e-9));
+        assertThat(whole.at("/summary/accuracyRate").asDouble()).isCloseTo(0.25, within(1e-9));
+
+        // AC-46: HSA mandatory subjects are TOAN and VAN -> VAN is UNPRACTICED, elective LY is omitted
+        List<String> codes = new ArrayList<>();
+        String vanStatus = null;
+        for (JsonNode row : whole.path("subjectStats")) {
+            codes.add(row.path("subjectCode").asText());
+            if ("VAN".equals(row.path("subjectCode").asText())) {
+                vanStatus = row.path("practiceStatus").asText();
+            }
+        }
+        assertThat(codes).containsExactlyInAnyOrder("TOAN", "VAN");
+        assertThat(vanStatus).isEqualTo("UNPRACTICED");
+    }
+
+    @Test
+    void ac3_twoExamsMergeRequiredGroupsAndReusesAnalysisRunWithoutDuplicating() throws Exception {
+        UUID student = fixtures.createStudent("ac3-two-exams");
+        KnowledgeChain alg = fixtures.insertKnowledgeChain("ALG", "Đại số", "Hàm số", "Cực trị");
+        KnowledgeChain geo = fixtures.insertKnowledgeChain("GEO", "Hình học", "Không gian", "Khoảng cách");
+        KnowledgeChain prob = fixtures.insertKnowledgeChain("PROB", "Xác suất", "Biến cố", "Quy tắc cộng");
+
+        UUID exam1 = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán 01",
+                Map.of("TOAN", List.of(
+                        new TopicQuotaSpec("Đại số", "REQUIRED", Set.of(alg.chapterId())),
+                        new TopicQuotaSpec("Hình học", "REQUIRED", Set.of(geo.chapterId())))));
+        UUID exam2 = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán 02",
+                Map.of("TOAN", List.of(
+                        new TopicQuotaSpec("Đại số", "REQUIRED", Set.of(alg.chapterId())),
+                        // Legacy/omitted enforcement (null) defaults to REQUIRED across exam module
+                        new TopicQuotaSpec("Xác suất", null, Set.of(prob.chapterId())),
+                        new TopicQuotaSpec("Tham khảo", "REFERENCE", Set.of(geo.chapterId())))));
+
+        // 3 attempts: 20 alg + 20 geo + 5 prob = 45 distinct questions, 39 correct -> STRENGTH
+        List<ItemSpec> a1Items = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            a1Items.add(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID,
+                    i < 18 ? ItemOutcome.CORRECT : ItemOutcome.WRONG, NOW.minusSeconds(7200), List.of(alg.leafId())));
+        }
+        List<ItemSpec> a2Items = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            a2Items.add(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID,
+                    i < 17 ? ItemOutcome.CORRECT : ItemOutcome.WRONG, NOW.minusSeconds(3600), List.of(geo.leafId())));
+        }
+        List<ItemSpec> a3Items = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            a3Items.add(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID,
+                    i < 4 ? ItemOutcome.CORRECT : ItemOutcome.WRONG, NOW.minusSeconds(1800), List.of(prob.leafId())));
+        }
+
+        fixtures.insertAttempt(student, exam1, 1, "HSA Toán 01", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.SCORED, null, NOW.minusSeconds(7200), null, null, a1Items);
+        fixtures.insertAttempt(student, exam1, 1, "HSA Toán 01", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.SCORED, null, NOW.minusSeconds(3600), null, null, a2Items);
+        fixtures.insertAttempt(student, exam2, 1, "HSA Toán 02", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.SCORED, null, NOW.minusSeconds(1800), null, null, a3Items);
+
+        String url = "/api/v1/me/practice-analysis?kind=HSA&subjectItemId=" + AnalysisFixtures.TOAN_ID + "&range=D90";
+        JsonNode first = getAnalysis(student, url);
+        assertThat(first.at("/scopeLabel/code").asText()).isEqualTo("STRENGTH");
+        assertThat(first.at("/subjectStats/0/strands")).hasSize(3);
+        assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(1);
+
+        // AC-8: Calling again with identical data reuses the same analysis_run without inserting a duplicate
+        JsonNode second = getAnalysis(student, url);
+        assertThat(second.path("analysisRunId").asText()).isEqualTo(first.path("analysisRunId").asText());
+        assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(1);
+
+        // Verify PracticeAnalysisPort SPI returns consistent basis and reuses run
+        PracticeAnalysisPort.AnalysisBasis basis = practiceAnalysisPort.basis(
+                student,
+                new PracticeAnalysisPort.AnalysisScope(
+                        "HSA", AnalysisFixtures.TOAN_ID, PracticeAnalysisPort.Range.D90));
+        assertThat(basis.analysisRunId().toString()).isEqualTo(first.path("analysisRunId").asText());
+        assertThat(basis.scopeLabel().code()).isEqualTo(PracticeAnalysisPort.LabelCode.STRENGTH);
+        assertThat(basis.examVersions()).hasSize(2);
+        assertThat(basis.strands()).hasSize(3);
+        assertThat(basis.validBasisItems()).hasSize(45);
+        assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(1);
+
+        // Whole Exam (subject_item_id IS NULL) also reuses its analysis_run via UNIQUE NULLS NOT DISTINCT
+        String wholeUrl = "/api/v1/me/practice-analysis?kind=HSA&range=D90";
+        JsonNode wholeFirst = getAnalysis(student, wholeUrl);
+        JsonNode wholeSecond = getAnalysis(student, wholeUrl);
+        assertThat(wholeSecond.path("analysisRunId").asText()).isEqualTo(wholeFirst.path("analysisRunId").asText());
+        assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(2);
+    }
+
+    @Test
+    void ac4_and_ac6_currentTreeMoveAndDeleteAndRangeChange() throws Exception {
+        UUID student = fixtures.createStudent("ac4-ac6-tree-range");
+        KnowledgeChain c1 = fixtures.insertKnowledgeChain("T1", "Chương 1", "Bài 1", "Lá di chuyển");
+        UUID topic2 = fixtures.insertKnowledgeNode(c1.chapterId(), (short) 2, "BAI-T2", "Bài 2", "Topic 2");
+        UUID exam = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
+
+        Instant fortyDaysAgo = NOW.minusSeconds(40L * 86400);
+        Instant twoDaysAgo = NOW.minusSeconds(2L * 86400);
+
+        fixtures.insertAttempt(student, exam, 1, "HSA Toán", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.SCORED, null, fortyDaysAgo, null, null,
+                List.of(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.WRONG, fortyDaysAgo, List.of(c1.leafId()))));
+        fixtures.insertAttempt(student, exam, 1, "HSA Toán", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.SCORED, null, twoDaysAgo, null, null,
+                List.of(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, twoDaysAgo, List.of(c1.leafId()))));
+
+        String d90Url = "/api/v1/me/practice-analysis?kind=HSA&subjectItemId=" + AnalysisFixtures.TOAN_ID + "&range=D90";
+        String d30Url = "/api/v1/me/practice-analysis?kind=HSA&subjectItemId=" + AnalysisFixtures.TOAN_ID + "&range=D30";
+
+        // AC-50: D90 includes 2 attempts & 2 basis items, D30 includes 1 attempt & 1 basis item
+        JsonNode d90 = getAnalysis(student, d90Url);
+        assertThat(d90.at("/summary/attemptCount").asInt()).isEqualTo(2);
+        assertThat(d90.at("/topicStats/0/topicItemId").asText()).isEqualTo(c1.topicId().toString());
+
+        JsonNode d30 = getAnalysis(student, d30Url);
+        assertThat(d30.at("/summary/attemptCount").asInt()).isEqualTo(1);
+        assertThat(d30.at("/progress")).hasSize(1);
+
+        // AC-47b: Move leaf from Bài 1 to Bài 2 -> analysis remaps to Bài 2
+        fixtures.moveKnowledgeLeaf(c1.leafId(), topic2);
+        JsonNode afterMove = getAnalysis(student, d90Url);
+        assertThat(afterMove.at("/topicStats")).hasSize(1);
+        assertThat(afterMove.at("/topicStats/0/topicItemId").asText()).isEqualTo(topic2.toString());
+
+        // AC-47b: Delete leaf -> no topic stats, subject sample still has 2 questions
+        fixtures.deleteKnowledgeNode(c1.leafId());
+        JsonNode afterDelete = getAnalysis(student, d90Url);
+        assertThat(afterDelete.at("/topicStats")).isEmpty();
+        assertThat(afterDelete.at("/subjectStats/0/sampleQuestionCount").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsAnonymousNonLearnerInvalidParamsAndUnknownScope() throws Exception {
+        mockMvc.perform(get("/api/v1/me/practice-analysis"))
+                .andExpect(status().isUnauthorized());
+
+        UUID manager = AttemptTestFixtures.createManageAccount(jdbc, "ac-mgr");
+        try {
+            mockMvc.perform(get("/api/v1/me/practice-analysis")
+                            .with(AttemptTestFixtures.asManageUser(manager, "ac-mgr")))
+                    .andExpect(status().isForbidden());
+        } finally {
+            jdbc.update("DELETE FROM identity.user_account WHERE id = ?", manager);
+        }
+
+        // /api/v1/me/** uses AttemptAccessGate.requireLearner() which forbids platform admin (realm MASTER)
+        mockMvc.perform(get("/api/v1/me/practice-analysis")
+                        .with(asPlatformAdmin()))
+                .andExpect(status().isForbidden());
+
+        UUID student = fixtures.createStudent("ac-param-check");
+        mockMvc.perform(get("/api/v1/me/practice-analysis?range=INVALID")
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/me/practice-analysis?kind=NO_SUCH_KIND")
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/v1/me/practice-analysis?kind=HSA&subjectItemId=" + UUID.randomUUID())
+                        .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andExpect(status().isNotFound());
+
+        assertThat(fixtures.countAnalysisRuns(student)).isZero();
+    }
+
+    private JsonNode getAnalysis(UUID student, String url) throws Exception {
+        MvcResult res = mockMvc.perform(get(url).with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(res.getResponse().getContentAsString());
+    }
+}

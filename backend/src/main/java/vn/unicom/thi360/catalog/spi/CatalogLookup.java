@@ -52,4 +52,10 @@ public interface CatalogLookup {
     List<UUID> findLeafIdsUnder(UUID nodeId);
 
     List<UUID> findLeafIds(String groupCode, Collection<UUID> refItemIds);
+
+    record CatalogNode(UUID id, String code, String nameVi, String nameEn, short depth) {}
+
+    default Map<UUID, List<CatalogNode>> ancestry(Collection<UUID> nodeIds) {
+        return Map.of();
+    }
 }

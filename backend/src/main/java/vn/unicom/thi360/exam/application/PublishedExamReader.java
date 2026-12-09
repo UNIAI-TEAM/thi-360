@@ -29,8 +29,12 @@ import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureCodec;
+import vn.unicom.thi360.exam.domain.ParticipationMode;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
+import vn.unicom.thi360.exam.domain.QuotaEnforcement;
 import vn.unicom.thi360.exam.domain.ResolvedCounts;
+import vn.unicom.thi360.exam.domain.TopicMatrixRow;
+import vn.unicom.thi360.exam.domain.TopicQuota;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 
@@ -245,6 +249,136 @@ public class PublishedExamReader implements PublishedExamPort {
     @Transactional(readOnly = true)
     public Optional<CoverImage> openCover(UUID assetId) {
         return covers.open(assetId).map(cover -> new CoverImage(cover.contentType(), cover.content()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<VersionKey, List<RequiredGroup>> requiredGroups(Collection<VersionKey> keys) {
+        if (keys == null || keys.isEmpty()) {
+            return Map.of();
+        }
+        Set<VersionKey> uniqueKeys = new LinkedHashSet<>();
+        Set<UUID> examIds = new LinkedHashSet<>();
+        for (VersionKey key : keys) {
+            if (key != null && key.examId() != null && key.versionNo() > 0) {
+                uniqueKeys.add(key);
+                examIds.add(key.examId());
+            }
+        }
+        if (uniqueKeys.isEmpty()) {
+            return Map.of();
+        }
+
+        UUID[] idArray = examIds.toArray(UUID[]::new);
+        Map<VersionKey, String> partsByKey = new HashMap<>(uniqueKeys.size() * 2);
+        jdbc.query(
+                "SELECT v.exam_id, v.version_no, v.parts::text FROM exam.exam_version v WHERE v.exam_id = ANY(?)",
+                ps -> ps.setArray(1, ps.getConnection().createArrayOf("uuid", idArray)),
+                rs -> {
+                    VersionKey key = new VersionKey(rs.getObject(1, UUID.class), rs.getInt(2));
+                    if (uniqueKeys.contains(key)) {
+                        String partsJson = rs.getString(3);
+                        if (partsJson != null) {
+                            partsByKey.put(key, partsJson);
+                        }
+                    }
+                });
+
+        Map<VersionKey, List<RequiredGroup>> result = new LinkedHashMap<>();
+        for (VersionKey key : uniqueKeys) {
+            String partsJson = partsByKey.get(key);
+            if (partsJson == null) {
+                continue;
+            }
+            List<RequiredGroup> groups = extractRequiredGroups(key.examId(), key.versionNo(), partsJson);
+            if (!groups.isEmpty()) {
+                result.put(key, List.copyOf(groups));
+            }
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> mandatorySubjectCodes(String kindCode) {
+        if (kindCode == null || kindCode.isBlank()) {
+            return List.of();
+        }
+        List<String> structures = jdbc.queryForList(
+                "SELECT structure::text FROM exam.exam_template "
+                        + "WHERE UPPER(kind_code) = UPPER(?) AND scope = 'FULL' AND build_mode = 'STANDARD' AND active = true "
+                        + "ORDER BY is_default DESC, structure_year DESC NULLS LAST, code ASC LIMIT 1",
+                String.class,
+                kindCode.trim());
+        if (structures.isEmpty() || structures.getFirst() == null) {
+            return List.of();
+        }
+        List<ExamPart> parts = codec.read(json(structures.getFirst())).parts();
+        Set<String> codes = new LinkedHashSet<>();
+        for (ExamPart part : parts) {
+            if (part.participation() != null && part.participation().mode() == ParticipationMode.CHOICE) {
+                continue;
+            }
+            for (ExamSection section : part.sections()) {
+                if (section.subjectCode() != null && !section.subjectCode().isBlank()) {
+                    codes.add(section.subjectCode().trim());
+                }
+            }
+        }
+        return List.copyOf(codes);
+    }
+
+    private List<RequiredGroup> extractRequiredGroups(UUID examId, int versionNo, String partsJson) {
+        List<ExamPart> parts = codec.read(json(partsJson)).parts();
+        List<RequiredGroup> groups = new ArrayList<>();
+        for (ExamPart part : parts) {
+            for (ExamSection section : part.sections()) {
+                collectRequiredGroups(examId, versionNo, section, groups);
+            }
+            for (ExamSection section : part.subjectPool()) {
+                collectRequiredGroups(examId, versionNo, section, groups);
+            }
+            for (ExamPartOption option : part.options()) {
+                for (ExamSection section : option.sections()) {
+                    collectRequiredGroups(examId, versionNo, section, groups);
+                }
+            }
+        }
+        return groups;
+    }
+
+    private static void collectRequiredGroups(
+            UUID examId, int versionNo, ExamSection rawSection, List<RequiredGroup> sink) {
+        if (rawSection == null || rawSection.subjectCode() == null || rawSection.subjectCode().isBlank()) {
+            return;
+        }
+        String subjectCode = rawSection.subjectCode().trim();
+        ExamSection effective = MapidRuleCompiler.compile(rawSection).effectiveSection();
+        for (TopicQuota quota : effective.topicQuotas()) {
+            addRequiredQuota(examId, versionNo, subjectCode, quota, sink);
+        }
+        for (QuestionBlock block : effective.blocks()) {
+            if (Boolean.TRUE.equals(block.omitted())) {
+                continue;
+            }
+            for (TopicQuota quota : block.topicQuotas()) {
+                addRequiredQuota(examId, versionNo, subjectCode, quota, sink);
+            }
+        }
+        for (TopicMatrixRow row : rawSection.topicMatrix()) {
+            if (row.enforcement() != QuotaEnforcement.REFERENCE && !row.nodeIds().isEmpty()) {
+                sink.add(new RequiredGroup(
+                        examId, versionNo, subjectCode, row.name(), new LinkedHashSet<>(row.nodeIds())));
+            }
+        }
+    }
+
+    private static void addRequiredQuota(
+            UUID examId, int versionNo, String subjectCode, TopicQuota quota, List<RequiredGroup> sink) {
+        if (quota != null && quota.enforcement() != QuotaEnforcement.REFERENCE && !quota.nodeIds().isEmpty()) {
+            sink.add(new RequiredGroup(
+                    examId, versionNo, subjectCode, quota.name(), new LinkedHashSet<>(quota.nodeIds())));
+        }
     }
 
     private List<Row> rows(String where, UUID examId) {
