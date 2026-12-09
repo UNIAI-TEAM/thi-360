@@ -1,4 +1,191 @@
 {
+  "aiConfig": {
+    "title": "AI configuration",
+    "description": "Only platform administrators can access this screen. API keys are stored encrypted.",
+    "navLabel": "AI configuration sections",
+    "navGroups": {
+      "connections": "Model connections",
+      "monitoring": "Monitoring"
+    },
+    "sections": {
+      "main": {
+        "label": "Main model",
+        "description": "Generates question explanations and practice analysis commentary. Turning off stops new AI tasks while existing outputs remain visible."
+      },
+      "vision": {
+        "label": "Image reading",
+        "description": "Generates text descriptions for images in questions. Each image is described once and reused. When disabled, questions with undescribed images hide the AI explanation button."
+      },
+      "stt": {
+        "label": "Speech to text",
+        "description": "Sends listening question audio files and receives transcripts. Each file is transcribed once and reused. When disabled, listening questions without transcripts hide the AI explanation button."
+      },
+      "usage": {
+        "label": "Token usage",
+        "description": "Counts every model call, including connection tests. Daily boundaries follow Vietnam time. Models are recorded from provider responses."
+      }
+    },
+    "status": {
+      "on": "On",
+      "off": "Off",
+      "unconfigured": "Not configured",
+      "sharedSummary": "Shared · {model}",
+      "ownSummary": "{provider} · {model}",
+      "usageSummary": "{period} · {calls, number} calls"
+    },
+    "empty": {
+      "title": "AI is not configured yet",
+      "description": "Choose a provider, enter your API key and main model below, then click Save to get started."
+    },
+    "error": {
+      "title": "Could not load AI configuration",
+      "description": "Could not fetch AI configuration from the server. Please try again.",
+      "retry": "Retry"
+    },
+    "toggles": {
+      "enableAi": "Enable AI",
+      "enableConnection": "Enable"
+    },
+    "headings": {
+      "connection": "Connection",
+      "model": "Model"
+    },
+    "modes": {
+      "label": "Connection mode",
+      "shared": "Share main model connection",
+      "own": "Separate connection"
+    },
+    "providers": {
+      "OPENAI": "OpenAI",
+      "ANTHROPIC": "Anthropic",
+      "CUSTOM": "Custom",
+      "ELEVENLABS": "ElevenLabs"
+    },
+    "apiStyles": {
+      "CHAT_COMPLETIONS": "Chat Completions · /chat/completions",
+      "RESPONSES": "Responses · /responses"
+    },
+    "fields": {
+      "provider": "Provider",
+      "providerPlaceholder": "Select provider",
+      "providerHintMain": "Custom = OpenAI-compatible endpoint.",
+      "providerHintStt": "Automatically calls ElevenLabs Speech-to-Text API. OpenAI and Custom call /audio/transcriptions.",
+      "apiStyle": "API style",
+      "apiStyleHint": "Changing API style does not require re-entering the API key.",
+      "baseUrl": "Base URL",
+      "baseUrlPlaceholder": "https://api.example.com/v1",
+      "baseUrlHintCustom": "Required valid http or https URL.",
+      "baseUrlHintDefault": "Default: {url}. Editable when using a relay.",
+      "apiKey": "API key",
+      "apiKeyPlaceholderNew": "Enter API key",
+      "apiKeyPlaceholderMasked": "••••••••••••{last4}",
+      "apiKeyHintSaved": "Only the last 4 characters are shown (••••{last4}). Leave blank to keep the current key; changing provider or Base URL requires re-entering the key.",
+      "apiKeyHintRequired": "A new API key is required for initial setup or after changing the provider or Base URL.",
+      "modelMain": "Active model",
+      "modelVision": "Vision model",
+      "modelStt": "Transcription model",
+      "modelPlaceholder": "Select model",
+      "modelManualPlaceholder": "Enter model name, e.g. gpt-6.1-terra",
+      "modelVisionHint": "Can use the same model as the main connection.",
+      "modelElevenLabsHint": "Suggestions: scribe_v2, scribe_v1. Manual entry is supported."
+    },
+    "inherited": {
+      "summary": "Using: {details}",
+      "missingMain": "Main model is not configured yet. Set up the Main model connection first.",
+      "keyMasked": "key ••••{last4}",
+      "keyNew": "new key from form",
+      "keyMissing": "no key",
+      "sttEndpointNote": "Automatic endpoint: /audio/transcriptions"
+    },
+    "models": {
+      "loadAction": "Load list",
+      "loadedCount": "{count, number} models",
+      "loadedWithTime": "{count, number} models · loaded at {time}",
+      "fallbackNotice": "Using built-in suggestions. You can pick one or enter a model name manually.",
+      "manualToggle": "Enter model name manually",
+      "listToggle": "Choose from list",
+      "loadError": "Could not load model list. You can enter a model name manually and save.",
+      "loadSuccessLive": "Loaded {count, number} models."
+    },
+    "probe": {
+      "action": "Test connection",
+      "success": "Connected · {latencyMs, number} ms · provider returned model {model}",
+      "successNoModel": "Connected · {latencyMs, number} ms",
+      "failure": "Connection test failed{details}",
+      "httpPart": " · HTTP {status}",
+      "codePart": " · {code}",
+      "messagePart": " — {message}",
+      "liveSuccess": "Connection test succeeded.",
+      "liveFailure": "Connection test failed."
+    },
+    "actions": {
+      "save": "Save",
+      "discard": "Discard changes",
+      "reload": "Reload latest settings",
+      "versionMeta": "Version {version, number} · updated {updatedAt}",
+      "versionOnly": "Version {version, number}",
+      "saveSuccess": "AI configuration saved.",
+      "saveSuccessLive": "Saved AI configuration version {version, number}."
+    },
+    "alerts": {
+      "conflictTitle": "Configuration was changed by another administrator (409). Reload the latest settings before saving.",
+      "sttAnthropic": "Speech to text shares the main connection, which uses Anthropic. Switch to a separate connection or disable Speech to text (AI_STT_PROVIDER_UNSUPPORTED).",
+      "saveError": "Could not save AI configuration. Check the fields and try again.",
+      "keyRequired": "Re-enter the API key for a new connection or after changing provider or Base URL."
+    },
+    "validation": {
+      "providerRequired": "Please select a provider.",
+      "baseUrlRequired": "Please enter a Base URL.",
+      "baseUrlInvalid": "Base URL must be a valid http or https URL.",
+      "apiKeyRequired": "Please enter an API key.",
+      "modelRequired": "Please select or enter a model name.",
+      "mainRequiredForShared": "Configure the main connection before enabling a shared connection.",
+      "sttAnthropicUnsupported": "Shared Speech to text does not support an Anthropic main connection."
+    },
+    "usage": {
+      "periods": {
+        "TODAY": "Today",
+        "D30": "30 days",
+        "ALL": "All time"
+      },
+      "periodTabsLabel": "Select usage period",
+      "tiles": {
+        "calls": "Calls",
+        "inputTokens": "Input tokens",
+        "outputTokens": "Output tokens",
+        "audio": "Audio"
+      },
+      "tableLabel": "AI usage statistics table",
+      "columns": {
+        "feature": "Feature",
+        "model": "Model",
+        "calls": "Calls",
+        "inputTokens": "Input tokens",
+        "outputTokens": "Output tokens",
+        "audio": "Audio"
+      },
+      "features": {
+        "EXPLANATION": "Explanation",
+        "ANALYSIS": "Analysis",
+        "IMAGE_DESCRIPTION": "Image description",
+        "AUDIO_TRANSCRIPT": "Audio transcription",
+        "CONNECTION_TEST": "Connection test"
+      },
+      "unknownToken": "unknown",
+      "unknownCallsNote": "{count, number} calls with unknown tokens",
+      "audioSeconds": "{seconds} s",
+      "audioUnreadableFlag": "unreadable duration",
+      "audioUnreadableCount": "{count, number} unreadable duration",
+      "notApplicable": "—",
+      "totalLabel": "Total",
+      "allModels": "All models",
+      "emptyTitle": "No usage data yet",
+      "emptyDescription": "No model calls recorded in the selected period.",
+      "errorTitle": "Could not load token usage",
+      "errorDescription": "Could not fetch usage data from the server. Please try again.",
+      "periodChangedLive": "Viewing usage for {period}."
+    }
+  },
   "appearance": {
     "accentHelper": "Used for prominent action buttons (Start exam now).",
     "accentInvalid": "Color code must use #RRGGBB format, e.g. #795832.",
@@ -1879,6 +2066,10 @@
       "journal": {
         "label": "Audit log",
         "description": "Look up system events."
+      },
+      "aiConfig": {
+        "label": "AI configuration",
+        "description": "Providers, main and auxiliary models, and token usage."
       }
     }
   },
