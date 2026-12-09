@@ -344,7 +344,7 @@ struct AnalysisScreen: View {
 
             summaryBanner(model)
 
-            noticesSection(model.notices)
+            noticesSection(model.notices, focusItemsEmpty: model.focusItems.isEmpty)
 
             AiBlockView(
                 state: viewModel.state.commentaryState,
@@ -578,9 +578,12 @@ struct AnalysisScreen: View {
     }
 
     @ViewBuilder
-    private func noticesSection(_ notices: [AnalysisNotice]) -> some View {
+    private func noticesSection(_ notices: [AnalysisNotice], focusItemsEmpty: Bool) -> some View {
         let messages = notices.compactMap { notice -> (id: String, text: String)? in
             guard notice.code != .noScoredAttempts, notice.code != .noHighlightNeedsWork else {
+                return nil
+            }
+            if notice.code == .notEnoughData && focusItemsEmpty {
                 return nil
             }
             guard let text = AnalysisFormat.noticeText(notice, locale: locale) else { return nil }

@@ -32,6 +32,9 @@ final class AnalysisViewModel {
     @ObservationIgnored private let pollSleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var pendingSubjectCode: String?
     @ObservationIgnored private var requestGeneration: Int = 0
+    @ObservationIgnored private var commentaryGeneration: Int = 0
+    @ObservationIgnored private var pollGeneration: Int = 0
+    @ObservationIgnored private var isPostingCommentary: Bool = false
     @ObservationIgnored private var postedFingerprints: Set<String> = []
     @ObservationIgnored private var recordedViewIds: Set<String> = []
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -74,7 +77,10 @@ final class AnalysisViewModel {
         installConnectivityObserverIfNeeded()
         if hasLoadedOnce {
             if state.commentaryState.isGenerating {
-                startCommentaryPollingIfNeeded(expectedGeneration: requestGeneration)
+                startCommentaryPollingIfNeeded(
+                    expectedGeneration: requestGeneration,
+                    expectedCommentaryGeneration: commentaryGeneration
+                )
             }
             return
         }
@@ -83,6 +89,7 @@ final class AnalysisViewModel {
 
     func onDisappear() {
         isVisible = false
+        pollGeneration += 1
         pollTask?.cancel()
         pollTask = nil
         removeConnectivityObserver()
@@ -127,31 +134,30 @@ final class AnalysisViewModel {
     }
 
     func handleLocaleChanged() {
-        guard hasLoadedOnce, let model = state.currentModel, !model.isEmpty else { return }
+        guard hasLoadedOnce, !state.isRefreshingFilter, let model = state.currentModel, !model.isEmpty else { return }
         guard let kindCode = model.filters.selectedKindCode else { return }
-        cancelCommentaryTasks()
-        let generation = requestGeneration
-        commentaryTask = Task { [weak self] in
-            await self?.loadCommentary(
-                kind: kindCode,
-                subjectItemId: model.filters.selectedSubjectItemId,
-                range: model.filters.selectedRange,
-                generation: generation
-            )
-        }
+        _ = startCommentaryLoad(
+            kind: kindCode,
+            subjectItemId: model.filters.selectedSubjectItemId,
+            range: model.filters.selectedRange,
+            expectedLoadGeneration: requestGeneration
+        )
     }
 
     func retryCommentary() {
         guard state.noBenefitErrorCode == nil else { return }
+        guard !isPostingCommentary, !state.commentaryState.isGenerating else { return }
         guard let kind = state.selectedKindCode else { return }
         let subjectItemId = state.selectedSubjectItemId
         let range = state.selectedRange
         let previous = state.commentaryState.displayedOutput
-        let generation = requestGeneration
+        let loadGeneration = requestGeneration
         let fingerprint = state.commentaryFingerprint
         let scopeKey = Self.scopeKey(kind: kind, subjectItemId: subjectItemId, range: range)
 
         cancelCommentaryTasks()
+        let currentCommentaryGeneration = commentaryGeneration
+        isPostingCommentary = true
         if let fingerprint {
             postedFingerprints.insert(Self.postKey(scopeKey: scopeKey, locale: state.commentaryLocale, fingerprint: fingerprint))
         }
@@ -162,8 +168,10 @@ final class AnalysisViewModel {
                 kind: kind,
                 subjectItemId: subjectItemId,
                 range: range,
+                scopeKey: scopeKey,
                 previousFallback: previous,
-                generation: generation
+                expectedLoadGeneration: loadGeneration,
+                expectedCommentaryGeneration: currentCommentaryGeneration
             )
         }
     }
@@ -244,12 +252,13 @@ final class AnalysisViewModel {
             state.loadState = .loaded(value: model, stale: false)
 
             if let resolvedKind = model.filters.selectedKindCode {
-                await loadCommentary(
+                let task = startCommentaryLoad(
                     kind: resolvedKind,
                     subjectItemId: model.filters.selectedSubjectItemId,
                     range: model.filters.selectedRange,
-                    generation: generation
+                    expectedLoadGeneration: generation
                 )
+                await task.value
             } else {
                 state.commentaryState = .hidden
                 state.commentaryFingerprint = nil
@@ -281,11 +290,35 @@ final class AnalysisViewModel {
         }
     }
 
+    @discardableResult
+    private func startCommentaryLoad(
+        kind: String,
+        subjectItemId: String?,
+        range: AnalysisRange,
+        expectedLoadGeneration: Int
+    ) -> Task<Void, Never> {
+        cancelCommentaryTasks()
+        let currentCommentaryGeneration = commentaryGeneration
+        let task: Task<Void, Never> = Task { [weak self] in
+            guard let self else { return }
+            await self.loadCommentary(
+                kind: kind,
+                subjectItemId: subjectItemId,
+                range: range,
+                expectedLoadGeneration: expectedLoadGeneration,
+                expectedCommentaryGeneration: currentCommentaryGeneration
+            )
+        }
+        commentaryTask = task
+        return task
+    }
+
     private func loadCommentary(
         kind: String,
         subjectItemId: String?,
         range: AnalysisRange,
-        generation: Int
+        expectedLoadGeneration: Int,
+        expectedCommentaryGeneration: Int
     ) async {
         let scopeKey = Self.scopeKey(kind: kind, subjectItemId: subjectItemId, range: range)
 
@@ -295,7 +328,10 @@ final class AnalysisViewModel {
                 subjectItemId: subjectItemId,
                 range: range
             )
-            guard !Task.isCancelled, generation == requestGeneration else { return }
+            guard !Task.isCancelled,
+                  expectedLoadGeneration == requestGeneration,
+                  expectedCommentaryGeneration == commentaryGeneration
+            else { return }
             state.commentaryFingerprint = payload.fingerprint
             state.commentaryLocale = payload.locale
             await handleCommentaryGetResponse(
@@ -304,15 +340,22 @@ final class AnalysisViewModel {
                 subjectItemId: subjectItemId,
                 range: range,
                 scopeKey: scopeKey,
-                generation: generation
+                expectedLoadGeneration: expectedLoadGeneration,
+                expectedCommentaryGeneration: expectedCommentaryGeneration
             )
         } catch is CancellationError {
             return
         } catch let error as AiRequestError {
-            guard !Task.isCancelled, generation == requestGeneration else { return }
+            guard !Task.isCancelled,
+                  expectedLoadGeneration == requestGeneration,
+                  expectedCommentaryGeneration == commentaryGeneration
+            else { return }
             applyCommentaryError(error, previousFallback: nil)
         } catch {
-            guard !Task.isCancelled, generation == requestGeneration else { return }
+            guard !Task.isCancelled,
+                  expectedLoadGeneration == requestGeneration,
+                  expectedCommentaryGeneration == commentaryGeneration
+            else { return }
             state.commentaryState = .failed(failure: .providerUnavailable, previous: nil)
         }
     }
@@ -323,7 +366,8 @@ final class AnalysisViewModel {
         subjectItemId: String?,
         range: AnalysisRange,
         scopeKey: String,
-        generation: Int
+        expectedLoadGeneration: Int,
+        expectedCommentaryGeneration: Int
     ) async {
         switch payload.state {
         case .creatable:
@@ -335,7 +379,8 @@ final class AnalysisViewModel {
                 subjectItemId: subjectItemId,
                 range: range,
                 scopeKey: scopeKey,
-                generation: generation
+                expectedLoadGeneration: expectedLoadGeneration,
+                expectedCommentaryGeneration: expectedCommentaryGeneration
             )
 
         case let .outdated(previous, refresh):
@@ -349,7 +394,8 @@ final class AnalysisViewModel {
                     subjectItemId: subjectItemId,
                     range: range,
                     scopeKey: scopeKey,
-                    generation: generation
+                    expectedLoadGeneration: expectedLoadGeneration,
+                    expectedCommentaryGeneration: expectedCommentaryGeneration
                 )
             case .none:
                 state.commentaryState = .outdated(previous: previous, refresh: .none)
@@ -357,7 +403,10 @@ final class AnalysisViewModel {
 
         case .generating:
             state.commentaryState = payload.state
-            startCommentaryPollingIfNeeded(expectedGeneration: generation)
+            startCommentaryPollingIfNeeded(
+                expectedGeneration: expectedLoadGeneration,
+                expectedCommentaryGeneration: expectedCommentaryGeneration
+            )
 
         case .ready, .failed, .paused, .noBenefit, .notEnoughData, .hidden, .mediaUnsupported:
             state.commentaryState = payload.state
@@ -372,7 +421,8 @@ final class AnalysisViewModel {
         subjectItemId: String?,
         range: AnalysisRange,
         scopeKey: String,
-        generation: Int
+        expectedLoadGeneration: Int,
+        expectedCommentaryGeneration: Int
     ) async {
         guard state.noBenefitErrorCode == nil else {
             if let previousFallback {
@@ -394,14 +444,17 @@ final class AnalysisViewModel {
         }
 
         postedFingerprints.insert(key)
+        isPostingCommentary = true
         state.commentaryState = .generating(previous: previousFallback)
 
         await performCommentaryPost(
             kind: kind,
             subjectItemId: subjectItemId,
             range: range,
+            scopeKey: scopeKey,
             previousFallback: previousFallback,
-            generation: generation
+            expectedLoadGeneration: expectedLoadGeneration,
+            expectedCommentaryGeneration: expectedCommentaryGeneration
         )
     }
 
@@ -409,29 +462,51 @@ final class AnalysisViewModel {
         kind: String,
         subjectItemId: String?,
         range: AnalysisRange,
+        scopeKey: String,
         previousFallback: AiOutput<AnalysisCommentaryContent>?,
-        generation: Int
+        expectedLoadGeneration: Int,
+        expectedCommentaryGeneration: Int
     ) async {
+        isPostingCommentary = true
+        defer {
+            if expectedCommentaryGeneration == commentaryGeneration {
+                isPostingCommentary = false
+            }
+        }
+
         do {
             let response = try await api.requestCommentary(
                 kind: kind,
                 subjectItemId: subjectItemId,
                 range: range
             )
-            guard !Task.isCancelled, generation == requestGeneration else { return }
+            guard !Task.isCancelled,
+                  expectedLoadGeneration == requestGeneration,
+                  expectedCommentaryGeneration == commentaryGeneration
+            else { return }
+            postedFingerprints.insert(Self.postKey(scopeKey: scopeKey, locale: response.locale, fingerprint: response.fingerprint))
             state.commentaryFingerprint = response.fingerprint
             state.commentaryLocale = response.locale
             state.commentaryState = response.state
             if response.state.isGenerating {
-                startCommentaryPollingIfNeeded(expectedGeneration: generation)
+                startCommentaryPollingIfNeeded(
+                    expectedGeneration: expectedLoadGeneration,
+                    expectedCommentaryGeneration: expectedCommentaryGeneration
+                )
             }
         } catch is CancellationError {
             return
         } catch let error as AiRequestError {
-            guard !Task.isCancelled, generation == requestGeneration else { return }
+            guard !Task.isCancelled,
+                  expectedLoadGeneration == requestGeneration,
+                  expectedCommentaryGeneration == commentaryGeneration
+            else { return }
             applyCommentaryError(error, previousFallback: previousFallback)
         } catch {
-            guard !Task.isCancelled, generation == requestGeneration else { return }
+            guard !Task.isCancelled,
+                  expectedLoadGeneration == requestGeneration,
+                  expectedCommentaryGeneration == commentaryGeneration
+            else { return }
             state.commentaryState = .failed(failure: .providerUnavailable, previous: previousFallback)
         }
     }
@@ -457,32 +532,54 @@ final class AnalysisViewModel {
         }
     }
 
-    private func startCommentaryPollingIfNeeded(expectedGeneration: Int) {
+    private func startCommentaryPollingIfNeeded(
+        expectedGeneration: Int,
+        expectedCommentaryGeneration: Int
+    ) {
         guard pollTask == nil else { return }
         guard let kind = state.selectedKindCode else { return }
         let subjectItemId = state.selectedSubjectItemId
         let range = state.selectedRange
         let scopeKey = Self.scopeKey(kind: kind, subjectItemId: subjectItemId, range: range)
+        pollGeneration += 1
+        let myPollGeneration = pollGeneration
 
         pollTask = Task { [weak self] in
-            defer { self?.pollTask = nil }
+            defer {
+                if let self, self.pollGeneration == myPollGeneration {
+                    self.pollTask = nil
+                }
+            }
             var consecutiveErrors = 0
             for _ in 0..<150 {
-                guard let self, !Task.isCancelled, expectedGeneration == self.requestGeneration else { return }
+                guard let self,
+                      !Task.isCancelled,
+                      expectedGeneration == self.requestGeneration,
+                      expectedCommentaryGeneration == self.commentaryGeneration,
+                      myPollGeneration == self.pollGeneration
+                else { return }
                 guard self.state.commentaryState.isGenerating else { return }
                 do {
                     try await self.pollSleep(self.pollInterval)
                 } catch {
                     return
                 }
-                guard !Task.isCancelled, expectedGeneration == self.requestGeneration else { return }
+                guard !Task.isCancelled,
+                      expectedGeneration == self.requestGeneration,
+                      expectedCommentaryGeneration == self.commentaryGeneration,
+                      myPollGeneration == self.pollGeneration
+                else { return }
                 do {
                     let payload = try await self.api.getCommentary(
                         kind: kind,
                         subjectItemId: subjectItemId,
                         range: range
                     )
-                    guard !Task.isCancelled, expectedGeneration == self.requestGeneration else { return }
+                    guard !Task.isCancelled,
+                          expectedGeneration == self.requestGeneration,
+                          expectedCommentaryGeneration == self.commentaryGeneration,
+                          myPollGeneration == self.pollGeneration
+                    else { return }
                     consecutiveErrors = 0
                     self.state.commentaryFingerprint = payload.fingerprint
                     self.state.commentaryLocale = payload.locale
@@ -499,7 +596,8 @@ final class AnalysisViewModel {
                             subjectItemId: subjectItemId,
                             range: range,
                             scopeKey: scopeKey,
-                            generation: expectedGeneration
+                            expectedLoadGeneration: expectedGeneration,
+                            expectedCommentaryGeneration: expectedCommentaryGeneration
                         )
                         if !self.state.commentaryState.isGenerating {
                             return
@@ -513,7 +611,8 @@ final class AnalysisViewModel {
                             subjectItemId: subjectItemId,
                             range: range,
                             scopeKey: scopeKey,
-                            generation: expectedGeneration
+                            expectedLoadGeneration: expectedGeneration,
+                            expectedCommentaryGeneration: expectedCommentaryGeneration
                         )
                         if !self.state.commentaryState.isGenerating {
                             return
@@ -533,10 +632,23 @@ final class AnalysisViewModel {
                     }
                 }
             }
+            if let self,
+               !Task.isCancelled,
+               expectedGeneration == self.requestGeneration,
+               expectedCommentaryGeneration == self.commentaryGeneration,
+               myPollGeneration == self.pollGeneration,
+               self.state.commentaryState.isGenerating
+            {
+                let previous = self.state.commentaryState.displayedOutput
+                self.state.commentaryState = .failed(failure: .timeout, previous: previous)
+            }
         }
     }
 
     private func cancelCommentaryTasks() {
+        commentaryGeneration += 1
+        pollGeneration += 1
+        isPostingCommentary = false
         commentaryTask?.cancel()
         commentaryTask = nil
         pollTask?.cancel()

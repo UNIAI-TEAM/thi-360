@@ -280,7 +280,7 @@ struct AnalysisFocusSectionView: View {
         let viewRelatedLabel = AnalysisStrings.text("analysis.focus.viewRelatedQuestions", locale: locale)
 
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
+            WrappingHStackLayout(horizontalSpacing: 12, verticalSpacing: 4) {
                 Button {
                     onOpenReviewItem(firstItem.attemptId, firstItem.itemId)
                 } label: {

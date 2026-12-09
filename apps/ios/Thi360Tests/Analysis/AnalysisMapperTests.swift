@@ -267,6 +267,138 @@ final class AnalysisMapperTests: XCTestCase {
             1,
             "After 403 AI_BENEFIT_NOT_INCLUDED, retry must not send another POST"
         )
+
+        let (apiOutdated403, transportOutdated403) = makeStack()
+        transportOutdated403.registerJSON(method: .get, path: "/api/v1/me/practice-analysis", statusCode: 200, data: examData)
+        transportOutdated403.registerJSON(method: .get, path: "/api/v1/me/practice-analysis/commentary", statusCode: 200, data: outdatedCreate)
+        transportOutdated403.registerJSON(method: .post, path: "/api/v1/me/practice-analysis/commentary", statusCode: 403, data: forbiddenData)
+
+        let vmOutdated403 = AnalysisViewModel(api: apiOutdated403)
+        await vmOutdated403.loadNow()
+        XCTAssertEqual(vmOutdated403.state.noBenefitErrorCode, "AI_BENEFIT_NOT_INCLUDED")
+        if case let .outdated(previous, refresh) = vmOutdated403.state.commentaryState {
+            XCTAssertEqual(previous.id, "f7b3712e-02d1-4799-bde1-2ec51858490f")
+            XCTAssertEqual(refresh, .none)
+        } else {
+            XCTFail("Expected 403 on Outdated{CREATE} to preserve previous output as Outdated{NONE}, got \(vmOutdated403.state.commentaryState)")
+        }
+        vmOutdated403.retryCommentary()
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(
+            transportOutdated403.callCount(method: .post, path: "/api/v1/me/practice-analysis/commentary"),
+            1,
+            "After 403 on Outdated{CREATE}, retry must not send another POST"
+        )
+    }
+
+    func testStaleGetCannotOverwriteNewerPostDoubleTapSendsSinglePostAndLocaleReloadsCommentary() async throws {
+        let examData = try ContractFixtureLoader.loadApiFixture("practice-analysis-200-exam.json")
+        let examModel = try JSONDecoder().decode(PracticeAnalysisModel.self, from: examData)
+
+        let viOutput = AiOutput(
+            id: "11111111-1111-4111-8111-111111111111",
+            createdAt: FlexibleISO8601DateTranscoder.parse("2026-12-09T08:00:00Z"),
+            createdAtRaw: "2026-12-09T08:00:00Z",
+            content: AnalysisCommentaryContent(summary: "Nhận xét tiếng Việt"),
+            underReview: false
+        )
+        let enOutput = AiOutput(
+            id: "22222222-2222-4222-8222-222222222222",
+            createdAt: FlexibleISO8601DateTranscoder.parse("2026-12-09T08:05:00Z"),
+            createdAtRaw: "2026-12-09T08:05:00Z",
+            content: AnalysisCommentaryContent(summary: "English commentary"),
+            underReview: false
+        )
+
+        final class ControlledAnalysisAPI: AnalysisAPIClient, @unchecked Sendable {
+            let model: PracticeAnalysisModel
+            let viOutput: AiOutput<AnalysisCommentaryContent>
+            let enOutput: AiOutput<AnalysisCommentaryContent>
+            var getCallCount = 0
+            var postCallCount = 0
+            var pendingFirstGet: CheckedContinuation<AnalysisCommentaryPayload, Error>?
+            var onFirstGetStarted: (() -> Void)?
+
+            init(
+                model: PracticeAnalysisModel,
+                viOutput: AiOutput<AnalysisCommentaryContent>,
+                enOutput: AiOutput<AnalysisCommentaryContent>
+            ) {
+                self.model = model
+                self.viOutput = viOutput
+                self.enOutput = enOutput
+            }
+
+            func getPracticeAnalysis(kind: String?, subjectItemId: String?, range: AnalysisRange) async throws -> PracticeAnalysisModel {
+                model
+            }
+
+            func getCommentary(kind: String, subjectItemId: String?, range: AnalysisRange) async throws -> AnalysisCommentaryPayload {
+                getCallCount += 1
+                if getCallCount == 1 {
+                    return try await withCheckedThrowingContinuation { continuation in
+                        pendingFirstGet = continuation
+                        onFirstGetStarted?()
+                    }
+                }
+                return AnalysisCommentaryPayload(
+                    fingerprint: "fp-en-1",
+                    locale: "en",
+                    state: .ready(output: enOutput)
+                )
+            }
+
+            func requestCommentary(kind: String, subjectItemId: String?, range: AnalysisRange) async throws -> AnalysisCommentaryPayload {
+                postCallCount += 1
+                return AnalysisCommentaryPayload(
+                    fingerprint: "fp-vi-1",
+                    locale: "vi",
+                    state: .ready(output: viOutput)
+                )
+            }
+
+            func recordOutputView(outputId: String) async throws {}
+        }
+
+        let controlled = ControlledAnalysisAPI(model: examModel, viOutput: viOutput, enOutput: enOutput)
+        let firstGetStarted = expectation(description: "First GET commentary started")
+        controlled.onFirstGetStarted = { firstGetStarted.fulfill() }
+
+        let vm = AnalysisViewModel(api: controlled)
+        let loadTask = Task { await vm.loadNow() }
+        await fulfillment(of: [firstGetStarted], timeout: 1.0)
+
+        vm.retryCommentary()
+        vm.retryCommentary()
+        for _ in 0..<20 {
+            if case .ready = vm.state.commentaryState { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(controlled.postCallCount, 1, "Double-tap retryCommentary must send only one POST")
+        XCTAssertEqual(vm.state.commentaryState, .ready(output: viOutput))
+
+        controlled.pendingFirstGet?.resume(
+            returning: AnalysisCommentaryPayload(
+                fingerprint: "fp-stale",
+                locale: "vi",
+                state: .failed(failure: .providerUnavailable, previous: nil)
+            )
+        )
+        await loadTask.value
+        XCTAssertEqual(
+            vm.state.commentaryState,
+            .ready(output: viOutput),
+            "Stale GET returning after newer POST must never overwrite commentary state"
+        )
+
+        vm.handleLocaleChanged()
+        for _ in 0..<20 {
+            if case let .ready(out) = vm.state.commentaryState, out.id == enOutput.id { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(vm.state.commentaryState, .ready(output: enOutput))
+        XCTAssertEqual(vm.state.commentaryLocale, "en")
+        XCTAssertEqual(controlled.getCallCount, 2)
     }
 
     func testSuggestionOpensPrepareAndBasisOpensExactReviewItemAndResultLinkRoutesCorrectly() async throws {
@@ -284,6 +416,7 @@ final class AnalysisMapperTests: XCTestCase {
             ]
         )
         transport.registerJSON(method: .get, path: "/api/v1/me/practice-analysis/commentary", statusCode: 200, data: readyData)
+        transport.registerEmpty(method: .post, path: "/api/v1/me/ai-outputs/f7b3712e-02d1-4799-bde1-2ec51858490f/view", statusCode: 204)
 
         let vm = AnalysisViewModel(
             api: api,
@@ -338,6 +471,18 @@ final class AnalysisMapperTests: XCTestCase {
             "https://thi360.vn/?kind=HSA"
         )
         XCTAssertNil(openedStorefrontURL)
+
+        for _ in 0..<20 {
+            if transport.callCount(method: .post, path: "/api/v1/me/ai-outputs/f7b3712e-02d1-4799-bde1-2ec51858490f/view") == 1 {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(
+            transport.callCount(method: .post, path: "/api/v1/me/ai-outputs/f7b3712e-02d1-4799-bde1-2ec51858490f/view"),
+            1,
+            "Displaying commentary output in AnalysisScreen must record output view once (P-10)"
+        )
 
         let partA = ReviewPartItem(id: "p1", partId: "p1", partCode: "P1", partName: "Phần 1", ord: 1, state: "CLOSED", pendingReview: false, score: nil, maxScore: nil)
         let partB = ReviewPartItem(id: "p2", partId: "p2", partCode: "P2", partName: "Phần 2", ord: 2, state: "CLOSED", pendingReview: false, score: nil, maxScore: nil)

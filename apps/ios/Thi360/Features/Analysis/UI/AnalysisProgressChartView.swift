@@ -172,9 +172,29 @@ struct AnalysisProgressChartView: View {
         .resultProbe(id: id, label: title, isButton: true, isEnabled: true, isSelected: isSelected, action: action)
     }
 
+    private var xAxisIndices: [Int] {
+        guard !points.isEmpty else { return [] }
+        if points.count <= 6 {
+            return Array(0..<points.count)
+        }
+        let step = max(1, Int(ceil(Double(points.count - 1) / 5.0)))
+        var indices = Array(stride(from: 0, to: points.count, by: step))
+        if indices.last != points.count - 1 {
+            indices.append(points.count - 1)
+        }
+        return indices
+    }
+
     private var chartCanvas: some View {
-        let maxIndex = max(points.count - 1, 1)
+        let domainLower: Double = points.count <= 1 ? -0.5 : -0.45
+        let domainUpper: Double = points.count <= 1 ? 0.5 : Double(points.count - 1) + 0.45
         return Chart {
+            ForEach(indexedPlottablePoints.filter(\.hasMilestone)) { item in
+                RuleMark(x: .value("Attempt", item.index))
+                    .foregroundStyle(statusPalette.warningColor.opacity(0.45))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+
             ForEach(indexedPlottablePoints) { item in
                 LineMark(
                     x: .value("Attempt", item.index),
@@ -192,7 +212,7 @@ struct AnalysisProgressChartView: View {
             }
         }
         .chartYScale(domain: 0...100)
-        .chartXScale(domain: -0.35...(Double(maxIndex) + 0.55))
+        .chartXScale(domain: domainLower...domainUpper)
         .chartYAxis {
             AxisMarks(position: .leading, values: [0, 25, 50, 75, 100]) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
@@ -207,8 +227,8 @@ struct AnalysisProgressChartView: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: Array(0..<points.count)) { value in
-                AxisValueLabel(centered: true) {
+            AxisMarks(values: xAxisIndices) { value in
+                AxisValueLabel(centered: false, anchor: .top) {
                     if let idx = value.as(Int.self), idx >= 0, idx < points.count {
                         Text(AnalysisFormat.formatShortDate(points[idx].finishedAt))
                             .font(.caption2.monospacedDigit())
@@ -219,7 +239,7 @@ struct AnalysisProgressChartView: View {
             }
         }
         .frame(height: 190)
-        .padding(.trailing, 8)
+        .padding(.trailing, 10)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(chartAccessibilitySummary)
         .accessibilityIdentifier("analysis.progress.chart")

@@ -136,11 +136,6 @@ enum AnalysisJSONValue: Equatable, Hashable, Sendable, Decodable {
         guard case let .array(items) = self else { return nil }
         return items.compactMap(\.stringValue)
     }
-
-    var intValue: Int? {
-        if case let .int(value) = self { return value }
-        return nil
-    }
 }
 
 struct AnalysisKindOption: Identifiable, Equatable, Hashable, Sendable, Decodable {
@@ -889,11 +884,6 @@ struct PracticeAnalysisModel: Equatable, Hashable, Sendable, Decodable {
 
     var isEmpty: Bool {
         summary.attemptCount == 0
-    }
-
-    var selectedKindOption: AnalysisKindOption? {
-        guard let code = filters.selectedKindCode else { return nil }
-        return filters.availableKinds.first(where: { $0.code == code })
     }
 
     var selectedSubjectOption: AnalysisSubjectOption? {
