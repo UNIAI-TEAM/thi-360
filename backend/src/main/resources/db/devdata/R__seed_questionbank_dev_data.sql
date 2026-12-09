@@ -206,7 +206,7 @@ WHERE subject.group_id = '00000000-0000-7000-8100-000000000002'
 INSERT INTO seed_question_rows
 SELECT md5('thi360-seed-task-' || task.code || '-' || grade.code || '-' || level.code || '-' || n)::uuid,
        'SEED-TASK-' || task.code || '-' || grade.code || '-' || level.code || '-' || n,
-       'SINGLE_CHOICE', subject.id, grade.id, level.id, task_item.id, 1,
+       'SINGLE_CHOICE', subject.id, grade.id, level.id, NULL::uuid, 1,
        '<p>Language example ' || n || '</p>',
        jsonb_build_object('type', 'SINGLE_CHOICE', 'options',
            jsonb_build_array(jsonb_build_object('id', 'a', 'content', '<p>One</p>', 'correct', true),
@@ -215,7 +215,6 @@ SELECT md5('thi360-seed-task-' || task.code || '-' || grade.code || '-' || level
 FROM (VALUES ('ANH', 'SYNONYM'), ('ANH', 'ANTONYM'), ('ANH', 'DIALOGUE_COMPLETION'),
              ('ANH', 'READING_COMPREHENSION'), ('VAN', 'WORD_USAGE_ERROR'), ('VAN', 'PASSAGE_READING')) task(subject_code, code)
 JOIN catalog.catalog_item subject ON subject.group_id = '00000000-0000-7000-8100-000000000002' AND subject.code = task.subject_code
-LEFT JOIN catalog.catalog_item task_item ON task_item.group_id = '00000000-0000-7000-8100-000000000006' AND task_item.code = task.code
 CROSS JOIN catalog.catalog_item grade
 CROSS JOIN catalog.catalog_item level
 CROSS JOIN generate_series(1, 48) n
@@ -249,12 +248,11 @@ WHERE grade.group_id = '00000000-0000-7000-8100-000000000003' AND grade.code IN 
 -- Reading-comprehension groups select whole sets, rather than isolated items.
 WITH sets AS (
     SELECT subject.id AS subject_id, grade.id AS grade_id, level.id AS level_id,
-           task.code AS task_code, task_item.id AS task_type_id,
+           task.code AS task_code, NULL::uuid AS task_type_id,
            md5('thi360-seed-reading-' || task.code || '-' || grade.code || '-' || level.code || '-' || sn)::uuid AS id,
            'SEED-READING-' || task.code || '-' || grade.code || '-' || level.code || '-' || lpad(sn::text, 2, '0') AS code
     FROM (VALUES ('ANH', 'READING_COMPREHENSION'), ('VAN', 'PASSAGE_READING')) task(subject_code, code)
     JOIN catalog.catalog_item subject ON subject.group_id = '00000000-0000-7000-8100-000000000002' AND subject.code = task.subject_code
-    LEFT JOIN catalog.catalog_item task_item ON task_item.group_id = '00000000-0000-7000-8100-000000000006' AND task_item.code = task.code
     CROSS JOIN catalog.catalog_item grade
     CROSS JOIN catalog.catalog_item level
     CROSS JOIN generate_series(1, 24) sn

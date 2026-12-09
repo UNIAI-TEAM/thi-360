@@ -1,13 +1,6 @@
 -- B13 catalog sample data (dev & test profiles only; never run in prod/default).
--- Values of the six fixed groups (EXAM, SUBJECT, GRADE, QUESTION_LEVEL, QUESTION_FORMAT, TASK_TYPE) are system values (is_system = true, UNI-2759); the other sample values have is_system = false so admins can edit/delete them.
--- Descriptions of QUESTION_FORMAT, TASK_TYPE, SUBJECT_COMBINATION, and KNOWLEDGE start with "[MẪU]".
-
--- Retire old sample codes without deleting their versions or references.
-UPDATE catalog.catalog_item
-SET status = 2
-WHERE group_id = '00000000-0000-7000-8100-000000000007'
-  AND code_normalized IN ('qda_qd01', 'qda_qd02', 'qda_qd03', 'qda_qd04', 'qda_qd05', 'kh-1', 'kh-2', 'kh-3')
-  AND status <> 2;
+-- Values of the five fixed groups (EXAM, SUBJECT, GRADE, QUESTION_LEVEL, QUESTION_FORMAT) are system values (is_system = true, UNI-2759); the other sample values have is_system = false so admins can edit/delete them.
+-- Descriptions of QUESTION_FORMAT, SUBJECT_COMBINATION, and KNOWLEDGE start with "[MẪU]".
 
 -- 1. EXAM (HSA, QDA)
 INSERT INTO catalog.catalog_item (id, group_id, code, code_normalized, value, name_vi, name_en, description, display_order, status, is_system, parent_id, depth, path)
