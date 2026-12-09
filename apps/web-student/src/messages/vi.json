@@ -2120,5 +2120,169 @@
         "partsMissing": "Ý thiếu"
       }
     }
+  },
+  "analysis": {
+    "pageTitle": "Phân tích luyện thi",
+    "subtitle": "Tổng hợp điểm mạnh, phần cần củng cố và tiến bộ từ các lượt đã chấm.",
+    "tabs": {
+      "label": "Điều hướng lịch sử và phân tích luyện thi",
+      "history": "Lịch sử làm bài",
+      "analysis": "Phân tích luyện thi"
+    },
+    "resultLinks": {
+      "viewSubject": "Xem phân tích môn {subject}",
+      "viewExam": "Xem phân tích {examKind}"
+    },
+    "adminNotice": {
+      "title": "Tài khoản quản trị",
+      "description": "Tài khoản quản trị không có dữ liệu phân tích luyện thi ở trang học viên.",
+      "cta": "Mở trang quản trị"
+    },
+    "loading": "Đang tải phân tích luyện thi…",
+    "error": {
+      "title": "Lỗi dịch vụ",
+      "description": "Không tải được phân tích cho khoảng thời gian này."
+    },
+    "empty": {
+      "title": "Chưa có lượt",
+      "description": "Chưa có lượt thi đã chấm trong khoảng thời gian này",
+      "toMyExams": "Bài thi của tôi"
+    },
+    "filters": {
+      "label": "Bộ lọc phân tích luyện thi",
+      "kind": "Kỳ thi",
+      "scope": "Phạm vi",
+      "wholeExam": "Toàn kỳ thi",
+      "range": "Khoảng thời gian",
+      "ranges": {
+        "D30": "30 ngày",
+        "D90": "90 ngày",
+        "ALL": "Toàn bộ"
+      }
+    },
+    "summary": {
+      "attemptsOnly": "Tổng hợp từ {count, plural, other {# lượt}}",
+      "attemptsSubject": "Tổng hợp từ {count, plural, other {# lượt}} có môn {subject}",
+      "completion": "{answered}/{countable} câu đã trả lời · Hoàn thành {rate}",
+      "accuracy": "Tỷ lệ đúng {rate}",
+      "noAnswered": "chưa có câu đã trả lời"
+    },
+    "notices": {
+      "partialSubjectsTitle": "Mới luyện một số môn",
+      "partialSubjects": "Trong khoảng thời gian này, bạn mới luyện môn {subjects} của kỳ thi {examKind}.",
+      "unpracticedTag": "{subject} · Chưa luyện"
+    },
+    "labels": {
+      "NO_DATA": "Chưa có dữ liệu",
+      "NOT_ENOUGH": "Chưa đủ dữ liệu",
+      "STRENGTH": "Thế mạnh",
+      "NEEDS_WORK": "Cần củng cố",
+      "NEUTRAL": "Chưa có điểm nổi bật"
+    },
+    "practiceStatus": {
+      "PRACTICED": "Đã luyện",
+      "NOT_ENOUGH_SAMPLE": "Chưa đủ mẫu",
+      "UNPRACTICED": "Chưa luyện"
+    },
+    "missing": {
+      "questionsOnly": "{sample}/{required} câu khác nhau qua {attempts, plural, other {# lượt}}, cần thêm {missingQuestions} câu mới.",
+      "attemptsOnly": "{sample}/{required} câu khác nhau qua {attempts, plural, other {# lượt}}, cần thêm {missingAttempts} lượt khác có câu mới.",
+      "questionsAndAttempts": "{sample}/{required} câu khác nhau qua {attempts, plural, other {# lượt}}, cần thêm {missingQuestions} câu mới và {missingAttempts} lượt đóng góp.",
+      "strand": "Chưa đủ độ phủ để đánh giá cả môn: mạch {name} có {actual}/{required} câu, cần thêm {missing} câu.",
+      "coverageUnknown": "Chưa đủ dữ liệu: chưa xác định được độ phủ."
+    },
+    "focus": {
+      "title": "Nên ôn gì trước?",
+      "emptyNoHighlight": "Chưa có điểm nổi bật trong phạm vi đã chọn",
+      "emptyNotEnough": "Chưa đủ dữ liệu để xếp mục cần củng cố trong phạm vi này.",
+      "evidence": "{correct}/{total} câu đúng · {attempts, plural, other {# lượt}}",
+      "evidenceWithPartial": "{correct}/{total} câu đúng · {partial} đúng một phần · {attempts, plural, other {# lượt}}",
+      "relatedQuestion": "Xem câu liên quan",
+      "viewSubjectAnalysis": "Xem phân tích môn {subject}",
+      "crossSubjectDisabled": "Cần ít nhất 2 môn đủ mẫu để xếp ưu tiên giữa các môn."
+    },
+    "commentary": {
+      "title": "Nhận xét của AI",
+      "expand": "Xem thêm",
+      "collapse": "Thu gọn",
+      "fields": {
+        "focus": "Trọng tâm",
+        "evidence": "Bằng chứng",
+        "observation": "Quan sát",
+        "whyPriority": "Ưu tiên",
+        "nextAction": "Làm ngay",
+        "selfCheck": "Tự kiểm"
+      },
+      "strengthKeepUp": "Gợi ý duy trì",
+      "notEnoughMissing": "Còn thiếu",
+      "notEnoughNextStep": "Việc nên làm"
+    },
+    "suggestions": {
+      "title": "Làm bài thi thử",
+      "scopes": {
+        "SUBJECT": "Theo môn",
+        "PART": "Theo phần",
+        "FULL": "Toàn bài"
+      },
+      "remaining": "Còn {count, plural, other {# lượt}}",
+      "expires": "Hạn {date}",
+      "start": "Làm bài",
+      "empty": "Chưa có bài đã mua phù hợp còn lượt.",
+      "browseStorefront": "Xem bài thi đang mở bán"
+    },
+    "strengths": {
+      "title": "Thế mạnh của bạn",
+      "empty": "Chưa có mục nào đạt nhãn Thế mạnh trong khoảng thời gian này."
+    },
+    "progress": {
+      "title": "Tiến bộ",
+      "chartHeading": "Tỷ lệ đúng theo lượt",
+      "chartLabel": "Biểu đồ tỷ lệ đúng theo lượt làm bài",
+      "milestoneLegend": "Mốc đổi nhãn",
+      "topicFilterLabel": "Xem mốc đổi nhãn theo",
+      "topicFilterSubject": "Nhãn cấp môn",
+      "tableLabel": "Chi tiết tiến bộ theo từng lượt",
+      "columns": {
+        "date": "Ngày",
+        "scope": "Phạm vi lượt",
+        "accuracy": "Tỷ lệ đúng"
+      },
+      "attemptScopes": {
+        "FULL": "Toàn bài",
+        "PART": "Theo phần",
+        "SUBJECT": "Theo môn"
+      },
+      "noAnsweredRowNote": "chưa có câu đã trả lời",
+      "noAnsweredFootnote": "{dates}: chưa có câu đã trả lời; không vẽ điểm.",
+      "milestoneChange": "{date} · {target}: {from} → {to}.",
+      "empty": "Chưa có lượt nào để vẽ tiến bộ.",
+      "srPoint": "Ngày {date}: {rate}"
+    },
+    "stats": {
+      "title": "Chi tiết thống kê",
+      "subjectTableLabel": "Bảng chi tiết thống kê theo môn",
+      "topicTableLabel": "Bảng chi tiết thống kê theo chủ đề",
+      "sharedFullFootnote": "Lượt toàn bài được tính ở từng môn trong lượt và chỉ đếm một lần ở toàn kỳ thi.",
+      "fullScoresTitle": "Điểm toàn bài",
+      "subjectColumns": {
+        "subject": "Môn",
+        "attempts": "Lượt",
+        "answered": "Đã trả lời",
+        "blank": "Trống",
+        "partial": "Một phần",
+        "accuracy": "Tỷ lệ đúng",
+        "label": "Nhãn"
+      },
+      "topicColumns": {
+        "topic": "Chủ đề",
+        "sample": "Mẫu",
+        "correct": "Đúng",
+        "partial": "Một phần",
+        "blank": "Trống",
+        "label": "Nhãn",
+        "basis": "Câu căn cứ"
+      },
+      "empty": "Chưa có thống kê chi tiết trong phạm vi này."
+    }
   }
 }
