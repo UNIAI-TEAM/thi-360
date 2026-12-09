@@ -128,26 +128,24 @@ struct AnalysisProgressChartView: View {
 
     private var topicMilestonePicker: some View {
         let allLabel = AnalysisStrings.text("analysis.progress.milestoneBySubject", locale: locale)
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                milestoneChip(
-                    title: allLabel,
-                    isSelected: selectedTopicId == nil,
-                    id: "analysis.progress.topicFilter.subject",
-                    action: { onSelectTopic(nil) }
-                )
+        return WrappingHStackLayout(horizontalSpacing: 8, verticalSpacing: 6) {
+            milestoneChip(
+                title: allLabel,
+                isSelected: selectedTopicId == nil,
+                id: "analysis.progress.topicFilter.subject",
+                action: { onSelectTopic(nil) }
+            )
 
-                ForEach(topicStats) { topic in
-                    milestoneChip(
-                        title: topic.displayName(locale: locale),
-                        isSelected: selectedTopicId == topic.topicItemId,
-                        id: "analysis.progress.topicFilter.\(topic.topicItemId)",
-                        action: { onSelectTopic(topic.topicItemId) }
-                    )
-                }
+            ForEach(topicStats) { topic in
+                milestoneChip(
+                    title: topic.displayName(locale: locale),
+                    isSelected: selectedTopicId == topic.topicItemId,
+                    id: "analysis.progress.topicFilter.\(topic.topicItemId)",
+                    action: { onSelectTopic(topic.topicItemId) }
+                )
             }
-            .padding(.vertical, 2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func milestoneChip(

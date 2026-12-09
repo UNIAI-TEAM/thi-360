@@ -281,9 +281,40 @@ final class AnalysisSnapshotTests: XCTestCase {
                 palette: .defaultLight,
                 statusPalette: .light
             )
+            let dark = try captureSnapshot(
+                name: "analysis-subject-\(locale.rawValue)-dark",
+                view: screen,
+                size: smallPhone,
+                style: .dark,
+                palette: .defaultDark,
+                statusPalette: .dark
+            )
+            XCTAssertNotEqual(light.png, dark.png)
             XCTAssertNotNil(light.sink.nodes["analysis.progress.chart"])
             XCTAssertNotNil(light.sink.nodes["analysis.stats.topic.BAI-CSC"])
             XCTAssertNotNil(light.sink.nodes["analysis.stats.topic.BAI-HS"])
+
+            let chartCard = ScrollView {
+                AnalysisProgressChartView(
+                    points: subjectModel.progress,
+                    isWholeExamScope: false,
+                    topicStats: subjectModel.topicStats,
+                    selectedTopicId: "00000000-0000-7000-8300-000000000102",
+                    locale: locale,
+                    onSelectTopic: { _ in }
+                )
+                .padding(16)
+            }
+            let chartShot = try captureSnapshot(
+                name: "analysis-chart-\(locale.rawValue)-light",
+                view: chartCard,
+                size: iphoneSize,
+                style: .light,
+                palette: .defaultLight,
+                statusPalette: .light
+            )
+            XCTAssertNotNil(chartShot.sink.nodes["analysis.progress.chart"])
+            XCTAssertNotNil(chartShot.sink.nodes["analysis.progress.milestone.0"])
         }
     }
 
