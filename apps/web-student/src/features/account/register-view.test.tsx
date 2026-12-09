@@ -335,7 +335,7 @@ describe("RegisterView (2-step OTP)", () => {
         }),
       ),
     );
-    expect(termsVi.version).toBe("2026-11-26");
+    expect(termsVi.version).toBe("2026-12-10");
   });
 
   it("liên kết Đăng nhập giữ callbackUrl hợp lệ", () => {

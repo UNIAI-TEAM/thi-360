@@ -276,13 +276,13 @@ describe("legal-documents generator and contract parity", () => {
       }),
     ).toThrow(/phải tăng phiên bản/);
 
-    const modifiedBumpedVersion = modifiedSameVersion.replace("> Phiên bản: 2026-11-26", "> Phiên bản: 2026-11-27");
+    const modifiedBumpedVersion = modifiedSameVersion.replace(`> Phiên bản: ${baseline.version}`, "> Phiên bản: 2099-01-01");
     const bumped = parseLegalMarkdown(modifiedBumpedVersion, {
       id: "terms",
       sourcePath: "docs/legal/thi360-dieu-kien-giao-dich-chung.md",
       existingDoc: baseline,
     });
-    expect(bumped.version).toBe("2026-11-27");
+    expect(bumped.version).toBe("2099-01-01");
     expect(bumped.contentHash).not.toBe(baseline.contentHash);
   });
 

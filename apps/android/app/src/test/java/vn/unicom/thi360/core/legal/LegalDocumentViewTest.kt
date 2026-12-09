@@ -86,7 +86,7 @@ class LegalDocumentViewTest {
         }
         composeRule.onNodeWithTag(LegalTestTags.EFFECTIVE_DATE)
             .assertIsDisplayed()
-            .assertTextContains("Có hiệu lực từ 26/11/2026")
+            .assertTextContains("Có hiệu lực từ 10/12/2026")
         composeRule.onNodeWithTag(LegalTestTags.DRAFT_BANNER).assertDoesNotExist()
     }
 

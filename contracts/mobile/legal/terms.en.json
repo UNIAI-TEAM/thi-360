@@ -1,16 +1,16 @@
 {
   "id": "terms",
   "locale": "en",
-  "version": "2026-11-26",
+  "version": "2026-12-10",
   "status": "published",
-  "contentHash": "35b01c33ebda5b9db749458ac99e49b1373bdfc1563cfe5956fe09d3284feddd",
-  "effectiveDate": "2026-11-26",
-  "title": "General Transaction Terms of Thi360",
+  "contentHash": "83a155d10c533150a965ebbbc879b34deb8cbbd8a79032e4e5b2af0ecafa4c6d",
+  "effectiveDate": "2026-12-10",
+  "title": "General Transaction Terms of thi360.vn",
   "note": "This English version is a translation. If it differs from the Vietnamese version, the Vietnamese version prevails.",
   "blocks": [
     {
       "type": "paragraph",
-      "text": "These General Transaction Terms apply to everyone who accesses, registers an account, and purchases exams on Thi360 (hereinafter referred to as \"Customer\") via the website thi360.vn and the Thi360 app on Android and iOS. Thi360 is operated by HSA Education Investment and Development Joint Stock Company (hereinafter referred to as \"Thi360\")."
+      "text": "These General Transaction Terms apply to everyone who accesses, registers an account, and purchases exams on thi360.vn (hereinafter referred to as \"Customer\") via the website thi360.vn and the Thi360 app on Android and iOS. thi360.vn is operated by HSA Education Investment and Development Joint Stock Company (hereinafter referred to as \"thi360.vn\")."
     },
     {
       "type": "paragraph",
@@ -28,7 +28,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Thi360 provides online exam practice services, including:"
+      "text": "thi360.vn provides online exam practice services, including:"
     },
     {
       "type": "list",
@@ -49,8 +49,8 @@
       "type": "list",
       "ordered": false,
       "items": [
-        "The question count, duration, structure, attempt allowance, and result review level of each exam are published on the exam detail page prior to purchase. Thi360 delivers the exact content published at the time the Customer completes payment.",
-        "Exams on Thi360 are practice exams. Scores are for study reference only, are not official examination results, and do not replace announcements from examination authorities."
+        "The question count, duration, structure, attempt allowance, and result review level of each exam are published on the exam detail page prior to purchase. thi360.vn delivers the exact content published at the time the Customer completes payment.",
+        "Exams on thi360.vn are practice exams. Scores are for study reference only, are not official examination results, and do not replace announcements from examination authorities."
       ]
     },
     {
@@ -65,7 +65,7 @@
         "The Customer registers an account and verifies their email address.",
         "The Customer selects an exam or bundle and reviews its details, price, and benefits.",
         "The Customer confirms the purchase and pays through the VNPAY gateway.",
-        "Once the payment gateway confirms a successful transaction, Thi360 grants the exam to the \"My exams\" section of the account.",
+        "Once the payment gateway confirms a successful transaction, thi360.vn grants the exam to the \"My exams\" section of the account.",
         "The Customer starts an attempt, completes the exam, and submits within the allotted time.",
         "The Customer views results, reviews answers according to the exam's benefits, and receives technical support when needed."
       ]
@@ -79,8 +79,8 @@
       "type": "list",
       "ordered": false,
       "items": [
-        "Selling prices published on the detail page and purchase confirmation screen already include taxes and fees. Thi360 does not collect any additional amount beyond the total shown on the purchase confirmation screen.",
-        "Online payment is processed via the VNPAY gateway. Thi360 does not receive or store Customers' card or bank account details.",
+        "Selling prices published on the detail page and purchase confirmation screen already include taxes and fees. thi360.vn does not collect any additional amount beyond the total shown on the purchase confirmation screen.",
+        "Online payment is processed via the VNPAY gateway. thi360.vn does not receive or store Customers' card or bank account details.",
         "Discount codes (vouchers) apply according to each code's conditions. Each order is paid in a single transaction for the full order amount.",
         "Unpaid orders expire automatically after the hold period shown on the order details screen."
       ]
@@ -96,7 +96,7 @@
       "items": [
         "Customers must be at least 15 years old. Customers under 15 years old require consent from a parent or legal guardian.",
         "Each account is for one individual only. An exam attempt may be open on only one device at a time.",
-        "Service may be interrupted during maintenance, technical incidents, or force majeure events. Thi360 gives advance notice for scheduled maintenance."
+        "Service may be interrupted during maintenance, technical incidents, or force majeure events. thi360.vn gives advance notice for scheduled maintenance."
       ]
     },
     {
@@ -109,7 +109,7 @@
       "ordered": false,
       "items": [
         "Exams are granted immediately after the payment gateway confirms a successful transaction.",
-        "If payment has been completed but the exam has not appeared yet, the order shows \"Checking\". Thi360 completes granting access within 48 business hours (08:00–17:30, Monday to Friday, excluding public holidays) from receipt of valid payment. The Customer does not need to pay again.",
+        "If payment has been completed but the exam has not appeared yet, the order shows \"Checking\". thi360.vn completes granting access within 48 business hours (08:00–17:30, Monday to Friday, excluding public holidays) from receipt of valid payment. The Customer does not need to pay again.",
         "The Customer checks the granted exam and reports any discrepancy (if any) via support email with the order code.",
         "Each attempt has an expiration period (if applicable) shown on the exam card in \"My exams\". Once an attempt has started, it counts as used even if the Customer does not submit."
       ]
@@ -123,10 +123,10 @@
       "type": "list",
       "ordered": false,
       "items": [
-        "Thi360 receives technical support requests via email and hotline and responds within 24 business hours (08:00–17:30, Monday to Friday).",
-        "When an attempt is affected by a Thi360 system error (unable to take the exam, lost answers, unable to score), Thi360 grants one replacement attempt for that same exam.",
-        "When an exam contains content errors, Thi360 corrects the content and regrades affected attempts; the regraded score replaces the previous score.",
-        "When service is interrupted for 48 hours or more due to an error by Thi360, the validity period of remaining active attempts is extended by the corresponding downtime."
+        "thi360.vn receives technical support requests via email and hotline and responds within 24 business hours (08:00–17:30, Monday to Friday).",
+        "When an attempt is affected by a thi360.vn system error (unable to take the exam, lost answers, unable to score), thi360.vn grants one replacement attempt for that same exam.",
+        "When an exam contains content errors, thi360.vn corrects the content and regrades affected attempts; the regraded score replaces the previous score.",
+        "When service is interrupted for 48 hours or more due to an error by thi360.vn, the validity period of remaining active attempts is extended by the corresponding downtime."
       ]
     },
     {
@@ -136,7 +136,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Accounts and purchased exams belong personally to the Customer and may not be transferred, rented, lent, or shared. Thi360 reserves the right to lock the account and terminate service without refund upon detecting a violation."
+      "text": "Accounts and purchased exams belong personally to the Customer and may not be transferred, rented, lent, or shared. thi360.vn reserves the right to lock the account and terminate service without refund upon detecting a violation."
     },
     {
       "type": "heading",
@@ -145,7 +145,7 @@
     },
     {
       "type": "paragraph",
-      "text": "Purchased exams and bundles cannot be exchanged for other exams. In case of an accidental purchase, the Customer may submit a request via support email within 7 days from the date access was granted; Thi360 considers exchanging it for an exam of the same value if no attempt from that order has started."
+      "text": "Purchased exams and bundles cannot be exchanged for other exams. In case of an accidental purchase, the Customer may submit a request via support email within 7 days from the date access was granted; thi360.vn considers exchanging it for an exam of the same value if no attempt from that order has started."
     },
     {
       "type": "heading",
@@ -167,11 +167,11 @@
       "rows": [
         [
           "Payment completed but exam was not granted due to a technical error",
-          "Error confirmed by Thi360, lasting more than 72 hours, with no attempt from the order started",
+          "Error confirmed by thi360.vn, lasting more than 72 hours, with no attempt from the order started",
           "100%"
         ],
         [
-          "Thi360 discontinues a sold exam or materially changes its content without notice",
+          "thi360.vn discontinues a sold exam or materially changes its content without notice",
           "Request submitted within 7 days of the change, for unused attempts",
           "100% of unused portion"
         ],
@@ -182,7 +182,7 @@
         ],
         [
           "Payment recorded after the Customer self-deleted their account",
-          "Exam is not granted; Thi360 proactively issues a refund",
+          "Exam is not granted; thi360.vn proactively issues a refund",
           "100%"
         ]
       ]
@@ -215,7 +215,7 @@
       "ordered": true,
       "items": [
         "The Customer submits a request via support email within 7 days of the incident, including the order code, username, and description.",
-        "Thi360 responds within 3 business days.",
+        "thi360.vn responds within 3 business days.",
         "If approved, the refund is returned within 7 business days to the original payment method. Payment gateway service fees (if any) are non-refundable."
       ]
     },
@@ -227,7 +227,7 @@
     {
       "type": "heading",
       "level": 3,
-      "text": "a. Of Thi360"
+      "text": "a. Of thi360.vn"
     },
     {
       "type": "list",
@@ -255,7 +255,7 @@
     },
     {
       "type": "paragraph",
-      "text": "All content on Thi360 (exam papers, answer keys, solutions, interface) is the intellectual property of Thi360 or its licensors. Customers may use it solely for personal study."
+      "text": "All content on thi360.vn (exam papers, answer keys, solutions, interface) is the intellectual property of thi360.vn or its licensors. Customers may use it solely for personal study."
     },
     {
       "type": "heading",
@@ -266,8 +266,8 @@
       "type": "list",
       "ordered": false,
       "items": [
-        "Thi360 reserves the right to suspend or terminate service without refund for accounts that violate these terms.",
-        "Thi360 may amend these terms. Amended versions are published on thi360.vn and in the app with an effective date; continued use of the service after that date constitutes acceptance of the amended terms.",
+        "thi360.vn reserves the right to suspend or terminate service without refund for accounts that violate these terms.",
+        "thi360.vn may amend these terms. Amended versions are published on thi360.vn and in the app with an effective date; continued use of the service after that date constitutes acceptance of the amended terms.",
         "Disputes are first resolved through negotiation. If negotiation fails, disputes are brought before competent authorities in Vietnam under applicable law."
       ]
     },
