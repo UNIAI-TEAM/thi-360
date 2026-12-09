@@ -16,7 +16,6 @@ export function isCombinationBranch(value: unknown): value is (typeof COMBINATIO
 
 export const BEHAVIOR_WARNING_GROUP_CODES: Record<string, true> = {
   QUESTION_FORMAT: true,
-  TASK_TYPE: true,
 };
 
 export const CATALOG_ERROR_CODES = [

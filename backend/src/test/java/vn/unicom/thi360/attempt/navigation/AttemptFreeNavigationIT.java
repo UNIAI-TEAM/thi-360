@@ -1544,7 +1544,7 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
     private GrantOrderResult.Line grant(
             UUID userId, UUID examId, Integer versionNo, int attempts, List<String> optionCodes) {
         return AttemptTestFixtures.grantExam(
-                grantService, userId, examId, attempts, optionCodes, "SCORE_AND_ANSWERS", versionNo);
+                grantService, userId, examId, attempts, optionCodes, versionNo);
     }
 
     private AttemptPrepareResponse getPrepare(UUID userId, UUID entitlementId) throws Exception {
@@ -1794,7 +1794,6 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
                                     "NB",
                                     null,
                                     null,
-                                    null,
                                     List.of(),
                                     List.of(),
                                     "<p>AT-8 audio question</p>",
@@ -1855,9 +1854,7 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
                             3,
                             true,
                             true,
-                            true,
                             null,
-                            "SCORE_AND_ANSWERS",
                             "Description",
                             null,
                             revForListing));

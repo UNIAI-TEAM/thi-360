@@ -30,7 +30,6 @@ public enum ImportField {
     ANSWER_FORMAT("answerFormat"),
     GRADING_GUIDE("gradingGuide"),
     COMMON_MISTAKES("commonMistakes"),
-    TASK_TYPE("taskType"),
     KEEP_OPTION_ORDER("keepOptionOrder");
 
     private final String code;

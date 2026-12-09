@@ -101,8 +101,8 @@ class SupportSourceJourneyTest {
         click(hasTestTag(HistoryTestTags.rowViewResultButton(attempt)))
         await(hasTestTag(ResultTestTags.screenFor(attempt))).assertExists()
         val list=await(hasTestTag(ResultTestTags.CONTENT_LIST))
-        list.performScrollToNode(hasTestTag(ResultTestTags.SCORE_ONLY_NOTE))
-        ui.onNodeWithTag(ResultTestTags.REVIEW_BUTTON).assertDoesNotExist()
+        list.performScrollToNode(hasTestTag(ResultTestTags.REVIEW_BUTTON))
+        ui.onNodeWithTag(ResultTestTags.REVIEW_BUTTON).assertExists()
         ui.onNode(textButton(R.string.support_report)).assertDoesNotExist()
     }
 }

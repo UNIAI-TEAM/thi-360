@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { ADMIN_URL, adminApi, loginAdmin, RUN_ID } from "./helpers/editor-qa";
-import { allSections, collectIssues, forceBlockOmitted, getExam, getStructure, saveStructureInUi, SCENARIO_TIMEOUT_MS } from "./helpers/wave-2b";
+import { allSections, collectIssues, getExam, getStructure, saveStructureInUi, SCENARIO_TIMEOUT_MS } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
 
@@ -99,7 +99,7 @@ test("THPTQG Lý: Ma trận độ khó 8/6/4 lưu được và Kiểm tra không
 });
 
 for (const kind of ["HSCA", "VSAT"] as const) {
-  test(`omittedReenableViaApi: ${kind} Văn không cho bật lại dòng Viết`, async ({ context }) => {
+  test(`omittedReenableViaApi: ${kind} Văn cho bật lại dòng Viết không bị khóa (uniworkos 1769)`, async ({ context }) => {
     await loginAdmin(context, "vi");
     const admin = await adminApi();
     const id = await createExam(admin, {
@@ -113,12 +113,17 @@ for (const kind of ["HSCA", "VSAT"] as const) {
     const before = await getStructure(admin, id);
     const writing = allSections(before).flatMap((section) => section.blocks ?? []).find((block) => block.questionType === "ESSAY" && block.omitted === true);
     expect(writing?.id).toBeTruthy();
-    await forceBlockOmitted(admin, id, writing!.id!, false);
+    writing!.omitted = false;
+    const put = await admin.api.put(`${ADMIN_URL}/api/v1/admin/exams/${id}/structure`, {
+      headers: admin.headers,
+      data: { parts: before.parts, examQuotas: before.examQuotas ?? [], expectedRevision: before.revision },
+    });
+    expect(put.status(), await put.text()).toBe(200);
     const after = await getStructure(admin, id);
     expect(allSections(after).flatMap((section) => section.blocks ?? []).find((block) => block.id === writing!.id)?.omitted).toBe(false);
     const check = await admin.api.post(`${ADMIN_URL}/api/v1/admin/exams/${id}/check`, { headers: admin.headers, data: { scope: "EXAM" } });
     expect(check.status(), await check.text()).toBeLessThan(300);
-    expect(collectIssues(await check.json()).map((issue) => issue.code)).toContain("OMITTED_BLOCK_LOCKED");
+    expect(collectIssues(await check.json()).map((issue) => issue.code)).not.toContain("OMITTED_BLOCK_LOCKED");
   });
 
   test(`lockedCountViaApi: ${kind} Toán SUBJECT sửa số câu dòng không còn báo khóa (uniworkos 1769)`, async ({ context }) => {

@@ -80,4 +80,24 @@ describe("CardList / ListCard", () => {
     await userEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  it("thẻ danh sách và tiêu đề tương tác dùng token 150 ms và tôn trọng giảm chuyển động", () => {
+    render(
+      <CardList aria-label="Danh sách">
+        <CardListItem>
+          <ListCard title={<ListCardTitleLink href="/a">Mục A</ListCardTitleLink>} />
+        </CardListItem>
+      </CardList>,
+    );
+    expect(screen.getByRole("listitem")).toHaveClass(
+      "duration-(--duration-fast)",
+      "ease-(--ease-out)",
+      "motion-reduce:transition-none",
+    );
+    expect(screen.getByRole("link", { name: "Mục A" })).toHaveClass(
+      "duration-(--duration-fast)",
+      "ease-(--ease-out)",
+      "motion-reduce:transition-none",
+    );
+  });
 });

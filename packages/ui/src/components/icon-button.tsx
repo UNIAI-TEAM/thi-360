@@ -9,7 +9,7 @@ import { Tooltip } from "./tooltip";
 
 const iconButtonVariants = cva(
   [
-    "inline-flex shrink-0 items-center justify-center rounded-lg transition-colors duration-150 motion-reduce:transition-none",
+    "inline-flex shrink-0 items-center justify-center rounded-lg press-scale-icon",
     "[&_svg]:size-[18px] aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
     focusRing,
   ],

@@ -5,7 +5,9 @@ import {
   Badge,
   Button,
   Card,
+  CollapsibleChevron,
   EmptyState,
+  ExpandablePanel,
   IconButton,
   ListCard,
   LiveStatus,
@@ -18,7 +20,7 @@ import {
   TabsTrigger,
   type TableCards,
 } from "@thi360/ui";
-import { ArrowRight, ChevronDown, ClipboardCheck, Eye, Info, LoaderCircle, RefreshCw, SearchCheck, TriangleAlert } from "lucide-react";
+import { ArrowRight, ClipboardCheck, Eye, Info, LoaderCircle, RefreshCw, SearchCheck, TriangleAlert } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { createContext, Fragment, type RefObject, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -784,13 +786,10 @@ function BlocksSection({
           onClick={() => onOpenChange(!open)}
         >
           {t(open ? "blocks.collapse" : "blocks.expand")}
-          <ChevronDown
-            aria-hidden
-            className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-          />
+          <CollapsibleChevron open={open} />
         </Button>
       </div>
-      <div id="review-blocks-panel" hidden={!open}>
+      <ExpandablePanel id="review-blocks-panel" open={open}>
         <Tabs value={active} onValueChange={onValueChange}>
           <TabsList aria-label={t("blocks.tabsLabel")}>
             {result.paths.map((path) => (
@@ -807,7 +806,7 @@ function BlocksSection({
             </TabsContent>
           ))}
         </Tabs>
-      </div>
+      </ExpandablePanel>
     </section>
   );
 }

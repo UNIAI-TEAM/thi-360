@@ -697,6 +697,7 @@ private struct VactComponentCard: View {
     let locale: AppLocale
 
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isExpanded: Bool = false
 
     var body: some View {
@@ -740,6 +741,10 @@ private struct VactComponentCard: View {
                     Capsule()
                         .fill(palette.primaryFillColor)
                         .frame(width: max(0, proxy.size.width * clamped))
+                        .animation(
+                            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
+                            value: clamped
+                        )
                 }
             }
             .frame(height: 6)
@@ -749,7 +754,9 @@ private struct VactComponentCard: View {
                 Divider()
 
                 Button {
-                    isExpanded.toggle()
+                    Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
+                        isExpanded.toggle()
+                    }
                 } label: {
                     HStack(spacing: 8) {
                         Text(toggleLabel)
@@ -758,10 +765,11 @@ private struct VactComponentCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(palette.primaryTextColor)
-                            .accessibilityHidden(true)
+                        AnimatedChevron(
+                            isExpanded: isExpanded,
+                            font: .caption.weight(.bold),
+                            color: palette.primaryTextColor
+                        )
                     }
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
@@ -785,7 +793,11 @@ private struct VactComponentCard: View {
                     isButton: true,
                     isEnabled: true,
                     isSelected: isExpanded,
-                    action: { isExpanded.toggle() }
+                    action: {
+                        Motion.withAnimation(reduceMotion: reduceMotion, Motion.smooth) {
+                            isExpanded.toggle()
+                        }
+                    }
                 )
 
                 if isExpanded {
@@ -841,9 +853,15 @@ private struct VactComponentCard: View {
                             .resultProbe(id: subId, label: "\(subLabel) | \(countLabel) | \(subRatio)")
                         }
                     }
+                    .transition(Motion.expandTransition(reduceMotion: reduceMotion))
                 }
             }
         }
+        .animation(
+            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
+            value: isExpanded
+        )
+        .clipped()
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.bgSubtleColor))

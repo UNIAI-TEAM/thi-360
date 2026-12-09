@@ -507,7 +507,7 @@ class AccountIsolationSmokeTest {
                     } else {
                         jsonResp(
                             200,
-                            """{"items":[{"attemptId":"$HISTORY_ALPHA_ID","examId":"00000000-0000-7000-8000-000000000401","examVersionNo":1,"examName":"$HISTORY_ALPHA_NAME","examKindCode":"HSA","scope":"FULL","partCode":null,"subjectCode":null,"choices":{},"attemptNo":1,"startedAt":"$nowIso","finishedAt":"$nowIso","gradedAt":"$nowIso","state":"SCORED","regrading":false,"regradingLabel":null,"practiceScoring":"RAW","rawScore":90.0,"displayScore":90.0,"maxScore":100.0,"scaleMax":100.0,"action":"VIEW_RESULT","resultView":"FULL_SOLUTION","faultFlag":null,"faultReason":null,"compensated":false}],"page":0,"size":20,"totalItems":1,"totalPages":1}""",
+                            """{"items":[{"attemptId":"$HISTORY_ALPHA_ID","examId":"00000000-0000-7000-8000-000000000401","examVersionNo":1,"examName":"$HISTORY_ALPHA_NAME","examKindCode":"HSA","scope":"FULL","partCode":null,"subjectCode":null,"choices":{},"attemptNo":1,"startedAt":"$nowIso","finishedAt":"$nowIso","gradedAt":"$nowIso","state":"SCORED","regrading":false,"regradingLabel":null,"practiceScoring":"RAW","rawScore":90.0,"displayScore":90.0,"maxScore":100.0,"scaleMax":100.0,"action":"VIEW_RESULT","faultFlag":null,"faultReason":null,"compensated":false}],"page":0,"size":20,"totalItems":1,"totalPages":1}""",
                         )
                     }
                 }

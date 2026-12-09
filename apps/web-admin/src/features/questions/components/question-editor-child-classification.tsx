@@ -16,7 +16,7 @@ const INHERIT = "__inherit__";
 
 /**
  * Phân loại riêng của một câu con (PBI-03 mục 4.2, 10): khối lớp, độ khó, kiến thức. Mặc định kế thừa của bộ; chọn giá
- * trị khác là ghi đè riêng cho câu con. Môn học, dạng bài và năng lực luôn theo bộ.
+ * trị khác là ghi đè riêng cho câu con. Môn học và năng lực luôn theo bộ.
  */
 export function ChildClassification({ index, reference }: { index: number; reference: ContentReference }) {
   const t = useTranslations("questions.editor.set.classification");

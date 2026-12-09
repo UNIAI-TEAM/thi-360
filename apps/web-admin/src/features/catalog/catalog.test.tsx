@@ -108,21 +108,6 @@ const SYSTEM_FORMAT_GROUP: CatalogGroupResponse = {
   version: 0,
 };
 
-const SYSTEM_TASK_TYPE_GROUP: CatalogGroupResponse = {
-  id: "grp-task-type",
-  code: "TASK_TYPE",
-  nameVi: "Dạng bài",
-  nameEn: "Task Type",
-  status: "ACTIVE",
-  type: "SYSTEM",
-  system: true,
-  kind: "SIMPLE",
-  refGroups: [],
-  itemCount: 0,
-  createdAt: "2026-11-14T00:00:00Z",
-  updatedAt: "2026-11-14T00:00:00Z",
-  version: 0,
-};
 const SYSTEM_COMBINATION_GROUP: CatalogGroupResponse = {
   id: "grp-combination",
   code: "SUBJECT_COMBINATION",
@@ -318,7 +303,6 @@ function createMockApi(overrides: Partial<CatalogApi> = {}): CatalogApi {
       pageOfGroups([
         SYSTEM_SUBJECT_GROUP,
         SYSTEM_FORMAT_GROUP,
-        SYSTEM_TASK_TYPE_GROUP,
         SYSTEM_COMBINATION_GROUP,
         CUSTOM_SOURCE_GROUP,
       ]),
@@ -1514,7 +1498,7 @@ describe("CatalogView: dialog nhóm và dialog giá trị", { timeout: 20_000 },
     expect(nameViInput).toHaveValue("Nguồn câu hỏi mới");
   });
 
-  it("dialog giá trị: không có ô value, nameVi bắt buộc, nameEn không bắt buộc, cảnh báo QUESTION_FORMAT/TASK_TYPE và khóa mã khi CATALOG_CODE_LOCKED", async () => {
+  it("dialog giá trị: không có ô value, nameVi bắt buộc, nameEn không bắt buộc, cảnh báo QUESTION_FORMAT và khóa mã khi CATALOG_CODE_LOCKED", async () => {
     const updateItemMock = vi
       .fn<CatalogApi["updateItem"]>()
       .mockRejectedValueOnce(new CatalogApiError(409, "locked", "CATALOG_CODE_LOCKED"));
@@ -1573,15 +1557,6 @@ describe("CatalogView: dialog nhóm và dialog giá trị", { timeout: 20_000 },
     expect(itemCodeInput).toBeDisabled();
     expect(itemCodeInput).toHaveValue("TOAN");
     expect(itemNameEnInput).toHaveValue("Maths");
-  });
-
-  it("chuyển sang TASK_TYPE vẫn hiện cảnh báo chức năng xử lý tương ứng", async () => {
-    renderCatalog({ search: "group=TASK_TYPE" });
-    await userEvent.click(await screen.findByRole("button", { name: "Thêm giá trị" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(
-      within(dialog).getByText("Thêm giá trị không tự tạo chức năng xử lý tương ứng."),
-    ).toBeInTheDocument();
   });
 
   it("tạo mới nhóm tùy chỉnh, tìm kiếm trong cột nhóm và xóa nhóm rỗng kèm lý do", async () => {
@@ -2376,7 +2351,6 @@ function createTreeMockApi(overrides: Partial<CatalogApi> = {}): CatalogApi {
       pageOfGroups([
         SYSTEM_SUBJECT_GROUP,
         SYSTEM_FORMAT_GROUP,
-        SYSTEM_TASK_TYPE_GROUP,
         SYSTEM_COMBINATION_GROUP,
         SYSTEM_KNOWLEDGE_GROUP,
         CUSTOM_SOURCE_GROUP,

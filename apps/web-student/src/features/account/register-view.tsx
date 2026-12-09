@@ -353,7 +353,7 @@ export function RegisterView({
             <Link
               href="/"
               className={cn(
-                "text-label font-medium text-primary-text transition-colors duration-150 hover:underline",
+                "text-label font-medium text-primary-text transition-colors duration-(--duration-fast) ease-(--ease-out) hover:underline motion-reduce:transition-none",
                 coarseTextHitArea,
               )}
             >

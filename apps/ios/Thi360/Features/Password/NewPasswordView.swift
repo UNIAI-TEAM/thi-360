@@ -145,7 +145,7 @@ struct NewPasswordView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityIdentifier("password.reset.backToLoginButton")
             }
         }
@@ -272,7 +272,7 @@ struct NewPasswordView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityIdentifier("session.mustChangePassword.signOut")
             }
 
@@ -287,7 +287,7 @@ struct NewPasswordView: View {
                                 .fill(palette.bgSubtleColor)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityValue(isRegularLayout ? "regular" : "compact")
                 .accessibilityIdentifier("changePassword.probe.toggleSizeClass")
             }

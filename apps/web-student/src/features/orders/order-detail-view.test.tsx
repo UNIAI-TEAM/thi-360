@@ -31,8 +31,7 @@ function makeDetail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     discountApplied: "COMBINED",
     amountDueVnd: 310000,
     attemptsGranted: 3,
-    benefits: { aiExplanation: true, strengthWeakness: false, practice: false } as unknown as OrderDetail["benefits"],
-    resultView: "FULL_SOLUTION",
+    benefits: { aiExplanation: true, strengthWeakness: false } as unknown as OrderDetail["benefits"],
     paymentMethod: "VNPAY",
     state: "PENDING_PAYMENT",
     expiresAt: "2026-11-17T03:27:00Z",
@@ -48,7 +47,6 @@ function makeDetail(overrides: Partial<OrderDetail> = {}): OrderDetail {
         optionCodes: [],
         attemptsGranted: 3,
         benefits: {},
-        resultView: "FULL_SOLUTION",
         position: 1,
       },
     ],
@@ -585,5 +583,48 @@ describe("OrderDetailView · AC-14 & AC-21", () => {
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Hủy đơn" }));
     await waitFor(() => expect(cancelOrder).toHaveBeenCalledTimes(4));
     expect(cancelOrder.mock.calls[3]?.[1]).not.toBe(key1);
+  });
+
+  it("UNI-3121 AC-2 (AC68): đơn cũ có khoá practice=true mở không lỗi, giữ ghi chú và không hiện Ôn luyện bổ sung hay Mức xem kết quả", async () => {
+    const legacyOrder = makeDetail({
+      code: "DH261110LEGACY",
+      state: "FULFILLED",
+      benefits: {
+        aiExplanation: true,
+        strengthWeakness: false,
+        practice: true,
+        note: "Ghi chú quyền lợi đơn lịch sử",
+      } as unknown as OrderDetail["benefits"],
+    });
+
+    const viView = renderWithProviders(
+      <OrderDetailView
+        code="DH261110LEGACY"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrderDetail={async () => legacyOrder}
+      />,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Đơn DH261110LEGACY" })).toBeInTheDocument();
+    expect(screen.getByText("Giải thích bằng AI: Có")).toBeInTheDocument();
+    expect(screen.getByText("Đánh giá điểm mạnh, điểm yếu: Không")).toBeInTheDocument();
+    expect(screen.getByText("Ghi chú quyền lợi đơn lịch sử")).toHaveAttribute("data-exam-content");
+    expect(screen.queryByText(/Ôn luyện bổ sung|Mức xem kết quả/)).toBeNull();
+    viView.unmount();
+
+    renderWithProviders(
+      <OrderDetailView
+        code="DH261110LEGACY"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrderDetail={async () => legacyOrder}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Order DH261110LEGACY" })).toBeInTheDocument();
+    expect(screen.getByText("AI explanations: Yes")).toBeInTheDocument();
+    expect(screen.getByText("Strengths and weaknesses report: No")).toBeInTheDocument();
+    expect(screen.getByText("Ghi chú quyền lợi đơn lịch sử")).toBeInTheDocument();
+    expect(screen.queryByText(/Extra practice|Result detail/)).toBeNull();
   });
 });

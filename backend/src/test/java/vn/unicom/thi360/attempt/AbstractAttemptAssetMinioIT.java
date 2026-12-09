@@ -223,7 +223,7 @@ abstract class AbstractAttemptAssetMinioIT extends AbstractAttemptDsIT {
     private UUID createReadyQuestion(String contentHtml, List<UUID> attachmentIds) throws Exception {
         UUID adminId = UUID.randomUUID();
         SaveQuestionRequest req = new SaveQuestionRequest(
-                QuestionType.SINGLE_CHOICE, "TOAN", "G12", "TH", null, null, null,
+                QuestionType.SINGLE_CHOICE, "TOAN", "G12", "TH", null, null,
                 List.of(), List.of(), contentHtml, null, List.of(), attachmentIds,
                 new QuestionBody.SingleChoiceBody(
                         QuestionType.SINGLE_CHOICE,

@@ -371,7 +371,6 @@ class AttemptAudioSchemaMigrationIT extends AbstractIntegrationTest {
                         examId,
                         2,
                         List.of("CS"),
-                        "SCORE_AND_ANSWERS",
                         serving.version().versionNo());
 
         MvcResult startRes =

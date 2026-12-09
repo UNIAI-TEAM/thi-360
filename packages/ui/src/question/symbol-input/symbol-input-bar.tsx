@@ -70,7 +70,7 @@ export function SymbolInputBar({
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => handleInsert(sym)}
           className={cn(
-            "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-surface px-2.5 text-title font-semibold text-text shadow-xs transition-colors duration-150 motion-reduce:transition-none",
+            "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-surface px-2.5 text-title font-semibold text-text shadow-xs transition-colors duration-(--duration-instant) ease-(--ease-out) motion-reduce:transition-none",
             "hover:border-border-strong hover:bg-subtle active:bg-primary-50",
             "disabled:pointer-events-none disabled:opacity-50",
             focusRing,

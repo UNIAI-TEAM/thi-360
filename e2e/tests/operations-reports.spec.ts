@@ -201,20 +201,8 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
             await page.screenshot({path:info.outputPath("BC-01-" + width + ".png")});
           }
           await page.getByLabel(/From date|Từ ngày/).fill("2000-01-01");
-          await page
-            .getByRole("link", {
-              name: /Reconcile snapshot|Xem chi tiết đối chiếu/,
-            })
-            .click();
-          await expect(page).toHaveURL((url) =>
-            url.pathname === "/reports/reconcile" && url.searchParams.get("snapshot") === id,
-          );
           await expect(page.locator("#report-result")).toContainText(c.day, {timeout: 30000});
-          await expect(page.locator('header[data-slot="detail-header"]').getByRole("heading",{level:1})).toBeVisible();
           if(!empty)await expect(page.locator("#report-result").getByRole(width===320?"list":"table").first()).toBeVisible();
-          if (name === "payment") {
-            await page.screenshot({path:info.outputPath("BC-02-" + width + ".png")});
-          }
           const trigger = page.getByRole("button", {
             name: /Export CSV|Xuất CSV/,
           });

@@ -948,7 +948,7 @@ export function AttemptAudioPlayer({
             className="h-2 w-full overflow-hidden rounded-full bg-subtle"
           >
             <div
-              className="h-full rounded-full bg-primary-fill transition-[width] duration-150 motion-reduce:transition-none"
+              className="h-full rounded-full bg-primary-fill transition-[width] duration-(--duration-spring-smooth) ease-(--ease-spring-smooth) motion-reduce:transition-none"
               style={{ width: `${progressPercent}%` }}
             />
           </div>

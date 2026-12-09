@@ -310,11 +310,8 @@ describe("trang Tạo bài thi, nhánh thật: đổi lựa chọn sau khi sửa
     part(1, "Văn", 50, 60, [section("LITERATURE", 50)]),
   ]);
 
-  // [nhãn, ô chọn đổi]: cả hai đi qua `requestScope`, bảng đã sửa thì hỏi trước khi nạp lại.
-  it.each([
-    ["kỳ thi", (user: UserEvent) => pickKind(user, "QDA")],
-    ["phần", (user: UserEvent) => user.click(screen.getByRole("checkbox", { name: "Văn" }))],
-  ])("đổi %s sau khi sửa bảng: hỏi xác nhận, Giữ lựa chọn cũ không mất số đã sửa", async (_label, change) => {
+  // [nhãn, ô chọn đổi]: cả hai đi qua `requestScope`, áp dụng và nạp lại mẫu mới ngay lập tức (UNI-3060 / 1769).
+  it("đổi kỳ thi sau khi sửa bảng: nạp lại mẫu mới ngay, không hiện dải xác nhận", async () => {
     createServer([...ALL_TEMPLATES, HSA_PART_MATH, HSA_PART_LIT]).install();
     const user = await renderPage();
     await user.click(screen.getByRole("radio", { name: /^Theo phần/ }));
@@ -322,13 +319,25 @@ describe("trang Tạo bài thi, nhánh thật: đổi lựa chọn sau khi sửa
     const count = screen.getByRole("textbox", { name: /^Số câu của/ });
     await user.clear(count);
     await user.type(count, "7");
-    await change(user);
-    const dialog = await screen.findByRole("alert");
-    expect(within(dialog).getByText(/Đổi sang/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Giữ lựa chọn cũ" }));
-    expect(kindSelect()).toHaveTextContent(/\(HSA\)/);
-    expect(screen.getByRole("checkbox", { name: "Toán" })).toBeChecked();
-    expect(screen.getByRole("textbox", { name: /^Số câu của/ })).toHaveValue("7");
+    await pickKind(user, "QDA");
+    await waitFor(() => expect(kindSelect()).toHaveTextContent(/\(QDA\)/));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Đổi sang/)).toBeNull();
+  }, 20_000);
+
+  it("đổi phần sau khi sửa bảng: nạp lại ngay theo lựa chọn phần mới, không hiện dải xác nhận", async () => {
+    createServer([...ALL_TEMPLATES, HSA_PART_MATH, HSA_PART_LIT]).install();
+    const user = await renderPage();
+    await user.click(screen.getByRole("radio", { name: /^Theo phần/ }));
+    expect(await screen.findByRole("checkbox", { name: "Toán" })).toBeChecked();
+    const count = screen.getByRole("textbox", { name: /^Số câu của/ });
+    await user.clear(count);
+    await user.type(count, "7");
+    await user.click(screen.getByRole("checkbox", { name: "Văn" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Đổi sang/)).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Văn" })).toBeChecked();
+    expect(screen.getAllByRole("textbox", { name: /^Số câu của/ }).map((el) => (el as HTMLInputElement).value)).toEqual(["50", "50"]);
   }, 20_000);
 });
 

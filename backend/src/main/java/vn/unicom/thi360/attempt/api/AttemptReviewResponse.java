@@ -12,11 +12,10 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 @Schema(
         name = "AttemptReviewResponse",
-        description = "Xem lại bài làm theo mức result_view (SCORE_AND_ANSWERS hoặc FULL_SOLUTION, LT §10.2)")
+        description = "Xem lại bài làm gồm đáp án, lời giải và nhận xét tự luận đã chấm")
 public record AttemptReviewResponse(
         UUID attemptId,
         AttemptState state,
-        String resultView,
         String selectedPartCode,
         List<ReviewPartView> parts,
         List<ReviewItemView> items,

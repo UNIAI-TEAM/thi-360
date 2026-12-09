@@ -395,7 +395,7 @@ public final class RandomCaseGenerator {
      */
     private OracleCase choiceGroupChoice() {
         int hi = 3 + random.nextInt(2); // 3..4
-        int lo = 2;
+        int lo = hi - 1;
         List<SectionOnPath> sections = new ArrayList<>();
         Map<GroupQuota, List<PathCandidate>> sources = new LinkedHashMap<>();
         // ~25% ca: mọi môn NATURAL (tối đa đối xứng); còn lại gắn ngẫu nhiên hai nhóm

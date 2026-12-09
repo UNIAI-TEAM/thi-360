@@ -14,7 +14,6 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 
@@ -35,73 +34,7 @@ public class ExamCheckValidity {
 
     public record Assessment(String status, String invalidReason) { }
 
-    /**
-     * SQL for the template policy of the exam aliased {@code e}: only the non-default flags, {@code '{}'} when the
-     * exam has the default policy. {@code unpublishable}: the standard default SUBJECT template of its kind and
-     * subject has {@code publishable = false}; {@code omittedLocked}: the template it was loaded from locks V1-omitted
-     * groups; {@code lockHash}: a hash of that template's structure while {@code omitted_locked} is on.
-     */
-    String currentPolicy(String e) {
-        String loaded = "SELECT 1 FROM exam.exam_template ft WHERE ft.code = " + e + ".template_code AND ";
-        return "jsonb_strip_nulls(jsonb_build_object("
-                + "'unpublishable', " + unpublishable(e) + ", "
-                + "'omittedLocked', CASE WHEN EXISTS (" + loaded + "ft.omitted_locked) THEN true END, "
-                + "'lockHash', (SELECT md5(ft.structure::text) FROM exam.exam_template ft WHERE ft.code = "
-                + e + ".template_code AND ft.omitted_locked)))";
-    }
-
-    /**
-     * The template policy of one exam as a check reads it now ({@code {}} for the default policy). A check captures
-     * it when it reads its input, so a template that changes before the result is saved is detected at save.
-     */
-    public JsonNode templatePolicy(UUID examId) {
-        List<String> rows = jdbc.queryForList("SELECT " + currentPolicy("e") + "::text FROM exam.exam e WHERE e.id = ?",
-                String.class, examId);
-        if (rows.isEmpty()) return mapper.createObjectNode();
-        try {
-            return mapper.readTree(rows.getFirst());
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Invalid template policy", e);
-        }
-    }
-
-    /**
-     * The (kind, subject) pairs whose standard default SUBJECT template is not publishable. The template that decides
-     * is the one {@code ExamTemplateService.findBestMatch} picks (default first, then the latest structure year, then
-     * the highest code), so Java and SQL never select different defaults when two are active (FU-BE15-R2-5).
-     */
-    private List<String[]> unpublishablePairs() {
-        return jdbc.query("SELECT kind_code, subject_code FROM ("
-                + " SELECT DISTINCT ON (kind_code, subject_code) kind_code, subject_code, is_default, part_code, publishable"
-                + " FROM exam.exam_template WHERE scope = 'SUBJECT' AND active AND build_mode = 'STANDARD'"
-                + " AND subject_code IS NOT NULL"
-                + " ORDER BY kind_code, subject_code, is_default DESC, COALESCE(structure_year, 0) DESC,"
-                + " code COLLATE \"C\" DESC) best"
-                + " WHERE is_default AND part_code IS NULL AND NOT publishable",
-                (rs, row) -> new String[] {rs.getString("kind_code"), rs.getString("subject_code")});
-    }
-
-    private String unpublishable(String e) {
-        List<String[]> codes = unpublishablePairs();
-        if (codes.isEmpty()) return "CAST(NULL AS boolean)";
-        Map<String, UUID> kinds = idsByCode("EXAM");
-        Map<String, UUID> subjects = idsByCode("SUBJECT");
-        // UUID text only: no user input reaches this SQL.
-        String pairs = codes.stream()
-                .filter(pair -> kinds.containsKey(pair[0]) && subjects.containsKey(pair[1]))
-                .map(pair -> "('" + kinds.get(pair[0]) + "'::uuid, '" + subjects.get(pair[1]) + "'::uuid)")
-                .collect(java.util.stream.Collectors.joining(", "));
-        if (pairs.isEmpty()) return "CAST(NULL AS boolean)";
-        return "CASE WHEN (" + e + ".kind_item_id, " + e + ".subject_item_id) IN (VALUES " + pairs + ") THEN true END";
-    }
-
-    private Map<String, UUID> idsByCode(String group) {
-        Map<String, UUID> ids = new HashMap<>();
-        for (CatalogItemView item : catalog.listGroupItems(group)) ids.putIfAbsent(item.code(), item.id());
-        return ids;
-    }
-
-    /** SQL boolean: the saved config of run {@code r} still equals the exam's config and template policy. */
+    /** SQL boolean: the saved config of run {@code r} still equals the exam's config. */
     String configMatches(String r, String e) {
         return "((" + r + ".config_snapshot - 'templatePolicy') = (jsonb_build_object("
                 + "'kindItemId', " + e + ".kind_item_id, 'scope', " + e + ".scope, 'partCode', " + e + ".part_code, "
@@ -110,8 +43,7 @@ public class ExamCheckValidity {
                 + "'yearsConfirmed', " + e + ".years_confirmed, "
                 + "'timing', " + e + ".timing, 'durationMinutes', " + e + ".duration_minutes, "
                 + "'maxScore', " + e + ".max_score, 'referenceMax', " + e + ".reference_max, "
-                + "'practiceScoring', " + e + ".practice_scoring) || " + partCodes(e) + ") "
-                + "AND COALESCE(" + r + ".config_snapshot -> 'templatePolicy', '{}'::jsonb) = " + currentPolicy(e) + ")";
+                + "'practiceScoring', " + e + ".practice_scoring) || " + partCodes(e) + "))";
     }
 
     /**
@@ -145,20 +77,13 @@ public class ExamCheckValidity {
         return !rows.isEmpty() && Boolean.TRUE.equals(rows.getFirst());
     }
 
-    /** Subject-form template limits were removed (UNI-1769); no saved check is invalidated by them. */
-    String rulesChanged(String r, String e, String s) {
-        return "false";
-    }
-
     /**
-     * SQL jsonb to store for the exam whose id is bound to {@code examIdParameter}: the config parameter plus
-     * {@code templatePolicy} when the policy is not the default.
+     * Saved whole-exam checks stamped under an older rule set (e.g. before UNI-1769 removed template locks) become
+     * {@code NEEDS_RECHECK} ({@code RULES_CHANGED}); unstamped uncertifiable runs stay as-is.
      */
-    String storedConfig(String configParameter, String examIdParameter) {
-        String policy = currentPolicy("e");
-        return configParameter + " || (SELECT CASE WHEN " + policy + " = '{}'::jsonb THEN '{}'::jsonb"
-                + " ELSE jsonb_build_object('templatePolicy', " + policy + ") END"
-                + " FROM exam.exam e WHERE e.id = " + examIdParameter + ")";
+    String rulesChanged(String r) {
+        return "(" + r + ".result->>'" + ExamCheckRulesStamp.KEY + "' IS NOT NULL AND "
+                + r + ".result->>'" + ExamCheckRulesStamp.KEY + "' <> '" + ExamCheckRulesStamp.CURRENT + "')";
     }
 
     @Transactional(readOnly = true)
@@ -176,7 +101,7 @@ public class ExamCheckValidity {
                 + "s.structure_hash AS current_hash, r.structure_hash AS saved_hash, "
                 + "r.profile_revision, p.revision AS current_profile_revision, "
                 + "r.catalog_revision, r.source_revisions::text AS source_revisions, "
-                + configMatches("r", "e") + " AS config_matches, " + rulesChanged("r", "e", "s") + " AS rules_changed, "
+                + configMatches("r", "e") + " AS config_matches, " + rulesChanged("r") + " AS rules_changed, "
                 + setupMatches("r", "e") + " AS setup_matches "
                 + "FROM exam.exam e LEFT JOIN exam.exam_structure s ON s.exam_id = e.id "
                 + "LEFT JOIN exam.exam_kind_profile p ON p.exam_item_id = e.kind_item_id "

@@ -140,7 +140,6 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
                 List.of(),
                 QuestionType.QUESTION_SET,
                 null,
-                null,
                 List.of(),
                 List.of(),
                 null,
@@ -305,7 +304,7 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
                 List.of(QuestionType.SINGLE_CHOICE, QuestionType.TRUE_FALSE, QuestionType.SHORT_ANSWER,
                         QuestionType.MATCHING), List.of(4), List.of(3, 4));
         var filter = new QuestionSourcePort.Filter(fixture.subjectId("VAN"), List.of(List.of(wanted)), List.of(),
-                QuestionType.QUESTION_SET, null, null, List.of(), List.of(), null, List.of(),
+                QuestionType.QUESTION_SET, null, List.of(), List.of(), null, List.of(),
                 conditions, List.of(), List.of(), List.of(), null, List.of(), QuestionSourcePort.AudioRequirement.ANY,
                 List.of(), null, List.of(), unitRules);
 

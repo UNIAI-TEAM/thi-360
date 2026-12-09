@@ -43,6 +43,10 @@
   color: var(--color-text-secondary);
   font-size: var(--text-field-label);
   font-weight: 650;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .kind[aria-pressed="true"] {
@@ -119,6 +123,11 @@
   border-radius: 50%;
   background: var(--color-surface);
   color: var(--color-text);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
 }
 
 .arrow:disabled { opacity: .45; }
@@ -193,4 +202,8 @@
 
 @media (forced-colors: active) {
   .kind[aria-pressed="true"] { border-color: Highlight; outline: 2px solid Highlight; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kind, .arrow { transition: none; }
 }

@@ -76,3 +76,75 @@ describe("scroll-shadows-y", () => {
     );
   });
 });
+
+describe("tiện ích chuyển động kit-controls (UNI-3090)", () => {
+  it("press-scale và press-scale-icon dùng đúng scale 0.97 / 0.92, nhịp instant -> bouncy, không co khi khóa/bận và tôn trọng giảm chuyển động", () => {
+    const pressStart = code.indexOf("@utility press-scale {");
+    const pressIconStart = code.indexOf("@utility press-scale-icon {");
+    const switchStart = code.indexOf("@utility switch-thumb-motion {");
+    expect(pressStart).toBeGreaterThanOrEqual(0);
+    expect(pressIconStart).toBeGreaterThan(pressStart);
+    expect(switchStart).toBeGreaterThan(pressIconStart);
+
+    const pressBlock = code.slice(pressStart, pressIconStart);
+    const pressIconBlock = code.slice(pressIconStart, switchStart);
+
+    for (const [block, expectedScale] of [
+      [pressBlock, "scale: 0.97;"],
+      [pressIconBlock, "scale: 0.92;"],
+    ] as const) {
+      expect(block).toContain(expectedScale);
+      expect(block).toContain("var(--duration-instant)");
+      expect(block).toContain("var(--duration-spring-bouncy)");
+      expect(block).toContain("var(--ease-spring-bouncy)");
+      expect(block).toContain(':active:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"])');
+      expect(block).toContain("@media (prefers-reduced-motion: no-preference)");
+      expect(block).toContain("@media (prefers-reduced-motion: reduce)");
+      expect(block).toContain("transition: none;");
+    }
+  });
+
+  it("switch-thumb-motion trượt bằng translate theo snappy, giãn ngang 4px khi nhấn và giữ mép phải khi đang bật", () => {
+    const start = code.indexOf("@utility switch-thumb-motion {");
+    const end = code.indexOf("@utility tab-indicator-motion {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const block = code.slice(start, end);
+
+    expect(block).toContain("translate: 1.25rem 0;");
+    expect(block).toContain("translate var(--duration-spring-snappy) var(--ease-spring-snappy)");
+    expect(block).toContain("width: 1.5rem;");
+    expect(block).toContain("translate: 1rem 0;");
+    expect(block).toContain("@media (prefers-reduced-motion: no-preference)");
+    expect(block).toContain("@media (prefers-reduced-motion: reduce)");
+  });
+
+  it("tab-indicator-motion chỉ chuyển tiếp transform, width và height theo snappy khi data-animated=true trong motion-safe", () => {
+    const start = code.indexOf("@utility tab-indicator-motion {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const block = code.slice(start);
+
+    expect(block).toContain('@media (prefers-reduced-motion: no-preference)');
+    expect(block).toContain('&[data-animated="true"]');
+    expect(block).toContain("transform var(--duration-spring-snappy) var(--ease-spring-snappy)");
+    expect(block).toContain("width var(--duration-spring-snappy) var(--ease-spring-snappy)");
+    expect(block).toContain("height var(--duration-spring-snappy) var(--ease-spring-snappy)");
+  });
+
+  it("tokens.css khai báo keyframe tooltip-in/out và check-draw theo đúng token thời lượng", () => {
+    expect(tokensCss).toContain("--animate-tooltip-in: tooltip-in var(--duration-fast) var(--ease-out);");
+    expect(tokensCss).toContain("--animate-tooltip-out: tooltip-out var(--duration-instant) var(--ease-in) forwards;");
+    expect(tokensCss).toContain("--animate-check-draw: check-draw var(--duration-fast) var(--ease-out) both;");
+    expect(tokensCss).toContain("@keyframes tooltip-in");
+    expect(tokensCss).toContain("translate: var(--tooltip-x, 0) var(--tooltip-y, 2px);");
+    expect(tokensCss).toContain("@keyframes check-draw");
+    expect(tokensCss).toContain("stroke-dashoffset: 1;");
+  });
+
+  it("tăng cường tiến bộ <details> dùng chung nằm trong prefers-reduced-motion: no-preference và dùng token smooth/ease-in", () => {
+    expect(code).toContain("@supports (interpolate-size: allow-keywords)");
+    expect(code).toContain("details::details-content");
+    expect(code).toContain("block-size var(--duration-spring-smooth) var(--ease-spring-smooth)");
+    expect(code).toContain("block-size calc(var(--duration-spring-smooth) * 0.65) var(--ease-in)");
+  });
+});

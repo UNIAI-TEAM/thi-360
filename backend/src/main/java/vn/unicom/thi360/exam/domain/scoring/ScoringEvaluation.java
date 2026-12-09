@@ -98,10 +98,6 @@ public final class ScoringEvaluation {
             return level == Level.PART_OVERRIDE || level == Level.SUBJECT_OVERRIDE;
         }
 
-        public boolean isIrt() {
-            return effectiveRule != null && effectiveRule.mode() == ScoringMode.IRT;
-        }
-
         public boolean blocking() {
             return issues.stream().anyMatch(Issue::blocking);
         }
@@ -121,7 +117,6 @@ public final class ScoringEvaluation {
             int questionCount,
             BigDecimal actualTotal,
             BigDecimal targetScale,
-            boolean irt,
             boolean scaleMatch,
             boolean hasOverride,
             boolean needsReview,
@@ -233,16 +228,8 @@ public final class ScoringEvaluation {
         BigDecimal examTargetScale = BigDecimal.ZERO;
         boolean examComplete = true;
         boolean hasAnyTarget = false;
-        boolean allIrt = !units.isEmpty() && units.stream().allMatch(UnitSummary::irt);
         boolean hscaEnglishSeparate = isHscaEnglish(ScoringCatalog.normalizeKind(kindCode), rawCells) && units.size() > 1;
         for (UnitSummary unit : units) {
-            if (unit.irt()) {
-                if (unit.targetScale() != null) {
-                    examTargetScale = examTargetScale.add(unit.targetScale());
-                    hasAnyTarget = true;
-                }
-                continue;
-            }
             if (unit.actualTotal() == null) examComplete = false;
             else examTotal = examTotal.add(unit.actualTotal());
             if (unit.targetScale() != null) {
@@ -251,7 +238,7 @@ public final class ScoringEvaluation {
             }
         }
         // Lead chốt #7 (uninote hsca, old.md): H-SCA Tiếng Anh tách Nghe & Đọc làm hai phần riêng, không gộp tổng chung.
-        BigDecimal finalExamTotal = (allIrt || hscaEnglishSeparate) ? null : (examComplete ? plain(examTotal) : null);
+        BigDecimal finalExamTotal = hscaEnglishSeparate ? null : (examComplete ? plain(examTotal) : null);
         BigDecimal finalTargetScale = hscaEnglishSeparate ? null : (hasAnyTarget ? plain(examTargetScale) : null);
 
         // Kiểm tra tự động (mục 5.4).
@@ -390,8 +377,6 @@ public final class ScoringEvaluation {
         BigDecimal cellMax;
         if (cell.omitted()) {
             cellMax = null;
-        } else if (effectiveRule != null && effectiveRule.mode() == ScoringMode.IRT) {
-            cellMax = effectiveRule.partMaxPoints();
         } else if (inputMode == ExamScoringSheet.InputMode.PART_TOTAL && partTotal != null) {
             cellMax = plain(partTotal);
         } else if (maxPerQ != null) {
@@ -448,7 +433,8 @@ public final class ScoringEvaluation {
         if (totalCount == cell.requiredCount()) {
             return sum.equals(ExactFraction.of(partTotal)) ? List.copyOf(items) : List.of();
         }
-        if (ScoringPositions.isCollapsedPoolCell(cell, posByBlock)) {
+        if (ScoringPositions.isCollapsedPoolCell(cell)
+                || ScoringPositions.isCollapsedOptionCell(cell)) {
             return preservedPoolBlockPoints(cell, posByBlock, partTotal);
         }
         return List.of();
@@ -566,57 +552,64 @@ public final class ScoringEvaluation {
     private static List<EvaluatedCell> applyVaryingPoolTypePointsChecks(ExamStructureDocument doc,
             List<EvaluatedCell> evaluatedCells, Map<String, ScoringPositions.Position> posByBlock) {
         if (doc == null || evaluatedCells.isEmpty()) return evaluatedCells;
-        Set<String> varyingPartIds = new LinkedHashSet<>();
+        Map<String, Set<String>> varyingGroupsByPart = new LinkedHashMap<>();
         for (ExamPart part : doc.parts()) {
-            if (ScoringPositions.hasVaryingPoolTypeComposition(part)) {
-                varyingPartIds.add(part.id());
+            Set<String> groups = ScoringPositions.varyingChoiceGroupKeys(part);
+            if (!groups.isEmpty()) {
+                varyingGroupsByPart.put(part.id(), groups);
             }
         }
-        if (varyingPartIds.isEmpty()) return evaluatedCells;
+        if (varyingGroupsByPart.isEmpty()) return evaluatedCells;
 
         List<EvaluatedCell> updated = new ArrayList<>(evaluatedCells);
-        for (String partId : varyingPartIds) {
-            List<Integer> indices = new ArrayList<>();
-            for (int i = 0; i < updated.size(); i++) {
-                EvaluatedCell ec = updated.get(i);
-                if (!ec.cell().omitted() && !ec.isIrt()
-                        && Objects.equals(ec.cell().partId(), partId)
-                        && ScoringPositions.isCollapsedPoolCell(ec.cell(), posByBlock)) {
-                    indices.add(i);
-                }
-            }
-            if (indices.size() < 2) continue;
-
-            Set<ExactFraction> distinctPerQ = new LinkedHashSet<>();
-            for (int idx : indices) {
-                EvaluatedCell ec = updated.get(idx);
-                if (ec.preservesBlockPoints()) {
-                    for (String blockId : ec.cell().blockIds()) {
-                        BigDecimal perQ = blockPerQuestionPoints(posByBlock.get(blockId));
-                        if (perQ != null) distinctPerQ.add(ExactFraction.of(perQ));
+        for (Map.Entry<String, Set<String>> entry : varyingGroupsByPart.entrySet()) {
+            String partId = entry.getKey();
+            for (String groupKey : entry.getValue()) {
+                List<Integer> indices = new ArrayList<>();
+                for (int i = 0; i < updated.size(); i++) {
+                    EvaluatedCell ec = updated.get(i);
+                    if (ec.cell().omitted() || !Objects.equals(ec.cell().partId(), partId)) continue;
+                    boolean match = groupKey.isEmpty()
+                            ? ScoringPositions.isCollapsedPoolCell(ec.cell())
+                            : ScoringPositions.isCollapsedOptionCell(ec.cell())
+                                    && groupKey.equals(ScoringPositions.optionKey(ec.cell().option()));
+                    if (match) {
+                        indices.add(i);
                     }
-                } else if (ec.inputMode() == ExamScoringSheet.InputMode.PART_TOTAL
-                        && ec.effectiveRule() != null
-                        && ScoringDefaults.supportsPartTotal(ec.effectiveRule().mode())
-                        && ec.partTotal() != null
-                        && ec.cell().requiredCount() > 0) {
-                    distinctPerQ.add(ExactFraction.of(ec.partTotal(), ec.cell().requiredCount()));
-                } else if (ec.maxPerQuestion() != null) {
-                    distinctPerQ.add(ExactFraction.of(ec.maxPerQuestion()));
                 }
-            }
-            if (distinctPerQ.size() <= 1) continue;
+                if (indices.size() < 2) continue;
 
-            for (int idx : indices) {
-                EvaluatedCell ec = updated.get(idx);
-                List<Issue> nextIssues = new ArrayList<>(ec.issues());
-                nextIssues.add(new Issue(ISSUE_POOL_TYPE_POINTS_MISMATCH, ec.cell().cellKey(), "points", true,
-                        List.of()));
-                updated.set(idx, new EvaluatedCell(
-                        ec.cell(), ec.override(), ec.kindDefault(), ec.effectiveRule(), ec.level(),
-                        ec.ruleTemplateCode(), ec.ruleTemplateName(), ec.inputMode(), ec.partTotal(),
-                        ec.maxPerQuestion(), ec.cellMax(), ec.status(), ec.source(), ec.needsReview(),
-                        ec.previous(), List.copyOf(nextIssues), ec.blockPoints()));
+                Set<ExactFraction> distinctPerQ = new LinkedHashSet<>();
+                for (int idx : indices) {
+                    EvaluatedCell ec = updated.get(idx);
+                    if (ec.preservesBlockPoints()) {
+                        for (String blockId : ec.cell().blockIds()) {
+                            BigDecimal perQ = blockPerQuestionPoints(posByBlock.get(blockId));
+                            if (perQ != null) distinctPerQ.add(ExactFraction.of(perQ));
+                        }
+                    } else if (ec.inputMode() == ExamScoringSheet.InputMode.PART_TOTAL
+                            && ec.effectiveRule() != null
+                            && ScoringDefaults.supportsPartTotal(ec.effectiveRule().mode())
+                            && ec.partTotal() != null
+                            && ec.cell().requiredCount() > 0) {
+                        distinctPerQ.add(ExactFraction.of(ec.partTotal(), ec.cell().requiredCount()));
+                    } else if (ec.maxPerQuestion() != null) {
+                        distinctPerQ.add(ExactFraction.of(ec.maxPerQuestion()));
+                    }
+                }
+                if (distinctPerQ.size() <= 1) continue;
+
+                for (int idx : indices) {
+                    EvaluatedCell ec = updated.get(idx);
+                    List<Issue> nextIssues = new ArrayList<>(ec.issues());
+                    nextIssues.add(new Issue(ISSUE_POOL_TYPE_POINTS_MISMATCH, ec.cell().cellKey(), "points", true,
+                            List.of()));
+                    updated.set(idx, new EvaluatedCell(
+                            ec.cell(), ec.override(), ec.kindDefault(), ec.effectiveRule(), ec.level(),
+                            ec.ruleTemplateCode(), ec.ruleTemplateName(), ec.inputMode(), ec.partTotal(),
+                            ec.maxPerQuestion(), ec.cellMax(), ec.status(), ec.source(), ec.needsReview(),
+                            ec.previous(), List.copyOf(nextIssues), ec.blockPoints()));
+                }
             }
         }
         return updated;
@@ -627,15 +620,15 @@ public final class ScoringEvaluation {
         BigDecimal value = plain(points);
         if (rule.mode() == ScoringMode.PER_UNIT) {
             return new ScoringRule(rule.mode(), value, null, rule.levels(), rule.multiAnswer(),
-                    rule.partMaxPoints(), rule.wrongPoints(), rule.blankPoints(), rule.children());
+                    rule.wrongPoints(), rule.blankPoints(), rule.children());
         }
         if (rule.mode() == ScoringMode.MULTI_ANSWER && rule.multiAnswer() != null) {
             ScoringRule.MultiAnswerConfig scaled = scaleMultiAnswer(rule.multiAnswer(), rule.maxPerQuestion(1), value);
             return new ScoringRule(rule.mode(), value, rule.unitPoints(), rule.levels(), scaled,
-                    rule.partMaxPoints(), rule.wrongPoints(), rule.blankPoints(), rule.children());
+                    rule.wrongPoints(), rule.blankPoints(), rule.children());
         }
         return new ScoringRule(rule.mode(), value, rule.unitPoints(), rule.levels(), rule.multiAnswer(),
-                rule.partMaxPoints(), rule.wrongPoints(), rule.blankPoints(), rule.children());
+                rule.wrongPoints(), rule.blankPoints(), rule.children());
     }
 
     static ScoringRule applyPartTotal(ScoringRule rule, ExamScoringSheet.InputMode inputMode, BigDecimal partTotal,
@@ -649,17 +642,17 @@ public final class ScoringEvaluation {
         Integer exactCount = exactTotal == null ? null : count;
         if (rule.mode() == ScoringMode.PER_UNIT) {
             return new ScoringRule(rule.mode(), each, null, rule.levels(), rule.multiAnswer(),
-                    rule.partMaxPoints(), rule.wrongPoints(), rule.blankPoints(), rule.children(),
+                    rule.wrongPoints(), rule.blankPoints(), rule.children(),
                     exactTotal, exactCount);
         }
         if (rule.mode() == ScoringMode.MULTI_ANSWER && rule.multiAnswer() != null) {
             ScoringRule.MultiAnswerConfig scaled = scaleMultiAnswer(rule.multiAnswer(), rule.maxPerQuestion(1), each);
             return new ScoringRule(rule.mode(), each, rule.unitPoints(), rule.levels(), scaled,
-                    rule.partMaxPoints(), rule.wrongPoints(), rule.blankPoints(), rule.children(),
+                    rule.wrongPoints(), rule.blankPoints(), rule.children(),
                     exactTotal, exactCount);
         }
         return new ScoringRule(rule.mode(), each, rule.unitPoints(), rule.levels(), rule.multiAnswer(),
-                rule.partMaxPoints(), rule.wrongPoints(), rule.blankPoints(), rule.children(),
+                rule.wrongPoints(), rule.blankPoints(), rule.children(),
                 exactTotal, exactCount);
     }
 
@@ -692,8 +685,26 @@ public final class ScoringEvaluation {
             }
             scaledTables.put(n, List.copyOf(nextRow));
         }
-        return new ScoringRule.MultiAnswerConfig(scaledTables, config.wrongPolicy(), config.wrongPenalty(),
-                config.nonNegative());
+        return new ScoringRule.MultiAnswerConfig(scaledTables, config.wrongPolicy(), config.wrongPenalty());
+    }
+
+    /**
+     * Điểm tối đa mỗi câu hiệu lực của một ô ở chế độ {@code PART_TOTAL}: nếu ô giữ nguyên điểm riêng từng nhóm
+     * khớp đúng tổng phần thì lấy điểm/câu lớn nhất trên các nhóm (trùng {@link #evaluateCell} và giao diện web);
+     * ngược lại chia đều {@code partTotal / requiredCount}.
+     */
+    public static BigDecimal partTotalMaxPerQuestion(ScoringPositions.Cell cell,
+            Map<String, ScoringPositions.Position> posByBlock, ScoringRule baseRule, BigDecimal partTotal) {
+        if (cell == null || partTotal == null || cell.requiredCount() <= 0) return null;
+        List<BlockPoint> preserved = preservedBlockPoints(
+                cell, posByBlock, baseRule, ExamScoringSheet.InputMode.PART_TOTAL, partTotal);
+        if (!preserved.isEmpty()) {
+            return preserved.stream()
+                    .map(BlockPoint::pointsPerQuestion)
+                    .max(BigDecimal::compareTo)
+                    .orElse(null);
+        }
+        return splitTotal(partTotal, cell.requiredCount());
     }
 
     public static BigDecimal splitTotal(BigDecimal total, int count) {
@@ -743,14 +754,23 @@ public final class ScoringEvaluation {
         if (rule.mode() == ScoringMode.PER_UNIT && rule.unitPoints() != null && cell.unitsPerQuestion() == null) {
             issues.add(new Issue("SCORING_UNITS_UNKNOWN", key, "unitPoints", false, List.of()));
         }
-        if (rule.mode() == ScoringMode.IRT) {
-            if (rule.partMaxPoints() != null && rule.partMaxPoints().signum() <= 0) {
-                issues.add(new Issue("SCORING_MAX_NOT_POSITIVE", key, "partMaxPoints", true, List.of()));
-            }
-        } else if (rule.mode() != ScoringMode.QUESTION_POINTS) {
+        if (rule.mode() != ScoringMode.QUESTION_POINTS) {
             BigDecimal max = rule.maxPerQuestion(cell.unitsPerQuestion());
             if (max != null && max.signum() <= 0) {
                 issues.add(new Issue("SCORING_MAX_NOT_POSITIVE", key, "points", true, List.of()));
+            }
+            if (rule.mode() == ScoringMode.MULTI_ANSWER && rule.multiAnswer() != null
+                    && rule.multiAnswer().wrongPolicy() == ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG) {
+                BigDecimal penalty = rule.multiAnswer().wrongPenalty();
+                if (penalty != null) {
+                    if (penalty.signum() <= 0) {
+                        issues.add(new Issue("SCORING_MULTI_PENALTY_NOT_POSITIVE", key, "multiAnswer.wrongPenalty",
+                                true, List.of()));
+                    } else if (max != null && penalty.compareTo(max) > 0) {
+                        issues.add(new Issue("SCORING_MULTI_PENALTY_EXCEEDS_MAX", key, "multiAnswer.wrongPenalty",
+                                true, List.of(plain(max).toPlainString())));
+                    }
+                }
             }
         }
         if (!preservesBlockPoints && inputMode == ExamScoringSheet.InputMode.PART_TOTAL && partTotal != null
@@ -762,7 +782,7 @@ public final class ScoringEvaluation {
     }
 
     public static String modeMismatch(ScoringMode mode, QuestionType type) {
-        if (mode == ScoringMode.QUESTION_POINTS || mode == ScoringMode.IRT) return null;
+        if (mode == ScoringMode.QUESTION_POINTS) return null;
         boolean essay = type == QuestionType.ESSAY;
         if (essay != (mode == ScoringMode.MANUAL)) return "SCORING_MODE_TYPE";
         if (mode == ScoringMode.MULTI_ANSWER && type != QuestionType.MULTIPLE_CHOICE) return "SCORING_MODE_TYPE";
@@ -783,7 +803,7 @@ public final class ScoringEvaluation {
     }
 
     static ScoringRule adapt(ScoringRule rule, QuestionType type) {
-        if (rule.mode() == ScoringMode.QUESTION_POINTS || rule.mode() == ScoringMode.IRT) return rule;
+        if (rule.mode() == ScoringMode.QUESTION_POINTS) return rule;
         if (type == QuestionType.ESSAY && rule.mode() != ScoringMode.MANUAL) {
             return ScoringRule.manual(rule.maxPerQuestion(1));
         }
@@ -829,17 +849,16 @@ public final class ScoringEvaluation {
                 }
             }
             ScoringRule combined = childRules.isEmpty() ? base : base.withChildren(childRules);
-            BigDecimal perQ = base.mode() == ScoringMode.IRT ? null : base.maxPerQuestion(1);
+            BigDecimal perQ = base.maxPerQuestion(1);
             return new ResolvedForBlock(combined, perQ, status);
         }
 
         QuestionType type = ScoringPositions.effectiveCellType(pos);
-        EvaluatedCell cell = findCellFor(pos.partId(), pos.subjectCode(), type, cells);
+        EvaluatedCell cell = findCellFor(pos.partId(), pos.subjectCode(), pos.blockId(), type, cells);
         ScoringRule rule = cell != null ? ruleForBlock(pos, cell)
                 : resolveDirect(pos.partId(), pos.subjectCode(), type, sheet, catalog, kindCode);
         ScoringStatus status = cell != null ? cell.status() : ScoringStatus.CONVENTION;
         if (rule == null) return new ResolvedForBlock(null, null, status);
-        if (rule.mode() == ScoringMode.IRT) return new ResolvedForBlock(rule, null, status);
         BigDecimal maxPerQ = rule.maxPerQuestion(pos.unitsPerQuestion());
         BigDecimal perStructure = perStructureQuestion(pos, rule, maxPerQ);
         return new ResolvedForBlock(rule, perStructure, status);
@@ -864,9 +883,30 @@ public final class ScoringEvaluation {
 
     private static EvaluatedCell findCellFor(String partId, String subjectCode, QuestionType type,
             List<EvaluatedCell> cells) {
+        return findCellFor(partId, subjectCode, null, type, cells);
+    }
+
+    private static EvaluatedCell findCellFor(String partId, String subjectCode, String blockId, QuestionType type,
+            List<EvaluatedCell> cells) {
+        if (blockId != null) {
+            for (EvaluatedCell c : cells) {
+                if (Objects.equals(c.cell().partId(), partId)
+                        && c.cell().questionType() == type
+                        && c.cell().blockIds().contains(blockId)) {
+                    return c;
+                }
+            }
+        }
         for (EvaluatedCell c : cells) {
             if (Objects.equals(c.cell().partId(), partId)
                     && Objects.equals(c.cell().subjectCode(), subjectCode)
+                    && c.cell().questionType() == type) {
+                return c;
+            }
+        }
+        for (EvaluatedCell c : cells) {
+            if (Objects.equals(c.cell().partId(), partId)
+                    && c.cell().subjectCode() == null
                     && c.cell().questionType() == type) {
                 return c;
             }
@@ -969,25 +1009,38 @@ public final class ScoringEvaluation {
             List<EvaluatedCell> unitCells = entry.getValue();
             List<EvaluatedCell> activeCells = unitCells.stream().filter(c -> !c.cell().omitted()).toList();
             boolean hasOmitted = unitCells.stream().anyMatch(c -> c.cell().omitted());
-            List<String> subjectCodes = unitCells.stream().map(c -> c.cell().subjectCode())
-                    .filter(s -> s != null && !s.isBlank()).distinct().toList();
-            if (subjectCodes.isEmpty() && setupMode == SetupMode.BY_PART) {
-                ExamPart part = partByUnit.get(unitId);
-                if (part != null && !part.subjectPool().isEmpty()) {
-                    subjectCodes = part.subjectPool().stream().map(ExamSection::subjectCode)
-                            .filter(s -> s != null && !s.isBlank()).distinct().toList();
+            LinkedHashSet<String> subjectCodeSet = new LinkedHashSet<>();
+            for (EvaluatedCell c : unitCells) {
+                if (c.cell().subjectCode() != null && !c.cell().subjectCode().isBlank()) {
+                    subjectCodeSet.add(c.cell().subjectCode());
                 }
             }
+            if (setupMode == SetupMode.BY_PART
+                    && (subjectCodeSet.isEmpty() || unitCells.stream().anyMatch(c -> c.cell().subjectCode() == null))) {
+                ExamPart part = partByUnit.get(unitId);
+                if (part != null) {
+                    for (ExamSection s : part.subjectPool()) {
+                        if (s != null && s.subjectCode() != null && !s.subjectCode().isBlank()) {
+                            subjectCodeSet.add(s.subjectCode());
+                        }
+                    }
+                    for (var opt : part.options()) {
+                        if (opt == null) continue;
+                        for (ExamSection s : opt.sections()) {
+                            if (s != null && s.subjectCode() != null && !s.subjectCode().isBlank()) {
+                                subjectCodeSet.add(s.subjectCode());
+                            }
+                        }
+                    }
+                }
+            }
+            List<String> subjectCodes = List.copyOf(subjectCodeSet);
 
-            boolean irt = !activeCells.isEmpty() && activeCells.stream().allMatch(EvaluatedCell::isIrt);
             int questionCount = unitQuestionCount(activeCells);
-            BigDecimal actualTotal = irt ? null : unitTotal(activeCells);
+            BigDecimal actualTotal = unitTotal(activeCells);
 
             BigDecimal targetScale;
-            if (irt) {
-                // V-ACT: điểm tối đa phần theo tham số IRT (vd. 300 đ/phần hoặc tổng các thành phần 300).
-                targetScale = irtUnitMax(activeCells);
-            } else if (isReview) {
+            if (isReview) {
                 targetScale = null;
             } else if (isSpt) {
                 // Lead chốt #2: SPT giữ thang tính từ cấu trúc (7, 8, 3…), không quy về 10.
@@ -1012,7 +1065,7 @@ public final class ScoringEvaluation {
             }
 
             boolean scaleMatch;
-            if (irt || targetScale == null) {
+            if (targetScale == null) {
                 scaleMatch = true;
             } else if (actualTotal == null) {
                 scaleMatch = false;
@@ -1026,22 +1079,10 @@ public final class ScoringEvaluation {
                     .filter(c -> c.effectiveRule() == null || !c.effectiveRule().missingValues().isEmpty()).count();
 
             units.add(new UnitSummary(unitId, setupMode == SetupMode.BY_PART ? "PART" : "SUBJECT",
-                    names.get(unitId), subjectCodes, questionCount, actualTotal, targetScale, irt, scaleMatch,
+                    names.get(unitId), subjectCodes, questionCount, actualTotal, targetScale, scaleMatch,
                     hasOverride, needsReview, missingCount, unitCells));
         }
         return units;
-    }
-
-    private static BigDecimal irtUnitMax(List<EvaluatedCell> activeCells) {
-        BigDecimal sum = BigDecimal.ZERO;
-        Set<String> seenSubjects = new LinkedHashSet<>();
-        for (EvaluatedCell ec : activeCells) {
-            String key = ec.cell().partId() + "|" + (ec.cell().subjectCode() == null ? "" : ec.cell().subjectCode());
-            if (seenSubjects.add(key) && ec.effectiveRule() != null && ec.effectiveRule().partMaxPoints() != null) {
-                sum = sum.add(ec.effectiveRule().partMaxPoints());
-            }
-        }
-        return sum.signum() > 0 ? plain(sum) : null;
     }
 
     private static BigDecimal sumDistinctPartMax(List<EvaluatedCell> unitCells) {

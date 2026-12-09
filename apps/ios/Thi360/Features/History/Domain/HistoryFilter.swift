@@ -211,7 +211,6 @@ struct HistoryAttemptItem: Equatable, Hashable, Identifiable, Sendable {
     let maxScore: Double?
     let scaleMax: Double?
     let action: String?
-    let resultView: String?
     let faultFlag: String?
     let faultReason: String?
     let compensated: Bool

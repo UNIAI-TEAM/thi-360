@@ -12,14 +12,26 @@ struct ReviewView: View {
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
     @Environment(\.shellWidth) private var shellWidth
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var partTabNamespace
+
+    private var reviewLoadStatePhase: Int {
+        switch viewModel.loadState {
+        case .loading: 0
+        case .failed(kind: .server, canRetry: _, retryAfter: _): 1
+        default: 2
+        }
+    }
 
     var body: some View {
         Group {
             switch viewModel.loadState {
             case .loading:
                 loadingSkeleton
+                    .transition(Motion.contentReplaceTransition)
             case let .failed(kind: .server, canRetry: canRetry, retryAfter: _):
                 genericErrorView(canRetry: canRetry)
+                    .transition(Motion.contentReplaceTransition)
             default:
                 LoadStateView(
                     state: viewModel.loadState,
@@ -35,8 +47,10 @@ struct ReviewView: View {
                         customErrorView(kind: kind)
                     }
                 )
+                .transition(Motion.contentReplaceTransition)
             }
         }
+        .animation(Motion.fast, value: reviewLoadStatePhase)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(palette.bgPageColor.ignoresSafeArea())
         .navigationTitle(ResultStrings.text("review.pageTitle", locale: locale))
@@ -78,35 +92,12 @@ struct ReviewView: View {
     @ViewBuilder
     private func customErrorView(kind: LoadFailureKind) -> some View {
         switch kind {
-        case .forbidden:
-            notIncludedView
         case let .conflict(code) where code == "REVIEW_NOT_AVAILABLE":
             notAvailableView
         case .notFound:
             notFoundView
         default:
             genericErrorView(canRetry: true)
-        }
-    }
-
-    private var notIncludedView: some View {
-        let title = ResultStrings.text("review.notIncluded.title", locale: locale)
-        let desc = ResultStrings.text("review.notIncluded.description", locale: locale)
-        let backTitle = ResultStrings.text("review.notIncluded.backToResult", locale: locale)
-
-        return statusErrorCard(
-            symbol: "lock.fill",
-            symbolColor: palette.textSecondaryColor,
-            eyebrow: nil,
-            title: title,
-            description: desc,
-            identifier: "review.state.notIncluded"
-        ) {
-            primaryActionButton(
-                title: backTitle,
-                identifier: "review.notIncluded.backToResult",
-                action: { viewModel.performNavigationOnce(onBackToResult) }
-            )
         }
     }
 
@@ -273,28 +264,6 @@ struct ReviewView: View {
         VStack(alignment: .leading, spacing: 10) {
             reviewHeader(model: model)
 
-            if model.resultView == .scoreAndAnswers {
-                let notice = ResultStrings.text("review.scoreOnlyNotice", locale: locale)
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "info.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(statusPalette.infoColor)
-                        .padding(.top, 2)
-                        .accessibilityHidden(true)
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(palette.textSecondaryColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.bgSubtleColor))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.borderColor, lineWidth: 1))
-                .accessibilityIdentifier("review.banner.scoreOnly")
-                .resultProbe(id: "review.banner.scoreOnly", label: notice)
-            }
-
             if model.state == .pendingReview {
                 let pending = ResultStrings.text("review.pendingBanner", locale: locale)
                 HStack(alignment: .top, spacing: 8) {
@@ -411,15 +380,22 @@ struct ReviewView: View {
                             }
                         }
                         .foregroundStyle(isSelected ? palette.onPrimaryColor : palette.textColor)
+                        .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
                         .padding(.horizontal, 14)
                         .frame(minHeight: 44)
-                        .background(
-                            Capsule()
-                                .fill(isSelected ? palette.primaryFillColor : palette.bgSurfaceColor)
-                        )
+                        .background {
+                            ZStack {
+                                Capsule()
+                                    .fill(palette.bgSurfaceColor)
+                                if isSelected {
+                                    reviewPartTabActiveCapsule
+                                }
+                            }
+                        }
                         .overlay(
                             Capsule()
                                 .strokeBorder(isSelected ? palette.primaryFillColor : palette.borderColor, lineWidth: 1)
+                                .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
                         )
                         .contentShape(Capsule())
                     }
@@ -439,10 +415,26 @@ struct ReviewView: View {
             }
             .padding(.vertical, 2)
         }
+        .animation(
+            Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
+            value: viewModel.selectedPartIndex
+        )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(stripLabel)
         .accessibilityIdentifier("review.parts.strip")
         .resultProbe(id: "review.parts.strip", label: stripLabel)
+    }
+
+    @ViewBuilder
+    private var reviewPartTabActiveCapsule: some View {
+        if reduceMotion {
+            Capsule()
+                .fill(palette.primaryFillColor)
+        } else {
+            Capsule()
+                .fill(palette.primaryFillColor)
+                .matchedGeometryEffect(id: "reviewPartTabPill", in: partTabNamespace)
+        }
     }
 
     private func skippedPartCard(part: ReviewPartItem) -> some View {
@@ -586,7 +578,7 @@ struct ReviewView: View {
             HStack(spacing: 8) {
                 Button {
                     if let targetId = viewModel.selectPreviousGroup() {
-                        withAnimation(.easeInOut(duration: 0.2)) {
+                        Motion.withAnimation(reduceMotion: reduceMotion, Motion.base) {
                             scrollProxy.scrollTo(targetId, anchor: .top)
                         }
                     }
@@ -599,7 +591,7 @@ struct ReviewView: View {
                         .overlay(Circle().strokeBorder(palette.borderColor, lineWidth: 1))
                         .opacity(viewModel.canGoPrevious ? 1.0 : 0.45)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScaleIcon)
                 .disabled(!viewModel.canGoPrevious)
                 .accessibilityLabel(prevTitle)
                 .accessibilityIdentifier("review.palette.prevButton")
@@ -628,7 +620,7 @@ struct ReviewView: View {
 
                 Button {
                     if let targetId = viewModel.selectNextGroup() {
-                        withAnimation(.easeInOut(duration: 0.2)) {
+                        Motion.withAnimation(reduceMotion: reduceMotion, Motion.base) {
                             scrollProxy.scrollTo(targetId, anchor: .top)
                         }
                     }
@@ -641,7 +633,7 @@ struct ReviewView: View {
                         .overlay(Circle().strokeBorder(palette.borderColor, lineWidth: 1))
                         .opacity(viewModel.canGoNext ? 1.0 : 0.45)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScaleIcon)
                 .disabled(!viewModel.canGoNext)
                 .accessibilityLabel(nextTitle)
                 .accessibilityIdentifier("review.palette.nextButton")
@@ -706,7 +698,7 @@ struct ReviewView: View {
                 HStack(spacing: 8) {
                     Button {
                         if let targetId = viewModel.selectPreviousGroup() {
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            Motion.withAnimation(reduceMotion: reduceMotion, Motion.base) {
                                 scrollProxy.scrollTo(targetId, anchor: .top)
                             }
                         }
@@ -727,7 +719,7 @@ struct ReviewView: View {
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.borderColor, lineWidth: 1))
                         .opacity(viewModel.canGoPrevious ? 1.0 : 0.45)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .disabled(!viewModel.canGoPrevious)
                     .accessibilityIdentifier("review.palette.prevButton")
                     .resultProbe(
@@ -744,7 +736,7 @@ struct ReviewView: View {
 
                     Button {
                         if let targetId = viewModel.selectNextGroup() {
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            Motion.withAnimation(reduceMotion: reduceMotion, Motion.base) {
                                 scrollProxy.scrollTo(targetId, anchor: .top)
                             }
                         }
@@ -765,7 +757,7 @@ struct ReviewView: View {
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.borderColor, lineWidth: 1))
                         .opacity(viewModel.canGoNext ? 1.0 : 0.45)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .disabled(!viewModel.canGoNext)
                     .accessibilityIdentifier("review.palette.nextButton")
                     .resultProbe(
@@ -810,7 +802,7 @@ struct ReviewView: View {
 
         return Button {
             viewModel.selectGroup(id: group.id)
-            withAnimation(.easeInOut(duration: 0.2)) {
+            Motion.withAnimation(reduceMotion: reduceMotion, Motion.base) {
                 scrollProxy.scrollTo(group.id, anchor: .top)
             }
         } label: {
@@ -1064,7 +1056,7 @@ struct ReviewView: View {
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.primaryFillColor))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .accessibilityIdentifier(identifier)
         .resultProbe(id: identifier, label: title, isButton: true, isEnabled: true, action: action)
     }
@@ -1087,7 +1079,7 @@ struct ReviewView: View {
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.borderStrongColor, lineWidth: 1))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .accessibilityIdentifier(identifier)
         .resultProbe(id: identifier, label: title, isButton: true, isEnabled: true, action: action)
     }

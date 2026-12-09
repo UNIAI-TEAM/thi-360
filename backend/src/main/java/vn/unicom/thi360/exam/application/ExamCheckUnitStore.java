@@ -44,7 +44,7 @@ public class ExamCheckUnitStore {
 
     @Transactional
     public boolean save(UUID examId, long revision, List<Unit> units) {
-        List<Long> revisions = jdbc.queryForList("SELECT revision FROM exam.exam WHERE id = ? FOR UPDATE", Long.class, examId);
+        List<Long> revisions = jdbc.queryForList("SELECT revision FROM exam.exam WHERE id = ? AND deleted_at IS NULL FOR UPDATE", Long.class, examId);
         if (revisions.isEmpty() || revisions.getFirst() != revision) return false;
         for (Unit unit : units) {
             jdbc.update("INSERT INTO exam.exam_check_unit (exam_id, unit_key, section_ids, input_fingerprint, "

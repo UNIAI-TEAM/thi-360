@@ -115,7 +115,7 @@ struct HistoryStaleBannerView: View {
                     .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .disabled(isRetrying)
                 .accessibilityLabel(AppStrings.common("common.retry", locale: locale))
                 .accessibilityIdentifier("history.staleBanner.retryButton")
@@ -231,7 +231,7 @@ struct HistoryFilterBarView: View {
                         )
                         .contentShape(Capsule(style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScaleIcon)
                 .accessibilityLabel(MyExamsStrings.text("history.filters.label", locale: locale))
                 .accessibilityIdentifier("history.filter.openSheetButton")
                 .reportMyExamsFrame("history.filter.openSheetButton")
@@ -281,7 +281,7 @@ struct HistoryFilterBarView: View {
                         trailingSymbol: "calendar"
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityLabel(dateRangeLabel)
                 .accessibilityIdentifier("history.filter.dateChipButton")
                 .reportMyExamsFrame("history.filter.dateChipButton")
@@ -297,7 +297,7 @@ struct HistoryFilterBarView: View {
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScale)
                     .accessibilityLabel(MyExamsStrings.text("history.filters.clear", locale: locale))
                     .accessibilityIdentifier("history.filter.clearButton")
                     .reportMyExamsFrame("history.filter.clearButton")
@@ -538,7 +538,7 @@ struct HistoryFilterSheetView: View {
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScaleIcon)
                 .accessibilityLabel(MyExamsStrings.text("history.filters.clearFrom", locale: locale))
                 .accessibilityIdentifier("history.filterSheet.clearFromButton")
             } else {
@@ -615,7 +615,7 @@ struct HistoryFilterSheetView: View {
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScaleIcon)
                 .accessibilityLabel(MyExamsStrings.text("history.filters.clearTo", locale: locale))
                 .accessibilityIdentifier("history.filterSheet.clearToButton")
             } else {
@@ -910,7 +910,7 @@ struct HistoryRowCardView: View {
                     )
                     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityLabel(MyExamsStrings.text("history.actions.continue", locale: locale))
             .accessibilityIdentifier("history.row.continueButton.\(item.attemptId)")
             .reportMyExamsFrame("history.row.continueButton.\(item.attemptId)")
@@ -933,7 +933,7 @@ struct HistoryRowCardView: View {
                     )
                     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityLabel(MyExamsStrings.text("history.actions.viewResult", locale: locale))
             .accessibilityIdentifier("history.row.viewResultButton.\(item.attemptId)")
             .reportMyExamsFrame("history.row.viewResultButton.\(item.attemptId)")

@@ -33,7 +33,7 @@ describe("ThemeToggle", () => {
     // Nhãn nêu hành động và đổi theo trạng thái; không kèm aria-pressed (tránh nói trạng thái hai lần).
     expect(button).not.toHaveAttribute("aria-pressed");
     // Nhìn 36px, vùng bấm 44px trên màn cảm ứng nhờ phần tử giả mở rộng.
-    expect(button).toHaveClass("size-9", "relative", "pointer-coarse:after:absolute", "pointer-coarse:after:-inset-1.25");
+    expect(button).toHaveClass("size-9", "relative", "press-scale-icon", "pointer-coarse:after:absolute", "pointer-coarse:after:-inset-1.25");
 
     await user.click(button);
     expect(document.documentElement.dataset.theme).toBe("dark");
@@ -77,7 +77,7 @@ describe("LocaleSwitcher", () => {
     );
 
     const button = screen.getByRole("button", { name: "Chọn ngôn ngữ" });
-    expect(button).toHaveClass("size-9", "relative", "pointer-coarse:after:absolute", "pointer-coarse:after:-inset-1.25");
+    expect(button).toHaveClass("size-9", "relative", "press-scale-icon", "pointer-coarse:after:absolute", "pointer-coarse:after:-inset-1.25");
     await user.tab();
     expect(button).toHaveFocus();
     await waitFor(() => {

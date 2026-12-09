@@ -51,7 +51,6 @@ public record AdminAttemptDetailResponse(
         BigDecimal maxScore,
         BigDecimal rawScore,
         BigDecimal displayScore,
-        String resultView,
         UUID entitlementId,
         UUID grantId,
         UUID editSessionId,

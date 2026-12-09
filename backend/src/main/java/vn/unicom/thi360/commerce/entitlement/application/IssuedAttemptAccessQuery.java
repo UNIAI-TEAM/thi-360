@@ -26,7 +26,7 @@ final class IssuedAttemptAccessQuery implements IssuedAttemptAccess {
     @Override public Map<UUID, Usage> visibleUsage(UUID owner, Collection<UUID> attemptIds) {
         if (attemptIds.isEmpty()) return Map.of();
         var rows = db.query("""
-                SELECT u.attempt_id,e.source,e.source_ref,e.id,g.id,e.exam_id,g.result_view
+                SELECT u.attempt_id,e.source,e.source_ref,e.id,g.id,e.exam_id
                 FROM commerce.entitlement_usage u
                 JOIN commerce.entitlement_grant g ON g.id=u.grant_id
                 JOIN commerce.entitlement e ON e.id=g.entitlement_id AND e.exam_id=g.exam_id
@@ -36,7 +36,7 @@ final class IssuedAttemptAccessQuery implements IssuedAttemptAccess {
                     ps.setArray(2, ps.getConnection().createArrayOf("uuid", attemptIds.toArray()));
                 }, (rs, n) -> new Row(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, UUID.class),
                         new Usage(rs.getObject(4, UUID.class), rs.getObject(5, UUID.class),
-                                rs.getObject(6, UUID.class), rs.getString(7))));
+                                rs.getObject(6, UUID.class))));
         Set<UUID> activeClasses = rows.stream().anyMatch(row -> "CLASS".equals(row.source()))
                 ? memberships.getUserClasses(owner).currentClasses().stream()
                         .filter(c -> "ACTIVE".equals(c.classStatus())).map(ClassMembershipPort.CurrentClass::classId)

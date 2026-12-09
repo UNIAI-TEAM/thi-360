@@ -21,7 +21,7 @@ import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { loadAttemptStartContext, saveAttemptStartContext } from "@/features/attempt-draft";
 import { formatScoreValue } from "@/features/attempt-result/format";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
-import { formatDayMonth, REVIEW_BUILD_MODE } from "@/features/storefront/format";
+import { REVIEW_BUILD_MODE } from "@/features/storefront/format";
 import { readSupportContact } from "@/features/storefront/support";
 import { ApiStatusError } from "@/lib/api/client";
 import { adminUrl } from "@/lib/env";
@@ -635,30 +635,8 @@ function PopulatedPrepareContent({
     isPreChoiceComplete &&
     !starting;
 
-  const formatGrantSource = (): string | null => {
-    if (!prepare.grantSource || prepare.attemptsLeft <= 0) return null;
-    if (prepare.grantSource.source === "COMPENSATION") {
-      return t("grantSource.compensation");
-    }
-    const dateText = prepare.grantSource.grantedAt
-      ? formatDayMonth(prepare.grantSource.grantedAt)
-      : "";
-    if (prepare.grantSource.source === "CLASS") {
-      return dateText
-        ? t("grantSource.classAssigned", { date: dateText })
-        : t("grantSource.classAssignedNoDate");
-    }
-    const orderCode = prepare.grantSource.orderCode?.trim() ?? "";
-    if (orderCode) {
-      return t("grantSource.purchase", { date: dateText, orderCode });
-    }
-    return t("grantSource.purchaseNoOrder", { date: dateText });
-  };
-
-  const grantSourceLabel = formatGrantSource();
-
   return (
-    <div className="flex flex-col gap-6">
+    <div className="motion-safe:animate-content-in flex flex-col gap-6">
       <Breadcrumb
         aria-label={t("breadcrumbLabel")}
         linkComponent={Link}
@@ -736,7 +714,7 @@ function PopulatedPrepareContent({
                         <label
                           key={code}
                           className={cn(
-                            "flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 transition-colors duration-150 motion-reduce:transition-none",
+                            "flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
                             checked
                               ? "border-2 border-primary-600 bg-primary-50"
                               : "border-border bg-surface hover:border-border-strong",
@@ -1086,12 +1064,6 @@ function PopulatedPrepareContent({
                 {t("sidebar.attemptsValue", { count: prepare.attemptsLeft })}
               </dd>
             </div>
-            {grantSourceLabel && (
-              <div className="flex flex-col gap-0.5">
-                <dt className="text-text-muted">{t("sidebar.grantSource")}</dt>
-                <dd className="m-0 font-semibold text-text">{grantSourceLabel}</dd>
-              </div>
-            )}
             <div className="flex justify-between gap-3">
               <dt className="text-text-muted">{t("sidebar.questions")}</dt>
               <dd className="m-0 font-semibold text-text tabular-nums">

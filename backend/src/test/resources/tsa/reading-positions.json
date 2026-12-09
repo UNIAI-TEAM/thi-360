@@ -60,7 +60,7 @@
     {
       "position": 10,
       "skill": "Hoàn thành đoạn tóm tắt",
-      "answerType": "MATCHING",
+      "answerType": "SHORT_ANSWER",
       "difficulty": "VD"
     }
   ]

@@ -84,6 +84,10 @@ public class Exam {
     private Instant updatedAt;
     @Column(name = "updated_by")
     private UUID updatedBy;
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+    @Column(name = "deleted_by")
+    private UUID deletedBy;
     @Version
     @Column(nullable = false)
     private Long revision;
@@ -153,6 +157,9 @@ public class Exam {
     public UUID getCreatedBy() { return createdBy; }
     public Instant getUpdatedAt() { return updatedAt; }
     public UUID getUpdatedBy() { return updatedBy; }
+    public Instant getDeletedAt() { return deletedAt; }
+    public UUID getDeletedBy() { return deletedBy; }
+    public boolean isDeleted() { return deletedAt != null; }
     public Long getRevision() { return revision; }
 
     // Setter dạng PATCH: dịch vụ tính giá trị hiệu lực (kể cả xóa về null); entity chỉ gán + touch.
@@ -295,6 +302,13 @@ public class Exam {
         this.hasEssay = newHasEssay;
         this.hasEnglishOption = newHasEnglishOption;
         this.combinationCount = newCombinationCount;
+    }
+
+    /** Đánh dấu xóa mềm bài thi (UNI-3122); giữ bản ghi để truy vết nhật ký. */
+    public void softDelete(UUID actorId, Instant now) {
+        this.deletedAt = now;
+        this.deletedBy = actorId;
+        touch(actorId, now);
     }
 
     private void touch(UUID actorId, Instant now) {

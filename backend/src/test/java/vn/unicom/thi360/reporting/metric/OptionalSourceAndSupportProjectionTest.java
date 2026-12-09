@@ -58,10 +58,10 @@ class OptionalSourceAndSupportProjectionTest {
         UUID task = UUID.randomUUID();
         List<AuditEvent> events = new ArrayList<>();
         var producer = new AiTaskCapture(events::add);
-        producer.record(task, UUID.randomUUID(), AiTask.Feature.PRACTICE, AiTask.State.REQUESTED, 1, null);
-        producer.record(task, UUID.randomUUID(), AiTask.Feature.PRACTICE, AiTask.State.FAILED, 1,
+        producer.record(task, UUID.randomUUID(), AiTask.Feature.STRENGTH_WEAKNESS, AiTask.State.REQUESTED, 1, null);
+        producer.record(task, UUID.randomUUID(), AiTask.Feature.STRENGTH_WEAKNESS, AiTask.State.FAILED, 1,
                 AiTask.Failure.TIMEOUT);
-        producer.record(task, UUID.randomUUID(), AiTask.Feature.PRACTICE, AiTask.State.COMPLETED, 2, null);
+        producer.record(task, UUID.randomUUID(), AiTask.Feature.STRENGTH_WEAKNESS, AiTask.State.COMPLETED, 2, null);
         var queued = view(events.get(0), D0);
         add(OFFICIAL, 1, queued);
         add(OFFICIAL, 2, view(events.get(1), D0));

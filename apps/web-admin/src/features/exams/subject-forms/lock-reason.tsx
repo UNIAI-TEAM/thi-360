@@ -6,7 +6,6 @@ import { useTranslations } from "next-intl";
 
 export type LockReasonCode =
   | "multiSubject"
-  | "omitted"
   | "promptBasis"
   | "rowHasConditions"
   | "rowHasMapidRules"

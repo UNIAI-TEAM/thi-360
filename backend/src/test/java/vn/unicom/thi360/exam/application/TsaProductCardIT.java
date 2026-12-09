@@ -228,8 +228,6 @@ class TsaProductCardIT extends AbstractIntegrationTest {
         body.put("attemptsPerExam", 2);
         body.put("benefitAiExplanation", false);
         body.put("benefitStrengthWeakness", false);
-        body.put("benefitPractice", false);
-        body.put("resultView", "FULL_SOLUTION");
         body.put("examIds", List.of(hoa, ly));
         var admin = asUser(UUID.randomUUID(), "bundle.admin", Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY,
                 Permissions.EXAM_PUBLISH);

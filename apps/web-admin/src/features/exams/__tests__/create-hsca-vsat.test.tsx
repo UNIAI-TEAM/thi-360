@@ -58,8 +58,6 @@ const wireTemplate = (code: string, fields: Wire, parts: Wire[]): Wire => ({
   timing: "SHARED",
   buildMode: "STANDARD",
   isDefault: true,
-  publishable: true,
-  omittedLocked: false,
   ...fields,
   code,
   structure: { parts },
@@ -83,7 +81,7 @@ const TEMPLATES: Wire[] = [
     part(1, "Nghe", 35, [section("ENGLISH", 35, { audioRequirement: "REQUIRED" })]),
     part(2, "Đọc", 40, [section("ENGLISH", 40, { audioRequirement: "FORBIDDEN" })]),
   ]),
-  wireTemplate("HSCA_LITERATURE", { ...HSCA, subjectCode: "LITERATURE", durationMinutes: null, omittedLocked: true }, [
+  wireTemplate("HSCA_LITERATURE", { ...HSCA, subjectCode: "LITERATURE", durationMinutes: null }, [
     part(1, "Đọc hiểu", 20, [section("LITERATURE", 20)]),
     omittedPart(2, "Viết đoạn", "LITERATURE"),
     omittedPart(3, "Viết bài", "LITERATURE"),
@@ -94,7 +92,7 @@ const TEMPLATES: Wire[] = [
     vsatPart(3, "Phần III · Ghép đôi", 5),
     vsatPart(4, "Phần IV · Trả lời ngắn", 5),
   ]),
-  wireTemplate("VSAT_LITERATURE", { ...VSAT, subjectCode: "LITERATURE", durationMinutes: null, omittedLocked: true }, [
+  wireTemplate("VSAT_LITERATURE", { ...VSAT, subjectCode: "LITERATURE", durationMinutes: null }, [
     vsatPart(1, "Phần I · Đúng/Sai", 9, "LITERATURE"),
     vsatPart(2, "Phần II · Một đáp án", 6, "LITERATURE"),
     vsatPart(3, "Phần III · Ghép đôi", 5, "LITERATURE"),
@@ -265,17 +263,17 @@ describe("bước 1 cho H-SCA, V-SAT: phạm vi và môn", () => {
     expect(screen.getByRole("textbox", { name: "Số câu của Phần II · Một đáp án" })).toHaveValue("6");
   }, 30_000);
 
-  it("dòng 10 · Ngữ văn theo phần không có phần viết đã lược: H-SCA chỉ Đọc hiểu, V-SAT Phần I, II, III", async () => {
+  it("dòng 10 · Ngữ văn theo phần vẫn cho chọn mọi phần kể cả phần viết đã lược ở mẫu (H-SCA và V-SAT)", async () => {
     const user = await renderPage();
     await pickKind(user, "HSCA");
     await pickSubject(user, "Ngữ văn");
     await chooseScope(user, /^Theo phần/);
-    await waitFor(() => expect(partLabels()).toEqual(["Đọc hiểu"]));
-    expect(screen.getByText("Phần viết chưa có trong V1 nên không chọn được.")).toBeInTheDocument();
+    await waitFor(() => expect(partLabels()).toEqual(["Đọc hiểu", "Viết đoạn", "Viết bài"]));
+    expect(screen.queryByText("Phần viết chưa có trong V1 nên không chọn được.")).toBeNull();
 
     await pickKind(user, "VSAT");
     await pickSubject(user, "Ngữ văn");
-    await waitFor(() => expect(partLabels()).toEqual(["Phần I · Đúng/Sai", "Phần II · Một đáp án", "Phần III · Ghép đôi"]));
+    await waitFor(() => expect(partLabels()).toEqual(["Phần I · Đúng/Sai", "Phần II · Một đáp án", "Phần III · Ghép đôi", "Phần IV · Viết"]));
   }, 30_000);
 });
 
@@ -363,9 +361,9 @@ describe("bước 1 cho H-SCA, V-SAT: thời lượng theo mẫu và phạm vi",
     await user.type(litDuration, "130");
     await waitFor(() => expect(litDuration).toHaveValue("130"));
 
-    // Đổi môn sau khi sửa ô thì bảng hỏi nạp lại (H35).
+    // Đổi môn sau khi sửa ô nạp lại mẫu mới ngay lập tức, không hiện dải xác nhận (UNI-3060 / 1769).
     await pickSubject(user, "Tiếng Anh");
-    await user.click(await screen.findByRole("button", { name: "Đổi và nạp lại" }));
+    expect(screen.queryByText(/^Đổi sang/)).toBeNull();
     const engDuration = await screen.findByRole("textbox", { name: "Thời lượng của Tiếng Anh" });
     await waitFor(() => expect(engDuration).toHaveValue("50"));
     expect(engDuration).toBeEnabled();
@@ -523,7 +521,7 @@ describe("bước 1 khi mẫu cấu trúc về sau lựa chọn của người t
     expect(screen.getByRole("textbox", { name: "Số câu của Tư duy định lượng" })).toHaveValue("50");
   }, 20_000);
 
-  it("mẫu lỗi, người tạo đã sửa thời lượng, thử lại thì mẫu về: vẫn hỏi đổi lựa chọn và giữ số đã nhập", async () => {
+  it("mẫu lỗi, người tạo đã sửa thời lượng, thử lại thì mẫu về: nạp lại ngay theo mẫu mới và không hiện dải xác nhận", async () => {
     backend = new ExamsBackend();
     backend.server.on("GET", TEMPLATES_PATH, { status: 500, body: { code: "BOOM" } }, { status: 200, body: [...TEMPLATES, BCA_FULL] });
     backend.install();
@@ -534,7 +532,29 @@ describe("bước 1 khi mẫu cấu trúc về sau lựa chọn của người t
     const alert = await screen.findByRole("alert");
     await user.type(sharedDuration(), "95");
     await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
-    expect(await screen.findByText(/^Đổi sang/)).toBeInTheDocument();
-    expect(sharedDuration()).toHaveValue("95");
+    expect(await screen.findByRole("textbox", { name: "Số câu của Phần 1 · Toán" })).toHaveValue("30");
+    expect(sharedDuration()).toHaveValue("150");
+    expect(screen.queryByText(/^Đổi sang/)).toBeNull();
+  }, 20_000);
+
+  it("mẫu lỗi, người tạo đã sửa số câu, thử lại thì mẫu về: giữ nguyên số câu đã sửa (UNI-3060 / 1769)", async () => {
+    backend = new ExamsBackend();
+    backend.server.on("GET", TEMPLATES_PATH, { status: 500, body: { code: "BOOM" } }, { status: 200, body: [...TEMPLATES, BCA_FULL] });
+    backend.install();
+    const user = userEvent.setup();
+    renderExamsUi(<ExamGeneralForm mode="create" />);
+    await screen.findByRole("form", { name: "Tạo bài thi" });
+    await pickKind(user, "BCA");
+    const alert = await screen.findByRole("alert");
+    const [countInput] = await screen.findAllByRole("textbox", { name: /^Số câu của/ });
+    await user.clear(countInput!);
+    await user.type(countInput!, "42");
+    expect(countInput).toHaveValue("42");
+
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    // Số câu người tạo đã nhập được giữ nguyên, không bị reloadForTemplates ghi đè bằng mẫu BCA_FULL (30 / 20).
+    expect(countInput).toHaveValue("42");
+    expect(screen.queryByRole("textbox", { name: "Số câu của Phần 1 · Toán" })).toBeNull();
   }, 20_000);
 });

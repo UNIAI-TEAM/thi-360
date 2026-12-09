@@ -48,6 +48,7 @@ struct PlayerContent: View {
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.playerAttachmentHost) private var attachmentHost
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var lastInitialScrolledPartKey: String?
     @State private var suppressTrackingUntil: Date = .distantPast
@@ -238,7 +239,7 @@ struct PlayerContent: View {
 
         let scrollToOuter = {
             if animated {
-                withAnimation(.easeInOut(duration: 0.2)) {
+                Motion.withAnimation(reduceMotion: reduceMotion, Motion.fast) {
                     proxy.scrollTo(outerTarget, anchor: .top)
                 }
             } else {
@@ -247,7 +248,7 @@ struct PlayerContent: View {
         }
         let scrollToLeaf = {
             if animated {
-                withAnimation(.easeInOut(duration: 0.2)) {
+                Motion.withAnimation(reduceMotion: reduceMotion, Motion.fast) {
                     proxy.scrollTo(itemId, anchor: .top)
                 }
             } else {

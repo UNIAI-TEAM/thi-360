@@ -18,14 +18,14 @@ struct ChoiceQuestionView<Attachments: View>: View {
 
     @Environment(\.brandPalette) private var brandPalette
     @Environment(\.statusPalette) private var statusPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var orderedOptions: [ChoiceOption] {
         OptionOrder.order(options, by: optionOrder)
     }
 
     private var showReviewAnswers: Bool {
-        guard let review = mode.reviewData else { return false }
-        return review.showAnswers && options.contains { $0.correct != nil }
+        mode.isReview && options.contains { $0.correct != nil }
     }
 
     private var optionContentWidth: CGFloat? {
@@ -131,6 +131,10 @@ struct ChoiceQuestionView<Attachments: View>: View {
                         ? StrokeStyle(lineWidth: borderWidth, dash: [6, 3])
                         : StrokeStyle(lineWidth: borderWidth)
                 )
+        )
+        .animation(
+            Motion.colorAnimation(reduceMotion: reduceMotion, duration: Motion.instantDuration),
+            value: isChecked
         )
         .contentShape(Rectangle())
 

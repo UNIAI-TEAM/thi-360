@@ -34,7 +34,6 @@ export function toSnapshot(question: QuestionSnapshot): QuestionSnapshot {
     gradeCode: question.gradeCode,
     difficultyCode: question.difficultyCode,
     competencyCode: question.competencyCode ?? null,
-    taskTypeCode: question.taskTypeCode ?? null,
     knowledge: question.knowledge,
     tagCodes: question.tagCodes,
     content: question.content,

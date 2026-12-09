@@ -180,8 +180,9 @@ describe("PrepareView", () => {
     expect(screen.getByText("Đánh giá năng lực HSA")).not.toHaveAttribute("data-exam-content");
     expect(screen.getByText("Bài thi FULL")).toBeInTheDocument();
 
-    // Grant source PURCHASE dd/MM + orderCode
-    expect(screen.getByText("Mua ngày 12/11, đơn DH261112K7Q4M2")).toBeInTheDocument();
+    // Không hiển thị dòng "Lượt này dùng từ" (UNI-3117)
+    expect(screen.queryByText("Lượt này dùng từ")).toBeNull();
+    expect(screen.queryByText(/Mua ngày/)).toBeNull();
     expect(screen.getByText("2 lượt")).toBeInTheDocument();
 
     // Timing, parts, formats, listeningPolicy, omittedGroups, afterStartChoices, instructions
@@ -214,12 +215,13 @@ describe("PrepareView", () => {
         }
       />,
     );
-    expect(await screen.findByText("Cấp bù")).toBeInTheDocument();
-    expect(screen.getByText("Một đồng hồ chung, chuyển phần tự do")).toBeInTheDocument();
+    expect(await screen.findByText("Một đồng hồ chung, chuyển phần tự do")).toBeInTheDocument();
+    expect(screen.queryByText("Lượt này dùng từ")).toBeNull();
+    expect(screen.queryByText("Cấp bù")).toBeNull();
     expect(screen.queryByText("Chính sách nghe")).toBeNull();
     compRender.unmount();
 
-    // CLASS grant source (UNI-2774)
+    // CLASS grant source: vẫn ẩn dòng "Lượt này dùng từ" (UNI-3117)
     const classRender = renderWithProviders(
       <PrepareView
         entitlementId="ent-cls"
@@ -232,7 +234,9 @@ describe("PrepareView", () => {
         }
       />,
     );
-    expect(await screen.findByText("Giao theo lớp ngày 22/11")).toBeInTheDocument();
+    expect(await screen.findByText("2 lượt")).toBeInTheDocument();
+    expect(screen.queryByText("Lượt này dùng từ")).toBeNull();
+    expect(screen.queryByText(/Giao theo lớp/)).toBeNull();
     classRender.unmount();
 
     renderWithProviders(

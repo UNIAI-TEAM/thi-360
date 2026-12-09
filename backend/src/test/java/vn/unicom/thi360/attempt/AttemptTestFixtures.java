@@ -105,7 +105,6 @@ public final class AttemptTestFixtures {
             UUID examId,
             int attempts,
             List<String> optionCodes,
-            String resultView,
             int examVersionNo) {
         UUID orderId = UUID.randomUUID();
         String orderCode = "ORD-" + orderId.toString().replace("-", "").substring(0, 12).toUpperCase();
@@ -119,8 +118,7 @@ public final class AttemptTestFixtures {
                 examVersionNo,
                 attempts,
                 optionCodes == null ? List.of() : optionCodes,
-                Map.of(),
-                resultView);
+                Map.of());
         return grantService.grantForOrder(new GrantOrderCommand(orderId, orderCode, userId, List.of(line)))
                 .lines()
                 .getFirst();

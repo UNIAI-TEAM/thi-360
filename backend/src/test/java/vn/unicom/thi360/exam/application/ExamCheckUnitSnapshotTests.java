@@ -31,7 +31,7 @@ class ExamCheckUnitSnapshotTests {
         var references = mock(ExamBlockRefRepository.class);
         var source = mock(QuestionSourcePort.class);
         var structure = mock(ExamStructure.class);
-        when(exams.findById(id)).thenReturn(Optional.of(mock(Exam.class)));
+        when(exams.findByIdAndDeletedAtIsNull(id)).thenReturn(Optional.of(mock(Exam.class)));
         when(structures.findById(id)).thenReturn(Optional.of(structure));
         when(structure.getParts()).thenReturn(mapper.readTree("{\"parts\":[]}"));
         when(structure.getExamQuotas()).thenReturn(mapper.readTree("[]"), mapper.readTree("""
@@ -43,7 +43,7 @@ class ExamCheckUnitSnapshotTests {
         when(source.sourceRevisions(any())).thenReturn(Map.of());
         var reader = new ExamCheckSnapshotReader(exams, structures, mock(ExamKindProfileRepository.class),
                 references, source, mock(CatalogLookup.class), new ExamCheckFingerprint(mapper), mapper,
-                mock(org.springframework.jdbc.core.JdbcTemplate.class), mock(ExamCheckValidity.class));
+                mock(org.springframework.jdbc.core.JdbcTemplate.class));
 
         var before = reader.read(id);
         var after = reader.read(id);

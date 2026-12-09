@@ -5,7 +5,6 @@ import { cn } from "@thi360/ui";
 export interface BenefitFlags {
   aiExplanation: boolean;
   strengthWeakness: boolean;
-  practice: boolean;
   note?: string | null;
 }
 
@@ -15,12 +14,10 @@ export interface BenefitFlags {
  */
 export function BenefitList({
   benefits,
-  resultViewLabel,
   dense = false,
   className,
 }: {
   benefits: BenefitFlags;
-  resultViewLabel?: string | null;
   dense?: boolean;
   className?: string;
 }) {
@@ -29,20 +26,11 @@ export function BenefitList({
   const rows = [
     { key: "ai", on: benefits.aiExplanation },
     { key: "strengths", on: benefits.strengthWeakness },
-    { key: "practice", on: benefits.practice },
   ] as const;
 
   return (
     <div className={cn("flex flex-col gap-2", dense ? "text-caption" : "text-body", "text-text-secondary", className)}>
       <ul className="flex flex-col gap-1.5">
-        {resultViewLabel && (
-          <li className="flex items-start gap-2">
-            <Check aria-hidden className={cn(icon, "mt-0.5 shrink-0 text-primary-text")} />
-            <span>
-              {t("resultView")}: <strong className="text-text">{resultViewLabel}</strong>
-            </span>
-          </li>
-        )}
         {rows.map(({ key, on }) => (
           <li key={key} className="flex items-start gap-2">
             {on ? (

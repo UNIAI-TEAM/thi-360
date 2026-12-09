@@ -19,7 +19,6 @@ import {
   ChevronRight,
   Clock,
   Info,
-  Lock,
   SearchX,
   ShieldCheck,
   TriangleAlert,
@@ -146,10 +145,6 @@ function EssayCriteriaSection({
   );
 }
 
-type ReviewQueryOutcome =
-  | { kind: "ok"; data: AttemptReviewResponse }
-  | { kind: "not_included" };
-
 export function AttemptReviewView({
   attemptId,
   loadCurrentSession = loadSession,
@@ -182,22 +177,12 @@ export function AttemptReviewView({
 
   const reviewQuery = useQuery({
     queryKey: ATTEMPT_REVIEW_QUERY_KEY(normalizedAttemptId, userId),
-    queryFn: async (): Promise<ReviewQueryOutcome> => {
-      try {
-        return { kind: "ok", data: await loadReview(normalizedAttemptId) };
-      } catch (err) {
-        if (err instanceof ApiStatusError && err.status === 403 && err.code === "REVIEW_NOT_INCLUDED") {
-          return { kind: "not_included" };
-        }
-        throw err;
-      }
-    },
+    queryFn: () => loadReview(normalizedAttemptId),
     enabled: isStudent && validAttemptId,
     retry: false,
   });
 
-  const isNotIncluded = reviewQuery.data?.kind === "not_included";
-  const reviewData = reviewQuery.data?.kind === "ok" ? reviewQuery.data.data : undefined;
+  const reviewData = reviewQuery.data;
 
   const resultQuery = useQuery({
     queryKey: ATTEMPT_RESULT_QUERY_KEY(normalizedAttemptId, userId),
@@ -220,7 +205,7 @@ export function AttemptReviewView({
   const isSessionOffline = sessionQuery.isPaused && !sessionQuery.data;
   const isOffline =
     isSessionOffline ||
-    (isStudent && validAttemptId && reviewQuery.isPaused && !reviewData && !isNotIncluded);
+    (isStudent && validAttemptId && reviewQuery.isPaused && !reviewData);
   const resultHref = `/attempts/${encodeURIComponent(normalizedAttemptId)}/result`;
 
   return (
@@ -279,7 +264,7 @@ export function AttemptReviewView({
           </div>
         )}
 
-        {isOffline && (!isStudent || (!isNotFound && !isNotAvailable && !isNotIncluded)) && (
+        {isOffline && (!isStudent || (!isNotFound && !isNotAvailable)) && (
           <div className="rounded-2xl border border-border bg-surface p-6">
             <EmptyState
               headingLevel={1}
@@ -305,22 +290,6 @@ export function AttemptReviewView({
             <Skeleton className="h-9.5 w-80 max-w-full" />
             <Skeleton className="h-12 w-full rounded-xl" />
             <Skeleton className="h-80 w-full rounded-2xl" />
-          </div>
-        )}
-
-        {isStudent && isNotIncluded && (
-          <div className="rounded-2xl border border-border bg-surface p-6">
-            <EmptyState
-              headingLevel={1}
-              icon={<Lock />}
-              title={t("notIncluded.title")}
-              description={t("notIncluded.description")}
-              action={
-                <Button asChild size="lg">
-                  <Link href={resultHref}>{t("notIncluded.backToResult")}</Link>
-                </Button>
-              }
-            />
           </div>
         )}
 
@@ -362,7 +331,6 @@ export function AttemptReviewView({
 
         {isStudent &&
           reviewQuery.isError &&
-          !isNotIncluded &&
           !isNotAvailable &&
           !isNotFound &&
           !reviewQuery.data &&
@@ -385,7 +353,7 @@ export function AttemptReviewView({
           </div>
         )}
 
-        {isStudent && reviewData && !isNotFound && !isNotAvailable && !isNotIncluded && (
+        {isStudent && reviewData && !isNotFound && !isNotAvailable && (
           <LoadedReviewContent
             attemptId={normalizedAttemptId}
             reviewData={reviewData}
@@ -491,7 +459,7 @@ function LoadedReviewContent({
   }
 
   return (
-    <>
+    <div className="motion-safe:animate-content-in flex flex-col gap-6">
       <header className="flex flex-col gap-2.5">
         <h1 className="text-h1 font-bold text-text">{t("pageTitle")}</h1>
         {resultData?.examName && (
@@ -510,16 +478,6 @@ function LoadedReviewContent({
           </p>
         )}
       </header>
-
-      {reviewData.resultView === "SCORE_AND_ANSWERS" && (
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-xl border border-border bg-subtle px-4 py-3 text-body text-text-secondary"
-        >
-          <Info aria-hidden className="mt-0.5 size-4.5 shrink-0 text-text-muted" />
-          <span>{t("scoreOnlyNotice")}</span>
-        </div>
-      )}
 
       {reviewData.state === "PENDING_REVIEW" && (
         <div
@@ -589,7 +547,7 @@ function LoadedReviewContent({
           />
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+        <div key={partContext} className="motion-safe:animate-content-in grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
           <div className="flex min-w-0 flex-col gap-5">
             {partItems.map((group) => {
               const isActive = activeItem?.id === group.id;
@@ -599,7 +557,7 @@ function LoadedReviewContent({
                   id={`review-item-${group.id}`}
                   tabIndex={-1}
                   className={cn(
-                    "flex flex-col gap-4 rounded-2xl border bg-surface p-5 transition-colors motion-reduce:transition-none sm:p-6",
+                    "flex flex-col gap-4 rounded-2xl border bg-surface p-5 transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none sm:p-6",
                     focusRing,
                     isActive ? "border-primary-600 ring-1 ring-primary-600" : "border-border",
                   )}
@@ -658,7 +616,7 @@ function LoadedReviewContent({
                       aria-label={t("nav.paletteItemAria", { label, outcome: outcomeText })}
                       onClick={() => jumpToItem(group)}
                       className={cn(
-                        "flex min-h-11 items-center justify-center rounded-lg px-2 py-1.5 text-center text-caption font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                        "flex min-h-11 items-center justify-center rounded-lg px-2 py-1.5 text-center text-caption font-semibold tabular-nums transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
                         outcomePaletteClasses(group.outcome),
                         isActive && "ring-2 ring-text ring-offset-2 ring-offset-surface",
                         focusRing,
@@ -728,6 +686,6 @@ function LoadedReviewContent({
           </aside>
         </div>
       )}
-    </>
+    </div>
   );
 }

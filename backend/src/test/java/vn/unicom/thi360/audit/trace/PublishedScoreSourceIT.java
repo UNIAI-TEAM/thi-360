@@ -72,8 +72,8 @@ class PublishedScoreSourceIT extends AbstractIntegrationTest {
         tx.executeWithoutResult(t -> {
             db.sql("""
                     INSERT INTO attempt.attempt(id,user_id,exam_id,exam_version_no,entitlement_id,grant_id,attempt_no,
-                      exam_name,exam_kind_code,scope,timing,navigation_mode,seed,generation_token,state,result_view)
-                    VALUES (?,?,?,1,?,?,1,'fixture','HSA','FULL','PER_PART','SEQUENTIAL',1,?,'SCORED','SCORE')
+                      exam_name,exam_kind_code,scope,timing,navigation_mode,seed,generation_token,state)
+                    VALUES (?,?,?,1,?,?,1,'fixture','HSA','FULL','PER_PART','SEQUENTIAL',1,?,'SCORED')
                     """).params(attempt, id(), id(), id(), id(), id()).update();
             db.sql("""
                     INSERT INTO attempt.score_correction(id,question_id,issued_question_version,rule_version,

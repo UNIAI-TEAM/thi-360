@@ -46,6 +46,7 @@ import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.PagedBuyerRows;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository.PagedOrderRows;
 import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository;
+import vn.unicom.thi360.commerce.entitlement.domain.GrantBenefits;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrderItem;
 import vn.unicom.thi360.commerce.order.infrastructure.OrderHistoryRepository;
@@ -293,8 +294,7 @@ public class AdminOrderQueryService {
                             it.getExamName(),
                             it.getOptionCodes(),
                             it.getAttemptsGranted(),
-                            it.getBenefits(),
-                            it.getResultView(),
+                            GrantBenefits.fromSource(it.getBenefits()).toMap(),
                             it.getPosition()))
                     .toList();
 
@@ -328,8 +328,7 @@ public class AdminOrderQueryService {
                     order.getDiscountApplied(),
                     order.getAmountDueVnd(),
                     order.getAttemptsGranted(),
-                    order.getBenefits(),
-                    order.getResultView(),
+                    GrantBenefits.fromSource(order.getBenefits()).toMap(),
                     order.getPaymentMethod(),
                     order.getState(),
                     paymentStatus,

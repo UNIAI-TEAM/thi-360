@@ -2,16 +2,10 @@ package vn.unicom.thi360.feature.prepare
 
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.time.OffsetDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import vn.unicom.thi360.core.network.generated.model.AttemptPrepareResponse
 import vn.unicom.thi360.core.network.generated.model.ChoiceOptionView
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.feature.result.ResultFormat
-
-val PREPARE_DISPLAY_TIME_ZONE: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
-private val PREPARE_DAY_MONTH_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM")
 
 data class SelectedPathMetrics(
     val partCount: Int,
@@ -81,9 +75,6 @@ object PrepareMetrics {
 
 fun formatPreparePoints(value: BigDecimal, locale: AppLocale): String =
     ResultFormat.formatScore(value, locale)
-
-fun formatPrepareDayMonth(timestamp: OffsetDateTime): String =
-    timestamp.atZoneSameInstant(PREPARE_DISPLAY_TIME_ZONE).format(PREPARE_DAY_MONTH_FORMATTER)
 
 fun pickPrepareLocalizedName(
     nameVi: String?,

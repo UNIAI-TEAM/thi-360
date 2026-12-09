@@ -37,7 +37,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Candidate;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Unit;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 
-/** BE-15 rules on fixtures that set the template flags directly (publishable). */
+/** BE-15 rules on fixtures after UNI-1769 unlocked template checks. */
 class ExamCheckTemplateRulesTests {
     private static final UUID KIND = UUID.randomUUID();
     private static final UUID SUBJECT_ITEM = UUID.randomUUID();
@@ -53,84 +53,23 @@ class ExamCheckTemplateRulesTests {
     private final Map<UUID, List<Candidate>> candidates = new HashMap<>();
     private final SolverLimits limits = SolverLimits.defaults();
 
-    // ---- rows 1, 2: TEMPLATE_NOT_PUBLISHABLE -------------------------------------------------------------
+    // ---- UNI-1769: template publishable=false is reference metadata only (never TEMPLATE_NOT_PUBLISHABLE) -
 
     @Test
-    void subjectExamOfAnUnpublishableStandardTemplateFailsTheCheck() throws Exception {
-        Exam exam = subjectExam("SUBJECT", "STANDARD");
-        standardTemplate(false);
+    void subjectReviewAndPartExamsPassCheckWithoutTemplatePublishBan() throws Exception {
         subject("VAN", 1);
-        ExamChecker.Evaluation evaluation = check(exam, document(oneBlock("VAN", 1)));
-        JsonNode issue = issue(evaluation.result(), "TEMPLATE_NOT_PUBLISHABLE");
-        assertThat(evaluation.result().path("status").asText()).isEqualTo("INVALID");
-        assertThat(issue.path("severity").asText()).isEqualTo("ERROR");
-        assertThat(issue.path("group").asText()).isEqualTo("STRUCTURE");
-        assertThat(issue.path("subjectCode").asText()).isEqualTo("VAN");
-        assertThat(issue.path("location").isNull()).isTrue();
-    }
-
-    @Test
-    void reviewAndPartExamsOfTheSameSubjectAreAlsoNotPublishable() throws Exception {
-        standardTemplate(false);
-        subject("VAN", 1);
-        for (String[] shape : new String[][] {{"SUBJECT", "REVIEW"}, {"PART", "STANDARD"}}) {
+        for (String[] shape : new String[][] {{"SUBJECT", "STANDARD"}, {"SUBJECT", "REVIEW"}, {"PART", "STANDARD"}}) {
             Exam exam = subjectExam(shape[0], shape[1]);
             JsonNode result = check(exam, document(oneBlock("VAN", 1))).result();
-            assertThat(issueCodes(result)).as(shape[0] + "/" + shape[1]).contains("TEMPLATE_NOT_PUBLISHABLE");
-            assertThat(result.path("status").asText()).isEqualTo("INVALID");
+            assertThat(issueCodes(result)).as(shape[0] + "/" + shape[1]).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
+            assertThat(result.path("status").asText()).isEqualTo("VALID");
         }
     }
-
-    @Test
-    void publishableStandardTemplateDoesNotRaiseTheCode() throws Exception {
-        Exam exam = subjectExam("SUBJECT", "STANDARD");
-        standardTemplate(true);
-        subject("VAN", 1);
-        JsonNode result = check(exam, document(oneBlock("VAN", 1))).result();
-        assertThat(issueCodes(result)).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
-        assertThat(result.path("status").asText()).isEqualTo("VALID");
-    }
-
-    @Test
-    void templateFlagsAreReadFromTheExamsOwnSubjectOnlyAndTheLoadedRowIsReused() throws Exception {
-        Exam exam = subjectExam("SUBJECT", "STANDARD");
-        exam.applyTemplate("VAN_STANDARD", null, null, null, null, null, UUID.randomUUID(), clock.instant());
-        ExamTemplate standard = template(true, "{\"parts\":[]}");
-        when(standard.getCode()).thenReturn("VAN_STANDARD");
-        TemplateFactsStubs.standard(templates, "THPTQG", "VAN", "VAN_STANDARD", standard);
-        subject("VAN", 1);
-        JsonNode result = check(exam, document(oneBlock("VAN", 1))).result();
-        assertThat(result.path("status").asText()).isEqualTo("VALID");
-        // FU-BE15-R1-5: one keyed projection of the subject's templates; the loaded row is that row, so no second read,
-        // no structure JSON (no lock is on), and no entity-returning lookup at all.
-        org.mockito.Mockito.verify(templates, org.mockito.Mockito.times(1)).findSubjectStandardFacts("THPTQG", "VAN");
-        org.mockito.Mockito.verify(templates, org.mockito.Mockito.never()).findCheckFacts(any());
-        org.mockito.Mockito.verify(templates, org.mockito.Mockito.never()).readStructure(any());
-        org.mockito.Mockito.verify(templates, org.mockito.Mockito.never())
-                .findBestMatch(any(), any(), any(), any(), any());
-        org.mockito.Mockito.verify(templates, org.mockito.Mockito.never()).findDefault(any(), any(), any(), any(), any());
-        org.mockito.Mockito.verify(templates, org.mockito.Mockito.never()).findActive(any());
-    }
-
-    // ---- UNI-1769: template counts are reference defaults only (never STRUCTURE_COUNT_LOCKED) --------------
-
-    private static final String TEMPLATE_DOC = """
-            {"parts":[{"id":"p","name":"Thinking","questionCount":30,"sections":[
-              {"id":"s-logic","subjectCode":"SCIENTIFIC_THINKING","questionCount":12,
-               "matrix":{"mode":"SEPARATE","unit":"COUNT","gradeEnforcement":"REFERENCE","difficultyEnforcement":"REFERENCE",
-                         "byDifficulty":[{"code":"NB","value":1},{"code":"TH","value":4},{"code":"VD","value":7}]},
-               "blocks":[{"id":"b-logic","questionType":"QUESTION_SET","childAnswerType":"SINGLE_CHOICE","setCount":4,"setSize":3}]},
-              {"id":"s-reason","subjectCode":"SCIENTIFIC_THINKING","questionCount":18,
-               "blocks":[{"id":"b-reason","questionType":"QUESTION_SET","childAnswerType":"SINGLE_CHOICE","setCount":6,"setSize":3}]}
-            ]}]}
-            """;
 
     @Test
     void editingCountsAwayFromTemplatePassesCheckAsValid() throws Exception {
         Exam exam = exam(20);
         exam.applyTemplate("VACT_FULL", null, null, "SHARED", 60, null, UUID.randomUUID(), clock.instant());
-        ExamTemplate loaded = template(true, TEMPLATE_DOC);
-        TemplateFactsStubs.provenance(templates, "VACT_FULL", loaded);
         subject("SCIENTIFIC_THINKING", 25);
         String edited = """
                 {"parts":[{"id":"p","name":"Thinking","questionCount":20,"sections":[
@@ -244,15 +183,6 @@ class ExamCheckTemplateRulesTests {
 
     // ---- harness -------------------------------------------------------------------------------------------
 
-    private ExamCheckRules rulesWith(String edited, String locked) throws Exception {
-        return rulesWith(document(edited), locked);
-    }
-
-    private ExamCheckRules rulesWith(ExamStructureDocument edited, String locked) throws Exception {
-        return new ExamCheckRules(mapper, exam(30), edited, Map.of(), Map.of(),
-                new ExamCheckRules.TemplateFacts(null, document(locked)));
-    }
-
     private ExamChecker.Evaluation check(Exam exam, ExamStructureDocument document) {
         return check(exam, document, ExamCheckScope.from(null, null, null));
     }
@@ -279,7 +209,7 @@ class ExamCheckTemplateRulesTests {
         when(unitStore.load(exam.getId())).thenReturn(Map.of());
         var unitEngine = new ExamCheckUnitEngine(unitStore,
                 new ExamCheckUnitFingerprint(mapper, new ExamCheckFingerprint(mapper)), catalog, mapper, limits, clock);
-        var checker = new DefaultExamChecker(new SolverInputBuilder(catalog, source, limits), limits, clock, mapper, catalog, source, org.mockito.Mockito.mock(vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort.class), unitEngine, new ExamCheckTemplateFacts(catalog, templates, mapper));
+        var checker = new DefaultExamChecker(new SolverInputBuilder(catalog, source, limits), limits, clock, mapper, catalog, source, org.mockito.Mockito.mock(vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort.class), unitEngine);
         var input = new ExamCheckResultStore.Input(exam.getId(), 0, "hash",
                 mapper.valueToTree(ExamCheckFingerprint.Config.from(exam)), null, catalog.revision(), "hash",
                 mapper.createObjectNode());
@@ -298,23 +228,6 @@ class ExamCheckTemplateRulesTests {
         CatalogItemView view = mock(CatalogItemView.class);
         when(view.code()).thenReturn(code);
         return view;
-    }
-
-    private void standardTemplate(boolean publishable) {
-        ExamTemplate standard = template(publishable, "{\"parts\":[]}");
-        TemplateFactsStubs.standard(templates, "THPTQG", "VAN", "VAN_STANDARD", standard);
-    }
-
-    private ExamTemplate template(boolean publishable, String structure) {
-        try {
-            ExamTemplate template = mock(ExamTemplate.class);
-            when(template.isPublishable()).thenReturn(publishable);
-            when(template.isDefaultTemplate()).thenReturn(true);
-            when(template.getStructure()).thenReturn(mapper.readTree(structure));
-            return template;
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private Exam subjectExam(String scope, String buildMode) {

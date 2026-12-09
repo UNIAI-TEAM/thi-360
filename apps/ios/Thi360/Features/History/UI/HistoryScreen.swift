@@ -10,6 +10,7 @@ struct HistoryScreen: View {
     @Environment(\.brandPalette) private var palette
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.shellWidth) private var shellWidth
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isFilterSheetPresented: Bool = false
 
     private var navigationHandler: HistoryNavigationHandler {
@@ -176,96 +177,125 @@ struct HistoryScreen: View {
         return out
     }
 
+    private var loadStatePhase: Int {
+        switch feed.loadState {
+        case .loading: 0
+        case .empty: 1
+        case .failed: 2
+        case .loaded: 3
+        }
+    }
+
     @ViewBuilder
     private var listRegion: some View {
-        switch feed.loadState {
-        case .loading:
-            HistorySkeletonView(locale: locale)
+        Group {
+            switch feed.loadState {
+            case .loading:
+                HistorySkeletonView(locale: locale)
+                    .transition(Motion.contentReplaceTransition)
 
-        case .empty:
-            noAttemptsEmptyCard
+            case .empty:
+                noAttemptsEmptyCard
+                    .transition(Motion.contentReplaceTransition)
 
-        case let .failed(kind, canRetry, retryAfter):
-            if kind == .offline {
-                LoadStateView(
-                    state: LoadState<Void>.failed(kind: .offline, canRetry: canRetry, retryAfter: retryAfter),
-                    locale: locale,
-                    onRetry: {
-                        Task { await feed.retry() }
-                    }
-                ) { _ in
-                    EmptyView()
-                }
-            } else {
-                errorStateCard
-            }
-
-        case let .loaded(page, stale):
-            VStack(alignment: .leading, spacing: 12) {
-                if stale {
-                    HistoryStaleBannerView(
-                        lastLoadedAt: feed.lastLoadedAt,
-                        isRetrying: feed.isRetryingStale,
-                        locale: locale,
-                        onRetry: {
-                            Task { await feed.retry() }
-                        }
-                    )
-                }
-
-                if page.items.isEmpty && !feed.filter.isEmpty {
-                    noMatchEmptyCard
-                } else {
-                    LazyVStack(spacing: 12) {
-                        ForEach(Array(page.items.enumerated()), id: \.element.attemptId) { index, item in
-                            HistoryRowCardView(
-                                item: item,
-                                subjectMap: feed.subjectMap,
-                                locale: locale,
-                                onContinue: { attemptId in
-                                    navigationHandler.handleContinue(attemptId: attemptId)
-                                },
-                                onViewResult: { attemptId in
-                                    navigationHandler.handleViewResult(attemptId: attemptId)
-                                },
-                                onSupport: UUID(uuidString: item.attemptId).map { id -> (String) -> Void in
-                                    { _ in router.openSupport(.compose(.init(kind: .attempt, id: id), nil)) }
-                                }
-                            )
-                            .onAppear {
-                                if index >= max(0, page.items.count - 2), page.hasMore, !page.isLoadingMore {
-                                    Task { await feed.loadNextPageIfNeeded() }
-                                }
+            case let .failed(kind, canRetry, retryAfter):
+                Group {
+                    if kind == .offline {
+                        LoadStateView(
+                            state: LoadState<Void>.failed(kind: .offline, canRetry: canRetry, retryAfter: retryAfter),
+                            locale: locale,
+                            onRetry: {
+                                Task { await feed.retry() }
                             }
+                        ) { _ in
+                            EmptyView()
                         }
+                    } else {
+                        errorStateCard
+                    }
+                }
+                .transition(Motion.contentReplaceTransition)
 
-                        if page.hasMore && !page.isLoadingMore {
-                            Color.clear
-                                .frame(height: 1)
-                                .id("history.loadMoreSentinel.\(page.items.count)")
+            case let .loaded(page, stale):
+                VStack(alignment: .leading, spacing: 12) {
+                    if stale {
+                        HistoryStaleBannerView(
+                            lastLoadedAt: feed.lastLoadedAt,
+                            isRetrying: feed.isRetryingStale,
+                            locale: locale,
+                            onRetry: {
+                                Task { await feed.retry() }
+                            }
+                        )
+                        .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
+                    }
+
+                    if page.items.isEmpty && !feed.filter.isEmpty {
+                        noMatchEmptyCard
+                            .transition(Motion.contentReplaceTransition)
+                    } else {
+                        LazyVStack(spacing: 12) {
+                            ForEach(Array(page.items.enumerated()), id: \.element.attemptId) { index, item in
+                                HistoryRowCardView(
+                                    item: item,
+                                    subjectMap: feed.subjectMap,
+                                    locale: locale,
+                                    onContinue: { attemptId in
+                                        navigationHandler.handleContinue(attemptId: attemptId)
+                                    },
+                                    onViewResult: { attemptId in
+                                        navigationHandler.handleViewResult(attemptId: attemptId)
+                                    },
+                                    onSupport: UUID(uuidString: item.attemptId).map { id -> (String) -> Void in
+                                        { _ in router.openSupport(.compose(.init(kind: .attempt, id: id), nil)) }
+                                    }
+                                )
                                 .onAppear {
-                                    Task { await feed.loadNextPageIfNeeded() }
+                                    if index >= max(0, page.items.count - 2), page.hasMore, !page.isLoadingMore {
+                                        Task { await feed.loadNextPageIfNeeded() }
+                                    }
                                 }
-                        }
-
-                        if page.isLoadingMore {
-                            HStack(spacing: 10) {
-                                ProgressView()
-                                    .tint(palette.primaryTextColor)
-                                Text(AppStrings.common("common.loading", locale: locale))
-                                    .font(.subheadline)
-                                    .foregroundStyle(palette.textMutedColor)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("history.tail.loading")
+
+                            if page.hasMore && !page.isLoadingMore {
+                                Color.clear
+                                    .frame(height: 1)
+                                    .id("history.loadMoreSentinel.\(page.items.count)")
+                                    .onAppear {
+                                        Task { await feed.loadNextPageIfNeeded() }
+                                    }
+                            }
+
+                            if page.isLoadingMore {
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                        .tint(palette.primaryTextColor)
+                                    Text(AppStrings.common("common.loading", locale: locale))
+                                        .font(.subheadline)
+                                        .foregroundStyle(palette.textMutedColor)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("history.tail.loading")
+                            }
                         }
+                        .opacity(feed.isSwitchingFilter ? 0.6 : 1.0)
+                        .animation(Motion.fast, value: feed.isSwitchingFilter)
+                        .animation(
+                            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
+                            value: page.items.map(\.attemptId)
+                        )
+                        .accessibilityIdentifier(feed.isSwitchingFilter ? "history.list.dimmed" : "history.list")
                     }
-                    .opacity(feed.isSwitchingFilter ? 0.6 : 1.0)
-                    .accessibilityIdentifier(feed.isSwitchingFilter ? "history.list.dimmed" : "history.list")
                 }
+                .animation(
+                    Motion.presenceAnimation(isPresented: stale, reduceMotion: reduceMotion),
+                    value: stale
+                )
+                .transition(Motion.contentReplaceTransition)
             }
         }
+        .animation(Motion.fast, value: loadStatePhase)
     }
 
     private var noAttemptsEmptyCard: some View {
@@ -307,7 +337,7 @@ struct HistoryScreen: View {
                     )
                     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityLabel(MyExamsStrings.text("history.empty.toMyExams", locale: locale))
             .accessibilityIdentifier("history.empty.toMyExamsButton")
         }
@@ -368,7 +398,7 @@ struct HistoryScreen: View {
                     )
                     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityLabel(MyExamsStrings.text("history.empty.clearFilters", locale: locale))
             .accessibilityIdentifier("history.empty.clearFiltersButton")
         }
@@ -420,7 +450,7 @@ struct HistoryScreen: View {
                     )
                     .contentShape(Capsule(style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityLabel(AppStrings.common("common.retry", locale: locale))
             .accessibilityIdentifier("history.error.retryButton")
         }

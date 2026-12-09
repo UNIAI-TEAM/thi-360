@@ -204,15 +204,8 @@ describe("xem trước câu hỏi", () => {
       },
     };
     fakeQuestions.insert(essay);
-    const set: QuestionDetail = {
-      ...fakeQuestions.require("q-0027"),
-      id: "q-tiny-set",
-      body: { type: "QUESTION_SET", passage: "Đọc.", childIds: [essay.id] },
-      children: [essay],
-    };
-    fakeQuestions.insert(set);
 
-    const viewVi = renderWithProviders(<QuestionPreviewView questionId="q-tiny-set" />);
+    const viewVi = renderWithProviders(<QuestionPreviewView questionId="q-tiny-essay" />);
     await screen.findByRole("group", { name: "Xem trước trên trình duyệt máy tính" });
     expect(screen.queryByText(/0,125/)).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole("textbox", { name: "Bài làm" }), "Mở bài ngắn");
@@ -222,7 +215,7 @@ describe("xem trước câu hỏi", () => {
     expect(within(compare).getByText("2,6667 điểm")).toBeInTheDocument();
     viewVi.unmount();
 
-    renderWithProviders(<QuestionPreviewView questionId="q-tiny-set" />, { locale: "en", messages: en });
+    renderWithProviders(<QuestionPreviewView questionId="q-tiny-essay" />, { locale: "en", messages: en });
     await screen.findByRole("group", { name: "Preview in a desktop browser" });
     expect(screen.queryByText("0.125 points")).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole("textbox", { name: "Your answer" }), "Short opening");
@@ -257,25 +250,6 @@ describe("xem trước câu hỏi", () => {
     expect(within(panel).getAllByText("Đúng hết")).toHaveLength(4);
     expect(within(panel).getByText(/^Đúng 3 \/ 3 ý$/)).toBeInTheDocument();
     expect(within(panel).getByText("Câu 3")).toBeInTheDocument();
-  });
-
-  it("Bộ câu hỏi chỉ có câu Tự luận đã điền: chấm thử báo Chờ chấm, không báo Sai", async () => {
-    const essay = fakeQuestions.require("q-8001");
-    const set: QuestionDetail = {
-      ...fakeQuestions.require("q-0027"),
-      id: "q-essay-set",
-      body: { type: "QUESTION_SET", passage: "Đọc đoạn trích.", childIds: [essay.id] },
-      children: [essay],
-    };
-    fakeQuestions.insert(set);
-    renderWithProviders(<QuestionPreviewView questionId="q-essay-set" />);
-    await screen.findByRole("group", { name: "Xem trước trên trình duyệt máy tính" });
-    await userEvent.type(screen.getByRole("textbox", { name: "Bài làm" }), "Lòng biết ơn");
-    await userEvent.click(grade());
-
-    const panel = screen.getByRole("heading", { name: "Kết quả chấm thử" }).closest("div")!;
-    expect(within(panel).getAllByText("Chờ chấm", { selector: "span" }).length).toBeGreaterThan(0);
-    expect(within(panel).queryByText("Sai")).not.toBeInTheDocument();
   });
 
   it("tiếng Anh: không còn chữ tiếng Việt trong khung xem trước", async () => {

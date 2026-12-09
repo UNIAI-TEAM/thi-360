@@ -56,9 +56,9 @@ class ExamCheckPerformanceIT extends AbstractIntegrationTest {
                 """.formatted(omitted);
     }
 
-    private void template(String code, boolean omittedLocked) {
-        jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, timing, structure, omitted_locked) "
-                + "VALUES (?, 'HSA', 'FULL', 'PER_PART', cast(? as jsonb), ?)", code, omittedOptionBlock(true), omittedLocked);
+    private void template(String code, boolean ignoredOmittedLocked) {
+        jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, timing, structure) "
+                + "VALUES (?, 'HSA', 'FULL', 'PER_PART', cast(? as jsonb))", code, omittedOptionBlock(true));
     }
 
     private UUID exam(String templateCode, String structure) {
@@ -95,7 +95,6 @@ class ExamCheckPerformanceIT extends AbstractIntegrationTest {
             check(plain);
             assertThat(statistics.getEntityStatistics(ExamTemplate.class.getName()).getLoadCount())
                     .as("template rows loaded by a check of an exam without omitted_locked").isZero();
-            verify(templates, never()).readStructure(any());
 
             String locked = "FU-PERF-" + UUID.randomUUID().toString().substring(0, 8);
             template(locked, true);
@@ -103,10 +102,7 @@ class ExamCheckPerformanceIT extends AbstractIntegrationTest {
             statistics.clear();
             clearInvocations(templates);
             JsonNode result = check(changed);
-            assertThat(result.findValuesAsText("code")).as("omitted lock still reaches the rules").contains("OMITTED_BLOCK_LOCKED");
-            // One read per facts call (the check rules, then the section states), only for the omitted_locked template.
-            verify(templates, org.mockito.Mockito.atLeastOnce()).readStructure(locked);
-            verify(templates, org.mockito.Mockito.atMost(2)).readStructure(any());
+            assertThat(result.findValuesAsText("code")).doesNotContain("OMITTED_BLOCK_LOCKED");
             assertThat(statistics.getEntityStatistics(ExamTemplate.class.getName()).getLoadCount())
                     .as("template rows loaded by a check of an exam with omitted_locked").isZero();
         } finally {

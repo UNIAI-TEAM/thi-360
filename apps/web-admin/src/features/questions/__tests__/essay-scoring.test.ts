@@ -4,7 +4,6 @@ import type { ContentReference } from "@/features/content/types";
 import { listQuestions } from "../api";
 import { updateQuestion } from "../editor-api";
 import {
-  emptyChild,
   emptyEditorValues,
   rubricTotal,
   toEditorValues,
@@ -81,22 +80,6 @@ describe("soan cau Tu luan", () => {
     expect(messages(values)).toEqual(["wordLimitInvalid"]);
   });
 
-  it("cau con Tu luan cua cau chum khong mang diem, tieu chi khong so voi diem nao", () => {
-    const values = classified("QUESTION_SET");
-    const first = emptyChild("ESSAY");
-    first.content = "Cau 1";
-    expect(first).not.toHaveProperty("points");
-    first.body.gradingGuide = "Huong dan 1";
-    first.body.rubric = [{ id: "r1", description: "Nhan biet", points: "0,5" }];
-    const second = emptyChild("ESSAY");
-    second.content = "Cau 2";
-    second.body.gradingGuide = "Huong dan 2";
-    second.body.rubric = [{ id: "r2", description: "Giai thich", points: "0,5" }];
-    values.children = [first, second];
-    expect(validateQuestionEditor(values)).toEqual([]);
-    expect(toSaveRequest(values).children.every((child) => !("points" in child))).toBe(true);
-  });
-
   it("luu: tieu chi doi sang so (diem tieu chi van gui), kem nang luc, khong gui diem cua cau", () => {
     const values = essay([["Mo bai", "0,5"], ["Than bai", "1,5"]]);
     values.body.sampleAnswer = "  Bai mau  ";
@@ -155,7 +138,6 @@ describe("dieu kien San sang cho quy tac cham", () => {
   it("cau Tu luan mau: tong diem tieu chi khong con la dieu kien San sang (UNI-3061)", () => {
     expect(evaluateReadiness(fakeQuestions.require("q-8001"), { reference }).ready).toBe(true);
     expect(ruleIssues(fakeQuestions.require("q-8002"))).not.toContain("RUBRIC_TOTAL_MISMATCH");
-    expect(evaluateReadiness(fakeQuestions.require("q-8003"), { reference }).ready).toBe(true);
   });
 
   it("Tu luan can huong dan cham; tieu chi tuy chon, tieu chi trong mo ta thi bao loi (D20)", () => {

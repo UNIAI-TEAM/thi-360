@@ -8,35 +8,19 @@ import {
   dimensionCell,
   dimensionDeclared,
   gradeVisible,
-  lockReasonsOf,
   modePatch,
   pruneMatrix,
   readRow,
   rowFigures,
-  rowLocks,
   setDimensionCell,
   writeRow,
-  type RowContext,
 } from "../subject-forms/row-list-model";
 import { block, section, setBlock, standardFixtureTemplates } from "./subject-form-builders";
 
 const AXES = { grades: ["GRADE_10", "GRADE_11", "GRADE_12"], difficulties: ["NB", "TH", "VD", "VDC"] };
-const context = (over: Partial<RowContext> = {}): RowContext => ({ scope: "SUBJECT", reviewMode: false, template: null, ...over });
 const entryOf = (kind: string, subject: string) => subjectFormFor(kind, subject)!;
 
-describe("row-list-model: khóa của dòng (R-7, UNI-1769)", () => {
-  it("chỉ giữ khóa V1 của nhóm tự luận đã lược; không khóa số lượng hay dạng trả lời theo mẫu", () => {
-    const essay = block("e", { questionType: "ESSAY", omitted: true, templateGroupCode: "W" });
-    const templateOf = (omittedLocked: boolean) => ({
-      omittedLocked,
-      parts: [{ sections: [{ omittedBlocks: [{ templateGroupCode: "W", name: "W", questionCount: 1 }], blocks: [{ templateGroupCode: "W", name: "W" }] }] }] as never,
-    });
-    expect(lockReasonsOf(rowLocks(essay, context({ template: templateOf(true) })))).toEqual(["omitted"]);
-    expect(lockReasonsOf(rowLocks(essay, context({ template: templateOf(false) })))).toEqual([]);
-    const typed = block("t", { answerTypeLocked: true });
-    expect(lockReasonsOf(rowLocks(typed, context({ template: { omittedLocked: null, parts: [] } })))).toEqual([]);
-  });
-
+describe("row-list-model: ghi và đổi cách lấy dòng (R-7, UNI-1769)", () => {
   it("lockedFieldsUnchangedInPayload: sửa tên hay điều kiện một dòng không đụng số lượng, dạng, khóa và dòng khác", () => {
     const locked = block("a", { name: "A", questionCount: 25, answerTypeLocked: true, templateGroupCode: "G_A", shuffleEditable: true });
     const other = setBlock("b", 2, 5, { templateGroupCode: "G_B" });

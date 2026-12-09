@@ -139,7 +139,7 @@ export function PartChoiceView({
         className="mx-auto flex max-w-xl flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-8 text-center shadow-sm"
       >
         <div className="flex size-12 items-center justify-center rounded-full bg-primary-50 text-primary-700">
-          <LoaderCircle className="size-6 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          <LoaderCircle className="size-6 animate-spin motion-reduce:animate-[spin_6s_linear_infinite]" aria-hidden="true" />
         </div>
         <h2 className="text-h3 font-bold text-text">{t("generatingTitle")}</h2>
         <p className="text-body text-text-muted">{t("generatingDescription")}</p>
@@ -169,7 +169,7 @@ export function PartChoiceView({
           disabled={readOnly || isRetrying}
           onClick={() => void onRetryGeneration()}
         >
-          <RotateCw className={cn("size-4", isRetrying && "animate-spin")} aria-hidden="true" />
+          <RotateCw className={cn("size-4", isRetrying && "animate-spin motion-reduce:animate-[spin_6s_linear_infinite]")} aria-hidden="true" />
           <span>{t("failedRetry")}</span>
         </Button>
       </section>
@@ -291,7 +291,7 @@ export function PartChoiceView({
             <label
               key={code}
               className={cn(
-                "flex cursor-pointer flex-col gap-2 rounded-xl border p-4 transition-colors",
+                "flex cursor-pointer flex-col gap-2 rounded-xl border p-4 transition-colors duration-(--duration-instant) ease-(--ease-out) motion-reduce:transition-none",
                 isChecked
                   ? "border-primary-600 bg-primary-50"
                   : "border-border bg-surface hover:border-border-strong hover:bg-subtle",
@@ -371,7 +371,7 @@ export function PartChoiceView({
                 <label
                   key={sCode}
                   className={cn(
-                    "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-label transition-colors",
+                    "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-label transition-colors duration-(--duration-instant) ease-(--ease-out) motion-reduce:transition-none",
                     checked
                       ? "border-primary-600 bg-surface text-text"
                       : limitReached

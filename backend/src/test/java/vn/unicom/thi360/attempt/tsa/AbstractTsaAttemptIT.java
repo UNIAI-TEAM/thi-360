@@ -165,7 +165,6 @@ abstract class AbstractTsaAttemptIT extends AbstractIntegrationTest {
                 examId,
                 attempts,
                 List.of(),
-                "SCORE_AND_ANSWERS",
                 serving.version().versionNo());
     }
 

@@ -11,6 +11,7 @@ struct DeleteAccountView: View {
     @Environment(\.statusPalette) private var statusPalette
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.shellWidth) private var shellWidth
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var horizontalPadding: CGFloat {
         ScreenSpacing.horizontalPadding(horizontalSizeClass: horizontalSizeClass, shellWidth: shellWidth)
@@ -178,7 +179,7 @@ struct DeleteAccountView: View {
                         )
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityIdentifier("deleteAccount.openMyExamsButton")
                 .accountProbe(id: "deleteAccount.openMyExamsButton", label: title)
 
@@ -201,7 +202,7 @@ struct DeleteAccountView: View {
                         )
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityIdentifier("deleteAccount.openMyOrdersButton")
                 .accountProbe(id: "deleteAccount.openMyOrdersButton", label: title)
             }
@@ -305,7 +306,7 @@ struct DeleteAccountView: View {
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressScaleIcon)
                         .accessibilityLabel(
                             ProfileStrings.text(
                                 viewModel.isPasswordVisible
@@ -347,6 +348,7 @@ struct DeleteAccountView: View {
                         Image(systemName: viewModel.isAcknowledged ? "checkmark.square.fill" : "square")
                             .font(.title3)
                             .foregroundStyle(viewModel.isAcknowledged ? palette.primaryFillColor : palette.textMutedColor)
+                            .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: viewModel.isAcknowledged)
                             .frame(width: 24, height: 24)
                             .accessibilityHidden(true)
 
@@ -392,7 +394,7 @@ struct DeleteAccountView: View {
                 .opacity(viewModel.canRequestDelete ? 1 : 0.55)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .disabled(!viewModel.canRequestDelete)
             .accessibilityIdentifier("deleteAccount.submitButton")
             .accountProbe(

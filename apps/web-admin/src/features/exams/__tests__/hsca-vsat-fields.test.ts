@@ -170,8 +170,6 @@ describe("bảy kỳ thi cũ không sinh thêm trường (FE-6 dòng 8)", () => 
 describe("nạp cấu trúc từ mẫu và sửa số câu giữ trường mới (api-mapping, FE-6 dòng 9)", () => {
   const WIRE_TEMPLATE = {
     active: true,
-    publishable: true,
-    omittedLocked: false,
     buildMode: "STANDARD",
     isDefault: true,
     code: "VSAT_ANH",
@@ -186,7 +184,6 @@ describe("nạp cấu trúc từ mẫu và sửa số câu giữ trường mới
 
   it("mẫu mang điều kiện audio, phân đoạn và điều kiện câu con", () => {
     const template = mapExamTemplate(WIRE_TEMPLATE);
-    expect(template.omittedLocked).toBe(false);
     const part = template.parts[0]!;
     expect(part.displaySegments).toEqual(DISPLAY_SEGMENTS);
     expect(part.sections![0]!.audioRequirement).toBe("REQUIRED");

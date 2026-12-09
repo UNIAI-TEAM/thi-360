@@ -178,7 +178,7 @@ class ResultNavigationTest {
             "GET",
             "/api/v1/me/attempts/$attemptId/review",
             200,
-            ResultTestFixtures.readIndexedRaw("getReview", 200, "score-and-answers"),
+            ResultTestFixtures.readIndexedRaw("getReview", 200, "full-solution"),
         )
         var clickClock = 1_000L
         val deps = createDeps().copy(

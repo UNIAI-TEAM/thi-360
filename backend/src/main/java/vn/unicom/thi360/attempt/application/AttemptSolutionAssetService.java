@@ -17,11 +17,10 @@ import org.jsoup.nodes.Element;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import vn.unicom.thi360.attempt.application.AttemptReviewSupport.ReviewGate;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
-import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
-import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetMeta;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
@@ -29,12 +28,12 @@ import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.shared.api.NotFoundException;
 
 /**
- * Serves image/file assets embedded inside question solutions under strict BS §15 gates.
+ * Serves image/file assets embedded inside question solutions for reviewable attempts.
  *
- * <p>Returns 404 unless the caller owns the attempt, {@code resultView == FULL_SOLUTION}, the
- * attempt is {@code SCORED} (or {@code regrading == true}), and {@code assetId} appears inside
- * an issued item's {@code solution} HTML at its locked version. Object storage I/O runs strictly
- * outside any database transaction.
+ * <p>Returns 404 unless the caller owns the attempt, the attempt is reviewable ({@code SCORED} or
+ * {@code PENDING_REVIEW}), and {@code assetId} appears inside the {@code solution} HTML of an item
+ * currently visible in {@code /review}. Object storage I/O runs strictly outside any database
+ * transaction.
  */
 @Service
 public class AttemptSolutionAssetService {
@@ -49,7 +48,6 @@ public class AttemptSolutionAssetService {
     private final AttemptAccessGate accessGate;
     private final AttemptGuard attemptGuard;
     private final AttemptItemRepository attemptItemRepository;
-    private final EntitlementPort entitlementPort;
     private final QuestionSourcePort questionSourcePort;
     private final QuestionAssetContentPort questionAssetContentPort;
     private final TransactionTemplate readOnlyTx;
@@ -58,14 +56,12 @@ public class AttemptSolutionAssetService {
             AttemptAccessGate accessGate,
             AttemptGuard attemptGuard,
             AttemptItemRepository attemptItemRepository,
-            EntitlementPort entitlementPort,
             QuestionSourcePort questionSourcePort,
             QuestionAssetContentPort questionAssetContentPort,
             PlatformTransactionManager transactionManager) {
         this.accessGate = Objects.requireNonNull(accessGate);
         this.attemptGuard = Objects.requireNonNull(attemptGuard);
         this.attemptItemRepository = Objects.requireNonNull(attemptItemRepository);
-        this.entitlementPort = Objects.requireNonNull(entitlementPort);
         this.questionSourcePort = Objects.requireNonNull(questionSourcePort);
         this.questionAssetContentPort = Objects.requireNonNull(questionAssetContentPort);
         this.readOnlyTx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
@@ -79,18 +75,12 @@ public class AttemptSolutionAssetService {
         }
         Attempt attempt = attemptGuard.requireOwnedAttempt(attemptId, userId);
 
-        String effectiveResultView = AttemptReviewSupport.resolveEffectiveResultView(entitlementPort, attempt);
-        if (!"FULL_SOLUTION".equals(effectiveResultView)) {
-            throw new NotFoundException("NOT_FOUND", null);
-        }
-        boolean scoredOrRegrading = attempt.getState() == AttemptState.SCORED
-                || (attempt.getState() == AttemptState.PENDING_REVIEW && attempt.isRegrading());
-        if (!scoredOrRegrading) {
+        if (!AttemptReviewSupport.isReviewableState(attempt.getState())) {
             throw new NotFoundException("NOT_FOUND", null);
         }
 
         boolean allowed = Boolean.TRUE.equals(
-                readOnlyTx.execute(status -> isSolutionAssetAllowed(attemptId, assetId)));
+                readOnlyTx.execute(status -> isSolutionAssetAllowed(attempt, assetId)));
         if (!allowed) {
             throw new NotFoundException("NOT_FOUND", null);
         }
@@ -100,10 +90,16 @@ public class AttemptSolutionAssetService {
                 .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
     }
 
-    private boolean isSolutionAssetAllowed(UUID attemptId, UUID assetId) {
-        List<AttemptItem> allItems = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId);
-        List<AttemptItem> visibleItems = AttemptReviewSupport.filterStudentVisibleItems(allItems);
-        if (visibleItems.isEmpty()) {
+    private boolean isSolutionAssetAllowed(Attempt attempt, UUID assetId) {
+        List<AttemptItem> allItems = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId());
+        ReviewGate gate = AttemptReviewSupport.evaluateReviewGate(attempt, allItems);
+        if (!(gate instanceof ReviewGate.Reviewable reviewable)) {
+            return false;
+        }
+        List<AttemptItem> solutionItems = reviewable.visibleItems().stream()
+                .filter(reviewable::exposesSolution)
+                .toList();
+        if (solutionItems.isEmpty()) {
             return false;
         }
         Map<UUID, AttemptItem> allById = new HashMap<>(allItems.size() * 2);
@@ -112,10 +108,10 @@ public class AttemptSolutionAssetService {
         }
 
         Map<VersionKey, JsonNode> snapshots = AttemptReviewSupport.loadSnapshots(
-                visibleItems, allById, attemptItemRepository, questionSourcePort);
+                solutionItems, allById, attemptItemRepository, questionSourcePort);
 
         Set<UUID> solutionAssetIds = new HashSet<>();
-        for (AttemptItem item : visibleItems) {
+        for (AttemptItem item : solutionItems) {
             JsonNode snapshot = snapshots.get(new VersionKey(item.getQuestionId(), item.getQuestionVersionNo()));
             if (snapshot == null) {
                 continue;

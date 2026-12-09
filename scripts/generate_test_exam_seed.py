@@ -41,7 +41,6 @@ def question_id(code):
     return str(uuid.UUID(hashlib.md5(("thi360-testq-" + code).encode("utf-8")).hexdigest()))
 
 # ---- catalog ids (khớp seed đợt 1/2) ----
-G_TASK = "00000000-0000-7000-8100-000000000006"
 G_COMBO = "00000000-0000-7000-8100-000000000007"
 G_TAG = "00000000-0000-7000-8100-000000000008"
 G_KNOW = "00000000-0000-7000-8100-000000000009"
@@ -82,16 +81,6 @@ LEVEL = {
     "TH": "00000000-0000-7000-8200-000000000402",
     "VD": "00000000-0000-7000-8200-000000000403",
     "VDC": "00000000-0000-7000-8200-000000000404",
-}
-TASK = {
-    "SINGLE": "00000000-0000-7000-8200-000000000601",
-    "CLUSTER": "00000000-0000-7000-8200-000000000602",
-    "SYNONYM": "00000000-0000-7000-8600-000000000601",
-    "ANTONYM": "00000000-0000-7000-8600-000000000602",
-    "DIALOGUE_COMPLETION": "00000000-0000-7000-8600-000000000603",
-    "READING_COMPREHENSION": "00000000-0000-7000-8600-000000000604",
-    "WORD_USAGE_ERROR": "00000000-0000-7000-8600-000000000605",
-    "PASSAGE_READING": "00000000-0000-7000-8600-000000000606",
 }
 TAG_HIEM = mid5("catalog", "tag", "test-hiem")
 KNOW_TOAN_HEP = mid5("catalog", "knowledge", "test-toan-hep")
@@ -361,6 +350,18 @@ def apply_bca_grade_reference(code, doc):
             patch(option.get("sections"))
 
 
+def apply_thptqg_literature_standalone_essay(code, doc):
+    """V202612092001 (UNI-3111): THPTQG_LITERATURE_2025 Reading block uses standalone ESSAY questions."""
+    if code != "THPTQG_LITERATURE_2025":
+        return
+    block = doc["parts"][0]["sections"][0]["blocks"][0]
+    if block.get("templateGroupCode") == "THPTQG_VAN_READING" and block.get("childAnswerType") == "ESSAY":
+        block["questionType"] = "ESSAY"
+        block["setCount"] = None
+        block["setSize"] = None
+        block["childAnswerType"] = None
+
+
 def template_row(code):
     """The template as the database holds it after every migration, as an independent copy."""
     row = copy.deepcopy(TEMPLATE_ROWS[code])
@@ -372,6 +373,7 @@ def template_row(code):
     apply_bca_anh_matrix(code, row["doc"])
     apply_sp2e_spt_thptqg_hsca_matrix(code, row["doc"])
     apply_row_templates_no_default_conditions(code, row["doc"])
+    apply_thptqg_literature_standalone_essay(code, row["doc"])
     return row
 
 
@@ -459,15 +461,15 @@ QUESTIONS = []  # dict rows
 SETS = []  # dict parent + children
 
 
-def qrow(family, idx, subject, qtype, points, task=None, grade="G12", level="TH",
+def qrow(family, idx, subject, qtype, points, grade="G12", level="TH",
          knowledge=(), tags=(), status="READY"):
     code = f"TESTQ-{family}-{idx:03d}"
     return {"id": question_id(code), "code": code, "type": qtype, "subject": subject,
-            "grade": grade, "level": level, "task": task, "points": points,
+            "grade": grade, "level": level, "points": points,
             "knowledge": tuple(knowledge), "tags": tuple(tags), "status": status}
 
 
-def qset(family, idx, subject, child_type, child_points, n_children, task=None,
+def qset(family, idx, subject, child_type, child_points, n_children,
          child_rows=None, knowledge=(), tags=(), status="READY"):
     """child_rows: list of dicts (grade, level, knowledge) per child."""
     pcode = f"TESTQ-{family}-S{idx:03d}"
@@ -483,7 +485,7 @@ def qset(family, idx, subject, child_type, child_points, n_children, task=None,
                          "knowledge": tuple(c.get("knowledge", knowledge)),
                          "position": k})
     return {"id": parent_id, "code": pcode, "type": "QUESTION_SET",
-            "subject": subject, "grade": "G12", "level": "TH", "task": task,
+            "subject": subject, "grade": "G12", "level": "TH",
             "points": child_points * n_children, "knowledge": tuple(knowledge),
             "tags": tuple(tags), "status": status, "children": children}
 
@@ -503,10 +505,10 @@ def build_pool():
     global QUESTIONS
     fam = 0
     # --- TOAN: MĐ 1đ (108) + TLN 1đ (40), trải đủ 12 ô, nhu cầu đơn: G10≥3 G11≥18 G12≥20; NB≥2 TH≥18 VD≥16 VDC≥5
-    rows = [qrow("TOAN-MC1", fam := fam + 1, "TOAN", "SINGLE_CHOICE", 1, task="SINGLE")
+    rows = [qrow("TOAN-MC1", fam := fam + 1, "TOAN", "SINGLE_CHOICE", 1)
             for _ in range(108)]
     fill_gl(rows)
-    short_answers = [qrow("TOAN-SA1", fam := fam + 1, "TOAN", "SHORT_ANSWER", 1, task="SINGLE")
+    short_answers = [qrow("TOAN-SA1", fam := fam + 1, "TOAN", "SHORT_ANSWER", 1)
                      for _ in range(40)]
     fill_gl(short_answers)
     rows.extend(short_answers)
@@ -514,17 +516,17 @@ def build_pool():
     # --- TOAN chùm 3-con MĐ 1đ: 6 bộ + 6 bộ scope
     for i in range(6):
         SETS.append(qset("TOAN-CTX", i + 1, "TOAN", "SINGLE_CHOICE", 1, 3,
-                         task="CLUSTER", child_rows=[{"grade": g, "level": l} for g, l in
+                         child_rows=[{"grade": g, "level": l} for g, l in
                                      (("G11", "TH"), ("G12", "VD"), ("G12", "VDC"))]))
     for i in range(6):
         SETS.append(qset("TOAN-CTX-HEP", i + 1, "TOAN", "SINGLE_CHOICE", 1, 3,
-                         task="CLUSTER", child_rows=[{"grade": g, "level": l, "knowledge": [KNOW_TOAN_HEP]}
+                         child_rows=[{"grade": g, "level": l, "knowledge": [KNOW_TOAN_HEP]}
                                      for g, l in (("G11", "TH"), ("G12", "VD"), ("G12", "VD"))]))
     # --- TOAN scope TEST-TOAN-HEP: MĐ 60, TLN 10
     scoped = [qrow("TOAN-MC1-HEP", fam := fam + 1, "TOAN", "SINGLE_CHOICE", 1,
-                   task="SINGLE", knowledge=[KNOW_TOAN_HEP]) for _ in range(60)]
+                   knowledge=[KNOW_TOAN_HEP]) for _ in range(60)]
     scoped += [qrow("TOAN-SA1-HEP", fam := fam + 1, "TOAN", "SHORT_ANSWER", 1,
-                    task="SINGLE", knowledge=[KNOW_TOAN_HEP]) for _ in range(10)]
+                    knowledge=[KNOW_TOAN_HEP]) for _ in range(10)]
     fill_gl(scoped)
     QUESTIONS.extend(scoped)
     # --- TOAN MĐ 0,25: 40 câu rải đều và một câu G12/VDC cho TEST-ERR-11.
@@ -554,33 +556,25 @@ def build_pool():
     # --- TOAN MĐ 10đ (60)
     QUESTIONS += [qrow("TOAN-MC10", fam := fam + 1, "TOAN", "SINGLE_CHOICE", 10)
                   for _ in range(60)]
-    # --- VAN MĐ 1đ 100 (20 WORD_USAGE_ERROR, 80 không lọc)
-    for i in range(100):
-        task = "WORD_USAGE_ERROR" if i < 20 else "SINGLE"
-        QUESTIONS.append(qrow("VAN-MC1", fam := fam + 1, "VAN", "SINGLE_CHOICE", 1,
-                              task=task))
+    # --- VAN MĐ 1đ 100
+    for _ in range(100):
+        QUESTIONS.append(qrow("VAN-MC1", fam := fam + 1, "VAN", "SINGLE_CHOICE", 1))
     # --- VAN chùm 5-con MĐ 1đ: 10 bộ, đúng 2 mang nhãn TEST-HIEM
     for i in range(10):
         SETS.append(qset("VAN-PASSAGE", i + 1, "VAN", "SINGLE_CHOICE", 1, 5,
-                         task="PASSAGE_READING",
                          tags=[TAG_HIEM] if i < 2 else ()))
-    # --- VAN TL 25đ (2), chùm TL 0,8 (2 bộ × 5 con ESSAY), TL 2đ (2), TL 4đ (2)
+    # --- VAN TL 25đ (2), TL 2đ (2), TL 4đ (2), TL 0,8đ (10, UNI-3111 thay chùm ESSAY)
     QUESTIONS += [qrow("VAN-ESSAY25", fam := fam + 1, "VAN", "ESSAY", 25)
                   for _ in range(2)]
-    for i in range(2):
-        SETS.append(qset("VAN-ESSAYSET", i + 1, "VAN", "ESSAY", 0.8, 5))
     QUESTIONS += [qrow("VAN-ESSAY2", fam := fam + 1, "VAN", "ESSAY", 2) for _ in range(2)]
     QUESTIONS += [qrow("VAN-ESSAY4", fam := fam + 1, "VAN", "ESSAY", 4) for _ in range(2)]
-    # --- ANH MĐ 1đ 100 (10 SYN + 10 ANT + 10 DLG + 40 SENTENCE + 30 trống)
-    anh_tasks = (["SYNONYM"] * 10 + ["ANTONYM"] * 10 + ["DIALOGUE_COMPLETION"] * 10
-                 + ["SENTENCE_COMPLETION"] * 40 + ["SINGLE"] * 30)
-    for i, task in enumerate(anh_tasks):
-        QUESTIONS.append(qrow("ANH-MC1", fam := fam + 1, "ANH", "SINGLE_CHOICE", 1,
-                              task=task))
+    QUESTIONS += [qrow("VAN-ESSAY08", n, "VAN", "ESSAY", 0.8) for n in range(1, 11)]
+    # --- ANH MĐ 1đ 100
+    for _ in range(100):
+        QUESTIONS.append(qrow("ANH-MC1", fam := fam + 1, "ANH", "SINGLE_CHOICE", 1))
     # --- ANH chùm 5-con MĐ 1đ: 6 bộ
     for i in range(6):
-        SETS.append(qset("ANH-READ", i + 1, "ANH", "SINGLE_CHOICE", 1, 5,
-                         task="READING_COMPREHENSION"))
+        SETS.append(qset("ANH-READ", i + 1, "ANH", "SINGLE_CHOICE", 1, 5))
     # --- ANH MĐ 0,75 (40); MĐ 10đ (60)
     QUESTIONS += [qrow("ANH-MC075", fam := fam + 1, "ANH", "SINGLE_CHOICE", 0.75)
                   for _ in range(40)]
@@ -604,7 +598,7 @@ def build_pool():
         QUESTIONS.extend(rows)
         for i in range(4):
             SETS.append(qset(f"{code}-CTX", i + 1, code, "SINGLE_CHOICE", 1, 3,
-                             task="CLUSTER", child_rows=[{"grade": g, "level": l} for g, l in
+                             child_rows=[{"grade": g, "level": l} for g, l in
                                          (("G10", "NB"), ("G11", "TH"), ("G12", "VD"))]))
     # --- DIA scope TEST-DIA-HEP: đúng biên 16 câu
     dia_children = [{"grade": "G10", "level": "TH", "knowledge": [KNOW_DIA_HEP]},
@@ -614,7 +608,7 @@ def build_pool():
         children = [dict(c) for c in dia_children]
         children[0]["level"] = "TH" if i == 0 else "NB"
         SETS.append(qset("DIA-CTX-HEP", i + 1, "DIA", "SINGLE_CHOICE", 1, 3,
-                         task="CLUSTER", child_rows=children))
+                         child_rows=children))
     dia_sc = [("G10", "TH"), ("G11", "NB"), ("G12", "NB"),
               ("G12", "TH"), ("G12", "VDC"), ("G12", "VD")]
     for i, (g, l) in enumerate(dia_sc):
@@ -684,16 +678,8 @@ def plain_of(qtype, code, children=()):
         return plain + " Text " + " ".join(f"[[b{i}]]" for i in range(1, 11))
     return plain + PLAIN_SUFFIX.get(qtype, "")
 
-TESTQ_COLUMNS = ("id, code, type, subject_id, grade_id, level_id, task_type_id, points, "
+TESTQ_COLUMNS = ("id, code, type, subject_id, grade_id, level_id, points, "
                  "content, plain, body, parent_id, position, seed_status, knowledge_ids, tag_ids")
-
-
-def task_id(task):
-    if task is None:
-        return "NULL"
-    if task == "SENTENCE_COMPLETION":
-        return f"(SELECT id FROM catalog.catalog_item WHERE group_id='{G_TASK}' AND code_normalized='sentence_completion')"
-    return sql_quote(TASK[task])
 
 
 def periodic(values):
@@ -712,14 +698,14 @@ def emit_ready_series(out):
             continue
         prefix, number = row["code"].rsplit("-", 1)
         number = int(number)
-        key = (prefix, row["type"], row["subject"], row["task"], row["points"],
+        key = (prefix, row["type"], row["subject"], row["points"],
                row["knowledge"], row["tags"])
         if groups and groups[-1][0] == key and groups[-1][2] + 1 == number:
             groups[-1][2] = number
             groups[-1][3].append(row)
         else:
             groups.append([key, number, number, [row]])
-    for (prefix, qtype, subject, task, points, knowledge, tags), start, end, rows in groups:
+    for (prefix, qtype, subject, points, knowledge, tags), start, end, rows in groups:
         # The extra TEST-ERR-11 row is corrected after the existing periodic series.
         periodic_rows = rows[:-1] if prefix == "TESTQ-TOAN-MC025" else rows
         grades = periodic([GRADE[row["grade"]] for row in periodic_rows])
@@ -731,7 +717,7 @@ def emit_ready_series(out):
         out.append(f"INSERT INTO testq_rows ({TESTQ_COLUMNS})")
         out.append(f"SELECT md5('thi360-testq-' || seeded.code)::uuid, seeded.code, '{qtype}', '{SUBJECT[subject]}',")
         out.append(f"       ({grade_array})[1 + (n - {start}) % {len(grades)}], ({level_array})[1 + (n - {start}) % {len(levels)}],")
-        out.append(f"       {task_id(task)}, {points}, '<p>' || seeded.code || ' content</p>',")
+        out.append(f"       {points}, '<p>' || seeded.code || ' content</p>',")
         out.append(f"       seeded.code || ' content' || {sql_quote(suffix)}, {sql_quote(dump(body))}::jsonb,")
         out.append(f"       NULL, NULL, 'READY', {pg_array(knowledge)}, {pg_array(tags)}")
         out.append(f"FROM generate_series({start}, {end}) AS series(n)")
@@ -797,7 +783,7 @@ def emit_seed():
     out.append("CREATE TEMP TABLE testq_rows (")
     out.append("    id uuid PRIMARY KEY, code text NOT NULL, type text NOT NULL,")
     out.append("    subject_id uuid NOT NULL, grade_id uuid NOT NULL, level_id uuid NOT NULL,")
-    out.append("    task_type_id uuid, points numeric(8,4) NOT NULL, content text NOT NULL,")
+    out.append("    points numeric(8,4) NOT NULL, content text NOT NULL,")
     out.append("    plain text NOT NULL, body jsonb NOT NULL, parent_id uuid, position integer,")
     out.append("    seed_status text NOT NULL, knowledge_ids uuid[] NOT NULL DEFAULT '{}',")
     out.append("    tag_ids uuid[] NOT NULL DEFAULT '{}') ON COMMIT DROP;")
@@ -812,7 +798,7 @@ def emit_seed():
         body = BODY[r["type"]]() if r["type"] != "CLOZE" else cloze_body(10, 0.2)
         vals.append(
             f"('{r['id']}','{r['code']}','{r['type']}','{SUBJECT[r['subject']]}',"
-            f"'{GRADE[r['grade']]}','{LEVEL[r['level']]}',{task_id(r['task'])},{r['points']},"
+            f"'{GRADE[r['grade']]}','{LEVEL[r['level']]}',{r['points']},"
             f"'<p>{r['code']} content</p>',{sql_quote(plain_of(r['type'], r['code']))},{sql_quote(dump(body))}::jsonb,NULL,NULL,"
             f"'{r['status']}',{pg_array(r['knowledge'])},{pg_array(r['tags'])})")
     for s in SETS:
@@ -822,23 +808,23 @@ def emit_seed():
                      "knowledgeItemIds": list(c["knowledge"])} for c in s["children"]]
         vals.append(
             f"('{s['id']}','{s['code']}','QUESTION_SET','{SUBJECT[s['subject']]}',"
-            f"'{GRADE[s['grade']]}','{LEVEL[s['level']]}',{task_id(s['task'])},{s['points']},"
+            f"'{GRADE[s['grade']]}','{LEVEL[s['level']]}',{s['points']},"
             f"'<p>{s['code']} content</p>',{sql_quote(plain_of(s['type'], s['code'], s['children']))},{sql_quote(dump(set_body(children)))}::jsonb,NULL,NULL,"
             f"'{s['status']}',{pg_array(s['knowledge'])},{pg_array(s['tags'])})")
         for c in s["children"]:
             vals.append(
                 f"('{c['id']}','{c['code']}','{c['type']}','{SUBJECT[s['subject']]}',"
-                f"'{GRADE[c['grade']]}','{LEVEL[c['level']]}',{task_id(s['task'])},{c['points']},"
+                f"'{GRADE[c['grade']]}','{LEVEL[c['level']]}',{c['points']},"
                 f"'<p>{c['code']} content</p>',{sql_quote(plain_of(c['type'], c['code']))},{sql_quote(dump(BODY[c['type']]()))}::jsonb,"
                 f"'{s['id']}',{c['position']},'{s['status']}',{pg_array(c['knowledge'])},'{{}}')")
     out.append(",\n".join(vals) + ";")
     out.append("")
     # question rows (parents first for FK)
     out.append("WITH inserted AS (INSERT INTO questionbank.question (id, code, type, status, parent_id, position,")
-    out.append("    subject_item_id, grade_item_id, level_item_id, task_type_item_id, points,")
+    out.append("    subject_item_id, grade_item_id, level_item_id, points,")
     out.append("    current_version_no, working_version_no, content_text, search_text)")
     out.append("SELECT id, code, type, seed_status, NULL, NULL, subject_id, grade_id, level_id,")
-    out.append("       task_type_id, points,")
+    out.append("       points,")
     out.append("       CASE WHEN seed_status = 'DRAFT' THEN NULL ELSE 1 END,")
     out.append("       CASE WHEN seed_status = 'DRAFT' THEN 1 ELSE NULL END,")
     out.append("       plain, lower(code || ' ' || plain)")
@@ -850,10 +836,10 @@ def emit_seed():
     out.append("SET revision = questionbank.question_source_revision.revision + EXCLUDED.revision;")
     out.append("")
     out.append("INSERT INTO questionbank.question (id, code, type, status, parent_id, position,")
-    out.append("    subject_item_id, grade_item_id, level_item_id, task_type_item_id, points,")
+    out.append("    subject_item_id, grade_item_id, level_item_id, points,")
     out.append("    current_version_no, working_version_no, content_text, search_text)")
     out.append("SELECT id, code, type, seed_status, parent_id, position, subject_id, grade_id, level_id,")
-    out.append("       task_type_id, points, CASE WHEN seed_status = 'DRAFT' THEN NULL ELSE 1 END,")
+    out.append("       points, CASE WHEN seed_status = 'DRAFT' THEN NULL ELSE 1 END,")
     out.append("       CASE WHEN seed_status = 'DRAFT' THEN 1 ELSE NULL END, plain, lower(code || ' ' || plain)")
     out.append("FROM testq_rows WHERE parent_id IS NOT NULL")
     out.append("ON CONFLICT DO NOTHING;")
@@ -862,7 +848,7 @@ def emit_seed():
     out.append("INSERT INTO questionbank.question_version (question_id, version_no, snapshot, ready_at)")
     out.append("SELECT s.id, 1, jsonb_build_object(")
     out.append("    'subjectItemId', s.subject_id, 'gradeItemId', s.grade_id, 'levelItemId', s.level_id,")
-    out.append("    'taskTypeItemId', s.task_type_id, 'competencyItemId', NULL, 'points', s.points,")
+    out.append("    'competencyItemId', NULL, 'points', s.points,")
     out.append("    'knowledge', COALESCE((SELECT jsonb_agg(jsonb_build_object('itemId', k, 'primary', k = s.knowledge_ids[1]))")
     out.append("        FROM unnest(s.knowledge_ids) k), '[]'::jsonb),")
     out.append("    'tagItemIds', COALESCE(to_jsonb(s.tag_ids), '[]'::jsonb), 'content', s.content,")

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, IconButton, Input } from "@thi360/ui";
+import { Button, IconButton, Input, useListFlip } from "@thi360/ui";
 import { Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef } from "react";
@@ -29,9 +29,14 @@ export function BlanksEditor({ prefix, contentPath }: { prefix: BodyPath; conten
   const announce = useAnnounce();
   const groupId = useId();
   const addRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const registry = useRichEditorRegistry();
   const { control, getValues, setValue, formState, trigger } = useFormContext<QuestionEditorValues>();
   const { fields, insert, remove } = useFieldArray({ control, name: `${prefix}.blanks`, keyName: "rowKey" });
+  useListFlip(
+    listRef,
+    fields.map((field) => field.rowKey),
+  );
   const content = useWatch({ control, name: contentPath }) ?? "";
   const prevContentRef = useRef(content);
   // Các dòng vừa bị bỏ vì người dùng xóa `___` khỏi đề bài, kèm nội dung đề bài ngay trước lúc xóa: hoàn tác (Ctrl+Z)
@@ -103,10 +108,11 @@ export function BlanksEditor({ prefix, contentPath }: { prefix: BodyPath; conten
         {t("markerCount", { markers, blanks: fields.length })}
       </p>
       <GroupError id={`${groupId}-error`} message={groupError} />
-      <ol className="m-0 flex list-none flex-col gap-2 p-0">
+      <ol ref={listRef} className="m-0 flex list-none flex-col gap-2 p-0">
         {fields.map((field, index) => (
           <BlankRow
             key={field.rowKey}
+            flipKey={field.rowKey}
             prefix={prefix}
             index={index}
             onRemove={() => {
@@ -127,7 +133,7 @@ export function BlanksEditor({ prefix, contentPath }: { prefix: BodyPath; conten
   );
 }
 
-function BlankRow({ prefix, index, onRemove }: { prefix: BodyPath; index: number; onRemove: () => void }) {
+function BlankRow({ prefix, flipKey, index, onRemove }: { prefix: BodyPath; flipKey: string; index: number; onRemove: () => void }) {
   const t = useTranslations("questions.editor.blanks");
   const announce = useAnnounce();
   const rowId = useId();
@@ -140,7 +146,7 @@ function BlankRow({ prefix, index, onRemove }: { prefix: BodyPath; index: number
   const error = useEditorError(`${prefix}.blanks.${index}.answers`);
   const number = index + 1;
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3">
+    <li data-flip-key={flipKey} className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={`${rowId}-title`} className="text-label font-semibold text-text">
           {t("blankTitle", { number })}

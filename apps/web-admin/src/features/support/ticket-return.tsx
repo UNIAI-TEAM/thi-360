@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import {useSearchParams} from "next/navigation";
 import {useQuery} from "@tanstack/react-query";
 import {getSupportDeskTicket} from "@thi360/api-client";
@@ -16,5 +17,5 @@ function Verified({id,kind,sourceKey,filters}:{id:string;kind:"ORDER"|"ATTEMPT";
  queryFn:()=>getSupportDeskTicket(client(),id)});
  if(!user||q.isError||!user.permissions.includes(kind==="ORDER"?"ORDER.VIEW":"ATTEMPT.VIEW")||
  q.data?.destination?.kind!==kind||q.data.destination.key!==sourceKey)return null;
- return <a className="underline" href={"/support/"+id+(filters?"?"+filters:"")}>{t("ticket")}</a>;
+ return <Link className="underline" href={"/support/"+id+(filters?"?"+filters:"")}>{t("ticket")}</Link>;
 }

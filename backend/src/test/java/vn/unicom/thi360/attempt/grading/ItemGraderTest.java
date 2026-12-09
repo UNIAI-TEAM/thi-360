@@ -831,7 +831,7 @@ class ItemGraderTest {
                 """);
         vn.unicom.thi360.exam.spi.ScoringRule partTotalRule = new vn.unicom.thi360.exam.spi.ScoringRule(
                 vn.unicom.thi360.exam.spi.ScoringMode.FIXED_POINTS,
-                new BigDecimal("1.4285714286"), null, null, null, null,
+                new BigDecimal("1.4285714286"), null, null, null,
                 BigDecimal.ZERO, BigDecimal.ZERO, null, BigDecimal.TEN, 7);
 
         java.util.UUID partId = java.util.UUID.randomUUID();

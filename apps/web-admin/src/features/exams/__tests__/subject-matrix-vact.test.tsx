@@ -57,7 +57,8 @@ const openToan = async (section: Wire = wireVactMath()) => {
   return booted;
 };
 
-const dimension = (title: "Khối lớp" | "Độ khó") => within(screen.getByRole("heading", { level: 4, name: title }).closest("[data-form-field]") as HTMLElement);
+const dimension = (title: "Khối lớp" | "Độ khó") =>
+  within(screen.getByRole("heading", { name: title }).closest("[data-form-field]") as HTMLElement);
 
 describe("V-ACT Toán MT: hai cột Số câu / Tỷ lệ (R-9, CR-2 AC-5)", () => {
   it("vactMathMixedGrade: V-ACT Toán có cột Liên lớp; mức áp dụng Chỉ đối chiếu kèm nút Áp dụng khi sinh đề; không hiện Nguồn chùm", async () => {
@@ -205,10 +206,11 @@ describe("V-ACT Tiếng Việt MT (R-4, R-6, CR-2 AC-4)", () => {
     const user = userEvent.setup();
     await openVietnamese("VACT_SUBJECT_VIETNAMESE");
     expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 4, name: "Độ khó" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Độ khó" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Thêm điều kiện" }));
     await user.click(await screen.findByRole("menuitem", { name: "Khối lớp" }));
     expect(await screen.findByRole("heading", { level: 4, name: "Khối lớp" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 4, name: "Độ khó" })).toBeInTheDocument();
   });
 
   it("vactVietnameseScopes: bài cũ đã khai số lớp hiện hàng khối lớp sẵn với số đó", async () => {

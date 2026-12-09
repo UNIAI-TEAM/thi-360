@@ -44,8 +44,6 @@ export function columns(group: Group, mode: Mode) {
       "excess",
       "gross",
       "refund",
-      "reversed",
-      "netRefund",
       "net",
     ],
     EXAM_LEARNING: [

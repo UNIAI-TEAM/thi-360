@@ -110,7 +110,6 @@ abstract class AbstractAttemptDsIT extends AbstractIntegrationTest {
                 examId,
                 attempts,
                 optionCodes,
-                "SCORE_AND_ANSWERS",
                 serving.version().versionNo());
     }
 

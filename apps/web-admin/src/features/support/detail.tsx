@@ -20,6 +20,7 @@ import {
   StatusChip,
   Textarea,
 } from "@thi360/ui";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { EventTime } from "@/features/audit/event-time";
@@ -173,6 +174,7 @@ export function Detail({ id }: { id: string }) {
       {query.isError && <Notice desk={desk} error={query.error} reload={() => void query.refetch()} />}
       <DetailHeader
         back={{ href: backHref, label: t("back") }}
+        linkComponent={Link}
         title={t("ticket")}
         chips={
           <>
@@ -439,19 +441,19 @@ function CaseFile({
           onOpenAi={() => setAiDrawerOpen(true)}
         />
       ) : source?.kind === "ORDER" && user?.permissions.includes("ORDER.VIEW") ? (
-        <a
+        <Link
           className="underline"
           href={"/orders/" + encodeURIComponent(source.key) + "?" + sourceContext}
         >
           {t("order")}
-        </a>
+        </Link>
       ) : source?.kind === "ATTEMPT" && user?.permissions.includes("ATTEMPT.VIEW") ? (
-        <a
+        <Link
           className="underline"
           href={"/attempts/" + encodeURIComponent(source.key) + "?" + sourceContext}
         >
           {t("attempt")}
-        </a>
+        </Link>
       ) : source?.kind === "AI_OUTPUT" ? (
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" variant="secondary" onClick={() => setAiDrawerOpen(true)}>
@@ -539,9 +541,9 @@ function CaseFile({
                   </dl>
                 )}
                 {h.incidentId && (
-                  <a href={"/support/incidents/" + encodeURIComponent(h.incidentId)}>
+                  <Link href={"/support/incidents/" + encodeURIComponent(h.incidentId)}>
                     {t("incident")}
-                  </a>
+                  </Link>
                 )}
               </li>
             ))}
@@ -549,7 +551,7 @@ function CaseFile({
         </section>
       )}
       {user?.permissions.includes("AUDIT.VIEW") && (
-        <a
+        <Link
           href={
             "/audit?" +
             new URLSearchParams({
@@ -560,7 +562,7 @@ function CaseFile({
           }
         >
           {t("audit")}
-        </a>
+        </Link>
       )}
       {status && (
         <p role="status">

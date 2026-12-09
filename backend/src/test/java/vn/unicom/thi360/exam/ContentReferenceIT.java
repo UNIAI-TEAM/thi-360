@@ -62,7 +62,6 @@ class ContentReferenceIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.combinations").isArray())
                 .andExpect(jsonPath("$.competencies").isArray())
                 .andExpect(jsonPath("$.knowledgeTree").isArray())
-                .andExpect(jsonPath("$.taskTypes").isArray())
                 .andExpect(jsonPath("$.questionTypes.length()").value(8));
     }
 
@@ -255,7 +254,6 @@ class ContentReferenceIT extends AbstractIntegrationTest {
                       }]
                     }]
                   }],
-                  "taskTypes": [],
                   "questionTypes": [{"code":"ESSAY","nameVi":"Tự luận","nameEn":"Essay","active":true}]
                 }
                 """.formatted(revision);

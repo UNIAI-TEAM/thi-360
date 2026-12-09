@@ -630,7 +630,7 @@ export function CheckoutView({
           <Link
             href={`/exams/${encodeURIComponent(code)}`}
             className={cn(
-              "inline-flex min-h-11 items-center gap-1.5 rounded-sm font-medium text-text-secondary transition-colors hover:text-text",
+              "inline-flex min-h-11 items-center gap-1.5 rounded-sm font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:text-text motion-reduce:transition-none",
               focusRing,
             )}
           >
@@ -737,7 +737,7 @@ export function CheckoutView({
             }
           />
         ) : (
-          <>
+          <div className="motion-safe:animate-content-in flex flex-col gap-6">
             <header className="flex flex-col gap-1.5">
               <h1 className="text-h2 font-bold tracking-tight text-text">{t("heading")}</h1>
               <p className="text-body text-text-secondary">
@@ -924,11 +924,6 @@ export function CheckoutView({
                             const d = rangeText(item.durationMinutes, locale);
                             const p = scoreRangeText(item.maxPoints, locale);
                             const existing = accessByExamCode.get(item.code);
-                            const resultViewLabel = item.resultView
-                              ? detailRights.has(`resultViews.${item.resultView}`)
-                                ? detailRights(`resultViews.${item.resultView}`)
-                                : item.resultView
-                              : null;
 
                             return (
                               <li key={item.examId || item.code} className="flex flex-col gap-1.5 px-3.5 py-3">
@@ -982,12 +977,6 @@ export function CheckoutView({
                                       })}
                                     </dd>
                                   </div>
-                                  {resultViewLabel && (
-                                    <div className="flex items-baseline gap-1">
-                                      <dt className="sr-only">{detailRights("resultView")}</dt>
-                                      <dd className="m-0">{resultViewLabel}</dd>
-                                    </div>
-                                  )}
                                 </dl>
                                 {existing && existing.attemptsLeft > 0 && (
                                   <p className="text-caption font-medium text-primary-text">
@@ -1029,13 +1018,6 @@ export function CheckoutView({
                     dense
                     className="border-t border-border pt-3"
                     benefits={product.benefits}
-                    resultViewLabel={
-                      product.resultView
-                        ? detailRights.has(`resultViews.${product.resultView}`)
-                          ? detailRights(`resultViews.${product.resultView}`)
-                          : product.resultView
-                        : null
-                    }
                   />
                 </section>
 
@@ -1210,7 +1192,7 @@ export function CheckoutView({
                 </section>
               </div>
             </div>
-          </>
+          </div>
         )}
       </main>
     </div>

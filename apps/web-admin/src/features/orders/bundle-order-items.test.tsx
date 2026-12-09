@@ -92,7 +92,7 @@ describe("Bundle orders display in /orders and /orders/[code] (AC-9)", () => {
     expect(within(list).getByText("SP2E Toán – Đề 1")).toHaveAttribute("data-exam-content");
   });
 
-  it("/orders/[code] hiện nhãn Bộ đề, bảng Bài thi trong bộ đề (vị trí, mã, phiên bản, lượt, mức xem) và ánh xạ nhiều quyền thi", async () => {
+  it("/orders/[code] hiện nhãn Bộ đề, bảng Bài thi trong bộ đề (vị trí, mã, phiên bản, lượt) và ánh xạ nhiều quyền thi", async () => {
     resetMockNavigation("/orders/DH-BUNDLE-001", "");
     fakeApi.get("/api/v1/admin/orders/{code}", () =>
       ok(
@@ -118,7 +118,6 @@ describe("Bundle orders display in /orders and /orders/[code] (AC-9)", () => {
               attemptsGranted: 2,
               optionCodes: [],
               benefits: {},
-              resultView: "FULL_SOLUTION",
             },
             {
               id: "oi-1",
@@ -130,7 +129,6 @@ describe("Bundle orders display in /orders and /orders/[code] (AC-9)", () => {
               attemptsGranted: 2,
               optionCodes: [],
               benefits: {},
-              resultView: "SCORE_AND_ANSWERS",
             },
           ],
           grants: [
@@ -169,12 +167,11 @@ describe("Bundle orders display in /orders and /orders/[code] (AC-9)", () => {
     expect(within(itemsTable).getByText("SP2E Toán – Đề 1")).toHaveAttribute("data-exam-content");
     expect(within(itemsTable).getByText("SP2E-TOAN-01")).toHaveAttribute("data-exam-content");
     expect(within(itemsTable).getByText("v1")).toBeInTheDocument();
-    expect(within(itemsTable).getByText("Điểm và đáp án")).toBeInTheDocument();
 
     expect(within(itemsTable).getByText("SP2E Vật lí – Đề 1")).toHaveAttribute("data-exam-content");
     expect(within(itemsTable).getByText("SP2E-LY-01")).toHaveAttribute("data-exam-content");
     expect(within(itemsTable).getByText("v3")).toBeInTheDocument();
-    expect(within(itemsTable).getByText("Điểm, đáp án và lời giải")).toBeInTheDocument();
+    expect(within(itemsTable).queryByText("Mức xem kết quả")).not.toBeInTheDocument();
 
     const grantsTable = screen.getByRole("table", { name: "Quyền thi được cấp" });
     expect(within(grantsTable).getByText("ent-1")).toBeInTheDocument();
@@ -208,7 +205,6 @@ describe("Bundle orders display in /orders and /orders/[code] (AC-9)", () => {
               attemptsGranted: 3,
               optionCodes: [],
               benefits: {},
-              resultView: "FULL",
             },
           ],
           grants: [
@@ -287,5 +283,66 @@ describe("Bundle orders display in /orders and /orders/[code] (AC-9)", () => {
       screen.getByRole("option", { name: "SP2E Vật lí – Đề 1 (SP2E-LY-01)" }),
     ).toBeInTheDocument();
     expect(calledAdminExams).toBe(false);
+  });
+
+  it("UNI-3123 AC-3: chi tiết đơn lịch sử có benefits.practice=true và resultView mở không lỗi, không hiện ôn luyện hay mức xem", async () => {
+    resetMockNavigation("/orders/DH-LEGACY-001", "");
+    fakeApi.get("/api/v1/admin/orders/{code}", () =>
+      ok(
+        makeOrderDetail({
+          orderId: "ord-legacy-1",
+          code: "DH-LEGACY-001",
+          productType: "BUNDLE",
+          bundleId: "bundle-legacy",
+          bundleVersionNo: 1,
+          examId: undefined,
+          examVersionNo: undefined,
+          productCode: "BO-HSA-OLD",
+          productName: "Bộ đề HSA trước migration",
+          attemptsGranted: 2,
+          benefits: {
+            aiExplanation: true,
+            strengthWeakness: false,
+            practice: true,
+            note: "Ghi chú đơn cũ",
+          } as unknown as ReturnType<typeof makeOrderDetail>["benefits"],
+          ...({ resultView: "SCORE" } as Record<string, unknown>),
+          items: [
+            {
+              id: "oi-legacy-1",
+              position: 1,
+              examId: "exam-legacy-1",
+              examCode: "HSA-TOAN-OLD",
+              examName: "HSA Toán cũ",
+              examVersionNo: 1,
+              attemptsGranted: 2,
+              optionCodes: [],
+              benefits: { aiExplanation: true, practice: true },
+              resultView: "SCORE_AND_ANSWERS",
+            },
+          ] as unknown as ReturnType<typeof makeOrderDetail>["items"],
+          grants: [makeGrant({ grantId: "g-legacy-1", entitlementId: "ent-legacy-1", examId: "exam-legacy-1" })],
+        }),
+      ),
+    );
+
+    const { unmount } = renderOrdersUi(<OrderDetailView code="DH-LEGACY-001" />);
+    expect(await screen.findByText("Đơn hàng DH-LEGACY-001")).toBeInTheDocument();
+    const itemsTable = screen.getByRole("table", { name: "Bài thi trong bộ đề" });
+    expect(within(itemsTable).getByText("HSA Toán cũ")).toBeInTheDocument();
+    expect(screen.queryByText(/Ôn luyện bổ sung/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Mức xem kết quả/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Điểm và đáp án")).not.toBeInTheDocument();
+    expect(screen.queryByText("Chỉ điểm")).not.toBeInTheDocument();
+    unmount();
+
+    installContainerWidth(PHONE_CONTENT_WIDTH);
+    renderOrdersUi(<OrderDetailView code="DH-LEGACY-001" />, { locale: "en" });
+    expect(await screen.findByText("Order DH-LEGACY-001")).toBeInTheDocument();
+    const enItemsList = screen.getByRole("list", { name: "Included exams in bundle" });
+    expect(within(enItemsList).getByText("HSA Toán cũ")).toBeInTheDocument();
+    expect(screen.queryByText(/Extra practice/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Result view/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Score and answers")).not.toBeInTheDocument();
   });
 });

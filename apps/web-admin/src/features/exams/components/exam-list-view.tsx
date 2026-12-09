@@ -26,7 +26,7 @@ import {
 import { FileText, Plus, Search, TriangleAlert } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
-import { Fragment, useEffect, useId, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { useContentReference, useReferenceLookup } from "@/features/content/queries";
 import { usePermissions } from "@/features/session/session-provider";
@@ -123,6 +123,10 @@ export function ExamListView() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [liveMessage, setLiveMessage] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const focusSearchAfterDelete = useCallback(() => {
+    searchInputRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     const trimmed = searchInput.trim();
@@ -304,12 +308,12 @@ export function ExamListView() {
         enableSorting: false,
         cell: ({ row }) => (
           <div className="flex items-center justify-end gap-0.5 whitespace-nowrap">
-            <ExamListRowActions exam={row.original} onAnnounce={setLiveMessage} />
+            <ExamListRowActions exam={row.original} onAnnounce={setLiveMessage} onDeleted={focusSearchAfterDelete} />
           </div>
         ),
       },
     ],
-    [t, structureText, updatedText, choiceText, kindLabel],
+    [t, structureText, updatedText, choiceText, kindLabel, focusSearchAfterDelete],
   );
 
   const cards = useMemo<TableCards<ExamSummary>>(
@@ -321,7 +325,7 @@ export function ExamListView() {
               {exam.name}
             </ListCardTitleLink>
           }
-          actions={<ExamListRowActions exam={exam} onAnnounce={setLiveMessage} />}
+          actions={<ExamListRowActions exam={exam} onAnnounce={setLiveMessage} onDeleted={focusSearchAfterDelete} />}
           caption={exam.code}
           status={<ExamStatusChip exam={exam} />}
           tags={
@@ -342,7 +346,7 @@ export function ExamListView() {
         </ListCard>
       ),
     }),
-    [t, structureText, updatedText, choiceText, kindLabel],
+    [t, structureText, updatedText, choiceText, kindLabel, focusSearchAfterDelete],
   );
 
   const items = examsQuery.data?.content ?? [];
@@ -386,6 +390,7 @@ export function ExamListView() {
                 {(controlProps) => (
                   <Input
                     {...controlProps}
+                    ref={searchInputRef}
                     type="search"
                     name="q"
                     autoComplete="off"

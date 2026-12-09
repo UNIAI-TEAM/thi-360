@@ -171,7 +171,7 @@ describe("checkout/api", () => {
       productType: "BUNDLE",
       format: "BUNDLE",
       examKind: { code: "SP2E", nameVi: "SP2E", nameEn: "SP2E" },
-      benefits: { aiExplanation: true, strengthWeakness: false, practice: true },
+      benefits: { aiExplanation: true, strengthWeakness: false },
       listPrice: 300000,
       price: 250000,
     };

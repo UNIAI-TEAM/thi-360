@@ -69,7 +69,7 @@ struct RoleNoticeView: View {
                         )
                         .contentShape(Capsule(style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .frame(maxWidth: 460)
                 .accessibilityIdentifier("roleNotice.switchAccountButton")
             }

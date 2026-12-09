@@ -26,8 +26,6 @@ export interface QuestionSummary {
   knowledge: KnowledgeRef[];
   /** Năng lực (V-ACT), mã trong `ContentReference.competencies`; bỏ trống hoặc `null`: không gắn. */
   competencyCode?: string | null;
-  /** Dạng bài (`ContentReference.taskTypes`); `null`: chưa gắn. */
-  taskTypeCode: string | null;
   tagCodes: string[];
   hasSolution: boolean;
   /** Số phiên bản nội dung đang hiển thị, tính từ 1 (bản đang phục vụ; câu chưa từng Sẵn sàng: bản Nháp). Không dùng làm khóa lạc quan: xem `revision`. */
@@ -175,8 +173,6 @@ export interface ListQuestionsQuery {
   type?: QuestionType;
   status?: QuestionStatus;
   competencyCode?: string;
-  /** Dạng bài (`ContentReference.taskTypes`). */
-  taskTypeCode?: string;
   /** Lọc theo MAPID (id nút kiến thức); câu khớp khi gắn một trong các nút. */
   knowledgeIds?: string[];
   tagCode?: string;

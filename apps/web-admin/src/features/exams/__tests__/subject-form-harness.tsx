@@ -1,6 +1,6 @@
 import { renderWithProviders } from "@/test/render";
 import { ExamStructureView } from "../components/exam-structure-view";
-import { EXAM_ID, EXAM_PATH, examDetailWire, FakeServer } from "./fake-exams-server";
+import { EXAM_ID, EXAM_KINDS_PATH, EXAM_PATH, examDetailWire, examKindsWire, FakeServer } from "./fake-exams-server";
 
 /**
  * Hạ tầng cho các test `subject-form-*` trên `StructureEditor` thật: bài dựng bằng dữ liệu wire viết tay và máy chủ giả ghi lại
@@ -103,8 +103,11 @@ export function boot({ kind = "QDA", parts = qdaParts(), templates = [], examOve
       state.revision += 1;
       return { status: 200, body: examDetailWire({ kind, revision: state.revision } as never) };
     })
-    .on("POST", CHECK, { status: 200, body: checkBody })
-    .install();
+    .on("POST", CHECK, { status: 200, body: checkBody });
+  if (kind === "TSA") {
+    server.on("GET", EXAM_KINDS_PATH, { status: 200, body: examKindsWire() });
+  }
+  server.install();
   return { server, state };
 }
 

@@ -41,6 +41,7 @@ struct LoginView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedField: Field?
     @State private var stableContainerHeight: CGFloat = 0
 
@@ -310,6 +311,7 @@ struct LoginView: View {
         return VStack(alignment: .leading, spacing: 16) {
             if let banner = viewModel.serverBanner {
                 bannerView(banner)
+                    .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -346,6 +348,8 @@ struct LoginView: View {
                             fieldBorderColor(hasError: viewModel.identifierError != nil, isFocused: focusedField == .identifier),
                             lineWidth: (focusedField == .identifier || viewModel.identifierError != nil) ? 1.5 : 1
                         )
+                        .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: focusedField == .identifier)
+                        .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: viewModel.identifierError != nil)
                 )
                 .accessibilityLabel(AuthStrings.text("auth.login.identifierLabel", locale: locale))
                 .accessibilityIdentifier("login.identifierField")
@@ -407,7 +411,7 @@ struct LoginView: View {
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressScaleIcon)
                     .accessibilityLabel(
                         AuthStrings.text(
                             viewModel.isPasswordVisible ? "auth.login.hidePassword" : "auth.login.showPassword",
@@ -426,6 +430,8 @@ struct LoginView: View {
                             fieldBorderColor(hasError: viewModel.passwordError != nil, isFocused: focusedField == .password),
                             lineWidth: (focusedField == .password || viewModel.passwordError != nil) ? 1.5 : 1
                         )
+                        .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: focusedField == .password)
+                        .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: viewModel.passwordError != nil)
                 )
 
                 if let error = viewModel.passwordError {
@@ -448,7 +454,7 @@ struct LoginView: View {
                         .padding(.horizontal, 4)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityIdentifier("login.forgotPasswordButton")
             }
             .padding(.top, -6)
@@ -480,10 +486,17 @@ struct LoginView: View {
                 )
                 .contentShape(Capsule(style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .disabled(viewModel.isSubmitting)
             .accessibilityIdentifier("login.submitButton")
         }
+        .animation(
+            Motion.presenceAnimation(
+                isPresented: viewModel.serverBanner != nil,
+                reduceMotion: reduceMotion
+            ),
+            value: viewModel.serverBanner != nil
+        )
     }
 
     private func bannerView(_ banner: LoginBannerKind) -> some View {
@@ -532,7 +545,7 @@ struct LoginView: View {
                     .padding(.horizontal, 6)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityIdentifier("login.registerButton")
         }
         .frame(maxWidth: .infinity, alignment: .center)

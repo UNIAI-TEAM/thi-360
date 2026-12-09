@@ -625,9 +625,7 @@ class TsaScopesIT extends AbstractTsaAttemptIT {
                                                         3,
                                                         true,
                                                         true,
-                                                        true,
                                                         null,
-                                                        "SCORE_AND_ANSWERS",
                                                         "Mô tả Toán 9 câu",
                                                         null,
                                                         revAfterPatch))))
@@ -801,9 +799,7 @@ class TsaScopesIT extends AbstractTsaAttemptIT {
                                                         3,
                                                         true,
                                                         true,
-                                                        true,
                                                         null,
-                                                        "SCORE_AND_ANSWERS",
                                                         "Mô tả TSA",
                                                         null,
                                                         readAdminDetail(examId).path("revision").asLong()))))

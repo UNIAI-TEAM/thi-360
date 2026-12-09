@@ -77,7 +77,7 @@ class TsaReferenceDataTest {
         assertThat(data.path("setSize").asInt()).isEqualTo(10);
         assertThat(positions).extracting(row -> row.path("position").asInt()).isEqualTo(sequence(10));
         assertThat(positions).allSatisfy(row -> assertThat(row.path("skill").asText()).isNotBlank());
-        assertThat(count(positions, "answerType")).isEqualTo(Map.of("SINGLE_CHOICE", 7, "TRUE_FALSE", 2, "MATCHING", 1));
+        assertThat(count(positions, "answerType")).isEqualTo(Map.of("SINGLE_CHOICE", 7, "TRUE_FALSE", 2, "SHORT_ANSWER", 1));
         assertThat(count(positions, "difficulty")).isEqualTo(Map.of("NB", 2, "TH", 4, "VD", 4));
     }
 

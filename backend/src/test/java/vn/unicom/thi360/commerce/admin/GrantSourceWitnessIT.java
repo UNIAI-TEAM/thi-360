@@ -58,7 +58,7 @@ class GrantSourceWitnessIT extends AbstractIntegrationTest {
         var older=fixtures.insertStubOrder(buyer,exam,OrderState.PAID,PaymentMethod.VNPAY,120_000,null,Instant.now());
         grants.grantForOrder(new vn.unicom.thi360.commerce.entitlement.application.GrantOrderCommand(
                 older.id(),older.code(),buyer.id(),java.util.List.of(new vn.unicom.thi360.commerce.entitlement.application.GrantLine(
-                        exam.examId(),1,2,java.util.List.of("OPT-A"),java.util.Map.of(),"FULL_SOLUTION"))));
+                        exam.examId(),1,2,java.util.List.of("OPT-A"),java.util.Map.of()))));
         fixtures.insertStubPayment(older,1,120_000,PaymentState.SUCCEEDED);
         assertThat(fulfillment.fulfill(older.id())).isTrue();
         relay();

@@ -331,7 +331,7 @@ struct LegalDocumentView: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .accessibilityIdentifier("legal.openOnWebButton")
     }
 

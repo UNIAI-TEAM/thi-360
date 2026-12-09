@@ -18,6 +18,7 @@ struct AccountView: View {
     @Environment(\.statusPalette) private var statusPalette
     @Environment(\.shellWidth) private var shellWidth
     @Environment(\.imageLoader) private var envImageLoader
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var horizontalPadding: CGFloat {
         ScreenSpacing.horizontalPadding(horizontalSizeClass: effectiveSizeClass, shellWidth: shellWidth)
@@ -144,28 +145,41 @@ struct AccountView: View {
         }
     }
 
+    private var profileStatePhase: Int {
+        switch viewModel.profileState {
+        case .loading: 0
+        case .loaded: 1
+        case .empty, .failed: 2
+        }
+    }
+
     @ViewBuilder
     private var profileSection: some View {
         Group {
             switch viewModel.profileState {
             case .loading:
                 profileLoadingCard
+                    .transition(Motion.contentReplaceTransition)
             case let .loaded(profile, _):
                 profileLoadedCard(profile)
+                    .transition(Motion.contentReplaceTransition)
             case let .failed(kind, _, _) where kind == .offline:
                 profileFailureCard(
                     icon: "wifi.slash",
                     message: AccountStrings.text("account.profile.offline", locale: locale),
                     identifier: "account.profile.offline"
                 )
+                .transition(Motion.contentReplaceTransition)
             case .empty, .failed:
                 profileFailureCard(
                     icon: "exclamationmark.triangle",
                     message: AccountStrings.text("account.profile.error", locale: locale),
                     identifier: "account.profile.error"
                 )
+                .transition(Motion.contentReplaceTransition)
             }
         }
+        .animation(Motion.fast, value: profileStatePhase)
     }
 
     private var profileLoadingCard: some View {
@@ -309,7 +323,7 @@ struct AccountView: View {
                     )
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityIdentifier("account.profile.retryButton")
         }
         .padding(.horizontal, 16)
@@ -383,9 +397,17 @@ struct AccountView: View {
                     .foregroundStyle(palette.dangerTextColor)
                     .padding(.horizontal, 12)
                     .fixedSize(horizontal: false, vertical: true)
+                    .transition(Motion.bannerTransition(edge: .top, reduceMotion: reduceMotion))
                     .accessibilityIdentifier("account.biometric.feedback")
             }
         }
+        .animation(
+            Motion.presenceAnimation(
+                isPresented: viewModel.biometricFeedbackMessage(locale: locale) != nil,
+                reduceMotion: reduceMotion
+            ),
+            value: viewModel.biometricFeedbackMessage(locale: locale)
+        )
     }
 
     private var changePasswordRow: some View {
@@ -490,28 +512,23 @@ struct AccountView: View {
     }
 
     private var languageRow: some View {
-        let picker = HStack(spacing: 4) {
-            segmentedOptionButton(
-                title: ShellStrings.text("shell.account.languageVi", locale: locale),
-                isSelected: preferences.locale == .vi,
-                identifier: "shell.account.locale.vi"
-            ) {
-                preferences.locale = .vi
-            }
-            segmentedOptionButton(
-                title: ShellStrings.text("shell.account.languageEn", locale: locale),
-                isSelected: preferences.locale == .en,
-                identifier: "shell.account.locale.en"
-            ) {
-                preferences.locale = .en
-            }
+        let picker = SlidingSegmentedControl(
+            options: [
+                SlidingSegmentedOption(
+                    value: AppLocale.vi,
+                    title: ShellStrings.text("shell.account.languageVi", locale: locale),
+                    identifier: "shell.account.locale.vi"
+                ),
+                SlidingSegmentedOption(
+                    value: AppLocale.en,
+                    title: ShellStrings.text("shell.account.languageEn", locale: locale),
+                    identifier: "shell.account.locale.en"
+                )
+            ],
+            selection: preferences.locale
+        ) { selected in
+            preferences.locale = selected
         }
-        .padding(3)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(palette.bgSubtleColor)
-        )
-        .fixedSize(horizontal: true, vertical: false)
 
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
@@ -545,28 +562,23 @@ struct AccountView: View {
     }
 
     private var appearanceRow: some View {
-        let picker = HStack(spacing: 4) {
-            segmentedOptionButton(
-                title: ShellStrings.text("shell.account.appearanceLight", locale: locale),
-                isSelected: effectiveTheme == .light,
-                identifier: "shell.account.theme.light"
-            ) {
-                preferences.themeMode = .light
-            }
-            segmentedOptionButton(
-                title: ShellStrings.text("shell.account.appearanceDark", locale: locale),
-                isSelected: effectiveTheme == .dark,
-                identifier: "shell.account.theme.dark"
-            ) {
-                preferences.themeMode = .dark
-            }
+        let picker = SlidingSegmentedControl(
+            options: [
+                SlidingSegmentedOption(
+                    value: ThemeMode.light,
+                    title: ShellStrings.text("shell.account.appearanceLight", locale: locale),
+                    identifier: "shell.account.theme.light"
+                ),
+                SlidingSegmentedOption(
+                    value: ThemeMode.dark,
+                    title: ShellStrings.text("shell.account.appearanceDark", locale: locale),
+                    identifier: "shell.account.theme.dark"
+                )
+            ],
+            selection: effectiveTheme
+        ) { selected in
+            preferences.themeMode = selected
         }
-        .padding(3)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(palette.bgSubtleColor)
-        )
-        .fixedSize(horizontal: true, vertical: false)
 
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
@@ -615,7 +627,7 @@ struct AccountView: View {
             .frame(maxWidth: .infinity, minHeight: 52)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .disabled(viewModel.isLoggingOut)
         .background(cardSurface)
         .accessibilityIdentifier("account.logoutButton")
@@ -641,7 +653,7 @@ struct AccountView: View {
             .background(isHighlighted ? palette.dangerBgColor : Color.clear)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressScale)
         .background(cardSurface)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityAddTraits(isHighlighted ? [.isSelected] : [])
@@ -708,32 +720,6 @@ struct AccountView: View {
                 .foregroundStyle(palette.primaryTextColor)
         }
         .accessibilityHidden(true)
-    }
-
-    private func segmentedOptionButton(
-        title: String,
-        isSelected: Bool,
-        identifier: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(isSelected ? .semibold : .medium))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .foregroundStyle(isSelected ? palette.onPrimaryColor : palette.textSecondaryColor)
-                .padding(.horizontal, 10)
-                .frame(minWidth: 44, minHeight: 38)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isSelected ? palette.primaryFillColor : Color.clear)
-                )
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        .accessibilityIdentifier(identifier)
     }
 }
 

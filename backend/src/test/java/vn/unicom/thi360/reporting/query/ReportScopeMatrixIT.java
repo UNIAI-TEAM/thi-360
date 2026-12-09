@@ -8,6 +8,7 @@ import vn.unicom.thi360.shared.api.ForbiddenException;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class ReportScopeMatrixIT extends ReportComponentFixture {
@@ -52,5 +53,33 @@ class ReportScopeMatrixIT extends ReportComponentFixture {
         when(access.reportGroups(stranger)).thenReturn(Set.of(MetricGroup.COMMERCE));
         var denied=body(read(id,"").andExpect(status().isForbidden()));
         assertFalse(denied.toString().contains(id));
+    }
+
+    @Test void aiFeatureFilterAcceptsActiveValuesAndRejectsRetiredPractice() throws Exception {
+        when(access.reportGroups(owner)).thenReturn(Set.of(MetricGroup.AI));
+        for (String validFeature : List.of("EXPLANATION", "STRENGTH_WEAKNESS")) {
+            var filter = json.createObjectNode()
+                    .put("fromDate", "2020-12-01")
+                    .put("toDate", "2020-12-03")
+                    .put("group", "AI")
+                    .put("feature", validFeature);
+            var req = json.createObjectNode().put("filterVersion", 1);
+            req.set("filter", filter);
+            http.perform(post(ROOT + "/snapshots")
+                            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsBytes(req)))
+                    .andExpect(status().isOk());
+        }
+        var retiredFilter = json.createObjectNode()
+                .put("fromDate", "2020-12-01")
+                .put("toDate", "2020-12-03")
+                .put("group", "AI")
+                .put("feature", "PRACTICE");
+        var retiredReq = json.createObjectNode().put("filterVersion", 1);
+        retiredReq.set("filter", retiredFilter);
+        http.perform(post(ROOT + "/snapshots")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(retiredReq)))
+                .andExpect(status().isBadRequest());
     }
 }

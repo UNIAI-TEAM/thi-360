@@ -35,16 +35,16 @@ class GrantAndAttemptFactsIT extends AbstractAttemptDsIT {
         var student = createStudent("metric-grant");
         var order = UUID.randomUUID();
         String code = "METRIC-" + order;
-        var a = new GrantLine(UUID.randomUUID(), 2, 3, List.of(), Map.of(), "FULL");
-        var b = new GrantLine(UUID.randomUUID(), 7, 1, List.of(), Map.of(), "FULL");
+        var a = new GrantLine(UUID.randomUUID(), 2, 3, List.of(), Map.of());
+        var b = new GrantLine(UUID.randomUUID(), 7, 1, List.of(), Map.of());
         CommerceTestFixtures.insertMinimalStubOrder(jdbc, order, student, a.examId(), code);
         UUID bundle=UUID.randomUUID();
         jdbc.update("INSERT INTO commerce.bundle(id,code,code_normalized,name,exam_kind_item_id,created_at,updated_at) VALUES(?,?,?,'Fixture',?,now(),now())",
                 bundle,code,code.toLowerCase(java.util.Locale.ROOT),UUID.randomUUID());
         jdbc.update("UPDATE commerce.purchase_order SET product_type='BUNDLE',exam_id=NULL,exam_version_no=NULL,bundle_id=? WHERE id=?",bundle,order);
         for (var line:List.of(a,b)) jdbc.update("""
-                INSERT INTO commerce.purchase_order_item(id,order_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted,result_view)
-                VALUES (?,?,?,?,?,'Fixture',?,'SCORE')
+                INSERT INTO commerce.purchase_order_item(id,order_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted)
+                VALUES (?,?,?,?,?,'Fixture',?)
                 """,UUID.randomUUID(),order,line.examId(),line.examVersionNo(),line.examId().toString(),line.attempts());
         var command = new GrantOrderCommand(order, code, student, List.of(a, b));
         var zone=java.time.ZoneId.of("Asia/Ho_Chi_Minh");
@@ -188,9 +188,9 @@ class GrantAndAttemptFactsIT extends AbstractAttemptDsIT {
         var aborted=UUID.randomUUID();
         jdbc.update("""
                 insert into attempt.attempt(id,user_id,exam_id,exam_version_no,entitlement_id,grant_id,exam_name,
-                exam_kind_code,scope,timing,navigation_mode,seed,generation_token,state,abort_reason,result_view)
+                exam_kind_code,scope,timing,navigation_mode,seed,generation_token,state,abort_reason)
                 select ?,user_id,exam_id,exam_version_no,entitlement_id,grant_id,exam_name,exam_kind_code,scope,timing,
-                navigation_mode,seed,?,'ABORTED','GENERATION_FAILED',result_view from attempt.attempt where id=?
+                navigation_mode,seed,?,'ABORTED','GENERATION_FAILED' from attempt.attempt where id=?
                 """,aborted,UUID.randomUUID(),open.getId());
         jdbc.update("insert into attempt.attempt_event(id,attempt_id,type,at,data) values(?,?,'GENERATION_FAILED',?,'{}'::jsonb)",
                 UUID.randomUUID(),aborted,java.sql.Timestamp.from(now));
@@ -213,12 +213,12 @@ class GrantAndAttemptFactsIT extends AbstractAttemptDsIT {
         jdbc.update("insert into commerce.entitlement(id,user_id,exam_id,source,source_ref,attempts_total) values(?,?,?,'CLASS',?,1)",
                 entitlement,student,exam,cls);
         jdbc.update("""
-                insert into commerce.class_exam_assignment(id,class_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted,result_view,assigned_by)
-                values(?,?,?,1,'fixture','Fixture',1,'SCORE',?)
+                insert into commerce.class_exam_assignment(id,class_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted,assigned_by)
+                values(?,?,?,1,'fixture','Fixture',1,?)
                 """,assignment,cls,exam,UUID.randomUUID());
         jdbc.update("""
-                insert into commerce.entitlement_grant(id,entitlement_id,exam_id,exam_version_no,kind,class_assignment_id,attempts,result_view,granted_at,granted_by)
-                values(?,?,?,1,'CLASS',?,1,'SCORE',?,'SYSTEM')
+                insert into commerce.entitlement_grant(id,entitlement_id,exam_id,exam_version_no,kind,class_assignment_id,attempts,granted_at,granted_by)
+                values(?,?,?,1,'CLASS',?,1,?,'SYSTEM')
                 """,grant,entitlement,exam,assignment,java.sql.Timestamp.from(now));
         var fact=commerce.grant(grant).orElseThrow();
         assertThat(fact.originId()).isEqualTo(assignment);

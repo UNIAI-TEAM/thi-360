@@ -948,7 +948,7 @@ export interface paths {
         };
         /**
          * Dữ liệu tham chiếu gộp cho màn Ngân hàng câu hỏi và Bài thi
-         * @description Mở cho người có QUESTION.VIEW hoặc EXAM.VIEW. Trả lựa chọn danh mục, dạng bài, tám dạng câu cố định, hồ sơ kỳ thi và cây kiến thức. Kết quả cache theo revision danh mục và xóa khi hồ sơ kỳ thi đổi.
+         * @description Mở cho người có QUESTION.VIEW hoặc EXAM.VIEW. Trả lựa chọn danh mục, tám dạng câu cố định, hồ sơ kỳ thi và cây kiến thức. Kết quả cache theo revision danh mục và xóa khi hồ sơ kỳ thi đổi.
          */
         get: operations["getContentReference"];
         put?: never;
@@ -1336,7 +1336,8 @@ export interface paths {
         get: operations["detail_1"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Xóa mềm bài thi chưa từng công bố */
+        delete: operations["deleteExam"];
         options?: never;
         head?: never;
         /** Sửa thông tin bài thi */
@@ -4161,7 +4162,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Xem lại bài làm theo quyền result_view */
+        /** Xem lại bài làm của học viên */
         get: operations["getReview"];
         put?: never;
         post?: never;
@@ -4195,7 +4196,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tải ảnh hoặc tệp thuộc lời giải câu hỏi trong lượt đã chấm (FULL_SOLUTION) */
+        /** Tải ảnh hoặc tệp thuộc lời giải câu hỏi trong lượt có thể xem lại */
         get: operations["downloadSolutionAsset"];
         put?: never;
         post?: never;
@@ -4923,7 +4924,6 @@ export interface components {
             rawScore?: number;
             referenceMax?: number;
             regrading?: boolean;
-            resultView?: string;
             scope?: string;
             /** Format: date-time */
             startedAt?: string;
@@ -5123,7 +5123,6 @@ export interface components {
             replacedByOrderCode?: string;
             /** Format: uuid */
             replacedByOrderId?: string;
-            resultView: string;
             reviewReason?: string;
             /** @enum {string} */
             state: "PENDING_PAYMENT" | "PAID" | "FULFILLED" | "EXPIRED" | "REPLACED" | "CANCELLED" | "REFUNDED";
@@ -5451,8 +5450,6 @@ export interface components {
             /** @description Danh sách mã bài thi lẻ cần giao (phải có ít nhất một bài thi hoặc một bộ đề) */
             examIds?: string[];
             note?: string | null;
-            /** @enum {string} */
-            resultView: "SCORE" | "SCORE_AND_ANSWERS" | "FULL_SOLUTION";
         };
         /** @description Kết quả giao bài thi cho lớp học (UNI-2774) */
         AssignClassExamsResponse: {
@@ -5476,7 +5473,6 @@ export interface components {
             /** Format: uuid */
             bundleId: string;
             code: string;
-            defaultResultView: string;
             /** Format: int32 */
             examCount: number;
             examKind: components["schemas"]["ExamKindRef"];
@@ -5490,7 +5486,6 @@ export interface components {
             activeInClass: boolean;
             buildMode: string;
             code: string;
-            defaultResultView: string;
             /** Format: uuid */
             examId: string;
             examKind: components["schemas"]["ExamKindRef"];
@@ -5631,7 +5626,7 @@ export interface components {
             rawScore?: number;
             regrading?: boolean;
             regradingLabel?: string;
-            resultView?: string;
+            reviewAvailable?: boolean;
             scaleMax?: number;
             scope?: string;
             /** Format: date-time */
@@ -5833,7 +5828,6 @@ export interface components {
             rawScore?: number;
             regrading?: boolean;
             regradingLabel?: string;
-            resultView?: string;
             reviewAvailable?: boolean;
             scaleMax?: number;
             scope?: string;
@@ -6024,13 +6018,12 @@ export interface components {
             /** Format: int32 */
             wordLimit?: number;
         };
-        /** @description Xem lại bài làm theo mức result_view (SCORE_AND_ANSWERS hoặc FULL_SOLUTION, LT §10.2) */
+        /** @description Xem lại bài làm gồm đáp án, lời giải và nhận xét tự luận đã chấm */
         AttemptReviewResponse: {
             /** Format: uuid */
             attemptId?: string;
             items?: components["schemas"]["AttemptReviewItem"][];
             parts?: components["schemas"]["AttemptReviewPart"][];
-            resultView?: string;
             /** @description Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả; không có với kỳ thi chấm thông thường */
             scoringPresentation?: components["schemas"]["ScoringPresentation"];
             selectedPartCode?: string;
@@ -6616,7 +6609,6 @@ export interface components {
         BundleBenefitsView: {
             aiExplanation: boolean;
             note?: string | null;
-            practice: boolean;
             strengthWeakness: boolean;
         };
         /** @description Bài thi đang bán đủ điều kiện đưa vào bộ đề (TM 16.4, BS 2) */
@@ -6664,8 +6656,6 @@ export interface components {
             partCode?: string | null;
             partName?: string | null;
             questionCount?: components["schemas"]["IntRange"] | null;
-            /** @description SCORE, SCORE_AND_ANSWERS hoặc FULL_SOLUTION */
-            resultView?: string | null;
             /** @description PART hoặc SUBJECT */
             scope: string;
             subjectName?: components["schemas"]["LocalizedName"] | null;
@@ -6703,8 +6693,6 @@ export interface components {
             /** Format: int64 */
             listPriceVnd?: number | null;
             name: string;
-            /** @enum {string} */
-            resultView: "SCORE" | "SCORE_AND_ANSWERS" | "FULL_SOLUTION";
             /** Format: int64 */
             revision: number;
             /** @enum {string|null} */
@@ -7507,7 +7495,6 @@ export interface components {
             /** Format: uuid */
             id: string;
             note?: string | null;
-            resultView: string;
             revokeReason?: string | null;
             /** Format: date-time */
             revokedAt?: string | null;
@@ -7841,8 +7828,6 @@ export interface components {
             subjects: components["schemas"]["CatalogOption"][];
             /** @description Các nhãn câu hỏi đang hoạt động */
             tags: components["schemas"]["CatalogOption"][];
-            /** @description Các dạng bài đang hoạt động */
-            taskTypes: components["schemas"]["CatalogOption"][];
         };
         /** @description Sao chép quy tắc ghi đè từ một môn/phần sang nhiều môn/phần khác */
         CopyUnitScoringRequest: {
@@ -7883,7 +7868,6 @@ export interface components {
             attemptsPerExam?: number;
             benefitAiExplanation?: boolean;
             benefitNote?: string;
-            benefitPractice?: boolean;
             benefitStrengthWeakness?: boolean;
             code: string;
             /**
@@ -7899,8 +7883,6 @@ export interface components {
             /** Format: int64 */
             listPriceVnd?: number;
             name: string;
-            /** @description SCORE, SCORE_AND_ANSWERS hoặc FULL_SOLUTION; mặc định SCORE_AND_ANSWERS */
-            resultView?: string;
             summary?: string;
         };
         /** @description Yêu cầu tạo nhóm danh mục tùy chỉnh mới */
@@ -8273,7 +8255,6 @@ export interface components {
             aiExplanation: boolean;
             /** @description Ghi chú về quyền lợi */
             note?: string;
-            practice: boolean;
             strengthWeakness: boolean;
         };
         /** @description Các lựa chọn của một phần trong phạm vi mua */
@@ -8361,7 +8342,6 @@ export interface components {
             statements?: components["schemas"]["Statement"][];
             subjectCode?: string;
             tagCodes?: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
         };
@@ -9084,7 +9064,6 @@ export interface components {
             audience?: string;
             benefitAiExplanation?: boolean;
             benefitNote?: string;
-            benefitPractice?: boolean;
             benefitStrengthWeakness?: boolean;
             /** @description Listing issues of the working copy, computed now */
             checkIssues?: components["schemas"]["ExamListingCheckIssue"][];
@@ -9110,8 +9089,6 @@ export interface components {
             objectives?: string;
             /** @description Listing of the latest version that still serves a path (E24); null when there is none or that version predates the listing */
             published?: components["schemas"]["ExamListingPublished"];
-            /** @enum {string} */
-            resultView?: "SCORE" | "SCORE_AND_ANSWERS" | "FULL_SOLUTION";
             /**
              * Format: int64
              * @description Exam revision; send it back as expectedRevision
@@ -9156,7 +9133,6 @@ export interface components {
             audience?: string;
             benefitAiExplanation?: boolean;
             benefitNote?: string;
-            benefitPractice?: boolean;
             benefitStrengthWeakness?: boolean;
             /** Format: uuid */
             coverAssetId?: string;
@@ -9166,8 +9142,6 @@ export interface components {
             listPriceVnd?: number;
             name?: string;
             objectives?: string;
-            /** @enum {string} */
-            resultView?: "SCORE" | "SCORE_AND_ANSWERS" | "FULL_SOLUTION";
             summary?: string;
         };
         /** @description Cập nhật tổng quan bài thi */
@@ -9767,7 +9741,6 @@ export interface components {
         ExamScoringUnit: {
             actualTotal?: number;
             hasOverride?: boolean;
-            irt?: boolean;
             /** Format: int32 */
             missingRuleCount?: number;
             name: string;
@@ -9866,6 +9839,13 @@ export interface components {
             code: string;
             /** Format: int32 */
             combinationCount: number;
+            /** @description Bài thi đủ điều kiện xóa mềm hay không (UNI-3122) */
+            deletable: boolean;
+            /**
+             * @description Lý do chặn xóa khi deletable = false (UNI-3122)
+             * @enum {string}
+             */
+            deleteBlockReason?: "EXAM_DELETE_PUBLISHED" | "EXAM_DELETE_HAS_ATTEMPTS" | "EXAM_DELETE_HAS_ORDERS" | "EXAM_DELETE_ASSIGNED_TO_CLASS" | "EXAM_DELETE_IN_BUNDLE";
             /**
              * Format: int32
              * @description Thời lượng chung (SHARED); PER_PART thì tính từ các phần ở client
@@ -9963,14 +9943,10 @@ export interface components {
             matrixYear?: number;
             /** @description Thang điểm */
             maxScore?: number;
-            /** @description Nhóm đã lược của mẫu (phần viết) không bật lại được (kiểm tra báo OMITTED_BLOCK_LOCKED); tạo bài PART chỉ gồm nhóm đã lược bị từ chối */
-            omittedLocked: boolean;
             /** @description Mã phần khi scope = PART */
             partCode?: string;
             /** @description Mỗi phần của mẫu kèm số câu theo dạng câu (cho dòng thay đổi theo dạng câu khi đổi phiên bản) */
             parts: components["schemas"]["ExamTemplatePartSummary"][];
-            /** @description Mẫu cho phép công bố bài (false: chỉ lưu nháp) */
-            publishable: boolean;
             /** @description FULL | PART | SUBJECT */
             scope: string;
             /** @description Tài liệu cấu trúc nguyên bản {parts: [...]} (id để null — client sinh) */
@@ -11186,7 +11162,6 @@ export interface components {
             replacedByOrderCode?: string;
             /** Format: uuid */
             replacedByOrderId?: string;
-            resultView: string;
             /** @enum {string} */
             state: "PENDING_PAYMENT" | "PAID" | "FULFILLED" | "EXPIRED" | "REPLACED" | "CANCELLED" | "REFUNDED";
             /** Format: date-time */
@@ -11226,7 +11201,6 @@ export interface components {
             optionCodes: string[];
             /** Format: int32 */
             position: number;
-            resultView: string;
         };
         OrderPaymentView: {
             /** Format: int64 */
@@ -12855,8 +12829,6 @@ export interface components {
             productType?: string;
             promotion?: components["schemas"]["PromotionBadge"];
             questionCount?: components["schemas"]["IntRange"];
-            /** @description SCORE, SCORE_AND_ANSWERS hoặc FULL_SOLUTION */
-            resultView?: string;
             scopeLabel?: components["schemas"]["LocalizedName"];
             scoring: components["schemas"]["DetailScoring"];
             summary?: string;
@@ -13312,8 +13284,6 @@ export interface components {
             /** Format: uuid */
             subjectItemId?: string;
             tagItemIds?: string[];
-            /** Format: uuid */
-            taskTypeItemId?: string;
         };
         /** @description Số câu theo trạng thái với bộ lọc đang áp */
         QuestionStatusCounts: {
@@ -13355,7 +13325,6 @@ export interface components {
             status: "DRAFT" | "READY" | "RETIRED";
             subjectCode?: string;
             tagCodes: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
             /** Format: date-time */
@@ -13702,7 +13671,7 @@ export interface components {
         ReportFilter: {
             dimensions?: components["schemas"]["ReportDimensions"];
             /** @enum {string} */
-            feature?: "EXPLANATION" | "PRACTICE" | "STRENGTH_WEAKNESS";
+            feature?: "EXPLANATION" | "STRENGTH_WEAKNESS";
             /** Format: date */
             fromDate?: string;
             /** @enum {string} */
@@ -14057,7 +14026,6 @@ export interface components {
             sourceCode?: string;
             subjectCode?: string;
             tagCodes?: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
         };
@@ -14100,13 +14068,12 @@ export interface components {
             to?: number;
         };
         ScoringMultiAnswerConfig: {
-            nonNegative?: boolean;
             tables?: {
                 [key: string]: number[];
             };
             wrongPenalty?: number;
             /** @enum {string} */
-            wrongPolicy?: "IGNORE" | "DEDUCT_PER_WRONG" | "ZERO_QUESTION";
+            wrongPolicy?: "DEDUCT_PER_WRONG" | "ZERO_QUESTION";
         };
         /** @description Thông tin hiển thị quy tắc chấm trọn câu và nhãn kéo thả theo chính sách kỳ thi */
         ScoringPresentation: {
@@ -14125,9 +14092,8 @@ export interface components {
             };
             levels?: number[];
             /** @enum {string} */
-            mode?: "FIXED_POINTS" | "COUNT_TABLE" | "PER_UNIT" | "ALL_OR_NOTHING" | "IRT" | "MULTI_ANSWER" | "MANUAL" | "QUESTION_POINTS";
+            mode?: "FIXED_POINTS" | "COUNT_TABLE" | "PER_UNIT" | "ALL_OR_NOTHING" | "MULTI_ANSWER" | "MANUAL" | "QUESTION_POINTS";
             multiAnswer?: components["schemas"]["ScoringMultiAnswerConfig"];
-            partMaxPoints?: number;
             points?: number;
             unitPoints?: number;
             wrongPoints?: number;
@@ -14741,7 +14707,6 @@ export interface components {
             attemptsPerExam?: number;
             benefitAiExplanation?: boolean;
             benefitNote?: string;
-            benefitPractice?: boolean;
             benefitStrengthWeakness?: boolean;
             code: string;
             /**
@@ -14759,8 +14724,6 @@ export interface components {
             /** Format: int64 */
             listPriceVnd?: number;
             name: string;
-            /** @description SCORE, SCORE_AND_ANSWERS hoặc FULL_SOLUTION */
-            resultView?: string;
             summary?: string;
         };
         /** @description Yêu cầu cập nhật nhóm danh mục */
@@ -14978,8 +14941,6 @@ export interface components {
             /** @description At most 1.000 characters; blank clears */
             benefitNote?: string;
             /** @description null counts as false */
-            benefitPractice?: boolean;
-            /** @description null counts as false */
             benefitStrengthWeakness?: boolean;
             /**
              * Format: uuid
@@ -15000,11 +14961,6 @@ export interface components {
             listPriceVnd?: number;
             /** @description At most 2.000 characters; blank clears */
             objectives?: string;
-            /**
-             * @description SCORE, SCORE_AND_ANSWERS or FULL_SOLUTION; null keeps SCORE_AND_ANSWERS
-             * @enum {string}
-             */
-            resultView?: "SCORE" | "SCORE_AND_ANSWERS" | "FULL_SOLUTION";
             /** @description At most 300 characters; blank clears */
             summary?: string;
         };
@@ -15024,7 +14980,7 @@ export interface components {
              * @description Revision đang xem; lệch → 412 EXAM_REVISION_CONFLICT
              */
             expectedRevision: number;
-            /** @description Cấu trúc mới; server giữ giá trị của trường thuộc mẫu (answerTypeLocked, templateGroupCode) */
+            /** @description Cấu trúc mới; server giữ mã nhóm tham chiếu của mẫu (templateGroupCode) */
             parts: components["schemas"]["ExamPart"][];
         };
         /** @description Cập nhật mặc định loại đề (hoặc mẫu dùng chung) */
@@ -15097,7 +15053,6 @@ export interface components {
             sourceCode?: string;
             subjectCode?: string;
             tagCodes?: string[];
-            taskTypeCode?: string;
             /** @enum {string} */
             type?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "CLOZE" | "QUESTION_SET" | "TRUE_FALSE" | "MATCHING" | "ESSAY";
         };
@@ -28637,6 +28592,134 @@ export interface operations {
             };
         };
     };
+    deleteExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description EXAM_DELETE_PUBLISHED | EXAM_DELETE_HAS_ATTEMPTS | EXAM_DELETE_HAS_ORDERS | EXAM_DELETE_ASSIGNED_TO_CLASS | EXAM_DELETE_IN_BUNDLE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     update_1: {
         parameters: {
             query?: never;
@@ -37053,7 +37136,6 @@ export interface operations {
                 gradeCode?: string;
                 difficultyCode?: string;
                 type?: string;
-                taskTypeCode?: string;
                 competencyCode?: string;
                 knowledgeIds?: string[];
                 tagCodes?: string[];
@@ -37729,7 +37811,6 @@ export interface operations {
                 gradeCode?: string;
                 difficultyCode?: string;
                 type?: string;
-                taskTypeCode?: string;
                 competencyCode?: string;
                 knowledgeIds?: string[];
                 tagCodes?: string[];
@@ -53546,7 +53627,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Chi tiết từng câu và đáp án / lời giải */
+            /** @description Chi tiết từng câu, đáp án và lời giải */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -53573,7 +53654,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Gói lượt thi chỉ cho xem điểm (SCORE) */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -64,17 +64,10 @@
     <plurals name="prepare_sidebar_attemptsValue">
         <item quantity="other">%1$d lượt</item>
     </plurals>
-    <string name="prepare_sidebar_grantSource">Lượt này dùng từ</string>
     <string name="prepare_sidebar_questions">Số câu phải làm</string>
     <string name="prepare_sidebar_duration">Tổng thời gian</string>
     <string name="prepare_sidebar_maxPoints">Điểm tối đa</string>
     <string name="prepare_sidebar_startNote">Bấm Bắt đầu thì hệ thống chuẩn bị đề, mất khoảng vài giây. Đồng hồ chỉ chạy khi đề đã sẵn sàng. Nếu không chuẩn bị được đề, lượt được trả lại.</string>
-
-    <string name="prepare_grantSource_compensation">Cấp bù</string>
-    <string name="prepare_grantSource_classAssigned">Giao theo lớp ngày %1$s</string>
-    <string name="prepare_grantSource_classAssignedNoDate">Giao theo lớp</string>
-    <string name="prepare_grantSource_purchase">Mua ngày %1$s, đơn %2$s</string>
-    <string name="prepare_grantSource_purchaseNoOrder">Mua ngày %1$s</string>
 
     <string name="prepare_preChoice_title">Lựa chọn trước khi bắt đầu</string>
     <string name="prepare_preChoice_legend">Phương án trước khi bắt đầu</string>

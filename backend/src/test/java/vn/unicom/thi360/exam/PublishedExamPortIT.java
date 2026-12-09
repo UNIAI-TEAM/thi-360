@@ -42,8 +42,8 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
                 + "\",\"scope\":\"FULL\",\"timing\":\"PER_PART\",\"durationMinutes\":null,\"maxScore\":1200,"
                 + "\"referenceMax\":null,\"practiceScoring\":\"LINEAR\",\"buildMode\":\"REVIEW\","
                 + "\"listing\":{\"summary\":\"Tom tat\",\"objectives\":\"Muc tieu\",\"audience\":\"Doi tuong\",\"listPriceVnd\":" + price
-                + ",\"attemptsGranted\":3,\"benefitAiExplanation\":true,\"benefitStrengthWeakness\":false,\"benefitPractice\":true,"
-                + "\"benefitNote\":\"Ghi chu\",\"resultView\":\"SCORE_AND_ANSWERS\",\"name\":\"" + name + "\",\"description\":\"Mo ta\",\"coverAssetId\":null},"
+                + ",\"attemptsGranted\":3,\"benefitAiExplanation\":true,\"benefitStrengthWeakness\":false,"
+                + "\"benefitNote\":\"Ghi chu\",\"name\":\"" + name + "\",\"description\":\"Mo ta\",\"coverAssetId\":null},"
                 + "\"combinations\":[{\"partId\":\"codes\",\"code\":\"QD01\",\"name\":\"QD01\",\"branch\":null,\"versionNo\":1,"
                 + "\"subjects\":[{\"code\":\"TOAN\",\"name\":\"Toan\",\"position\":0},{\"code\":\"LY\",\"name\":\"Ly\",\"position\":1}]}],"
                 + "\"omittedGroups\":[{\"name\":\"Tu luan\",\"points\":2.5}]}";
@@ -273,7 +273,6 @@ class PublishedExamPortIT extends AbstractExamPublishIT {
         assertThat(listing.attemptsGranted()).isEqualTo(3);
         assertThat(listing.benefitAiExplanation()).isTrue();
         assertThat(listing.benefitStrengthWeakness()).isFalse();
-        assertThat(listing.resultView()).isEqualTo("SCORE_AND_ANSWERS");
         assertThat(listing.summary()).isEqualTo("Tom tat");
         var part = version.parts().getFirst();
         assertThat(part.paths()).extracting(PublishedExamPort.PartPath::pathId).containsExactly("default", "o1");

@@ -29,4 +29,16 @@ describe("Switch", () => {
     await userEvent.click(toggle);
     expect(toggle).not.toBeChecked();
   });
+
+  it("dùng token chuyển màu 150 ms, tiện ích switch-thumb-motion và tôn trọng giảm chuyển động", () => {
+    render(<Switch aria-label="Kích hoạt" />);
+    const toggle = screen.getByRole("switch", { name: "Kích hoạt" });
+    const thumb = toggle.firstElementChild as HTMLElement;
+    expect(toggle).toHaveClass(
+      "duration-(--duration-fast)",
+      "ease-(--ease-out)",
+      "motion-reduce:transition-none",
+    );
+    expect(thumb).toHaveClass("switch-thumb-motion");
+  });
 });

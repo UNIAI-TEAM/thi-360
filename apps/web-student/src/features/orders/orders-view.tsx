@@ -25,8 +25,6 @@ import { ArrowRight, Receipt, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { type HeaderAccount, StudentHeader } from "@/components/student-header";
-import { StudentWorkspaceMain } from "@/components/student-workspace";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
 import { adminUrl } from "@/lib/env";
 import { coarseTextHitArea } from "@/lib/styles";
@@ -187,12 +185,6 @@ export function OrdersView({
     });
   }, [cancelTarget, ordersContainerRef]);
 
-  const account: HeaderAccount = sessionQuery.data
-    ? { kind: "user", session: sessionQuery.data }
-    : sessionQuery.isLoading
-      ? { kind: "loading" }
-      : { kind: "none" };
-
   const supportSummary = formatOrderSupportSummary();
 
   async function handlePay(order: OrderSummary) {
@@ -334,10 +326,8 @@ export function OrdersView({
   }
 
   return (
-    <div className="student-workspace min-h-screen bg-page text-text">
-      <StudentHeader account={account} variant="workspace" />
-      <StudentWorkspaceMain>
-        {sessionQuery.isLoading && (
+    <>
+      {sessionQuery.isLoading && (
           <div role="status" aria-busy="true" aria-label={common("loading")} className="flex flex-col gap-4">
             <Skeleton className="h-9.5 w-48 max-w-full" />
             <Skeleton className="h-5.25 w-96 max-w-full" />
@@ -489,7 +479,7 @@ export function OrdersView({
             )}
 
             {hasOrders && ordersQuery.data && (
-              <>
+              <div className="motion-safe:animate-content-in flex flex-col gap-5 sm:gap-6">
                 <dl aria-label={workspace("summary")} className="grid gap-3 sm:grid-cols-2">
                   {(["paid","pending"] as const).map(key => {
                     const rows = currentOrders.filter(o => key === "paid" ? o.state === "PAID" || o.state === "FULFILLED" : o.state === "PENDING_PAYMENT");
@@ -589,7 +579,7 @@ export function OrdersView({
                         </thead>
                         <tbody className="divide-y divide-border">
                           {currentOrders.map((order) => (
-                            <tr key={order.id} className="hover:bg-subtle/50">
+                            <tr key={order.id} className="transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle/50 motion-reduce:transition-none">
                               <td className="px-4 py-3.5 align-top font-semibold whitespace-nowrap tabular-nums">
                                 <Link
                                   href={`/account/orders/${encodeURIComponent(order.code)}`}
@@ -640,11 +630,10 @@ export function OrdersView({
                     onPageChange={(nextPage) => setPage(nextPage - 1)}
                   />
                 )}
-              </>
+              </div>
             )}
           </>
         )}
-      </StudentWorkspaceMain>
 
       <ConfirmDialog
         open={cancelTarget !== null}
@@ -666,6 +655,6 @@ export function OrdersView({
         error={cancelError}
         onConfirm={() => void handleConfirmCancel()}
       />
-    </div>
+    </>
   );
 }

@@ -439,7 +439,6 @@
         "finishedAt": "Finished",
         "gradedAt": "Graded at",
         "learner": "Learner",
-        "resultView": "Result visibility",
         "score": "Score",
         "seenAt": "active at {time}",
         "startedAt": "Started",
@@ -614,12 +613,6 @@
       "OPEN": "Open",
       "PENDING": "Pending",
       "SKIPPED": "Skipped"
-    },
-    "resultView": {
-      "FULL": "Score, answers & solutions",
-      "FULL_SOLUTION": "Score, answers & solutions",
-      "SCORE": "Score only",
-      "SCORE_AND_ANSWERS": "Score & answers"
     },
     "scope": {
       "FULL": "Full exam",
@@ -1480,7 +1473,6 @@
       "noteLabel": "Assignment note",
       "noteMax": "Note must be at most 500 characters.",
       "notePlaceholder": "Optional (for example: Week 3 practice test)",
-      "resultViewLabel": "Result visibility",
       "searchLabel": "Search exams or bundles",
       "searchPlaceholder": "Search by exam or bundle code or name",
       "selectedBundlesOnly": "{bundleCount, plural, one {# bundle} other {# bundles}} selected ({examCount, plural, one {# exam} other {# exams}})",
@@ -1537,7 +1529,6 @@
       "CLASS_CODE_TAKEN": "Class code is already taken.",
       "CLASS_EXAM_ASSIGNMENT_NOT_FOUND": "Class exam assignment not found.",
       "CLASS_EXAM_ASSIGNMENT_REVOKED": "This class exam assignment has already been revoked.",
-      "CLASS_EXAM_RESULT_VIEW_INVALID": "Invalid result visibility option.",
       "CLASS_EXAM_TARGETS_REQUIRED": "Please select at least one exam or bundle to assign.",
       "CLASS_INACTIVE": "Class is inactive and cannot accept added or transferred students.",
       "CLASS_OWNER_REQUIRES_MANAGE": "Student accounts cannot be assigned as class owner; choose an account with a management role.",
@@ -1586,11 +1577,6 @@
       "expandBundleAria": "Show {count, number} exams in bundle {name}",
       "expandBundleLabel": "View {count, plural, one {# exam} other {# exams}}",
       "footnote": "Revoking an assignment or removing a student only revokes unused attempts; active attempts and submitted results are always preserved.",
-      "resultViews": {
-        "FULL_SOLUTION": "Score, answers & solutions",
-        "SCORE": "Score only",
-        "SCORE_AND_ANSWERS": "Score & answers"
-      },
       "revokeAria": "Revoke assignment for exam {code}",
       "revokeBundleAria": "Revoke assignment for bundle {code}",
       "revokeButton": "Revoke",
@@ -1606,7 +1592,6 @@
       "tableAttempts": "Attempts / student",
       "tableAutoGrant": "New members",
       "tableExam": "Exam / Bundle",
-      "tableResultView": "Result view",
       "tableStatus": "Status",
       "tableUsage": "Usage",
       "title": "Assigned exams",
@@ -2217,13 +2202,6 @@
         "empty": "No included exams recorded for this order.",
         "exam": "Exam",
         "position": "Position",
-        "resultView": "Result view",
-        "resultViews": {
-          "FULL": "Full",
-          "FULL_SOLUTION": "Score, answers and solutions",
-          "SCORE": "Score only",
-          "SCORE_AND_ANSWERS": "Score and answers"
-        },
         "title": "Included exams in bundle",
         "version": "Version",
         "versionValue": "v{version}"
@@ -3704,6 +3682,7 @@
         "duplicate": "Duplicate",
         "duplicated": "Duplicated {source} as {code} (Draft).",
         "duplicateFailed": "The question could not be duplicated. Try again in a moment.",
+        "duplicateUnsupportedChild": "This question set contains a sub-question type that is no longer supported and cannot be duplicated.",
         "markReady": "Mark as Ready",
         "retire": "Retire"
       },
@@ -3888,10 +3867,7 @@
         "tagRemoved": "Removed tag {name}.",
         "competency": "Competency",
         "competencyNone": "None",
-        "competencyHint": "Used by exams whose matrix is split by competency (V-ACT). Optional.",
-        "taskType": "Task type",
-        "taskTypeHint": "Pick it when the exam matrix allocates by task type. Optional.",
-        "taskTypeNone": "None"
+        "competencyHint": "Used by exams whose matrix is split by competency (V-ACT). Optional."
       },
       "rows": {
         "moveUp": "Move {name} up",
@@ -3985,6 +3961,8 @@
         "childTitle": "Question {number}",
         "childName": "sub-question {number}",
         "hasErrors": "Has errors",
+        "unsupportedChildBadge": "Unsupported sub-question type",
+        "unsupportedChildHint": "This sub-question type is no longer supported in a Question set. Remove this sub-question before saving.",
         "noContent": "No question text yet.",
         "answerSummary": "Answer: {answer}",
         "noAnswer": "none yet",
@@ -4058,6 +4036,7 @@
         "childKnowledgeRequired": "Choose at least one own knowledge item or use the set's knowledge.",
         "childrenMin": "A question set needs at least 2 sub-questions.",
         "childContentRequired": "Enter the sub-question text.",
+        "childTypeUnsupported": "This sub-question type is no longer supported in a Question set. Remove this sub-question before saving.",
         "gradingGuideRequired": "Enter the grading guide.",
         "criterionRequired": "Enter the criterion description.",
         "criterionPointsInvalid": "Criterion points must be a number greater than 0.",
@@ -4073,7 +4052,7 @@
           "QUESTION_BLANKS_TOO_MANY": "At most 30 blanks.",
           "QUESTION_ANSWERS_TOO_MANY": "At most 20 answers.",
           "QUESTION_CHILDREN_TOO_MANY": "At most 20 sub-questions.",
-          "QUESTION_CHILD_TYPE_NOT_ALLOWED": "This type cannot be a sub-question of a question set.",
+          "QUESTION_CHILD_TYPE_NOT_ALLOWED": "Sub-questions of a question set can only be Single choice, Short answer, or True/False.",
           "QUESTION_BLANK_MARKER_MISMATCH": "The blank markers in the passage do not match the list of blanks.",
           "QUESTION_PAIR_UNKNOWN_LEFT": "A pair points to a left item that does not exist.",
           "QUESTION_PAIR_UNKNOWN_RIGHT": "A pair points to a right choice that does not exist.",
@@ -4193,7 +4172,7 @@
         "RESOURCE_UNAVAILABLE": "Could not load {value}.",
         "TYPE_UNSUPPORTED": "This question type is not supported.",
         "BODY_TYPE_MISMATCH": "The answer part does not match the question type.",
-        "NESTED_SET": "A question set cannot contain another question set or a cloze question.",
+        "NESTED_SET": "Sub-questions of a question set can only be Single choice, Short answer, or True/False.",
         "CRITERION_EMPTY": "Rubric criterion {position, number} has no description.",
         "BLANK_MARKER_MISMATCH": "The blank markers in the passage do not match the list of blanks: each marker needs exactly one blank and the other way round.",
         "PAIR_INVALID": "A pair points to a missing item, a left item is matched twice, or a choice is reused although each choice may be used only once.",
@@ -4296,8 +4275,7 @@
       "chipCreatedTo": "Created to {value}",
       "remove": "Remove filter {label}",
       "clearAll": "Clear all filters",
-      "competency": "Competency",
-      "taskType": "Task type"
+      "competency": "Competency"
     },
     "bulk": {
       "groupLabel": "Bulk actions",
@@ -4565,7 +4543,6 @@
       "inputHint": "Input hint",
       "gradingGuide": "Grading guide",
       "commonMistakes": "Common mistakes",
-      "taskType": "Task type",
       "keepOptionOrder": "Keep option order"
     },
     "upload": {
@@ -4606,7 +4583,6 @@
         "subject": "Subject",
         "grade": "Grade",
         "difficulty": "Difficulty",
-        "taskType": "Task type",
         "knowledge": "Knowledge (MAPID)",
         "tags": "Tags",
         "setCode": "Set code",
@@ -4629,7 +4605,6 @@
         "subject": "Subject name or code from the catalog. Child questions left empty take the Question set row's value.",
         "grade": "Grade number (10, 11, 12) or grade name.",
         "difficulty": "Recognition, Comprehension, Application or High application.",
-        "taskType": "Name or code of a task type in the catalog.",
         "knowledge": "MAPID at Knowledge level or a node without children; several codes separated by commas, the first one is the primary knowledge. If empty the row can still be imported; add knowledge later (missing knowledge is only a warning and does not block Ready).",
         "tags": "Tag names or codes separated by commas. Tags not in the catalog are skipped.",
         "setCode": "A Question set row and its child questions share the same set code.",
@@ -4781,7 +4756,6 @@
       "rightChoicesLabel": "Right-hand choices:",
       "matchReuse": "A choice can be used for several items",
       "matchOnce": "Each choice is used once",
-      "taskType": "Task type",
       "commonMistakes": "Common mistakes",
       "keepOrderLabel": "Keep option order",
       "keepOrderYes": "Yes",
@@ -4872,10 +4846,6 @@
         "message": "Points “{value}” are not valid",
         "fix": "Enter points as a number greater than 0, for example 1 or 0.75."
       },
-      "TASK_TYPE_UNKNOWN": {
-        "message": "The task type “{value}” is not in the catalog",
-        "fix": "Use the name or code of an active task type, or leave it empty."
-      },
       "SCORING_INVALID": {
         "message": "The scoring “{value}” is not valid",
         "fix": "{type, select, MATCHING {Write REUSE or ONCE.} other {Check the Scoring column.}}"
@@ -4890,7 +4860,7 @@
       },
       "SET_CHILD_TYPE_INVALID": {
         "message": "The type “{value}” cannot be a child of a Question set",
-        "fix": "Import Cloze as a standalone question, without a Set code."
+        "fix": "Sub-questions can only be Single choice, Short answer, or True/False. Import this type as a standalone question without a Set code."
       },
       "ENTRY_DUPLICATE": {
         "message": "“{value}” is repeated in the {column} column",
@@ -4922,7 +4892,7 @@
       },
       "CHILD_TYPE_NOT_ALLOWED": {
         "message": "This question type cannot be a child question",
-        "fix": "A child question cannot be a Question set or Fill in the blanks."
+        "fix": "A child question can only be Single choice, Short answer, or True/False."
       },
       "UNSAFE_CONTENT": {
         "message": "The content in column {column} has elements that are not allowed",
@@ -5068,7 +5038,8 @@
         "listing": "Listing",
         "review": "Check and preview",
         "versions": "Versions and publishing",
-        "discontinue": "Stop selling"
+        "discontinue": "Stop selling",
+        "delete": "Delete exam"
       },
       "cancel": "Cancel",
       "copyName": "{name} (copy)",
@@ -5079,6 +5050,19 @@
       "discontinueSuccess": "Exam {code} is no longer sold.",
       "discontinueConflict": "The exam is no longer serving. Reload the list and try again.",
       "discontinueError": "Could not stop selling the exam. Try again later.",
+      "deleteTitle": "Delete exam {code}?",
+      "deleteDescription": "Exam “{name}” ({code}) will be permanently removed. This action cannot be undone.",
+      "deleteSuccess": "Deleted exam {code}.",
+      "deleteNotFound": "This exam no longer exists or has already been deleted.",
+      "deleteError": "Could not delete the exam. Try again later.",
+      "deleteBlocked": {
+        "EXAM_DELETE_PUBLISHED": "Published exam; stop selling instead",
+        "EXAM_DELETE_HAS_ATTEMPTS": "Has learner attempts",
+        "EXAM_DELETE_HAS_ORDERS": "Has related orders",
+        "EXAM_DELETE_ASSIGNED_TO_CLASS": "Assigned to a class",
+        "EXAM_DELETE_IN_BUNDLE": "Included in a bundle",
+        "UNKNOWN": "Cannot be deleted"
+      },
       "structureValueShared": "{questions, plural, one {# question} other {# questions}} · {minutes, number} min shared",
       "structureValueNoDuration": "{questions, plural, one {# question} other {# questions}} · —",
       "essay": "Has essay",
@@ -5478,7 +5462,6 @@
             "OUT_OF_SET": "The position goes beyond the sub-questions per set ({size, number}).",
             "RANGE_ORDER": "The end position must be greater than or equal to the start position."
           },
-          "leftItemsLabel": "Left items",
           "mapidLabel": "MAPID:",
           "optionsLabel": "Options",
           "pickMapid": "Choose MAPID",
@@ -5643,8 +5626,7 @@
           "alwaysShuffleSet": "Questions and sets in the group are always shuffled; sub-questions keep their order.",
           "omitted": {
             "description": "The group does not enter the paper, the question total or the maximum score, and is not source-checked. Turn off to put the group in the paper and grade it by hand.",
-            "label": "Temporarily skip",
-            "lockedReason": "The template locks this group: a group the template omits cannot be turned back on."
+            "label": "Temporarily skip"
           },
           "shuffle": {
             "description": "Chosen sets change position within the group for each paper. Sub-questions inside a set keep their order. Only group 5 of HSA Literature and QDA Literature has this switch.",
@@ -5889,8 +5871,7 @@
       "sections": {
         "intro": "Introduction",
         "price": "Price and attempts",
-        "benefit": "Benefits after purchase",
-        "result": "Result view"
+        "benefit": "Benefits after purchase"
       },
       "fields": {
         "summary": "Short description on the card",
@@ -5938,30 +5919,8 @@
           "benefitStrengthWeakness": {
             "label": "Strengths and weaknesses review",
             "description": "Summary by part, subject and knowledge area of the attempt."
-          },
-          "benefitPractice": {
-            "label": "Extra practice",
-            "description": "A question set on the knowledge areas that are still weak."
           }
         }
-      },
-      "result": {
-        "legend": "After grading, students can see",
-        "options": {
-          "SCORE": {
-            "label": "Score only",
-            "description": "Total score, and scores by part and subject."
-          },
-          "SCORE_AND_ANSWERS": {
-            "label": "Score and answers",
-            "description": "Adds the correct answer of each question."
-          },
-          "FULL_SOLUTION": {
-            "label": "Score, answers and solutions",
-            "description": "Adds the detailed solution of each question."
-          }
-        },
-        "note": "Results and history stay available. For exams with essay questions, the total score appears once a grader has finished grading."
       },
       "validation": {
         "summaryMax": "The short description can have at most {max, number} characters.",
@@ -5994,7 +5953,6 @@
         "fields": {
           "listPriceVnd": "price ({from} → {to})",
           "attemptsGranted": "attempts ({from} → {to})",
-          "resultView": "result view",
           "benefits": "benefits",
           "description": "description",
           "summary": "short description",
@@ -6362,13 +6320,11 @@
         "SECTION_INCOMPLETE": "Subject {subject} is not fully configured.",
         "SLOT_SOURCE_SHORTAGE": "Block {block}{hasSlot, select, yes {, set {slot, number}} other {}}: not enough source for the set's own conditions{hasCount, select, yes { (needs {required, number}, has {available, number})} other {}}.",
         "SUBJECT_CHOICE_TRIM_IMPOSSIBLE": "Subject {subject}: fewer than 2 single questions, so one cannot be dropped for a 16-question paper.",
-        "TEMPLATE_NOT_PUBLISHABLE": "The standard template of subject {subject} cannot be published yet: this exam stays a draft and cannot be published or included in paper packs.",
         "TOPIC_QUOTA_INFEASIBLE": "{block}: {hasCount, select, yes {the topic quota needs at least {required, number} questions, the bank has only {available, number}, {missing, number} short} other {the bank does not have enough for the topic quota}}.",
         "TOPIC_QUOTA_MAPPING_MISSING": "{block}: a required topic quota row has no MAPID yet. Assign the code and run the check again.",
         "TOPIC_QUOTA_NESTED": "{block}: quotas are set on both a parent topic and a child topic at the same level; keep the quota on one level only.",
         "AUDIO_SHORTAGE": "Block {block}: not enough source with audio for the row{hasCount, select, yes {: needs {required, number}, only {available, number} can be assembled} other {}}.",
         "POINTS_SHORTAGE": "Block {block}: not enough source with the row's points per question{hasCount, select, yes {: needs {required, number}, only {available, number} have the right points} other {}}.",
-        "OMITTED_BLOCK_LOCKED": "Block {block}: a group omitted by the template is not in V1 and cannot be turned back on. Turn this group off.",
         "SCALE_INCLUDES_EXCLUDED_PART": "{hasExcluded, select, yes {The scale is {required}, the total points of the exam are {available}. The {excluded}-point difference equals the points of the omitted part {part}. Set the scale to {available}.} other {The scale includes the points of the omitted part {part}.}}",
         "DISPLAY_SEGMENT_MISMATCH": "{part}: {hasSegment, select, yes {segment {segment}} other {a segment}} {dimension, select, COMMANDS {has {available, number} commands while {required, number} are declared} POINTS {has {available} points while {required} are declared} other {differs from its declared value}}.",
         "STORED_ID_COLLISION": "The stored id \"{id}\" is the name reserved for the direct blocks of an option (the option id followed by :blocks), so no path of this exam can be checked or published. Rename or recreate the item with this id, then check again.",
@@ -6449,12 +6405,10 @@
             "attemptsGranted": "Attempts per purchase",
             "benefitAiExplanation": "Benefit: AI explanations",
             "benefitNote": "Limits of the benefits",
-            "benefitPractice": "Benefit: extra practice",
             "benefitStrengthWeakness": "Benefit: strengths and weaknesses review",
             "coverAssetId": "Cover image",
             "listPriceVnd": "List price",
             "objectives": "Objectives",
-            "resultView": "Result view",
             "summary": "Short description on the card",
             "answerQuotas": "Answer-type targets",
             "childAnswerType": "Sub-question type",
@@ -6604,7 +6558,6 @@
         "step12ReadonlyNote": "From Steps 1 and 2 (read-only here).",
         "partsListTitle": "Parts",
         "subjectsListTitle": "Subjects",
-        "irtBadge": "{max} (IRT)",
         "questions": "{count} questions",
         "hasOverride": "Override",
         "mismatch": "Scale mismatch",
@@ -6682,7 +6635,6 @@
         "COUNT_TABLE": "Staircase by correct items",
         "PER_UNIT": "Equal points per item",
         "ALL_OR_NOTHING": "All or nothing",
-        "IRT": "IRT scaled",
         "MULTI_ANSWER": "Multiple answers (partial credit)",
         "MANUAL": "Manual grading (Essay)",
         "QUESTION_POINTS": "Question's old points (converted)"
@@ -6692,7 +6644,6 @@
         "COUNT_TABLE": "Step table by number of correct sub-items (0, 1, 2, 3, 4).",
         "PER_UNIT": "Each correct sub-item, match pair or blank earns equal points.",
         "ALL_OR_NOTHING": "All items or all correct choices must be right to earn points.",
-        "IRT": "Sets the part maximum (e.g., 300). Without calibration parameters, grading counts raw correct items.",
         "MULTI_ANSWER": "Define score tables for 2, 3 or 4 correct answers and choose how wrong selections are handled.",
         "MANUAL": "Essay questions are graded manually; only the maximum score is configured.",
         "QUESTION_POINTS": "Keeps legacy per-question points. Switch to a standard exam-kind rule."
@@ -6708,11 +6659,9 @@
         "COUNT_TABLE": "Staircase: {levels}",
         "MULTI_ANSWER": "Max {points} pts/q · wrong: {policy}",
         "multiPolicy": {
-          "IGNORE": "no deduction",
           "ZERO_QUESTION": "0 points"
         },
         "multiPolicyDeduct": "−{penalty}/wrong",
-        "IRT": "IRT scaled · max {max} pts/part",
         "MANUAL": "Manual · max {points} pts/q",
         "MANUAL_BLOCKS": "Manual · {breakdown} pts/q",
         "BLOCKS_BREAKDOWN": "{mode} · {breakdown} pts/q",
@@ -6726,14 +6675,10 @@
         "defaultSaved": "Exam kind default updated",
         "saveDefaultFailed": "Couldn't save the default rule. Check permissions or try again.",
         "scope": {
-          "label": "Apply scope",
+          "label": "Scope",
           "kindDefault": "Default for exam kind {kind}",
-          "kindDefaultHint": "Updates the default for all subjects/parts inheriting it in this exam kind.",
-          "subject": "Only subject {subject}",
-          "subjectHint": "Overrides every part of this subject in the current exam.",
           "partOnly": "Only part {part}",
-          "partOfSubject": "Only part {part} of subject {subject}",
-          "partHint": "Applies only to this question type in the selected part."
+          "partOfSubject": "Only part {part} of subject {subject}"
         },
         "template": {
           "label": "Reusable template",
@@ -6747,7 +6692,6 @@
         "dataSourcePlaceholder": "e.g., MOET 2025 regulations",
         "missing": "Missing: {fields}",
         "saveKindDefault": "Save kind default",
-        "saveSubjectOverride": "Apply to this subject",
         "savePartOverride": "Apply to this part"
       },
       "fields": {
@@ -6770,9 +6714,6 @@
         "levelUnits": "Items per question",
         "levelUnitsOption": "{count, plural, one {# item} other {# items}}",
         "levelUnitsFixed": "Set by the exam structure; can't be changed here.",
-        "partMaxPoints": "Part maximum (IRT)",
-        "partMaxPointsHint": "Maximum scaled score for this part (e.g., 300 for V-ACT).",
-        "irtUncalibratedNote": "Without IRT calibration parameters, grading counts raw correct items (no IRT score label).",
         "manualPoints": "Maximum essay points"
       },
       "multi": {
@@ -6788,29 +6729,18 @@
         "levelInputLabel": "Points for selecting {count} of {total} correct answers",
         "wrongTitle": "When a wrong answer is selected",
         "policies": {
-          "IGNORE": "No deduction",
           "DEDUCT_PER_WRONG": "Deduct X points per wrong selection",
           "ZERO_QUESTION": "Any wrong selection → 0 points"
         },
         "policyHints": {
-          "IGNORE": "Keep the base points for the correct answers chosen.",
           "DEDUCT_PER_WRONG": "Final score = base points − (wrong selections × X).",
           "ZERO_QUESTION": "Selecting any wrong option or too many options scores 0."
         },
         "wrongPenalty": "Deduction per wrong answer (X)",
-        "wrongPenaltyHint": "e.g., 0.125 points per wrong choice.",
-        "excessIsWrongNote": "Note: Selecting more options than the number of correct answers also counts as wrong.",
-        "nonNegative": "Floor score at 0 (non-negative)"
-      },
-      "preview": {
-        "title": "Live preview",
-        "multiSampleKey": "Sample question with correct answers {keys}. Click or type choices:",
-        "multiInputLabel": "Student chooses (e.g., A, C)",
-        "blank": "Blank answer",
-        "multiTally": "{correct} correct · {wrong} wrong",
-        "pointsResult": "Earns {points} pts",
-        "unitsResult": "{correct}/{total} correct → earns {points} pts",
-        "irtResult": "Part max {max} (uncalibrated IRT: counts raw correct items)"
+        "wrongPenaltyHint": "e.g., 0.125 points per wrong choice (greater than 0 and at most max points per question).",
+        "wrongPenaltyRequired": "Enter a deduction greater than 0.",
+        "wrongPenaltyNotPositive": "Deduction per wrong answer must be greater than 0.",
+        "wrongPenaltyExceedsMax": "Deduction cannot exceed the max points per question ({max})."
       },
       "missingFields": {
         "mode": "scoring method",
@@ -6819,7 +6749,6 @@
         "blankPoints": "blank points",
         "unitPoints": "points per item",
         "levels": "staircase table",
-        "partMaxPoints": "part maximum",
         "multiAnswer_tables": "multi-answer tables (2/3/4)",
         "multiAnswer_wrongPolicy": "wrong selection policy",
         "multiAnswer_wrongPenalty": "deduction per wrong selection"
@@ -6839,6 +6768,8 @@
         "SCORING_BAND_OVERLAP": "Bands overlap",
         "SCORING_BAND_GAP": "Bands leave a gap",
         "SCORING_POOL_TYPE_POINTS_MISMATCH": "A mixed-type subject pool with varying question-type composition across choices must use the same points per question across all types",
+        "SCORING_MULTI_PENALTY_NOT_POSITIVE": "Deduction per wrong answer must be greater than 0",
+        "SCORING_MULTI_PENALTY_EXCEEDS_MAX": "Deduction per wrong answer cannot exceed the maximum points per question",
         "UNKNOWN": "The scoring sheet has an issue to check"
       },
       "copyUnit": {
@@ -6912,10 +6843,8 @@
           "LEVEL": "by staircase table",
           "MULTI_FULL": "all correct answers selected",
           "MULTI_PARTIAL": "partial correct answers selected",
-          "MULTI_WRONG_IGNORED": "wrong selected (no deduction)",
           "MULTI_WRONG_DEDUCTED": "wrong selected (deducted)",
           "MULTI_WRONG_ZERO": "wrong selected → 0 points",
-          "IRT_RAW_COUNT": "raw correct count (uncalibrated IRT)",
           "MANUAL": "awaiting manual grading",
           "QUESTION_POINTS": "legacy question points",
           "RULE_MISSING": "no rule, so 0",
@@ -7470,8 +7399,6 @@
         "part": "Part",
         "partHint": "Pick one or more parts. The duration and the maximum score add up over the selected parts",
         "noPart": "This subject has no part to choose yet.",
-        "notPublishableNotice": "The whole {subject} subject is essay-based – skipped for now in V1",
-        "notPublishableDraft": "This exam is draft-only: it cannot be published and is not added to sold exam sets.",
         "durationRequiredPart": "Duration missing. A by-part exam needs its own duration.",
         "durationRequiredCustom": "Duration missing. Custom {kind} exams have no default duration.",
         "durationRequiredSubject": "Duration missing. This subject has no default duration.",
@@ -7496,12 +7423,6 @@
         "labelReview": "{kind} review exam · {subject}",
         "noSubject": "no subject yet",
         "loaded": "Overview loaded: {name}.",
-        "replace": {
-          "title": "Switch to “{name}”?",
-          "description": "The overview reloads from the default template of the new choice. The question counts, durations and points you edited in the table will be lost.",
-          "confirm": "Switch and reload",
-          "cancel": "Keep the old choice"
-        },
         "scopeWhole": "Whole subject",
         "scopeWholeHint": "The full structure of the subject",
         "scopeByPart": "By part",
@@ -7510,7 +7431,6 @@
         "skillReading": "Reading",
         "skillListeningHint": "{count, number} questions · audio questions only",
         "skillReadingHint": "{count, number} questions · questions without audio only",
-        "omittedPartNotice": "Writing parts are not in V1 yet, so they cannot be chosen.",
         "dedicatedPartsNotice": "{subject} can only be practised by the parts listed. The other parts have no separate exam."
       },
       "overview": {
@@ -7928,10 +7848,19 @@
     },
     "subjectChoice": {
       "title": "{name}",
-      "pick": "Learners choose {count, number} of {total, number} subjects",
-      "editOnce": "Each subject is edited once; nothing is repeated for each set of three subjects.",
-      "ruleTitle": "How the questions are split by subject group",
+      "pickPrefix": "Learners choose",
+      "pickSuffix": "of {total, number} subjects",
+      "chooseAria": "Number of subjects learners choose",
+      "chooseInvalid": "Chosen subjects must be between 1 and {total, number}.",
+      "pickSlot": "Pick {index, number}",
+      "pickSlotAria": "Question count for chosen subject {index, number}",
+      "pickTotal": "= {total, number} questions",
+      "countsInvalid": "Chosen subject counts must be positive and differ by at most 1 question.",
+      "editOnce": "Each subject is edited once; nothing is repeated for each chosen set of subjects.",
+      "ruleTitle": "How questions are split across chosen subjects",
       "rule": "The group with more chosen subjects gets {high, number} questions per subject; the subject of the other group gets {low, number}. When all three subjects are natural sciences, the system picks at random, before drawing questions, which subject gets {low, number}.",
+      "ruleUniform": "Each chosen subject gets {count, number} questions ({total, number} total).",
+      "ruleGeneral": "Chosen subjects get {high, number} or {low, number} questions ({total, number} total).",
       "example": "{groups}: {cases}",
       "or": "or",
       "choiceGroup": {
@@ -8054,7 +7983,7 @@
       "goToQuota": "Go to quota",
       "goToQuotaAria": "Go to quota: {issue}",
       "deviationHintSingle": "Tip: Turn on «Apply when generating» (Required) on this target to enforce exact counts, or adjust the reference target in Exam-level targets.",
-      "deviationHintMulti": "Tip: Turn on «Apply when generating» in {dimension, select, DIFFICULTY {2B · Difficulty} other {2A · Grade}} inside each subject in scope, or adjust the reference target in Exam-level targets.",
+      "deviationHintMulti": "Tip: Turn on «Apply when generating» in the {dimension, select, DIFFICULTY {Difficulty table} other {Grade table}} inside each subject in scope, or adjust the reference target in Exam-level targets.",
       "jumpToSubject": "Open subject:",
       "openSubjectAria": "Open settings for subject {subject}"
     },
@@ -8190,7 +8119,6 @@
         "lock": {
           "rowHasMapidRules": "This row has its own MAPID rules; delete them before splitting",
           "multiSubject": "A quota across several subjects is for comparison only",
-          "omitted": "This group is omitted by the template and cannot be turned back on",
           "promptBasis": "A distribution by prompt is for comparison only",
           "rowHasConditions": "This row has its own conditions; remove them before splitting",
           "rowNoSetSize": "This row has no fixed set size",
@@ -8224,20 +8152,7 @@
           "setSizeMin": "At least 1 sub-question per set"
         },
         "hsa": {
-          "allocationCount": "MAPID allocated: {allocated, number} / {total, plural, one {# question} other {# questions}} · remaining free: {free, plural, one {# question} other {# questions}}",
-          "allocationOver": "Exceeds the subject total by {over, plural, one {# question} other {# questions}}",
-          "allocationUnknown": "MAPID allocated: {allocated, plural, one {# question} other {# questions}}",
-          "gradeOptionalHint": "Optional for this subject.",
-          "material": {
-            "add": "Add source material condition",
-            "hint": "Material tag conditions apply only to the question set group.",
-            "remove": "Remove source material condition",
-            "title": "Source material condition"
-          },
-          "notApplied": "Not applied",
-          "orderNote": "Topic row order is for declaration only and does not fix question positions in the exam.",
-          "roleScopeLabel": "Source scope",
-          "strandTitle": "{subject} knowledge strands"
+          "roleScopeLabel": "Source scope"
         },
         "scope": {
           "hint": "Limit where the questions come from, by MAPID.",
@@ -8263,6 +8178,7 @@
         "structure": {
           "addMenuLabel": "Question formats",
           "addRow": "Add question row",
+          "childTypeLabel": "Sub-question type",
           "children": "Sub-questions in sets",
           "childrenHint": "Total number of sub-questions; whole sets are chosen automatically",
           "choice": "Multiple choice",
@@ -8317,9 +8233,7 @@
           "posSingle": "Q{num, number}",
           "resetDefault": "Subject defaults",
           "resetDefaultHint": "Reset component rows to this subject's template defaults",
-          "rollupEmpty": "No questions declared",
-          "rollupItem": "{type}: {count, number}",
-          "rollupPrefix": "By format:",
+          "rowChildTypeAria": "Sub-question type of {name}",
           "rowCountAria": "Questions of {name}",
           "rowNameAria": "Display name for row {index, number}",
           "rowPercentAria": "Percentage of {name}",
@@ -8341,8 +8255,6 @@
           "single": "Single questions",
           "singleAuto": "Single questions",
           "singleAutoHint": "Calculated: multiple choice minus the sub-questions of the sets",
-          "stripHintDefault": "Use ↑↓ to reorder sections on the paper, or turn on “Mix across question types” above",
-          "stripHintMixed": "Subject-wide mixing active: row order does not fix paper positions",
           "title": "Question component structure"
         }
       },
@@ -8391,7 +8303,6 @@
             "statements": "{count, plural, one {# statement} other {# statements}}",
             "trueFalseTable": "points by number of correct statements {table}"
           },
-          "lockedList": "Row locks",
           "position": "Row {position, number} of {total, number}",
           "quantityPercent": "Row question count",
           "split": "Split row",
@@ -8402,8 +8313,6 @@
         "addRow": "Add row",
         "deleteAria": "Delete row {name}",
         "deleteLast": "The last counted row cannot be deleted",
-        "deleteSavedOmitted": "This row is skipped in the saved version. Save turning it back on before deleting it",
-        "deleteOmitted": "A temporarily skipped row cannot be deleted",
         "rowLimit": "This part already has {count, plural, one {# group} other {# groups}}; no more can be added",
         "reference": {
           "caption": "{dimension} distribution of {subject}",
@@ -10307,7 +10216,6 @@
       "BUNDLE_LIST_PRICE_NEGATIVE": "List price cannot be negative.",
       "BUNDLE_NOT_FOUND": "Bundle not found.",
       "BUNDLE_NOT_PUBLISHED": "Only published bundles can be discontinued.",
-      "BUNDLE_RESULT_VIEW_INVALID": "Invalid result view selection.",
       "CONFLICT": "Record state changed concurrently. Please review and try again.",
       "FORBIDDEN": "You do not have permission to perform this action.",
       "GENERIC": "Something went wrong while processing the bundle. Please try again.",
@@ -10364,10 +10272,6 @@
           "benefitAiExplanation": {
             "description": "Students can ask AI why each answer is right or wrong after grading.",
             "label": "AI explanations"
-          },
-          "benefitPractice": {
-            "description": "Extra practice questions focused on weak knowledge areas.",
-            "label": "Extra practice"
           },
           "benefitStrengthWeakness": {
             "description": "Summary across parts, subjects, and knowledge areas.",
@@ -10447,25 +10351,8 @@
         "removed": "Removed {code} from bundle ({count, plural, one {# exam} other {# exams}} remaining).",
         "title": "Order in bundle"
       },
-      "resultView": {
-        "legend": "After grading, students can see",
-        "options": {
-          "FULL_SOLUTION": {
-            "description": "Adds detailed solutions for each question.",
-            "label": "Score, answers and solutions"
-          },
-          "SCORE": {
-            "description": "Total score, and scores by part and subject.",
-            "label": "Score only"
-          },
-          "SCORE_AND_ANSWERS": {
-            "description": "Adds the correct answer of each question.",
-            "label": "Score and answers"
-          }
-        }
-      },
       "sections": {
-        "benefits": "Benefits and result view",
+        "benefits": "Benefits after purchase",
         "info": "Bundle details",
         "items": "Exams in bundle",
         "pricing": "Pricing and attempts"
@@ -10689,6 +10576,7 @@
         "CHECK_FAILED": "Exam check failed",
         "CHECK_START": "Start an exam check",
         "CREATE": "Create exam",
+        "DELETE": "Delete an exam",
         "DISCONTINUE": "Discontinue an exam",
         "DUPLICATE": "Duplicate an exam",
         "OVERVIEW_UPDATE": "Update exam overview",
@@ -10894,7 +10782,6 @@
     "APP": "App",
     "UNKNOWN": "Unknown",
     "EXPLANATION": "Answer explanations",
-    "PRACTICE": "Practice",
     "STRENGTH_WEAKNESS": "Strengths and weaknesses",
     "EXAM": "Exam",
     "BUNDLE": "Exam bundle",
@@ -10946,8 +10833,6 @@
     "comment": "Comments for print",
     "commentHint": "Add context or follow-up actions. Comments apply only to this printout and are not saved.",
     "applied": "Report results",
-    "details": "Reconcile snapshot",
-    "back": "Back to report",
     "next": "Next page",
     "refresh": "Check status",
     "save": "Export CSV",
@@ -10984,8 +10869,6 @@
     "excess": "Excess received",
     "gross": "Gross receipts",
     "refund": "Refunds",
-    "reversed": "Reversals",
-    "netRefund": "Net refunds",
     "net": "Net receipts",
     "issuedGrants": "Grants issued",
     "started": "Started",
@@ -11048,9 +10931,7 @@
     "showFilterValue": "Show filter value",
     "help_gross": "Order payments plus overpayments.",
     "help_refund": "Total refunds issued to customers.",
-    "help_reversed": "Previously refunded amounts that were reversed.",
-    "help_netRefund": "Refunds minus refund reversals.",
-    "help_net": "Gross receipts minus net refunds.",
+    "help_net": "Gross receipts minus effective refunds.",
     "help_issuedGrants": "Confirmed grants of exam access.",
     "help_purchaseGrants": "Exam access granted through purchases.",
     "help_classGrants": "Exam access granted through classes.",

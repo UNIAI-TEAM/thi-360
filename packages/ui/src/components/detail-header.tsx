@@ -52,7 +52,7 @@ export function DetailHeader({
         <LinkComponent
           href={back.href}
           className={cn(
-            "inline-flex min-h-6 w-fit items-center gap-1.5 rounded-sm pointer-coarse:min-h-11 text-label font-medium text-text-secondary hover:text-text",
+            "inline-flex min-h-6 w-fit items-center gap-1.5 rounded-sm pointer-coarse:min-h-11 text-label font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:text-text motion-reduce:transition-none",
             focusRing,
           )}
         >

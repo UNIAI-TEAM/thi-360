@@ -3,13 +3,11 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import en from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
-import { getContentReferenceFixture } from "@/test/fixtures/content-reference";
 import type { ContentReference } from "@/features/content/types";
 import { ExamStructureView } from "../components/exam-structure-view";
 import { EXAM_ID, EXAM_PATH, examDetailWire, FakeServer } from "./fake-exams-server";
 import {
   boot,
-  checkCalls,
   openStructure,
   putCalls,
   requestLog,
@@ -19,8 +17,6 @@ import {
   wireSection,
   type Wire,
 } from "./subject-form-harness";
-import { MatrixFormHsa } from "../subject-forms/matrix-form-hsa";
-import { subjectFormFor } from "../subject-forms/registry";
 import { MATRIX_STRUCTURE_HEADING, rowCountInput, rowSetsInput, rowSetSizeInput, structureInput } from "./subject-matrix-harness";
 
 // Alias mã môn danh mục để lọc MAPID theo mã môn HSA, kèm nhãn tư liệu cho ca Địa lí (chỉ trong mock test).
@@ -298,7 +294,8 @@ describe("HSA MT: Cấu trúc câu, chỉ tiêu và giới hạn (CR-2H AC-1..AC
 
     const suView = await openHsa("sec-su", [wirePart([wireHsaSocial("sec-su", "SU")])]);
     expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 4, name: "Độ khó" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Độ khó" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 4, name: "Độ khó" })).not.toBeInTheDocument();
     suView.view.unmount();
 
     boot({ kind: "HSA", parts: [wirePart([wireHsaEnglish()])] });
@@ -319,7 +316,7 @@ describe("HSA MT: Cấu trúc câu, chỉ tiêu và giới hạn (CR-2H AC-1..AC
     await waitFor(() => expect(putCalls(server)).toHaveLength(1));
 
     await user.click(within(screen.getByRole("navigation", { name: "Cấu trúc" })).getByRole("button", { name: /Lịch sử|SU/ }));
-    expect(await screen.findByTestId("hsa-strand-section")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 3, name: "Phạm vi kiến thức" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -338,9 +335,8 @@ describe("HSA MT: Cấu trúc câu, chỉ tiêu và giới hạn (CR-2H AC-1..AC
   });
 });
 
-describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, ẩn khối lớp, bỏ điều kiện tư liệu Địa lí)", () => {
-  it("hsaHistoryGeographyOrderAndAllocated: Sử/Địa đặt Cấu trúc câu lên trước Mạch kiến thức, đếm đã phân bổ và còn tự do theo quy tắc & %", async () => {
-    const user = userEvent.setup();
+describe("HSA Sử & Địa lí: thống nhất giao diện với các môn MT khác (UNI-3109)", () => {
+  it("hsaHistoryGeographyMatchesOtherSubjects: Sử/Địa dùng cùng cấu trúc thẻ 1-2-3 như các môn MT khác, không nhánh Mạch kiến thức hay Đã phân bổ MAPID", async () => {
     const parts = [
       wirePart([
         wireHsaMath(),
@@ -348,42 +344,35 @@ describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, �
           mapidMode: "MATRIX",
           mapidRules: [
             { id: "r1", type: "COUNT", groupId: null, nodeIds: ["kn-0D1"], comparator: "AT_LEAST", count: 5 },
-            { id: "r2", type: "COUNT", groupId: "sec-su-single", nodeIds: ["kn-0D2"], comparator: "AT_LEAST", count: 25, percent: 25 },
-            { id: "r3", type: "PRESENT", groupId: null, nodeIds: ["kn-1D4"] },
           ],
         }),
       ]),
     ];
     const suBoot = await openHsa("sec-su", parts);
-    const strand = screen.getByTestId("hsa-strand-section");
     const structure = document.querySelector<HTMLElement>('[data-form-field="STRUCTURE"]')!;
-    expect(structure).toHaveAttribute("data-structure-variant", "compact");
-    expect(structure.compareDocumentPosition(strand) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-
-    const alloc = screen.getByTestId("hsa-mapid-allocation");
-    // UNI-1790: 14 câu đơn + 1 chùm (× 3 câu con) = 15 đơn vị MAPID.
-    expect(alloc).toHaveTextContent(/10 \/ 15/);
-    expect(alloc).toHaveTextContent(/còn tự do: 5/);
-    expect(strand).toHaveTextContent(/không ấn định vị trí câu trong đề/);
-
-    await type(user, rowCountInput("Trắc nghiệm độc lập"), "11");
-    await type(user, structureInput("Số chùm"), "2");
-    // 11 câu đơn + 2 chùm (× 3 câu con) = 13 đơn vị MAPID; 25% của 11 = 3 -> 5 + 3 + 1 = 9.
-    expect(alloc).toHaveTextContent(/9 \/ 13/);
-    expect(alloc).toHaveTextContent(/còn tự do: 4/);
+    const mapid = document.querySelector<HTMLElement>('[data-form-field="MAPID_RULES"]')!;
+    const difficulty = document.querySelector<HTMLElement>('[data-form-field="DIFFICULTY"]')!;
+    expect(screen.queryByText(/Tóm tắt theo định dạng:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Mạch kiến thức/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đã phân bổ MAPID/)).not.toBeInTheDocument();
+    expect(within(structure).getByRole("heading", { level: 3, name: MATRIX_STRUCTURE_HEADING })).toBeInTheDocument();
+    expect(within(mapid).getByRole("heading", { level: 3, name: "Phạm vi kiến thức" })).toBeInTheDocument();
+    expect(within(difficulty).getByRole("heading", { level: 3, name: "Độ khó" })).toBeInTheDocument();
+    expect(structure.compareDocumentPosition(mapid) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(mapid.compareDocumentPosition(difficulty) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     suBoot.view.unmount();
 
     await openHsa("sec-toan", [wirePart([wireHsaMath("sec-toan", { mapidMode: "MATRIX", mapidRules: [] })])]);
-    expect(screen.queryByTestId("hsa-strand-section")).not.toBeInTheDocument();
-    expect(document.querySelector('[data-form-field="STRUCTURE"]')).not.toHaveAttribute("data-structure-variant");
+    expect(screen.getByRole("heading", { level: 3, name: "Phạm vi kiến thức" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Khối lớp và độ khó" })).toBeInTheDocument();
   });
 
-  it("hsaHistoryGeographyHidesGrade: HSA Sử và Địa ẩn Khối lớp (chỉ giữ Độ khó) và giữ nguyên byGrade REQUIRED đã lưu khi chỉnh sửa độ khó", async () => {
+  it("hsaHistoryGeographyHidesGrade: HSA Sử và Địa ẩn Khối lớp (chỉ giữ Độ khó phẳng 1 thẻ) và giữ nguyên byGrade REQUIRED đã lưu khi chỉnh sửa độ khó", async () => {
     const user = userEvent.setup();
     const { server } = await openHsa("sec-su", [wirePart([wireHsaSocial("sec-su", "SU")])]);
     expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "Độ khó" })).toBeInTheDocument();
-    const diffSection = screen.getByRole("heading", { level: 4, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement;
+    expect(screen.queryByRole("heading", { level: 4, name: "Độ khó" })).not.toBeInTheDocument();
+    const diffSection = screen.getByRole("heading", { level: 3, name: "Độ khó" }).closest("[data-form-field]") as HTMLElement;
     await type(user, within(diffSection).getByLabelText("Nhận biết"), "6");
     await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
     await waitFor(() => expect(putCalls(server)).toHaveLength(1));
@@ -394,14 +383,17 @@ describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, �
     ]);
   });
 
-  it("hsaGeographyOmitsMaterialAndGrade: HSA Địa lí không còn Điều kiện tư liệu và Khối lớp, Cấu trúc câu đứng trước Mạch kiến thức", async () => {
+  it("hsaGeographyOmitsMaterialAndGrade: HSA Địa lí dùng đúng component chung như các môn MT khác, không Điều kiện tư liệu, không Mạch kiến thức, không Khối lớp", async () => {
     const firstDia = await openHsa("sec-dia", [wirePart([wireHsaSocial("sec-dia", "DIA")])]);
     expect(screen.queryByTestId("hsa-dia-material-section")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Mạch kiến thức/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đã phân bổ MAPID/)).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 4, name: "Khối lớp" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 4, name: "Độ khó" })).toBeInTheDocument();
-    const strand = screen.getByTestId("hsa-strand-section");
+    expect(screen.getByRole("heading", { level: 3, name: "Độ khó" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 4, name: "Độ khó" })).not.toBeInTheDocument();
+    const mapid = document.querySelector<HTMLElement>('[data-form-field="MAPID_RULES"]')!;
     const structure = document.querySelector<HTMLElement>('[data-form-field="STRUCTURE"]')!;
-    expect(structure.compareDocumentPosition(strand) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(structure.compareDocumentPosition(mapid) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     firstDia.view.unmount();
 
     const toanView = await openHsa("sec-toan", [wirePart([wireHsaMath()])]);
@@ -409,77 +401,6 @@ describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, �
     toanView.view.unmount();
     await openHsa("sec-su", [wirePart([wireHsaSocial("sec-su", "SU")])]);
     expect(screen.queryByTestId("hsa-dia-material-section")).not.toBeInTheDocument();
-  });
-
-  it("R1-5: đếm phân bổ loại bỏ quy tắc nhóm đã xóa, không đếm trùng quy tắc lồng và không báo alert vượt khi chưa rõ tổng câu", async () => {
-    // 1. total === null và blocks rỗng: hiện allocationUnknown, không báo alert allocationOver.
-    const ref = adaptRef(await getContentReferenceFixture());
-    const rawNoop = { get: () => null, hasPrefix: () => false, set: () => {}, clear: () => {} };
-    const emptyUnknownView = renderWithProviders(
-      <MatrixFormHsa
-        section={{
-          id: "sec-su-empty",
-          subjectCode: "SU",
-          questionCount: null,
-          knowledgeScope: null,
-          answerQuotas: null,
-          matrix: null,
-          choiceGroup: null,
-          blocks: [],
-          mapidMode: "MATRIX",
-          mapidRules: [{ id: "r-unk", type: "COUNT", groupId: null, nodeIds: ["kn-0D1"], comparator: "AT_LEAST", count: 3 }],
-        }}
-        entry={subjectFormFor("HSA", "SU")!}
-        kindCode="HSA"
-        subjectName="Lịch sử"
-        total={null}
-        axes={{ grades: [], difficulties: [] }}
-        labels={{ grade: (code) => code, difficulty: (code) => code }}
-        reference={ref}
-        onChange={() => {}}
-        raw={rawNoop}
-      />,
-    );
-    expect(screen.getByTestId("hsa-mapid-allocation")).toHaveTextContent("Đã phân bổ MAPID: 3 câu");
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    emptyUnknownView.unmount();
-
-    // 2. Quy tắc trỏ nhóm đã xóa bị loại khỏi số phân bổ; quy tắc toàn môn + nhóm cùng nút không cộng dồn (UNI-1707 §4).
-    const overlapAndDeleted = await openHsa("sec-su", [
-      wirePart([
-        wireHsaSocial("sec-su", "SU", {
-          mapidMode: "MATRIX",
-          mapidRules: [
-            { id: "r-sub", type: "COUNT", groupId: null, nodeIds: ["kn-0D1"], comparator: "EXACT", count: 10 },
-            { id: "r-grp", type: "COUNT", groupId: "sec-su-single", nodeIds: ["kn-0D1"], comparator: "EXACT", count: 8 },
-            { id: "r-del", type: "COUNT", groupId: "deleted-block", nodeIds: ["kn-0D2"], comparator: "EXACT", count: 20 },
-          ],
-        }),
-      ]),
-    ]);
-    const alloc = screen.getByTestId("hsa-mapid-allocation");
-    expect(alloc).toHaveTextContent(/10 \/ 15/);
-    expect(alloc).toHaveTextContent(/còn tự do: 5/);
-    expect(within(alloc).queryByRole("alert")).not.toBeInTheDocument();
-    overlapAndDeleted.view.unmount();
-
-    // 3. Hai nhóm riêng lẻ vượt tổng quy tắc toàn môn (2 + 2 > 3) vẫn tính 4; vượt tổng 15 đơn vị MAPID bật role="alert".
-    await openHsa("sec-su", [
-      wirePart([
-        wireHsaSocial("sec-su", "SU", {
-          mapidMode: "MATRIX",
-          mapidRules: [
-            { id: "r-sub-3", type: "COUNT", groupId: null, nodeIds: ["kn-0D1"], comparator: "EXACT", count: 3 },
-            { id: "r-g1", type: "COUNT", groupId: "sec-su-single", nodeIds: ["kn-0D1"], comparator: "AT_LEAST", count: 2 },
-            { id: "r-g2", type: "COUNT", groupId: "sec-su-set", nodeIds: ["kn-0D1"], comparator: "AT_LEAST", count: 2 },
-            { id: "r-extra", type: "COUNT", groupId: null, nodeIds: ["kn-0D2"], comparator: "AT_LEAST", count: 16 },
-          ],
-        }),
-      ]),
-    ]);
-    const overAlloc = screen.getByTestId("hsa-mapid-allocation");
-    expect(overAlloc).toHaveTextContent(/20 \/ 15/);
-    expect(within(overAlloc).getByRole("alert")).toHaveTextContent("Đã vượt tổng số câu của môn 5 câu");
   });
 
   it("R1-8: fallback mapidMode === null của HSA vẽ KnowledgeScopeField, TopicQuotaTable, xóa everyChildInScope khi bỏ chọn và hiện topicError 422", async () => {
@@ -522,7 +443,7 @@ describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, �
     expect(await screen.findByRole("alert")).toHaveTextContent(/tối đa 8 chỉ tiêu chủ đề/);
   });
 
-  it("bảng tiếng Anh không lọt chữ Việt ở khối HSA MT và dùng số ít/số nhiều ICU đúng chuẩn (EN locale parity & R1-11)", async () => {
+  it("bảng tiếng Anh không lọt chữ Việt ở khối HSA MT (EN locale parity & R1-11)", async () => {
     const user = userEvent.setup();
     boot({
       kind: "HSA",
@@ -539,37 +460,19 @@ describe("HSA Sử & Địa lí: UNI-1723 & UNI-1724 (Cấu trúc lên đầu, �
       ],
     });
     window.history.replaceState(null, "", `/exams/${EXAM_ID}/structure?section=sec-dia`);
-    const enView = renderWithProviders(<ExamStructureView examId={EXAM_ID} />, { locale: "en", messages: en });
-    const strand = await screen.findByTestId("hsa-strand-section");
-    const alloc = screen.getByTestId("hsa-mapid-allocation");
+    renderWithProviders(<ExamStructureView examId={EXAM_ID} />, { locale: "en", messages: en });
+    const mapidHeading = await screen.findByRole("heading", { level: 3, name: "Knowledge scope" });
     expect(screen.queryByTestId("hsa-dia-material-section")).not.toBeInTheDocument();
     const vnRe = /[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]/i;
-    expect(alloc.textContent).not.toMatch(vnRe);
-    expect(strand.querySelector("h3")?.textContent).not.toMatch(vnRe);
-    expect(alloc).toHaveTextContent("MAPID allocated: 14 / 15 questions · remaining free: 1 question");
-    enView.unmount();
-
-    boot({
-      kind: "HSA",
-      parts: [
-        wirePart([
-          wireHsaSocial("sec-dia", "DIA", {
-            mapidMode: "MATRIX",
-            mapidRules: [{ id: "r-over", type: "COUNT", groupId: null, nodeIds: ["kn-0D1"], comparator: "EXACT", count: 16 }],
-          }),
-          wireHsaScience("sec-hoa", "HOA"),
-        ]),
-      ],
-    });
-    window.history.replaceState(null, "", `/exams/${EXAM_ID}/structure?section=sec-dia`);
-    renderWithProviders(<ExamStructureView examId={EXAM_ID} />, { locale: "en", messages: en });
-    expect(await screen.findByTestId("hsa-mapid-allocation")).toHaveTextContent("Exceeds the subject total by 1 question");
+    expect(mapidHeading.textContent).not.toMatch(vnRe);
+    expect(screen.getByRole("heading", { level: 3, name: "Difficulty" })).toBeInTheDocument();
 
     await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /Chemistry|HOA/ }));
     const structureEn = (await screen.findByRole("heading", { level: 3, name: "Question component structure" })).closest("[data-form-field]") as HTMLElement;
     const strippedStructure = structureEn.cloneNode(true) as HTMLElement;
     for (const contentNode of strippedStructure.querySelectorAll("[data-exam-content]")) contentNode.remove();
     expect(strippedStructure.textContent).not.toMatch(vnRe);
+    expect(strippedStructure.textContent).not.toContain("By format:");
     for (const el of structureEn.querySelectorAll("[aria-label], [title]")) {
       if (el.closest("[data-exam-content]")) continue;
       expect(el.getAttribute("aria-label") ?? "").not.toMatch(vnRe);

@@ -448,11 +448,19 @@
 @media screen and (prefers-reduced-motion: no-preference) {
   .pitch { animation: introduce .55s ease-out backwards; }
   .station[data-in-view] .stop::after { animation: connect .78s ease-out var(--station-delay) backwards; }
-  .toggle::after { transition: transform 240ms cubic-bezier(.24,.72,.26,1); }
-  .questions summary, .toggle { transition: color .2s, border-color .2s, background-color .2s; }
+  .toggle::after { transition: transform var(--duration-spring-smooth) var(--ease-spring-smooth); }
+  .questions summary, .toggle {
+    transition:
+      color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out);
+  }
   @supports selector(details::details-content) {
     .questions details::details-content {
-      transition: grid-template-rows 320ms cubic-bezier(.23,.67,.28,1), opacity 220ms ease-out, content-visibility 320ms allow-discrete;
+      transition:
+        grid-template-rows var(--duration-spring-smooth) var(--ease-spring-smooth),
+        opacity var(--duration-fast) var(--ease-out),
+        content-visibility var(--duration-spring-smooth) allow-discrete;
     }
     @supports (interpolate-size: allow-keywords) {
       .questions details::details-content {

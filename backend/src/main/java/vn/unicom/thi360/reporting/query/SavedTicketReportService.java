@@ -83,7 +83,8 @@ class SavedTicketReportService implements SavedTicketReports {
         if(r==null || r.format!=1 || r.cut==null || !owner.equals(r.cut.owner()) || !id.equals(r.cut.snapshotId()))throw new ForbiddenException();
         rights(r.cut);
         if(b!=null && (b.cell()!=r.cut.cell() || b.grant().scopeVersion()!=r.cut.scopeVersion()))throw new ForbiddenException();
-        if(stored.expired || !selection(owner,id,r.cut.cell(),stored).equals(r.cut))throw new ReportSnapshotExpiredException();
+        if(stored.expired || !ReportDictionary.versionFor(MetricGroup.SUPPORT).equals(stored.summary.definitionVersion())
+                || !selection(owner,id,r.cut.cell(),stored).equals(r.cut))throw new ReportSnapshotExpiredException();
         validate(r);var provider=source();
         var historical=provider.readOriginal(r.cut).orElseThrow(ReportSnapshotExpiredException::new).stream()
                 .sorted(Comparator.comparing(Member::ticketId)).toList();

@@ -154,7 +154,7 @@ function ConfirmBody({
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-danger bg-danger-bg px-3 py-2 text-caption text-danger"
+          className="rounded-lg border border-danger bg-danger-bg px-3 py-2 text-caption text-danger motion-safe:animate-content-in"
         >
           {error}
         </div>

@@ -322,10 +322,10 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
                     INSERT INTO commerce.purchase_order
                         (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
                          option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                         attempts_granted, benefits, result_view, payment_method, state, expires_at,
+                         attempts_granted, benefits, payment_method, state, expires_at,
                          created_at, updated_at, version)
                     VALUES (?, ?, ?, ?, ?, 'EXAM', ?, ?, '{}'::text[], ?, ?, ?, 'NONE', ?, ?,
-                            '{}'::jsonb, 'FULL_SOLUTION', 'VNPAY', 'PENDING_PAYMENT', ?, ?, ?, 0)
+                            '{}'::jsonb, 'VNPAY', 'PENDING_PAYMENT', ?, ?, ?, 0)
                     """, orderRows);
             jdbc.batchUpdate("""
                     INSERT INTO commerce.payment
@@ -431,10 +431,10 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
                     INSERT INTO commerce.purchase_order
                         (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
                          option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                         attempts_granted, benefits, result_view, payment_method, state, expires_at,
+                         attempts_granted, benefits, payment_method, state, expires_at,
                          created_at, updated_at, version)
                     VALUES (?, ?, ?, ?, ?, 'EXAM', ?, ?, '{}'::text[], ?, ?, ?, 'NONE', ?, ?,
-                            '{}'::jsonb, 'FULL_SOLUTION', 'VNPAY', 'PENDING_PAYMENT', ?, ?, ?, 0)
+                            '{}'::jsonb, 'VNPAY', 'PENDING_PAYMENT', ?, ?, ?, 0)
                     """, orderRows);
             jdbc.batchUpdate("""
                     INSERT INTO commerce.payment

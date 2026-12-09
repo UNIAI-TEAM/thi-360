@@ -160,19 +160,39 @@ describe("AC-4: luồng kiểm tra, lưu, chống bấm đúp và lỗi 500/412 
     expect(vanCount).toHaveValue("20");
   });
 
-  it("cả TSA và 9 kỳ không gọi thừa /api/v1/admin/exam-kinds ở màn Cấu trúc", async () => {
+  it("TSA gọi /api/v1/admin/exam-kinds để lọc dạng câu được phép; 9 kỳ khác không gọi thừa", async () => {
     const tsa = boot({
       kind: "TSA",
       parts: [wirePart([wireSection("sec-van", "VAN", [wireBlock("v-1", { name: "Đọc hiểu", questionCount: 20 })], { questionCount: 20 })])],
     });
     const tsaRender = openStructure("?section=sec-van");
     expect(await screen.findByRole("textbox", { name: "Số câu của Đọc hiểu" })).toBeInTheDocument();
-    expect(tsa.server.calls("GET", "/api/v1/admin/exam-kinds")).toHaveLength(0);
+    expect(tsa.server.calls("GET", "/api/v1/admin/exam-kinds")).toHaveLength(1);
     tsaRender.unmount();
 
     const qda = boot({ kind: "QDA" });
     openStructure("?section=sec-van");
     await screen.findByRole("heading", { name: "Các dòng lấy câu" });
     expect(qda.server.calls("GET", "/api/v1/admin/exam-kinds")).toHaveLength(0);
+  });
+
+  it("menu Thêm dòng của ma trận TSA chỉ hiện 4 dạng trả lời được phép cộng Câu chùm, ẩn các dạng máy chủ từ chối", async () => {
+    const user = userEvent.setup();
+    setupTsaTwoSubjects();
+    openStructure("?section=sec-van");
+    await screen.findByRole("textbox", { name: "Số câu của Đọc hiểu 1" });
+
+    await user.click(screen.getByRole("button", { name: "Thêm dòng loại câu" }));
+    const menu = await screen.findByRole("menu");
+    const items = within(menu).getAllByRole("menuitem").map((item) => item.textContent ?? "");
+    expect(items).toHaveLength(5);
+    expect(items.some((text) => text.includes("Một đáp án"))).toBe(true);
+    expect(items.some((text) => text.includes("Trả lời ngắn"))).toBe(true);
+    expect(items.some((text) => text.includes("Đúng/Sai"))).toBe(true);
+    expect(items.some((text) => text.includes("Ghép đôi"))).toBe(true);
+    expect(items.some((text) => text.includes("Bộ câu hỏi"))).toBe(true);
+    expect(items.some((text) => text.includes("Nhiều đáp án"))).toBe(false);
+    expect(items.some((text) => text.includes("Điền khuyết"))).toBe(false);
+    expect(items.some((text) => text.includes("Tự luận"))).toBe(false);
   });
 });

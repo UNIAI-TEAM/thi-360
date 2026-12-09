@@ -463,7 +463,7 @@ async function textOf(issue: CheckIssue, options?: { en?: boolean }) {
 }
 
 describe("câu chữ của các mã kiểm tra", () => {
-  const NEW_CODES = ["TEMPLATE_NOT_PUBLISHABLE", "TOPIC_QUOTA_MAPPING_MISSING"] as const;
+  const NEW_CODES = ["TOPIC_QUOTA_MAPPING_MISSING"] as const;
 
   it("mỗi mã có câu riêng vi và en, khác câu INFO_MISSING", () => {
     const viIssue = vi_.exams.review.issue as Record<string, string>;
@@ -498,25 +498,5 @@ describe("câu chữ của các mã kiểm tra", () => {
     expect(text.startsWith("Phần 1:")).toBe(true);
     expect(text).not.toContain("{part}");
     expect((await textOf(issue, { en: true })).startsWith("Phần 1:")).toBe(true);
-  });
-
-  it("TEMPLATE_NOT_PUBLISHABLE: câu nêu môn và không công bố được; lỗi cả bài không có chỗ sửa", async () => {
-    const issue = issueOf({
-      code: "TEMPLATE_NOT_PUBLISHABLE",
-      group: "STRUCTURE",
-      partId: null,
-      partName: null,
-      sectionId: null,
-      blockId: null,
-      blockName: null,
-    });
-
-    const text = await textOf(issue);
-    expect(text).toContain("Tiếng Việt");
-    expect(text).toContain("không công bố");
-    expect(issueStructureHref(EXAM_ID, issue)).toBeNull();
-
-    const enText = await textOf(issue, { en: true });
-    expect(enText).toContain("cannot be published");
   });
 });

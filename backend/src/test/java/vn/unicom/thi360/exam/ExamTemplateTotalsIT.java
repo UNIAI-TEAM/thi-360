@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.ArrayList;
@@ -16,13 +15,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceUtils;
-import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.identity.spi.Permissions;
@@ -31,7 +26,6 @@ import vn.unicom.thi360.identity.spi.Permissions;
 class ExamTemplateTotalsIT extends AbstractIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
-    @Autowired private DataSource dataSource;
 
     @Test
     void everyStoredTemplateMatchesItsFixture() throws Exception {
@@ -140,16 +134,18 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void thptqgLiteratureIsNotPublishableAndHasNoDefaultRowConditions() throws Exception {
-        var row = jdbc.queryForMap("SELECT publishable, structure::text AS doc FROM exam.exam_template WHERE code='THPTQG_LITERATURE_2025'");
-        assertThat(row.get("publishable")).isEqualTo(false);
+    void thptqgLiteratureHasNoDefaultRowConditions() throws Exception {
+        var row = jdbc.queryForMap("SELECT structure::text AS doc FROM exam.exam_template WHERE code='THPTQG_LITERATURE_2025'");
         JsonNode reading = mapper.readTree((String) row.get("doc")).path("parts").get(0)
                 .path("sections").get(0).path("blocks").get(0);
         // UNI-1759: row-list templates carry no default row-level matrix or tag conditions.
+        // UNI-3111 (BA 1797): ESSAY is no longer allowed as a QUESTION_SET child; Reading uses standalone ESSAY rows.
         assertThat(reading.path("matrix").isMissingNode() || reading.path("matrix").isNull()).isTrue();
         assertThat(reading.path("tagCodes")).isEmpty();
-        assertThat(reading.path("setCount").asInt()).isEqualTo(1);
-        assertThat(reading.path("setSize").asInt()).isEqualTo(5);
+        assertThat(reading.path("questionType").asText()).isEqualTo("ESSAY");
+        assertThat(reading.path("questionCount").asInt()).isEqualTo(5);
+        assertThat(reading.path("setCount").isNull() || reading.path("setCount").isMissingNode()).isTrue();
+        assertThat(reading.path("childAnswerType").isNull() || reading.path("childAnswerType").isMissingNode()).isTrue();
     }
 
     @Test
@@ -696,35 +692,6 @@ class ExamTemplateTotalsIT extends AbstractIntegrationTest {
         } else if (node.isArray()) {
             node.forEach(child -> collectBlocks(child, blocks));
         }
-    }
-
-    @Test
-    void thptqgVactMigrationOnlyTouchesItsOwnTemplates() throws Exception {
-        String migration = "db/migration/exam/V202611181305__exam_templates_thptqg_vact.sql";
-        String sql;
-        try (var input = new ClassPathResource(migration).getInputStream()) {
-            sql = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-        }
-        var codes = new java.util.TreeSet<String>();
-        var matcher = java.util.regex.Pattern
-                .compile("(?m)^WHERE code = '([A-Z0-9_]+)';|^VALUES \\('([A-Z0-9_]+)'").matcher(sql);
-        while (matcher.find()) codes.add(matcher.group(1) != null ? matcher.group(1) : matcher.group(2));
-        assertThat(codes).isNotEmpty().allMatch(code -> code.startsWith("THPTQG_") || code.startsWith("VACT_"));
-        assertThat(codes).contains("THPTQG_MATH_2025", "THPTQG_REVIEW", "VACT_FULL", "VACT_REVIEW", "VACT_PART_LOGIC");
-
-        // An unrelated template that an administrator deactivated and relabelled survives the migration.
-        // V202612081735 later dropped fixed_counts; temporarily restore it inside this @Transactional test so the
-        // historical V202611181305 script can still be replayed verbatim against the schema it targeted.
-        jdbc.execute("ALTER TABLE exam.exam_template ADD COLUMN IF NOT EXISTS fixed_counts boolean NOT NULL DEFAULT false");
-        jdbc.update("UPDATE exam.exam_template SET active = false, label = 'kept' WHERE code = 'HSA_PART_ENGLISH'");
-        var before = jdbc.queryForList("SELECT * FROM exam.exam_template WHERE code <> ALL (?) ORDER BY code",
-                (Object) codes.toArray(String[]::new));
-        ScriptUtils.executeSqlScript(DataSourceUtils.getConnection(dataSource), new ClassPathResource(migration));
-        var after = jdbc.queryForList("SELECT * FROM exam.exam_template WHERE code <> ALL (?) ORDER BY code",
-                (Object) codes.toArray(String[]::new));
-        assertThat(after).isEqualTo(before);
-        assertThat(jdbc.queryForObject("SELECT active FROM exam.exam_template WHERE code = 'HSA_PART_ENGLISH'",
-                Boolean.class)).isFalse();
     }
 
     /**

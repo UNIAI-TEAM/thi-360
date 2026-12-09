@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Checkbox, FormField, Label, Select, type SelectOption } from "@thi360/ui";
+import { Button, Checkbox, FormField, Label, Select, useListFlip, type SelectOption } from "@thi360/ui";
 import { MatchOptionContent } from "@thi360/ui/question";
 import { questionHtmlText } from "@thi360/ui/rich-text";
 import { Plus } from "lucide-react";
@@ -30,9 +30,19 @@ export function MatchingEditor({ prefix }: { prefix: BodyPath }) {
   const groupId = useId();
   const addPairRef = useRef<HTMLButtonElement>(null);
   const addRightRef = useRef<HTMLButtonElement>(null);
+  const leftListRef = useRef<HTMLOListElement>(null);
+  const rightListRef = useRef<HTMLOListElement>(null);
   const { control, getValues, setValue } = useFormContext<QuestionEditorValues>();
   const left = useFieldArray({ control, name: `${prefix}.left`, keyName: "rowKey" });
   const right = useFieldArray({ control, name: `${prefix}.right`, keyName: "rowKey" });
+  useListFlip(
+    leftListRef,
+    left.fields.map((field) => field.rowKey),
+  );
+  useListFlip(
+    rightListRef,
+    right.fields.map((field) => field.rowKey),
+  );
   const leftValues = useWatch({ control, name: `${prefix}.left` }) ?? [];
   const rightValues = useWatch({ control, name: `${prefix}.right` }) ?? [];
   const groupError = useEditorError(`${prefix}.left`);
@@ -61,10 +71,11 @@ export function MatchingEditor({ prefix }: { prefix: BodyPath }) {
       </p>
       <GroupError id={`${groupId}-error`} message={groupError} />
 
-      <ol className="m-0 flex list-none flex-col gap-2 p-0">
+      <ol ref={leftListRef} className="m-0 flex list-none flex-col gap-2 p-0">
         {left.fields.map((field, index) => (
           <PairRow
             key={field.rowKey}
+            flipKey={field.rowKey}
             prefix={prefix}
             index={index}
             count={left.fields.length}
@@ -100,10 +111,11 @@ export function MatchingEditor({ prefix }: { prefix: BodyPath }) {
       <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 border-t border-border p-0 pt-4">
         <legend className="float-left mb-2 w-full text-label font-semibold text-text">{t("rightLegend")}</legend>
         <p className="clear-both text-caption text-text-muted">{t("rightHint")}</p>
-        <ol className="m-0 flex list-none flex-col gap-2 p-0">
+        <ol ref={rightListRef} className="m-0 flex list-none flex-col gap-2 p-0">
           {right.fields.map((field, index) => (
             <RightRow
               key={field.rowKey}
+              flipKey={field.rowKey}
               prefix={prefix}
               index={index}
               count={right.fields.length}
@@ -190,6 +202,7 @@ function ToggleOption({
 
 function PairRow({
   prefix,
+  flipKey,
   index,
   count,
   rightOptions,
@@ -197,6 +210,7 @@ function PairRow({
   onRemove,
 }: {
   prefix: BodyPath;
+  flipKey: string;
   index: number;
   count: number;
   rightOptions: SelectOption[];
@@ -210,7 +224,7 @@ function PairRow({
   const rowId = useId();
   const contentError = useEditorError(`${prefix}.left.${index}.content`);
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3">
+    <li data-flip-key={flipKey} className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-label font-semibold text-text">{t("pairTitle", { number })}</h3>
         <RowActions index={index} count={count} name={t("pairName", { number })} onMove={onMove} onRemove={onRemove} />
@@ -257,12 +271,14 @@ function PairRow({
 
 function RightRow({
   prefix,
+  flipKey,
   index,
   count,
   onMove,
   onRemove,
 }: {
   prefix: BodyPath;
+  flipKey: string;
   index: number;
   count: number;
   onMove: (from: number, to: number) => void;
@@ -273,7 +289,7 @@ function RightRow({
   const letter = optionLetter(index);
   const error = useEditorError(`${prefix}.right.${index}.content`);
   return (
-    <li className="flex flex-col gap-1">
+    <li data-flip-key={flipKey} className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2 @md:flex-nowrap">
         <span aria-hidden className="w-6 shrink-0 font-semibold text-text">
           {letter}.

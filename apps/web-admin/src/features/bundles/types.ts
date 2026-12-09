@@ -16,9 +16,6 @@ export type LocalizedName = components["schemas"]["LocalizedName"];
 
 export type BundleStatus = BundleSummaryResponse["status"];
 export type BundleSaleState = NonNullable<BundleSummaryResponse["saleState"]>;
-export type BundleResultView = BundleDetailResponse["resultView"];
-
-export const BUNDLE_RESULT_VIEWS = ["SCORE", "SCORE_AND_ANSWERS", "FULL_SOLUTION"] as const;
 
 export type BundleStatusFilter = "ALL" | BundleStatus;
 

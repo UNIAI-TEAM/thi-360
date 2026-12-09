@@ -75,10 +75,8 @@
     <string name="orders_detail_fields_paidAt">Thanh toán lúc</string>
     <string name="orders_detail_fields_fulfilledAt">Cấp bài thi lúc</string>
     <string name="orders_detail_fields_benefits">Quyền lợi</string>
-    <string name="orders_detail_benefits_resultView">Xem kết quả</string>
     <string name="orders_detail_benefits_ai">Giải thích bằng AI</string>
     <string name="orders_detail_benefits_strengths">Đánh giá điểm mạnh, điểm yếu</string>
-    <string name="orders_detail_benefits_practice">Ôn luyện bổ sung</string>
     <string name="orders_detail_benefits_yes">Có</string>
     <string name="orders_detail_benefits_no">Không</string>
 
@@ -142,8 +140,5 @@
     <string name="orders_vnpayReasons_generic">Ngân hàng hoặc VNPAY từ chối giao dịch.</string>
 
     <string name="payment_price">%1$s đ</string>
-    <string name="payment_detail_resultViews_SCORE">Chỉ điểm</string>
-    <string name="payment_detail_resultViews_SCORE_AND_ANSWERS">Điểm và đáp án</string>
-    <string name="payment_detail_resultViews_FULL_SOLUTION">Điểm, đáp án và lời giải</string>
     <string name="payment_back">Quay lại</string>
 </resources>

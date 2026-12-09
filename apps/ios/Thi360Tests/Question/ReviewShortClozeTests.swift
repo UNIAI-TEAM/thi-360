@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class ReviewShortClozeTests: XCTestCase {
-    func testShortAnswerReviewShowsAcceptedAnswersAndHidesWhenShowAnswersFalse() throws {
+    func testShortAnswerReviewShowsAcceptedAnswersAndOmitsWhenKeyAndSolutionAbsent() throws {
         let sample = try QuestionTestFixtures.sample(key: "short")
         let (shownWindow, _) = QuestionViewTestHelper.host(
             ScrollView {
@@ -27,20 +27,27 @@ final class ReviewShortClozeTests: XCTestCase {
         XCTAssertTrue(shownText.contains("Đáp án:"))
         XCTAssertTrue(shownText.contains("56 · 56 phút"))
 
-        let hiddenReview = ItemReview(
+        let noKeyShortItem = QuestionItem.shortAnswer(
+            id: "demo-short-nokey",
+            displayNo: 21,
+            points: 1,
+            stem: "<p>Trả lời ngắn không có khoá</p>",
+            answerFormat: nil,
+            inputHint: nil,
+            answers: []
+        )
+        let noSolutionReview = ItemReview(
             outcome: .correct,
             earned: 1,
             max: 1,
-            level: .scoreOnly,
-            showAnswers: false,
-            solutionHtml: sample.review.solutionHtml
+            solutionHtml: nil
         )
         let (hiddenWindow, _) = QuestionViewTestHelper.host(
             ScrollView {
                 QuestionView(
-                    item: sample.item,
+                    item: noKeyShortItem,
                     answer: sample.submittedAnswer,
-                    mode: .review(hiddenReview),
+                    mode: .review(noSolutionReview),
                     onAnswer: { _, _ in },
                     locale: .vi,
                     fixedWidth: 358
@@ -52,12 +59,12 @@ final class ReviewShortClozeTests: XCTestCase {
         defer { hiddenWindow.isHidden = true }
 
         let hiddenText = QuestionViewTestHelper.allAccessibilityStrings(in: hiddenWindow).joined(separator: "\n")
-        XCTAssertFalse(hiddenText.contains("Đáp án:"), "showAnswers=false must hide Đáp án:")
-        XCTAssertFalse(hiddenText.contains("56 phút"), "showAnswers=false must hide accepted answers")
-        XCTAssertFalse(hiddenText.contains("Lời giải"), "showAnswers=false must hide solution")
+        XCTAssertFalse(hiddenText.contains("Đáp án:"), "Empty accepted answers must omit Đáp án:")
+        XCTAssertFalse(hiddenText.contains("56 phút"), "Empty accepted answers must not fabricate key")
+        XCTAssertFalse(hiddenText.contains("Lời giải"), "Nil solutionHtml must omit solution")
     }
 
-    func testClozeReviewDisplaysSlotsAndTableAndRespectsShowAnswersFalse() throws {
+    func testClozeReviewDisplaysSlotsAndTableAndOmitsAcceptedWhenBlanksHaveNoKey() throws {
         let sample = try QuestionTestFixtures.sample(key: "cloze")
         let (window, _) = QuestionViewTestHelper.host(
             ScrollView {
@@ -81,20 +88,26 @@ final class ReviewShortClozeTests: XCTestCase {
         XCTAssertNotNil(QuestionViewTestHelper.accessibilityElement(withIdentifier: "question.demo-cloze.cloze.b1", in: window))
         XCTAssertNotNil(QuestionViewTestHelper.accessibilityElement(withIdentifier: "question.demo-cloze.cloze.b2", in: window))
 
-        let hiddenReview = ItemReview(
+        let noKeyClozeItem = QuestionItem.cloze(
+            id: "demo-cloze-nokey",
+            displayNo: 22,
+            points: 2,
+            stem: "<p>Điền khuyết không có khoá</p>",
+            passage: "<p>Ô [[b1]] và [[b2]]</p>",
+            blanks: [ClozeBlank(id: "b1"), ClozeBlank(id: "b2")]
+        )
+        let noKeyReview = ItemReview(
             outcome: .partial,
             earned: 1,
             max: 2,
-            level: .scoreOnly,
-            showAnswers: false,
             detail: sample.review.detail
         )
         let (hiddenWindow, _) = QuestionViewTestHelper.host(
             ScrollView {
                 QuestionView(
-                    item: sample.item,
+                    item: noKeyClozeItem,
                     answer: sample.submittedAnswer,
-                    mode: .review(hiddenReview),
+                    mode: .review(noKeyReview),
                     onAnswer: { _, _ in },
                     locale: .vi,
                     fixedWidth: 358
@@ -106,6 +119,6 @@ final class ReviewShortClozeTests: XCTestCase {
         defer { hiddenWindow.isHidden = true }
 
         let hiddenText = QuestionViewTestHelper.allAccessibilityStrings(in: hiddenWindow).joined(separator: "\n")
-        XCTAssertFalse(hiddenText.contains("Đáp án được chấp nhận"), "showAnswers=false must hide accepted answers column/rows")
+        XCTAssertFalse(hiddenText.contains("Đáp án được chấp nhận"), "Empty blank answers must omit accepted answers column/rows")
     }
 }

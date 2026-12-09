@@ -240,6 +240,14 @@ export async function discontinueExam({
   return mapExamDetail(data);
 }
 
+export async function deleteExam(id: string): Promise<void> {
+  const client = createBrowserApiClient();
+  const { error, response } = await client.DELETE("/api/v1/admin/exams/{id}", {
+    params: { path: { id } },
+  });
+  if (!response.ok) throw toExamsApiError(response.status, error);
+}
+
 type ApiAvailableQuestionsQuery = components["schemas"]["AvailableQuestionsQuery"];
 
 export type AudioCountQuery = AvailableQuestionsQuery & Pick<ApiAvailableQuestionsQuery, "audioRequirement">;

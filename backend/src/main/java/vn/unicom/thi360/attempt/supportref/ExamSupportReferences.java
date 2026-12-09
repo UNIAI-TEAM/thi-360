@@ -1,7 +1,6 @@
 package vn.unicom.thi360.attempt.supportref;
 
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,7 +38,6 @@ class ExamSupportReferences {
 
     private record ReferenceSource(Kind kind, JdbcTemplate db, IssuedAttemptAccess access, String lookup, String suggest)
             implements SupportReferenceSource {
-        private static final Set<String> SCORES = Set.of("SCORE", "SCORE_AND_ANSWERS", "FULL_SOLUTION");
 
         @Override public boolean visibleTo(UUID owner, UUID id) {
             return !visible(owner, lookup, owner, id).isEmpty();
@@ -66,7 +64,7 @@ class ExamSupportReferences {
             return candidates.stream().filter(r -> {
                 var u = usages.get(r.attempt());
                 return u != null && r.grant().equals(u.grant()) && r.exam().equals(u.exam())
-                        && r.entitlement().equals(u.entitlement()) && (kind != Kind.RESULT || SCORES.contains(u.resultView()));
+                        && r.entitlement().equals(u.entitlement());
             }).toList();
         }
     }

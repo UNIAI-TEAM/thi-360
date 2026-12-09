@@ -104,9 +104,9 @@ public final class TsaStructureFixtures {
         jdbc.update("""
                 INSERT INTO exam.exam_template (
                     code, kind_code, scope, part_code, subject_code, timing, duration_minutes, max_score,
-                    label, build_mode, is_default, publishable, omitted_locked, structure, active
+                    label, build_mode, is_default, structure, active
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'STANDARD', ?, true, false, ?::jsonb, true)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'STANDARD', ?, ?::jsonb, true)
                 """,
                 code, kindCode, scope, partCode, subjectCode, timing, durationMinutes, maxScore,
                 code, isDefault, structureJson);
@@ -171,7 +171,7 @@ public final class TsaStructureFixtures {
                         "Đọc – so sánh số liệu, bảng biểu trong bài"),
                 new ChildCondition(9, 9, List.of(), QuestionType.SINGLE_CHOICE, fourOptions, "TH",
                         "Thái độ, quan điểm của tác giả"),
-                new ChildCondition(10, 10, List.of(), QuestionType.MATCHING, null, "VD",
+                new ChildCondition(10, 10, List.of(), QuestionType.SHORT_ANSWER, null, "VD",
                         "Hoàn thành đoạn tóm tắt")
         );
     }

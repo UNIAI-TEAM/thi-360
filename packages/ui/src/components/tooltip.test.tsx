@@ -53,4 +53,30 @@ describe("Tooltip", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
+
+  it("hiện dần + dịch 2px theo phía trong 150 ms và chỉ gắn hiệu ứng trong motion-safe", async () => {
+    render(
+      <Tooltip content="Sửa vai trò" delayDuration={0} side="bottom">
+        <button>Mở</button>
+      </Tooltip>,
+    );
+    await userEvent.tab();
+    const tooltip = await screen.findByRole("tooltip");
+    const content = tooltip.closest("[data-state]") as HTMLElement;
+    expect(content).toHaveClass(
+      "data-[side=top]:[--tooltip-y:2px]",
+      "data-[side=bottom]:[--tooltip-y:-2px]",
+      "data-[side=left]:[--tooltip-x:2px]",
+      "data-[side=right]:[--tooltip-x:-2px]",
+      "motion-safe:data-[state=delayed-open]:animate-tooltip-in",
+      "motion-safe:data-[state=instant-open]:animate-tooltip-in",
+      "motion-safe:data-[state=closed]:animate-tooltip-out",
+    );
+    const animated = content.className.split(/\s+/).filter((name) => name.includes("animate-"));
+    expect(animated.length).toBeGreaterThan(0);
+    for (const name of animated) {
+      expect(name).toMatch(/^motion-safe:/);
+    }
+    expect(content.className).not.toContain("motion-reduce:animate-none");
+  });
 });

@@ -2,7 +2,7 @@ import type { ContentReference } from "@/features/content/types";
 import type { MatrixLabels } from "../components/block-matrix-editor";
 import type { TopicQuotaServerError } from "../components/topic-quota-table";
 import type { MatrixAxes } from "../matrix";
-import type { ExamSection } from "../types";
+import type { ExamKindStructureRules, ExamSection } from "../types";
 import type { MatrixDefaultSnapshot } from "./matrix-form-model";
 import type { SubjectFormEntry } from "./registry";
 
@@ -33,10 +33,11 @@ export interface MatrixBlockProps {
   topicError?: TopicQuotaServerError;
   /** Bản chụp bộ dòng thành phần mặc định của môn để khôi phục nhanh. */
   defaultSnapshot?: MatrixDefaultSnapshot | null;
+  /** Luật cấu trúc của kỳ thi (ví dụ danh sách dạng câu được phép của TSA). */
+  rules?: ExamKindStructureRules | null;
+  /** Số thứ tự hiển thị của khối cùng cấp ở bước 2. */
+  step?: number;
 }
 export interface MatrixKindSlotOptions {
   placement?: "before-structure" | "after-structure";
-  structureVariant?: "default" | "compact";
 }
-
-export type MatrixKindSlotOptionsResolver = MatrixKindSlotOptions | ((section: ExamSection) => MatrixKindSlotOptions);

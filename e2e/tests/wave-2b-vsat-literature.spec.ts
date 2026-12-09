@@ -8,7 +8,6 @@ import {
   createExamInUi,
   examCode,
   expectStructureQuestions,
-  expectPublishRefused,
   fillExamStep1InUi,
   getExam,
   getStructure,
@@ -16,23 +15,23 @@ import {
   openBlockInUi,
   partCardNames,
   renameFirstBlockAndSaveInUi,
+  saveStructureInUi,
   setMaxScoreInGeneralTab,
   SOLVER_TIMEOUT_MS,
   SCENARIO_TIMEOUT_MS,
-  expectWritingSwitchLocked,
-  forceBlockOmitted,
+  writingOmittedSwitch,
 } from "./helpers/wave-2b";
 
 test.setTimeout(SCENARIO_TIMEOUT_MS);
 test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 });
 
 /**
- * Nghiệm thu bổ sung H-SCA/V-SAT (QA addendum mục 7, H49): V-SAT Ngữ văn. Mẫu có Phần I-III (20 câu, 62 lệnh, 120 điểm) và
- * Phần IV Viết đã lược (30 điểm, không vào đề). Thang 150 = 120 + 30 nên kiểm tra báo `SCALE_INCLUDES_EXCLUDED_PART` với
- * đúng 30 điểm của phần Viết (không báo `POINTS_TOTAL_MISMATCH`); phần Viết không bật lại được; bài theo phần chỉ có
- * Phần I, II, III.
+ * Nghiệm thu bổ sung H-SCA/V-SAT: V-SAT Ngữ văn (cập nhật theo UNI-3060 / 1769).
+ * Mẫu có Phần I-III (20 câu, 62 lệnh, 120 điểm) và Phần IV Viết mặc định tạm bỏ qua (30 điểm).
+ * Thang 150 = 120 + 30 nên kiểm tra báo `SCALE_INCLUDES_EXCLUDED_PART` với đúng 30 điểm của phần Viết;
+ * công tắc "Tạm bỏ qua" của phần Viết gạt được tự do và bài theo phần chào đầy đủ cả 4 phần.
  */
-test("V-SAT Ngữ văn: thang 150 báo đúng 30 điểm của phần Viết; Viết không bật lại được", async ({ context, page }) => {
+test("V-SAT Ngữ văn: thang 150 báo đúng 30 điểm của phần Viết; Viết gạt Tạm bỏ qua tự do", async ({ context, page }) => {
   await loginAdmin(context, "vi");
 
   // Mẫu để trống thời lượng (Q-35): nhập khi tạo. Thang mặc định 120 = Phần I-III; thang 150 đặt sau (phần Viết 30 điểm).
@@ -98,27 +97,20 @@ test("V-SAT Ngữ văn: thang 150 báo đúng 30 điểm của phần Viết; Vi
   await expect(page).toHaveURL(/\/exams\/[^/]+\/review/);
   await expect(page.getByText(/Chênh 30 điểm, đúng bằng điểm của phần đã lược/).first()).toBeVisible({ timeout: SOLVER_TIMEOUT_MS });
 
-  // Phần Viết không bật lại được: công tắc "Tạm bỏ qua" bật sẵn, tắt và có lý do đi kèm (R3-09).
+  // Phần Viết mở khóa theo UNI-3060 / 1769: công tắc "Tạm bỏ qua" gạt được tự do, bật lại không báo OMITTED_BLOCK_LOCKED.
   await openBlockInUi(page, id, writing[0]!.id!, writing[0]!.name);
-  await expectWritingSwitchLocked(page);
-  await expect(page.getByText("Tự luận – tạm bỏ qua")).toBeVisible();
-
-  // Lưới an toàn của máy chủ: PUT ép bật lại được nhận (200) nhưng kiểm tra báo OMITTED_BLOCK_LOCKED.
-  await forceBlockOmitted(admin, id, writing[0]!.id!, false);
-  await page.goto(`${ADMIN_URL}/exams/${id}/structure`);
-  await expectStructureQuestions(page, /^\d+(\D|$)/);
+  const omit = writingOmittedSwitch(page);
+  await expect(omit).toBeVisible();
+  await expect(omit).toBeEnabled();
+  await expect(omit).toBeChecked();
+  await omit.click();
+  await expect(omit).not.toBeChecked();
+  await saveStructureInUi(page, id);
   const reenabled = await continueToReviewInUi(page, id);
-  expect(reenabled.status).toBe("INVALID");
-  const locked = collectIssues(reenabled).filter((issue) => issue.code === "OMITTED_BLOCK_LOCKED");
-  expect(locked.length, `không có OMITTED_BLOCK_LOCKED: ${JSON.stringify(blockingCodes(reenabled))}`).toBeGreaterThan(0);
-  expect(locked.every((issue) => issue.severity === "ERROR")).toBe(true);
-  await expect(page.getByText(/nhóm đã lược của mẫu chưa có trong V1 nên không bật lại được/).first()).toBeVisible({ timeout: SOLVER_TIMEOUT_MS });
-
-  // Công bố bị từ chối (R3-09): hộp thoại "Sẽ công bố 0 / N", máy chủ trả 422 PATH_NOT_VALID.
-  await expectPublishRefused(page, admin, id, reenabled);
+  expect(collectIssues(reenabled).map((issue) => issue.code)).not.toContain("OMITTED_BLOCK_LOCKED");
 });
 
-test("V-SAT Ngữ văn theo phần: chỉ Phần I, II, III; không chào phần Viết", async ({ context, page }) => {
+test("V-SAT Ngữ văn theo phần: chào đầy đủ cả 4 phần kể cả phần Viết (UNI-3060 / 1769)", async ({ context, page }) => {
   await loginAdmin(context, "vi");
 
   await fillExamStep1InUi(page, {
@@ -132,10 +124,10 @@ test("V-SAT Ngữ văn theo phần: chỉ Phần I, II, III; không chào phần
     name: "V-SAT Ngữ văn theo phần nghiệm thu 2B",
   });
   const cards = await partCardNames(page);
-  expect(cards, `thẻ phần: ${cards.join(" | ")}`).toHaveLength(3);
+  expect(cards, `thẻ phần: ${cards.join(" | ")}`).toHaveLength(4);
   expect(cards[0]).toMatch(/^Phần I ·/);
   expect(cards[1]).toMatch(/^Phần II ·/);
   expect(cards[2]).toMatch(/^Phần III ·/);
-  expect(cards.some((name) => /Viết/.test(name))).toBe(false);
-  await expect(page.getByText("Phần viết chưa có trong V1 nên không chọn được.")).toBeVisible();
+  expect(cards[3]).toMatch(/Viết/);
+  await expect(page.getByText("Phần viết chưa có trong V1 nên không chọn được.")).toHaveCount(0);
 });

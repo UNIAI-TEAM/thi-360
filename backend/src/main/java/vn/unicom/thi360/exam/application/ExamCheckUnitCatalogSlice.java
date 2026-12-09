@@ -21,14 +21,14 @@ import vn.unicom.thi360.catalog.spi.CatalogLookup;
  * <p>
  * A unit reads the catalog in four places: its subject (the question source filters by the subject item), the MAPID
  * nodes of its scopes and topic quotas (the solver expands every node to its active descendants, and the rules compare
- * a node with its ancestors), and the items that group, level, competency, tag and task-type codes of its quotas and
+ * a node with its ancestors), and the items that group, level, competency and tag codes of its quotas and
  * filters name (the source resolves a code to an item). Names are not read, so a rename changes no slice. Combinations
  * are not part of a unit: they decide which units a path uses, never how one unit is solved.
  * <p>
  * An instance caches the catalog lists it reads, so create one per check run, never keep it.
  */
 final class ExamCheckUnitCatalogSlice {
-    private static final List<String> CODE_GROUPS = List.of("GRADE", "QUESTION_LEVEL", "COMPETENCY", "QUESTION_TAG", "TASK_TYPE");
+    private static final List<String> CODE_GROUPS = List.of("GRADE", "QUESTION_LEVEL", "COMPETENCY", "QUESTION_TAG");
 
     private final CatalogLookup catalog;
     private final ObjectMapper mapper;

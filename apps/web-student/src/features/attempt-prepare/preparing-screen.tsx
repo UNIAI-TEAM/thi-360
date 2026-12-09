@@ -288,7 +288,7 @@ export function PreparingScreen({
           <section
             role="status"
             aria-labelledby="wait-title"
-            className="flex w-full max-w-[560px] flex-col items-center gap-4 rounded-2xl border border-border bg-surface px-6 py-10 text-center sm:px-8"
+            className="motion-safe:animate-content-in flex w-full max-w-[560px] flex-col items-center gap-4 rounded-2xl border border-border bg-surface px-6 py-10 text-center sm:px-8"
           >
             <span
               aria-hidden
@@ -349,7 +349,7 @@ export function PreparingScreen({
           <section
             role="status"
             aria-labelledby="busy-title"
-            className="flex w-full max-w-[560px] flex-col items-center gap-4 rounded-2xl border border-border bg-surface px-6 py-10 text-center sm:px-8"
+            className="motion-safe:animate-content-in flex w-full max-w-[560px] flex-col items-center gap-4 rounded-2xl border border-border bg-surface px-6 py-10 text-center sm:px-8"
           >
             <p className="text-caption font-semibold text-text-muted">{t("busyNoticeLabel")}</p>
             <span
@@ -395,7 +395,7 @@ export function PreparingScreen({
         {status === "aborted" && (
           <section
             aria-labelledby="aborted-title"
-            className="flex w-full max-w-[560px] flex-col items-center gap-4 rounded-2xl border border-border bg-surface px-6 py-10 text-center sm:px-8"
+            className="motion-safe:animate-content-in flex w-full max-w-[560px] flex-col items-center gap-4 rounded-2xl border border-border bg-surface px-6 py-10 text-center sm:px-8"
           >
             <p className="text-caption font-semibold text-text-muted">{t("failedNoticeLabel")}</p>
             <span

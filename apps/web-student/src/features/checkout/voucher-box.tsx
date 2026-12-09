@@ -267,14 +267,14 @@ export function VoucherBox({
       </form>
 
       {feedback?.kind === "empty" && (
-        <p id="voucher-error-msg" role="alert" className="flex items-start gap-2 text-caption font-medium text-danger">
+        <p id="voucher-error-msg" role="alert" className="motion-safe:animate-content-in flex items-start gap-2 text-caption font-medium text-danger">
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
           <span>{t("emptyInput")}</span>
         </p>
       )}
 
       {feedback?.kind === "error" && (
-        <p id="voucher-error-msg" role="alert" className="flex items-start gap-2 text-caption font-medium text-danger">
+        <p id="voucher-error-msg" role="alert" className="motion-safe:animate-content-in flex items-start gap-2 text-caption font-medium text-danger">
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
           <span>{renderErrorText(feedback.errorKey)}</span>
         </p>
@@ -283,7 +283,7 @@ export function VoucherBox({
       {feedback?.kind === "notBetter" && (
         <p
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-info/30 bg-info-bg px-3 py-2 text-caption text-text-secondary"
+          className="motion-safe:animate-content-in flex items-start gap-2 rounded-lg border border-info/30 bg-info-bg px-3 py-2 text-caption text-text-secondary"
         >
           <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-info" />
           <span>{t("notBetter", { code: feedback.code })}</span>
@@ -293,7 +293,7 @@ export function VoucherBox({
       {feedback?.kind === "applied" && (
         <p
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-border-primary bg-primary-50 px-3 py-2 text-caption font-medium text-primary-text"
+          className="motion-safe:animate-content-in flex items-start gap-2 rounded-lg border border-border-primary bg-primary-50 px-3 py-2 text-caption font-medium text-primary-text"
         >
           <Check aria-hidden className="mt-0.5 size-4 shrink-0" />
           <span>
@@ -318,7 +318,7 @@ export function VoucherBox({
       {!feedback && quote.voucher && (
         <p
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-border-primary bg-primary-50 px-3 py-2 text-caption font-medium text-primary-text"
+          className="motion-safe:animate-content-in flex items-start gap-2 rounded-lg border border-border-primary bg-primary-50 px-3 py-2 text-caption font-medium text-primary-text"
         >
           <Check aria-hidden className="mt-0.5 size-4 shrink-0" />
           <span>

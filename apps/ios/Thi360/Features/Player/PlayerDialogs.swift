@@ -6,11 +6,13 @@ struct PlayerDialogBackdrop<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     @Environment(\.brandPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             Color.black.opacity(0.45)
                 .ignoresSafeArea()
+                .transition(.opacity)
                 .onTapGesture {
                     if dismissible {
                         onDismiss()
@@ -36,6 +38,7 @@ struct PlayerDialogBackdrop<Content: View>: View {
                 .padding(20)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .transition(Motion.dialogTransition(reduceMotion: reduceMotion))
         }
         .accessibilityAddTraits(.isModal)
     }

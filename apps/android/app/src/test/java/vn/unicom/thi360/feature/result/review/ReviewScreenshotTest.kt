@@ -70,7 +70,6 @@ class ReviewScreenshotTest {
     }
 
     private fun fullSolutionModel() = ReviewMapper.map(ResultTestFixtures.loadReview("full-solution"))
-    private fun scoreAndAnswersModel() = ReviewMapper.map(ResultTestFixtures.loadReview("score-and-answers"))
     private fun pendingReviewModel() = ReviewMapper.map(ResultTestFixtures.loadReview("pending-review"))
     private fun scoredHeader() = ResultTestFixtures.loadResult("scored")
     private fun pendingHeader() = ResultTestFixtures.loadResult("pending-review")
@@ -94,11 +93,6 @@ class ReviewScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xhdpi")
     fun review_full_412x915_dark() =
         capture("review_full_412x915_dark", ThemeMode.DARK, fullSolutionModel(), scoredHeader())
-
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-xhdpi")
-    fun review_score_and_answers_412x915_light() =
-        capture("review_score_and_answers_412x915_light", ThemeMode.LIGHT, scoreAndAnswersModel(), scoredHeader())
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xhdpi")

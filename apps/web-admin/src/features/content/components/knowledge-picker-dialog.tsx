@@ -5,19 +5,21 @@ import {
   Button,
   Checkbox,
   cn,
+  CollapsibleChevron,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  ExpandablePanel,
   FormField,
   IconButton,
   Input,
   Select,
   Skeleton,
 } from "@thi360/ui";
-import { ChevronDown, ChevronRight, CircleMinus, Info, Search } from "lucide-react";
+import { CircleMinus, Info, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import {
@@ -214,7 +216,7 @@ function PickerBody({
               aria-label={isOpen ? t("collapse", { name: `${node.code} ${node.name}` }) : t("expand", { name: `${node.code} ${node.name}` })}
               tooltip={isOpen ? t("collapseTooltip") : t("expandTooltip")}
               onClick={() => toggleBranch(node.id)}
-              icon={isOpen ? <ChevronDown /> : <ChevronRight />}
+              icon={<CollapsibleChevron open={isOpen} direction="right" />}
             />
           ) : (
             <span aria-hidden className="w-10 shrink-0" />
@@ -239,8 +241,10 @@ function PickerBody({
             </span>
           )}
         </div>
-        {hasChildren && isOpen && (
-          <ul className="m-0 list-none p-0">{node.children.map((child) => renderNode(child, depth + 1))}</ul>
+        {hasChildren && (
+          <ExpandablePanel open={isOpen} keepMounted={false}>
+            {() => <ul className="m-0 list-none p-0">{node.children.map((child) => renderNode(child, depth + 1))}</ul>}
+          </ExpandablePanel>
         )}
       </li>
     );

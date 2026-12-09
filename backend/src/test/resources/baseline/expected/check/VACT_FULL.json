@@ -1014,7 +1014,7 @@
       "subjectCode" : "SCIENTIFIC_THINKING"
     } ],
     "totalMinutes" : "n:150",
-    "totalPoints" : "n:0",
+    "totalPoints" : "n:1200",
     "totalQuestions" : "n:120"
   } ],
   "printedQuestions" : "n:120",
@@ -1046,5 +1046,5 @@
   } ],
   "stale" : false,
   "status" : "INVALID",
-  "totalPoints" : "n:0"
+  "totalPoints" : "n:1200"
 }

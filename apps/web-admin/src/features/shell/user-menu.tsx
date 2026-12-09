@@ -43,7 +43,7 @@ export function UserMenu() {
       <DropdownMenuTrigger
         aria-label={t("trigger")}
         className={cn(
-          "relative flex h-10 items-center gap-2 rounded-full border border-border bg-surface py-0 pr-1 pl-1 text-label font-medium text-text-secondary transition-colors duration-150 hover:border-border-strong motion-reduce:transition-none sm:pr-2.5",
+          "group relative flex h-10 items-center gap-2 rounded-full border border-border bg-surface py-0 pr-1 pl-1 text-label font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:border-border-strong sm:pr-2.5",
           // Màn cảm ứng: vùng bấm nới ra 44px bằng phần tử giả, không đổi kích thước nhìn thấy (DESIGN mục 8).
           "pointer-coarse:after:absolute pointer-coarse:after:-inset-0.75",
           focusRing,
@@ -56,7 +56,10 @@ export function UserMenu() {
         />
         {/* Dưới `sm` chỉ còn avatar để thanh trên vừa một hàng ở 360px; tên đăng nhập hiện ở đầu menu (như web học viên). */}
         <span className="hidden sm:inline">{session.username}</span>
-        <ChevronDown aria-hidden className="hidden size-4 text-text-muted sm:block" />
+        <ChevronDown
+          aria-hidden
+          className="hidden size-4 text-text-muted motion-safe:transition-transform motion-safe:duration-(--duration-spring-snappy) motion-safe:ease-(--ease-spring-snappy) group-data-[state=open]:rotate-180 sm:block"
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuLabel className="sm:hidden">{t("signedInAs", { username: session.username })}</DropdownMenuLabel>

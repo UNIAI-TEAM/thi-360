@@ -129,7 +129,7 @@ export function UsersListView({ deps, showClassFilter = true }: UsersListViewPro
   );
 }
 
-function UsersListSkeleton() {
+export function UsersListSkeleton() {
   const common = useTranslations("common");
   return (
     <div role="status" aria-label={common("loading")} className="flex flex-col gap-4">
@@ -681,7 +681,7 @@ function UsersListContent({
           className={cn(
             // `grid-cols-1` (= minmax(0, 1fr)): cột lưới không nở theo hàng nút không xuống dòng của thanh thao tác hàng
             // loạt ở khung hẹp, nên câu gợi ý xuống dòng trong thẻ thay vì bị thẻ cắt mất.
-            "@container grid grid-cols-1 border-b",
+            "@container grid grid-cols-1 border-b transition-colors duration-(--duration-fast) ease-(--ease-out)",
             hasSelection ? "border-primary-200" : "border-border",
           )}
         >
@@ -689,8 +689,8 @@ function UsersListContent({
           aria-hidden={hasSelection || undefined}
           inert={hasSelection}
           className={cn(
-            "col-start-1 row-start-1 flex min-w-0 flex-wrap items-center justify-between gap-2 px-4 py-3",
-            hasSelection && "invisible",
+            "col-start-1 row-start-1 flex min-w-0 flex-wrap items-center justify-between gap-2 px-4 py-3 transition-[opacity,visibility] duration-(--duration-fast) ease-(--ease-out)",
+            hasSelection ? "invisible opacity-0" : "visible opacity-100",
           )}
         >
           <p className="text-body font-medium text-text tabular-nums">

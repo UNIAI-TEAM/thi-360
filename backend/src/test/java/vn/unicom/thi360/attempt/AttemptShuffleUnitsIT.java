@@ -160,7 +160,6 @@ class AttemptShuffleUnitsIT extends AbstractIntegrationTest {
                             examId,
                             2,
                             List.of(),
-                            "SCORE_AND_ANSWERS",
                             1);
 
             MvcResult startRes =
@@ -251,7 +250,6 @@ class AttemptShuffleUnitsIT extends AbstractIntegrationTest {
                             subjectCode,
                             "G12",
                             "TH",
-                            null,
                             null,
                             null,
                             List.of(),

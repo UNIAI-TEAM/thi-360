@@ -54,9 +54,7 @@ class CashDrillTest {
         assertNull(detail.linkedRefundOrReversal().source().refundLookupCode());
         var reversalDay = new Window(period.to(), period.to(), Channel.WEB, null, null);
         for (var metric : CashDrill.Metric.values()) {
-            long expected = switch (metric) {
-                case NET, REVERSED -> 50000; case NET_REFUND -> -50000; default -> 0;
-            };
+            long expected = metric == NET ? 50000 : 0;
             assertTrue(CashDrill.capture(reader, m2, reversalDay, metric, expected).isPresent());
         }
         assertTrue(CashDrill.capture(reader, new Cut(day(2), 4), period, NET, 70000).isPresent());

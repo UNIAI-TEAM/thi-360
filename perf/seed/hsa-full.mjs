@@ -189,8 +189,6 @@ async function publish(admin, examId, parts, examQuotas, structureRevision) {
       attemptsGranted: ATTEMPTS_PER_USER,
       benefitAiExplanation: false,
       benefitStrengthWeakness: false,
-      benefitPractice: false,
-      resultView: "SCORE_AND_ANSWERS",
     },
   });
 

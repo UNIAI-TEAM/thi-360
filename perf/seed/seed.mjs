@@ -157,8 +157,6 @@ async function ensurePublishedExam(admin, leafId) {
       attemptsGranted: ATTEMPTS_PER_USER,
       benefitAiExplanation: false,
       benefitStrengthWeakness: false,
-      benefitPractice: false,
-      resultView: "SCORE_AND_ANSWERS",
     },
   });
 

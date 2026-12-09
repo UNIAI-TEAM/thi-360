@@ -137,16 +137,17 @@ describe("AC-B2 thêm dòng rồi sửa, lưu", () => {
     expect(rowIds()).toHaveLength(30);
   });
 
-  it("mục chỉ có dòng tạm bỏ qua không có Thêm dòng, dòng đó không xóa được", async () => {
+  it("mục chỉ có dòng tạm bỏ qua vẫn có Thêm dòng; dòng duy nhất chưa xóa được nhưng thêm dòng rồi thì xóa được", async () => {
+    const user = userEvent.setup();
     boot({ kind: "SP2E", parts: oneSection(wireSection("sec-van", "VAN", [wireBlock("w", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true })], { questionCount: 0 })) });
     openStructure("?section=sec-van");
     await opened();
-    expect(screen.queryByRole("button", { name: "Thêm dòng" })).toBeNull();
-    // R2-4: nút xóa giữ chỗ, tắt và nêu lý do như màn nhóm (DESIGN 5.14).
+    expect(screen.getByRole("button", { name: "Thêm dòng" })).toBeEnabled();
     const remove = screen.getByRole("button", { name: "Xóa dòng Viet" });
     expect(remove).toHaveAttribute("aria-disabled", "true");
-    await userEvent.setup().hover(remove);
-    expect((await screen.findAllByText("Không xóa được dòng tạm bỏ qua")).length).toBeGreaterThan(0);
+    await addRow(user);
+    await user.click(screen.getByRole("button", { name: "Xóa dòng Viet" }));
+    expect(rowIds()).not.toContain("w");
   });
 });
 
@@ -196,24 +197,18 @@ describe("AC-B4 xóa dòng", () => {
     expect(screen.getByRole("button", { name: "Xóa dòng Dong 2" })).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("dòng tạm bỏ qua ở bản đã lưu, bật lại trong bản nháp: chưa xóa được, nêu lý do; lưu rồi thì xóa được", async () => {
+  it("dòng tạm bỏ qua vẫn xóa được trực tiếp khi mục còn dòng khác", async () => {
     const user = userEvent.setup();
     const viet = wireBlock("w", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true });
     const { server } = boot({ kind: "SP2E", parts: vanParts([...rows(), viet]) });
     openStructure("?section=sec-van");
     await opened();
-    await openRow(user, "Viet");
-    await user.click(editor().getByRole("switch", { name: "Tạm bỏ qua" }));
-    await user.click(screen.getByRole("button", { name: "Về danh sách" }));
     const remove = screen.getByRole("button", { name: "Xóa dòng Viet" });
-    expect(remove).toHaveAttribute("aria-disabled", "true");
-    await user.hover(remove);
-    expect(await screen.findAllByText("Dòng này đang tạm bỏ qua ở bản đã lưu. Lưu lần bật lại trước rồi mới xóa được")).not.toHaveLength(0);
+    expect(remove).not.toHaveAttribute("aria-disabled", "true");
     await user.click(remove);
-    expect(rowIds()).toContain("w");
+    expect(rowIds()).not.toContain("w");
     await save(user);
     await waitFor(() => expect(putCalls(server)).toHaveLength(1));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Xóa dòng Viet" })).not.toHaveAttribute("aria-disabled", "true"));
   });
 
   it("xóa dòng đang có nhập thô thì lỗi đó không chặn lưu nữa", async () => {
@@ -434,30 +429,18 @@ describe("R-17 ở màn môn đầy đủ", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("không xóa được dòng tạm bỏ qua, nêu lý do bằng ngôn ngữ của màn", async () => {
+  it("xóa được dòng tạm bỏ qua khi mục còn dòng khác", async () => {
     const user = userEvent.setup();
     const omitted = wireBlock("o", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true });
-    boot({ kind: "HSA", parts: full([...rows(), rest, omitted]) });
-    window.history.replaceState(null, "", `/exams/${EXAM_ID}/structure?block=o`);
-    renderWithProviders(<ExamStructureView examId={EXAM_ID} />, { locale: "en", messages: en });
-    const button = await screen.findByRole("button", { name: /^(Delete|Remove) group/ });
-    expect(button).toHaveAttribute("aria-disabled", "true");
-    await user.hover(button);
-    expect((await screen.findAllByText("A temporarily skipped row cannot be deleted")).length).toBeGreaterThan(0);
-  });
-
-  it("dòng tạm bỏ qua ở bản đã lưu, bật lại trong bản nháp: chưa xóa được, nêu lý do", async () => {
-    const user = userEvent.setup();
-    const omitted = wireBlock("o", { name: "Viet", questionType: "ESSAY", questionCount: 1, omitted: true });
-    boot({ kind: "HSA", parts: full([...rows(), rest, omitted]) });
+    const { server } = boot({ kind: "HSA", parts: full([...rows(), rest, omitted]) });
     openStructure("?block=o");
     await ready();
-    await user.click(screen.getByRole("switch", { name: "Tạm bỏ qua" }));
-    expect(removeButton()).toHaveAttribute("aria-disabled", "true");
-    await user.hover(removeButton());
-    expect((await screen.findAllByText("Dòng này đang tạm bỏ qua ở bản đã lưu. Lưu lần bật lại trước rồi mới xóa được")).length).toBeGreaterThan(0);
+    expect(removeButton()).not.toHaveAttribute("aria-disabled", "true");
     await user.click(removeButton());
-    expect(screen.getByRole("switch", { name: "Tạm bỏ qua" })).toBeInTheDocument();
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Xóa/ }));
+    await save(user);
+    await waitFor(() => expect(putCalls(server)).toHaveLength(1));
+    expect((savedSection(putCalls(server)[0]!).blocks as Wire[]).map((item) => item.id)).not.toContain("o");
   });
 
   it("xóa dòng bỏ mã dòng khỏi chỉ tiêu chủ đề của môn", async () => {
@@ -498,11 +481,11 @@ describe("R-17 ở màn môn đầy đủ", () => {
     expect(screen.getByRole("button", { name: /^Thêm nhóm/ })).toHaveFocus();
   });
 
-  it.each(["?section=sec-van", "?part=part-1"])("%s: mục chỉ có dòng tạm bỏ qua không có nút thêm", async (search) => {
+  it.each(["?section=sec-van", "?part=part-1"])("%s: mục chỉ có dòng tạm bỏ qua vẫn có nút thêm", async (search) => {
     boot({ kind: "HSA", parts: full([wireBlock("o", { name: "Viet", questionCount: null, omitted: true })], 0) });
     openStructure(search);
     await ready();
-    expect(screen.queryByRole("button", { name: /^Thêm nhóm/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Thêm nhóm/ })).toBeEnabled();
   });
 });
 

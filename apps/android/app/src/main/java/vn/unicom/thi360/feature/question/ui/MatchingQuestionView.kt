@@ -1725,7 +1725,7 @@ private fun MatchingReviewTable(
     val brand = Thi360Theme.colors
     val locale = LocalAppLocale.current
     val expectedPairs = (review.key as? ItemReviewKey.Matching)?.pairs
-    val showAnswers = review.showsAnswers && !expectedPairs.isNullOrEmpty()
+    val showAnswers = !expectedPairs.isNullOrEmpty()
     val rightById = remember(orderedRight) {
         orderedRight.mapIndexed { index, rightItem ->
             rightItem.id to (OptionOrdering.matchLetter(index) to rightItem)

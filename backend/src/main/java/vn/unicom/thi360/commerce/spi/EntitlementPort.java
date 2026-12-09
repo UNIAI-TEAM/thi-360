@@ -36,7 +36,7 @@ import vn.unicom.thi360.shared.api.NotFoundException;
  * </ul>
  *
  * <p>Attempts are consumed in grant order: oldest grant with attempts left
- * first (E21). Benefit flags, {@code result_view} and {@code option_codes}
+ * first (E21). Benefit flags and {@code option_codes}
  * always come from the grant the attempt actually uses.
  */
 public interface EntitlementPort {

@@ -1,28 +1,15 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useMemo } from "react";
-import { indexKnowledge } from "@/features/content/knowledge-tree";
 import type { ContentReference } from "@/features/content/types";
 import { KnowledgeScopeField } from "../components/knowledge-scope-field";
 import { useMapidRuleText } from "../components/mapid-rules-table";
 import { MapidLegacyNotice, MapidSection } from "../components/mapid-section";
+import { StructureSectionCard } from "../components/structure-section-card";
 import { TopicQuotaTable } from "../components/topic-quota-table";
-import { allocatedRuleQuestions } from "../mapid-rule-form-conflicts";
-import { groupEffectiveRules, mapidViewMode, subjectMapidUnits } from "../mapid-rules";
+import { groupEffectiveRules, mapidViewMode } from "../mapid-rules";
 import type { ExamSection, KnowledgeScope, QuestionBlock } from "../types";
-import type { MatrixBlockProps, MatrixKindSlotOptions } from "./matrix-block-props";
-import { structureOf } from "./matrix-form-model";
-
-function isHsaStrandSubject(subjectCode: string): boolean {
-  return subjectCode === "SU" || subjectCode === "DIA";
-}
-
-export function hsaMatrixSlotOptions(section: ExamSection): MatrixKindSlotOptions {
-  return isHsaStrandSubject(section.subjectCode)
-    ? { placement: "after-structure", structureVariant: "compact" }
-    : { placement: "after-structure", structureVariant: "default" };
-}
+import type { MatrixBlockProps } from "./matrix-block-props";
 
 export function HsaRoleScopeFooter({ section, block, reference }: { section: ExamSection; block: QuestionBlock; reference: ContentReference }) {
   const tHsa = useTranslations("exams.subjectForm.matrix.hsa");
@@ -46,42 +33,18 @@ export function HsaRoleScopeFooter({ section, block, reference }: { section: Exa
   );
 }
 
-export function MatrixFormHsa({ section, entry, subjectName, total, axes, labels, reference, onChange, topicError = null }: MatrixBlockProps) {
-  const tHsa = useTranslations("exams.subjectForm.matrix.hsa");
+export function MatrixFormHsa({ section, entry, subjectName, total, axes, labels, reference, onChange, topicError = null, step = 2 }: MatrixBlockProps) {
   const tScope = useTranslations("exams.subjectForm.matrix.scope");
   const mode = mapidViewMode(section);
-  const strand = isHsaStrandSubject(section.subjectCode);
-  const knowledgeIndex = useMemo(() => indexKnowledge(reference.knowledgeTree), [reference.knowledgeTree]);
-  const subjectTotal = subjectMapidUnits(section, total ?? structureOf(section).total);
-  const allocated = allocatedRuleQuestions(section, section.mapidRules ?? [], knowledgeIndex);
-  const over = subjectTotal !== null ? allocated - subjectTotal : 0;
 
-  const mapidContent =
-    mode !== null ? (
-      <MapidSection section={section} subjectName={subjectName} reference={reference} onChange={onChange}>
-        {strand && mode === "MATRIX" && (
-          <div data-testid="hsa-mapid-allocation" className="flex flex-col gap-1 text-caption">
-            <p className="font-medium text-text">
-              {subjectTotal !== null && (subjectTotal > 0 || total !== null)
-                ? tHsa("allocationCount", { allocated, total: subjectTotal, free: Math.max(0, subjectTotal - allocated) })
-                : tHsa("allocationUnknown", { allocated })}
-            </p>
-            {subjectTotal !== null && (subjectTotal > 0 || total !== null) && over > 0 && (
-              <p role="alert" className="text-danger">
-                {tHsa("allocationOver", { over })}
-              </p>
-            )}
-            <p className="text-text-muted">{tHsa("orderNote")}</p>
-          </div>
-        )}
-      </MapidSection>
-    ) : (
-      <div className="flex flex-col gap-4">
+  if (mode !== null) {
+    return <MapidSection step={step} section={section} subjectName={subjectName} reference={reference} onChange={onChange} />;
+  }
+
+  return (
+    <StructureSectionCard step={step} title={tScope("title")} ariaLabel={tScope("title")} hint={tScope("hint")}>
+      <div className="flex flex-col gap-4 p-4">
         <MapidLegacyNotice section={section} onChange={onChange} />
-        <div className="flex flex-col gap-0.5">
-          <h3 className="text-title font-semibold text-text">{tScope("title")}</h3>
-          <p className="text-caption text-text-muted">{tScope("hint")}</p>
-        </div>
         <KnowledgeScopeField
           value={section.knowledgeScope}
           onChange={(knowledgeScope) => onChange((current) => ({ ...current, knowledgeScope }))}
@@ -112,18 +75,6 @@ export function MatrixFormHsa({ section, entry, subjectName, total, axes, labels
           hideGrade={entry.hideGrade}
         />
       </div>
-    );
-
-  return strand ? (
-    <section
-      aria-label={tHsa("strandTitle", { subject: subjectName })}
-      data-testid="hsa-strand-section"
-      className="flex flex-col gap-4"
-    >
-      <h3 className="text-title font-semibold text-text">{tHsa("strandTitle", { subject: subjectName })}</h3>
-      {mapidContent}
-    </section>
-  ) : (
-    mapidContent
+    </StructureSectionCard>
   );
 }

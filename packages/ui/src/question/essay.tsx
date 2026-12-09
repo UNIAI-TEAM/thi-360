@@ -1,5 +1,6 @@
 "use client";
 
+import { CollapsibleChevron } from "../components/expandable-panel";
 import { useState } from "react";
 import { Textarea } from "../components/textarea";
 import { useUiLocale, useUiStrings } from "../components/ui-strings";
@@ -236,14 +237,16 @@ function EssayBody({
       {long && (
         <button
           type="button"
+          aria-expanded={expanded}
           onClick={onToggle}
           className={cn(
-            "inline-flex items-center self-start text-caption font-semibold text-primary-text hover:underline",
+            "inline-flex items-center gap-1 self-start text-caption font-semibold text-primary-text transition-colors duration-(--duration-fast) ease-(--ease-out) hover:underline motion-reduce:transition-none",
             coarseTarget,
             focusRing,
           )}
         >
-          {expanded ? strings.hideFullEssay : strings.showFullEssay}
+          <span>{expanded ? strings.hideFullEssay : strings.showFullEssay}</span>
+          <CollapsibleChevron open={expanded} className="size-4" />
         </button>
       )}
       {min !== null && count < min && (

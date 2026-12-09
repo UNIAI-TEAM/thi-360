@@ -22,9 +22,8 @@ export function rowLimitReached(part: ExamPart): boolean {
   return sum(allSections(part).map((section) => section.blocks.length)) >= MAX_PART_ROWS;
 }
 
-/** Nút thêm dòng: mục chỉ có dòng tạm bỏ qua thì không có, phần đủ 30 nhóm thì tắt kèm lý do. */
-export function rowAddState(part: ExamPart, section: ExamSection): "HIDDEN" | "FULL" | "OPEN" {
-  if (section.blocks.length > 0 && activeBlocks(section).length === 0) return "HIDDEN";
+/** Nút thêm dòng: phần đủ 30 nhóm thì tắt kèm lý do; mở cả ở mục đang toàn dòng tạm bỏ qua (UNI-3060 / 1769). */
+export function rowAddState(part: ExamPart): "FULL" | "OPEN" {
   return rowLimitReached(part) ? "FULL" : "OPEN";
 }
 
@@ -55,20 +54,19 @@ export function addLiteratureRow(section: ExamSection, row: QuestionBlock): Exam
 }
 
 /**
- * Dòng tạm bỏ qua ở bản đã lưu (R-17) không xóa được dù trong bản nháp đã bật lại: máy chủ so với bản đã lưu và trả
- * `OMITTED_BLOCK_LOCKED`. Lưu lần bật lại trước rồi mới xóa.
+ * Dòng xóa được khi môn còn nhiều hơn 1 dòng: dòng đang tạm bỏ qua luôn xóa được (khi còn ít nhất 1 dòng khác),
+ * dòng đang tính giữ lại ít nhất 1 dòng đang tính (UNI-3060 / 1769: không còn khóa dòng tạm bỏ qua theo mẫu).
  */
-export function omittedWhenSaved(saved: ExamSection | null | undefined, blockId: string): boolean {
-  return saved?.blocks.some((block) => block.id === blockId && block.omitted === true) ?? false;
+export function removableRow(section: ExamSection, blockId: string): boolean {
+  if (section.blocks.length <= 1) return false;
+  const target = section.blocks.find((block) => block.id === blockId);
+  if (!target) return false;
+  if (target.omitted === true) return true;
+  return activeBlocks(section).length > 1;
 }
 
-export function removableRow(section: ExamSection, blockId: string, saved?: ExamSection | null): boolean {
-  const active = activeBlocks(section);
-  return active.length > 1 && active.some((block) => block.id === blockId) && !omittedWhenSaved(saved, blockId);
-}
-
-export function removeLiteratureRow(section: ExamSection, blockId: string, saved?: ExamSection | null): ExamSection {
-  if (!removableRow(section, blockId, saved)) return section;
+export function removeLiteratureRow(section: ExamSection, blockId: string): ExamSection {
+  if (!removableRow(section, blockId)) return section;
   // Chỉ tiêu dạng trả lời do `syncLiterature` cập nhật: `commitBlocks` bỏ chỉ tiêu khi môn có dạng ngoài ba dạng chuẩn.
   const next = {
     ...commitBlocks(

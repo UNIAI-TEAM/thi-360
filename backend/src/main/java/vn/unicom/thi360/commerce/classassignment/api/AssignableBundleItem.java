@@ -12,7 +12,6 @@ public record AssignableBundleItem(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExamKindRef examKind,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int versionNo,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String defaultResultView,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int examCount,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<AssignableBundleExamRef> exams,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean activeInClass) {

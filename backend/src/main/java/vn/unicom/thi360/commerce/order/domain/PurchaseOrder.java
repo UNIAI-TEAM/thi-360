@@ -98,9 +98,6 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
     @Column(name = "benefits", nullable = false, updatable = false, columnDefinition = "jsonb")
     private Map<String, Object> benefits;
 
-    @Column(name = "result_view", nullable = false, updatable = false)
-    private String resultView;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", nullable = false, updatable = false)
     private PaymentMethod paymentMethod;
@@ -181,7 +178,6 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
             long amountDueVnd,
             int attemptsGranted,
             Map<String, Object> benefits,
-            String resultView,
             PaymentMethod paymentMethod,
             OrderState state,
             Instant expiresAt,
@@ -210,7 +206,6 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
         this.amountDueVnd = amountDueVnd;
         this.attemptsGranted = attemptsGranted;
         this.benefits = copyNonNullEntries(benefits);
-        this.resultView = Objects.requireNonNull(resultView, "resultView must not be null");
         this.paymentMethod = Objects.requireNonNull(paymentMethod, "paymentMethod must not be null");
         this.state = Objects.requireNonNull(state, "state must not be null");
         this.expiresAt = expiresAt;
@@ -240,14 +235,13 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
             long amountDueVnd,
             int attemptsGranted,
             Map<String, Object> benefits,
-            String resultView,
             Instant expiresAt,
             Instant now) {
         return new PurchaseOrder(
                 id, code, userId, buyerUsername, buyerFullName, ProductType.EXAM,
                 examId, examVersionNo, null, null, optionCodes, productCode, productName,
                 listPriceVnd, promotionId, promotionDiscountVnd, voucherId, voucherCode, voucherDiscountVnd,
-                discountApplied, amountDueVnd, attemptsGranted, benefits, resultView,
+                discountApplied, amountDueVnd, attemptsGranted, benefits,
                 PaymentMethod.VNPAY, OrderState.PENDING_PAYMENT, expiresAt, null, now);
     }
 
@@ -271,13 +265,12 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
             DiscountApplied discountApplied,
             int attemptsGranted,
             Map<String, Object> benefits,
-            String resultView,
             Instant now) {
         return new PurchaseOrder(
                 id, code, userId, buyerUsername, buyerFullName, ProductType.EXAM,
                 examId, examVersionNo, null, null, optionCodes, productCode, productName,
                 listPriceVnd, promotionId, promotionDiscountVnd, voucherId, voucherCode, voucherDiscountVnd,
-                discountApplied, 0L, attemptsGranted, benefits, resultView,
+                discountApplied, 0L, attemptsGranted, benefits,
                 PaymentMethod.FREE, OrderState.PAID, null, now, now);
     }
 
@@ -301,7 +294,6 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
             long amountDueVnd,
             int attemptsPerExam,
             Map<String, Object> benefits,
-            String resultView,
             Instant expiresAt,
             Instant now) {
         return new PurchaseOrder(
@@ -311,7 +303,7 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
                 bundleVersionNo,
                 List.of(), productCode, productName,
                 listPriceVnd, promotionId, promotionDiscountVnd, voucherId, voucherCode, voucherDiscountVnd,
-                discountApplied, amountDueVnd, attemptsPerExam, benefits, resultView,
+                discountApplied, amountDueVnd, attemptsPerExam, benefits,
                 PaymentMethod.VNPAY, OrderState.PENDING_PAYMENT, expiresAt, null, now);
     }
 
@@ -334,7 +326,6 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
             DiscountApplied discountApplied,
             int attemptsPerExam,
             Map<String, Object> benefits,
-            String resultView,
             Instant now) {
         return new PurchaseOrder(
                 id, code, userId, buyerUsername, buyerFullName, ProductType.BUNDLE,
@@ -343,7 +334,7 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
                 bundleVersionNo,
                 List.of(), productCode, productName,
                 listPriceVnd, promotionId, promotionDiscountVnd, voucherId, voucherCode, voucherDiscountVnd,
-                discountApplied, 0L, attemptsPerExam, benefits, resultView,
+                discountApplied, 0L, attemptsPerExam, benefits,
                 PaymentMethod.FREE, OrderState.PAID, null, now, now);
     }
 
@@ -445,7 +436,6 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
     public long getAmountDueVnd() { return amountDueVnd; }
     public int getAttemptsGranted() { return attemptsGranted; }
     public Map<String, Object> getBenefits() { return benefits; }
-    public String getResultView() { return resultView; }
     public PaymentMethod getPaymentMethod() { return paymentMethod; }
     public OrderState getState() { return state; }
     public UUID getReplacedByOrderId() { return replacedByOrderId; }

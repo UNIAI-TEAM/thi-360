@@ -11,6 +11,22 @@ export {
   type ClickableRowProps,
 } from "./lib/row-click";
 export { focusRing, focusRingInset } from "./lib/styles";
+export {
+  MOTION_DURATION_FAST_MS,
+  MOTION_DURATION_SPRING_SMOOTH_MS,
+  MOTION_EASE_OUT_FALLBACK,
+  readCssDurationMs,
+  readCssToken,
+} from "./lib/motion-tokens";
+export { useListFlip } from "./lib/list-flip";
+export {
+  prefersReducedMotion,
+  usePrefersReducedMotion,
+} from "./lib/reduced-motion";
+export {
+  useSlidingTabIndicator,
+  type TabIndicatorMode,
+} from "./lib/sliding-tab-indicator";
 export { randomUuid } from "./lib/random-uuid";
 
 export { Badge } from "./components/badge";
@@ -62,6 +78,12 @@ export {
   DropdownMenuTrigger,
 } from "./components/dropdown-menu";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state";
+export {
+  CollapsibleChevron,
+  ExpandablePanel,
+  type CollapsibleChevronProps,
+  type ExpandablePanelProps,
+} from "./components/expandable-panel";
 export { LiveStatus, type LiveStatusProps } from "./components/live-status";
 export {
   FormField,

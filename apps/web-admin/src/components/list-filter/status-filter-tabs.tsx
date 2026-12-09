@@ -1,8 +1,8 @@
 "use client";
 
-import { cn } from "@thi360/ui";
+import { cn, useSlidingTabIndicator } from "@thi360/ui";
 import { useFormatter } from "next-intl";
-import { useId } from "react";
+import { useId, useRef } from "react";
 
 export interface StatusFilterOption<T extends string | null> {
   value: T;
@@ -32,41 +32,63 @@ export function StatusFilterTabs<T extends string | null>({
 }: StatusFilterTabsProps<T>) {
   const name = useId();
   const format = useFormatter();
+  const listRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+
+  useSlidingTabIndicator(listRef, pillRef, '[data-state="active"]', "data-state", "pill");
 
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className="sr-only">{legend}</legend>
       <div className="flex">
-        <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-subtle p-1">
-          {options.map((option) => (
-            <label key={option.value ?? ""} className="relative shrink-0 cursor-pointer">
-              <input
-                type="radio"
-                name={name}
-                value={option.value ?? ""}
-                checked={value === option.value}
-                onChange={() => onChange(option.value)}
-                className="peer sr-only"
-              />
-              <span
-                className={cn(
-                  "relative flex h-10 items-center gap-2 rounded-md px-3.5 text-label font-medium whitespace-nowrap text-text-muted",
-                  "transition-colors duration-150 motion-reduce:transition-none hover:text-text",
-                  "peer-checked:bg-surface peer-checked:text-primary-text peer-checked:shadow-sm",
-                  // Gạch chân ở mục đang chọn: không chỉ dựa vào màu (như Tabs kiểu segmented).
-                  "after:pointer-events-none after:absolute after:inset-x-3 after:bottom-1 peer-checked:after:border-b-2 peer-checked:after:border-current",
-                  "peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-text",
-                )}
+        <div
+          ref={listRef}
+          className="group/tabs relative isolate flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-subtle p-1"
+        >
+          <span
+            ref={pillRef}
+            aria-hidden="true"
+            data-tab-indicator=""
+            data-animated="false"
+            className="tab-indicator-motion z-0 rounded-md bg-surface opacity-0 shadow-sm"
+          />
+          {options.map((option) => {
+            const checked = value === option.value;
+            return (
+              <label
+                key={option.value ?? ""}
+                data-state={checked ? "active" : "inactive"}
+                className="relative z-1 shrink-0 cursor-pointer"
               >
-                {option.label}
-                {option.count !== undefined && (
-                  <span className="rounded-full bg-neutral-bg px-2 text-caption text-neutral tabular-nums">
-                    {format.number(option.count)}
-                  </span>
-                )}
-              </span>
-            </label>
-          ))}
+                <input
+                  type="radio"
+                  name={name}
+                  value={option.value ?? ""}
+                  checked={checked}
+                  onChange={() => onChange(option.value)}
+                  className="peer sr-only"
+                />
+                <span
+                  className={cn(
+                    "relative flex h-10 items-center gap-2 rounded-md px-3.5 text-label font-medium whitespace-nowrap text-text-muted",
+                    "transition-colors duration-(--duration-fast) ease-(--ease-out) hover:text-text motion-reduce:transition-none",
+                    "peer-checked:bg-surface peer-checked:text-primary-text peer-checked:shadow-sm",
+                    "group-data-[indicator-ready=true]/tabs:peer-checked:bg-transparent group-data-[indicator-ready=true]/tabs:peer-checked:shadow-none",
+                    // Gạch chân ở mục đang chọn: không chỉ dựa vào màu (như Tabs kiểu segmented).
+                    "after:pointer-events-none after:absolute after:inset-x-3 after:bottom-1 peer-checked:after:border-b-2 peer-checked:after:border-current",
+                    "peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-text",
+                  )}
+                >
+                  {option.label}
+                  {option.count !== undefined && (
+                    <span className="rounded-full bg-neutral-bg px-2 text-caption text-neutral tabular-nums">
+                      {format.number(option.count)}
+                    </span>
+                  )}
+                </span>
+              </label>
+            );
+          })}
         </div>
       </div>
     </fieldset>

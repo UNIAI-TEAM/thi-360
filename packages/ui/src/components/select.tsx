@@ -103,7 +103,7 @@ export function Select({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="z-50 max-h-[min(18rem,calc(var(--radix-select-content-available-height)-0.5rem))] min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border border-border bg-surface shadow-md"
+          className="z-50 max-h-[min(18rem,calc(var(--radix-select-content-available-height)-0.5rem))] min-w-(--radix-select-trigger-width) origin-(--radix-select-content-transform-origin) overflow-hidden rounded-lg border border-border bg-surface shadow-md motion-safe:data-[state=open]:animate-popover-in motion-safe:data-[state=closed]:animate-popover-out"
         >
           <SelectPrimitive.Viewport className="p-1">
             {options.map((option) => (
@@ -112,7 +112,7 @@ export function Select({
                 value={option.value}
                 disabled={option.disabled}
                 textValue={option.textValue ?? (typeof option.label === "string" ? option.label : undefined)}
-                className="relative flex min-h-9 cursor-default items-center rounded-sm py-1.5 pr-8 pl-3 text-label font-medium text-text outline-hidden select-none data-[disabled]:opacity-50 data-[highlighted]:bg-subtle data-[state=checked]:text-primary-text"
+                className="relative flex min-h-9 cursor-default items-center rounded-sm py-1.5 pr-8 pl-3 text-label font-medium text-text transition-colors duration-(--duration-fast) ease-(--ease-out) outline-hidden select-none motion-reduce:transition-none data-[disabled]:opacity-50 data-[highlighted]:bg-subtle data-[state=checked]:text-primary-text"
               >
                 <SelectPrimitive.ItemText>{option.label}</SelectPrimitive.ItemText>
                 <SelectPrimitive.ItemIndicator className="absolute right-2.5">

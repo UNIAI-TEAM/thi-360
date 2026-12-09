@@ -63,28 +63,23 @@ struct AccountShellView: View {
     }
 
     private var languageRow: some View {
-        let picker = HStack(spacing: 4) {
-            segmentedOptionButton(
-                title: ShellStrings.text("shell.account.languageVi", locale: locale),
-                isSelected: preferences.locale == .vi,
-                identifier: "shell.account.locale.vi"
-            ) {
-                preferences.locale = .vi
-            }
-            segmentedOptionButton(
-                title: ShellStrings.text("shell.account.languageEn", locale: locale),
-                isSelected: preferences.locale == .en,
-                identifier: "shell.account.locale.en"
-            ) {
-                preferences.locale = .en
-            }
+        let picker = SlidingSegmentedControl(
+            options: [
+                SlidingSegmentedOption(
+                    value: AppLocale.vi,
+                    title: ShellStrings.text("shell.account.languageVi", locale: locale),
+                    identifier: "shell.account.locale.vi"
+                ),
+                SlidingSegmentedOption(
+                    value: AppLocale.en,
+                    title: ShellStrings.text("shell.account.languageEn", locale: locale),
+                    identifier: "shell.account.locale.en"
+                )
+            ],
+            selection: preferences.locale
+        ) { selected in
+            preferences.locale = selected
         }
-        .padding(3)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(palette.bgSubtleColor)
-        )
-        .fixedSize(horizontal: true, vertical: false)
 
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
@@ -118,28 +113,23 @@ struct AccountShellView: View {
     }
 
     private var appearanceRow: some View {
-        let picker = HStack(spacing: 4) {
-            segmentedOptionButton(
-                title: ShellStrings.text("shell.account.appearanceLight", locale: locale),
-                isSelected: effectiveTheme == .light,
-                identifier: "shell.account.theme.light"
-            ) {
-                preferences.themeMode = .light
-            }
-            segmentedOptionButton(
-                title: ShellStrings.text("shell.account.appearanceDark", locale: locale),
-                isSelected: effectiveTheme == .dark,
-                identifier: "shell.account.theme.dark"
-            ) {
-                preferences.themeMode = .dark
-            }
+        let picker = SlidingSegmentedControl(
+            options: [
+                SlidingSegmentedOption(
+                    value: ThemeMode.light,
+                    title: ShellStrings.text("shell.account.appearanceLight", locale: locale),
+                    identifier: "shell.account.theme.light"
+                ),
+                SlidingSegmentedOption(
+                    value: ThemeMode.dark,
+                    title: ShellStrings.text("shell.account.appearanceDark", locale: locale),
+                    identifier: "shell.account.theme.dark"
+                )
+            ],
+            selection: effectiveTheme
+        ) { selected in
+            preferences.themeMode = selected
         }
-        .padding(3)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(palette.bgSubtleColor)
-        )
-        .fixedSize(horizontal: true, vertical: false)
 
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
@@ -182,32 +172,6 @@ struct AccountShellView: View {
                 .foregroundStyle(palette.primaryTextColor)
         }
         .accessibilityHidden(true)
-    }
-
-    private func segmentedOptionButton(
-        title: String,
-        isSelected: Bool,
-        identifier: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(isSelected ? .semibold : .medium))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .foregroundStyle(isSelected ? palette.onPrimaryColor : palette.textSecondaryColor)
-                .padding(.horizontal, 10)
-                .frame(minWidth: 44, minHeight: 38)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isSelected ? palette.primaryFillColor : Color.clear)
-                )
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -302,7 +266,7 @@ struct StateRestorationProbeCard: View {
                             .fill(palette.primaryFillColor)
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .accessibilityIdentifier("shell.probe.toggleSizeClass")
         }
         .padding(16)

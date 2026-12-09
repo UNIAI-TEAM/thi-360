@@ -35,7 +35,6 @@ import vn.unicom.thi360.commerce.bundle.application.BundleExamSnapshotSupport.Su
 import vn.unicom.thi360.commerce.bundle.domain.Bundle;
 import vn.unicom.thi360.commerce.bundle.domain.BundleCodeNormalizer;
 import vn.unicom.thi360.commerce.bundle.domain.BundleItem;
-import vn.unicom.thi360.commerce.bundle.domain.BundleResultView;
 import vn.unicom.thi360.commerce.bundle.domain.BundleSnapshot;
 import vn.unicom.thi360.commerce.bundle.domain.BundleSnapshot.BundleBenefits;
 import vn.unicom.thi360.commerce.bundle.domain.BundleSnapshot.SnapshotItem;
@@ -222,7 +221,6 @@ public class BundleAdminService {
         ensureCodeAvailable(codeNormalized, null);
 
         validateDraftFields(request.listPriceVnd(), request.attemptsPerExam());
-        BundleResultView resultView = parseResultView(request.resultView());
         Map<UUID, ServingExam> verifiedExams = validateMemberExams(request.examIds(), kindItem);
         if (request.coverAssetId() != null
                 && coverAssetRepository.lockAttachableForCreate(request.coverAssetId()).isEmpty()) {
@@ -245,9 +243,7 @@ public class BundleAdminService {
                 request.attemptsPerExam(),
                 Boolean.TRUE.equals(request.benefitAiExplanation()),
                 Boolean.TRUE.equals(request.benefitStrengthWeakness()),
-                Boolean.TRUE.equals(request.benefitPractice()),
                 trimToNull(request.benefitNote()),
-                resultView,
                 now,
                 actor.id(),
                 actor.username());
@@ -286,9 +282,6 @@ public class BundleAdminService {
         ensureCodeAvailable(codeNormalized, bundle.getId());
 
         validateDraftFields(request.listPriceVnd(), request.attemptsPerExam());
-        BundleResultView resultView = request.resultView() == null
-                ? bundle.getResultView()
-                : parseResultView(request.resultView());
         Map<UUID, ServingExam> verifiedExams = validateMemberExams(request.examIds(), kindItem);
         if (request.coverAssetId() != null
                 && coverAssetRepository.lockAttachableForUpdate(request.coverAssetId(), id).isEmpty()) {
@@ -311,9 +304,7 @@ public class BundleAdminService {
                 request.attemptsPerExam(),
                 Boolean.TRUE.equals(request.benefitAiExplanation()),
                 Boolean.TRUE.equals(request.benefitStrengthWeakness()),
-                Boolean.TRUE.equals(request.benefitPractice()),
                 trimToNull(request.benefitNote()),
-                resultView,
                 now,
                 actor.id(),
                 actor.username());
@@ -397,9 +388,7 @@ public class BundleAdminService {
                 new BundleBenefits(
                         bundle.isBenefitAiExplanation(),
                         bundle.isBenefitStrengthWeakness(),
-                        bundle.isBenefitPractice(),
                         bundle.getBenefitNote()),
-                bundle.getResultView().name(),
                 snapshotItems);
 
         BundleVersion version = new BundleVersion(
@@ -509,17 +498,6 @@ public class BundleAdminService {
         }
         if (attemptsPerExam != null && (attemptsPerExam < MIN_ATTEMPTS || attemptsPerExam > MAX_ATTEMPTS)) {
             throw new BusinessRuleException(BundleErrorCodes.BUNDLE_ATTEMPTS_INVALID);
-        }
-    }
-
-    private static BundleResultView parseResultView(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return BundleResultView.SCORE_AND_ANSWERS;
-        }
-        try {
-            return BundleResultView.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            throw new BusinessRuleException(BundleErrorCodes.BUNDLE_RESULT_VIEW_INVALID);
         }
     }
 
@@ -678,9 +656,7 @@ public class BundleAdminService {
                 new BundleBenefitsView(
                         bundle.isBenefitAiExplanation(),
                         bundle.isBenefitStrengthWeakness(),
-                        bundle.isBenefitPractice(),
                         bundle.getBenefitNote()),
-                bundle.getResultView(),
                 bundle.getStatus(),
                 saleState,
                 bundle.isHasUnpublishedChanges(),
@@ -713,7 +689,6 @@ public class BundleAdminService {
         map.put("examKindItemId", bundle.getExamKindItemId().toString());
         map.put("listPriceVnd", bundle.getListPriceVnd());
         map.put("attemptsPerExam", bundle.getAttemptsPerExam());
-        map.put("resultView", bundle.getResultView().name());
         map.put("status", bundle.getStatus().name());
         map.put("examIds", examIds.stream().map(UUID::toString).toList());
         return map;

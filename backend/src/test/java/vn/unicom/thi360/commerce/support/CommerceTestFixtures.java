@@ -181,7 +181,7 @@ public class CommerceTestFixtures {
         List<DetailChoiceGroup> choiceGroups = choiceOptions.isEmpty()
                 ? List.of()
                 : List.of(new DetailChoiceGroup("Phần tự chọn", choiceOptions));
-        DetailBenefits benefits = new DetailBenefits(true, false, true, "Luyện tập nâng cao");
+        DetailBenefits benefits = new DetailBenefits(true, false, "Luyện tập nâng cao");
 
         ProductCard card = new ProductCard(
                 code, name, "Tóm tắt " + code, null,
@@ -203,8 +203,7 @@ public class CommerceTestFixtures {
                 choiceGroups,
                 new DetailScoring("PER_PART", BigDecimal.valueOf(100), null, "LINEAR"),
                 List.of(),
-                benefits,
-                "FULL_SOLUTION");
+                benefits);
 
         jdbc.update("""
                 INSERT INTO commerce.storefront_product
@@ -301,10 +300,10 @@ public class CommerceTestFixtures {
                 INSERT INTO commerce.purchase_order
                     (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
                      option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                     attempts_granted, benefits, result_view, payment_method, state, expires_at, paid_at,
+                     attempts_granted, benefits, payment_method, state, expires_at, paid_at,
                      created_at, updated_at, version)
                 VALUES (?, ?, ?, ?, ?, 'EXAM', ?, ?, ARRAY['OPT-A']::text[], ?, ?, ?, 'NONE', ?, ?,
-                        '{"aiExplanation":true}'::jsonb, 'FULL_SOLUTION', ?, ?, ?, ?, ?, ?, 0)
+                        '{"aiExplanation":true}'::jsonb, ?, ?, ?, ?, ?, ?, 0)
                 """,
                 orderId, orderCode, buyer.id(), buyer.username(), buyer.fullName(),
                 product.examId(), product.versionNo(), product.code(), product.name(),
@@ -313,8 +312,8 @@ public class CommerceTestFixtures {
         jdbc.update("""
                 INSERT INTO commerce.purchase_order_item
                     (id, order_id, exam_id, exam_version_no, exam_code, exam_name, option_codes,
-                     attempts_granted, benefits, result_view, position)
-                VALUES (?, ?, ?, ?, ?, ?, ARRAY['OPT-A']::text[], ?, '{"aiExplanation":true}'::jsonb, 'FULL_SOLUTION', 1)
+                     attempts_granted, benefits, position)
+                VALUES (?, ?, ?, ?, ?, ?, ARRAY['OPT-A']::text[], ?, '{"aiExplanation":true}'::jsonb, 1)
                 """,
                 Ids.newId(), orderId, product.examId(), product.versionNo(), product.code(), product.name(),
                 product.attemptsGranted());
@@ -345,7 +344,7 @@ public class CommerceTestFixtures {
             UUID userId, UUID examId, int attempts) {
         return grantService.grantForOrder(new GrantOrderCommand(
                 orderId, orderCode, userId,
-                List.of(new GrantLine(examId, 1, attempts, List.of(), Map.of("aiExplanation", true), "FULL_SOLUTION"))))
+                List.of(new GrantLine(examId, 1, attempts, List.of(), Map.of("aiExplanation", true)))))
                 .lines().getFirst();
     }
 
@@ -465,11 +464,11 @@ public class CommerceTestFixtures {
                 INSERT INTO commerce.purchase_order
                     (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
                      option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                     attempts_granted, benefits, result_view, payment_method, state, paid_at,
+                     attempts_granted, benefits, payment_method, state, paid_at,
                      created_at, updated_at, version)
                 VALUES (?, ?, ?, 'stub.buyer', 'Stub Buyer', 'EXAM', ?, 1,
                         '{}'::text[], ?, 'Stub Exam', 100000, 'NONE', 100000,
-                        1, '{}'::jsonb, 'FULL_SOLUTION', 'VNPAY', ?, ?, ?, ?, 0)
+                        1, '{}'::jsonb, 'VNPAY', ?, ?, ?, ?, 0)
                 ON CONFLICT (id) DO NOTHING
                 """,
                 orderId,

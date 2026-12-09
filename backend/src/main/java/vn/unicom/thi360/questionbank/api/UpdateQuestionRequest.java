@@ -16,7 +16,6 @@ public record UpdateQuestionRequest(
         String subjectCode,
         String gradeCode,
         String difficultyCode,
-        String taskTypeCode,
         String competencyCode,
         @io.swagger.v3.oas.annotations.media.Schema(deprecated = true,
                 description = "Bỏ từ UNI-3061; gửi giá trị trả 422 QUESTION_POINTS_REMOVED") BigDecimal points,

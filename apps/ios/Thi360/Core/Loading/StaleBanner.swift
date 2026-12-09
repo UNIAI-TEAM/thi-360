@@ -31,7 +31,7 @@ struct StaleBanner: View {
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressScale)
                 .accessibilityIdentifier("loadState.staleBanner.retryButton")
             }
         }

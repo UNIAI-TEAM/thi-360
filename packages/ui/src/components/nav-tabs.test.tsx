@@ -236,4 +236,55 @@ describe("NavTabs", () => {
       await waitFor(() => expect(list.scrollLeft).toBe(460));
     });
   });
+
+  it("vạch chỉ báo trượt duy nhất cập nhật theo aria-current và đổi kích thước/ngôn ngữ, giữ ngữ nghĩa nav/link", async () => {
+    function Demo({ current, firstLabel = "Vai trò" }: { current: "roles" | "users"; firstLabel?: string }) {
+      return (
+        <NavTabs aria-label="Phân quyền">
+          <NavTab href="/rbac/roles" current={current === "roles"}>
+            {firstLabel}
+          </NavTab>
+          <NavTab href="/rbac/users" current={current === "users"}>
+            Người dùng
+          </NavTab>
+        </NavTabs>
+      );
+    }
+
+    const { rerender } = render(<Demo current="roles" />);
+    const nav = screen.getByRole("navigation", { name: "Phân quyền" });
+    const list = nav.querySelector("ul")!;
+    const indicators = list.querySelectorAll<HTMLElement>("[data-tab-indicator]");
+    expect(indicators).toHaveLength(1);
+    const indicator = indicators[0]!;
+    expect(indicator).toHaveAttribute("aria-hidden", "true");
+    expect(indicator).toHaveClass("tab-indicator-motion");
+
+    const setGeometry = (w0: number, w1: number) => {
+      list.getBoundingClientRect = () => ({ left: 0, right: w0 + w1 + 12, top: 0, bottom: 48, width: w0 + w1 + 12, height: 48 }) as DOMRect;
+      const [first, second] = within(nav).getAllByRole("link");
+      first!.getBoundingClientRect = () => ({ left: 4, right: 4 + w0, top: 4, bottom: 44, width: w0, height: 40 }) as DOMRect;
+      second!.getBoundingClientRect = () =>
+        ({ left: 8 + w0, right: 8 + w0 + w1, top: 4, bottom: 44, width: w1, height: 40 }) as DOMRect;
+    };
+
+    // Lần dựng đầu: không chạy hiệu ứng.
+    setGeometry(100, 140);
+    window.dispatchEvent(new Event("resize"));
+    await waitFor(() => expect(list).toHaveAttribute("data-indicator-ready", "true"));
+    expect(indicator).toHaveAttribute("data-animated", "false");
+    expect(indicator.style.transform).toBe("translate3d(16px, 38px, 0px) scaleX(76)");
+
+    // Đổi trang con -> trượt sang mục mới theo snappy.
+    rerender(<Demo current="users" />);
+    await waitFor(() => expect(indicator).toHaveAttribute("data-animated", "true"));
+    expect(indicator.style.transform).toBe("translate3d(120px, 38px, 0px) scaleX(116)");
+
+    // Đổi ngôn ngữ / kích thước: cập nhật ngay, không nảy.
+    setGeometry(70, 90);
+    rerender(<Demo current="users" firstLabel="Roles" />);
+    window.dispatchEvent(new Event("resize"));
+    await waitFor(() => expect(indicator.style.transform).toBe("translate3d(90px, 38px, 0px) scaleX(66)"));
+    expect(indicator).toHaveAttribute("data-animated", "false");
+  });
 });

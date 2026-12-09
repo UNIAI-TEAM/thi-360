@@ -155,7 +155,7 @@
         "subjectCode" : "SCIENTIFIC_THINKING"
       } ],
       "totalMinutes" : "n:60",
-      "totalPoints" : "n:0",
+      "totalPoints" : "n:190",
       "totalQuestions" : "n:19"
     } ],
     "printedQuestions" : "n:19",
@@ -177,16 +177,16 @@
     } ],
     "stale" : false,
     "status" : "VALID",
-    "totalPoints" : "n:0"
+    "totalPoints" : "n:190"
   },
   "units" : [ {
-    "fingerprint" : "630a317abfec1e421297b50246c27fda677ae99ce884378fc56977276c14ec1b",
+    "fingerprint" : "bf3339e84b16d0bf5307193a74bb31d497cf33b0aa7f397a63cde2b19050465a",
     "unit" : "[\"SCIENTIFIC_THINKING\",[\"s-vact-logic\"]]"
   }, {
-    "fingerprint" : "e05976c2d0be253968e9f558a4c047c1ef9e1ff63db01745627f5ba4ed1e0707",
+    "fingerprint" : "b862d8564049f37cb5976faf06e3ffb7a3a2717ea95bac4ed38385b43ce99267",
     "unit" : "[\"TOAN\",[\"s-vact-toan\"]]"
   }, {
-    "fingerprint" : "3e7c1c043a6092087f509a1fe42f5a3db62e98b2766e50a07c20ca4addb9cb1a",
+    "fingerprint" : "7dd11f73abc1cb5685c6883c8e4f4cc210ba97e6b499dacc2ff398ed992091c3",
     "unit" : "[\"VIETNAMESE\",[\"s-vact-vn\"]]"
   } ]
 }

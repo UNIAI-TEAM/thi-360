@@ -30,7 +30,6 @@ function lockedTemplate(code: string, kindCode: string): Wire {
     active: true,
     isDefault: true,
     buildMode: "STANDARD",
-    publishable: true,
     structure: { parts: [] },
     parts: [],
   };

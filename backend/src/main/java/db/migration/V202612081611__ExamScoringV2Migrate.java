@@ -23,7 +23,6 @@ import vn.unicom.thi360.exam.domain.scoring.ScoringDefaults;
 import vn.unicom.thi360.exam.domain.scoring.ScoringPositions;
 import vn.unicom.thi360.exam.domain.scoring.ScoringStatus;
 import vn.unicom.thi360.exam.domain.scoring.ScoringSync;
-import vn.unicom.thi360.exam.spi.ScoringMode;
 import vn.unicom.thi360.exam.spi.ScoringRule;
 import vn.unicom.thi360.exam.spi.ScoringSettings;
 
@@ -213,42 +212,38 @@ public class V202612081611__ExamScoringV2Migrate extends BaseJavaMigration {
                 boolean sameMode = rules.stream().allMatch(candidate -> candidate.mode() == first.mode());
                 boolean uniform = !anyGroupTotal
                         && rules.stream().allMatch(candidate -> ScoringDefaults.rulesEquivalent(candidate, first));
-                boolean isVactIrt = kindDef != null && kindDef.rule() != null
-                        && kindDef.rule().mode() == ScoringMode.IRT;
 
-                if (!isVactIrt) {
-                    if (uniform) {
-                        if (kindDef == null || !ScoringDefaults.rulesEquivalent(first, kindDef.rule())) {
-                            String matchedTpl = matchTemplateCode(first, catalog);
-                            seenKeys.put(ovKey, Boolean.TRUE);
-                            overrides.add(new ExamScoringSheet.Override(
-                                    ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(),
-                                    cell.questionType(), matchedTpl != null ? null : first, matchedTpl,
-                                    ExamScoringSheet.InputMode.PER_QUESTION, null,
-                                    worstStatus != null ? worstStatus : ScoringStatus.CONVENTION,
-                                    "Chuyển đổi từ biểu điểm cũ"));
-                        }
-                    } else if (sameMode && allTotalsKnown && sumTotal.signum() > 0
-                            && ScoringDefaults.supportsPartTotal(first.mode())) {
+                if (uniform) {
+                    if (kindDef == null || !ScoringDefaults.rulesEquivalent(first, kindDef.rule())) {
+                        String matchedTpl = matchTemplateCode(first, catalog);
                         seenKeys.put(ovKey, Boolean.TRUE);
                         overrides.add(new ExamScoringSheet.Override(
                                 ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(),
-                                cell.questionType(), ScoringDefaults.shellForPartTotal(first), null,
-                                ExamScoringSheet.InputMode.PART_TOTAL, sumTotal.stripTrailingZeros(),
-                                worstStatus != null ? worstStatus : ScoringStatus.CONVENTION,
-                                "Chuyển đổi từ biểu điểm cũ (tổng phần)"));
-                        if (!anyGroupTotal && cellBlockPoints.size() > 1) {
-                            preservedBlockPoints.putAll(cellBlockPoints);
-                        }
-                    } else {
-                        seenKeys.put(ovKey, Boolean.TRUE);
-                        overrides.add(new ExamScoringSheet.Override(
-                                ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(),
-                                cell.questionType(), first, null, ExamScoringSheet.InputMode.PER_QUESTION, null,
+                                cell.questionType(), matchedTpl != null ? null : first, matchedTpl,
+                                ExamScoringSheet.InputMode.PER_QUESTION, null,
                                 worstStatus != null ? worstStatus : ScoringStatus.CONVENTION,
                                 "Chuyển đổi từ biểu điểm cũ"));
-                        anyNeedsReview = true;
                     }
+                } else if (sameMode && allTotalsKnown && sumTotal.signum() > 0
+                        && ScoringDefaults.supportsPartTotal(first.mode())) {
+                    seenKeys.put(ovKey, Boolean.TRUE);
+                    overrides.add(new ExamScoringSheet.Override(
+                            ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(),
+                            cell.questionType(), ScoringDefaults.shellForPartTotal(first), null,
+                            ExamScoringSheet.InputMode.PART_TOTAL, sumTotal.stripTrailingZeros(),
+                            worstStatus != null ? worstStatus : ScoringStatus.CONVENTION,
+                            "Chuyển đổi từ biểu điểm cũ (tổng phần)"));
+                    if (!anyGroupTotal && cellBlockPoints.size() > 1) {
+                        preservedBlockPoints.putAll(cellBlockPoints);
+                    }
+                } else {
+                    seenKeys.put(ovKey, Boolean.TRUE);
+                    overrides.add(new ExamScoringSheet.Override(
+                            ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(),
+                            cell.questionType(), first, null, ExamScoringSheet.InputMode.PER_QUESTION, null,
+                            worstStatus != null ? worstStatus : ScoringStatus.CONVENTION,
+                            "Chuyển đổi từ biểu điểm cũ"));
+                    anyNeedsReview = true;
                 }
             }
 

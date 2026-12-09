@@ -1,0 +1,119 @@
+{
+  "attemptId": "01960000-0001-7000-8000-000000000103",
+  "state": "PENDING_REVIEW",
+  "selectedPartCode": null,
+  "parts": [
+    {
+      "partId": "00000000-0000-7000-8000-000000000003",
+      "partCode": "P1",
+      "partName": "Phần 1",
+      "ord": 0,
+      "state": "CLOSED",
+      "pendingReview": true,
+      "score": null,
+      "maxScore": 6
+    }
+  ],
+  "items": [
+    {
+      "itemId": "00000000-0000-7000-8000-000000000031",
+      "partId": "00000000-0000-7000-8000-000000000003",
+      "partCode": "P1",
+      "displayNo": 1,
+      "ord": 0,
+      "unitCount": 1,
+      "sectionId": "sec-1",
+      "questionType": "SINGLE_CHOICE",
+      "content": "<p>Câu hỏi R13-Q-MCQ</p>",
+      "attachments": [],
+      "body": {
+        "passage": null,
+        "options": [
+          {
+            "id": "A",
+            "content": "<p>Đáp án A</p>"
+          },
+          {
+            "id": "B",
+            "content": "<p>Đáp án B</p>"
+          }
+        ],
+        "scoringRule": null,
+        "inputHint": null,
+        "answerFormat": null,
+        "blanks": null,
+        "statements": null,
+        "left": null,
+        "right": null,
+        "reuseRight": null,
+        "wordLimit": null
+      },
+      "studentAnswer": {
+        "type": "SINGLE_CHOICE",
+        "optionId": "A"
+      },
+      "pointsMax": 2.0,
+      "earnedPoints": 1.0,
+      "outcome": "CORRECT",
+      "flagged": false,
+      "gradingDetail": {
+        "itemType": "SINGLE_CHOICE",
+        "selectedOptionId": "A"
+      },
+      "expectedAnswer": {
+        "expectedOptionIds": [
+          "A"
+        ],
+        "acceptedTexts": null,
+        "clozeKeys": null,
+        "trueFalseKeys": null,
+        "matchingKeys": null
+      },
+      "solution": "<p>Lời giải trắc nghiệm <img data-asset-id=\"01960000-0001-7000-8000-000000000301\" src=\"/api/v1/me/attempts/01960000-0001-7000-8000-000000000103/solution-assets/01960000-0001-7000-8000-000000000301\"></p>"
+    },
+    {
+      "itemId": "00000000-0000-7000-8000-000000000032",
+      "partId": "00000000-0000-7000-8000-000000000003",
+      "partCode": "P1",
+      "displayNo": 2,
+      "ord": 1,
+      "unitCount": 1,
+      "sectionId": "sec-1",
+      "questionType": "ESSAY",
+      "content": "<p>Tự luận R13-Q-ESSAY-G</p>",
+      "attachments": [],
+      "body": {
+        "passage": null,
+        "options": null,
+        "scoringRule": null,
+        "inputHint": null,
+        "answerFormat": null,
+        "blanks": null,
+        "statements": null,
+        "left": null,
+        "right": null,
+        "reuseRight": null,
+        "wordLimit": 500
+      },
+      "studentAnswer": {
+        "type": "ESSAY",
+        "html": "<p>Tự luận đã chấm</p>",
+        "wordCount": 4
+      },
+      "pointsMax": 2.0,
+      "earnedPoints": 2.0,
+      "outcome": "CORRECT",
+      "flagged": false,
+      "gradingDetail": {
+        "blankEssay": false,
+        "wordCount": 4
+      },
+      "solution": "<p>Lời giải tự luận đã chấm <img data-asset-id=\"01960000-0001-7000-8000-000000000302\" src=\"/api/v1/me/attempts/01960000-0001-7000-8000-000000000103/solution-assets/01960000-0001-7000-8000-000000000302\"></p>",
+      "essayFeedback": {
+        "points": 2.0,
+        "comment": "Nhận xét giữ lại khi chấm lại",
+        "criteria": []
+      }
+    }
+  ]
+}

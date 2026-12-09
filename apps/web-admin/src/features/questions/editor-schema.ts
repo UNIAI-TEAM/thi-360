@@ -1,8 +1,7 @@
 import { z } from "zod";
-import { QUESTION_TYPES } from "@/features/content/types";
+import { isChildQuestionType, QUESTION_TYPES } from "@/features/content/types";
 import { questionHtmlText } from "@thi360/ui/rich-text";
 import { countBlankMarkers, parsePoints, type EditorBody, type QuestionEditorValues } from "./editor-form";
-import { CHILD_QUESTION_TYPES } from "./editor-types";
 
 /**
  * Kiểm tra biểu mẫu soạn câu hỏi (react-hook-form + zod). Thông báo lỗi là **khóa dịch** dưới
@@ -52,6 +51,7 @@ export type EditorErrorKey =
   | "childKnowledgeRequired"
   | "childrenMin"
   | "childContentRequired"
+  | "childTypeUnsupported"
   | "gradingGuideRequired"
   | "criterionRequired"
   | "criterionPointsInvalid"
@@ -188,6 +188,10 @@ export function validateQuestionEditor(values: QuestionEditorValues): EditorIssu
   if (isSet) {
     values.children.forEach((child, index) => {
       const prefix = ["children", index];
+      if (!isChildQuestionType(child.type)) {
+        issues.push({ path: [...prefix, "type"], message: "childTypeUnsupported" });
+        return;
+      }
       if (blankHtml(child.content)) issues.push({ path: [...prefix, "content"], message: "childContentRequired" });
       validateBody(child.type, child.body, child.content, [...prefix, "body"], issues);
       if (child.knowledgeOverride && child.knowledge.length === 0) {
@@ -228,7 +232,6 @@ export const questionEditorSchema = z
     gradeCode: z.string(),
     difficultyCode: z.string(),
     competencyCode: z.string(),
-    taskTypeCode: z.string(),
     knowledge: z.array(z.object({ nodeId: z.string(), code: z.string(), name: z.string(), primary: z.boolean() })),
     tagCodes: z.array(z.string()),
     content: z.string(),
@@ -240,7 +243,7 @@ export const questionEditorSchema = z
       z.object({
         key: z.string(),
         existingId: z.string().nullable(),
-        type: z.enum(CHILD_QUESTION_TYPES),
+        type: z.enum(QUESTION_TYPES),
         content: z.string(),
         solution: z.string(),
         gradeCode: z.string(),

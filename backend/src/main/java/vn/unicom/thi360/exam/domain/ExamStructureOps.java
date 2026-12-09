@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Thao tác thuần trên {@link ExamStructureDocument}: gán/sinh lại id và khôi phục các trường
- * thuộc mẫu ({@code answerTypeLocked}, {@code templateGroupCode}) khi PUT cấu trúc.
+ * Thao tác thuần trên {@link ExamStructureDocument}: gán/sinh lại id và khôi phục mã nhóm
+ * tham chiếu thuộc mẫu ({@code templateGroupCode}) khi PUT cấu trúc.
  * Khi PBI-10 sinh đề, câu chùm được đảo như một khối và các câu con giữ nguyên thứ tự.
  */
 public final class ExamStructureOps {

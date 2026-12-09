@@ -22,12 +22,12 @@ export function DropdownMenuContent({
         sideOffset={sideOffset}
         align={align}
         className={cn(
-          "z-50 min-w-48 overflow-x-hidden overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-md",
+          "z-50 min-w-48 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-md",
           // Danh sách dài (vd. Thêm nhãn của câu hỏi) gọn trong 20rem (~8 mục) và cuộn bên trong; màn thấp thì nhỏ hơn nữa
           // theo chỗ trống Radix đo được, trừ lề 8px (UNI-2878).
           "max-h-[min(20rem,calc(var(--radix-dropdown-menu-content-available-height)-0.5rem))]",
           // Chỉ chạy hiệu ứng trong `motion-safe:`: lớp `motion-reduce:animate-none` không thắng nổi bộ chọn `[data-state]` (U-13).
-          "motion-safe:data-[state=open]:animate-fade-in",
+          "motion-safe:data-[state=open]:animate-popover-in motion-safe:data-[state=closed]:animate-popover-out",
           className,
         )}
         {...props}
@@ -55,7 +55,7 @@ export function DropdownMenuItem({
   return (
     <DropdownMenuPrimitive.Item
       className={cn(
-        "flex h-10 cursor-default items-center gap-2.5 pointer-coarse:h-11 rounded-sm px-3 text-label font-medium select-none focus:outline-hidden [&_svg]:size-[18px] [&_svg]:shrink-0",
+        "flex h-10 cursor-default items-center gap-2.5 pointer-coarse:h-11 rounded-sm px-3 text-label font-medium transition-colors duration-(--duration-fast) ease-(--ease-out) select-none focus:outline-hidden motion-reduce:transition-none [&_svg]:size-[18px] [&_svg]:shrink-0",
         "data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-subtle",
         destructive ? "text-danger data-[highlighted]:bg-danger-bg" : "text-text-secondary",
         className,
@@ -72,7 +72,7 @@ export function DropdownMenuRadioItem({
   return (
     <DropdownMenuPrimitive.RadioItem
       className={cn(
-        "flex h-10 cursor-default items-center gap-2.5 pointer-coarse:h-11 rounded-sm px-3 text-label font-medium text-text-secondary select-none focus:outline-hidden [&_svg]:size-[18px] [&_svg]:shrink-0",
+        "flex h-10 cursor-default items-center gap-2.5 pointer-coarse:h-11 rounded-sm px-3 text-label font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) select-none focus:outline-hidden motion-reduce:transition-none [&_svg]:size-[18px] [&_svg]:shrink-0",
         "data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-subtle",
         "data-[state=checked]:bg-primary-50 data-[state=checked]:font-semibold data-[state=checked]:text-primary-text",
         className,

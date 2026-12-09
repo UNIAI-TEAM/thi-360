@@ -15,7 +15,6 @@ final class ReviewEssaySetTests: XCTestCase {
             outcome: .pendingReview,
             earned: nil,
             max: 25,
-            level: .scoreAndAnswers,
             essay: EssayReviewDetail(state: .pending, wordCount: answer.essayWordCount)
         )
 
@@ -84,7 +83,6 @@ final class ReviewEssaySetTests: XCTestCase {
             outcome: .pendingReview,
             earned: nil,
             max: 25,
-            level: .scoreAndAnswers,
             essay: EssayReviewDetail(state: .regrading, wordCount: 86, criteria: [], comment: nil)
         )
         let (emptyCriteriaWindow, _) = QuestionViewTestHelper.host(
@@ -111,22 +109,20 @@ final class ReviewEssaySetTests: XCTestCase {
         XCTAssertTrue(regradingText.contains("Đang chấm lại"))
     }
 
-    func testQuestionSetReviewMissingChildOmitsOutcomeChipAndRespectsShowAnswersFalse() throws {
+    func testQuestionSetReviewMissingChildOmitsOutcomeChip() throws {
         let setSample = try QuestionTestFixtures.sample(key: "set")
         let partialSetReview = ItemReview(
             outcome: .partial,
             earned: 1,
             max: 2,
-            level: .scoreOnly,
-            showAnswers: false,
             children: [
-                "demo-set-a": ItemReview(outcome: .correct, earned: 1, max: 1, level: .scoreOnly, showAnswers: false)
+                "demo-set-a": ItemReview(outcome: .correct, earned: 1, max: 1)
             ]
         )
 
         let inheritedB = partialSetReview.childReview(for: "demo-set-b")
         XCTAssertNil(inheritedB.outcome, "Missing child result must omit outcome chip")
-        XCTAssertFalse(inheritedB.showAnswers, "Missing child must inherit showAnswers=false")
+        XCTAssertNil(inheritedB.visibleSolutionHtml)
 
         let (window, _) = QuestionViewTestHelper.host(
             ScrollView {
@@ -150,8 +146,6 @@ final class ReviewEssaySetTests: XCTestCase {
             QuestionViewTestHelper.accessibilityElement(withIdentifier: "question.demo-set-b.outcomeChip", in: window),
             "Missing child demo-set-b must not show an outcome chip"
         )
-        let text = QuestionViewTestHelper.allAccessibilityStrings(in: window).joined(separator: "\n")
-        XCTAssertFalse(text.contains("Đáp án:"), "showAnswers=false must hide child accepted answers")
     }
 
     func testBlankEssayReviewShowsOnlyNotAnsweredAndUnderLimitReviewShowsWordsNeeded() throws {
@@ -166,7 +160,6 @@ final class ReviewEssaySetTests: XCTestCase {
             outcome: .blank,
             earned: 0,
             max: 10,
-            level: .scoreAndAnswers,
             essay: EssayReviewDetail(
                 state: .graded,
                 wordCount: 0,
@@ -207,7 +200,6 @@ final class ReviewEssaySetTests: XCTestCase {
             outcome: .partial,
             earned: 3,
             max: 10,
-            level: .scoreAndAnswers,
             essay: EssayReviewDetail(state: .graded, wordCount: shortAnswer.essayWordCount)
         )
         let (shortWindow, _) = QuestionViewTestHelper.host(

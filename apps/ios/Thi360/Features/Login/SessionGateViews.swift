@@ -35,7 +35,7 @@ struct OfflineStatusBanner: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .disabled(isRetrying)
             .accessibilityIdentifier("session.offline.retry")
         }
@@ -79,7 +79,7 @@ struct LockedGateView: View {
                             .fill(palette.primaryFillColor)
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressScale)
             .frame(maxWidth: 440)
             .padding(.horizontal, 20)
             .padding(.bottom, 24)

@@ -19,8 +19,8 @@ final class ServingExams {
 
     static ServingExam serving(UUID examId, String code, String status, ServingPath... paths) {
         List<String> pathIds = List.of(paths).stream().map(ServingPath::pathId).toList();
-        Listing listing = new Listing("Tom tat", "Muc tieu", "Doi tuong", 199_000L, 3, true, false, true, "Ghi chu",
-                "SCORE_AND_ANSWERS", "Mo ta", null);
+        Listing listing = new Listing("Tom tat", "Muc tieu", "Doi tuong", 199_000L, 3, true, false, "Ghi chu",
+                "Mo ta", null);
         PublishedVersion version = new PublishedVersion(examId, 1, "SERVING", status,
                 Instant.parse("2026-11-01T00:00:00Z"), code, "Bai thi " + code, null, "HSA", "FULL", null, null,
                 "STANDARD", "PER_PART", null, new BigDecimal("150"), null, "LINEAR", listing, List.of(), List.of(),

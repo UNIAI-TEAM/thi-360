@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { CatalogOption, CombinationOption, ExamKindOption } from "@/features/content/types";
 import { questionHtmlText } from "@thi360/ui/rich-text";
-import { isAllOmittedTemplatePart, sectionCompetency } from "./create-exam-overview";
+import { sectionCompetency } from "./create-exam-overview";
 import type {
   CreateExamRequest,
   ExamBuildMode,
@@ -230,9 +230,7 @@ export function subjectPartOptions(templates: readonly ExamTemplate[], kind: Exa
     }));
   }
   const template = latestTemplate(templates, { kind, scope: "SUBJECT", partCode: "", subjectCode, buildMode: "STANDARD" });
-  const hideOmitted = template?.omittedLocked === true;
   return (template?.parts ?? []).flatMap((part, index) => {
-    if (hideOmitted && isAllOmittedTemplatePart(part)) return [];
     const audio = templatePartAudio(part);
     return [
       {
@@ -253,11 +251,6 @@ export function subjectAudioParts(templates: readonly ExamTemplate[], kind: Exam
     options.some((option) => option.audio === "REQUIRED") &&
     options.some((option) => option.audio === "FORBIDDEN");
   return split ? options : [];
-}
-
-export function hasLockedOmittedPart(templates: readonly ExamTemplate[], kind: ExamKind, subjectCode: string): boolean {
-  const template = latestTemplate(templates, { kind, scope: "SUBJECT", partCode: "", subjectCode, buildMode: "STANDARD" });
-  return template?.omittedLocked === true && template.parts.some(isAllOmittedTemplatePart);
 }
 
 export function hasDedicatedParts(templates: readonly ExamTemplate[], kind: ExamKind, subjectCode: string): boolean {

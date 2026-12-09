@@ -123,21 +123,19 @@ class FulfillmentServiceIT extends AbstractIntegrationTest {
                 Instant.now().minusSeconds(600), Instant.now().plusSeconds(3600),
                 5, PromotionScope.ALL);
 
-        // AC-29: đơn PAID mang RESERVED promotion_redemption cùng option_codes, benefits, result_view đầy đủ.
+        // AC-29: đơn PAID mang RESERVED promotion_redemption cùng option_codes, benefits đầy đủ.
         var order1 = fixtures.insertPaidOrder(buyer, product, 150_000L, Instant.now());
         jdbc.update("""
                 UPDATE commerce.purchase_order
                 SET promotion_id = ?, promotion_discount_vnd = 50000, discount_applied = 'PROMOTION_ONLY',
                     option_codes = ARRAY['OPT-X', 'OPT-Y']::text[],
-                    benefits = '{"aiExplanation":true,"strengthWeakness":false,"practice":true}'::jsonb,
-                    result_view = 'SCORE_ONLY'
+                    benefits = '{"aiExplanation":true,"strengthWeakness":false}'::jsonb
                 WHERE id = ?
                 """, autoPromo.getId(), order1.id());
         jdbc.update("""
                 UPDATE commerce.purchase_order_item
                 SET option_codes = ARRAY['OPT-X', 'OPT-Y']::text[],
-                    benefits = '{"aiExplanation":true,"strengthWeakness":false,"practice":true}'::jsonb,
-                    result_view = 'SCORE_ONLY'
+                    benefits = '{"aiExplanation":true,"strengthWeakness":false}'::jsonb
                 WHERE order_id = ?
                 """, order1.id());
         promotionRedemptionService.reserveForOrder(
@@ -160,11 +158,7 @@ class FulfillmentServiceIT extends AbstractIntegrationTest {
         JsonNode grantBenefits = mapper.readTree(grantBenefitsJson);
         assertThat(grantBenefits.path("aiExplanation").asBoolean()).isTrue();
         assertThat(grantBenefits.path("strengthWeakness").asBoolean()).isFalse();
-        assertThat(grantBenefits.path("practice").asBoolean()).isTrue();
-        assertThat(jdbc.queryForObject(
-                "SELECT result_view FROM commerce.entitlement_grant WHERE order_id = ?",
-                String.class, order1.id()))
-                .isEqualTo("SCORE_ONLY");
+        assertThat(grantBenefits.has("practice")).isFalse();
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM commerce.order_history WHERE order_id = ? AND from_state = 'PAID' AND to_state = 'FULFILLED'",
                 Integer.class, order1.id()))

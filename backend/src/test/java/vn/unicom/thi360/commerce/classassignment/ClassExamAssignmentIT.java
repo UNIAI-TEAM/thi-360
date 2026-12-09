@@ -173,8 +173,7 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                                 {
                                   "examIds": [],
                                   "bundleIds": [],
-                                  "attemptsGranted": 2,
-                                  "resultView": "FULL_SOLUTION"
+                                  "attemptsGranted": 2
                                 }
                                 """))
                 .andExpect(status().isBadRequest())
@@ -187,27 +186,11 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                         .content("""
                                 {
                                   "examIds": ["%s"],
-                                  "attemptsGranted": 2,
-                                  "resultView": "FULL_SOLUTION"
+                                  "attemptsGranted": 2
                                 }
                                 """.formatted(publishedExamId)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
-
-        // Invalid resultView -> 400 CLASS_EXAM_RESULT_VIEW_INVALID
-        mockMvc.perform(post("/api/v1/admin/classes/{classId}/exam-assignments", classId)
-                        .with(asUser(Permissions.CLASS_MODIFY))
-                        .header("Idempotency-Key", UUID.randomUUID().toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "examIds": ["%s"],
-                                  "attemptsGranted": 2,
-                                  "resultView": "INVALID_VIEW"
-                                }
-                                """.formatted(publishedExamId)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("CLASS_EXAM_RESULT_VIEW_INVALID"));
 
         // Discontinued exam -> 409 EXAM_NOT_PUBLISHED
         mockMvc.perform(post("/api/v1/admin/classes/{classId}/exam-assignments", classId)
@@ -217,8 +200,7 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                         .content("""
                                 {
                                   "examIds": ["%s"],
-                                  "attemptsGranted": 2,
-                                  "resultView": "SCORE"
+                                  "attemptsGranted": 2
                                 }
                                 """.formatted(discontinuedExamId)))
                 .andExpect(status().isConflict())
@@ -231,7 +213,6 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                 {
                   "examIds": ["%s"],
                   "attemptsGranted": 2,
-                  "resultView": "FULL_SOLUTION",
                   "note": "Đợt luyện tập 1"
                 }
                 """.formatted(publishedExamId);
@@ -271,8 +252,7 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                         .content("""
                                 {
                                   "examIds": ["%s"],
-                                  "attemptsGranted": 5,
-                                  "resultView": "SCORE"
+                                  "attemptsGranted": 5
                                 }
                                 """.formatted(publishedExamId)))
                 .andExpect(status().isConflict())
@@ -298,13 +278,14 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
         UUID targetExamId = serveExam("EX-TGT-" + sfx, "Đề chuyên sâu lớp đích", "PUBLISHED", true);
 
         // Assign targetExam to targetClass (autoGrantNewMembers = true)
-        assignExams(targetClassId, List.of(targetExamId), 2, "SCORE_AND_ANSWERS", true, "Bài lớp đích");
+        assignExams(targetClassId, List.of(targetExamId), 2, true, "Bài lớp đích");
 
-        // Assign nonStorefrontExam to sourceClass (3 attempts, FULL_SOLUTION, autoGrantNewMembers = true)
+        // Assign nonStorefrontExam to sourceClass (3 attempts, autoGrantNewMembers = true)
         JsonNode assignRes = assignExams(
-                sourceClassId, List.of(nonStorefrontExamId), 3, "FULL_SOLUTION", true, "Bài kiểm tra tuần 1");
+                sourceClassId, List.of(nonStorefrontExamId), 3, true, "Bài kiểm tra tuần 1");
         assertThat(assignRes.path("totalGrantsCreated").asInt()).isEqualTo(1);
         UUID assignmentId = UUID.fromString(assignRes.path("assignments").get(0).path("id").asText());
+        assertThat(assignRes.path("assignments").get(0).has("resultView")).isFalse();
 
         // Student1 sees the CLASS card in /api/v1/me/exams with className & no commercial buy buttons,
         // and /api/v1/me/exam-entitlements/{id}/prepare reports grantSource.source = CLASS
@@ -458,7 +439,7 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
         assertThat(publishedNode).isNotNull();
         assertThat(publishedNode.path("examCount").asInt()).isEqualTo(2);
         assertThat(publishedNode.path("activeInClass").asBoolean()).isFalse();
-        assertThat(publishedNode.path("defaultResultView").asText()).isEqualTo("FULL_SOLUTION");
+        assertThat(publishedNode.has("defaultResultView")).isFalse();
         assertThat(publishedNode.path("exams")).hasSize(2);
 
         // Assigning draft bundle -> 409 CLASS_BUNDLE_NOT_PUBLISHED
@@ -469,8 +450,7 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                         .content("""
                                 {
                                   "bundleIds": ["%s"],
-                                  "attemptsGranted": 2,
-                                  "resultView": "FULL_SOLUTION"
+                                  "attemptsGranted": 2
                                 }
                                 """.formatted(draftBundleId)))
                 .andExpect(status().isConflict())
@@ -484,14 +464,13 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                         .content("""
                                 {
                                   "bundleIds": ["%s"],
-                                  "attemptsGranted": 2,
-                                  "resultView": "FULL_SOLUTION"
+                                  "attemptsGranted": 2
                                 }
                                 """.formatted(unavailableBundleId)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CLASS_BUNDLE_UNAVAILABLE"));
 
-        // Assign publishedBundle (exam1, exam2) + overlapping exam1 + standalone exam3 in one request
+        // Assign publishedBundle (exam1, exam2) + overlapping exam1 + standalone exam3
         MvcResult assignRes = mockMvc.perform(post("/api/v1/admin/classes/{classId}/exam-assignments", classId)
                         .with(asUser(Permissions.CLASS_MODIFY))
                         .header("Idempotency-Key", UUID.randomUUID().toString())
@@ -501,7 +480,6 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                                   "bundleIds": ["%s"],
                                   "examIds": ["%s", "%s"],
                                   "attemptsGranted": 2,
-                                  "resultView": "FULL_SOLUTION",
                                   "autoGrantNewMembers": true,
                                   "note": "Giao bộ đề tuần 1"
                                 }
@@ -606,8 +584,7 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                         .content("""
                                 {
                                   "bundleIds": ["%s", "%s"],
-                                  "attemptsGranted": 1,
-                                  "resultView": "SCORE_AND_ANSWERS"
+                                  "attemptsGranted": 1
                                 }
                                 """.formatted(publishedBundleId, secondBundleId)))
                 .andExpect(status().isCreated())
@@ -640,7 +617,6 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                                         {
                                           "bundleIds": ["%s"],
                                           "attemptsGranted": 2,
-                                          "resultView": "FULL_SOLUTION",
                                           "autoGrantNewMembers": true,
                                           "note": "Đợt bộ đề 1"
                                         }
@@ -665,7 +641,6 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                                         {
                                           "bundleIds": ["%s"],
                                           "attemptsGranted": 1,
-                                          "resultView": "SCORE_AND_ANSWERS",
                                           "autoGrantNewMembers": true,
                                           "note": "Đợt bộ đề 2"
                                         }
@@ -841,8 +816,6 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                                   "attemptsPerExam": 3,
                                   "benefitAiExplanation": true,
                                   "benefitStrengthWeakness": false,
-                                  "benefitPractice": false,
-                                  "resultView": "FULL_SOLUTION",
                                   "examIds": [%s]
                                 }
                                 """.formatted(code, name, name, name, kindItemId, idsJson)))
@@ -923,7 +896,6 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
             UUID classId,
             List<UUID> examIds,
             int attemptsGranted,
-            String resultView,
             boolean autoGrant,
             String note)
             throws Exception {
@@ -936,11 +908,10 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                                 {
                                   "examIds": [%s],
                                   "attemptsGranted": %d,
-                                  "resultView": "%s",
                                   "autoGrantNewMembers": %s,
                                   "note": "%s"
                                 }
-                                """.formatted(idsJson, attemptsGranted, resultView, autoGrant, note)))
+                                """.formatted(idsJson, attemptsGranted, autoGrant, note)))
                 .andExpect(status().isCreated())
                 .andReturn();
         return mapper.readTree(res.getResponse().getContentAsString());
@@ -999,10 +970,8 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                         50_000L,
                         2,
                         true,
-                        true,
                         false,
                         null,
-                        "SCORE_AND_ANSWERS",
                         "Mô tả",
                         null)
                 : null;

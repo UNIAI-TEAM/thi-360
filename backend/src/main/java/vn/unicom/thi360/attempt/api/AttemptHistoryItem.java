@@ -34,7 +34,7 @@ public record AttemptHistoryItem(
         BigDecimal maxScore,
         BigDecimal scaleMax,
         HistoryAction action,
-        String resultView,
+        boolean reviewAvailable,
         String faultFlag,
         String faultReason,
         boolean compensated) {

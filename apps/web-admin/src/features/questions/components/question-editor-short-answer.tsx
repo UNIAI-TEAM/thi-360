@@ -1,9 +1,9 @@
 "use client";
 
-import { Button, FormField, IconButton, Input, Select } from "@thi360/ui";
+import { Button, FormField, IconButton, Input, Select, useListFlip } from "@thi360/ui";
 import { Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { Controller, useFieldArray, useFormContext } from "react-hook-form";
 import { draftRowId, type QuestionEditorValues } from "../editor-form";
 import { ANSWER_FORMATS } from "../types";
@@ -20,18 +20,24 @@ export function ShortAnswerEditor({ prefix }: { prefix: BodyPath }) {
   const tFormat = useTranslations("questions.detail.body.answerFormats");
   const announce = useAnnounce();
   const groupId = useId();
+  const listRef = useRef<HTMLUListElement>(null);
   const { control, register } = useFormContext<QuestionEditorValues>();
   const { fields, append, remove } = useFieldArray({ control, name: `${prefix}.blanks.0.answers`, keyName: "rowKey" });
+  useListFlip(
+    listRef,
+    fields.map((field) => field.rowKey),
+  );
   const groupError = useEditorError(`${prefix}.blanks.0.answers`);
 
   return (
     <div className="flex flex-col gap-3">
       <p className="text-body text-text-muted">{t("hint")}</p>
       <GroupError id={`${groupId}-error`} message={groupError} />
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      <ul ref={listRef} className="m-0 flex list-none flex-col gap-2 p-0">
         {fields.map((field, index) => (
           <AnswerRow
             key={field.rowKey}
+            flipKey={field.rowKey}
             prefix={prefix}
             index={index}
             canRemove={fields.length > 1}
@@ -85,12 +91,14 @@ export function ShortAnswerEditor({ prefix }: { prefix: BodyPath }) {
 
 function AnswerRow({
   prefix,
+  flipKey,
   index,
   canRemove,
   onRemove,
   register,
 }: {
   prefix: BodyPath;
+  flipKey: string;
   index: number;
   canRemove: boolean;
   onRemove: () => void;
@@ -101,7 +109,7 @@ function AnswerRow({
   const path = `${prefix}.blanks.0.answers.${index}.value` as const;
   const error = useEditorError(path);
   return (
-    <li className="flex flex-col gap-1">
+    <li data-flip-key={flipKey} className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
         <Input
           id={inputId}

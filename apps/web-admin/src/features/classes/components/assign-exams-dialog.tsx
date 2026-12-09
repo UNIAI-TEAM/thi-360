@@ -18,7 +18,6 @@ import {
   Input,
   Label,
   notify,
-  Select,
   Skeleton,
   StatusChip,
   Textarea,
@@ -34,21 +33,10 @@ import {
   type AssignClassExamsResponse,
   assignClassExams as defaultAssignClassExams,
   CLASSES_QUERY_KEYS,
-  type ClassExamResultView,
   listAssignableClassBundles as defaultListAssignableClassBundles,
   listAssignableClassExams as defaultListAssignableClassExams,
 } from "../api";
 import { resolveClassesErrorMessage } from "../utils";
-
-const VALID_RESULT_VIEWS: readonly ClassExamResultView[] = [
-  "SCORE",
-  "SCORE_AND_ANSWERS",
-  "FULL_SOLUTION",
-];
-
-function isResultView(value: string): value is ClassExamResultView {
-  return (VALID_RESULT_VIEWS as readonly string[]).includes(value);
-}
 
 type AssignableTypeFilter = "ALL" | "BUNDLE" | "EXAM";
 
@@ -138,8 +126,6 @@ function AssignExamsBody({
   const [selectedExamIds, setSelectedExamIds] = useState<string[]>([]);
   const [selectedBundleIds, setSelectedBundleIds] = useState<string[]>([]);
   const [attemptsInput, setAttemptsInput] = useState("1");
-  const [resultView, setResultView] = useState<ClassExamResultView>("SCORE_AND_ANSWERS");
-  const [resultViewTouched, setResultViewTouched] = useState(false);
   const [autoGrantNewMembers, setAutoGrantNewMembers] = useState(true);
   const [note, setNote] = useState("");
   const [examError, setExamError] = useState<string | null>(null);
@@ -210,29 +196,10 @@ function AssignExamsBody({
 
   const hasSelection = selectedExamIds.length > 0 || selectedBundleIds.length > 0;
 
-  const resultViewOptions = useMemo(
-    () =>
-      VALID_RESULT_VIEWS.map((view) => ({
-        value: view,
-        label: t(`examAssignments.resultViews.${view}`),
-      })),
-    [t],
-  );
-
   function toggleExam(exam: AssignableExamItem, checked: boolean) {
     setExamError(null);
     setSubmitError(null);
     rotateIdempotencyKey();
-    const hadNoSelection = selectedExamIds.length === 0 && selectedBundleIds.length === 0;
-    if (
-      checked &&
-      !selectedExamIds.includes(exam.examId) &&
-      hadNoSelection &&
-      !resultViewTouched &&
-      isResultView(exam.defaultResultView)
-    ) {
-      setResultView(exam.defaultResultView);
-    }
     setSelectedExamIds((prev) => {
       if (checked) {
         return prev.includes(exam.examId) ? prev : [...prev, exam.examId];
@@ -245,16 +212,6 @@ function AssignExamsBody({
     setExamError(null);
     setSubmitError(null);
     rotateIdempotencyKey();
-    const hadNoSelection = selectedExamIds.length === 0 && selectedBundleIds.length === 0;
-    if (
-      checked &&
-      !selectedBundleIds.includes(bundle.bundleId) &&
-      hadNoSelection &&
-      !resultViewTouched &&
-      isResultView(bundle.defaultResultView)
-    ) {
-      setResultView(bundle.defaultResultView);
-    }
     setSelectedBundleIds((prev) => {
       if (checked) {
         return prev.includes(bundle.bundleId) ? prev : [...prev, bundle.bundleId];
@@ -347,7 +304,6 @@ function AssignExamsBody({
       ...(selectedExamIds.length > 0 ? { examIds: selectedExamIds } : {}),
       ...(selectedBundleIds.length > 0 ? { bundleIds: selectedBundleIds } : {}),
       attemptsGranted: parsedAttempts,
-      resultView,
       autoGrantNewMembers,
       ...(trimmedNote ? { note: trimmedNote } : {}),
     });
@@ -586,51 +542,30 @@ function AssignExamsBody({
           </p>
         )}
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <FormField
-            label={t("assignExamsDialog.attemptsLabel")}
-            required
-            hint={t("assignExamsDialog.attemptsHint")}
-            error={attemptsError ?? undefined}
-          >
-            {(controlProps) => (
-              <Input
-                {...controlProps}
-                type="number"
-                min={1}
-                max={100}
-                step={1}
-                value={attemptsInput}
-                onChange={(event) => {
-                  setAttemptsError(null);
-                  setSubmitError(null);
-                  rotateIdempotencyKey();
-                  setAttemptsInput(event.target.value);
-                }}
-                disabled={mutation.isPending}
-              />
-            )}
-          </FormField>
-
-          <FormField label={t("assignExamsDialog.resultViewLabel")} required>
-            {(controlProps) => (
-              <Select
-                {...controlProps}
-                value={resultView}
-                onValueChange={(val) => {
-                  if (isResultView(val)) {
-                    setResultViewTouched(true);
-                    setSubmitError(null);
-                    rotateIdempotencyKey();
-                    setResultView(val);
-                  }
-                }}
-                options={resultViewOptions}
-                disabled={mutation.isPending}
-              />
-            )}
-          </FormField>
-        </div>
+        <FormField
+          label={t("assignExamsDialog.attemptsLabel")}
+          required
+          hint={t("assignExamsDialog.attemptsHint")}
+          error={attemptsError ?? undefined}
+        >
+          {(controlProps) => (
+            <Input
+              {...controlProps}
+              type="number"
+              min={1}
+              max={100}
+              step={1}
+              value={attemptsInput}
+              onChange={(event) => {
+                setAttemptsError(null);
+                setSubmitError(null);
+                rotateIdempotencyKey();
+                setAttemptsInput(event.target.value);
+              }}
+              disabled={mutation.isPending}
+            />
+          )}
+        </FormField>
 
         <div className={cn("flex items-start gap-2.5 rounded-lg border border-border bg-subtle px-3 py-2.5")}>
           <Checkbox

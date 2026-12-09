@@ -122,15 +122,13 @@ class BundleFulfillmentIT extends AbstractIntegrationTest {
                 .allSatisfy(row -> assertThat(((Number) row.get("attempts_total")).intValue()).isEqualTo(3));
 
         List<Map<String, Object>> grants = jdbc.queryForList("""
-                SELECT exam_id, attempts, result_view
+                SELECT exam_id, attempts
                 FROM commerce.entitlement_grant
                 WHERE order_id = ?
                 """, orderId);
         assertThat(grants).hasSize(3);
-        assertThat(grants).allSatisfy(row -> {
-            assertThat(((Number) row.get("attempts")).intValue()).isEqualTo(3);
-            assertThat(row.get("result_view")).isEqualTo("SCORE_AND_ANSWERS");
-        });
+        assertThat(grants).allSatisfy(row ->
+            assertThat(((Number) row.get("attempts")).intValue()).isEqualTo(3));
 
         // AC-17: Gửi lại đúng VNPAY IPN với cùng vnp_TxnRef & vnp_TransactionNo -> RspCode=02, không nhân đôi payment/grant/attempts.
         sendIpn(ipnParams)

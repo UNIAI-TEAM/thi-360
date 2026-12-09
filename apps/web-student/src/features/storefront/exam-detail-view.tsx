@@ -391,16 +391,6 @@ export function ExamDetailView({ product }: { product: ProductDetail }) {
                 <dt className="flex-[0_0_13.75rem] text-text-muted">{t("rights.attempts")}</dt>
                 <dd className="flex-[1_1_17.5rem] font-semibold">{t("attemptsPerPurchase", { count: product.attemptsGranted })}</dd>
               </div>
-              {product.resultView && (
-                <div className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-3">
-                  <dt className="flex-[0_0_13.75rem] text-text-muted">{t("rights.resultView")}</dt>
-                  <dd className="flex-[1_1_17.5rem]">
-                    {t.has(`rights.resultViews.${product.resultView}`)
-                      ? t(`rights.resultViews.${product.resultView}`)
-                      : product.resultView}
-                  </dd>
-                </div>
-              )}
               <div className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-3">
                 <dt className="flex-[0_0_13.75rem] text-text-muted">{t("rights.resultTiming")}</dt>
                 <dd className="flex-[1_1_17.5rem]">{t(`rights.${resultTimingKey}`)}</dd>
@@ -411,16 +401,10 @@ export function ExamDetailView({ product }: { product: ProductDetail }) {
                   <YesNo value={product.benefits.aiExplanation} />
                 </dd>
               </div>
-              <div className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-3">
+              <div className="flex flex-wrap gap-x-6 gap-y-2 py-3">
                 <dt className="flex-[0_0_13.75rem] text-text-muted">{t("rights.strengths")}</dt>
                 <dd className="flex-[1_1_17.5rem]">
                   <YesNo value={product.benefits.strengthWeakness} />
-                </dd>
-              </div>
-              <div className="flex flex-wrap gap-x-6 gap-y-2 py-3">
-                <dt className="flex-[0_0_13.75rem] text-text-muted">{t("rights.practice")}</dt>
-                <dd className="flex-[1_1_17.5rem]">
-                  <YesNo value={product.benefits.practice} />
                 </dd>
               </div>
             </dl>

@@ -22,8 +22,6 @@ public record ContentReferenceResponse(
         List<CompetencyOption> competencies,
         @Schema(description = "Cây kiến thức đầy đủ", requiredMode = Schema.RequiredMode.REQUIRED)
         List<KnowledgeNode> knowledgeTree,
-        @Schema(description = "Các dạng bài đang hoạt động", requiredMode = Schema.RequiredMode.REQUIRED)
-        List<CatalogOption> taskTypes,
         @Schema(description = "Tám dạng câu cố định; luôn đủ 8 kể cả khi chưa có giá trị QUESTION_FORMAT",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         List<QuestionTypeOption> questionTypes
@@ -37,7 +35,6 @@ public record ContentReferenceResponse(
         combinations = combinations == null ? List.of() : List.copyOf(combinations);
         competencies = competencies == null ? List.of() : List.copyOf(competencies);
         knowledgeTree = knowledgeTree == null ? List.of() : List.copyOf(knowledgeTree);
-        taskTypes = taskTypes == null ? List.of() : List.copyOf(taskTypes);
         questionTypes = questionTypes == null ? List.of() : List.copyOf(questionTypes);
     }
 }

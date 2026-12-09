@@ -543,7 +543,7 @@ export function CheckoutResultView({
     if (order.state === "FULFILLED") {
       const isFreeVoucher = order.amountDueVnd === 0 && order.voucherDiscountVnd > 0;
       return (
-        <section className="flex flex-col gap-5 rounded-xl border border-border-primary bg-surface p-6">
+        <section className="motion-safe:animate-content-in flex flex-col gap-5 rounded-xl border border-border-primary bg-surface p-6">
           <div className="flex items-start gap-3">
             <CheckCircle2 aria-hidden className="mt-0.5 size-6 shrink-0 text-primary-text" />
             <div className="flex flex-col gap-1.5">
@@ -591,7 +591,7 @@ export function CheckoutResultView({
           : (latestPayment?.responseCode ?? vnpResponseCode);
       const reasonText = ordersT(`vnpayReasons.${mapVnpayResponseCode(reasonCode)}`);
       return (
-        <section className="flex flex-col gap-5 rounded-xl border border-danger/30 bg-surface p-6">
+        <section className="motion-safe:animate-content-in flex flex-col gap-5 rounded-xl border border-danger/30 bg-surface p-6">
           <div role="alert" className="flex items-start gap-3">
             <XCircle aria-hidden className="mt-0.5 size-6 shrink-0 text-danger" />
             <div className="flex flex-col gap-1.5">
@@ -636,7 +636,7 @@ export function CheckoutResultView({
 
     if (order.state === "PENDING_PAYMENT" || order.state === "PAID") {
       return (
-        <section className="flex flex-col gap-5 rounded-xl border border-warning bg-surface p-6">
+        <section className="motion-safe:animate-content-in flex flex-col gap-5 rounded-xl border border-warning bg-surface p-6">
           <div role="status" aria-live="polite" className="flex items-start gap-3">
             <Clock aria-hidden className="mt-0.5 size-6 shrink-0 text-warning" />
             <div className="flex flex-col gap-1.5">
@@ -703,7 +703,7 @@ export function CheckoutResultView({
     }
 
     return (
-      <section className="flex flex-col gap-5 rounded-xl border border-border bg-surface p-6">
+      <section className="motion-safe:animate-content-in flex flex-col gap-5 rounded-xl border border-border bg-surface p-6">
         <div className="flex items-start gap-3">
           <TriangleAlert aria-hidden className="mt-0.5 size-6 shrink-0 text-text-muted" />
           <div className="flex flex-col gap-1.5">

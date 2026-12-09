@@ -1,5 +1,6 @@
 import type { components } from "@thi360/api-client";
-import type { ChildQuestionType, SaveChildQuestionRequest } from "./editor-types";
+import type { ChildQuestionType } from "@/features/content/types";
+import type { SaveChildQuestionRequest } from "./editor-types";
 import { isAnswerFormat, type QuestionBody } from "./types";
 
 /**

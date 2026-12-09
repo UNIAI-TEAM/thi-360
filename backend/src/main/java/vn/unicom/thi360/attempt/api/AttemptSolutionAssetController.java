@@ -22,7 +22,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetMeta;
 
 @RestController
 @RequestMapping("/api/v1/me/attempts")
-@Tag(name = "My Attempts Solution Assets", description = "Tải ảnh/tệp trong lời giải câu hỏi khi xem lại FULL_SOLUTION (BS §15)")
+@Tag(name = "My Attempts Solution Assets", description = "Tải ảnh/tệp trong lời giải câu hỏi của lượt có thể xem lại")
 public class AttemptSolutionAssetController {
 
     private final AttemptSolutionAssetService attemptSolutionAssetService;
@@ -36,7 +36,7 @@ public class AttemptSolutionAssetController {
     }
 
     @GetMapping("/{attemptId}/solution-assets/{assetId}")
-    @Operation(summary = "Tải ảnh hoặc tệp thuộc lời giải câu hỏi trong lượt đã chấm (FULL_SOLUTION)")
+    @Operation(summary = "Tải ảnh hoặc tệp thuộc lời giải câu hỏi trong lượt có thể xem lại")
     @ApiResponse(
             responseCode = "200",
             description = "Nội dung tệp lời giải",

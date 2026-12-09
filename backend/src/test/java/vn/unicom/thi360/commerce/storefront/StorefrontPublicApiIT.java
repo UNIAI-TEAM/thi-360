@@ -615,9 +615,9 @@ class StorefrontPublicApiIT extends AbstractStorefrontIT {
         assertThat(detail.path("omittedEssayGroups").get(0).path("points").decimalValue()).isEqualByComparingTo("2.5");
         assertThat(detail.path("benefits").path("aiExplanation").asBoolean()).isTrue();
         assertThat(detail.path("benefits").path("strengthWeakness").asBoolean()).isFalse();
-        assertThat(detail.path("benefits").path("practice").asBoolean()).isTrue();
+        assertThat(detail.path("benefits").has("practice")).isFalse();
         assertThat(detail.path("benefits").path("note").asText()).isEqualTo("Ghi chu");
-        assertThat(detail.path("resultView").asText()).isEqualTo("SCORE_AND_ANSWERS");
+        assertThat(detail.has("resultView")).isFalse();
     }
 
     @Test

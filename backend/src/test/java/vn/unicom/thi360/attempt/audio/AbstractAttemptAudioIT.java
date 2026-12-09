@@ -138,7 +138,6 @@ abstract class AbstractAttemptAudioIT extends AbstractIntegrationTest {
                 examId,
                 attempts,
                 List.of(),
-                "SCORE_AND_ANSWERS",
                 serving.version().versionNo());
     }
 
@@ -343,7 +342,6 @@ abstract class AbstractAttemptAudioIT extends AbstractIntegrationTest {
                         "ANH",
                         "G12",
                         "TH",
-                        null,
                         null,
                         null,
                         List.of(),

@@ -156,14 +156,14 @@ describe("tab Thông tin bán: dải giá đang bán", () => {
 
   it("bản đang bán khác bản làm việc: hiện giá đang bán, các trường khác và lối so sánh", async () => {
     listingServer(
-      listingWire({ published: publishedWire({ listPriceVnd: 199000, attemptsGranted: 2, resultView: "SCORE" }) }),
+      listingWire({ published: publishedWire({ listPriceVnd: 199000, attemptsGranted: 2, benefitAiExplanation: false }) }),
     ).install();
     renderListingTab();
 
     const note = await screen.findByRole("note", { name: "Giá đang bán: 199.000 đ · Sẽ đổi khi công bố" });
     expect(note).toHaveTextContent("giá bán (199.000 đ → 249.000 đ)");
     expect(note).toHaveTextContent("số lượt (2 → 3)");
-    expect(note).toHaveTextContent("mức xem kết quả");
+    expect(note).toHaveTextContent("quyền lợi");
     expect(note).toHaveTextContent("Học viên vẫn mua theo bản v2 cho tới khi công bố lại.");
     expect(within(note).getByRole("link", { name: "So sánh với bản v2" })).toHaveAttribute("href", `/exams/${EXAM_ID}/versions`);
   });
@@ -221,15 +221,19 @@ describe("tab Thông tin bán: lưu", () => {
     await user.click(saveButton());
 
     await waitFor(() => expect(server.calls("PUT", LISTING_PATH)).toHaveLength(1));
-    expect(server.calls("PUT", LISTING_PATH)[0]!.body).toMatchObject({
+    const putBody = server.calls("PUT", LISTING_PATH)[0]!.body as Record<string, unknown>;
+    expect(putBody).toEqual({
       expectedRevision: 7,
+      coverAssetId: "33333333-3333-3333-3333-333333333333",
+      summary: "Short description of the card",
+      description: "Exam description shown on the detail page.",
+      objectives: "Get used to the time pressure.",
+      audience: "Grade 12 students.",
       listPriceVnd: 300000,
       attemptsGranted: 3,
-      resultView: "SCORE_AND_ANSWERS",
       benefitAiExplanation: true,
-      benefitPractice: false,
-      description: "Exam description shown on the detail page.",
-      coverAssetId: "33333333-3333-3333-3333-333333333333",
+      benefitStrengthWeakness: true,
+      benefitNote: "",
     });
 
     await user.clear(await attempts());
@@ -402,8 +406,10 @@ describe("tab Thông tin bán: chỉ xem", () => {
     const form = await screen.findByRole("form", { name: "Thông tin bán" });
     await waitFor(() => expect(within(form).getByRole("textbox", { name: /Giá bán/ })).toBeDisabled());
     for (const box of within(form).getAllByRole("textbox")) expect(box).toBeDisabled();
-    for (const box of within(form).getAllByRole("checkbox")) expect(box).toBeDisabled();
-    for (const radio of within(form).getAllByRole("radio")) expect(radio).toBeDisabled();
+    const checkboxes = within(form).getAllByRole("checkbox");
+    expect(checkboxes).toHaveLength(2);
+    for (const box of checkboxes) expect(box).toBeDisabled();
+    expect(within(form).queryByRole("radio")).not.toBeInTheDocument();
     expect(within(form).getByRole("spinbutton", { name: /Số lượt/ })).toBeDisabled();
     expect(within(form).getByText("249.000 đ")).toBeInTheDocument();
 
@@ -424,6 +430,37 @@ describe("tab Thông tin bán: chỉ xem", () => {
     expect(await price()).toBeEnabled();
     expect(screen.queryByText(/Bạn chỉ có quyền xem thông tin bán/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Bỏ ảnh" })).toBeInTheDocument();
+  });
+});
+
+describe("tab Thông tin bán: quyền lợi sau khi mua (UNI-3123 AC-1)", () => {
+  it("vi: chỉ còn Giải thích bằng AI, Đánh giá điểm mạnh, điểm yếu và ghi chú; không còn Ôn luyện bổ sung hay Mức xem kết quả", async () => {
+    listingServer().install();
+    renderListingTab({ locale: "vi" });
+
+    const form = await screen.findByRole("form", { name: "Thông tin bán" });
+    const checkboxes = within(form).getAllByRole("checkbox");
+    expect(checkboxes).toHaveLength(2);
+    expect(within(form).getByText("Giải thích bằng AI")).toBeInTheDocument();
+    expect(within(form).getByText("Đánh giá điểm mạnh, điểm yếu")).toBeInTheDocument();
+    expect(within(form).getByRole("textbox", { name: "Giới hạn áp dụng của quyền lợi" })).toBeInTheDocument();
+    expect(within(form).queryByText("Ôn luyện bổ sung")).not.toBeInTheDocument();
+    expect(within(form).queryByText("Xem kết quả")).not.toBeInTheDocument();
+    expect(within(form).queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("en: chỉ còn AI explanations, Strengths and weaknesses review và ghi chú; không còn Extra practice hay Result view", async () => {
+    listingServer().install();
+    renderListingTab({ locale: "en" });
+
+    const form = await screen.findByRole("form", { name: "Listing" });
+    expect(within(form).getAllByRole("checkbox")).toHaveLength(2);
+    expect(within(form).getByText("AI explanations")).toBeInTheDocument();
+    expect(within(form).getByText("Strengths and weaknesses review")).toBeInTheDocument();
+    expect(within(form).getByRole("textbox", { name: "Limits of the benefits" })).toBeInTheDocument();
+    expect(within(form).queryByText("Extra practice")).not.toBeInTheDocument();
+    expect(within(form).queryByText("Result view")).not.toBeInTheDocument();
+    expect(within(form).queryByRole("radio")).not.toBeInTheDocument();
   });
 });
 

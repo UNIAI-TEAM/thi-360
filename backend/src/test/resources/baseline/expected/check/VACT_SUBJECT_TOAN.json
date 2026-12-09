@@ -202,7 +202,7 @@
       "subjectCode" : "TOAN"
     } ],
     "totalMinutes" : "n:60",
-    "totalPoints" : "n:0",
+    "totalPoints" : "n:300",
     "totalQuestions" : "n:30"
   } ],
   "printedQuestions" : "n:30",
@@ -214,5 +214,5 @@
   } ],
   "stale" : false,
   "status" : "INVALID",
-  "totalPoints" : "n:0"
+  "totalPoints" : "n:300"
 }

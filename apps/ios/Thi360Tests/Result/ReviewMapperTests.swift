@@ -6,7 +6,6 @@ final class ReviewMapperTests: XCTestCase {
     func testCertifiedFixturesDecodeAndMapCleanly() throws {
         let fullPayload = try ResultTestFixtures.decodeReviewPayload(variant: "full-solution")
         let fullModel = ReviewMapper.map(fullPayload)
-        XCTAssertEqual(fullModel.resultView, .fullSolution)
         XCTAssertEqual(fullModel.state, .scored)
         XCTAssertEqual(fullModel.parts.count, 1)
         XCTAssertEqual(fullModel.groups.count, 3)
@@ -18,11 +17,6 @@ final class ReviewMapperTests: XCTestCase {
             XCTFail("Expected last group to be a QUESTION_SET")
         }
 
-        let saPayload = try ResultTestFixtures.decodeReviewPayload(variant: "score-and-answers")
-        let saModel = ReviewMapper.map(saPayload)
-        XCTAssertEqual(saModel.resultView, .scoreAndAnswers)
-        XCTAssertEqual(saModel.groups.first?.outcome, .correct)
-
         let pendingPayload = try ResultTestFixtures.decodeReviewPayload(variant: "pending-review")
         let pendingModel = ReviewMapper.map(pendingPayload)
         XCTAssertEqual(pendingModel.state, .pendingReview)
@@ -30,6 +24,58 @@ final class ReviewMapperTests: XCTestCase {
         XCTAssertTrue(pendingModel.groups(for: pendingModel.parts[0]).isEmpty)
         XCTAssertFalse(pendingModel.groups(for: pendingModel.parts[1]).isEmpty)
         XCTAssertFalse(pendingModel.groups(for: pendingModel.parts[2]).isEmpty)
+    }
+
+    func testLegacyScoreFixturesMapAcrossThreeR13States() throws {
+        let scoredPayload = try ResultTestFixtures.decodeLegacyScoreReviewPayload(variant: "legacy-score-scored")
+        let scoredModel = ReviewMapper.map(scoredPayload)
+        XCTAssertEqual(scoredModel.state, .scored)
+        XCTAssertEqual(scoredModel.groups.count, 2)
+        let scoredMcq = scoredModel.groups[0]
+        XCTAssertEqual(scoredMcq.outcome, .correct)
+        XCTAssertTrue(scoredMcq.mode.reviewData?.visibleSolutionHtml?.contains("Lời giải trắc nghiệm") == true)
+        if case let .singleChoice(_, _, _, _, _, options) = scoredMcq.item {
+            XCTAssertEqual(options.first(where: { $0.id == "A" })?.correct, true)
+        } else {
+            XCTFail("Expected SINGLE_CHOICE in legacy-score-scored")
+        }
+        let scoredEssay = scoredModel.groups[1]
+        XCTAssertEqual(scoredEssay.outcome, .correct)
+        XCTAssertTrue(scoredEssay.mode.reviewData?.visibleSolutionHtml?.contains("Lời giải tự luận đã chấm") == true)
+        XCTAssertEqual(scoredEssay.mode.reviewData?.essay?.comment, "Nhận xét tự luận đã chấm")
+
+        let pendingPayload = try ResultTestFixtures.decodeLegacyScoreReviewPayload(variant: "legacy-score-pending-review")
+        let pendingModel = ReviewMapper.map(pendingPayload)
+        XCTAssertEqual(pendingModel.state, .pendingReview)
+        XCTAssertEqual(pendingModel.groups.count, 1)
+        XCTAssertEqual(pendingModel.groups[0].outcome, .correct)
+        XCTAssertTrue(pendingModel.groups[0].mode.reviewData?.visibleSolutionHtml?.contains("Lời giải trắc nghiệm") == true)
+
+        let regradingPayload = try ResultTestFixtures.decodeLegacyScoreReviewPayload(variant: "legacy-score-regrading") { root in
+            let firstPart = (root["parts"] as? [[String: Any]])?.first
+            let partId = (firstPart?["partId"] as? String) ?? "p1"
+            let partCode = (firstPart?["partCode"] as? String) ?? "P1"
+            var items = (root["items"] as? [[String: Any]]) ?? []
+            items.append([
+                "itemId": "reopened-essay",
+                "partId": partId,
+                "partCode": partCode,
+                "ord": 2,
+                "displayNo": 3,
+                "questionType": "ESSAY",
+                "content": "<p>Tự luận vừa mở lại</p>",
+                "outcome": "PENDING_REVIEW",
+                "pointsMax": 2.0
+            ])
+            root["items"] = items
+        }
+        let regradingModel = ReviewMapper.map(regradingPayload)
+        XCTAssertEqual(regradingModel.state, .pendingReview)
+        XCTAssertEqual(regradingModel.groups.count, 2)
+        XCTAssertFalse(regradingModel.groups.contains(where: { $0.id == "reopened-essay" }))
+        XCTAssertTrue(regradingModel.groups[0].mode.reviewData?.visibleSolutionHtml?.contains("Lời giải trắc nghiệm") == true)
+        XCTAssertTrue(regradingModel.groups[1].mode.reviewData?.visibleSolutionHtml?.contains("Lời giải tự luận đã chấm") == true)
+        XCTAssertEqual(regradingModel.groups[1].mode.reviewData?.essay?.comment, "Nhận xét giữ lại khi chấm lại")
     }
 
     func testSetOutcome() throws {

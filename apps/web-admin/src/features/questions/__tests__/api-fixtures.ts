@@ -80,7 +80,6 @@ export function apiSummary(web: QuestionSummary, overrides: Partial<ApiSummary> 
     difficultyCode: web.difficultyCode,
     knowledge: apiKnowledge(web.knowledge),
     ...(web.competencyCode != null && { competencyCode: web.competencyCode }),
-    ...(web.taskTypeCode != null && { taskTypeCode: web.taskTypeCode }),
     tagCodes: [...web.tagCodes],
     hasSolution: web.hasSolution,
     version: web.status === "DRAFT" ? 0 : web.version,
@@ -249,7 +248,6 @@ export function apiSnapshot(web: QuestionDetail): ApiSnapshot {
     ...(web.sourceCode != null && { sourceCode: web.sourceCode }),
     ...(web.subjectCode ? { subjectItemId: `item-${web.subjectCode}` } : {}),
     tagItemIds: web.tagCodes.map((code) => `item-${code}`),
-    ...(web.taskTypeCode != null && { taskTypeItemId: `item-${web.taskTypeCode}` }),
   };
 }
 
@@ -268,7 +266,7 @@ export const apiVersionItem = (
 });
 
 /**
- * `GET /catalog/options` cho mọi nhóm: mỗi mã của `reference.json` (môn, khối, mức độ, dạng bài, nhãn) có id `item-<mã>`
+ * `GET /catalog/options` cho mọi nhóm: mỗi mã của `reference.json` (môn, khối, mức độ, nhãn) có id `item-<mã>`
  * (khớp `apiSnapshot`/`toWireBody`), cộng `extra` theo nhóm.
  */
 export function stubCatalogOptions(extra: Record<string, { id: string; code: string }[]> = {}): void {
@@ -277,7 +275,6 @@ export function stubCatalogOptions(extra: Record<string, { id: string; code: str
     ...reference.subjects,
     ...reference.grades,
     ...reference.difficulties,
-    ...reference.taskTypes,
     ...reference.tags,
     ...reference.competencies,
   ].map((entry) => ({ id: `item-${entry.code}`, code: entry.code }));
@@ -386,7 +383,7 @@ export function installQuestionsApi(
     const match = (question: QuestionDetail): boolean => {
       const q = text(query.keyword);
       if (q && !`${question.code} ${question.contentPreview}`.toLowerCase().includes(q)) return false;
-      for (const key of ["subjectCode", "gradeCode", "difficultyCode", "type", "taskTypeCode", "competencyCode", "status"] as const) {
+      for (const key of ["subjectCode", "gradeCode", "difficultyCode", "type", "competencyCode", "status"] as const) {
         if (query[key] !== undefined && query[key] !== null && question[key] !== query[key]) return false;
       }
       if (query.tagCodes && !question.tagCodes.includes((query.tagCodes as string[])[0] ?? "")) return false;
@@ -525,7 +522,6 @@ export function installQuestionsApi(
       difficultyCode: String(body.difficultyCode ?? ""),
       knowledge: (body.knowledge as QuestionDetail["knowledge"] | undefined) ?? [],
       competencyCode: (body.competencyCode as string | undefined) ?? null,
-      taskTypeCode: (body.taskTypeCode as string | undefined) ?? null,
       tagCodes: (body.tagCodes as string[] | undefined) ?? [],
       hasSolution: Boolean(body.solution),
       version: 1,
@@ -565,7 +561,6 @@ export function installQuestionsApi(
     question.difficultyCode = String(body.difficultyCode ?? question.difficultyCode);
     // Máy chủ coi trường vắng là xóa giá trị (yêu cầu sửa gửi đủ trạng thái cuối).
     question.competencyCode = (body.competencyCode as string | undefined) ?? null;
-    question.taskTypeCode = (body.taskTypeCode as string | undefined) ?? null;
     question.knowledge = (body.knowledge as QuestionDetail["knowledge"] | undefined) ?? question.knowledge;
     question.tagCodes = (body.tagCodes as string[] | undefined) ?? question.tagCodes;
     question.content = String(body.content ?? question.content);
@@ -737,7 +732,7 @@ function localizeNames(value: unknown, locale: "vi" | "en"): unknown {
 
 /**
  * `GET /content-reference` dựng từ `src/test/fixtures/content-reference.json`: cùng môn, khối,
- * mức độ, nhãn, dạng bài và cây kiến thức (mã MAPID `1D4-…`) mà các câu mẫu tham chiếu.
+ * mức độ, nhãn và cây kiến thức (mã MAPID `1D4-…`) mà các câu mẫu tham chiếu.
  */
 export function apiReferenceFromFixture(locale: "vi" | "en" = "vi"): ContentReferenceResponse {
   const reference = localizeNames(referenceFixture, locale) as unknown as ContentReference;
@@ -745,7 +740,6 @@ export function apiReferenceFromFixture(locale: "vi" | "en" = "vi"): ContentRefe
     subjects: reference.subjects,
     grades: reference.grades,
     difficulties: reference.difficulties,
-    taskTypes: reference.taskTypes,
     questionTypes: reference.questionTypes,
     tags: reference.tags,
     combinations: reference.combinations,

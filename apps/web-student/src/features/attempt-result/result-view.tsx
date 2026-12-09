@@ -70,6 +70,7 @@ import {
   resolveCatalogLabel,
   resolveResultStatusTone,
 } from "./format";
+import { AnimatedScore } from "./animated-score";
 import { SegmentBreakdownSection } from "./segment-breakdown-section";
 import { ThinkingSubsections } from "./thinking-subsections";
 import { useInlineOverflow } from "./use-inline-overflow";
@@ -128,11 +129,13 @@ function StatBuckets({
         ))}
       </div>
 
-      <div aria-hidden className="flex h-2.5 overflow-hidden rounded-full bg-subtle">
-        {correct > 0 && <span className="bg-success" style={{ width: `${(correct / denom) * 100}%` }} />}
-        {partial > 0 && <span className="bg-warning" style={{ width: `${(partial / denom) * 100}%` }} />}
-        {wrong > 0 && <span className="bg-danger" style={{ width: `${(wrong / denom) * 100}%` }} />}
-        {pending > 0 && <span className="bg-info" style={{ width: `${(pending / denom) * 100}%` }} />}
+      <div aria-hidden className="h-2.5 overflow-hidden rounded-full bg-subtle">
+        <div className="student-progress-bar flex h-full w-full">
+          {correct > 0 && <span className="bg-success" style={{ width: `${(correct / denom) * 100}%` }} />}
+          {partial > 0 && <span className="bg-warning" style={{ width: `${(partial / denom) * 100}%` }} />}
+          {wrong > 0 && <span className="bg-danger" style={{ width: `${(wrong / denom) * 100}%` }} />}
+          {pending > 0 && <span className="bg-info" style={{ width: `${(pending / denom) * 100}%` }} />}
+        </div>
       </div>
 
       <p className="text-caption text-text-muted tabular-nums">
@@ -272,10 +275,12 @@ function PartBreakdownCard({
         )}
       </div>
       {stats && (
-        <div aria-hidden className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-subtle">
-          {correct > 0 && <span className="rounded-full bg-success" style={{ width: `${(correct / total) * 100}%` }} />}
-          {partial > 0 && <span className="rounded-full bg-warning" style={{ width: `${(partial / total) * 100}%` }} />}
-          {wrong > 0 && <span className="rounded-full bg-danger/30" style={{ width: `${(wrong / total) * 100}%` }} />}
+        <div aria-hidden className="h-2 overflow-hidden rounded-full bg-subtle">
+          <div className="student-progress-bar flex h-full w-full gap-0.5">
+            {correct > 0 && <span className="rounded-full bg-success" style={{ width: `${(correct / total) * 100}%` }} />}
+            {partial > 0 && <span className="rounded-full bg-warning" style={{ width: `${(partial / total) * 100}%` }} />}
+            {wrong > 0 && <span className="rounded-full bg-danger/30" style={{ width: `${(wrong / total) * 100}%` }} />}
+          </div>
         </div>
       )}
     </article>
@@ -796,11 +801,10 @@ function LoadedResultContent({
   const reviewHref = `/attempts/${encodeURIComponent(attemptId)}/review`;
   const canOpenReview =
     result.reviewAvailable === true &&
-    result.resultView !== "SCORE" &&
     (result.state === "SCORED" || result.state === "PENDING_REVIEW");
 
   return (
-    <>
+    <div className="motion-safe:animate-content-in flex flex-col gap-6">
       <div className="flex flex-col gap-2.5">
         <p className="text-overline font-semibold tracking-overline text-warning uppercase">{t("eyebrow")}</p>
         <h1 data-exam-content className="text-h1 font-bold wrap-break-word text-text">
@@ -949,9 +953,11 @@ function LoadedResultContent({
                     </span>
                   )}
                   <div className="flex flex-wrap items-baseline gap-2 tabular-nums">
-                    <span className="text-display font-bold text-primary-900">
-                      {formatScoreValue(resolvedScore.score, locale)}
-                    </span>
+                    <AnimatedScore
+                      score={resolvedScore.score}
+                      locale={locale}
+                      className="text-display font-bold text-primary-900"
+                    />
                     {resolvedScore.max != null && (
                       <span className="text-h2 font-semibold text-text-muted">
                         /{formatScoreValue(resolvedScore.max, locale)}
@@ -1017,10 +1023,7 @@ function LoadedResultContent({
             <Button asChild variant="secondary" className="h-11">
               <Link href="/history">{t("backToHistory")}</Link>
             </Button>
-            {result.resultView === "SCORE" && (
-              <span className="text-body text-text-muted">{t("actions.scoreOnlyNote")}</span>
-            )}
-            {result.resultView !== "SCORE" && result.state === "PENDING_REVIEW" && result.reviewAvailable && (
+            {result.state === "PENDING_REVIEW" && result.reviewAvailable && (
               <span className="text-body text-text-muted">{t("actions.pendingReviewNote")}</span>
             )}
           </div>
@@ -1191,6 +1194,6 @@ function LoadedResultContent({
           locale={locale}
         />
       )}
-    </>
+    </div>
   );
 }

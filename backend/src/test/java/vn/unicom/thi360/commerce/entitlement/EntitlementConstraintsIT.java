@@ -170,9 +170,9 @@ class EntitlementConstraintsIT extends EntitlementIntegrationTest {
         jdbc.update(
                 """
                 INSERT INTO commerce.entitlement_grant
-                    (id, entitlement_id, kind, order_id, order_code, exam_id, attempts, result_view, exam_version_no,
+                    (id, entitlement_id, kind, order_id, order_code, exam_id, attempts, exam_version_no,
                      granted_at, granted_by)
-                VALUES (?, ?, 'PURCHASE', ?, ?, ?, ?, 'FULL', 1, now(), 'SYSTEM')
+                VALUES (?, ?, 'PURCHASE', ?, ?, ?, ?, 1, now(), 'SYSTEM')
                 """,
                 id, entitlementId, orderId, orderCode, examId, attempts);
     }
@@ -181,9 +181,9 @@ class EntitlementConstraintsIT extends EntitlementIntegrationTest {
         jdbc.update(
                 """
                 INSERT INTO commerce.entitlement_grant
-                    (id, entitlement_id, kind, exam_id, compensation_attempt_id, attempts, result_view,
+                    (id, entitlement_id, kind, exam_id, compensation_attempt_id, attempts,
                      exam_version_no, granted_at, granted_by, reason)
-                VALUES (?, ?, 'COMPENSATION', ?, ?, 1, 'FULL', 1, now(), ?, 'test')
+                VALUES (?, ?, 'COMPENSATION', ?, ?, 1, 1, now(), ?, 'test')
                 """,
                 id, entitlementId, examId, attemptId, newId().toString());
     }

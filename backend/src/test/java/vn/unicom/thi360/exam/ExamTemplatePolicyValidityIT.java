@@ -20,48 +20,40 @@ import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.exam.application.ExamCheckValidity;
 import vn.unicom.thi360.identity.spi.Permissions;
 
-/** A saved VALID check must not authorize a publish once the template policy (publishable, omitted_locked) changed. */
+/** Saved checks stamped under an older rules version become NEEDS_RECHECK (RULES_CHANGED) under UNI_1769. */
 @Transactional
 class ExamTemplatePolicyValidityIT extends AbstractIntegrationTest {
-    private static final String TEMPLATE = "THPTQG_LITERATURE_2025";
-
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper mapper;
     @Autowired private ExamCheckValidity validity;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
 
     @Test
-    void savedValidCheckWithoutPolicyIsStaleOncePublishableTurnsFalse() throws Exception {
-        flags("publishable = true");
+    void olderRulesStampBecomesNeedsRecheckUntilRechecked() throws Exception {
         UUID id = examId("TEST-THPTQG-02");
-        assertThat(check(id).path("status").asText()).isEqualTo("VALID");
+        JsonNode initial = check(id);
+        assertThat(initial.path("status").asText()).isEqualTo("VALID");
+        assertThat(initial.path("groups").findValuesAsText("code")).doesNotContain("TEMPLATE_NOT_PUBLISHABLE");
         assertThat(policy(id)).isNull();
         assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo("VALID");
 
-        flags("publishable = false");
-        assertStaleAndPublishRefused(id);
+        // Simulate a persisted check run from before UNI-1769 (stamped with FTM_R12).
+        jdbc.update("UPDATE exam.exam_check_run SET result = jsonb_set(result, '{rulesStamp}', '\"FTM_R12\"'::jsonb) "
+                + "WHERE exam_id = ?", id);
+        entityManager.clear();
+
+        var assessment = validity.assess(List.of(id)).get(id);
+        assertThat(assessment.status()).isEqualTo("NEEDS_RECHECK");
+        assertThat(assessment.invalidReason()).isEqualTo("RULES_CHANGED");
+        assertThat(listedAs(id, "NEEDS_RECHECK")).isTrue();
+        String refused = mockMvc.perform(publish(id, null)).andExpect(status().isConflict())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(refused).contains("CHECK_REQUIRED");
 
         JsonNode recheck = check(id);
-        assertThat(recheck.path("status").asText()).isEqualTo("INVALID");
-        assertThat(recheck.path("groups").findValuesAsText("code")).contains("TEMPLATE_NOT_PUBLISHABLE");
-        assertThat(policy(id)).isEqualTo("{\"unpublishable\": true}");
-        assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo("INVALID");
-    }
-
-    @Test
-    void savedValidCheckIsStaleOnceOmittedLockedTurnsTrue() throws Exception {
-        flags("publishable = true, omitted_locked = false");
-        UUID id = examId("TEST-THPTQG-02");
-        assertThat(check(id).path("status").asText()).isEqualTo("VALID");
-
-        // V1 omitted_locked still participates in templatePolicy and invalidates a prior check.
-        flags("omitted_locked = true");
-        assertStaleAndPublishRefused(id);
-
-        JsonNode recheck = check(id);
-        assertThat(mapper.readTree(policy(id)).fieldNames()).toIterable().containsExactlyInAnyOrder("omittedLocked", "lockHash");
-        assertThat(mapper.readTree(policy(id)).path("omittedLocked").asBoolean()).isTrue();
-        assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo(recheck.path("status").asText());
+        assertThat(recheck.path("status").asText()).isEqualTo("VALID");
+        assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo("VALID");
+        mockMvc.perform(publish(id, recheck)).andExpect(status().isOk());
     }
 
     @Test
@@ -74,54 +66,6 @@ class ExamTemplatePolicyValidityIT extends AbstractIntegrationTest {
         assertThat(listedAs(id, "VALID")).isTrue();
 
         mockMvc.perform(publish(id, result)).andExpect(status().isOk());
-    }
-
-    @Test
-    void twoActiveDefaultTemplatesResolveUnpublishableByYearThenCode() throws Exception {
-        flags("publishable = true");
-        UUID id = examId("TEST-THPTQG-02");
-        assertThat(check(id).path("status").asText()).isEqualTo("VALID");
-
-        // Same year (2025), lower C-collation code ('...2024_OLD' < '...2025'): publishable=true winner keeps it VALID.
-        insertDefaultLiterature("THPTQG_LITERATURE_2024_OLD", 2025, false);
-        assertThat(validity.assess(List.of(id)).get(id).status()).isEqualTo("VALID");
-
-        // Same year (2025), higher C-collation code ('...2025_Z' > '...2025'): unpublishable winner makes it stale.
-        insertDefaultLiterature("THPTQG_LITERATURE_2025_Z", 2025, false);
-        assertStaleAndPublishRefused(id);
-        JsonNode tieCheck = check(id);
-        assertThat(tieCheck.path("status").asText()).isEqualTo("INVALID");
-        assertThat(tieCheck.path("groups").findValuesAsText("code")).contains("TEMPLATE_NOT_PUBLISHABLE");
-
-        // Newer structure_year (2026) beats 2025 regardless of code, flipping back to publishable=true -> VALID on recheck.
-        insertDefaultLiterature("THPTQG_LITERATURE_2026_A", 2026, true);
-        assertStaleAndPublishRefused(id);
-        assertThat(check(id).path("status").asText()).isEqualTo("VALID");
-    }
-
-    private void insertDefaultLiterature(String code, int structureYear, boolean publishable) {
-        jdbc.update("INSERT INTO exam.exam_template (code, kind_code, scope, subject_code, structure_year, matrix_year, "
-                + "timing, build_mode, is_default, publishable, structure, active) "
-                + "VALUES (?, 'THPTQG', 'SUBJECT', 'VAN', ?, ?, 'PER_PART', 'STANDARD', true, ?, "
-                + "'{\"parts\":[]}'::jsonb, true)", code, structureYear, structureYear, publishable);
-        entityManager.clear();
-    }
-
-    /** The check reads templates through JPA; drop the session cache so it sees the changed flag like a new request. */
-    private void flags(String assignments) {
-        jdbc.update("UPDATE exam.exam_template SET " + assignments + " WHERE code = ?", TEMPLATE);
-        entityManager.clear();
-    }
-
-    private void assertStaleAndPublishRefused(UUID id) throws Exception {
-        var assessment = validity.assess(List.of(id)).get(id);
-        assertThat(assessment.status()).isEqualTo("NEEDS_RECHECK");
-        assertThat(assessment.invalidReason()).isEqualTo("CONFIG_CHANGED");
-        assertThat(listedAs(id, "NEEDS_RECHECK")).isTrue();
-        String body = mockMvc.perform(publish(id, null)).andExpect(status().isConflict())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(body).contains("CHECK_REQUIRED");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM exam.exam_version WHERE exam_id = ?", Long.class, id)).isZero();
     }
 
     private MockHttpServletRequestBuilder publish(UUID id, JsonNode checked) throws Exception {

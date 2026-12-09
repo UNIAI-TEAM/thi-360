@@ -141,6 +141,7 @@ describe("RBAC, điều hướng danh sách /exams và redirect /exams/new?exam=
       "Kiểm tra và xem trước",
       "Phiên bản và công bố",
       "Ngừng bán",
+      expect.stringMatching(/^Xóa bài thi/),
     ]);
 
     await user.click(within(menu).getByRole("menuitem", { name: "Thông tin chung" }));

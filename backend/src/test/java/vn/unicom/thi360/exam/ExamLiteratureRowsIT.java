@@ -76,31 +76,25 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         publish(base);
     }
 
-    /** ES-Q-4: THPTQG Ngữ văn is edited like the others, and the ban of its template on publishing stays. */
+    /** ES-Q-4 / UNI-1769: THPTQG Ngữ văn is edited like the others and can now publish freely. */
     @Test
-    void addedRowsOfThptqgAreGeneratedAndOnlyTheTemplateBanIsLeft() throws Exception {
+    void addedRowsOfThptqgAreGeneratedAndPublishWithoutTemplateBan() throws Exception {
         String base = create("THPTQG", "SUBJECT", null, "VAN", null);
         JsonNode before = structure(base);
         fillSource(addRow(before.deepCopy(), 2, null).path("requiredPointsPerQuestion").decimalValue());
-        assertThat(errors(check(base))).containsExactly("TEMPLATE_NOT_PUBLISHABLE");
+        assertThat(errors(check(base))).isEmpty();
         ObjectNode edited = before.deepCopy();
         String single = addRow(edited, 2, null).path("name").asText();
         String set = addRow(edited, 5, 5).path("name").asText();
         save(base, before, edited);
 
         JsonNode result = check(base);
-        assertThat(errors(result)).as(issues(result).toString()).containsExactly("TEMPLATE_NOT_PUBLISHABLE");
+        assertThat(errors(result)).as(issues(result).toString()).isEmpty();
         JsonNode saved = structure(base);
         JsonNode paper = preview(base);
         assertThat(items(paper, blockId(saved, single))).hasSize(2);
         assertThat(items(paper, blockId(saved, set))).hasSize(1).allSatisfy(item -> assertThat(item.path("children")).hasSize(5));
-        ObjectNode body = mapper.createObjectNode().put("expectedRevision", exam(base).path("revision").asLong());
-        body.putArray("pathIds").add("default");
-        JsonNode refused = mapper.readTree(mockMvc.perform(post(base + "/publish").with(asUser(Permissions.EXAM_PUBLISH))
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .contentType(MediaType.APPLICATION_JSON).content(body.toString()))
-                .andExpect(status().is4xxClientError()).andReturn().getResponse().getContentAsString());
-        assertThat(refused.path("code").asText()).isEqualTo("PATH_NOT_VALID");
+        publish(base);
     }
 
     @Test
@@ -519,24 +513,11 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
 
     @ParameterizedTest
     @CsvSource({"HSCA,1", "SP2E,1", "SPT,1", "VSAT,3"})
-    void anOmittedRowCannotBeRemovedUnlessItWasMissing(String kind, int part) throws Exception {
+    void anOmittedRowCanBeRemovedDirectly(String kind, int part) throws Exception {
         String base = create(kind, "SUBJECT", null, "VAN", null);
         JsonNode before = structure(base);
         ObjectNode edited = before.deepCopy();
         ((ArrayNode) edited.at("/parts/" + part + "/sections/0/blocks")).remove(0);
-        ObjectNode body = mapper.createObjectNode().put("expectedRevision", before.path("revision").asLong());
-        body.set("parts", edited.path("parts"));
-        JsonNode refused = json(put(base + "/structure").with(asUser(Permissions.EXAM_MODIFY))
-                .contentType(MediaType.APPLICATION_JSON).content(body.toString()), 422);
-        assertThat(refused.findValuesAsText("code")).contains("EXAM_STRUCTURE_INVALID", "OMITTED_BLOCK_LOCKED");
-
-        entityManager.flush();
-        entityManager.clear();
-        jdbc.update("UPDATE exam.exam_structure SET parts = parts #- ARRAY['parts', ?, 'sections', '0', 'blocks', '0'] "
-                + "WHERE exam_id = ?", String.valueOf(part), id(base));
-        before = structure(base);
-        edited = before.deepCopy();
-        addRow(edited, 1, null);
         save(base, before, edited);
         assertThat(codes(check(base))).doesNotContain("OMITTED_BLOCK_LOCKED");
     }

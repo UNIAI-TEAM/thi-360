@@ -888,7 +888,7 @@ class TsaStartShortageIT extends AbstractIntegrationTest {
         AttemptTestFixtures.bindJdbc(jdbc);
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         return AttemptTestFixtures.grantExam(
-                grantService, userId, examId, attempts, List.of(), "SCORE_AND_ANSWERS", serving.version().versionNo());
+                grantService, userId, examId, attempts, List.of(), serving.version().versionNo());
     }
 
     private int prepareAttemptsLeft(UUID userId, UUID entitlementId) throws Exception {

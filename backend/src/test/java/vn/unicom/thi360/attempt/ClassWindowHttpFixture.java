@@ -29,7 +29,7 @@ public abstract class ClassWindowHttpFixture extends AbstractAttemptDsIT {
         UUID classId = UUID.fromString(room.path("id").asText());
         admin("/api/v1/admin/classes/" + classId + "/members", Map.of("userIds", List.of(owner)), 200);
         var assigned = admin("/api/v1/admin/classes/" + classId + "/exam-assignments", Map.of("examIds", List.of(exam),
-                "attemptsGranted", count, "resultView", "SCORE", "autoGrantNewMembers", false), 201);
+                "attemptsGranted", count, "autoGrantNewMembers", false), 201);
         UUID id = UUID.fromString(assigned.at("/assignments/0/id").asText());
         return jdbc.queryForObject("""
                 SELECT e.id, g.id FROM commerce.entitlement_grant g JOIN commerce.entitlement e ON e.id=g.entitlement_id

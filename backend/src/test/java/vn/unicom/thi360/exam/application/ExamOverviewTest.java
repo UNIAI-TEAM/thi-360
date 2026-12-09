@@ -7,11 +7,17 @@ import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.exam.api.ExamOverviewRequest;
+import vn.unicom.thi360.exam.domain.ChoiceGroup;
+import vn.unicom.thi360.exam.domain.CodeSource;
 import vn.unicom.thi360.exam.domain.DisplaySegment;
 import vn.unicom.thi360.exam.domain.ExamPart;
+import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.ExamStructureValidator;
+import vn.unicom.thi360.exam.domain.OptionKind;
+import vn.unicom.thi360.exam.domain.PartParticipation;
+import vn.unicom.thi360.exam.domain.ParticipationMode;
 
 class ExamOverviewTest {
     @Test
@@ -70,6 +76,94 @@ class ExamOverviewTest {
         assertThat(rePointed.parts().getFirst().maxPoints()).isEqualByComparingTo("100");
         assertThat(rePointed.parts().getFirst().displaySegments()).isEmpty();
         ExamStructureValidator.validate(rePointed);
+    }
+
+    @Test
+    void editingChoicePartCountPropagatesToSubjectChoiceAndSubjectOptions() {
+        ExamSection ly = new ExamSection("s-ly", "LY", 17, null, null, null, ChoiceGroup.NATURAL, List.of());
+        ExamSection hoa = new ExamSection("s-hoa", "HOA", 17, null, null, null, ChoiceGroup.NATURAL, List.of());
+        ExamSection su = new ExamSection("s-su", "SU", 17, null, null, null, ChoiceGroup.SOCIAL, List.of());
+        ExamSection anh = new ExamSection("s-anh", "ANH", 50, null, null, null, null, List.of());
+        ExamPartOption science = new ExamPartOption("opt-sci", OptionKind.SUBJECT_CHOICE, "SCIENCE", "Khoa học",
+                3, List.of(17, 17, 16), List.of(ly, hoa, su), List.of(), null);
+        ExamPartOption english = new ExamPartOption("opt-anh", OptionKind.SUBJECT, "ANH", "Tiếng Anh",
+                null, List.of(), List.of(anh), List.of(), null);
+        ExamPart part = new ExamPart("p3", 3, "Phần 3", 60, 50, 50, 50,
+                new PartParticipation(ParticipationMode.CHOICE, 1), new BigDecimal("50"),
+                List.of(), List.of(science, english));
+
+        var updated = ExamOverview.apply(new ExamStructureDocument(List.of(part)),
+                List.of(new ExamOverviewRequest.Row("p3", null, null, null, 45, null, null)));
+        ExamPart next = updated.parts().getFirst();
+        assertThat(next.questionCount()).isEqualTo(45);
+        assertThat(next.questionCountOnPaper()).isEqualTo(45);
+        assertThat(next.questionCountRequired()).isEqualTo(45);
+        assertThat(next.options().get(0).countsByPick()).containsExactly(15, 15, 15);
+        assertThat(next.options().get(0).sections()).extracting(ExamSection::questionCount).containsExactly(15, 15, 15);
+        assertThat(next.options().get(1).sections().getFirst().questionCount()).isEqualTo(45);
+
+        var grown = ExamOverview.apply(new ExamStructureDocument(List.of(part)),
+                List.of(new ExamOverviewRequest.Row("p3", null, null, null, 55, null, null)));
+        ExamPart larger = grown.parts().getFirst();
+        assertThat(larger.questionCount()).isEqualTo(55);
+        assertThat(larger.questionCountOnPaper()).isEqualTo(55);
+        assertThat(larger.questionCountRequired()).isEqualTo(55);
+        assertThat(larger.options().get(0).countsByPick()).containsExactly(19, 18, 18);
+        assertThat(larger.options().get(1).sections().getFirst().questionCount()).isEqualTo(55);
+
+        // Simultaneously editing part count and option count so option totals disagree keeps user count and max(onPaper, count).
+        var shrunkMismatch = ExamOverview.apply(new ExamStructureDocument(List.of(part)),
+                List.of(new ExamOverviewRequest.Row("p3", null, null, null, 40, null, null),
+                        new ExamOverviewRequest.Row("p3", "s-anh", "opt-anh", "ANH", 45, null, null)));
+        assertThat(shrunkMismatch.parts().getFirst().questionCount()).isEqualTo(40);
+        assertThat(shrunkMismatch.parts().getFirst().questionCountOnPaper()).isEqualTo(50);
+        assertThat(shrunkMismatch.parts().getFirst().questionCountRequired()).isEqualTo(40);
+
+        var grownMismatch = ExamOverview.apply(new ExamStructureDocument(List.of(part)),
+                List.of(new ExamOverviewRequest.Row("p3", null, null, null, 60, null, null),
+                        new ExamOverviewRequest.Row("p3", "s-anh", "opt-anh", "ANH", 45, null, null)));
+        assertThat(grownMismatch.parts().getFirst().questionCount()).isEqualTo(60);
+        assertThat(grownMismatch.parts().getFirst().questionCountOnPaper()).isEqualTo(60);
+        assertThat(grownMismatch.parts().getFirst().questionCountRequired()).isEqualTo(60);
+    }
+
+    @Test
+    void editingChoicePartWithCodeSourceDoesNotSplitOptions() {
+        ExamSection sub = new ExamSection("s-sub", "TOAN", 50, null, null, null, null, List.of());
+        ExamPartOption opt = new ExamPartOption("opt-a00", OptionKind.BRANCH, "A00", "A00",
+                null, List.of(), List.of(sub), List.of(), null);
+        ExamPart part = new ExamPart("p-choice", 1, "Tổ hợp", 60, 50, 50, 50,
+                new PartParticipation(ParticipationMode.CHOICE, 1), new BigDecimal("50"),
+                List.of(), List.of(opt), List.of(), new CodeSource("GLOBAL_LIST", null), List.of());
+
+        var updated = ExamOverview.apply(new ExamStructureDocument(List.of(part)),
+                List.of(new ExamOverviewRequest.Row("p-choice", null, null, null, 40, null, null)));
+        ExamPart next = updated.parts().getFirst();
+        assertThat(next.questionCount()).isEqualTo(40);
+        assertThat(next.questionCountOnPaper()).isEqualTo(50);
+        assertThat(next.questionCountRequired()).isEqualTo(40);
+        assertThat(next.options().getFirst().sections().getFirst().questionCount()).isEqualTo(50);
+    }
+
+    @Test
+    void editingChoicePartWithNullCountsByPickDoesNotThrow() {
+        ExamSection ly = new ExamSection("s-ly", "LY", 17, null, null, null, ChoiceGroup.NATURAL, List.of());
+        ExamSection anh = new ExamSection("s-anh", "ANH", 50, null, null, null, null, List.of());
+        ExamPartOption science = new ExamPartOption("opt-sci", OptionKind.SUBJECT_CHOICE, "SCIENCE", "Khoa học",
+                3, null, List.of(ly), List.of(), null);
+        ExamPartOption english = new ExamPartOption("opt-anh", OptionKind.SUBJECT, "ANH", "Tiếng Anh",
+                null, null, List.of(anh), List.of(), null);
+        ExamPart part = new ExamPart("p3", 3, "Phần 3", 60, 50, 50, 50,
+                new PartParticipation(ParticipationMode.CHOICE, 1), new BigDecimal("50"),
+                List.of(), List.of(science, english));
+
+        var updated = ExamOverview.apply(new ExamStructureDocument(List.of(part)),
+                List.of(new ExamOverviewRequest.Row("p3", null, null, null, 40, null, null),
+                        new ExamOverviewRequest.Row("p3", "s-anh", "opt-anh", "ANH", 45, null, null)));
+        ExamPart next = updated.parts().getFirst();
+        assertThat(next.questionCount()).isEqualTo(40);
+        assertThat(next.questionCountOnPaper()).isEqualTo(50);
+        assertThat(next.questionCountRequired()).isEqualTo(40);
     }
 
     private ExamPart part(BigDecimal points) {

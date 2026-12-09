@@ -44,7 +44,6 @@ public record AttemptResultResponse(
         String scoreLabel,
         @Schema(description = "Ghi chú cố định dưới điểm luyện tập V-ACT (BS §3)", nullable = true)
                 String practiceScoreNote,
-        String resultView,
         boolean reviewAvailable,
         String faultFlag,
         String faultReason,

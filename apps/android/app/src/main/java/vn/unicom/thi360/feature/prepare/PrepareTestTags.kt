@@ -25,7 +25,6 @@ object PrepareTestTags {
 
     const val READY_SECTION = "prepare_ready_section"
     const val READY_ATTEMPTS_LEFT = "prepare_ready_attempts_left"
-    const val READY_GRANT_SOURCE = "prepare_ready_grant_source"
     const val READY_QUESTIONS = "prepare_ready_questions"
     const val READY_DURATION = "prepare_ready_duration"
     const val READY_MAX_POINTS = "prepare_ready_max_points"

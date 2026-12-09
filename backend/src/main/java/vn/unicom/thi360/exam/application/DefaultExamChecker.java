@@ -60,7 +60,6 @@ public class DefaultExamChecker implements ExamChecker {
     private final QuestionSourcePort source;
     private final QuestionAttachmentPort attachments;
     private final ExamCheckUnitEngine units;
-    private final ExamCheckTemplateFacts templateFacts;
     private final KindCheckRules kindCheckRules;
     private final ExamKindProfileRepository profiles;
     private final MessageSource messages;
@@ -68,16 +67,15 @@ public class DefaultExamChecker implements ExamChecker {
 
     public DefaultExamChecker(SolverInputBuilder builder, SolverLimits limits,
             Clock clock, ObjectMapper mapper, CatalogLookup catalog, QuestionSourcePort source,
-            QuestionAttachmentPort attachments, ExamCheckUnitEngine units, ExamCheckTemplateFacts templateFacts) {
-        this(builder, limits, clock, mapper, catalog, source, attachments, units, templateFacts, null, null, null,
-                null);
+            QuestionAttachmentPort attachments, ExamCheckUnitEngine units) {
+        this(builder, limits, clock, mapper, catalog, source, attachments, units, null, null, null, null);
     }
 
     public DefaultExamChecker(SolverInputBuilder builder, SolverLimits limits,
             Clock clock, ObjectMapper mapper, CatalogLookup catalog, QuestionSourcePort source,
-            QuestionAttachmentPort attachments, ExamCheckUnitEngine units, ExamCheckTemplateFacts templateFacts,
+            QuestionAttachmentPort attachments, ExamCheckUnitEngine units,
             KindCheckRules kindCheckRules, ExamKindProfileRepository profiles, MessageSource messages) {
-        this(builder, limits, clock, mapper, catalog, source, attachments, units, templateFacts, kindCheckRules,
+        this(builder, limits, clock, mapper, catalog, source, attachments, units, kindCheckRules,
                 profiles, messages, null);
     }
 
@@ -85,7 +83,7 @@ public class DefaultExamChecker implements ExamChecker {
     @Autowired
     public DefaultExamChecker(SolverInputBuilder builder, SolverLimits limits,
             Clock clock, ObjectMapper mapper, CatalogLookup catalog, QuestionSourcePort source,
-            QuestionAttachmentPort attachments, ExamCheckUnitEngine units, ExamCheckTemplateFacts templateFacts,
+            QuestionAttachmentPort attachments, ExamCheckUnitEngine units,
             KindCheckRules kindCheckRules, ExamKindProfileRepository profiles, MessageSource messages,
             ExamScoringStore scoringStore) {
         this.kindCheckRules = kindCheckRules;
@@ -100,7 +98,10 @@ public class DefaultExamChecker implements ExamChecker {
         this.source = source;
         this.attachments = attachments;
         this.units = units;
-        this.templateFacts = templateFacts;
+    }
+
+    private String kindCode(Exam exam) {
+        return ExamCheckUnitCombinations.kindCode(catalog, exam.getKindItemId());
     }
 
     private ExamCheckRules.KindHook kindHook(Exam exam, String kindCode) {
@@ -138,12 +139,11 @@ public class DefaultExamChecker implements ExamChecker {
     private Evaluation evaluate(ExamCheckSnapshotReader.Snapshot snapshot, Instant deadline, Duration budget,
             ExamCheckScope scope, ExamKindStructureRules kindRules) {
         var combinations = ExamCheckUnitCombinations.forStructure(catalog, snapshot.exam().getKindItemId(), snapshot.structure());
-        String templateKind = templateFacts.kindCode(snapshot.exam());
+        String templateKind = kindCode(snapshot.exam());
         Map<String, ScoringRule> blockScoringRules = scoringRules(snapshot.exam(), snapshot.structure());
         var rules = new ExamCheckRules(mapper, snapshot.exam(), snapshot.structure(), combinations,
                 ExamCheckUnitCombinations.topicParents(catalog, snapshot.structure()),
-                templateFacts.of(snapshot.exam()), templateKind, kindHook(snapshot.exam(), templateKind),
-                blockScoringRules);
+                templateKind, kindHook(snapshot.exam(), templateKind), blockScoringRules);
         Set<String> requested = scope.sections(snapshot.structure());
         List<ObjectNode> common = new ArrayList<>(rules.common().stream()
                 .filter(issue -> inScope(issue, scope, requested)).toList());
@@ -190,7 +190,7 @@ public class DefaultExamChecker implements ExamChecker {
             }
             common.addAll(rules.combinationListIssues(List.copyOf(servedByCode.values()), current));
         }
-        List<ObjectNode> allInvalid = withSiblingLocks(rules.unrepresentable(), rules, scope, requested);
+        List<ObjectNode> allInvalid = rules.unrepresentable();
         // The kind's save rule and the pre-check resolve the same answer-quota list (AnswerQuotaPlan): one issue, the
         // pre-check's, which carries the counts.
         common.removeIf(issue -> "answerQuotas".equals(issue.path("field").asText()) && allInvalid.stream().anyMatch(
@@ -333,8 +333,7 @@ public class DefaultExamChecker implements ExamChecker {
         SolveOutcome outcome = computed.outcome();
         // A witnessed fact belongs to the unit proof that holds its question; units sharing a section differ in it.
         Map<ObjectNode, vn.unicom.thi360.exam.domain.solver.SubjectWitness> owners = new java.util.IdentityHashMap<>();
-        String kindCode = snapshot.exam().getKindItemId() == null ? null
-                : catalog.findItem(snapshot.exam().getKindItemId()).map(vn.unicom.thi360.catalog.spi.CatalogItemView::code).orElse(null);
+        String kindCode = kindCode(snapshot.exam());
         ExamCheckUnitEvidence.ownedWitnessFacts(source, attachments, snapshot.structure(), outcome.results(), combinations, kindCode)
                 .forEach((path, owned) -> {
                     List<ObjectNode> found = new ArrayList<>();
@@ -530,24 +529,6 @@ public class DefaultExamChecker implements ExamChecker {
             // A draft without a representable unit is reflected directly by structural section states.
             return evaluation;
         }
-    }
-
-    /**
-     * A scoped check solves every section of the selected unit, so a locked count (H27) of a sibling section outside
-     * the requested scope still makes the unit incomplete; it joins the pre-solve issues like any other section error.
-     * Issues inside the scope already come with {@code rules.common()}.
-     */
-    private static List<ObjectNode> withSiblingLocks(List<ObjectNode> invalid, ExamCheckRules rules,
-                                                    ExamCheckScope scope, Set<String> requested) {
-        if (scope.kind() == ExamCheckScope.Kind.EXAM) return invalid;
-        List<ObjectNode> siblings = rules.templateIssues().stream()
-                .filter(issue -> "ERROR".equals(issue.path("severity").asText()) && issue.hasNonNull("sectionId")
-                        && !requested.contains(issue.path("sectionId").asText()))
-                .toList();
-        if (siblings.isEmpty()) return invalid;
-        List<ObjectNode> all = new ArrayList<>(invalid);
-        all.addAll(siblings);
-        return all;
     }
 
     private static boolean inScope(ObjectNode issue, ExamCheckScope scope, Set<String> sections) {

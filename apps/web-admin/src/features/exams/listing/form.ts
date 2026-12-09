@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ListingTerms, ResultView, UpdateListingRequest } from "./types";
+import type { ListingTerms, UpdateListingRequest } from "./types";
 
 export const LISTING_LIMITS = {
   summary: 300,
@@ -22,9 +22,7 @@ export interface ListingFormValues {
   attempts: string;
   benefitAiExplanation: boolean;
   benefitStrengthWeakness: boolean;
-  benefitPractice: boolean;
   benefitNote: string;
-  resultView: ResultView;
 }
 
 export function formValuesOf(terms: ListingTerms): ListingFormValues {
@@ -37,9 +35,7 @@ export function formValuesOf(terms: ListingTerms): ListingFormValues {
     attempts: terms.attemptsGranted === null ? "" : String(terms.attemptsGranted),
     benefitAiExplanation: terms.benefitAiExplanation,
     benefitStrengthWeakness: terms.benefitStrengthWeakness,
-    benefitPractice: terms.benefitPractice,
     benefitNote: terms.benefitNote,
-    resultView: terms.resultView,
   };
 }
 
@@ -67,9 +63,7 @@ export function termsOfValues(values: ListingFormValues, coverAssetId: string | 
     attemptsGranted: integerOf(values.attempts),
     benefitAiExplanation: values.benefitAiExplanation,
     benefitStrengthWeakness: values.benefitStrengthWeakness,
-    benefitPractice: values.benefitPractice,
     benefitNote: values.benefitNote.trim(),
-    resultView: values.resultView,
   };
 }
 
@@ -106,9 +100,7 @@ export function listingSchema(messages: ListingValidationMessages) {
     }, messages.attemptsRange),
     benefitAiExplanation: z.boolean(),
     benefitStrengthWeakness: z.boolean(),
-    benefitPractice: z.boolean(),
     benefitNote: z.string().max(LISTING_LIMITS.benefitNote, messages.benefitNoteMax),
-    resultView: z.enum(["SCORE", "SCORE_AND_ANSWERS", "FULL_SOLUTION"]),
   });
 }
 
@@ -121,14 +113,12 @@ export const FORM_FIELD_OF: Readonly<Record<string, keyof ListingFormValues>> = 
   listPriceVnd: "price",
   attemptsGranted: "attempts",
   benefitNote: "benefitNote",
-  resultView: "resultView",
 };
 
 /** Trường khác nhau giữa bản làm việc và bản đang bán, theo thứ tự hiện ở dải giá. */
 export const LISTING_TERM_FIELDS = [
   "listPriceVnd",
   "attemptsGranted",
-  "resultView",
   "benefits",
   "description",
   "summary",
@@ -142,11 +132,9 @@ export function differingTerms(working: ListingTerms, published: ListingTerms): 
   const differs: Record<ListingTermField, boolean> = {
     listPriceVnd: working.listPriceVnd !== published.listPriceVnd,
     attemptsGranted: working.attemptsGranted !== published.attemptsGranted,
-    resultView: working.resultView !== published.resultView,
     benefits:
       working.benefitAiExplanation !== published.benefitAiExplanation ||
       working.benefitStrengthWeakness !== published.benefitStrengthWeakness ||
-      working.benefitPractice !== published.benefitPractice ||
       working.benefitNote.trim() !== published.benefitNote.trim(),
     description: working.description.trim() !== published.description.trim(),
     summary: working.summary.trim() !== published.summary.trim(),

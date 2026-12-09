@@ -438,6 +438,7 @@ struct PlayerView: View {
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         attemptId: String,
@@ -584,13 +585,33 @@ struct PlayerView: View {
                             onConfirm: onTakeover,
                             onCancel: onBackToMyExams
                         )
+                        .transition(.identity)
                         .zIndex(30)
-                    } else {
+                    } else if ui.activeDialog != .none {
                         dialogOverlay(ui: ui)
+                            .transition(.identity)
                             .zIndex(25)
                     }
                 }
             }
+            .animation(
+                Motion.presenceAnimation(
+                    isPresented: ui.showTakeoverDialog || ui.activeDialog != .none,
+                    enter: Motion.smooth,
+                    exit: Motion.exitFast,
+                    reduceMotion: reduceMotion
+                ),
+                value: ui.showTakeoverDialog
+            )
+            .animation(
+                Motion.presenceAnimation(
+                    isPresented: ui.activeDialog != .none,
+                    enter: Motion.smooth,
+                    exit: Motion.exitFast,
+                    reduceMotion: reduceMotion
+                ),
+                value: ui.activeDialog
+            )
             .sheet(
                 isPresented: Binding(
                     get: { ui.gridSheetOpen },

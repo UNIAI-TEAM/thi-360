@@ -87,9 +87,7 @@ class BundleOrderIT extends AbstractBundleIT {
         payload.put("attemptsPerExam", 3);
         payload.put("benefitAiExplanation", true);
         payload.put("benefitStrengthWeakness", false);
-        payload.put("benefitPractice", true);
         payload.put("benefitNote", "Ghi chú bộ đề");
-        payload.put("resultView", "SCORE_AND_ANSWERS");
         JsonNode created = createBundle(payload, bundleAdmin());
         UUID bundleId = UUID.fromString(created.path("id").asText());
         long rev = created.path("revision").asLong();
@@ -112,9 +110,9 @@ class BundleOrderIT extends AbstractBundleIT {
         assertThat(order.path("attemptsGranted").asInt()).isEqualTo(3);
         assertThat(order.path("benefits").path("aiExplanation").asBoolean()).isTrue();
         assertThat(order.path("benefits").path("strengthWeakness").asBoolean()).isFalse();
-        assertThat(order.path("benefits").path("practice").asBoolean()).isTrue();
+        assertThat(order.path("benefits").has("practice")).isFalse();
         assertThat(order.path("benefits").path("note").asText()).isEqualTo("Ghi chú bộ đề");
-        assertThat(order.path("resultView").asText()).isEqualTo("SCORE_AND_ANSWERS");
+        assertThat(order.has("resultView")).isFalse();
 
         JsonNode items = order.path("items");
         assertThat(items).hasSize(2);

@@ -7,6 +7,7 @@ import {
   countAvailableQuestions,
   countSubjectAvailableQuestions,
   createExam,
+  deleteExam,
   discontinueExam,
   duplicateExam,
   getExam,
@@ -61,13 +62,13 @@ export function useExamTemplates() {
   });
 }
 
-/** Luật cấu trúc của kỳ; chỉ hỏi máy chủ khi kỳ có biểu mẫu dùng luật riêng (TSA), kỳ khác không thêm yêu cầu nào. */
+/** Luật cấu trúc của kỳ; chỉ hỏi máy chủ khi kỳ có luật cấu trúc riêng (TSA), kỳ khác không thêm yêu cầu nào. */
 export function useExamKindRules(kindCode: string) {
   return useQuery({
     queryKey: EXAMS_QUERY_KEYS.kindRules(),
     queryFn: getExamKindRules,
     staleTime: 5 * 60_000,
-    enabled: kindCode in KIND_PANELS,
+    enabled: kindCode === "TSA" || kindCode in KIND_PANELS,
     select: (rules) => rules[kindCode] ?? null,
   });
 }
@@ -176,6 +177,20 @@ export function useDiscontinueExam() {
         queryClient.invalidateQueries({ queryKey: EXAMS_QUERY_KEYS.lists() }),
         queryClient.invalidateQueries({ queryKey: EXAM_REVIEW_QUERY_KEYS.check(examId) }),
         queryClient.invalidateQueries({ queryKey: EXAM_REVIEW_QUERY_KEYS.versions(examId) }),
+        queryClient.invalidateQueries({ queryKey: EXAMS_QUERY_KEYS.all }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteExam() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (examId: string) => deleteExam(examId),
+    onSuccess: async (_data, examId) => {
+      queryClient.removeQueries({ queryKey: EXAMS_QUERY_KEYS.detail(examId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: EXAMS_QUERY_KEYS.lists() }),
         queryClient.invalidateQueries({ queryKey: EXAMS_QUERY_KEYS.all }),
       ]);
     },

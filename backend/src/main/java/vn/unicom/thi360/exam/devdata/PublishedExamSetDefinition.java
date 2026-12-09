@@ -29,7 +29,7 @@ public record PublishedExamSetDefinition(int version, String actor, List<Account
     public record HscaChemistry(String examCode, String tagCode) { }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Listing(long priceVnd, int attemptsGranted, String resultView) { }
+    public record Listing(long priceVnd, int attemptsGranted) { }
 
     /**
      * One exam. {@code size} is {@code FULL} (the template as it is) or {@code MINI} (cut down by {@link MiniStructure});

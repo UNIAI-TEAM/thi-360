@@ -201,9 +201,7 @@ abstract class AbstractBundleIT extends AbstractIntegrationTest {
         body.put("attemptsPerExam", 3);
         body.put("benefitAiExplanation", true);
         body.put("benefitStrengthWeakness", true);
-        body.put("benefitPractice", false);
         body.put("benefitNote", "Hỗ trợ giải thích AI");
-        body.put("resultView", "FULL_SOLUTION");
         body.put("examIds", examIds);
         return body;
     }
@@ -377,7 +375,7 @@ abstract class AbstractBundleIT extends AbstractIntegrationTest {
                     List.of());
             Listing listing = new Listing(
                     "Tóm tắt", "Mục tiêu", "Đối tượng", listPrice, attempts,
-                    true, false, true, "Ghi chú", "SCORE_AND_ANSWERS", "Mô tả", null);
+                    true, false, "Ghi chú", "Mô tả", null);
             PublishedVersion version = new PublishedVersion(
                     examId,
                     versionNo,

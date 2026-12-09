@@ -7,6 +7,7 @@ import type {
   BlockExpectedScoring,
   BlockMatrix,
   ExamCheckStatus,
+  ExamDeleteBlockReason,
   ExamDetail,
   ExamPart,
   ExamQuota,
@@ -414,7 +415,7 @@ function sumDurations(parts: readonly ExamPart[]): number {
 
 const person = (value: Schemas["PersonRef"] | undefined) => value ?? { id: "", name: "" };
 
-export function mapExamSummary(row: Schemas["ExamSummaryResponse"]): ExamSummary {
+function mapExamCore(row: Omit<Schemas["ExamSummaryResponse"], "deletable" | "deleteBlockReason">): Omit<ExamSummary, "deletable" | "deleteBlockReason"> {
   return {
     id: row.id,
     code: row.code,
@@ -444,6 +445,14 @@ export function mapExamSummary(row: Schemas["ExamSummaryResponse"]): ExamSummary
   };
 }
 
+export function mapExamSummary(row: Schemas["ExamSummaryResponse"]): ExamSummary {
+  return {
+    ...mapExamCore(row),
+    deletable: row.deletable,
+    deleteBlockReason: row.deletable ? null : ((row.deleteBlockReason ?? null) as ExamDeleteBlockReason | null),
+  };
+}
+
 function mapVersion(version: Schemas["ExamVersionResponse"]): ExamVersion {
   return {
     version: nullable(version.version),
@@ -459,7 +468,7 @@ export function mapExamDetail(response: Schemas["ExamDetailResponse"]): ExamDeta
   const parts = mapParts(response.parts);
   const sum = sumDurations(parts);
   return {
-    ...mapExamSummary(response),
+    ...mapExamCore(response),
     // `timing = SHARED` dùng thời lượng chung của bài; `PER_PART` luôn cộng thời lượng từng phần để khớp xem trước & kiểm tra.
     durationMinutes: response.timing === "SHARED" ? (response.durationMinutes ?? sum) : sum,
     branchCount: branchCountOf(parts),
@@ -615,8 +624,6 @@ export function mapExamTemplate(response: Schemas["ExamTemplateResponse"]): Exam
     label: nullable(response.label),
     summary: nullable(response.summary),
     expertNote: nullable(response.expertNote),
-    publishable: nullable(response.publishable),
-    omittedLocked: nullable(response.omittedLocked),
     active: nullable(response.active),
     parts: mapParts(document.parts).map((part, index) => {
       // Khi bản tóm tắt có `partId`, khớp đúng theo id phần (không ghép nhầm theo vị trí nếu thiếu hoặc lệch thứ tự).

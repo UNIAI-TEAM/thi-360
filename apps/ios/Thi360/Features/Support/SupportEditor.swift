@@ -10,6 +10,7 @@ struct SupportEditor: View {
     let onRecorded: (SupportConfirmation) -> Void
     @Environment(\.sessionStore) private var session
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var item: SupportDraft?
     @State private var intent = SupportIntent(category: .other, text: "", source: nil, relatedTicketID: nil)
     @State private var busy = false
@@ -139,7 +140,12 @@ struct SupportEditor: View {
                 }
                 .disabled(busy || !ready).accessibilityIdentifier("support.editor.send")
             }
-        }.frame(maxWidth:.infinity,alignment:.leading)
+        }
+        .frame(maxWidth:.infinity,alignment:.leading)
+        .animation(
+            Motion.resolve(Motion.smooth, reduceMotion: reduceMotion, fallback: nil),
+            value: intent.attachments.map(\.id)
+        )
     }
     private func revealValidation(in scroll: ScrollViewProxy) {
         guard errorKey == "support.invalid" else { return }

@@ -90,7 +90,6 @@ public final class ExamScoringApi {
             int questionCount,
             BigDecimal actualTotal,
             BigDecimal targetScale,
-            boolean irt,
             boolean scaleMatch,
             boolean hasOverride,
             boolean needsReview,

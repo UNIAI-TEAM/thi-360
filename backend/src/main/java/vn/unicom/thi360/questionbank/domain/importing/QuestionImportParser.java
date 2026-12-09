@@ -39,7 +39,7 @@ public final class QuestionImportParser {
 
     /** Trường dòng câu con có giá trị nhưng không chỗ lưu: bỏ qua kèm cảnh báo. */
     private static final Set<ImportField> CHILD_IGNORED_FIELDS =
-        EnumSet.of(ImportField.SUBJECT, ImportField.TASK_TYPE, ImportField.TAGS,
+        EnumSet.of(ImportField.SUBJECT, ImportField.TAGS,
             ImportField.COMMON_MISTAKES);
 
     /** Trường có thể chứa công thức LaTeX cần kiểm dấu ngoặc (mirror FORMULA_FIELDS). */
@@ -325,7 +325,7 @@ public final class QuestionImportParser {
         } else if (type == null) {
             row.add(ImportIssueCode.TYPE_UNKNOWN, ImportField.TYPE, rawType, null, null);
         }
-        if (isChild && type == QuestionType.QUESTION_SET || isChild && type == QuestionType.CLOZE) {
+        if (isChild && type != null && !type.isAllowedAsSetChild()) {
             row.add(ImportIssueCode.CHILD_TYPE_NOT_ALLOWED, ImportField.TYPE, rawType, null, type);
         }
         if (raw.get(ImportField.CONTENT).isBlank()) {
@@ -364,10 +364,6 @@ public final class QuestionImportParser {
         row.difficultyCode = resolveOption(ctx, row, ImportField.DIFFICULTY,
             raw.get(ImportField.DIFFICULTY), ctx.catalog.difficulties(),
             ImportIssueCode.DIFFICULTY_UNKNOWN, classificationRequired);
-        row.taskTypeCode = isChild
-            ? null
-            : resolveOption(ctx, row, ImportField.TASK_TYPE, raw.get(ImportField.TASK_TYPE),
-                ctx.catalog.taskTypes(), ImportIssueCode.TASK_TYPE_UNKNOWN, false);
 
         // Kiến thức: tra mã trong cây của môn; câu đơn thiếu là cảnh báo, mã lạ/không lá là lỗi.
         // Câu con để trống thì kế thừa của bộ; có ghi thì so môn của dòng bộ (lượt 4).
@@ -1086,7 +1082,6 @@ public final class QuestionImportParser {
         private String subjectCode;
         private String gradeCode;
         private String difficultyCode;
-        private String taskTypeCode;
         private List<ImportKnowledgeRef> knowledge = List.of();
         private String rawKnowledge = "";
         private final List<String> tagCodes = new ArrayList<>();
@@ -1119,7 +1114,7 @@ public final class QuestionImportParser {
         ImportQuestionDraft draftWithChildren(List<ImportQuestionDraft> children) {
             return new ImportQuestionDraft(
                 type, sourceCode.isBlank() ? null : sourceCode, content, solution, commonMistakes,
-                points, body, subjectCode, gradeCode, difficultyCode, taskTypeCode,
+                points, body, subjectCode, gradeCode, difficultyCode,
                 knowledge, tagCodes, setCode, children);
         }
     }

@@ -97,7 +97,7 @@ describe("đọc danh mục công khai ở máy chủ web", () => {
       productType: "BUNDLE",
       format: "BUNDLE",
       examKind: { code: "SP2E", nameVi: "SP2E", nameEn: "SP2E" },
-      benefits: { aiExplanation: true, strengthWeakness: true, practice: false },
+      benefits: { aiExplanation: true, strengthWeakness: true },
       listPrice: 300000,
       price: 250000,
       versionNo: 1,

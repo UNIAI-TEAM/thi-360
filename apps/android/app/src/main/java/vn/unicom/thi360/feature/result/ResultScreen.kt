@@ -1084,14 +1084,6 @@ private fun ResultActionsSection(
         }
 
         when {
-            result.resultView == "SCORE" -> {
-                Text(
-                    text = stringResource(R.string.result_actions_scoreOnlyNote),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMuted,
-                    modifier = Modifier.testTag(ResultTestTags.SCORE_ONLY_NOTE),
-                )
-            }
             canReview && isPending -> {
                 Text(
                     text = stringResource(R.string.result_actions_pendingReviewNote),
