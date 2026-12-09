@@ -903,7 +903,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                           : undefined
                     }
                     onClick={() => setCopyOpen(true)}
-                    className="w-full justify-start"
+                    className="h-auto min-h-9 w-full justify-start py-2 text-left whitespace-normal"
                     data-testid="scoring-copy-unit-btn"
                   >
                     <Copy aria-hidden />
@@ -916,7 +916,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                     disabled={dirty || (!scoring.hasOverrides && liveUnits.every((u) => !u.hasOverride))}
                     title={dirty ? t("restore.saveFirst") : undefined}
                     onClick={() => setRestoring({ scope: "EXAM", targetId: null, label: t("examWide") })}
-                    className="w-full justify-start"
+                    className="h-auto min-h-9 w-full justify-start py-2 text-left whitespace-normal"
                     data-testid="scoring-restore-all-btn"
                   >
                     <RotateCcw aria-hidden />
