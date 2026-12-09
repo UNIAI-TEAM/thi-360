@@ -32686,7 +32686,7 @@
     },
     "/api/v1/admin/content-reference" : {
       "get" : {
-        "description" : "Mở cho người có QUESTION.VIEW hoặc EXAM.VIEW. Trả lựa chọn danh mục, dạng bài, tám dạng câu cố định, hồ sơ kỳ thi và cây kiến thức. Kết quả cache theo revision danh mục và xóa khi hồ sơ kỳ thi đổi.",
+        "description" : "Mở cho người có QUESTION.VIEW hoặc EXAM.VIEW. Trả lựa chọn danh mục, tám dạng câu cố định, hồ sơ kỳ thi và cây kiến thức. Kết quả cache theo revision danh mục và xóa khi hồ sơ kỳ thi đổi.",
         "operationId" : "getContentReference",
         "responses" : {
           "200" : {

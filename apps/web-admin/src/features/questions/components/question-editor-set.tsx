@@ -385,6 +385,6 @@ function answerSummary(child: EditorChild, t: ReturnType<typeof useTranslations>
       return answers.length ? answers.join(" / ") : t("noAnswer");
     }
     default:
-      return "—";
+      return t("noAnswer");
   }
 }

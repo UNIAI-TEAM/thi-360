@@ -266,7 +266,7 @@ export const apiVersionItem = (
 });
 
 /**
- * `GET /catalog/options` cho mọi nhóm: mỗi mã của `reference.json` (môn, khối, mức độ, dạng bài, nhãn) có id `item-<mã>`
+ * `GET /catalog/options` cho mọi nhóm: mỗi mã của `reference.json` (môn, khối, mức độ, nhãn) có id `item-<mã>`
  * (khớp `apiSnapshot`/`toWireBody`), cộng `extra` theo nhóm.
  */
 export function stubCatalogOptions(extra: Record<string, { id: string; code: string }[]> = {}): void {
@@ -732,7 +732,7 @@ function localizeNames(value: unknown, locale: "vi" | "en"): unknown {
 
 /**
  * `GET /content-reference` dựng từ `src/test/fixtures/content-reference.json`: cùng môn, khối,
- * mức độ, nhãn, dạng bài và cây kiến thức (mã MAPID `1D4-…`) mà các câu mẫu tham chiếu.
+ * mức độ, nhãn và cây kiến thức (mã MAPID `1D4-…`) mà các câu mẫu tham chiếu.
  */
 export function apiReferenceFromFixture(locale: "vi" | "en" = "vi"): ContentReferenceResponse {
   const reference = localizeNames(referenceFixture, locale) as unknown as ContentReference;

@@ -879,7 +879,7 @@ export interface paths {
         };
         /**
          * Dữ liệu tham chiếu gộp cho màn Ngân hàng câu hỏi và Bài thi
-         * @description Mở cho người có QUESTION.VIEW hoặc EXAM.VIEW. Trả lựa chọn danh mục, dạng bài, tám dạng câu cố định, hồ sơ kỳ thi và cây kiến thức. Kết quả cache theo revision danh mục và xóa khi hồ sơ kỳ thi đổi.
+         * @description Mở cho người có QUESTION.VIEW hoặc EXAM.VIEW. Trả lựa chọn danh mục, tám dạng câu cố định, hồ sơ kỳ thi và cây kiến thức. Kết quả cache theo revision danh mục và xóa khi hồ sơ kỳ thi đổi.
          */
         get: operations["getContentReference"];
         put?: never;

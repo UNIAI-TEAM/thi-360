@@ -49,7 +49,6 @@ import vn.unicom.thi360.shared.security.TestSecurity;
 @Import({CatalogSystemValuesMigrationIT.PreparedRows.class, TestSecurity.class})
 class CatalogSystemValuesMigrationIT {
 
-    private static final String MIGRATION_SCRIPT = "db/migration/catalog/V202611191822__catalog_system_values.sql";
     private static final String TSA_MIGRATION_SCRIPT = "db/migration/catalog/V202612020130__tsa_exam_kind.sql";
     private static final String MERGE_MIGRATION_SCRIPT = "db/migration/catalog/V202612071700__merge_twin_subjects.sql";
     private static final String DROP_TASK_TYPE_SCRIPT = "db/migration/questionbank/V202612092002__drop_question_task_type_and_catalog_group.sql";
@@ -317,12 +316,12 @@ class CatalogSystemValuesMigrationIT {
     }
 
     @Test
-    void runningTheMigrationAgainChangesNothing() throws Exception {
+    void runningSubsequentCatalogMigrationsAgainChangesNothing() throws Exception {
         String stateBefore = state();
         int before = jdbc.queryForObject("SELECT count(*) FROM catalog.catalog_item", Integer.class);
 
         // V202611191822 predates V202612092002 (which dropped task_type_item_id and TASK_TYPE),
-        // so verify idempotency of the subsequent catalog/task-type migrations on the current schema.
+        // so verify idempotency of V202612020130, V202612071700, and V202612092002 on the current schema.
         try (var in = new ClassPathResource(TSA_MIGRATION_SCRIPT).getInputStream()) {
             jdbc.execute(new String(in.readAllBytes(), StandardCharsets.UTF_8));
         }

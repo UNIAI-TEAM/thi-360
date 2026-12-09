@@ -14,7 +14,7 @@ import type { QuestionDetail } from "./types";
 import { asWireBody, fromWireBody, type WireChild } from "./wire-body";
 
 /**
- * Lịch sử phiên bản. Bản chụp của máy chủ lưu id giá trị danh mục (môn, khối, độ khó, dạng bài, năng lực, nhãn) và id
+ * Lịch sử phiên bản. Bản chụp của máy chủ lưu id giá trị danh mục (môn, khối, độ khó, năng lực, nhãn) và id
  * nút kiến thức; web so sánh và hiển thị theo mã, nên đổi ngược qua `GET /catalog/options` và cây kiến thức.
  */
 

@@ -5,8 +5,10 @@
 --    Note: exam.exam_scoring.sheet stays valid because ScoringPositions resolves both
 --    QUESTION_SET(childAnswerType=ESSAY) and standalone ESSAY to cell type ESSAY with the same blockId.
 -- 2) Clean any remaining disallowed childAnswerType / childConditions[].answerType values in
---    exam.exam_template.structure, exam.exam_structure.parts, and exam.exam_block_ref so legacy
---    drafts remain editable and saveable.
+--    exam.exam_template.structure, exam.exam_structure.parts (including options[].blocks), and
+--    exam.exam_block_ref so legacy drafts remain editable and saveable; TSA Reading position 10
+--    MATCHING becomes SHORT_ANSWER to preserve CHILD_TYPE_COVERAGE.
+--    Reset structure_hash = NULL whenever exam_structure.parts changes so stale PASS checks recheck.
 
 -- 1. Convert THPTQG_VAN_READING block from QUESTION_SET(ESSAY) to standalone ESSAY.
 UPDATE exam.exam_template
@@ -29,6 +31,7 @@ WITH updated_structures AS (
             (parts #> '{parts,0,sections,0,blocks,0}')
                 || '{"questionType":"ESSAY","setCount":null,"setSize":null,"childAnswerType":null}'::jsonb
         ),
+        structure_hash = NULL,
         updated_at = now()
     WHERE parts #>> '{parts,0,sections,0,blocks,0,templateGroupCode}' = 'THPTQG_VAN_READING'
       AND parts #>> '{parts,0,sections,0,blocks,0,childAnswerType}' = 'ESSAY'
@@ -42,14 +45,6 @@ WHERE r.exam_id = u.exam_id
   AND r.version_no IS NULL
   AND r.block_id = u.block_id
   AND r.question_type = 'QUESTION_SET';
-
-UPDATE exam.exam_block_ref
-SET question_type = 'ESSAY',
-    answer_types = ARRAY['ESSAY']::text[]
-WHERE version_no IS NULL
-  AND block_id = 'be12d880-9344-553f-a18c-3f9e964eb4c3'
-  AND question_type = 'QUESTION_SET'
-  AND answer_types = ARRAY['QUESTION_SET', 'ESSAY']::text[];
 
 -- 2. Strip any other disallowed childAnswerType / childConditions[].answerType across all templates & drafts.
 CREATE OR REPLACE FUNCTION pg_temp.clean_set_child_block(blk jsonb) RETURNS jsonb AS $$
@@ -73,6 +68,14 @@ BEGIN
                 WHEN jsonb_typeof(cond) = 'object'
                      AND cond ? 'answerType'
                      AND jsonb_typeof(cond -> 'answerType') = 'string'
+                     AND (out_b ->> 'templateGroupCode') = 'TSA_VAN_READING'
+                     AND (cond ->> 'from') = '10'
+                     AND (cond ->> 'to') = '10'
+                     AND (cond ->> 'answerType') = 'MATCHING'
+                THEN jsonb_set(cond, '{answerType}', '"SHORT_ANSWER"'::jsonb, false)
+                WHEN jsonb_typeof(cond) = 'object'
+                     AND cond ? 'answerType'
+                     AND jsonb_typeof(cond -> 'answerType') = 'string'
                      AND (cond ->> 'answerType') NOT IN ('SINGLE_CHOICE', 'SHORT_ANSWER', 'TRUE_FALSE')
                 THEN jsonb_set(cond, '{answerType}', 'null'::jsonb, false)
                 ELSE cond
@@ -88,19 +91,29 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+CREATE OR REPLACE FUNCTION pg_temp.clean_set_child_blocks(blks jsonb) RETURNS jsonb AS $$
+DECLARE
+    cleaned jsonb;
+BEGIN
+    IF blks IS NULL OR jsonb_typeof(blks) <> 'array' THEN
+        RETURN blks;
+    END IF;
+    SELECT COALESCE(jsonb_agg(pg_temp.clean_set_child_block(blk) ORDER BY ord), '[]'::jsonb)
+    INTO cleaned
+    FROM jsonb_array_elements(blks) WITH ORDINALITY AS t(blk, ord);
+    RETURN cleaned;
+END;
+$$ LANGUAGE plpgsql;
+
 CREATE OR REPLACE FUNCTION pg_temp.clean_set_child_section(sec jsonb) RETURNS jsonb AS $$
 DECLARE
     out_s jsonb := sec;
-    cleaned_blocks jsonb;
 BEGIN
     IF out_s IS NULL OR jsonb_typeof(out_s) <> 'object' THEN
         RETURN out_s;
     END IF;
     IF jsonb_typeof(out_s -> 'blocks') = 'array' THEN
-        SELECT COALESCE(jsonb_agg(pg_temp.clean_set_child_block(blk) ORDER BY ord), '[]'::jsonb)
-        INTO cleaned_blocks
-        FROM jsonb_array_elements(out_s -> 'blocks') WITH ORDINALITY AS t(blk, ord);
-        out_s := jsonb_set(out_s, '{blocks}', cleaned_blocks, false);
+        out_s := jsonb_set(out_s, '{blocks}', pg_temp.clean_set_child_blocks(out_s -> 'blocks'), false);
     END IF;
     RETURN out_s;
 END;
@@ -120,6 +133,23 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+CREATE OR REPLACE FUNCTION pg_temp.clean_set_child_option(opt jsonb) RETURNS jsonb AS $$
+DECLARE
+    out_o jsonb := opt;
+BEGIN
+    IF out_o IS NULL OR jsonb_typeof(out_o) <> 'object' THEN
+        RETURN out_o;
+    END IF;
+    IF jsonb_typeof(out_o -> 'sections') = 'array' THEN
+        out_o := jsonb_set(out_o, '{sections}', pg_temp.clean_set_child_sections(out_o -> 'sections'), false);
+    END IF;
+    IF jsonb_typeof(out_o -> 'blocks') = 'array' THEN
+        out_o := jsonb_set(out_o, '{blocks}', pg_temp.clean_set_child_blocks(out_o -> 'blocks'), false);
+    END IF;
+    RETURN out_o;
+END;
+$$ LANGUAGE plpgsql;
+
 CREATE OR REPLACE FUNCTION pg_temp.clean_set_child_structure(doc jsonb) RETURNS jsonb AS $$
 DECLARE
     out_d jsonb := doc;
@@ -134,14 +164,7 @@ BEGIN
             SELECT CASE
                 WHEN jsonb_typeof(p2 -> 'options') = 'array' THEN
                     jsonb_set(p2, '{options}', COALESCE((
-                        SELECT jsonb_agg(
-                            CASE
-                                WHEN jsonb_typeof(opt) = 'object' AND jsonb_typeof(opt -> 'sections') = 'array'
-                                THEN jsonb_set(opt, '{sections}', pg_temp.clean_set_child_sections(opt -> 'sections'), false)
-                                ELSE opt
-                            END
-                            ORDER BY opt_ord
-                        )
+                        SELECT jsonb_agg(pg_temp.clean_set_child_option(opt) ORDER BY opt_ord)
                         FROM jsonb_array_elements(p2 -> 'options') WITH ORDINALITY AS o(opt, opt_ord)
                     ), '[]'::jsonb), false)
                 ELSE p2
@@ -176,8 +199,41 @@ WHERE structure IS DISTINCT FROM pg_temp.clean_set_child_structure(structure);
 
 UPDATE exam.exam_structure
 SET parts = pg_temp.clean_set_child_structure(parts),
+    structure_hash = NULL,
     updated_at = now()
 WHERE parts IS DISTINCT FROM pg_temp.clean_set_child_structure(parts);
+
+-- Replace MATCHING with SHORT_ANSWER in exam_block_ref for TSA_VAN_READING drafts whose pos 10 changed above.
+WITH tsa_reading_blocks AS (
+    SELECT DISTINCT s.exam_id, blk ->> 'id' AS block_id
+    FROM exam.exam_structure s
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.parts -> 'parts') = 'array' THEN s.parts -> 'parts' ELSE '[]'::jsonb END) AS part
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(part -> 'sections') = 'array' THEN part -> 'sections' ELSE '[]'::jsonb END) AS sec
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(sec -> 'blocks') = 'array' THEN sec -> 'blocks' ELSE '[]'::jsonb END) AS blk
+    WHERE blk ->> 'templateGroupCode' = 'TSA_VAN_READING'
+      AND blk ->> 'id' IS NOT NULL
+)
+UPDATE exam.exam_block_ref r
+SET answer_types = ARRAY(
+    SELECT mapped
+    FROM (
+        SELECT DISTINCT ON (mapped) mapped, ord
+        FROM (
+            SELECT CASE WHEN t = 'MATCHING' THEN 'SHORT_ANSWER' ELSE t END AS mapped, ord
+            FROM unnest(r.answer_types) WITH ORDINALITY AS u(t, ord)
+            WHERE t IN ('QUESTION_SET', 'SINGLE_CHOICE', 'SHORT_ANSWER', 'TRUE_FALSE', 'MATCHING')
+        ) m
+        ORDER BY mapped, ord
+    ) dedup
+    ORDER BY ord
+)
+FROM tsa_reading_blocks tb
+WHERE r.exam_id = tb.exam_id
+  AND r.block_id = tb.block_id
+  AND r.version_no IS NULL
+  AND r.question_type = 'QUESTION_SET'
+  AND r.answer_types IS NOT NULL
+  AND 'MATCHING' = ANY(r.answer_types);
 
 UPDATE exam.exam_block_ref
 SET answer_types = ARRAY(
@@ -196,6 +252,8 @@ WHERE version_no IS NULL
   );
 
 DROP FUNCTION pg_temp.clean_set_child_structure(jsonb);
+DROP FUNCTION pg_temp.clean_set_child_option(jsonb);
 DROP FUNCTION pg_temp.clean_set_child_sections(jsonb);
 DROP FUNCTION pg_temp.clean_set_child_section(jsonb);
+DROP FUNCTION pg_temp.clean_set_child_blocks(jsonb);
 DROP FUNCTION pg_temp.clean_set_child_block(jsonb);

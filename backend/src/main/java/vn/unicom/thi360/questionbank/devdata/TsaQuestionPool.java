@@ -246,7 +246,8 @@ final class TsaQuestionPool {
                 QuestionType type = QuestionType.valueOf(pos[0]);
                 children.add(new TsaChild(type, "G12", pos[1], branch, null, type == TRUE_FALSE ? statements : 0));
             }
-            out.add(new TsaQuestion(code("VAN", i + 1), "VAN", QUESTION_SET, "G12", "TH", branch, null, 0, children));
+            // V2 codes let PublishedQuestionPoolBuilder create fresh sets without colliding with retired v1 sets (UNI-3111).
+            out.add(new TsaQuestion(code("VAN-V2", i + 1), "VAN", QUESTION_SET, "G12", "TH", branch, null, 0, children));
         }
     }
 
@@ -315,7 +316,7 @@ final class TsaQuestionPool {
                         children.add(new TsaChild(type, cell.grade(), cell.level(), setCode, null, statements));
                     }
                 }
-                out.add(new TsaQuestion(code(subject, seq++), subject, QUESTION_SET, first.grade(), first.level(),
+                out.add(new TsaQuestion(code(subject + "-V2", seq++), subject, QUESTION_SET, first.grade(), first.level(),
                         setCode, null, 0, children));
             }
         }
@@ -383,7 +384,9 @@ final class TsaQuestionPool {
                     children.add(new TsaChild(u.type(), cell.grade(), cell.level(), setCode,
                             u.format(), u.tfStatements()));
                 }
-                out.add(new TsaQuestion(code("HOA", seq++), "HOA", QUESTION_SET, first.grade(), first.level(),
+                // Only v0 slot 2 (seq=3) changed child types in UNI-3111 (MATCHING -> SINGLE_CHOICE); give it a V2 code.
+                String hoaCode = (v == 0 && s == 2) ? code("HOA-V2", seq++) : code("HOA", seq++);
+                out.add(new TsaQuestion(hoaCode, "HOA", QUESTION_SET, first.grade(), first.level(),
                         setCode, null, 0, children));
             }
         }
