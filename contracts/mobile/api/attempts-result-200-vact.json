@@ -21,7 +21,6 @@
   "scaleMax" : 1200,
   "scoreLabel" : "Điểm luyện tập",
   "practiceScoreNote" : "Không phải điểm V-ACT chính thức",
-  "resultView" : "SCORE_AND_ANSWERS",
   "reviewAvailable" : true,
   "compensated" : false,
   "statistics" : {

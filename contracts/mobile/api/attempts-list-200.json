@@ -24,7 +24,7 @@
       "maxScore" : null,
       "scaleMax" : null,
       "action" : "CONTINUE",
-      "resultView" : "FULL_SOLUTION",
+      "reviewAvailable" : false,
       "faultFlag" : null,
       "faultReason" : null,
       "compensated" : false
@@ -53,7 +53,7 @@
       "maxScore" : 100.0,
       "scaleMax" : 100.0,
       "action" : "VIEW_RESULT",
-      "resultView" : "FULL_SOLUTION",
+      "reviewAvailable" : true,
       "faultFlag" : null,
       "faultReason" : null,
       "compensated" : false
