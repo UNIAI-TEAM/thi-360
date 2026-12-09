@@ -29,6 +29,7 @@ import vn.unicom.thi360.exam.domain.ExamPart;
 import vn.unicom.thi360.exam.domain.ExamPartOption;
 import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureCodec;
+import vn.unicom.thi360.exam.domain.ParticipationMode;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
 import vn.unicom.thi360.exam.domain.QuotaEnforcement;
 import vn.unicom.thi360.exam.domain.ResolvedCounts;
@@ -315,6 +316,9 @@ public class PublishedExamReader implements PublishedExamPort {
         List<ExamPart> parts = codec.read(json(structures.getFirst())).parts();
         Set<String> codes = new LinkedHashSet<>();
         for (ExamPart part : parts) {
+            if (part.participation() != null && part.participation().mode() == ParticipationMode.CHOICE) {
+                continue;
+            }
             for (ExamSection section : part.sections()) {
                 if (section.subjectCode() != null && !section.subjectCode().isBlank()) {
                     codes.add(section.subjectCode().trim());
@@ -362,7 +366,7 @@ public class PublishedExamReader implements PublishedExamPort {
             }
         }
         for (TopicMatrixRow row : rawSection.topicMatrix()) {
-            if (row.enforcement() == QuotaEnforcement.REQUIRED && !row.nodeIds().isEmpty()) {
+            if (row.enforcement() != QuotaEnforcement.REFERENCE && !row.nodeIds().isEmpty()) {
                 sink.add(new RequiredGroup(
                         examId, versionNo, subjectCode, row.name(), new LinkedHashSet<>(row.nodeIds())));
             }
@@ -371,7 +375,7 @@ public class PublishedExamReader implements PublishedExamPort {
 
     private static void addRequiredQuota(
             UUID examId, int versionNo, String subjectCode, TopicQuota quota, List<RequiredGroup> sink) {
-        if (quota != null && quota.enforcement() == QuotaEnforcement.REQUIRED && !quota.nodeIds().isEmpty()) {
+        if (quota != null && quota.enforcement() != QuotaEnforcement.REFERENCE && !quota.nodeIds().isEmpty()) {
             sink.add(new RequiredGroup(
                     examId, versionNo, subjectCode, quota.name(), new LinkedHashSet<>(quota.nodeIds())));
         }
