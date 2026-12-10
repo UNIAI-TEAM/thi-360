@@ -2,7 +2,6 @@
 
 import { getSupportIncident } from "@thi360/api-client";
 import {
-  Badge,
   Card,
   CardList,
   CardListItem,
@@ -91,7 +90,6 @@ export function Incident({ id }: { id: string }) {
         back={{ href: "/support/incidents", label: t("backToIncidents") }}
         linkComponent={Link}
         title={incident?.title ?? t("incident")}
-        chips={incident?.code ? <Badge className="font-mono">{incident.code}</Badge> : undefined}
         description={
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-text-secondary">
             {incident?.code && (
@@ -176,7 +174,7 @@ export function Incident({ id }: { id: string }) {
             })}
           </CardList>
         ) : (
-          <EmptyState headingLevel={2} icon={<Inbox />} title={t("empty")} />
+          <EmptyState headingLevel={2} icon={<Inbox />} title={t("incidentNoTickets")} />
         )}
       </Card>
     </section>
