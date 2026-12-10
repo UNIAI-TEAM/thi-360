@@ -281,8 +281,8 @@ function ImageThumbnailTile({
       className={cn(
         "group relative block overflow-hidden rounded-md border border-border/80 bg-surface text-left transition-shadow duration-(--duration-fast) ease-(--ease-out) hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none",
         isGrid
-          ? "aspect-[4/3] w-full max-h-[160px]"
-          : "h-[160px] w-[220px] max-w-full",
+          ? "aspect-[4/3] w-full max-h-[96px]"
+          : "h-[96px] w-[128px] max-w-full",
         focusRing,
       )}
     >
@@ -453,7 +453,7 @@ function AttachmentList({
         <div
           data-slot="chat-image-grid"
           className={cn(
-            useGrid ? "grid w-full max-w-[320px] grid-cols-2 gap-1.5" : "flex",
+            useGrid ? "grid w-full max-w-[264px] grid-cols-2 gap-1.5" : "flex",
           )}
         >
           {visibleImages.map((file, idx) => {

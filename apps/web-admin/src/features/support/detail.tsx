@@ -412,7 +412,6 @@ function CaseFile({
   });
   const replyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const replyInputId = useId();
-  const replyHintId = useId();
 
   useEffect(() => {
     const el = replyTextareaRef.current;
@@ -1088,7 +1087,6 @@ function CaseFile({
                         id={replyInputId}
                         rows={1}
                         maxLength={8000}
-                        aria-describedby={replyHintId}
                         placeholder={t("replyPlaceholder")}
                         value={reply}
                         onChange={(e) => {
@@ -1125,13 +1123,6 @@ function CaseFile({
                         <Send aria-hidden className="size-4" />
                         {t("sendReply")}
                       </Button>
-                    </div>
-                    <div
-                      id={replyHintId}
-                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-caption text-text-muted"
-                    >
-                      <span>{t("replyVisibilityHint")}</span>
-                      <span>{t("replyShortcutHint")}</span>
                     </div>
                   </div>
                 ) : record.ticket.state === "RESOLVED" ? (
