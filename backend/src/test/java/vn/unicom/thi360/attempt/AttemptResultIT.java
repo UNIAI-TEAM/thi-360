@@ -579,7 +579,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
         UUID student = createStudent("res-eval-pending");
         GrantOrderResult.Line grant = grant(student, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt attempt = startAndAwaitOpen(
-                student, UUID.randomUUID().toString(), grant.entitlementId(), new PreChoiceInput("CA2", null));
+                student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
         List<AttemptItem> issued = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId());
@@ -607,6 +607,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
                                         new AnswerValue.SingleChoice(firstCorrectOptionId(part2Sc))))))
                         .getResponse().getStatus())
                 .isEqualTo(200);
+        confirmChoiceAndAwaitOpen(student, attempt.getId(), parts.get(2).getId(), sessionId, "CA2");
         assertThat(performSubmit(
                         student, attempt.getId(), UUID.randomUUID().toString(), sessionId,
                         new SubmitAttemptRequest(List.of()))

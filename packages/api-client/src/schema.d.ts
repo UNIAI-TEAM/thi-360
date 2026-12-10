@@ -2981,6 +2981,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/support/tickets/{id}/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSupportTicketAssignees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/support/tickets/{id}/assignments": {
         parameters: {
             query?: never;
@@ -3167,6 +3183,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["recordSupportTechnicalResponse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/support/tickets/{id}/transfer-queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSupportTransferQueues"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5626,6 +5658,17 @@ export interface components {
             /** Format: int32 */
             versionNo: number;
         };
+        AssigneeOption: {
+            avatarUrl?: string;
+            displayName?: string;
+            emailMasked?: string;
+            /** Format: uuid */
+            id?: string;
+            platformAdmin?: boolean;
+            /** @enum {string} */
+            realm?: "APP" | "MASTER";
+            username?: string;
+        };
         AttemptActivityDay: {
             day: string;
             /** Format: uuid */
@@ -5724,6 +5767,68 @@ export interface components {
             name?: string;
             /** Format: int32 */
             toPosition?: number;
+        };
+        /** @description Đánh giá năng lực cho riêng lượt thi này (R-17, R-18; không có nhãn Wilson hay cận Wilson) */
+        AttemptEvaluation: {
+            /** Format: int32 */
+            blank?: number;
+            /** Format: int32 */
+            correct?: number;
+            difficultyStats?: components["schemas"]["AttemptEvaluationDifficultyStat"][];
+            level?: components["schemas"]["AttemptEvaluationLevel"];
+            /** Format: int32 */
+            partial?: number;
+            /** Format: int32 */
+            pendingReview?: number;
+            questionTypeStats?: components["schemas"]["AttemptEvaluationQuestionTypeStat"][];
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            wrong?: number;
+        };
+        AttemptEvaluationDifficultyStat: {
+            /** Format: int32 */
+            blank?: number;
+            /** Format: int32 */
+            correct?: number;
+            level?: components["schemas"]["AttemptEvaluationLevel"];
+            /** @enum {string} */
+            levelCode?: "NB" | "TH" | "VD" | "VDC" | "UNASSIGNED";
+            /** Format: uuid */
+            levelItemId?: string;
+            nameEn?: string;
+            nameVi?: string;
+            /** Format: int32 */
+            partial?: number;
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            wrong?: number;
+        };
+        AttemptEvaluationLevel: {
+            /** @enum {string} */
+            code?: "EXCELLENT" | "GOOD" | "FAIR" | "AVERAGE" | "WEAK" | "VERY_WEAK" | "NOT_ENOUGH";
+            /** Format: double */
+            rate?: number;
+        };
+        AttemptEvaluationQuestionTypeStat: {
+            /** Format: int32 */
+            blank?: number;
+            /** Format: int32 */
+            correct?: number;
+            level?: components["schemas"]["AttemptEvaluationLevel"];
+            /** Format: int32 */
+            partial?: number;
+            /** @enum {string} */
+            questionType?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CLOZE" | "MATCHING" | "ESSAY";
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            wrong?: number;
         };
         AttemptExplanationsResponse: {
             /** Format: uuid */
@@ -5934,6 +6039,8 @@ export interface components {
             displayScore?: number;
             /** @enum {string} */
             endReason?: "SUBMITTED" | "TIME_UP" | "CHOICE_TIMEOUT" | "FAULT_CLOSED";
+            /** @description Đánh giá năng lực cho riêng lượt thi này (R-17); vắng mặt khi lượt lỗi hoặc chưa có câu đã chấm */
+            evaluation?: components["schemas"]["AttemptEvaluation"];
             /** Format: uuid */
             examId?: string;
             examKindCode?: string;
@@ -7881,6 +7988,7 @@ export interface components {
             priorities?: components["schemas"]["PriorityItem"][];
             strengths?: components["schemas"]["StrengthItem"][];
             summary?: string;
+            trend?: string;
         };
         CommentaryOutputDto: {
             content?: components["schemas"]["CommentaryOutput"];
@@ -8354,11 +8462,26 @@ export interface components {
             /** @description Có thể xóa mềm tài khoản hay không */
             deletable: boolean;
         };
+        DeskAssignee: {
+            displayName?: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            realm: "APP" | "MASTER";
+            username?: string;
+        };
         DeskDestination: {
             grantClock?: components["schemas"]["PurchaseGrantClock"];
             key: string;
             /** @enum {string} */
             kind: "ORDER" | "ATTEMPT" | "AI_OUTPUT";
+            label?: string;
+        };
+        DeskIncidentSummary: {
+            code: string;
+            /** Format: uuid */
+            incidentId: string;
+            title: string;
         };
         DeskMessage: {
             files?: components["schemas"]["VisibleFile"][];
@@ -8371,14 +8494,24 @@ export interface components {
             text?: string;
         };
         DeskTicket: {
+            assignee?: components["schemas"]["DeskAssignee"];
             /** @enum {string} */
             channel?: "WEB" | "ANDROID" | "IOS" | "SYSTEM";
+            defaultIntakeQueue?: boolean;
             destination?: components["schemas"]["DeskDestination"];
+            incident?: components["schemas"]["DeskIncidentSummary"];
+            ownerEmailMasked?: string;
             /** Format: uuid */
             ownerId?: string;
+            ownerName?: string;
+            ownerUsername?: string;
             questionConflict?: components["schemas"]["QuestionConflictInfo"];
+            queueCode?: string;
             /** Format: uuid */
             queueId?: string;
+            /** Format: date-time */
+            responseDueAt?: string;
+            summary?: string;
             ticket?: components["schemas"]["DeskTicketView"];
             /** Format: int64 */
             version?: number;
@@ -8386,6 +8519,7 @@ export interface components {
         DeskTicketView: {
             /** @enum {string} */
             category: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER" | "QUESTION";
+            code?: string;
             /** Format: date-time */
             receivedAt: string;
             /** Format: uuid */
@@ -8596,20 +8730,34 @@ export interface components {
             /** Format: uuid */
             accountId?: string;
             assignee?: components["schemas"]["Recipient"];
+            assigneeName?: string;
+            assigneeUsername?: string;
             /** @enum {string} */
             category?: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER" | "QUESTION";
             /** @enum {string} */
             channel?: "WEB" | "ANDROID" | "IOS" | "SYSTEM";
+            code?: string;
             /** Format: uuid */
             incidentId?: string;
+            /** Format: date-time */
+            lastActivityAt?: string;
+            ownerEmailMasked?: string;
+            ownerName?: string;
+            ownerUsername?: string;
             /** Format: uuid */
             queueId?: string;
             /** Format: date-time */
             receivedAt?: string;
+            /** Format: date-time */
+            responseDueAt?: string;
             /** Format: int64 */
             scopeVersion?: number;
             /** @enum {string} */
+            sourceKind?: "ORDER" | "ATTEMPT" | "AI_OUTPUT";
+            sourceLabel?: string;
+            /** @enum {string} */
             state?: "NEW" | "IN_PROGRESS" | "RESOLVED";
+            summary?: string;
             /** Format: uuid */
             ticketId?: string;
             /** Format: int64 */
@@ -10471,8 +10619,10 @@ export interface components {
             actor?: components["schemas"]["Recipient"];
             /** Format: date-time */
             humanResponseAt?: string;
+            incidentCode?: string;
             /** Format: uuid */
             incidentId?: string;
+            incidentTitle?: string;
             /** Format: date-time */
             occurredAt?: string;
             /** Format: date-time */
@@ -10679,10 +10829,19 @@ export interface components {
             validSets?: number;
         };
         Incident: {
+            code?: string;
             /** Format: date-time */
             createdAt?: string;
+            creatorName?: string;
+            /** @enum {string} */
+            creatorRealm?: "APP" | "MASTER";
+            creatorUsername?: string;
+            defaultIntakeQueue?: boolean;
             /** Format: uuid */
             incidentId?: string;
+            /** Format: int64 */
+            linkedTicketCount?: number;
+            queueCode?: string;
             title?: string;
         };
         IncidentCreated: {
@@ -10692,6 +10851,17 @@ export interface components {
         IncidentDetail: {
             incident?: components["schemas"]["Incident"];
             ticketIds?: string[];
+            tickets?: components["schemas"]["IncidentTicketSummary"][];
+        };
+        IncidentTicketSummary: {
+            /** @enum {string} */
+            category?: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER" | "QUESTION";
+            code?: string;
+            /** @enum {string} */
+            state?: "NEW" | "IN_PROGRESS" | "RESOLVED";
+            summary?: string;
+            /** Format: uuid */
+            ticketId?: string;
         };
         /** @description Khoảng giá trị của các đường đang phục vụ; min bằng max khi mọi đường như nhau */
         IntRange: {
@@ -11420,12 +11590,6 @@ export interface components {
         PageDeskTicket: {
             items: components["schemas"]["DeskTicket"][];
             nextCursor?: string;
-        };
-        PageEntry: {
-            items?: components["schemas"]["Entry"][];
-            nextCursor?: string;
-            /** Format: int64 */
-            total?: number;
         };
         PageHistory: {
             items?: components["schemas"]["History"][];
@@ -12342,6 +12506,25 @@ export interface components {
             /** Format: uuid */
             questionId?: string;
         };
+        PracticeAnalysisDifficultyStat: {
+            /** Format: int32 */
+            correct?: number;
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
+            /** @enum {string} */
+            levelCode?: "NB" | "TH" | "VD" | "VDC" | "UNASSIGNED";
+            /** Format: uuid */
+            levelItemId?: string;
+            nameEn?: string;
+            nameVi?: string;
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            sampleQuestions?: number;
+        };
+        PracticeAnalysisExamLevel: {
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
+            missingSubjects?: components["schemas"]["PracticeAnalysisMissingSubject"][];
+        };
         PracticeAnalysisFilters: {
             availableKinds?: components["schemas"]["PracticeAnalysisKindOption"][];
             availableSubjects?: components["schemas"]["PracticeAnalysisSubjectOption"][];
@@ -12356,8 +12539,10 @@ export interface components {
             correctCount?: number;
             kind?: string;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             /** Format: int32 */
             partialCount?: number;
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             /** Format: int32 */
             sampleAttemptCount?: number;
             /** Format: int32 */
@@ -12416,6 +12601,16 @@ export interface components {
             /** Format: double */
             wilsonUpper?: number;
         };
+        PracticeAnalysisLevelView: {
+            /** @enum {string} */
+            code?: "EXCELLENT" | "GOOD" | "FAIR" | "AVERAGE" | "WEAK" | "VERY_WEAK" | "NOT_ENOUGH";
+            /** Format: double */
+            rate?: number;
+            /** Format: double */
+            wilsonLower?: number;
+            /** Format: double */
+            wilsonUpper?: number;
+        };
         PracticeAnalysisMilestone: {
             fromLabel?: string;
             targetCode?: string;
@@ -12436,11 +12631,41 @@ export interface components {
             requiredCount?: number;
             strandKey?: string;
         };
+        PracticeAnalysisMissingStrandRef: {
+            /** Format: int32 */
+            missingCount?: number;
+            name?: string;
+            strandKey?: string;
+        };
+        PracticeAnalysisMissingSubject: {
+            code?: string;
+            nameEn?: string;
+            nameVi?: string;
+            /** @enum {string} */
+            reason?: "NOT_ENOUGH" | "NOT_PRACTICED";
+            /** Format: uuid */
+            subjectItemId?: string;
+        };
         PracticeAnalysisNotice: {
             code?: string;
             params?: {
                 [key: string]: Record<string, never>;
             };
+        };
+        PracticeAnalysisPracticePlan: {
+            coverageUnknown?: boolean;
+            /** @enum {string} */
+            kind?: "PRACTICE" | "FILL_GAP";
+            /** @enum {string} */
+            levelCode?: "NB" | "TH" | "VD" | "VDC";
+            /** Format: int32 */
+            missingAttempts?: number;
+            /** Format: int32 */
+            missingQuestions?: number;
+            missingStrands?: components["schemas"]["PracticeAnalysisMissingStrandRef"][];
+            /** Format: int32 */
+            questionCount?: number;
+            questionTypes?: ("SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CLOZE" | "MATCHING" | "ESSAY")[];
         };
         PracticeAnalysisProgressPoint: {
             /** Format: double */
@@ -12473,6 +12698,24 @@ export interface components {
             /** Format: int32 */
             wrongCount?: number;
         };
+        PracticeAnalysisQuestionTypeStat: {
+            /** Format: int32 */
+            correct?: number;
+            label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
+            /** Format: int32 */
+            missingQuestions?: number;
+            /** Format: int32 */
+            partial?: number;
+            /** @enum {string} */
+            questionType?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CLOZE" | "MATCHING" | "ESSAY";
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            sampleQuestions?: number;
+            /** Format: int32 */
+            wrong?: number;
+        };
         /** @description Kết quả phân tích luyện thi của học viên theo kỳ thi, phạm vi và khoảng thời gian (R-8, R-9) */
         PracticeAnalysisResponse: {
             /** Format: uuid */
@@ -12480,20 +12723,35 @@ export interface components {
             /** Format: date-time */
             computedAt?: string;
             crossSubjectPriorityEnabled?: boolean;
+            difficultyStats?: components["schemas"]["PracticeAnalysisDifficultyStat"][];
+            examLevel?: components["schemas"]["PracticeAnalysisExamLevel"];
             filters?: components["schemas"]["PracticeAnalysisFilters"];
             focusItems?: components["schemas"]["PracticeAnalysisFocusItem"][];
             fullExamScores?: components["schemas"]["PracticeAnalysisFullScore"][];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             notices?: components["schemas"]["PracticeAnalysisNotice"][];
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             progress?: components["schemas"]["PracticeAnalysisProgressPoint"][];
+            questionTypeStats?: components["schemas"]["PracticeAnalysisQuestionTypeStat"][];
             /** Format: date-time */
             rangeFrom?: string;
             /** Format: int32 */
             ruleVersion?: number;
             scopeLabel?: components["schemas"]["PracticeAnalysisLabel"];
+            stability?: components["schemas"]["PracticeAnalysisStability"];
             strengthItems?: components["schemas"]["PracticeAnalysisStrengthItem"][];
             subjectStats?: components["schemas"]["PracticeAnalysisSubjectRow"][];
             summary?: components["schemas"]["PracticeAnalysisSummary"];
             topicStats?: components["schemas"]["PracticeAnalysisTopicRow"][];
+            trend?: components["schemas"]["PracticeAnalysisTrend"];
+        };
+        PracticeAnalysisStability: {
+            /** Format: int32 */
+            attemptCount?: number;
+            /** @enum {string} */
+            code?: "STEADY" | "VARIABLE" | "ERRATIC" | "NOT_ENOUGH";
+            /** Format: double */
+            stdDevPoints?: number;
         };
         PracticeAnalysisStrand: {
             covered?: boolean;
@@ -12510,6 +12768,7 @@ export interface components {
             correctCount?: number;
             kind?: string;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             /** Format: int32 */
             sampleAttemptCount?: number;
             /** Format: int32 */
@@ -12548,9 +12807,11 @@ export interface components {
             /** Format: int32 */
             countableCount?: number;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             mandatory?: boolean;
             /** Format: int32 */
             partialCount?: number;
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             practiceStatus?: string;
             /** Format: int32 */
             sampleAttemptCount?: number;
@@ -12627,8 +12888,10 @@ export interface components {
             /** Format: int32 */
             countableCount?: number;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             /** Format: int32 */
             partialCount?: number;
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             /** Format: int32 */
             sampleAttemptCount?: number;
             /** Format: int32 */
@@ -12640,6 +12903,14 @@ export interface components {
             topicNameVi?: string;
             /** Format: int32 */
             wrongCount?: number;
+        };
+        PracticeAnalysisTrend: {
+            /** Format: int32 */
+            attemptCount?: number;
+            /** @enum {string} */
+            code?: "IMPROVING" | "DECLINING" | "FLAT" | "NOT_ENOUGH";
+            /** Format: double */
+            deltaPoints?: number;
         };
         PreparePartView: {
             /** @enum {string} */
@@ -12871,6 +13142,7 @@ export interface components {
             focus?: string;
             nextAction?: string;
             observation?: string;
+            practicePlan?: string;
             selfCheck?: string;
             /** Format: uuid */
             targetId?: string;
@@ -13017,6 +13289,8 @@ export interface components {
              * @example 0912345678
              */
             phone?: string | null;
+            /** @description Tên các vai trò đang hoạt động của tài khoản; bỏ qua khi không có vai trò */
+            roles?: string[];
             /** @description Tên đăng nhập, chỉ đọc */
             username: string;
         };
@@ -13537,6 +13811,19 @@ export interface components {
             sourceBlocks: components["schemas"]["QuestionbankExamSourceRef"][];
             /** @description Các dòng sổ đã dùng (xem trước, công bố, lượt thi) */
             usedIn: components["schemas"]["LedgerRef"][];
+        };
+        QueueOption: {
+            code?: string;
+            defaultIntake?: boolean;
+            /** Format: uuid */
+            queueId?: string;
+        };
+        QueuePage: {
+            items?: components["schemas"]["Entry"][];
+            nextCursor?: string;
+            stateCounts?: components["schemas"]["StateCounts"];
+            /** Format: int64 */
+            total?: number;
         };
         Recipient: {
             /** Format: uuid */
@@ -14366,6 +14653,16 @@ export interface components {
             /** @description Khóa chống gửi lặp do trình duyệt tạo cho mỗi lần bấm Nghe */
             requestId: string;
         };
+        StateCounts: {
+            /** Format: int64 */
+            all?: number;
+            /** Format: int64 */
+            inProgress?: number;
+            /** Format: int64 */
+            newTickets?: number;
+            /** Format: int64 */
+            resolved?: number;
+        };
         Statement: {
             answer?: boolean;
             content?: string;
@@ -14687,6 +14984,7 @@ export interface components {
             status?: "APPLIED" | "ALREADY_APPLIED" | "UNCHANGED";
         };
         TicketReceipt: {
+            code?: string;
             /** Format: date-time */
             receivedAt?: string;
             requestKey: string;
@@ -14698,6 +14996,7 @@ export interface components {
         TicketView: {
             /** @enum {string} */
             category: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER";
+            code?: string;
             /** Format: date-time */
             latestVisibleAt?: string;
             /** Format: date-time */
@@ -43372,6 +43671,7 @@ export interface operations {
                 unassigned?: boolean;
                 state?: "NEW" | "IN_PROGRESS" | "RESOLVED";
                 code?: string;
+                q?: string;
                 oldestFirst?: boolean;
                 cursor?: string;
                 size?: number;
@@ -43388,7 +43688,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PageEntry"];
+                    "*/*": components["schemas"]["QueuePage"];
                 };
             };
             /** @description Bad Request */
@@ -43649,6 +43949,139 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AiSource"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listSupportTicketAssignees: {
+        parameters: {
+            query?: {
+                q?: string;
+                size?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AssigneeOption"][];
                 };
             };
             /** @description Bad Request */
@@ -45251,6 +45684,136 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Applied"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listSupportTransferQueues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["QueueOption"][];
                 };
             };
             /** @description Bad Request */
