@@ -468,6 +468,18 @@ Việc theo dõi sau (chưa tạo issue, ngoài phạm vi đặc tả chịu t�
 | CR1-T9 | UNI-3175 | iOS: trình bày gọn Chưa đủ dữ liệu (R-23) | merge PR #483 |
 | QA-CR1 | UNI-3159 | Nghiệm thu, PR, deploy (CI đầy đủ: người dùng chạy sau) | merge PR #483, deploy demo |
 
+### Sau CR-1 (10/12)
+
+| Issue | Việc | Trạng thái |
+|---|---|---|
+| UNI-3195 | Chữ chờ AI: "AI đang soạn nội dung, chờ trong giây lát…" (web, Android, iOS) | merge PR #506, deploy demo |
+| UNI-3196 | Ảnh PNG trong suốt: AI đọc sai, chế độ tối không thấy chữ đen | cha của 3197–3200 |
+| UNI-3197 | Backend: ghép nền theo độ tương phản trước khi gửi model đọc ảnh, chép LaTeX, làm mới mô tả/giải thích cũ | merge PR #508, deploy demo |
+| UNI-3198 | Web: tấm nền ảnh theo độ tương phản (`data-ink`) | merge PR #498 |
+| UNI-3199 | Android: tấm nền ảnh theo độ tương phản | merge PR #499 |
+| UNI-3200 | iOS: tấm nền ảnh theo độ tương phản | merge PR #497 |
+| UNI-3204 | CR-2: tách cổng mức năng lực khỏi cổng nhãn (R-24, ruleVersion 3) | merge PR #505, deploy demo |
+
 ## Backlog
 
 | Issue | Việc | Ghi chú |
