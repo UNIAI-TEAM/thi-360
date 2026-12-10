@@ -83,11 +83,6 @@ public class SessionFilter extends OncePerRequestFilter {
         SessionStore.SessionWithAuthz sessionResult = sessionResultOpt.get();
         String issuer = jwt.getIssuer() != null ? jwt.getIssuer().toString() : null;
         Realm realm = jwtDecoder.platformIssuer().equals(issuer) ? Realm.MASTER : Realm.APP;
-        var session = sessionResult.session();
-        if (realm != session.realm()) {
-            rejectRevokedSession(request, response, userId, "session_realm_mismatch");
-            return;
-        }
         String username = jwt.getClaimAsString("preferred_username");
         if (username == null || username.isBlank()) {
             username = userId.toString();
@@ -105,6 +100,7 @@ public class SessionFilter extends OncePerRequestFilter {
             permissions = PermissionSet.empty();
         }
         CurrentUser currentUser = new CurrentUser(userId, username, realm, access, permissions);
+        var session = sessionResult.session();
         var token = new CurrentUserAuthenticationToken(currentUser, sid, session.channel());
         SecurityContextHolder.getContext().setAuthentication(token);
         request.setAttribute(CurrentUserAuthenticationToken.class.getName(), token);
