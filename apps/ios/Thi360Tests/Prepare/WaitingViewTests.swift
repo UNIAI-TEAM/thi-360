@@ -11,7 +11,6 @@ final class WaitingViewTests: XCTestCase {
     func testContent() throws {
         let perPartContext = StartContext(
             entitlementId: "ent-1",
-            preChoice: nil,
             examTitle: "HSA đầy đủ (thu nhỏ)",
             examKindLabel: "HSA",
             firstPartName: "Toán học và xử lí số liệu",
@@ -58,7 +57,6 @@ final class WaitingViewTests: XCTestCase {
 
         let sharedContext = StartContext(
             entitlementId: "ent-2",
-            preChoice: nil,
             examTitle: "H-SCA Toán",
             examKindLabel: "HSCA",
             firstPartName: "Phần 1 · Trắc nghiệm",
@@ -180,7 +178,6 @@ final class WaitingViewTests: XCTestCase {
     func testUncontrolledPlayerWaitingMetadataInPlaceRestartAndBackButtonStop() async throws {
         let persistedContext = StartContext(
             entitlementId: "ent-player-host",
-            preChoice: PreparePreChoiceInput(optionCode: "SCIENCE", subjectCodes: ["LY", "HOA"]),
             examTitle: "HSA đầy đủ (ngữ cảnh đã lưu)",
             examKindLabel: "HSA",
             firstPartName: "Toán học và xử lí số liệu",

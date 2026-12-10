@@ -45,12 +45,10 @@ class PrepareAccessibilityTest {
     private val supportContact = SupportContact("1900 1234", "hotro@thi360.vn", "08:00-21:00")
 
     private fun samplePrepareState(): PrepareScreenState {
-        val response = PrepareTestFixtures.prepareWithSubjectChoice(preselectedCode = "SCIENCE")
-        val selection = PreChoiceSelection(optionCode = "SCIENCE", subjectCodes = linkedSetOf("LY", "HOA", "SINH"))
+        val response = PrepareTestFixtures.loadPrepare("per-part")
         return PrepareScreenState(
             load = LoadState.Loaded(response),
-            selection = selection,
-            gate = resolveStartGate(response, selection),
+            gate = resolveStartGate(response),
             start = StartState.Idle,
         )
     }
@@ -67,9 +65,6 @@ class PrepareAccessibilityTest {
         assertTouchTargetsAtLeast48Dp(
             listTag = PrepareTestTags.LIST,
             tags = listOf(
-                PrepareTestTags.preChoiceOption("SCIENCE"),
-                PrepareTestTags.preChoiceOption("ANH"),
-                PrepareTestTags.subjectCheckbox("LY"),
                 PrepareTestTags.START_BUTTON,
                 PrepareTestTags.READY_BACK_BUTTON,
             ),
@@ -86,10 +81,10 @@ class PrepareAccessibilityTest {
             listTag = PrepareTestTags.LIST,
             tags = listOf(
                 PrepareTestTags.HEADER_TITLE,
-                PrepareTestTags.PRE_CHOICE_SECTION,
                 PrepareTestTags.READY_SECTION,
                 PrepareTestTags.START_BUTTON,
                 PrepareTestTags.STRUCTURE_SECTION,
+                PrepareTestTags.AFTER_START_CHOICES_SECTION,
                 PrepareTestTags.INSTRUCTIONS_SECTION,
             ),
         )
@@ -171,8 +166,6 @@ class PrepareAccessibilityTest {
                     onBack = {},
                     onMyExams = {},
                     onRetryLoad = {},
-                    onSelectOption = {},
-                    onToggleSubject = {},
                     onStartAttempt = onStartAttempt,
                     onContinueAttempt = {},
                     onRetryWaiting = {},

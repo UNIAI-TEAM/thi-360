@@ -3,7 +3,6 @@ package vn.unicom.thi360.feature.prepare
 import java.util.UUID
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.IdempotentCall
-import vn.unicom.thi360.core.network.generated.model.PreChoiceInput
 import vn.unicom.thi360.core.network.generated.model.StartAttemptRequest
 import vn.unicom.thi360.core.network.generated.model.StartAttemptResponse
 
@@ -23,12 +22,10 @@ class StartCommand(
 
     suspend fun start(
         entitlementId: UUID,
-        preChoice: PreChoiceInput? = null,
         preparationToken: String? = null,
     ): StartOutcome? {
         val request = StartAttemptRequest(
             entitlementId = entitlementId,
-            preChoice = preChoice,
             preparationToken = preparationToken,
         )
         val result = idempotentCall.execute { key ->

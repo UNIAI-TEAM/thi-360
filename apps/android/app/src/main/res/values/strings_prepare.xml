@@ -69,15 +69,6 @@
     <string name="prepare_sidebar_maxPoints">Điểm tối đa</string>
     <string name="prepare_sidebar_startNote">Bấm Bắt đầu thì hệ thống chuẩn bị đề, mất khoảng vài giây. Đồng hồ chỉ chạy khi đề đã sẵn sàng. Nếu không chuẩn bị được đề, lượt được trả lại.</string>
 
-    <string name="prepare_preChoice_title">Lựa chọn trước khi bắt đầu</string>
-    <string name="prepare_preChoice_legend">Phương án trước khi bắt đầu</string>
-    <string name="prepare_preChoice_chooseSubjectsCount" tools:ignore="PluralsCandidate">Chọn đúng %1$d trong %2$d môn</string>
-    <string name="prepare_preChoice_subjectLegend">Chọn môn tự chọn</string>
-    <string name="prepare_preChoice_chooseSubjectsProgress">Đã chọn %1$d/%2$d</string>
-    <string name="prepare_preChoice_selectedPathSummary">Đường %1$s</string>
-    <string name="prepare_preChoice_hintSelectOption">Vui lòng chọn một phương án trước khi bắt đầu.</string>
-    <string name="prepare_preChoice_hintSelectSubjects">Vui lòng chọn đủ %1$d môn trước khi bắt đầu.</string>
-
     <string name="prepare_noServingOption_title">Các mã bạn đã mua hiện không còn được phục vụ.</string>
     <string name="prepare_noServingOption_descriptionWithContact">Vui lòng liên hệ hỗ trợ qua %1$s để được hoàn tiền hoặc cấp bù.</string>
     <string name="prepare_noServingOption_contactPending">Thông tin liên hệ hỗ trợ đang được cập nhật.</string>
@@ -90,9 +81,7 @@
 
     <string name="prepare_startCta">Bắt đầu bài thi</string>
     <string name="prepare_startErrors_NO_ATTEMPTS_LEFT">Bạn đã dùng hết lượt của bài thi này.</string>
-    <string name="prepare_startErrors_CHOICE_NOT_ALLOWED">Lựa chọn hiện tại không hợp lệ hoặc không thuộc phạm vi bạn đã mua.</string>
     <string name="prepare_startErrors_NO_SERVING_OPTION">Các phương án bạn đã mua hiện không còn được phục vụ.</string>
-    <string name="prepare_startErrors_SUBJECTS_INVALID">Danh sách môn đã chọn chưa đúng số lượng hoặc không hợp lệ.</string>
     <string name="prepare_startErrors_RATE_LIMITED">Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.</string>
     <string name="prepare_startErrors_generic">Không thể bắt đầu bài thi lúc này. Vui lòng thử lại.</string>
 

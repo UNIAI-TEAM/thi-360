@@ -5,7 +5,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -91,8 +90,8 @@ class PrepareStateRestorationTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp")
-    fun rotationFoldAndResizePreserveSelectionWithoutDuplicateApiCalls() {
-        val response = PrepareTestFixtures.prepareWithSubjectChoice(entitlementId = entitlementId)
+    fun rotationFoldAndResizePreserveLoadedPrepareWithoutDuplicateApiCalls() {
+        val response = PrepareTestFixtures.loadPrepare("per-part").copy(entitlementId = entitlementId)
         server.respondJson("GET", preparePath, 200, PrepareTestFixtures.encodePrepare(response))
 
         val stack = createActiveStack()
@@ -130,18 +129,13 @@ class PrepareStateRestorationTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             ShadowLooper.idleMainLooper()
             runCatching {
-                composeRule.onNodeWithTag(PrepareTestTags.preChoiceOption("SCIENCE")).assertIsDisplayed()
+                composeRule.onNodeWithTag(PrepareTestTags.HEADER_TITLE)
+                    .assertIsDisplayed()
+                    .assertTextContains(response.examName)
                 true
             }.getOrDefault(false)
         }
         assertEquals(1, server.requestCount("GET", preparePath))
-
-        composeRule.onNodeWithTag(PrepareTestTags.preChoiceOption("SCIENCE")).performClick()
-        composeRule.onNodeWithTag(PrepareTestTags.LIST)
-            .performScrollToNode(hasTestTag(PrepareTestTags.subjectCheckbox("LY")))
-        composeRule.onNodeWithTag(PrepareTestTags.subjectCheckbox("LY")).performClick()
-        composeRule.onNodeWithTag(PrepareTestTags.subjectCheckbox("HOA")).performClick()
-        composeRule.onNodeWithTag(PrepareTestTags.SUBJECT_PROGRESS).assertTextContains("2/3", substring = true)
 
         for (qualifiers in listOf("w840dp-h720dp", "w1280dp-h800dp", "w360dp-h640dp", "w412dp-h915dp")) {
             RuntimeEnvironment.setQualifiers(qualifiers)
@@ -150,9 +144,9 @@ class PrepareStateRestorationTest {
             composeRule.waitUntil(timeoutMillis = 5_000) {
                 ShadowLooper.idleMainLooper()
                 runCatching {
-                    composeRule.onNodeWithTag(PrepareTestTags.preChoiceOption("SCIENCE")).assertIsSelected()
-                    composeRule.onNodeWithTag(PrepareTestTags.SUBJECT_PROGRESS)
-                        .assertTextContains("2/3", substring = true)
+                    composeRule.onNodeWithTag(PrepareTestTags.HEADER_TITLE)
+                        .assertIsDisplayed()
+                        .assertTextContains(response.examName)
                     true
                 }.getOrDefault(false)
             }

@@ -4,7 +4,6 @@ import java.math.BigDecimal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import vn.unicom.thi360.core.network.generated.model.ChoiceOptionView
 import vn.unicom.thi360.core.network.generated.model.PreparePartView
 import vn.unicom.thi360.core.preferences.AppLocale
 
@@ -45,7 +44,7 @@ class PrepareMetricsTest {
             ),
         )
 
-        val metrics = PrepareMetrics.of(base, PreChoiceSelection())
+        val metrics = PrepareMetrics.of(base)
         assertEquals(3, metrics.partCount)
         assertEquals(150, metrics.questionCount)
         assertEquals(195, metrics.durationMinutes)
@@ -83,45 +82,6 @@ class PrepareMetricsTest {
         assertNull(metrics.questionCount)
         assertNull(metrics.durationMinutes)
         assertNull(metrics.maxPoints)
-    }
-
-    @Test
-    fun overridesWithSelectedPreChoiceOptionMetricsAndPreservesFallbackForNullFields() {
-        val response = PrepareTestFixtures.loadPrepare("pre-choice")
-        val withTwoOptions = response.copy(
-            durationMinutes = 60,
-            preChoice = response.preChoice!!.copy(
-                options = listOf(
-                    ChoiceOptionView(
-                        code = "OPT_FULL",
-                        name = "Đủ số",
-                        kind = "BRANCH",
-                        questionCount = 40,
-                        durationMinutes = 90,
-                        maxPoints = BigDecimal("10.250"),
-                    ),
-                    ChoiceOptionView(
-                        code = "OPT_PARTIAL",
-                        name = "Thiếu thời gian",
-                        kind = "BRANCH",
-                        questionCount = 20,
-                        durationMinutes = null,
-                        maxPoints = null,
-                    ),
-                ),
-            ),
-        )
-
-        val fullMetrics = PrepareMetrics.of(withTwoOptions, PreChoiceSelection(optionCode = "OPT_FULL"))
-        assertEquals(2, fullMetrics.partCount)
-        assertEquals(40, fullMetrics.questionCount)
-        assertEquals(90, fullMetrics.durationMinutes)
-        assertEquals(BigDecimal("10.25"), fullMetrics.maxPoints)
-
-        val partialMetrics = PrepareMetrics.of(withTwoOptions, PreChoiceSelection(optionCode = "OPT_PARTIAL"))
-        assertEquals(20, partialMetrics.questionCount)
-        assertEquals(60, partialMetrics.durationMinutes)
-        assertEquals(BigDecimal("2.25"), partialMetrics.maxPoints)
     }
 
     @Test

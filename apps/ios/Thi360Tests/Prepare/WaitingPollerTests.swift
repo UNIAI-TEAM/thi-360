@@ -35,7 +35,6 @@ final class WaitingPollerTests: XCTestCase {
 
         func startAttempt(
             entitlementId: String,
-            preChoice: PreparePreChoiceInput?,
             preparationToken: String?,
             idempotencyKey: String
         ) async throws -> StartAttemptResult {

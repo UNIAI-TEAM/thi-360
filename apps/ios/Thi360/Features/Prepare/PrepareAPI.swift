@@ -6,7 +6,6 @@ protocol PrepareAPIClientProtocol: Sendable {
     func prepare(entitlementId: String) async throws -> AttemptPrepareResponse
     func startAttempt(
         entitlementId: String,
-        preChoice: PreparePreChoiceInput?,
         preparationToken: String?,
         idempotencyKey: String
     ) async throws -> StartAttemptResult
@@ -123,7 +122,6 @@ final class PrepareAPI: PrepareAPIClientProtocol, Sendable {
 
     func startAttempt(
         entitlementId: String,
-        preChoice: PreparePreChoiceInput?,
         preparationToken: String?,
         idempotencyKey: String
     ) async throws -> StartAttemptResult {
@@ -134,7 +132,6 @@ final class PrepareAPI: PrepareAPIClientProtocol, Sendable {
                     headers: .init(Idempotency_hyphen_Key: idempotencyKey),
                     body: .json(.init(
                         entitlementId: entitlementId,
-                        preChoice: preChoice?.generatedInput,
                         preparationToken: preparationToken
                     ))
                 )
@@ -276,7 +273,6 @@ struct PreviewEmptyPrepareAPI: PrepareAPIClientProtocol {
 
     func startAttempt(
         entitlementId: String,
-        preChoice: PreparePreChoiceInput?,
         preparationToken: String?,
         idempotencyKey: String
     ) async throws -> StartAttemptResult {

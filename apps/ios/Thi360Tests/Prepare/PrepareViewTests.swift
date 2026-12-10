@@ -377,7 +377,7 @@ final class PrepareViewTests: XCTestCase {
         let viewEmpty = PrepareReadySection(
             response: missingMetrics,
             metrics: PrepareMetrics.of(missingMetrics),
-            gate: StartGate.resolve(response: missingMetrics, selection: .empty),
+            gate: StartGate.resolve(response: missingMetrics),
             startState: .idle,
             locale: .vi,
             supportContact: .empty,
@@ -393,172 +393,64 @@ final class PrepareViewTests: XCTestCase {
         XCTAssertEqual(rEmpty.maxPointsValue, "—")
     }
 
-    func testSubjectPicking() async throws {
-        let (data, _) = try PrepareTestFixtures.makeSubjectChoicePrepareData(
-            preselectedCode: "SCIENCE",
-            chooseSubjects: 2,
-            includeSecondFixedOption: true
-        )
-        let invalidData = try PrepareTestFixtures.loadIndexedData(
-            operationId: Operations.start.id,
-            status: 422,
-            variant: "subjects-invalid"
-        )
+    func testStartBlockedNoServingOption() async throws {
+        let support = SupportContact(phone: "1900 1234", email: "support@thi360.vn", hours: "8h–21h")
+
+        let (zeroOptData, _) = try PrepareTestFixtures.mutatePrepare(variant: "per-part") { root in
+            var choices = (root["afterStartChoices"] as? [[String: Any]]) ?? []
+            if !choices.isEmpty {
+                choices[0]["options"] = []
+            }
+            root["afterStartChoices"] = choices
+        }
         let stack = try PrepareTestStackFactory.makeStack { transport in
-            transport.registerJSON(method: .get, path: "/api/v1/me/entitlements/ent-subj/prepare", data: data)
-            transport.registerJSON(method: .post, path: "/api/v1/me/attempts", statusCode: 422, data: invalidData)
+            transport.registerJSON(method: .get, path: "/api/v1/me/entitlements/ent-zero/prepare", data: zeroOptData)
         }
         defer { PrepareTestStackFactory.cleanup(stack) }
 
-        let vm = PrepareViewModel(entitlementId: "ent-subj", api: stack.api)
+        let vm = PrepareViewModel(entitlementId: "ent-zero", api: stack.api)
         await vm.loadIfNeeded()
-        XCTAssertEqual(vm.state.selection.optionCode, "SCIENCE")
-
-        vm.toggleSubject("LY")
-        vm.toggleSubject("HOA")
-        XCTAssertEqual(vm.state.gate, .open)
-
-        let response = try XCTUnwrap(vm.loadedResponse)
-        let preChoice = try XCTUnwrap(response.preChoice)
-        let sectionAtCap = PreparePreChoiceSection(
-            preChoice: preChoice,
-            selection: vm.state.selection,
-            metrics: PrepareMetrics.of(response, selection: vm.state.selection),
-            locale: .vi,
-            supportContact: .empty,
-            onSelectOption: { vm.selectOption($0) },
-            onToggleSubject: { vm.toggleSubject($0) }
-        )
-        let rCap = sectionAtCap.rendered
-        XCTAssertEqual(rCap.subjectLegend, "Chọn môn tự chọn")
-        XCTAssertEqual(rCap.subjectProgress, "Đã chọn 2/2")
-        XCTAssertEqual(rCap.subjects.first(where: { $0.code == "LY" })?.isChecked, true)
-        XCTAssertEqual(rCap.subjects.first(where: { $0.code == "LY" })?.isDisabled, false)
-        XCTAssertEqual(rCap.subjects.first(where: { $0.code == "SINH" })?.isChecked, false)
-        XCTAssertEqual(rCap.subjects.first(where: { $0.code == "SINH" })?.isDisabled, true, "Unchecked subjects must be disabled at cap N")
-
-        vm.toggleSubject("LY")
-        XCTAssertEqual(vm.state.selection.subjectCodes, ["HOA"])
-        let rUnchecked = PreparePreChoiceSection(
-            preChoice: preChoice,
-            selection: vm.state.selection,
-            metrics: PrepareMetrics.of(response, selection: vm.state.selection),
-            locale: .vi,
-            supportContact: .empty,
-            onSelectOption: { vm.selectOption($0) },
-            onToggleSubject: { vm.toggleSubject($0) }
-        ).rendered
-        XCTAssertEqual(rUnchecked.subjectProgress, "Đã chọn 1/2")
-        XCTAssertEqual(rUnchecked.subjects.first(where: { $0.code == "SINH" })?.isDisabled, false, "Unchecking one subject must re-enable others")
-
-        vm.toggleSubject("SINH")
+        XCTAssertEqual(vm.state.gate, .noServingOption)
         await vm.startAttemptAndWait()
-        XCTAssertEqual(vm.state.start, .refused(.subjectsInvalid))
-
-        vm.selectOption("ANH")
-        XCTAssertEqual(vm.state.selection.optionCode, "ANH")
-        XCTAssertTrue(vm.state.selection.subjectCodes.isEmpty, "Switching option must clear selected subjects")
-        XCTAssertEqual(vm.state.start, .idle, "Switching option must clear displayed start error")
-    }
-
-    func testStartBlockedHints() async throws {
-        let support = SupportContact(phone: "1900 1234", email: "support@thi360.vn", hours: "8h–21h")
-
-        let (twoOptData, _) = try PrepareTestFixtures.makeSubjectChoicePrepareData(
-            preselectedCode: nil,
-            chooseSubjects: 2,
-            includeSecondFixedOption: true
-        )
-        let stack1 = try PrepareTestStackFactory.makeStack { transport in
-            transport.registerJSON(method: .get, path: "/api/v1/me/entitlements/ent-hint/prepare", data: twoOptData)
-        }
-        defer { PrepareTestStackFactory.cleanup(stack1) }
-
-        let vm1 = PrepareViewModel(entitlementId: "ent-hint", api: stack1.api)
-        await vm1.loadIfNeeded()
-        XCTAssertEqual(vm1.state.gate, .needOption)
-
-        let viewNeedOpt = PrepareView(
-            viewModel: vm1,
-            locale: .vi,
-            supportContact: support,
-            usesNavigationBarChrome: false,
-            onOpenAttempt: { _ in },
-            onOpenMyExams: {}
-        )
-        let actionNeedOpt = try XCTUnwrap(viewNeedOpt.renderedAction)
-        XCTAssertFalse(actionNeedOpt.startEnabled)
-        XCTAssertEqual(actionNeedOpt.blockedHint, "Vui lòng chọn một phương án trước khi bắt đầu.")
-
-        vm1.selectOption("SCIENCE")
-        vm1.toggleSubject("LY")
-        XCTAssertEqual(vm1.state.gate, .needSubjects(count: 2))
-
-        let actionNeedSubj = try XCTUnwrap(viewNeedOpt.renderedAction)
-        XCTAssertFalse(actionNeedSubj.startEnabled)
-        XCTAssertEqual(actionNeedSubj.blockedHint, "Vui lòng chọn đủ 2 môn trước khi bắt đầu.")
-
-        await vm1.startAttemptAndWait()
-        XCTAssertEqual(
-            stack1.transport.requests(method: .post, path: "/api/v1/me/attempts").count,
-            0,
-            "Blocked start must never call POST /api/v1/me/attempts"
-        )
-
-        let (zeroOptData, _) = try PrepareTestFixtures.mutatePrepare(variant: "pre-choice") { root in
-            var pre = (root["preChoice"] as? [String: Any]) ?? [:]
-            pre["options"] = []
-            root["preChoice"] = pre
-        }
-        let stack2 = try PrepareTestStackFactory.makeStack { transport in
-            transport.registerJSON(method: .get, path: "/api/v1/me/entitlements/ent-zero/prepare", data: zeroOptData)
-        }
-        defer { PrepareTestStackFactory.cleanup(stack2) }
-
-        let vm2 = PrepareViewModel(entitlementId: "ent-zero", api: stack2.api)
-        await vm2.loadIfNeeded()
-        XCTAssertEqual(vm2.state.gate, .noServingOption)
-        await vm2.startAttemptAndWait()
-        XCTAssertEqual(stack2.transport.requests(method: .post, path: "/api/v1/me/attempts").count, 0)
+        XCTAssertEqual(stack.transport.requests(method: .post, path: "/api/v1/me/attempts").count, 0)
 
         let viewWithContact = PrepareView(
-            viewModel: vm2,
+            viewModel: vm,
             locale: .vi,
             supportContact: support,
             usesNavigationBarChrome: false,
             onOpenAttempt: { _ in },
             onOpenMyExams: {}
         )
-        let preWithContact = try XCTUnwrap(viewWithContact.renderedPreChoice)
-        XCTAssertEqual(preWithContact.noServingTitle, "Các mã bạn đã mua hiện không còn được phục vụ.")
+        let bannerWithContact = try XCTUnwrap(viewWithContact.renderedNoServingOption)
+        XCTAssertEqual(bannerWithContact.title, "Các mã bạn đã mua hiện không còn được phục vụ.")
         XCTAssertEqual(
-            preWithContact.noServingDescription,
+            bannerWithContact.description,
             "Vui lòng liên hệ hỗ trợ qua 1900 1234 · support@thi360.vn (8h–21h) để được hoàn tiền hoặc cấp bù."
         )
         XCTAssertEqual(viewWithContact.renderedAction?.startEnabled, false)
 
         let viewPending = PrepareView(
-            viewModel: vm2,
+            viewModel: vm,
             locale: .vi,
             supportContact: .empty,
             usesNavigationBarChrome: false,
             onOpenAttempt: { _ in },
             onOpenMyExams: {}
         )
-        let prePending = try XCTUnwrap(viewPending.renderedPreChoice)
-        XCTAssertEqual(prePending.noServingTitle, "Các mã bạn đã mua hiện không còn được phục vụ.")
-        XCTAssertEqual(prePending.noServingDescription, "Thông tin liên hệ hỗ trợ đang được cập nhật.")
+        let bannerPending = try XCTUnwrap(viewPending.renderedNoServingOption)
+        XCTAssertEqual(bannerPending.title, "Các mã bạn đã mua hiện không còn được phục vụ.")
+        XCTAssertEqual(bannerPending.description, "Thông tin liên hệ hỗ trợ đang được cập nhật.")
     }
 
     func testOpenAttemptStates() async throws {
-        let (inProgressWithPreChoiceData, _) = try PrepareTestFixtures.mutatePrepare(variant: "pre-choice") { root in
-            root["openAttempt"] = [
-                "attemptId": "00000000-0000-7000-8000-000000000003",
-                "state": "IN_PROGRESS"
-            ]
-        }
+        let openInProgressData = try PrepareTestFixtures.loadIndexedData(
+            operationId: Operations.prepare.id,
+            status: 200,
+            variant: "open-in-progress"
+        )
         let stack1 = try PrepareTestStackFactory.makeStack { transport in
-            transport.registerJSON(method: .get, path: "/api/v1/me/entitlements/ent-ip/prepare", data: inProgressWithPreChoiceData)
+            transport.registerJSON(method: .get, path: "/api/v1/me/entitlements/ent-ip/prepare", data: openInProgressData)
         }
         defer { PrepareTestStackFactory.cleanup(stack1) }
 
@@ -574,7 +466,7 @@ final class PrepareViewTests: XCTestCase {
             onOpenAttempt: { attemptId in router.openAttemptAfterStart(attemptId: attemptId) },
             onOpenMyExams: {}
         )
-        XCTAssertFalse(view1.showsPreChoice, "IN_PROGRESS openAttempt must hide preChoice block")
+        XCTAssertFalse(view1.showsNoServingOption)
         let action1 = try XCTUnwrap(view1.renderedAction)
         XCTAssertEqual(action1.inProgressBanner, "Bạn đang có lượt làm bài chưa hoàn tất. Tiếp tục để làm tiếp, không tạo lượt mới.")
         XCTAssertEqual(action1.continueTitle, "Tiếp tục")
@@ -656,10 +548,10 @@ final class PrepareViewTests: XCTestCase {
 
     func testStartRefused() async throws {
         let support = SupportContact(phone: "1900 1234", email: "support@thi360.vn", hours: "8h–21h")
-        let (twoOptData, _) = try PrepareTestFixtures.makeSubjectChoicePrepareData(
-            preselectedCode: "ANH",
-            chooseSubjects: 2,
-            includeSecondFixedOption: true
+        let perPartData = try PrepareTestFixtures.loadIndexedData(
+            operationId: Operations.prepare.id,
+            status: 200,
+            variant: "per-part"
         )
 
         let refusalFixtures: [(status: Int, data: Data, expectedPrimary: String, expectSupport: Bool)] = [
@@ -670,22 +562,10 @@ final class PrepareViewTests: XCTestCase {
                 false
             ),
             (
-                422,
-                try PrepareTestFixtures.loadIndexedData(operationId: Operations.start.id, status: 422, variant: "choice-not-allowed"),
-                "Lựa chọn hiện tại không hợp lệ hoặc không thuộc phạm vi bạn đã mua.",
-                false
-            ),
-            (
                 409,
                 try PrepareTestFixtures.loadIndexedData(operationId: Operations.start.id, status: 409, variant: "no-serving-option"),
                 "Các phương án bạn đã mua hiện không còn được phục vụ.",
                 true
-            ),
-            (
-                422,
-                try PrepareTestFixtures.loadIndexedData(operationId: Operations.start.id, status: 422, variant: "subjects-invalid"),
-                "Danh sách môn đã chọn chưa đúng số lượng hoặc không hợp lệ.",
-                false
             ),
             (
                 429,
@@ -703,18 +583,15 @@ final class PrepareViewTests: XCTestCase {
 
         for entry in refusalFixtures {
             let stack = try PrepareTestStackFactory.makeStack { transport in
-                transport.registerJSON(method: .get, path: "/api/v1/me/entitlements/ent-ref/prepare", data: twoOptData)
+                transport.registerJSON(method: .get, path: "/api/v1/me/entitlements/ent-ref/prepare", data: perPartData)
                 transport.registerJSON(method: .post, path: "/api/v1/me/attempts", statusCode: entry.status, data: entry.data)
             }
             defer { PrepareTestStackFactory.cleanup(stack) }
 
             let vm = PrepareViewModel(entitlementId: "ent-ref", api: stack.api)
             await vm.loadIfNeeded()
-            XCTAssertEqual(vm.state.selection.optionCode, "ANH")
-
             await vm.startAttemptAndWait()
 
-            XCTAssertEqual(vm.state.selection.optionCode, "ANH", "Selection must be preserved after start refusal")
             XCTAssertEqual(vm.state.gate, .open)
 
             let view = PrepareView(
@@ -791,7 +668,6 @@ final class PrepareViewTests: XCTestCase {
 
         let savedCtx = StartContext(
             entitlementId: "ent-reenter",
-            preChoice: nil,
             examTitle: "HSA theo phần Toán (thu nhỏ)",
             examKindLabel: "HSA",
             firstPartName: "Toán học và xử lí số liệu",

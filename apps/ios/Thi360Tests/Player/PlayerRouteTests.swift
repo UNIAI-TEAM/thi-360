@@ -201,7 +201,6 @@ private final class WaitingStubPrepareAPI: PrepareAPIClientProtocol, @unchecked 
 
     func startAttempt(
         entitlementId _: String,
-        preChoice _: PreparePreChoiceInput?,
         preparationToken _: String?,
         idempotencyKey _: String
     ) async throws -> StartAttemptResult {

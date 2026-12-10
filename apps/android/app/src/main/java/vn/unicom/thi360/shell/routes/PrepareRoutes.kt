@@ -56,29 +56,18 @@ private tailrec fun Context.findComponentActivityOrNull(): ComponentActivity? = 
 private val PrepareSavedSnapshotSaver = Saver<PrepareSavedSnapshot, List<Any?>>(
     save = { snap ->
         listOf(
-            snap.selectedOptionCode,
-            snap.selectedSubjectCodes,
-            snap.hasExplicitSelection,
             snap.waitingAttemptId,
             snap.waitingKind,
             snap.waitingElapsedMs,
             snap.waitingAbortReason,
-            snap.waitingPreChoiceOption,
-            snap.waitingPreChoiceSubjects,
         )
     },
     restore = { raw ->
-        @Suppress("UNCHECKED_CAST")
         PrepareSavedSnapshot(
-            selectedOptionCode = raw.getOrNull(0) as? String,
-            selectedSubjectCodes = (raw.getOrNull(1) as? List<String>).orEmpty(),
-            hasExplicitSelection = (raw.getOrNull(2) as? Boolean) ?: false,
-            waitingAttemptId = raw.getOrNull(3) as? String,
-            waitingKind = raw.getOrNull(4) as? String,
-            waitingElapsedMs = (raw.getOrNull(5) as? Long) ?: 0L,
-            waitingAbortReason = raw.getOrNull(6) as? String,
-            waitingPreChoiceOption = raw.getOrNull(7) as? String,
-            waitingPreChoiceSubjects = raw.getOrNull(8) as? List<String>,
+            waitingAttemptId = raw.getOrNull(0) as? String,
+            waitingKind = raw.getOrNull(1) as? String,
+            waitingElapsedMs = (raw.getOrNull(2) as? Long) ?: 0L,
+            waitingAbortReason = raw.getOrNull(3) as? String,
         )
     },
 )
@@ -184,7 +173,7 @@ private fun PrepareRoute(
                 isOnlineProvider = { app?.connectivityMonitor?.online?.value ?: true },
                 onOpenAttempt = openAttemptAndCleanup,
             ).also { vm ->
-                if (savedSnapshot.hasExplicitSelection || savedSnapshot.waitingAttemptId != null) {
+                if (savedSnapshot.waitingAttemptId != null) {
                     vm.restoreSnapshot(savedSnapshot)
                 }
             }
@@ -254,8 +243,6 @@ private fun PrepareRoute(
         onBack = leaveBack,
         onMyExams = leaveToMyExams,
         onRetryLoad = viewModel::retryLoad,
-        onSelectOption = viewModel::selectOption,
-        onToggleSubject = viewModel::toggleSubject,
         onStartAttempt = viewModel::startAttempt,
         onContinueAttempt = { attemptId ->
             holder.clearCurrent()

@@ -6,89 +6,11 @@ import XCTest
 
 @MainActor
 final class WaitingRetryTests: XCTestCase {
-    func testPreChoiceResolutionPriorityOrderCoversAllFiveCases() throws {
-        let noPreChoice = try PrepareTestFixtures.loadPrepareResponse(variant: "shared")
-        let singleOptionNoSubjects = try PrepareTestFixtures.loadPrepareResponse(variant: "pre-choice")
-        let (_, twoOptions) = try PrepareTestFixtures.makeSubjectChoicePrepareData(
-            preselectedCode: nil,
-            chooseSubjects: 2,
-            includeSecondFixedOption: true
-        )
-        let (_, singleOptionRequiringSubjects) = try PrepareTestFixtures.makeSubjectChoicePrepareData(
-            preselectedCode: "SCIENCE",
-            chooseSubjects: 2,
-            includeSecondFixedOption: false
-        )
-
-        let inMem = PreparePreChoiceInput(optionCode: "MEM", subjectCodes: ["LY", "HOA"])
-        let saved = PreparePreChoiceInput(optionCode: "SAVED", subjectCodes: ["SINH", "SU"])
-
-        XCTAssertEqual(
-            WaitingRetry.resolvePreparePreChoice(
-                inMemoryPreChoice: inMem,
-                savedPreChoice: saved,
-                prepareResponse: twoOptions
-            ),
-            .direct(inMem),
-            "1. In-memory preChoice wins over saved context and prepare response"
-        )
-
-        XCTAssertEqual(
-            WaitingRetry.resolvePreparePreChoice(
-                inMemoryPreChoice: nil,
-                savedPreChoice: saved,
-                prepareResponse: twoOptions
-            ),
-            .direct(saved),
-            "2. Saved StartContext preChoice wins when in-memory is absent"
-        )
-
-        XCTAssertEqual(
-            WaitingRetry.resolvePreparePreChoice(
-                inMemoryPreChoice: nil,
-                savedPreChoice: nil,
-                prepareResponse: noPreChoice
-            ),
-            .direct(nil),
-            "3. Exam without preChoice retries directly with nil preChoice"
-        )
-
-        XCTAssertEqual(
-            WaitingRetry.resolvePreparePreChoice(
-                inMemoryPreChoice: nil,
-                savedPreChoice: nil,
-                prepareResponse: singleOptionNoSubjects
-            ),
-            .direct(PreparePreChoiceInput(optionCode: "CS", subjectCodes: nil)),
-            "4. Single option requiring 0 subjects infers that option directly"
-        )
-
-        XCTAssertEqual(
-            WaitingRetry.resolvePreparePreChoice(
-                inMemoryPreChoice: nil,
-                savedPreChoice: nil,
-                prepareResponse: twoOptions
-            ),
-            .mustReturnToPrepare,
-            "5a. Multiple options without memory/saved context must return to Prepare"
-        )
-
-        XCTAssertEqual(
-            WaitingRetry.resolvePreparePreChoice(
-                inMemoryPreChoice: nil,
-                savedPreChoice: nil,
-                prepareResponse: singleOptionRequiringSubjects
-            ),
-            .mustReturnToPrepare,
-            "5b. Single option requiring subjects without memory/saved context must return to Prepare"
-        )
-    }
-
-    func testPrepareRetryUsesFreshIdempotencyKeyMovesStartContextAndHandlesUnresolvableReload() async throws {
-        let (twoOptionSubjectData, _) = try PrepareTestFixtures.makeSubjectChoicePrepareData(
-            preselectedCode: "SCIENCE",
-            chooseSubjects: 2,
-            includeSecondFixedOption: true
+    func testPrepareRetryUsesFreshIdempotencyKeyMovesStartContextAndHandlesStaleReload() async throws {
+        let perPartData = try PrepareTestFixtures.loadIndexedData(
+            operationId: Operations.prepare.id,
+            status: 200,
+            variant: "per-part"
         )
         let abortedStart = try PrepareTestFixtures.makeStartData(
             status: 200,
@@ -107,7 +29,7 @@ final class WaitingRetryTests: XCTestCase {
             transport.registerJSON(
                 method: .get,
                 path: "/api/v1/me/entitlements/ent-retry/prepare",
-                data: twoOptionSubjectData
+                data: perPartData
             )
             transport.register(method: .post, path: "/api/v1/me/attempts") { _ in
                 let step = startStep.next()
@@ -131,8 +53,6 @@ final class WaitingRetryTests: XCTestCase {
         defer { vm.clear() }
 
         await vm.loadIfNeeded()
-        vm.toggleSubject("LY")
-        vm.toggleSubject("HOA")
         await vm.startAttemptAndWait()
 
         XCTAssertEqual(vm.state.waiting, .failed(abortReason: "GENERATION_FAILED"))
@@ -158,44 +78,50 @@ final class WaitingRetryTests: XCTestCase {
         let oldCtxAfterMove = await stack.startContextStore.read(attemptId: "att-old-1")
         let newCtxAfterMove = await stack.startContextStore.read(attemptId: "att-new-2")
         XCTAssertNil(oldCtxAfterMove, "Old attempt StartContext must be deleted after move")
-        XCTAssertEqual(newCtxAfterMove?.preChoice, PreparePreChoiceInput(optionCode: "SCIENCE", subjectCodes: ["LY", "HOA"]))
+        XCTAssertEqual(newCtxAfterMove?.entitlementId, "00000000-0000-7000-8000-000000000001")
 
-        // Plan A6 derivation: sets `openAttempt` to `STARTING` on mutated two-option `pre-choice` fixture to test unresolvable retry reload.
-        var openStartingWithTwoOptions = try JSONSerialization.jsonObject(
-            with: try PrepareTestFixtures.makeSubjectChoicePrepareData(
-                preselectedCode: nil,
-                chooseSubjects: 2,
-                includeSecondFixedOption: true
-            ).0
-        ) as! [String: Any]
-        openStartingWithTwoOptions["openAttempt"] = [
-            "attemptId": "att-unresolvable",
+        let staleData = try PrepareTestFixtures.loadIndexedData(
+            operationId: Operations.start.id,
+            status: 409,
+            variant: "preparation-stale"
+        )
+        var openStartingJSON = try PrepareTestFixtures.loadJSONObject(
+            operationId: Operations.prepare.id,
+            status: 200,
+            variant: "per-part"
+        )
+        openStartingJSON["openAttempt"] = [
+            "attemptId": "att-stale-1",
             "state": "STARTING"
         ]
-        let unresolvableData = try PrepareTestFixtures.encodeJSON(openStartingWithTwoOptions)
+        let openStartingData = try PrepareTestFixtures.encodeJSON(openStartingJSON)
         let abortedPoll = try PrepareTestFixtures.makeAttemptStateData(
             variant: "aborted",
-            attemptId: "att-unresolvable"
+            attemptId: "att-stale-1"
         )
-        let prepareCalls = LockedStep()
         let stack2 = try PrepareTestStackFactory.makeStack { transport in
-            transport.register(method: .get, path: "/api/v1/me/entitlements/ent-unres/prepare") { _ in
-                _ = prepareCalls.next()
-                var headers = HTTPFields()
-                headers[.contentType] = "application/json"
-                return (HTTPResponse(status: .ok, headerFields: headers), HTTPBody(unresolvableData))
-            }
             transport.registerJSON(
                 method: .get,
-                path: "/api/v1/me/attempts/att-unresolvable",
+                path: "/api/v1/me/entitlements/ent-stale/prepare",
+                data: openStartingData
+            )
+            transport.registerJSON(
+                method: .get,
+                path: "/api/v1/me/attempts/att-stale-1",
                 data: abortedPoll
+            )
+            transport.registerJSON(
+                method: .post,
+                path: "/api/v1/me/attempts",
+                statusCode: 409,
+                data: staleData
             )
         }
         defer { PrepareTestStackFactory.cleanup(stack2) }
 
         let clock2 = VirtualPrepareClock()
         let vm2 = PrepareViewModel(
-            entitlementId: "ent-unres",
+            entitlementId: "ent-stale",
             api: stack2.api,
             startContextStore: stack2.startContextStore,
             clock: clock2
@@ -206,34 +132,24 @@ final class WaitingRetryTests: XCTestCase {
         await clock2.advance(by: 1.0)
         XCTAssertEqual(vm2.state.waiting, .failed(abortReason: "STALE_STARTING"))
 
-        openStartingWithTwoOptions["openAttempt"] = NSNull()
-        let reloadedData = try PrepareTestFixtures.encodeJSON(openStartingWithTwoOptions)
+        openStartingJSON["openAttempt"] = NSNull()
+        let reloadedData = try PrepareTestFixtures.encodeJSON(openStartingJSON)
         stack2.transport.registerJSON(
             method: .get,
-            path: "/api/v1/me/entitlements/ent-unres/prepare",
+            path: "/api/v1/me/entitlements/ent-stale/prepare",
             data: reloadedData
         )
 
         await vm2.retryFromWaitingAndWait()
-        XCTAssertNil(vm2.state.waiting, "Unresolvable retry must return to Prepare form")
-        XCTAssertEqual(vm2.state.gate, .needOption)
-        XCTAssertEqual(
-            stack2.transport.requests(method: .post, path: "/api/v1/me/attempts").count,
-            0,
-            "Unresolvable retry must NOT call POST /api/v1/me/attempts"
-        )
+        XCTAssertNil(vm2.state.waiting, "PREPARATION_STALE retry must return to Prepare screen")
+        XCTAssertEqual(vm2.state.gate, .open)
     }
 
-    func testPlayerOriginRetryMissingContextGoesToMyExamsAndInvalidChoiceOpensPrepareAndStopsOldPoller() async throws {
-        let choiceNotAllowedData = try PrepareTestFixtures.loadIndexedData(
+    func testPlayerOriginRetryMissingContextGoesToMyExamsAndStalePreparationOpensPrepareAndStopsOldPoller() async throws {
+        let staleData = try PrepareTestFixtures.loadIndexedData(
             operationId: Operations.start.id,
-            status: 422,
-            variant: "choice-not-allowed"
-        )
-        let subjectsInvalidData = try PrepareTestFixtures.loadIndexedData(
-            operationId: Operations.start.id,
-            status: 422,
-            variant: "subjects-invalid"
+            status: 409,
+            variant: "preparation-stale"
         )
         let noAttemptsLeftData = try PrepareTestFixtures.loadIndexedData(
             operationId: Operations.start.id,
@@ -250,8 +166,8 @@ final class WaitingRetryTests: XCTestCase {
             transport.registerJSON(
                 method: .post,
                 path: "/api/v1/me/attempts",
-                statusCode: 422,
-                data: choiceNotAllowedData
+                statusCode: 409,
+                data: staleData
             )
         }
         defer { PrepareTestStackFactory.cleanup(stack) }
@@ -266,23 +182,13 @@ final class WaitingRetryTests: XCTestCase {
 
         let ctx = StartContext(
             entitlementId: "ent-player-1",
-            preChoice: PreparePreChoiceInput(optionCode: "OLD"),
             examTitle: "Đề thi mẫu",
             examKindLabel: "HSA"
         )
         try await stack.startContextStore.save(ctx, attemptId: "att-player-1")
 
-        let choiceNotAllowedOutcome = await retry.retry(attemptId: "att-player-1", origin: .player)
-        XCTAssertEqual(choiceNotAllowedOutcome, .openPrepare(entitlementId: "ent-player-1"))
-
-        stack.transport.registerJSON(
-            method: .post,
-            path: "/api/v1/me/attempts",
-            statusCode: 422,
-            data: subjectsInvalidData
-        )
-        let subjectsInvalidOutcome = await retry.retry(attemptId: "att-player-1", origin: .player)
-        XCTAssertEqual(subjectsInvalidOutcome, .openPrepare(entitlementId: "ent-player-1"))
+        let staleOutcome = await retry.retry(attemptId: "att-player-1", origin: .player)
+        XCTAssertEqual(staleOutcome, .openPrepare(entitlementId: "ent-player-1"))
 
         stack.transport.registerJSON(
             method: .post,
@@ -357,7 +263,7 @@ final class WaitingRetryTests: XCTestCase {
 
         let outcome = await retry.retry(attemptId: "att-fresh-1", origin: .prepare, prepareResponse: fresh, inMemoryContext: stale)
 
-        guard case let .restarted(newAttemptId, _, _, context) = outcome else { return XCTFail("Unexpected \(outcome)") }
+        guard case let .restarted(newAttemptId, _, context) = outcome else { return XCTFail("Unexpected \(outcome)") }
         XCTAssertEqual(newAttemptId, "att-fresh-2")
         XCTAssertEqual(context?.preparationToken, "fresh-proof")
         let request = try XCTUnwrap(stack.transport.requests(method: .post, path: "/api/v1/me/attempts").first)

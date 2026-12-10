@@ -199,7 +199,7 @@ final class AttemptWaitingController {
         case .alreadyInFlight:
             break
 
-        case let .restarted(newAttemptId, openedState, _, movedContext):
+        case let .restarted(newAttemptId, openedState, movedContext):
             lastRestartedOutcome = RestartedOutcome(
                 attemptId: newAttemptId,
                 state: openedState,

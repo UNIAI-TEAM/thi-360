@@ -10,7 +10,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import vn.unicom.thi360.core.network.generated.model.PreChoiceInput
 import vn.unicom.thi360.core.storage.AccountScopedStoreProvider
 import vn.unicom.thi360.feature.attemptengine.AttemptStorageKeys
 
@@ -35,7 +34,6 @@ class StartContextStoreTest {
         val entitlementId = "00000000-0000-7000-8000-000000000001"
         val expectedContext = StartContext(
             entitlementId = entitlementId,
-            preChoice = PreChoiceInput(optionCode = "SCIENCE", subjectCodes = listOf("LY", "HOA", "SINH")),
             examTitle = "HSA đầy đủ (thu nhỏ)",
             examKindLabel = "Đánh giá năng lực ĐHQG Hà Nội (HSA)",
             firstPartName = "Toán học và xử lí số liệu",
@@ -91,7 +89,6 @@ class StartContextStoreTest {
         val store = StartContextStore(provider)
         val sharedContext = StartContext(
             entitlementId = "00000000-0000-7000-8000-000000000009",
-            preChoice = null,
             examTitle = "Đề thi THPTQG Toán",
             examKindLabel = "Tốt nghiệp THPT (THPTQG)",
             firstPartName = "Phần I · Trắc nghiệm",

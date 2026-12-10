@@ -14,9 +14,7 @@ class StartErrorMessageTest {
     fun mapsAllStartErrorCodesAndSupportContactFlag() {
         val cases = listOf(
             Triple(409, "NO_ATTEMPTS_LEFT", StartRefusal.NoAttemptsLeft),
-            Triple(422, "CHOICE_NOT_ALLOWED", StartRefusal.ChoiceNotAllowed),
             Triple(409, "NO_SERVING_OPTION", StartRefusal.NoServingOption),
-            Triple(422, "SUBJECTS_INVALID", StartRefusal.SubjectsInvalid),
             Triple(429, "RATE_LIMITED", StartRefusal.RateLimited),
             Triple(429, null, StartRefusal.RateLimited),
             Triple(400, "RATE_LIMITED", StartRefusal.RateLimited),
@@ -38,16 +36,12 @@ class StartErrorMessageTest {
         )
 
         assertEquals(R.string.prepare_startErrors_NO_ATTEMPTS_LEFT, StartErrorMessage.messageRes(StartRefusal.NoAttemptsLeft))
-        assertEquals(R.string.prepare_startErrors_CHOICE_NOT_ALLOWED, StartErrorMessage.messageRes(StartRefusal.ChoiceNotAllowed))
         assertEquals(R.string.prepare_startErrors_NO_SERVING_OPTION, StartErrorMessage.messageRes(StartRefusal.NoServingOption))
-        assertEquals(R.string.prepare_startErrors_SUBJECTS_INVALID, StartErrorMessage.messageRes(StartRefusal.SubjectsInvalid))
         assertEquals(R.string.prepare_startErrors_RATE_LIMITED, StartErrorMessage.messageRes(StartRefusal.RateLimited))
         assertEquals(R.string.prepare_startErrors_generic, StartErrorMessage.messageRes(StartRefusal.Generic))
 
         assertTrue(StartErrorMessage.includesSupportContact(StartRefusal.NoServingOption))
         assertFalse(StartErrorMessage.includesSupportContact(StartRefusal.NoAttemptsLeft))
-        assertFalse(StartErrorMessage.includesSupportContact(StartRefusal.ChoiceNotAllowed))
-        assertFalse(StartErrorMessage.includesSupportContact(StartRefusal.SubjectsInvalid))
         assertFalse(StartErrorMessage.includesSupportContact(StartRefusal.RateLimited))
         assertFalse(StartErrorMessage.includesSupportContact(StartRefusal.Generic))
     }

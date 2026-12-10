@@ -1,15 +1,9 @@
 import Foundation
 
-enum RetryPreChoiceResolution: Equatable, Sendable {
-    case direct(PreparePreChoiceInput?)
-    case mustReturnToPrepare
-}
-
 enum WaitingRetryOutcome: Equatable, Sendable {
     case restarted(
         newAttemptId: String,
         state: AttemptOpenState,
-        preChoice: PreparePreChoiceInput?,
         context: StartContext?
     )
     case refused(StartRefusal)
@@ -36,9 +30,8 @@ final class WaitingRetry: Sendable {
         origin: WaitingOrigin,
         entitlementId: String? = nil,
         prepareResponse: AttemptPrepareResponse? = nil,
-        inMemoryPreChoice: PreparePreChoiceInput? = nil,
         inMemoryContext: StartContext? = nil,
-        fallbackContextBuilder: ((PreparePreChoiceInput?) -> StartContext?)? = nil
+        fallbackContextBuilder: (() -> StartContext?)? = nil
     ) async -> WaitingRetryOutcome {
         switch origin {
         case .prepare:
@@ -46,7 +39,6 @@ final class WaitingRetry: Sendable {
                 attemptId: attemptId,
                 entitlementId: entitlementId,
                 prepareResponse: prepareResponse,
-                inMemoryPreChoice: inMemoryPreChoice,
                 inMemoryContext: inMemoryContext,
                 fallbackContextBuilder: fallbackContextBuilder
             )
@@ -58,42 +50,12 @@ final class WaitingRetry: Sendable {
         }
     }
 
-    static func resolvePreparePreChoice(
-        inMemoryPreChoice: PreparePreChoiceInput?,
-        savedPreChoice: PreparePreChoiceInput?,
-        prepareResponse: AttemptPrepareResponse?
-    ) -> RetryPreChoiceResolution {
-        if let inMemoryPreChoice {
-            return .direct(inMemoryPreChoice)
-        }
-        if let savedPreChoice {
-            return .direct(savedPreChoice)
-        }
-        guard let response = prepareResponse else {
-            return .mustReturnToPrepare
-        }
-        guard let preChoice = response.preChoice else {
-            return .direct(nil)
-        }
-        let options = preChoice.options ?? []
-        if options.count == 1,
-           let single = options.first,
-           let code = single.code?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !code.isEmpty,
-           PreChoiceSelection.requiredSubjectCount(for: single) <= 0
-        {
-            return .direct(PreparePreChoiceInput(optionCode: code, subjectCodes: nil))
-        }
-        return .mustReturnToPrepare
-    }
-
     private func retryFromPrepare(
         attemptId: String,
         entitlementId: String?,
         prepareResponse: AttemptPrepareResponse?,
-        inMemoryPreChoice: PreparePreChoiceInput?,
         inMemoryContext: StartContext?,
-        fallbackContextBuilder: ((PreparePreChoiceInput?) -> StartContext?)?
+        fallbackContextBuilder: (() -> StartContext?)?
     ) async -> WaitingRetryOutcome {
         let savedContext = await startContextStore.read(attemptId: attemptId)
         let resolvedEntitlementId = nonEmpty(entitlementId)
@@ -104,26 +66,12 @@ final class WaitingRetry: Sendable {
             return .reloadPrepare
         }
 
-        let resolution = Self.resolvePreparePreChoice(
-            inMemoryPreChoice: inMemoryPreChoice,
-            savedPreChoice: savedContext?.preChoice ?? inMemoryContext?.preChoice,
-            prepareResponse: prepareResponse
-        )
-        let preChoicePayload: PreparePreChoiceInput?
-        switch resolution {
-        case let .direct(payload):
-            preChoicePayload = payload
-        case .mustReturnToPrepare:
-            return .reloadPrepare
-        }
-
         // A freshly loaded preparation supersedes the token saved with the waiting attempt.
         let preparationToken = prepareResponse?.preparationToken
             ?? inMemoryContext?.preparationToken
             ?? savedContext?.preparationToken
         guard let outcome = await startCommand.start(
             entitlementId: resolvedEntitlementId,
-            preChoice: preChoicePayload,
             preparationToken: preparationToken
         ) else {
             return .alreadyInFlight
@@ -131,8 +79,8 @@ final class WaitingRetry: Sendable {
 
         switch outcome {
         case let .opened(newAttemptId, openedState):
-            let baseContext = inMemoryContext ?? savedContext ?? fallbackContextBuilder?(preChoicePayload)
-            let updatedContext = baseContext?.with(preChoice: preChoicePayload, preparationToken: preparationToken)
+            let baseContext = inMemoryContext ?? savedContext ?? fallbackContextBuilder?()
+            let updatedContext = baseContext?.with(preparationToken: preparationToken)
             if let updatedContext {
                 _ = try? await startContextStore.move(
                     from: attemptId,
@@ -143,7 +91,6 @@ final class WaitingRetry: Sendable {
             return .restarted(
                 newAttemptId: newAttemptId,
                 state: openedState,
-                preChoice: preChoicePayload,
                 context: updatedContext
             )
 
@@ -167,7 +114,6 @@ final class WaitingRetry: Sendable {
 
         guard let outcome = await startCommand.start(
             entitlementId: resolvedEntitlementId,
-            preChoice: context.preChoice,
             preparationToken: context.preparationToken
         ) else {
             return .alreadyInFlight
@@ -183,19 +129,13 @@ final class WaitingRetry: Sendable {
             return .restarted(
                 newAttemptId: newAttemptId,
                 state: openedState,
-                preChoice: context.preChoice,
                 context: context
             )
 
         case .reloadPreparation:
             return .openPrepare(entitlementId: resolvedEntitlementId)
         case let .refused(refusal):
-            switch refusal {
-            case .choiceNotAllowed, .subjectsInvalid:
-                return .openPrepare(entitlementId: resolvedEntitlementId)
-            default:
-                return .refused(refusal)
-            }
+            return .refused(refusal)
         }
     }
 
