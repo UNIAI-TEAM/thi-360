@@ -16,7 +16,7 @@ import vn.unicom.thi360.AbstractIntegrationTest;
 class InvalidateStaleImageExplanationsMigrationIT extends AbstractIntegrationTest {
 
     private static final String MIGRATION =
-            "db/migration/ai/V202612101600__invalidate_stale_image_explanations.sql";
+            "db/migration/ai/V202612101700__invalidate_stale_image_explanations.sql";
 
     @Autowired private JdbcTemplate jdbc;
 
