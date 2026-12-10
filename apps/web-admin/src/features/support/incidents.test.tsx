@@ -4,17 +4,19 @@ import * as api from "@thi360/api-client";
 import { BreadcrumbLeafProvider, useBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { isActivePath, NAVIGATION, resolveBreadcrumb } from "@/lib/navigation";
 import { renderWithProviders } from "@/test/render";
+import { readRememberedListHref, rememberListUrl } from "@/lib/list-return";
 import { Incident } from "./incident";
 import { Incidents } from "./incidents";
 import { Queue } from "./queue";
 
-const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
+const nav = vi.hoisted(() => ({ pathname: "/support/incidents", search: "", replace: vi.fn() }));
 const sessionState = vi.hoisted(() => ({
   status: "ready" as "loading" | "ready",
   session: { realm: "APP" as "APP" | "MASTER", id: "agent", permissions: ["SUPPORT.VIEW"] },
 }));
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => nav.pathname,
   useSearchParams: () => new URLSearchParams(nav.search),
   useRouter: () => ({ replace: nav.replace }),
 }));
@@ -256,4 +258,35 @@ it("links back to /support/incidents from Incident detail and shows readable met
   );
   expect(document.body).not.toHaveTextContent(incId);
   expect(document.body).not.toHaveTextContent(ticketId);
+});
+
+it("remembers /support/incidents cursor URL and restores it in Incident detail back link", async () => {
+  nav.pathname = "/support/incidents";
+  nav.search = "cursor=page-2";
+  vi.spyOn(api, "listSupportIncidents").mockResolvedValue({ total: 0, items: [] });
+
+  const listView = renderWithProviders(<Incidents />);
+  await waitFor(() => {
+    expect(readRememberedListHref("/support/incidents")).toBe("/support/incidents?cursor=page-2");
+  });
+  listView.unmount();
+
+  const incId = "01a25ed2-0009-7000-8000-000000000019";
+  rememberListUrl("/support/incidents", "/support/incidents?cursor=page-2");
+  vi.spyOn(api, "getSupportIncident").mockResolvedValue({
+    incident: {
+      incidentId: incId,
+      code: "SC261210DET019",
+      title: "Sự cố trang 2",
+      createdAt: "2026-12-10T05:00:00Z",
+    },
+    ticketIds: [],
+    tickets: [],
+  });
+
+  renderWithProviders(<Incident id={incId} />);
+  expect(await screen.findByRole("link", { name: "Về danh sách sự cố" })).toHaveAttribute(
+    "href",
+    "/support/incidents?cursor=page-2",
+  );
 });

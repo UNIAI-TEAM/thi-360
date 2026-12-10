@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-
+import { Suspense } from "react";
+import { ShellContentSkeleton } from "@/components/shell-content-skeleton";
 import { ExamListView } from "@/features/exams/components/exam-list-view";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -10,5 +11,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** Danh sách bài thi (bản vẽ BaiThi, dữ liệu mẫu). */
 export default function Page() {
-  return <ExamListView />;
+  return (
+    <Suspense fallback={<ShellContentSkeleton />}>
+      <ExamListView />
+    </Suspense>
+  );
 }

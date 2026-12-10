@@ -18,8 +18,9 @@ import {
 } from "@thi360/ui";
 import { Info, KeyRound, Search, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo } from "react";
 import { usePermissions } from "@/features/session/session-provider";
+import { useDebouncedSearch, useListUrlState } from "@/lib/list-url-state";
 import { listPermissions as defaultListPermissions, rbacKeys } from "../api";
 import {
   KNOWN_OBJECT_CODES,
@@ -55,6 +56,35 @@ function getObjectRank(objectCode: string): number {
   return index === -1 ? KNOWN_OBJECT_CODES.length : index;
 }
 
+const PERMISSIONS_FILTER_PARAMS = ["q", "object", "scope"] as const;
+
+interface PermissionsTabFilters {
+  q: string;
+  object: string;
+  scope: "ALL" | AccessScope;
+}
+
+function parsePermissionsFilters(search: string): PermissionsTabFilters {
+  const sp = new URLSearchParams(search);
+  const rawScope = sp.get("scope");
+  const scope: "ALL" | AccessScope =
+    rawScope === "MANAGE" || rawScope === "EXAM" ? rawScope : "ALL";
+  return {
+    q: sp.get("q")?.trim() ?? "",
+    object: sp.get("object")?.trim() || "ALL",
+    scope,
+  };
+}
+
+function serializePermissionsFilters(filters: PermissionsTabFilters, baseSearch = ""): string {
+  const sp = new URLSearchParams(baseSearch);
+  for (const key of PERMISSIONS_FILTER_PARAMS) sp.delete(key);
+  if (filters.q.trim()) sp.set("q", filters.q.trim());
+  if (filters.object !== "ALL") sp.set("object", filters.object);
+  if (filters.scope !== "ALL") sp.set("scope", filters.scope);
+  return sp.toString();
+}
+
 export function PermissionsTab({
   listPermissions = defaultListPermissions,
   onSelectPermissionUsers,
@@ -66,9 +96,15 @@ export function PermissionsTab({
 
   const canOpenUsersTab = can("PERMISSION.VIEW") && can("USER.VIEW");
 
-  const [search, setSearch] = useState("");
-  const [objectFilter, setObjectFilter] = useState<string>("ALL");
-  const [scopeFilter, setScopeFilter] = useState<"ALL" | AccessScope>("ALL");
+  const { state: filters, update: updateFilters } = useListUrlState<PermissionsTabFilters>({
+    listPath: "/rbac/permissions",
+    parse: parsePermissionsFilters,
+    serialize: serializePermissionsFilters,
+  });
+  const { q: committedSearch, object: objectFilter, scope: scopeFilter } = filters;
+  const commitSearch = useCallback((q: string) => updateFilters({ q }), [updateFilters]);
+  const searchField = useDebouncedSearch(committedSearch, commitSearch);
+  const search = searchField.value;
 
   const permissionsQuery = useQuery({
     queryKey: rbacKeys.permissions(),
@@ -173,10 +209,10 @@ export function PermissionsTab({
           <span>{t("permissionsTab.filterSearchLabel")}</span>
           <Input
             type="search"
-            value={search}
+            value={searchField.value}
             leadingIcon={<Search />}
             placeholder={t("permissionsTab.filterSearchPlaceholder")}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => searchField.onChange(event.target.value)}
           />
         </label>
 
@@ -186,7 +222,7 @@ export function PermissionsTab({
             aria-label={t("permissionsTab.filterObjectLabel")}
             value={objectFilter}
             options={objectOptions}
-            onValueChange={setObjectFilter}
+            onValueChange={(next) => updateFilters({ object: next, q: searchField.flush() })}
           />
         </div>
 
@@ -196,7 +232,9 @@ export function PermissionsTab({
             aria-label={t("permissionsTab.filterScopeLabel")}
             value={scopeFilter}
             options={scopeOptions}
-            onValueChange={(next) => setScopeFilter(next as "ALL" | AccessScope)}
+            onValueChange={(next) =>
+              updateFilters({ scope: next as "ALL" | AccessScope, q: searchField.flush() })
+            }
           />
         </div>
       </Card>

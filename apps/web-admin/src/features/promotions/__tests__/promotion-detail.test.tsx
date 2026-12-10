@@ -12,6 +12,7 @@ import viMessages from "@/messages/vi.json";
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 
 import { PromotionDetailView } from "../components/promotion-detail-view";
+import { rememberListUrl } from "@/lib/list-return";
 import {
   CLASS_ID_1,
   CLASSES_PATH,
@@ -515,5 +516,14 @@ describe("PromotionDetailView (AC-6, AC-7, AC-11, AC-12)", () => {
     expect(await within(enDialog).findByRole("alert")).toHaveTextContent(
       "This promotion has ended and cannot be resumed.",
     );
+  });
+
+  it("lối quay lại Danh sách khuyến mãi dùng URL có bộ lọc đã ghi nhớ", async () => {
+    rememberListUrl("/promotions", "/promotions?kind=VOUCHER&state=RUNNING");
+    fakeApi.get(PROMO_DETAIL_PATH, () => ok(promotionDetailFixture({ id: PROMO_ID_1 })));
+
+    renderWithPermissions(<PromotionDetailView promotionId={PROMO_ID_1} />);
+    const back = await screen.findByRole("link", { name: "Danh sách khuyến mãi" });
+    expect(back).toHaveAttribute("href", "/promotions?kind=VOUCHER&state=RUNNING");
   });
 });

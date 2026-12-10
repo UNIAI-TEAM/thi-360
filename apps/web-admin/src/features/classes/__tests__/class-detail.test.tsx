@@ -19,10 +19,13 @@ import {
 } from "../api";
 import { ClassDetailView } from "../components/class-detail-view";
 import { STUDENT_ROLE_ID } from "../components/add-members-dialog";
+import { rememberListUrl } from "@/lib/list-return";
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => routerMock,
+  usePathname: () => `/classes/${BASE_CLASS.id}`,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 const BASE_CLASS: ClassDetail = {
@@ -225,6 +228,7 @@ function renderDetail(
 
 afterEach(() => {
   routerMock.push.mockReset();
+  window.history.replaceState(null, "", `/classes/${BASE_CLASS.id}`);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -1020,5 +1024,22 @@ describe("ClassDetailView: dùng được từ 360px (UNI-2586, UNI-2587)", () =
         expect.objectContaining({ sort: "username,asc", page: 0 }),
       ),
     );
+  });
+
+  it("lối quay lại Danh sách lớp học dùng URL đã ghi nhớ và tìm kiếm thành viên đồng bộ lên URL", async () => {
+    window.history.replaceState(null, "", `/classes/${BASE_CLASS.id}`);
+    rememberListUrl("/classes", "/classes?status=ACTIVE&q=HSA");
+    renderDetail(makeDeps());
+    await screen.findByRole("heading", { name: "Lớp A" });
+
+    expect(screen.getByRole("link", { name: "Danh sách lớp học" })).toHaveAttribute(
+      "href",
+      "/classes?status=ACTIVE&q=HSA",
+    );
+
+    await userEvent.type(screen.getByRole("searchbox", { name: "Tìm học viên trong lớp" }), "student01");
+    await waitFor(() => {
+      expect(window.location.search).toBe("?q=student01");
+    });
   });
 });

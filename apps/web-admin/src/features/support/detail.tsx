@@ -56,6 +56,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EventTime, formatEventTime } from "@/features/audit/event-time";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { useListBackHref } from "@/lib/list-return";
 import { AiSourceDrawer } from "./ai-source-drawer";
 import { cleanFilter, listHref } from "./filters";
 import { SUPPORT_NEW_COUNT_KEY_PREFIX } from "./notifications";
@@ -264,7 +265,10 @@ export function Detail({ id }: { id: string }) {
   });
 
   const [lostStatus, setLostStatus] = useState<403 | 404 | null>(null);
-  const backHref = listHref(filters, id);
+  const rememberedBackHref = useListBackHref("/support");
+  const backHref = filters
+    ? listHref(filters, id)
+    : `${rememberedBackHref}#ticket-${encodeURIComponent(id)}`;
   const loadedRecord = query.data?.record;
   const ticketCode = loadedRecord
     ? formatTicketCode(loadedRecord.ticket.code, id)

@@ -9,6 +9,7 @@ import { useId, useState } from "react";
 import { usePermissions } from "@/features/session/session-provider";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { ApiStatusError } from "@/lib/api/query-client";
+import { useListBackHref } from "@/lib/list-return";
 
 import { bundleErrorCode, resolveBundleErrorMessage } from "../errors";
 import { useBundleDetailQuery } from "../queries";
@@ -22,6 +23,7 @@ import { BundleStatusBadges } from "./bundle-status-chips";
 export function BundleCreatePage() {
   const t = useTranslations("bundles");
   const tCommon = useTranslations("common");
+  const backHref = useListBackHref("/bundles");
   const { can } = usePermissions();
   const formId = useId();
   useSetBreadcrumbLeaf(t("create.title"));
@@ -29,7 +31,7 @@ export function BundleCreatePage() {
   return (
     <div className="flex flex-col gap-5">
       <DetailHeader
-        back={{ href: "/bundles", label: tCommon("backTo.bundles") }}
+        back={{ href: backHref, label: tCommon("backTo.bundles") }}
         linkComponent={Link}
         title={t("create.title")}
         description={t("create.description")}
@@ -48,6 +50,7 @@ export function BundleEditPage({ bundleId }: { bundleId: string }) {
   const t = useTranslations("bundles");
   const tCommon = useTranslations("common");
   const tErrors = useTranslations("bundles.errors");
+  const backHref = useListBackHref("/bundles");
   const { can } = usePermissions();
   const canModify = can("EXAM.MODIFY");
   const canPublish = can("EXAM.PUBLISH");
@@ -139,7 +142,7 @@ export function BundleEditPage({ bundleId }: { bundleId: string }) {
         action={
           notFound ? (
             <Button variant="secondary" asChild>
-              <Link href="/bundles">{t("actions.backToList")}</Link>
+              <Link href={backHref}>{t("actions.backToList")}</Link>
             </Button>
           ) : (
             <Button
@@ -167,7 +170,7 @@ export function BundleEditPage({ bundleId }: { bundleId: string }) {
   return (
     <div className="flex flex-col gap-5">
       <DetailHeader
-        back={{ href: "/bundles", label: tCommon("backTo.bundles") }}
+        back={{ href: backHref, label: tCommon("backTo.bundles") }}
         linkComponent={Link}
         title={<span data-exam-content>{detail.name}</span>}
         chips={

@@ -14,13 +14,30 @@ import {
 } from "@thi360/ui";
 import { History } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { type AuditEvent, type UsersApiDeps, USERS_QUERY_KEYS } from "../api";
 import { formatUserDateTime } from "../utils";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { resolveAuditActionLabel, useAuditActionLabels } from "@/lib/audit-labels";
+import { useListUrlState } from "@/lib/list-url-state";
 
 const PAGE_SIZE = 20;
+
+interface HistoryTabState {
+  page: number;
+}
+
+function parseHistoryTabState(search: string): HistoryTabState {
+  const raw = Number.parseInt(new URLSearchParams(search).get("historyPage") ?? "", 10);
+  return { page: Number.isFinite(raw) && raw > 0 ? raw : 1 };
+}
+
+function serializeHistoryTabState(state: HistoryTabState, baseSearch = ""): string {
+  const params = new URLSearchParams(baseSearch);
+  if (state.page > 1) params.set("historyPage", String(state.page));
+  else params.delete("historyPage");
+  return params.toString();
+}
 
 export interface UserHistoryTabProps {
   userId: string;
@@ -31,7 +48,12 @@ export function UserHistoryTab({ userId, listUserAuditEvents }: UserHistoryTabPr
   const t = useTranslations("users");
   const common = useTranslations("common");
   const format = useFormatter();
-  const [page, setPage] = useState(1);
+  const { state: historyState, update: updateHistoryState } = useListUrlState<HistoryTabState>({
+    parse: parseHistoryTabState,
+    serialize: serializeHistoryTabState,
+    remember: false,
+  });
+  const page = historyState.page;
 
   const queryParams = useMemo(
     () => ({
@@ -165,7 +187,7 @@ export function UserHistoryTab({ userId, listUserAuditEvents }: UserHistoryTabPr
             page={page}
             pageSize={PAGE_SIZE}
             total={totalItems}
-            onPageChange={setPage}
+            onPageChange={(nextPage) => updateHistoryState({ page: nextPage })}
             labels={{
               nav: t("history.paginationNav"),
               previous: t("list.paginationPrevious"),

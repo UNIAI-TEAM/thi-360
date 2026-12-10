@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/features/session/session-provider";
 import { BreadcrumbLeafProvider, useBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { rememberListUrl } from "@/lib/list-return";
 import type { Session } from "@/features/session/types";
 import { TEST_ADMIN_SESSION } from "@/test/fixtures";
 import en from "@/messages/en.json";
@@ -804,6 +805,18 @@ describe("Trang chi tiết tài khoản: đầu trang dùng chung (UNI-2825)", (
     );
     await screen.findByRole("heading", { level: 1, name: BASE_USER.fullName });
     await waitFor(() => expect(screen.getByTestId("breadcrumb-leaf")).toHaveTextContent(BASE_USER.fullName));
+  });
+
+  it("lối quay lại Danh sách tài khoản dùng URL có bộ lọc đã ghi nhớ", async () => {
+    rememberListUrl("/users", "/users?q=student&status=ACTIVE&page=2");
+    renderDetail(makeDeps());
+
+    const heading = await screen.findByRole("heading", { level: 1, name: BASE_USER.fullName });
+    const header = heading.closest("header")!;
+    expect(within(header).getByRole("link", { name: "Danh sách tài khoản" })).toHaveAttribute(
+      "href",
+      "/users?q=student&status=ACTIVE&page=2",
+    );
   });
 });
 

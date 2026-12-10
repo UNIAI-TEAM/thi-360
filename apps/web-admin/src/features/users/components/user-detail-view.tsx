@@ -29,6 +29,7 @@ import { ForbiddenView } from "@/features/session/forbidden-view";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { getErrorStatus } from "@/lib/api/query-client";
+import { useListBackHref } from "@/lib/list-return";
 import {
   defaultUsersApiDeps,
   type UpdateUserRequest,
@@ -110,6 +111,7 @@ function UserDetailContent({ userId, deps }: { userId: string; deps: UsersApiDep
   const queryClient = useQueryClient();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const backHref = useListBackHref("/users");
   const [selectedTab, setSelectedTab] = useState<DetailTab>(() => {
     const requested = searchParams.get("tab");
     return isDetailTab(requested) ? requested : DEFAULT_DETAIL_TAB;
@@ -163,7 +165,7 @@ function UserDetailContent({ userId, deps }: { userId: string; deps: UsersApiDep
       <div className="flex flex-col gap-4">
         <div>
           <Button asChild variant="link" size="sm">
-            <Link href="/users">
+            <Link href={backHref}>
               <ArrowLeft />
               <span>{t("detail.backToList")}</span>
             </Link>
@@ -179,7 +181,7 @@ function UserDetailContent({ userId, deps }: { userId: string; deps: UsersApiDep
             action={
               isNotFound ? (
                 <Button asChild variant="secondary">
-                  <Link href="/users">{t("detail.backToList")}</Link>
+                  <Link href={backHref}>{t("detail.backToList")}</Link>
                 </Button>
               ) : (
                 <Button variant="secondary" onClick={() => void detailQuery.refetch()}>
@@ -207,7 +209,7 @@ function UserDetailContent({ userId, deps }: { userId: string; deps: UsersApiDep
   return (
     <div className="@container flex flex-col gap-5">
       <DetailHeader
-        back={{ href: "/users", label: common("backTo.users") }}
+        back={{ href: backHref, label: common("backTo.users") }}
         linkComponent={Link}
         // Ảnh chữ viết tắt nằm trong h1 nhưng `aria-hidden`: tên truy cập của tiêu đề vẫn là họ tên đầy đủ.
         titleProps={{ className: "flex items-center gap-3.5" }}

@@ -12,10 +12,13 @@ import { SESSION_QUERY_KEY } from "@/features/session/api";
 import { notify } from "@thi360/ui";
 import { defaultUsersApiDeps, type UsersApiDeps, UsersApiError, type UserSummary } from "../api";
 import { UsersListView } from "../components/users-list-view";
+import { readRememberedListHref } from "@/lib/list-return";
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => routerMock,
+  usePathname: () => "/users",
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 const SAMPLE_USERS: UserSummary[] = [
   {
@@ -188,6 +191,7 @@ function renderUsersView(
 afterEach(() => {
   routerMock.push.mockReset();
   window.sessionStorage.clear();
+  window.history.replaceState(null, "", "/users");
   vi.restoreAllMocks();
 });
 
@@ -1462,5 +1466,22 @@ describe("UsersListView: khung hẹp thành danh sách thẻ (UNI-2587)", () => 
     expect(within(table).getByRole("columnheader", { name: "Email" })).toBeInTheDocument();
     expect(within(table).getByRole("button", { name: "Họ và tên" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Sắp xếp theo" })).toBeNull();
+  });
+
+  it("đồng bộ bộ lọc lên URL và ghi nhớ URL danh sách để trang chi tiết quay lại đúng", async () => {
+    window.history.replaceState(null, "", "/users");
+    const user = userEvent.setup();
+    renderUsersView(makeDeps());
+    await screen.findByText("student01");
+
+    await user.click(screen.getByRole("radio", { name: "Hoạt động" }));
+    expect(window.location.search).toBe("?status=ACTIVE");
+    expect(readRememberedListHref("/users")).toBe("/users?status=ACTIVE");
+
+    await user.type(screen.getByRole("searchbox", { name: "Tìm kiếm" }), "student01");
+    await waitFor(() => {
+      expect(window.location.search).toBe("?q=student01&status=ACTIVE");
+    });
+    expect(readRememberedListHref("/users")).toBe("/users?q=student01&status=ACTIVE");
   });
 });

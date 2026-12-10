@@ -22,9 +22,10 @@ import {
 } from "@thi360/ui";
 import { Eye, Pencil, Search, Shield, Trash2, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
+import { useDebouncedSearch, useListUrlState } from "@/lib/list-url-state";
 import { usePermissions } from "@/features/session/session-provider";
 import { FILTER_FORM, FILTER_SEARCH } from "@/features/users/components/list-filters";
 import {
@@ -87,6 +88,50 @@ function buildFallbackPermissions(t: RbacTranslator): PermissionResponse[] {
   });
 }
 
+const ROLES_PAGE_SIZES = [10, 20, 50];
+const ROLES_FILTER_PARAMS = ["q", "access", "page", "size"] as const;
+
+interface RolesTabFilters {
+  q: string;
+  access: "ALL" | AccessScope;
+  page: number;
+  size: number;
+}
+
+function parseRolesFilters(search: string): RolesTabFilters {
+  const sp = new URLSearchParams(search);
+  const rawAccess = sp.get("access");
+  const access: "ALL" | AccessScope =
+    rawAccess === "MANAGE" || rawAccess === "EXAM" ? rawAccess : "ALL";
+  const page = Number.parseInt(sp.get("page") ?? "", 10);
+  const size = Number.parseInt(sp.get("size") ?? "", 10);
+  return {
+    q: sp.get("q")?.trim() ?? "",
+    access,
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    size: ROLES_PAGE_SIZES.includes(size) ? size : 20,
+  };
+}
+
+function serializeRolesFilters(filters: RolesTabFilters, baseSearch = ""): string {
+  const sp = new URLSearchParams(baseSearch);
+  for (const key of ROLES_FILTER_PARAMS) sp.delete(key);
+  if (filters.q.trim()) sp.set("q", filters.q.trim());
+  if (filters.access !== "ALL") sp.set("access", filters.access);
+  if (filters.page > 1) sp.set("page", String(filters.page));
+  if (filters.size !== 20) sp.set("size", String(filters.size));
+  return sp.toString();
+}
+
+function applyRolesFiltersPatch(
+  current: RolesTabFilters,
+  patch: Partial<RolesTabFilters>,
+): RolesTabFilters {
+  const next = { ...current, ...patch };
+  if (patch.page === undefined) next.page = 1;
+  return next;
+}
+
 export function RolesTab({
   createOpen = false,
   onCreateOpenChange,
@@ -105,10 +150,15 @@ export function RolesTab({
   const canViewPermissions = can("PERMISSION.VIEW");
   const canOpenRoleUsers = can("ROLE.VIEW") && can("USER.VIEW") && onSelectRoleUsers !== undefined;
 
-  const [search, setSearch] = useState("");
-  const [accessFilter, setAccessFilter] = useState<"ALL" | AccessScope>("ALL");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const { state: filters, update: updateFilters } = useListUrlState<RolesTabFilters>({
+    listPath: "/rbac/roles",
+    parse: parseRolesFilters,
+    serialize: serializeRolesFilters,
+    applyPatch: applyRolesFiltersPatch,
+  });
+  const { q: search, access: accessFilter, page, size: pageSize } = filters;
+  const commitSearch = useCallback((q: string) => updateFilters({ q }), [updateFilters]);
+  const searchField = useDebouncedSearch(search, commitSearch);
 
   const [dialogState, setDialogState] = useState<{
     open: boolean;
@@ -376,8 +426,7 @@ export function RolesTab({
           ]}
           value={accessFilter}
           onChange={(next) => {
-            setAccessFilter(next);
-            setPage(1);
+            updateFilters({ access: next, q: searchField.flush() });
           }}
         />
         <div className={FILTER_FORM}>
@@ -386,13 +435,10 @@ export function RolesTab({
               <Input
                 {...controlProps}
                 type="search"
-                value={search}
+                value={searchField.value}
                 leadingIcon={<Search />}
                 placeholder={t("rolesTab.filterSearchPlaceholder")}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setPage(1);
-                }}
+                onChange={(event) => searchField.onChange(event.target.value)}
               />
             )}
           </FormField>
@@ -459,12 +505,9 @@ export function RolesTab({
               page={page}
               pageSize={pageSize}
               total={total}
-              onPageChange={setPage}
+              onPageChange={(nextPage) => updateFilters({ page: nextPage })}
               pageSizeOptions={[10, 20, 50]}
-              onPageSizeChange={(nextSize) => {
-                setPageSize(nextSize);
-                setPage(1);
-              }}
+              onPageSizeChange={(nextSize) => updateFilters({ size: nextSize })}
               labels={{
                 nav: t("rolesTab.pagination.nav"),
                 previous: t("rolesTab.pagination.previous"),

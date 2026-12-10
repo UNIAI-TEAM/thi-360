@@ -32,6 +32,7 @@ import {
   resetBundleNavigation,
 } from "./test/bundle-fixtures";
 import { BundleCreatePage, BundleEditPage } from "./components/bundle-form-page";
+import { rememberListUrl } from "@/lib/list-return";
 
 vi.mock("@/lib/api/client", async () => {
   const fake = await import("@/test/fake-api");
@@ -1265,5 +1266,15 @@ describe("Ảnh bìa bộ đề (UNI-1786)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("raw server message")).toBeNull();
     expect(document.activeElement).toBe(document.querySelector('[data-listing-field="cover"]'));
+  });
+
+  it("lối quay lại Danh sách bộ đề dùng URL có bộ lọc đã ghi nhớ", async () => {
+    rememberListUrl("/bundles", "/bundles?status=PUBLISHED&q=SP2E");
+    fakeApi.get("/api/v1/admin/bundles/{id}", () => ok(makeBundleDetail({ id: BUNDLE_ID_1 })));
+    fakeApi.get("/api/v1/admin/bundles/candidates", () => ok([]));
+
+    renderBundlesUi(<BundleEditPage bundleId={BUNDLE_ID_1} />);
+    const back = await screen.findByRole("link", { name: "Danh sách bộ đề" });
+    expect(back).toHaveAttribute("href", "/bundles?status=PUBLISHED&q=SP2E");
   });
 });

@@ -19,6 +19,8 @@ import { ClassDetailView } from "../components/class-detail-view";
 const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => routerMock,
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 const BASE_CLASS: ClassDetail = {

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { fakeApi, ok, withRealApi } from "@/test/fake-api";
 import { GradingItemSkeleton, GradingItemView } from "../components/grading-item-view";
+import { rememberListUrl } from "@/lib/list-return";
 import {
   EXAM_KIND_CATALOG_FIXTURES,
   GRADER_1_ID,
@@ -217,5 +218,15 @@ describe("GradingItemView word count & content isolation", () => {
     const pendingView = renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />, { locale: "en" });
     expect(pendingView.container.querySelector(".\\@container")).not.toBeNull();
     expect(pendingView.container.querySelector('[aria-busy="true"][aria-label="Loading essay item"]')).not.toBeNull();
+  });
+
+  it("lối quay lại Danh sách chấm tự luận dùng URL đã ghi nhớ khi không đi từ chi tiết lượt thi", async () => {
+    rememberListUrl("/grading", "/grading?state=WAITING&kind=BCA");
+    fakeApi.get("/api/v1/catalog/options", ok(EXAM_KIND_CATALOG_FIXTURES));
+    fakeApi.get("/api/v1/admin/grading/items/{itemId}", ok(makeDetail({ state: "WAITING" })));
+
+    renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />);
+    const back = await screen.findByRole("link", { name: "Danh sách chấm tự luận" });
+    expect(back).toHaveAttribute("href", "/grading?state=WAITING&kind=BCA");
   });
 });

@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useContentReference } from "@/features/content/queries";
 import type { QuestionType } from "@/features/content/types";
 import { getErrorStatus } from "@/lib/api/query-client";
+import { useListBackHref } from "@/lib/list-return";
 import { useQuestion } from "../queries";
 import { QuestionEditorForm } from "./question-editor-form";
 
@@ -21,7 +22,8 @@ export function QuestionEditorView(props: QuestionEditorViewProps) {
 function CreateView({ type }: { type: QuestionType }) {
   const t = useTranslations("questions.editor");
   const tCommon = useTranslations("common");
-  const back = { href: "/questions", label: tCommon("backTo.questions") };
+  const listBackHref = useListBackHref("/questions");
+  const back = { href: listBackHref, label: tCommon("backTo.questions") };
   const referenceQuery = useContentReference();
   if (referenceQuery.isPending) return <EditorSkeleton back={back} title={t("createTitle")} />;
   if (referenceQuery.isError) {
@@ -42,6 +44,7 @@ function EditView({ questionId }: { questionId: string }) {
   const [reloadToken, setReloadToken] = useState(0);
   const t = useTranslations("questions.editor");
   const tCommon = useTranslations("common");
+  const listBackHref = useListBackHref("/questions");
   const back = { href: `/questions/${questionId}`, label: tCommon("backTo.questionDetail") };
   const questionQuery = useQuestion(questionId);
   const referenceQuery = useContentReference();
@@ -49,11 +52,11 @@ function EditView({ questionId }: { questionId: string }) {
   if (questionQuery.isError && getErrorStatus(questionQuery.error) === 404) {
     return (
       <EditorError
-        back={{ href: "/questions", label: tCommon("backTo.questions") }}
+        back={{ href: listBackHref, label: tCommon("backTo.questions") }}
         title={t("editTitle")}
         heading={t("notFoundTitle")}
         description={t("notFoundDescription")}
-        backHref="/questions"
+        backHref={listBackHref}
         backLabel={t("backToList")}
       />
     );

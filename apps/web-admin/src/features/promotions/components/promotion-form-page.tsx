@@ -9,6 +9,7 @@ import { useState } from "react";
 
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { ApiStatusError } from "@/lib/api/query-client";
+import { useListBackHref } from "@/lib/list-return";
 
 import { promotionErrorCode, resolvePromotionErrorMessage } from "../errors";
 import { usePromotionDetailQuery } from "../queries";
@@ -17,6 +18,7 @@ import { PromotionForm } from "./promotion-form";
 export function PromotionCreatePage() {
   const t = useTranslations("promotions");
   const tCommon = useTranslations("common");
+  const backHref = useListBackHref("/promotions");
   const searchParams = useSearchParams();
   const initialKind = searchParams.get("kind") === "VOUCHER" ? "VOUCHER" : "AUTO";
 
@@ -25,7 +27,7 @@ export function PromotionCreatePage() {
   return (
     <div className="flex flex-col gap-5">
       <DetailHeader
-        back={{ href: "/promotions", label: tCommon("backTo.promotions") }}
+        back={{ href: backHref, label: tCommon("backTo.promotions") }}
         linkComponent={Link}
         title={t("create.title")}
         description={t("create.description")}
@@ -40,6 +42,7 @@ export function PromotionEditPage({ promotionId }: { promotionId: string }) {
   const t = useTranslations("promotions");
   const tCommon = useTranslations("common");
   const tErrors = useTranslations("promotions.errors");
+  const listBackHref = useListBackHref("/promotions");
   const query = usePromotionDetailQuery(promotionId);
   const [conflictReason, setConflictReason] = useState<"version" | "in_use" | null>(null);
   const [reloadSeq, setReloadSeq] = useState(0);
@@ -99,7 +102,7 @@ export function PromotionEditPage({ promotionId }: { promotionId: string }) {
         action={
           notFound ? (
             <Button variant="secondary" asChild>
-              <Link href="/promotions">{t("actions.backToList")}</Link>
+              <Link href={listBackHref}>{t("actions.backToList")}</Link>
             </Button>
           ) : (
             <Button variant="secondary" onClick={() => void query.refetch()}>

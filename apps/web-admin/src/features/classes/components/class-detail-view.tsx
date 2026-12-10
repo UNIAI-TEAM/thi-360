@@ -39,8 +39,10 @@ import {
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
+import { useListBackHref } from "@/lib/list-return";
+import { useDebouncedSearch, useListUrlState } from "@/lib/list-url-state";
 import { ForbiddenView } from "@/features/session/forbidden-view";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
@@ -66,6 +68,59 @@ import { TransferMemberDialog } from "./transfer-member-dialog";
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
+const MEMBER_FILTER_PARAMS = ["q", "page", "size", "sort"] as const;
+const SORTABLE_MEMBER_FIELDS = ["username", "fullName", "joinedAt"] as const;
+
+interface ClassMembersFilters {
+  q: string;
+  page: number;
+  size: number;
+  sort: string | null;
+}
+
+function parseMemberFilters(search: string): ClassMembersFilters {
+  const params = new URLSearchParams(search);
+  const page = Number.parseInt(params.get("page") ?? "", 10);
+  const size = Number.parseInt(params.get("size") ?? "", 10);
+  const rawSort = params.get("sort");
+  const [sortField, sortDir] = rawSort?.split(",") ?? [];
+  const validSort =
+    sortField !== undefined &&
+    (SORTABLE_MEMBER_FIELDS as readonly string[]).includes(sortField) &&
+    (sortDir === "asc" || sortDir === "desc");
+  return {
+    q: params.get("q")?.trim() ?? "",
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    size: PAGE_SIZE_OPTIONS.includes(size) ? size : DEFAULT_PAGE_SIZE,
+    sort: validSort ? `${sortField},${sortDir}` : null,
+  };
+}
+
+function serializeMemberFilters(filters: ClassMembersFilters, baseSearch = ""): string {
+  const params = new URLSearchParams(baseSearch);
+  for (const key of MEMBER_FILTER_PARAMS) params.delete(key);
+  if (filters.q.trim()) params.set("q", filters.q.trim());
+  if (filters.page > 1) params.set("page", String(filters.page));
+  if (filters.size !== DEFAULT_PAGE_SIZE) params.set("size", String(filters.size));
+  if (filters.sort) params.set("sort", filters.sort);
+  return params.toString();
+}
+
+function applyMemberFiltersPatch(
+  current: ClassMembersFilters,
+  patch: Partial<ClassMembersFilters>,
+): ClassMembersFilters {
+  const next = { ...current, ...patch };
+  if (patch.page === undefined) next.page = 1;
+  return next;
+}
+
+function memberSortToState(sort: string | null): SortingState {
+  if (!sort) return [];
+  const [id, dir] = sort.split(",");
+  if (!id || (dir !== "asc" && dir !== "desc")) return [];
+  return [{ id, desc: dir === "desc" }];
+}
 
 export interface ClassDetailViewProps {
   classId: string;
@@ -104,7 +159,7 @@ export function ClassDetailView({
   );
 }
 
-function ClassDetailSkeleton() {
+export function ClassDetailSkeleton() {
   const common = useTranslations("common");
   return (
     <div role="status" aria-label={common("loading")} className="flex flex-col gap-4">
@@ -134,27 +189,26 @@ function ClassDetailContent({
   const { can } = usePermissions();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const backHref = useListBackHref("/classes");
 
   const [editOpen, setEditOpen] = useState(false);
   const [addMembersOpen, setAddMembersOpen] = useState(false);
   const [transferTarget, setTransferTarget] = useState<ClassMember | null>(null);
   const [removeTarget, setRemoveTarget] = useState<ClassMember | null>(null);
 
-  const [memberSearch, setMemberSearch] = useState("");
-  const [debouncedMemberSearch, setDebouncedMemberSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [sorting, setSorting] = useState<SortingState>([]);
-
-  useEffect(() => {
-    const trimmed = memberSearch.trim();
-    if (trimmed === debouncedMemberSearch) return;
-    const timer = setTimeout(() => {
-      setDebouncedMemberSearch(trimmed);
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [memberSearch, debouncedMemberSearch]);
+  const { state: memberFilters, update: updateMemberFilters } = useListUrlState<ClassMembersFilters>({
+    parse: parseMemberFilters,
+    serialize: serializeMemberFilters,
+    applyPatch: applyMemberFiltersPatch,
+    remember: false,
+  });
+  const { q: debouncedMemberSearch, page, size: pageSize, sort: sortFilter } = memberFilters;
+  const commitMemberSearch = useCallback(
+    (q: string) => updateMemberFilters({ q }),
+    [updateMemberFilters],
+  );
+  const memberSearchField = useDebouncedSearch(debouncedMemberSearch, commitMemberSearch);
+  const sorting = useMemo<SortingState>(() => memberSortToState(sortFilter), [sortFilter]);
 
   const classQuery = useQuery({
     queryKey: CLASSES_QUERY_KEYS.detail(classId),
@@ -194,19 +248,21 @@ function ClassDetailContent({
     enabled: Boolean(classQuery.data),
   });
 
-  // Dieu chinh trang trong render (thay cho effect): khi dang o trang >1 ma trang do
-  // rong (vd sau khi xoa/transfer phan tu cuoi), lui ve trang cuoi hop le ngay lap tuc.
   const membersData = membersQuery.data;
   const effectiveMembersPage =
     page > 1 &&
     membersData &&
+    !membersQuery.isPlaceholderData &&
     membersData.items.length === 0 &&
     membersData.totalItems > 0
       ? Math.max(1, membersData.totalPages)
       : page;
-  if (effectiveMembersPage !== page) {
-    setPage(effectiveMembersPage);
-  }
+
+  useEffect(() => {
+    if (effectiveMembersPage !== page) {
+      updateMemberFilters({ page: effectiveMembersPage });
+    }
+  }, [effectiveMembersPage, page, updateMemberFilters]);
 
   function refreshClassAndMembers() {
     void queryClient.invalidateQueries({ queryKey: CLASSES_QUERY_KEYS.detail(classId) });
@@ -220,7 +276,7 @@ function ClassDetailContent({
     deps,
     onMutated: refreshClassAndMembers,
     onDeleted: () => {
-      router.push("/classes");
+      router.push(backHref);
     },
   });
 
@@ -337,7 +393,7 @@ function ClassDetailContent({
     return (
       <div className="flex flex-col gap-4">
         <Link
-          href="/classes"
+          href={backHref}
           className="inline-flex items-center gap-1.5 self-start text-body font-medium text-primary-text hover:underline"
         >
           <ArrowLeft className="size-4" />
@@ -351,7 +407,7 @@ function ClassDetailContent({
             action={
               isNotFound ? (
                 <Button asChild variant="secondary">
-                  <Link href="/classes">{t("detail.backToList")}</Link>
+                  <Link href={backHref}>{t("detail.backToList")}</Link>
                 </Button>
               ) : (
                 <Button variant="secondary" onClick={() => void classQuery.refetch()}>
@@ -387,7 +443,7 @@ function ClassDetailContent({
   return (
     <div className="flex flex-col gap-5">
       <DetailHeader
-        back={{ href: "/classes", label: common("backTo.classes") }}
+        back={{ href: backHref, label: common("backTo.classes") }}
         linkComponent={Link}
         title={classDetail.name}
         chips={
@@ -506,8 +562,8 @@ function ClassDetailContent({
               leadingIcon={<Search />}
               aria-label={t("members.searchLabel")}
               placeholder={t("members.searchPlaceholder")}
-              value={memberSearch}
-              onChange={(event) => setMemberSearch(event.target.value)}
+              value={memberSearchField.value}
+              onChange={(event) => memberSearchField.onChange(event.target.value)}
             />
           </div>
         </div>
@@ -524,8 +580,9 @@ function ClassDetailContent({
             state: sorting,
             manual: true,
             onChange: (updater) => {
-              setSorting(updater);
-              setPage(1);
+              const next = typeof updater === "function" ? updater(sorting) : updater;
+              const first = next[0];
+              updateMemberFilters({ sort: first ? `${first.id},${first.desc ? "desc" : "asc"}` : null });
             },
           }}
           cards={cards}
@@ -553,9 +610,8 @@ function ClassDetailContent({
                   <Button
                     variant="secondary"
                     onClick={() => {
-                      setMemberSearch("");
-                      setDebouncedMemberSearch("");
-                      setPage(1);
+                      memberSearchField.reset();
+                      updateMemberFilters({ q: "" });
                     }}
                   >
                     {t("filters.clear")}
@@ -586,12 +642,9 @@ function ClassDetailContent({
               page={effectiveMembersPage}
               pageSize={pageSize}
               total={totalMembers}
-              onPageChange={setPage}
+              onPageChange={(nextPage) => updateMemberFilters({ page: nextPage })}
               pageSizeOptions={PAGE_SIZE_OPTIONS}
-              onPageSizeChange={(nextSize) => {
-                setPageSize(nextSize);
-                setPage(1);
-              }}
+              onPageSizeChange={(nextSize) => updateMemberFilters({ size: nextSize })}
               labels={{
                 nav: t("members.paginationNav"),
                 previous: t("list.paginationPrevious"),

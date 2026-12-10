@@ -24,6 +24,7 @@ import { QUESTION_STATUS_TONE } from "@/features/content/status";
 import { isChildQuestionType } from "@/features/content/types";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { getErrorStatus } from "@/lib/api/query-client";
+import { useListBackHref } from "@/lib/list-return";
 import { QUESTIONS_QUERY_KEYS, toQuestionSummary } from "../api";
 import { useDuplicateQuestion } from "../editor-queries";
 import { useQuestion } from "../queries";
@@ -59,6 +60,7 @@ export function QuestionDetailLayout({ questionId, children }: { questionId: str
   const t = useTranslations("questions.detail");
   const pathname = usePathname();
   const activeTab = questionTabFromPathname(pathname);
+  const backHref = useListBackHref("/questions");
   const questionQuery = useQuestion(questionId);
 
   if (questionQuery.isPending) {
@@ -85,7 +87,7 @@ export function QuestionDetailLayout({ questionId, children }: { questionId: str
             action={
               notFound ? (
                 <Button asChild variant="secondary">
-                  <Link href="/questions">{t("backToList")}</Link>
+                  <Link href={backHref}>{t("backToList")}</Link>
                 </Button>
               ) : (
                 <Button variant="secondary" onClick={() => void questionQuery.refetch()}>
@@ -131,6 +133,7 @@ function QuestionDetailHeader({ question }: { question: QuestionDetail }) {
   const tType = useTranslations("content.questionType");
   const tStatus = useTranslations("content.questionStatus");
   const router = useRouter();
+  const backHref = useListBackHref("/questions");
   useSetBreadcrumbLeaf(question.code);
   const referenceQuery = useContentReference();
   const lookup = useReferenceLookup(referenceQuery.data);
@@ -146,7 +149,7 @@ function QuestionDetailHeader({ question }: { question: QuestionDetail }) {
   return (
     <>
       <DetailHeader
-        back={{ href: "/questions", label: tCommon("backTo.questions") }}
+        back={{ href: backHref, label: tCommon("backTo.questions") }}
         linkComponent={Link}
         title={t("heading", { code: question.code })}
         chips={

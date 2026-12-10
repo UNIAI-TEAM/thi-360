@@ -28,6 +28,7 @@ import { useContentReference, useReferenceLookup } from "@/features/content/quer
 import type { ContentReference } from "@/features/content/types";
 import { usePermissions } from "@/features/session/session-provider";
 import { getErrorStatus } from "@/lib/api/query-client";
+import { useListBackHref } from "@/lib/list-return";
 import { getExam, updateExamInfo } from "../api";
 import { buildUpdateInfoRequest, examScope, examToFormValues, reloadPartRows, removedPartLabels } from "../create-exam-edit";
 import {
@@ -119,6 +120,7 @@ export function ExamGeneralForm({ mode, examId, exam: initialExam }: ExamGeneral
   const t = useTranslations("exams.create");
   const tGeneral = useTranslations("exams.general");
   const tEditor = useTranslations("exams.editor");
+  const backHref = useListBackHref(EXAMS_HREF);
   const resolvedId = examId ?? initialExam?.id ?? "";
   const templatesQuery = useExamTemplates();
   const referenceQuery = useContentReference();
@@ -143,7 +145,7 @@ export function ExamGeneralForm({ mode, examId, exam: initialExam }: ExamGeneral
           action={
             mode === "edit" ? (
               <Button asChild variant="secondary">
-                <Link href={EXAMS_HREF}>{tEditor("backToList")}</Link>
+                <Link href={backHref}>{tEditor("backToList")}</Link>
               </Button>
             ) : undefined
           }
@@ -278,6 +280,7 @@ function ExamGeneralFormBody({
   const tTsa = useTranslations("exams.tsa.rows");
   const router = useRouter();
   const queryClient = useQueryClient();
+  const backHref = useListBackHref(EXAMS_HREF);
   const permissions = usePermissions();
   const canModify = !permissions.isLoading && permissions.can("EXAM.MODIFY");
   const formId = useId();
@@ -813,7 +816,7 @@ function ExamGeneralFormBody({
       return;
     }
     if (intent === "exit") {
-      guard.leaveTo(EXAMS_HREF);
+      guard.leaveTo(backHref);
       return;
     }
     if (intent === "review") {
@@ -839,7 +842,7 @@ function ExamGeneralFormBody({
 
         if (mode === "edit" && exam && savedScope) {
           if (!hasUnsavedChanges) {
-            if (intent === "exit") guard.leaveTo(EXAMS_HREF);
+            if (intent === "exit") guard.leaveTo(backHref);
             else if (intent === "review") guard.leaveTo(reviewHref(exam.id));
             else if (intent === "leave") guard.leave();
             else guard.leaveTo(examTabHref(exam.id, "structure"));
@@ -925,7 +928,7 @@ function ExamGeneralFormBody({
           const message = t("success", { code: created.code });
           notify.success(message);
           setLiveMessage(message);
-          router.push(intent === "exit" ? EXAMS_HREF : examTabHref(created.id, "structure"));
+          router.push(intent === "exit" ? backHref : examTabHref(created.id, "structure"));
         } catch (error) {
           const status = getErrorStatus(error);
           if (status === 409) {
@@ -950,7 +953,7 @@ function ExamGeneralFormBody({
 
   const handleSaveDraftAndExit = () => {
     if (mode === "edit" && exam && !hasUnsavedChanges) {
-      guard.leaveTo(EXAMS_HREF);
+      guard.leaveTo(backHref);
       return;
     }
     void submitWithIntent("exit")();
@@ -1003,7 +1006,7 @@ function ExamGeneralFormBody({
                 {mode === "create" ? (
                   <>
                     <Button asChild size="sm" variant="secondary">
-                      <Link href={EXAMS_HREF}>{t("cancel")}</Link>
+                      <Link href={backHref}>{t("cancel")}</Link>
                     </Button>
                     <Button
                       size="sm"

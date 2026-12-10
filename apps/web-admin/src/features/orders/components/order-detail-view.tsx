@@ -22,6 +22,7 @@ import {
 import { usePermissions } from "@/features/session/session-provider";
 import { SourceJournalEntry } from "@/features/support/journal-entry";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { useListBackHref } from "@/lib/list-return";
 
 import {
   formatStructuredOrderReason,
@@ -205,6 +206,7 @@ export function OrderDetailView({ code }: { code: string }) {
   const permissions = usePermissions();
 
   useSetBreadcrumbLeaf(code);
+  const backHref = useListBackHref("/orders");
 
   const detailQuery = useAdminOrderDetailQuery(code);
 
@@ -633,7 +635,7 @@ export function OrderDetailView({ code }: { code: string }) {
     return (
       <div className="flex flex-col gap-5">
         <DetailHeader
-          back={{ href: "/orders", label: tCommon("backTo.orders") }}
+          back={{ href: backHref, label: tCommon("backTo.orders") }}
           linkComponent={Link}
           title={t("detail.title", { code })}
         />
@@ -669,7 +671,7 @@ export function OrderDetailView({ code }: { code: string }) {
     return (
       <div className="flex flex-col gap-5">
         <DetailHeader
-          back={{ href: "/orders", label: tCommon("backTo.orders") }}
+          back={{ href: backHref, label: tCommon("backTo.orders") }}
           linkComponent={Link}
           title={t("detail.title", { code })}
         />
@@ -685,7 +687,7 @@ export function OrderDetailView({ code }: { code: string }) {
           action={
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="secondary">
-                <Link href="/orders">
+                <Link href={backHref}>
                   <ArrowLeft aria-hidden="true" />
                   <span>{t("nav.backToOrders")}</span>
                 </Link>
@@ -732,7 +734,7 @@ export function OrderDetailView({ code }: { code: string }) {
   return (
     <div className="@container flex flex-col gap-5">
       <DetailHeader
-        back={{ href: "/orders", label: tCommon("backTo.orders") }}
+        back={{ href: backHref, label: tCommon("backTo.orders") }}
         linkComponent={Link}
         title={t("detail.title", { code: order.code })}
         chips={

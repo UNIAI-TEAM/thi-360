@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { useListBackHref } from "@/lib/list-return";
 import { NAVIGATION, resolveBreadcrumb } from "@/lib/navigation";
 import { usePermissions } from "@/features/session/session-provider";
 import { useBreadcrumbLeaf } from "./breadcrumb-leaf";
@@ -23,13 +24,14 @@ export function Topbar({ rightSlot }: { rightSlot?: ReactNode } = {}) {
   const pathname = usePathname();
   const { permissions, entries } = usePermissions();
   const trail = resolveBreadcrumb(NAVIGATION, pathname, entries ? { permissions, entries } : undefined);
+  const rememberedListHref = useListBackHref(trail?.item.href);
   const leaf = useBreadcrumbLeaf();
   const leafLabel = trail && pathname !== trail.item.href ? leaf : null;
   const items = trail
     ? [
         { label: t(`nav.groups.${trail.group.id}`) },
         leafLabel
-          ? { label: t(`nav.items.${trail.item.id}.label`), href: trail.item.href }
+          ? { label: t(`nav.items.${trail.item.id}.label`), href: rememberedListHref || trail.item.href }
           : { label: t(`nav.items.${trail.item.id}.label`) },
         ...(leafLabel ? [{ label: leafLabel }] : []),
       ]

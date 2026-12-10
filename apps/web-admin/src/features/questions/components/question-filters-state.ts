@@ -1,7 +1,7 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
+import { useListUrlState } from "@/lib/list-url-state";
 import {
   QUESTION_STATUSES,
   QUESTION_TYPES,
@@ -210,28 +210,14 @@ export function applyQuestionFiltersPatch(current: QuestionFilters, patch: Parti
 }
 
 /**
- * Bộ lọc nằm trong state của React (khởi tạo từ URL), URL chỉ là bản sao ghi bằng History API, như
- * `useCatalogUrlState`: không phụ thuộc điều hướng RSC của Next.
+ * Bộ lọc của Ngân hàng câu hỏi, dùng chung `useListUrlState` để đồng bộ lên URL và ghi nhớ lối quay lại.
  */
 export function useQuestionFiltersUrlState(): [QuestionFilters, (patch: Partial<QuestionFilters>) => void] {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const initialSearch = searchParams.toString();
-  const [filters, setFilters] = useState(() => parseQuestionFilters(initialSearch));
-  const filtersRef = useRef(filters);
-
-  const update = useCallback(
-    (patch: Partial<QuestionFilters>) => {
-      const next = applyQuestionFiltersPatch(filtersRef.current, patch);
-      filtersRef.current = next;
-      setFilters(next);
-      if (typeof window !== "undefined") {
-        const query = serializeQuestionFilters(next, window.location.search);
-        window.history.replaceState(null, "", query ? `${pathname}?${query}` : pathname);
-      }
-    },
-    [pathname],
-  );
-
-  return useMemo(() => [filters, update], [filters, update]);
+  const { state, update } = useListUrlState<QuestionFilters>({
+    listPath: "/questions",
+    parse: parseQuestionFilters,
+    serialize: serializeQuestionFilters,
+    applyPatch: applyQuestionFiltersPatch,
+  });
+  return useMemo(() => [state, update], [state, update]);
 }

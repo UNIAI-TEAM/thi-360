@@ -19,6 +19,7 @@ import { Inbox } from "lucide-react";
 import Link from "next/link";
 import { EventTime } from "@/features/audit/event-time";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { useListBackHref } from "@/lib/list-return";
 import {
   categoryLabel,
   CopyIdButton,
@@ -58,6 +59,7 @@ export function Incident({ id }: { id: string }) {
   });
 
   const incidentCode = q.data?.incident?.code ?? null;
+  const backHref = useListBackHref("/support/incidents");
   useSetBreadcrumbLeaf(incidentCode);
 
   if (desk.loading || (user && q.isPending && !q.data)) {
@@ -69,7 +71,7 @@ export function Incident({ id }: { id: string }) {
       <DeskDetailError
         desk={desk}
         error={q.error}
-        backHref="/support/incidents"
+        backHref={backHref}
         backLabel={t("backToIncidents")}
         reload={() => void q.refetch()}
       />
@@ -87,7 +89,7 @@ export function Incident({ id }: { id: string }) {
   return (
     <section className="grid min-w-0 gap-5">
       <DetailHeader
-        back={{ href: "/support/incidents", label: t("backToIncidents") }}
+        back={{ href: backHref, label: t("backToIncidents") }}
         linkComponent={Link}
         title={incident?.title ?? t("incident")}
         description={

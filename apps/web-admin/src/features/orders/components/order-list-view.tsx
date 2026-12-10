@@ -11,9 +11,9 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useDebouncedSearch, useListUrlState } from "@/lib/list-url-state";
 import { useLocale, useTranslations } from "next-intl";
-import { type ComponentProps, Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ComponentProps, Fragment, useCallback, useEffect, useId, useMemo, useState } from "react";
 
 import {
   Badge,
@@ -115,7 +115,38 @@ const VALID_ATTENTION_TYPES = new Set<OrderAttentionType>([
   "REFUND_UNKNOWN",
 ]);
 
-function parseQueryParams(sp: ReturnType<typeof useSearchParams>): OrdersListQueryParams {
+const ORDER_FILTER_PARAMS = [
+  "q",
+  "examId",
+  "collected",
+  "productId",
+  "from",
+  "to",
+  "paymentStatus",
+  "refundStatus",
+  "paymentMethod",
+  "attention",
+  "page",
+  "size",
+  "sort",
+] as const;
+
+const DEFAULT_ORDER_PARAMS: OrdersListQueryParams = {
+  q: "",
+  examId: "",
+  fromDate: "",
+  toDate: "",
+  paymentStatus: "ALL",
+  refundStatus: "ALL",
+  paymentMethod: "ALL",
+  attention: "",
+  page: 0,
+  size: DEFAULT_PAGE_SIZE,
+  sort: DEFAULT_SORT,
+};
+
+function parseQueryParams(search: string): OrdersListQueryParams {
+  const sp = new URLSearchParams(search);
   const q = sp.get("q") ?? "";
   const examId = sp.get("examId") ?? "";
   const rawFrom = sp.get("from") ?? "";
@@ -168,8 +199,9 @@ function parseQueryParams(sp: ReturnType<typeof useSearchParams>): OrdersListQue
   };
 }
 
-function buildSearchString(params: OrdersListQueryParams): string {
-  const next = new URLSearchParams();
+function buildSearchString(params: OrdersListQueryParams, baseSearch = ""): string {
+  const next = new URLSearchParams(baseSearch);
+  for (const key of ORDER_FILTER_PARAMS) next.delete(key);
   if (params.q.trim()) next.set("q", params.q.trim());
   if (params.examId) next.set("examId", params.examId);
   if (params.collected) next.set("collected", "true");
@@ -183,17 +215,13 @@ function buildSearchString(params: OrdersListQueryParams): string {
   if (params.page > 0) next.set("page", String(params.page));
   if (params.size !== DEFAULT_PAGE_SIZE) next.set("size", String(params.size));
   if (params.sort !== DEFAULT_SORT) next.set("sort", params.sort);
-  const str = next.toString();
-  return str ? `?${str}` : "";
+  return next.toString();
 }
 
 export function OrderListView() {
   const t = useTranslations("orders");
   const tErrors = useTranslations("orders.errors");
   const locale = useLocale();
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
   const permissions = usePermissions();
 
   const fromId = useId();
@@ -204,55 +232,22 @@ export function OrderListView() {
   const refundStatusId = useId();
   const paymentMethodId = useId();
 
-  const params = useMemo(() => parseQueryParams(searchParams), [searchParams]);
-  const paramsRef = useRef(params);
-  useEffect(() => {
-    paramsRef.current = params;
-  }, [params]);
+  const {
+    state: params,
+    update: updateUrlParams,
+    replace: replaceUrlParams,
+  } = useListUrlState<OrdersListQueryParams>({
+    listPath: "/orders",
+    parse: parseQueryParams,
+    serialize: buildSearchString,
+  });
 
-  const [searchDraft, setSearchDraft] = useState<string | null>(null);
-  const searchInput = searchDraft ?? params.q;
-  const prevUrlQRef = useRef(params.q);
-
-  useEffect(() => {
-    if (params.q !== prevUrlQRef.current) {
-      prevUrlQRef.current = params.q;
-      setSearchDraft(null);
-    }
-  }, [params.q]);
-
-  const updateUrlParams = useCallback(
-    (patch: Partial<OrdersListQueryParams>) => {
-      const merged: OrdersListQueryParams = { ...paramsRef.current, ...patch };
-      paramsRef.current = merged;
-      const qs = buildSearchString(merged);
-      router.replace(`${pathname}${qs}`, { scroll: false });
-    },
-    [pathname, router],
+  const commitSearch = useCallback(
+    (q: string) => updateUrlParams({ q, page: 0 }),
+    [updateUrlParams],
   );
-
-  useEffect(() => {
-    if (searchDraft === null) return;
-    const trimmedInput = searchDraft.trim();
-    const trimmedParam = paramsRef.current.q.trim();
-
-    if (trimmedInput === "") {
-      if (trimmedParam !== "") {
-        updateUrlParams({ q: "", page: 0 });
-      } else {
-        setSearchDraft(null);
-      }
-      return;
-    }
-
-    if (trimmedInput === trimmedParam) return;
-
-    const handle = window.setTimeout(() => {
-      updateUrlParams({ q: trimmedInput, page: 0 });
-      setSearchDraft(null);
-    }, 300);
-    return () => window.clearTimeout(handle);
-  }, [searchDraft, updateUrlParams]);
+  const searchField = useDebouncedSearch(params.q, commitSearch);
+  const searchInput = searchField.value;
 
   const canViewExams = !permissions.isLoading && permissions.can("EXAM.VIEW");
   const adminExamsQuery = useAdminExamsForFilterQuery(canViewExams);
@@ -354,8 +349,8 @@ export function OrderListView() {
   const [filtersOpen, setFiltersOpen] = useState(advancedFilterCount > 0);
 
   const handleResetFilters = () => {
-    setSearchDraft(null);
-    router.replace(pathname, { scroll: false });
+    searchField.reset();
+    replaceUrlParams(DEFAULT_ORDER_PARAMS);
   };
 
   const columns: ComponentProps<typeof Table<AdminOrderSummary>>["columns"] = useMemo(
@@ -578,7 +573,7 @@ export function OrderListView() {
                   maxLength={200}
                   leadingIcon={<Search />}
                   value={searchInput}
-                  onChange={(event) => setSearchDraft(event.target.value)}
+                  onChange={(event) => searchField.onChange(event.target.value)}
                   placeholder={t("filters.searchPlaceholder")}
                 />
               )}

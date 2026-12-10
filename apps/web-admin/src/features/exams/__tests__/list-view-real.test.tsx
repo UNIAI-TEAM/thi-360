@@ -6,7 +6,11 @@ import { ExamListView } from "../components/exam-list-view";
 import { examDetailWire, FakeServer, type Recorded } from "./fake-exams-server";
 import { renderExamsUi } from "./render-exams-ui";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/exams",
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 // Danh mục là dữ liệu của lane Nội dung; ở nhánh thật chưa có client, dùng danh mục mẫu để dựng màn.
 vi.mock(import("@/features/content/api"), async (importOriginal) => ({
   ...(await importOriginal()),

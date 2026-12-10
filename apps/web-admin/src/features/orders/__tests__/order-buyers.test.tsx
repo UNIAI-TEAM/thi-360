@@ -9,6 +9,7 @@ import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 
 import { OrderBuyersView } from "../components/order-buyers-view";
 import { OrderDetailView } from "../components/order-detail-view";
+import { readRememberedListHref, rememberListUrl } from "@/lib/list-return";
 import {
   makeBuyerRow,
   makeBuyersResponse,
@@ -354,5 +355,29 @@ describe("OrderBuyersView & Exam buyers link (AC-5, AC-6)", () => {
     expect(screen.queryByText(/Ôn luyện bổ sung/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Mức xem kết quả/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Chỉ điểm|Chỉ xem điểm/i)).not.toBeInTheDocument();
+  });
+
+  it("ghi nhớ URL /orders/buyers theo bài thi đã chọn và nút quay lại đơn hàng dùng URL đã ghi nhớ", async () => {
+    rememberListUrl("/orders", "/orders?q=buyer1&paymentStatus=SUCCEEDED");
+    fakeApi.get("/api/v1/admin/exams", () =>
+      ok({
+        items: [{ id: EXAM_ID, code: "IELTS-01", name: "IELTS Academic 01" }],
+      }),
+    );
+    fakeApi.get("/api/v1/admin/exams/{id}/buyers", () =>
+      ok(makeBuyersResponse([makeBuyerRow()], { totalBuyers: 1, totalItems: 1 })),
+    );
+
+    const user = userEvent.setup();
+    resetMockNavigation("/orders/buyers", "");
+    renderOrdersUi(<OrderBuyersView />);
+
+    const backToOrders = await screen.findByRole("link", { name: "Quay lại danh sách đơn hàng" });
+    expect(backToOrders).toHaveAttribute("href", "/orders?q=buyer1&paymentStatus=SUCCEEDED");
+
+    await user.click(screen.getByRole("combobox", { name: "Bài thi" }));
+    await user.click(await screen.findByRole("option", { name: /IELTS Academic 01/ }));
+    expect(window.location.search).toBe(`?exam=${EXAM_ID}`);
+    expect(readRememberedListHref("/orders/buyers")).toBe(`/orders/buyers?exam=${EXAM_ID}`);
   });
 });

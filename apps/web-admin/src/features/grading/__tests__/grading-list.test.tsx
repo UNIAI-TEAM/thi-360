@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-width";
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 import { GradingListView } from "../components/grading-list-view";
+import { readRememberedListHref } from "@/lib/list-return";
 import {
   ATTEMPT_1_ID,
   EXAM_KIND_CATALOG_FIXTURES,
@@ -382,5 +383,19 @@ describe("GradingListView", () => {
     // Dropdown Exam type cũng được nạp lại sau Retry.
     await userEvent.click(screen.getByRole("combobox", { name: "Exam type" }));
     expect(await screen.findByRole("option", { name: "Public Security Admission (BCA)" })).toBeInTheDocument();
+  });
+
+  it("lọc trạng thái cập nhật URL và ghi nhớ URL hàng chờ chấm", async () => {
+    fakeApi.get(
+      "/api/v1/admin/grading/items",
+      ok({ items: [makeQueueItem()], page: 0, size: 20, totalItems: 1, totalPages: 1 }),
+    );
+    fakeApi.get("/api/v1/admin/grading/items/counts", ok(makeCounts()));
+    renderGradingUi(<GradingListView />);
+    await screen.findByRole("link", { name: "#ABCDEF12 · Câu 25" });
+
+    await userEvent.click(screen.getByRole("radio", { name: /Đã chấm/ }));
+    expect(window.location.search).toBe("?state=DONE");
+    expect(readRememberedListHref("/grading")).toBe("/grading?state=DONE");
   });
 });
