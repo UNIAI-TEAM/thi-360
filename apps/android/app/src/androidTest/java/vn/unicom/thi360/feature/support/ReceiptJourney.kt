@@ -21,12 +21,15 @@ internal object ReceiptJourney {
         return checkNotNull(SupportRepository.openForCurrentSession(stack, app.accountScopedStoreProvider))
     }
 
-    suspend fun read() {
+    suspend fun read(): String {
         val repo = session(id("ownerId"))
         val ticket = id("ticketId")
         val receipt = repo.receipts().items.single { it.requestKey == arg("receiptId") }
         check(receipt.result == TicketReceipt.Result.RECORDED && receipt.ticketId == ticket)
-        check(repo.ticket(ticket).ticketId == ticket)
+        val detail = repo.ticket(ticket)
+        check(detail.ticketId == ticket)
+        val code = checkNotNull(normalizedTicketCode(detail.code ?: receipt.code)) { "Missing short code on ticket" }
+        check(code.startsWith("HT"))
         val reply = repo.messageReceipt(ticket, arg("messageKey"))
         check(reply.result == MessageReceipt.Result.RECORDED && reply.messageId == id("messageId"))
         val files = setOf(id("file1Id"), id("file2Id"))
@@ -42,6 +45,7 @@ internal object ReceiptJourney {
             fixtures.removeAt(fixtures.indexOfFirst { it.contentEquals(bytes) }.also { check(it >= 0) })
         }
         check(fixtures.isEmpty())
+        return code
     }
 
     suspend fun refused() {

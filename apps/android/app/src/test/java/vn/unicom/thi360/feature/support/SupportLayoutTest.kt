@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import java.util.UUID
 import org.junit.Assert.assertEquals
@@ -40,7 +41,7 @@ class SupportLayoutTest {
                 if (route == AppRoute.Support) {
                     compose.onRoot().captureRoboImage("src/test/snapshots/support_closed_${size}_${mode.wireValue}.png")
                 }
-                compose.onNodeWithText("Quay lại").performClick()
+                compose.onNodeWithContentDescription("Quay lại").performClick()
                 compose.runOnIdle { assertEquals(origin, harness.navController.currentBackStackEntry?.id) }
             }
         } finally { harness.close() }

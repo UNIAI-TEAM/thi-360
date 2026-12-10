@@ -7,11 +7,30 @@ struct SupportTicket: Codable, Identifiable, Sendable {
     let category: SupportCategory
     let state: String
     let receivedAt: Date
+    let code: String?
     let shortTitle: String?
     let latestVisibleAt: Date?
     let publicDeadlineAt: Date?
     let relatedTicketId: UUID?
     let source: SupportSource?
+
+    var displayCode: String? {
+        SupportFormatting.normalizedTicketCode(code)
+    }
+}
+
+struct SupportReceipt: Codable, Identifiable, Sendable {
+    let requestKey: String
+    let result: String
+    let ticketId: UUID?
+    let receivedAt: Date?
+    let code: String?
+
+    var id: String { requestKey }
+
+    var displayCode: String? {
+        SupportFormatting.normalizedTicketCode(code)
+    }
 }
 
 struct SupportMessage: Codable, Identifiable, Sendable {
@@ -46,6 +65,11 @@ struct SupportGateway: SupportSubmissionService {
         return try await MobileAPIClient.decodeJSONBody(SupportPage<SupportTicket>.self, from: r.body.any)
     }
 
+    func receipts(cursor: String? = nil) async throws -> SupportPage<SupportReceipt> {
+        guard case let .ok(r) = try await client.listMySupportReceipts(query: .init(cursor: cursor)) else { throw SupportFailure.service }
+        return try await MobileAPIClient.decodeJSONBody(SupportPage<SupportReceipt>.self, from: r.body.any)
+    }
+
     func ticket(_ id: UUID) async throws -> SupportTicket {
         guard case let .ok(r) = try await client.getMySupportTicket(path: .init(id: id.uuidString)) else { throw SupportFailure.service }
         let row = try await MobileAPIClient.decodeJSONBody(SupportTicket.self, from: r.body.any)
@@ -59,7 +83,7 @@ struct SupportGateway: SupportSubmissionService {
     }
 
     private func queryEnum<T: RawRepresentable>(_ value: String) throws -> T where T.RawValue == String {
-        guard let result = T(rawValue:value) else { throw SupportFailure.service }
+        guard let result = T(rawValue: value) else { throw SupportFailure.service }
         return result
     }
 
@@ -70,35 +94,11 @@ struct SupportGateway: SupportSubmissionService {
         return rows
     }
 
-    func receiptKey(for ticket: UUID) async throws -> String? {
-        var cursor: String?, visited = Set<String>()
-        repeat {
-            try Task.checkCancellation()
-            guard case let .ok(r) = try await client.listMySupportReceipts(query:.init(cursor:cursor)) else { throw SupportFailure.service }
-            let page = try await MobileAPIClient.decodeJSONBody(SupportPage<TicketAck>.self, from:r.body.any)
-            let rows = page.items.filter { $0.ticketId == ticket && $0.result == "RECORDED" }
-            if let candidate = rows.first {
-                guard rows.count == 1,
-                      case let .ok(detail) = try await client.getMySupportReceipt(path:.init(requestKey:candidate.requestKey)) else {
-                    throw SupportFailure.inconsistentReceipt
-                }
-                let confirmed = try await MobileAPIClient.decodeJSONBody(TicketAck.self, from:detail.body.any)
-                guard confirmed.ticketId == ticket, confirmed.result == "RECORDED", confirmed.requestKey == candidate.requestKey else {
-                    throw SupportFailure.inconsistentReceipt
-                }
-                return confirmed.requestKey
-            }
-            cursor = page.nextCursor
-            if let cursor, !visited.insert(cursor).inserted { throw SupportFailure.service }
-        } while cursor != nil
-        return nil
-    }
-
     private struct TicketInput: Encodable {
         let category: SupportCategory, description: String, fileIds: [UUID], relatedTicketId: UUID?, requestKey: String, source: SupportSource?
     }
     private struct MessageInput: Encodable { let fileIds: [UUID], messageKey: String, text: String }
-    private struct TicketAck: Decodable { let requestKey: String, result: String, ticketId: UUID? }
+    private struct TicketAck: Decodable { let requestKey: String, result: String, ticketId: UUID?, code: String? }
     private struct MessageAck: Decodable { let fileIds: [UUID], messageId: UUID?, messageKey: String, result: String, ticketId: UUID }
 
     private func input<T: Decodable>(_ value: some Encodable, as: T.Type) throws -> T {
@@ -158,7 +158,7 @@ struct SupportGateway: SupportSubmissionService {
             guard r.requestKey == draft.key else { throw SupportFailure.inconsistentReceipt }
             if r.result == "NOT_RECORDED", r.ticketId == nil { return nil }
             guard r.result == "RECORDED", let id = r.ticketId else { throw SupportFailure.inconsistentReceipt }
-            return .init(key: r.requestKey, ticketID: id, messageID: nil, fileIDs: [])
+            return .init(key: r.requestKey, ticketID: id, messageID: nil, fileIDs: [], code: r.code)
         case let .message(id):
             let r = try await MobileAPIClient.decodeJSONBody(MessageAck.self, from: body)
             guard r.ticketId == id, r.messageKey == draft.key else { throw SupportFailure.inconsistentReceipt }
@@ -168,16 +168,24 @@ struct SupportGateway: SupportSubmissionService {
         }
     }
 
-    func upload(_ selected: SupportSelection, key: String, fileKey: String) async throws -> SupportAttachment {
+    func upload(_ selected: SupportSelection, key: String, fileKey: String, name: String? = nil) async throws -> SupportAttachment {
         let body: Operations.putMySupportUpload.Input.Body
         switch selected.media {
         case .pdf: body = .pdf(HTTPBody(selected.data))
         case .png: body = .png(HTTPBody(selected.data))
         case .jpeg: body = .jpeg(HTTPBody(selected.data))
         }
-        guard case let .ok(r) = try await client.putMySupportUpload(path: .init(messageKey: key, fileKey: fileKey), body: body) else { throw SupportFailure.service }
-        let status = try r.body.json
-        return .init(id: fileKey, suffix: selected.media.rawValue, fileID: try fileID(status.fileId), state: status.state.rawValue)
+        switch try await client.putMySupportUpload(path: .init(messageKey: key, fileKey: fileKey), body: body) {
+        case let .ok(r):
+            let status = try r.body.json
+            return .init(id: fileKey, suffix: selected.media.rawValue, fileID: try fileID(status.fileId), state: status.state.rawValue, name: name)
+        case .contentTooLarge, .unsupportedMediaType:
+            throw SupportFailure.invalidFile
+        case .forbidden:
+            throw SupportFailure.channelClosed
+        default:
+            throw SupportFailure.uploadFailed
+        }
     }
 
     private func fileID(_ raw: String) throws -> UUID {
@@ -185,10 +193,19 @@ struct SupportGateway: SupportSubmissionService {
         return id
     }
 
-    func status(_ attachment: SupportAttachment, key: String) async throws -> SupportAttachment {
-        guard case let .ok(r) = try await client.getMySupportUpload(path: .init(messageKey: key, fileKey: attachment.id)) else { throw SupportFailure.service }
-        let remote = try await MobileAPIClient.decodeJSONBody(Components.Schemas.SupportUploadStatus.self, from: r.body.any)
-        return .init(id: attachment.id, suffix: attachment.suffix, fileID: try fileID(remote.fileId), state: remote.state.rawValue)
+    /// Returns `nil` when the server has no record of this upload (404), allowing a client-side re-upload.
+    func status(_ attachment: SupportAttachment, key: String) async throws -> SupportAttachment? {
+        switch try await client.getMySupportUpload(path: .init(messageKey: key, fileKey: attachment.id)) {
+        case let .ok(r):
+            let remote = try await MobileAPIClient.decodeJSONBody(Components.Schemas.SupportUploadStatus.self, from: r.body.any)
+            return .init(id: attachment.id, suffix: attachment.suffix, fileID: try fileID(remote.fileId), state: remote.state.rawValue, name: attachment.name)
+        case .notFound:
+            return nil
+        case .forbidden:
+            throw SupportFailure.channelClosed
+        default:
+            throw SupportFailure.uploadFailed
+        }
     }
 
     func remove(key: String, fileKey: String) async throws {

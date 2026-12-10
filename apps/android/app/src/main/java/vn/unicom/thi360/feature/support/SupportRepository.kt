@@ -3,6 +3,7 @@ package vn.unicom.thi360.feature.support
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
@@ -28,6 +29,8 @@ internal class SupportRepository(
 ) {
     private val mutex = ledgerMutex
     private val unavailable = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private val knownCodes = ConcurrentHashMap<UUID, String>()
+
     /**
      * The server reported the channel closed on the last check. It does not block calls:
      * the next call that succeeds clears it, and drafts stay.
@@ -35,6 +38,13 @@ internal class SupportRepository(
     val closed: kotlinx.coroutines.flow.StateFlow<Boolean> = unavailable
     fun permitted() = current()
     private fun guard() { if (!permitted()) throw IOException("Support session unavailable") }
+
+    private fun rememberCode(id: UUID?, code: String?) {
+        val clean = normalizedTicketCode(code) ?: return
+        if (id != null) knownCodes[id] = clean
+    }
+
+    fun cachedCode(id: UUID): String? = knownCodes[id]
 
     // A 401/403 refuses one call (a ticket, file, source or closed intake), not the account: drafts stay.
     // Account and session changes are detected by [current]; logout cleanup removes the account's data.
@@ -62,7 +72,8 @@ internal class SupportRepository(
         // Only include these fields; do not serialize message text or source references.
         fun offline() = copy(items = items.map { row -> TicketView(
             category = row.category, state = row.state, ticketId = row.ticketId,
-            receivedAt = row.receivedAt, latestVisibleAt = row.latestVisibleAt, publicDeadlineAt = row.publicDeadlineAt,
+            receivedAt = row.receivedAt, code = row.code,
+            latestVisibleAt = row.latestVisibleAt, publicDeadlineAt = row.publicDeadlineAt,
         ) })
     }
 
@@ -73,6 +84,7 @@ internal class SupportRepository(
             var cursor: String? = null
             do {
                 val page = body { api.listMySupportTickets(cursor) }
+                page.items.forEach { rememberCode(it.ticketId, it.code) }
                 items.addAll(page.items.map { it.copy(source = null, relatedTicketId = null) })
                 cursor = page.nextCursor
             } while (cursor != null)
@@ -83,21 +95,33 @@ internal class SupportRepository(
         } catch (e: IOException) {
             guard()
             val cached = store.readString(SUMMARY, "list") ?: throw e
-            codec.decodeFromString<TicketSummary>(cached).offline() to true
+            val decoded = codec.decodeFromString<TicketSummary>(cached).offline()
+            decoded.items.forEach { rememberCode(it.ticketId, it.code) }
+            decoded to true
         } catch (e: HttpException) {
             if (e.code() == 404 || e.code() == 410) store.deleteNamespace(SUMMARY)
             throw e
         }
     }
+
     /** Re-checks a channel closed by [closed]; an open intake clears it. */
     suspend fun recheck() {
         val status = body { api.getMySupportIntakeState() }
         if (status.intakeAllowed != true) unavailable.value = true
     }
-    suspend fun receipts(cursor: String? = null) = body { api.listMySupportReceipts(cursor) }
+
+    suspend fun receipts(cursor: String? = null) = body { api.listMySupportReceipts(cursor) }.also { page ->
+        page.items.forEach { rememberCode(it.ticketId, it.code) }
+    }
+
     suspend fun messageReceipt(ticket: UUID, key: String) = body { api.getMySupportMessageReceipt(ticket, key) }
         .also { check(it.ticketId == ticket && it.messageKey == key) }
-    suspend fun ticket(id: UUID) = body { api.getMySupportTicket(id) }.also { require(it.ticketId == id) }
+
+    suspend fun ticket(id: UUID) = body { api.getMySupportTicket(id) }.also {
+        require(it.ticketId == id)
+        rememberCode(it.ticketId, it.code)
+    }
+
     suspend fun messages(id: UUID, cursor: String? = null) = body { api.listMySupportMessages(id, cursor) }
     suspend fun sources(category: CreateTicket.Category) = body {
         api.listMySupportSources(MySupportControllerApi.KindListMySupportSources.valueOf(category.name))
@@ -107,6 +131,7 @@ internal class SupportRepository(
         guard()
         return store.readString(DRAFTS, slot)?.let { Json.decodeFromString<SupportDraft>(it) }
     }
+
     private fun save(slot: String, draft: SupportDraft): SupportDraft {
         guard()
         check(store.writeString(DRAFTS, slot, Json.encodeToString(draft)))
@@ -116,6 +141,7 @@ internal class SupportRepository(
     suspend fun restore(slot: String, initial: SupportDraft): SupportDraft = mutex.withLock {
         read(slot) ?: save(slot, initial)
     }
+
     suspend fun edit(slot: String, key: String, change: (SupportDraft) -> SupportDraft) = mutex.withLock {
         val old = editable(slot, key)
         val next = change(old)
@@ -129,7 +155,7 @@ internal class SupportRepository(
 
     suspend fun select(slot: String, key: String, name: String, open: () -> InputStream) = mutex.withLock {
         val draft = editable(slot, key)
-        require(draft.files.size < MAX_FILES)
+        if (draft.files.size >= MAX_FILES) throw InvalidSupportFileException("Maximum files reached")
         val file = DraftFile(name = name.take(120))
         val bytes = open().use { it.readSelectedBytes() }
         guard()
@@ -154,6 +180,33 @@ internal class SupportRepository(
         replace(file.copy(attempted = true, fileId = latest.fileId.toString(), state = latest.state))
     }
 
+    /**
+     * Checks a PENDING file's status without holding [mutex] across the network call so typing is never blocked.
+     * Merges only the file status back into the latest saved draft if the draft key and file still exist.
+     */
+    suspend fun pollFileStatus(slot: String, key: String, fileKey: String): SupportDraft? {
+        val current = mutex.withLock {
+            val draft = read(slot) ?: return null
+            if (draft.key != key || draft.checking || draft.retryOriginal) return null
+            val file = draft.files.find { it.key == fileKey } ?: return null
+            if (file.state != SupportUploadStatus.State.PENDING) return draft
+            file
+        }
+        val status = if (current.attempted) {
+            val r = response { evidence.getMySupportUpload(key, fileKey) }
+            if (r.code() == 404) { r.errorBody()?.close(); return null }
+            else if (r.isSuccessful) checkNotNull(r.body()) else throw HttpException(r)
+        } else return null
+        return mutex.withLock {
+            val latest = read(slot) ?: return null
+            if (latest.key != key || latest.checking || latest.retryOriginal) return null
+            if (latest.files.none { it.key == fileKey }) return latest
+            save(slot, latest.copy(files = latest.files.map {
+                if (it.key == fileKey) it.copy(attempted = true, fileId = status.fileId.toString(), state = status.state) else it
+            }))
+        }
+    }
+
     suspend fun remove(slot: String, key: String, fileKey: String) = mutex.withLock {
         val draft = editable(slot, key)
         val file = draft.files.single { it.key == fileKey }
@@ -167,11 +220,25 @@ internal class SupportRepository(
         updated
     }
 
+    suspend fun discard(slot: String, key: String, initial: SupportDraft): SupportDraft = mutex.withLock {
+        val draft = editable(slot, key)
+        for (file in draft.files) {
+            if (file.attempted) {
+                val result = response { evidence.removeMySupportUpload(key, file.key) }
+                if (!result.isSuccessful && result.code() != 404) throw HttpException(result)
+                guard()
+            }
+        }
+        clear(slot, draft)
+        save(slot, initial)
+    }
+
     private suspend fun recorded(draft: SupportDraft): UUID? {
         val ticket = draft.ticket?.let(UUID::fromString)
         return if (ticket == null) {
             val receipt = body { api.getMySupportReceipt(draft.key) }
             check(receipt.requestKey == draft.key)
+            rememberCode(receipt.ticketId, receipt.code)
             if (receipt.result == TicketReceipt.Result.RECORDED) checkNotNull(receipt.ticketId) else null
         } else {
             val receipt = messageReceipt(ticket, draft.key)
@@ -207,6 +274,7 @@ internal class SupportRepository(
                 val r = body { api.createSupportTicket(CreateTicket(category = draft.category, description = draft.text,
                     requestKey = key, relatedTicketId = draft.related?.let(UUID::fromString), source = source, fileIds = ids)) }
                 check(r.result == TicketReceipt.Result.RECORDED && r.requestKey == key)
+                rememberCode(r.ticketId, r.code)
                 checkNotNull(r.ticketId)
             } else {
                 val r = body { api.addMySupportMessage(ticket, AddMessage(messageKey = key, text = draft.text, fileIds = ids)) }
@@ -264,6 +332,7 @@ internal class SupportRepository(
                 owner == session.currentAccountIdOrNull() && generation == session.sessionGeneration.value
             }
         }
+
         /** Each request carries the session's current token; a 401 goes through the normal refresh. */
         fun forSession(stack: Thi360SessionStack, stores: AccountScopedStoreProvider, granted: () -> Boolean): SupportRepository? {
             val session = stack.sessionManager
