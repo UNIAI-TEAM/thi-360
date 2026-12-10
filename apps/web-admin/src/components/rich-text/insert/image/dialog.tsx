@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, Checkbox, FormField, Input, Label } from "@thi360/ui";
+import { applyImageInk } from "@thi360/ui/rich-text";
 import { questionAssetErrorMessageKey } from "@/features/questions/asset-upload";
 import { uploadQuestionAsset } from "@/features/questions/api";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -108,7 +109,18 @@ export default function ImageInsertDialog({ editor, open, onOpenChange }: Insert
             {figure.asset ? (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tải lên qua API quản trị, không qua tối ưu ảnh của Next */}
-                <img src={figure.asset.url} alt={figure.alt} className={`${previewWidth} max-w-full rounded-sm`} />
+                <img
+                  key={figure.asset.url}
+                  ref={(el) => {
+                    if (el && el.complete && el.naturalWidth > 0) applyImageInk(el);
+                  }}
+                  onLoad={(event) => {
+                    applyImageInk(event.currentTarget);
+                  }}
+                  src={figure.asset.url}
+                  alt={figure.alt}
+                  className={`${previewWidth} max-w-full rounded-sm data-[ink=light]:bg-image-plate-dark data-[ink=light]:p-1 [[data-theme=dark]_&]:data-[ink=light]:bg-transparent [[data-theme=dark]_&]:data-[ink=light]:p-0 [[data-theme=dark]_&]:data-[ink=dark]:bg-image-plate [[data-theme=dark]_&]:data-[ink=dark]:p-1 [[data-theme=dark]_&]:data-[ink=mixed]:bg-image-plate [[data-theme=dark]_&]:data-[ink=mixed]:p-1`}
+                />
                 {figure.caption.trim() && (
                   <figcaption className="text-caption text-text-muted">{figure.caption.trim()}</figcaption>
                 )}

@@ -102,6 +102,27 @@
   height: auto;
 }
 
+[data-theme="dark"] .rich-text-editor-content > img:not([data-ink]),
+[data-theme="dark"] .rich-text-editor-content :not(figure) > img:not([data-ink]),
+[data-theme="dark"] .rich-text-editor-content img[data-ink="dark"],
+[data-theme="dark"] .rich-text-editor-content img[data-ink="mixed"] {
+  background: var(--color-image-plate);
+  border-radius: var(--radius-sm);
+  padding: 0.125em 0.25em;
+}
+
+.rich-text-editor-content img[data-ink="light"] {
+  background: var(--color-image-plate-dark);
+  border-radius: var(--radius-sm);
+  padding: 0.125em 0.25em;
+}
+
+[data-theme="dark"] .rich-text-editor-content img[data-ink="light"] {
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+}
+
 /* Chip công thức trong trình soạn: khung mảnh để biết đây là phần tử sửa được bằng hộp thoại. */
 .rich-text-editor-content .rich-text-math {
   display: inline-block;

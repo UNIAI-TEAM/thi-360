@@ -28,6 +28,7 @@ import {
   type WheelEvent,
 } from "react";
 import { cn } from "../lib/cn";
+import { applyImageInk } from "../lib/image-ink";
 import {
   ReturnFocusContext,
   useReturnFocusContent,
@@ -962,18 +963,25 @@ function PreviewContent({
               <img
                 key={current.id}
                 ref={(el) => {
-                  if (el && el.complete && el.naturalWidth > 0) setImageReady(true);
+                  if (el && el.complete && el.naturalWidth > 0) {
+                    applyImageInk(el);
+                    setImageReady(true);
+                  }
                 }}
                 src={activeAsset.url}
                 alt={current.name}
                 draggable={false}
-                onLoad={() => setImageReady(true)}
+                onLoad={(e) => {
+                  applyImageInk(e.currentTarget);
+                  setImageReady(true);
+                }}
                 onDoubleClick={handleImageDoubleClick}
                 style={{
                   transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom}) rotate(${rotation}deg)`,
                 }}
                 className={cn(
                   "max-h-[calc(100dvh-7.5rem)] max-w-[calc(100vw-3rem)] object-contain will-change-transform",
+                  "data-[ink=dark]:rounded-sm data-[ink=dark]:bg-image-plate data-[ink=dark]:p-2 data-[ink=mixed]:rounded-sm data-[ink=mixed]:bg-image-plate data-[ink=mixed]:p-2",
                   hasMultiple && "max-h-[calc(100dvh-12.5rem)]",
                   zoom > 1 ? (isInteracting ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in",
                   isInteracting
@@ -1071,7 +1079,13 @@ function PreviewContent({
                     <img
                       src={thumbAsset.url}
                       alt=""
-                      className="size-full object-cover"
+                      ref={(el) => {
+                        if (el && el.complete && el.naturalWidth > 0) applyImageInk(el);
+                      }}
+                      onLoad={(e) => {
+                        applyImageInk(e.currentTarget);
+                      }}
+                      className="size-full object-cover data-[ink=dark]:bg-image-plate data-[ink=mixed]:bg-image-plate"
                     />
                   ) : itemIsImage ? (
                     <FileImage aria-hidden className="size-6 text-lightbox-fg/75" />

@@ -49,8 +49,8 @@ export const ImageFigure = Node.create<Record<string, never>>({
       dom.className = "image rich-text-atom";
       if (node.attrs.width) dom.setAttribute("data-width", String(node.attrs.width));
       if (node.attrs.zoom) dom.setAttribute("data-zoom", String(node.attrs.zoom));
-      fillAtomView(dom, String(node.attrs.html ?? ""));
-      return { dom };
+      const stop = fillAtomView(dom, String(node.attrs.html ?? ""));
+      return { dom, destroy: stop };
     };
   },
 });
