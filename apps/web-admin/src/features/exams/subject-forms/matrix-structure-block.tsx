@@ -16,7 +16,7 @@ import {
   Switch,
   useListFlip,
 } from "@thi360/ui";
-import { ArrowDown, ArrowUp, ChevronDown, Info, Plus, RotateCcw, Shuffle, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Plus, RotateCcw, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { isChildQuestionType, type QuestionType } from "@/features/content/types";
@@ -484,7 +484,6 @@ export function MatrixStructureBlock({
       step={step}
       title={t("title")}
       ariaLabel={t("title")}
-      hint={t("hint")}
       data-form-field={MATRIX_FIELDS.structure}
       actions={
         <>
@@ -545,31 +544,6 @@ export function MatrixStructureBlock({
         </>
       }
     >
-
-      {/* Dòng Info giải thích rõ cơ chế đảo câu lẻ / câu chùm và cờ trộn chung toàn môn */}
-      <div
-        role="status"
-        data-testid="matrix-shuffle-banner"
-        data-mixed={mixed ? "true" : "false"}
-        className={cn(
-          "flex items-start gap-2.5 border-b px-4 py-2.5 text-caption transition-colors duration-(--duration-fast) ease-(--ease-out)",
-          mixed ? "border-info/30 bg-info-bg text-text" : "border-border bg-surface text-text-secondary",
-        )}
-      >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full",
-            mixed ? "bg-info text-on-primary" : "bg-subtle text-text-secondary",
-          )}
-        >
-          {mixed ? <Shuffle className="size-3" /> : <Info className="size-3.5" />}
-        </span>
-        <p className="min-w-0 leading-relaxed">
-          <strong className={cn("font-semibold", mixed ? "text-info" : "text-text")}>{mixed ? t("shuffleBannerMixedLead") : t("shuffleBannerDefaultLead")}</strong>{" "}
-          <span>{mixed ? t("shuffleBannerMixedBody") : t("shuffleBannerDefaultBody")}</span>
-        </p>
-      </div>
 
       {/* Bảng thành phần câu hỏi cộng thẳng từ trên xuống; bảng rộng hơn khung cuộn trong vùng có tên, vào được bằng phím. */}
       <ScrollableTable label={t("title")}>

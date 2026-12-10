@@ -944,12 +944,7 @@ function ExamGeneralFormBody({
               </p>
             )}
 
-            <FormSection
-              mode={mode}
-              step={1}
-              title={tStep("sections.scope")}
-              description={tStep("sections.scopeDescription", { kind: kindLabel(selection.kind) })}
-            >
+            <FormSection mode={mode} step={1} title={tStep("sections.scope")}>
               <div data-field="kind">
                 <KindSelect kinds={kinds} value={selection.kind} onChange={(kind) => requestScope({ kind })} disabled={lockScope} />
               </div>
@@ -1028,7 +1023,7 @@ function ExamGeneralFormBody({
               </div>
 
               <div data-field="instructions">
-                <FormField label={t("instructionsLabel")} hint={t("instructionsHint")} error={formState.errors.instructions?.message}>
+                <FormField label={t("instructionsLabel")} error={formState.errors.instructions?.message}>
                   {(controlProps) => (
                     <Controller
                       control={control}

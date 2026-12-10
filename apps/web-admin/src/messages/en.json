@@ -7290,8 +7290,7 @@
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "Introduce the exam's content and goals",
       "instructionsLabel": "Exam instructions",
-      "instructionsPlaceholder": "For example: how to choose a combination, rules about time",
-      "instructionsHint": "Learners read this before they start. It can stay empty in a draft; images are not supported yet.",
+      "instructionsPlaceholder": "Learners read this before they start. It can stay empty in a draft; images are not supported yet.",
       "summary": {
         "title": "Summary",
         "totalQuestions": "Total questions",
@@ -7368,12 +7367,6 @@
         "maxScoreRequired": "Enter the maximum score.",
         "maxScorePositive": "The maximum score must be greater than 0."
       },
-      "kindHintKind": "{kind}: one structure template for the whole exam type · {timing}",
-      "kindHintSubject": "{kind}: structure templates by subject and year · {timing}",
-      "timingMode": {
-        "PER_PART": "duration per part",
-        "SHARED": "one shared duration"
-      },
       "noSubject": "no subject chosen",
       "templateNotes": {
         "yearsDiffer": "The {structureYear} structure uses the {matrixYear} matrix: an expert must confirm the matrix targets before it is sold.",
@@ -7386,8 +7379,7 @@
       },
       "step1": {
         "sections": {
-          "scope": "Exam scope",
-          "scopeDescription": "Choices follow the {kind} exam profile."
+          "scope": "Exam scope"
         },
         "noKindsTitle": "No exam types yet",
         "noKindsDescription": "The exam type catalog is empty. Add an exam type in the catalog, then come back.",
@@ -8220,7 +8212,6 @@
           "gapMatch": "Matches {total, number}",
           "gapOver": "Over by {count, number}",
           "gapUnder": "Short by {count, number}",
-          "hint": "Declare question counts for each format row. Row counts sum directly toward the subject target.",
           "manualBadge": "Manual grading",
           "mixBadge": "⇄ Mixed",
           "mixSwitch": "Mix across question types",
@@ -8248,10 +8239,6 @@
           "setSize": "{size, number} sub-questions per set",
           "setTimesUnit": "sets ×",
           "sets": "Number of sets",
-          "shuffleBannerDefaultBody": "Papers follow the row order from top to bottom as shown in Positions. Within each row, standalone questions and whole question sets are shuffled randomly per paper (sub-questions inside the same set always stay together in their original order).",
-          "shuffleBannerDefaultLead": "Default shuffle behavior:",
-          "shuffleBannerMixedBody": "All standalone questions and whole question sets across every row of this subject are pooled and interleaved randomly throughout the paper (no longer grouped by row). Sub-questions inside each set still stay contiguous in their original order.",
-          "shuffleBannerMixedLead": "Cross-type mixing enabled:",
           "single": "Single questions",
           "singleAuto": "Single questions",
           "singleAutoHint": "Calculated: multiple choice minus the sub-questions of the sets",

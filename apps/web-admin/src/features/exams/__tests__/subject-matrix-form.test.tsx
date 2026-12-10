@@ -40,12 +40,12 @@ const lyParts = (over: Parameters<typeof wireQdaScience>[2] = {}) => [wirePart([
 afterEach(() => routerMock.push.mockReset());
 
 describe("MT của QDA, BCA: Cấu trúc thành phần câu hỏi v3 (R-3, UNI-2776)", () => {
-  it("mở môn Khoa học thành MT v3: bảng cộng thẳng có Vị trí câu, banner đảo câu mặc định, Khớp 25 câu, không có trường của MD (noRemovedFields)", async () => {
+  it("mở môn Khoa học thành MT v3: bảng cộng thẳng có Vị trí câu, không còn dòng phụ/banner đảo câu, Khớp 25 câu, không có trường của MD (noRemovedFields)", async () => {
     await openSection("sec-ly", lyParts());
     const structure = (await screen.findByRole("heading", { level: 3, name: MATRIX_STRUCTURE_HEADING })).closest("[data-form-field]") as HTMLElement;
-    const banner = within(structure).getByTestId("matrix-shuffle-banner");
-    expect(banner).toHaveAttribute("data-mixed", "false");
-    expect(banner).toHaveTextContent(/Quy tắc đảo vị trí mặc định:/);
+    expect(within(structure).queryByTestId("matrix-shuffle-banner")).not.toBeInTheDocument();
+    expect(within(structure).queryByText(/Quy tắc đảo vị trí mặc định:/)).not.toBeInTheDocument();
+    expect(within(structure).queryByText(/Khai báo số lượng câu theo từng loại câu hỏi/)).not.toBeInTheDocument();
     expect(within(structure).getByText("1–21")).toBeInTheDocument();
     expect(within(structure).getByText("22–24")).toBeInTheDocument();
     expect(within(structure).getByText("Câu 25")).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe("MT của QDA, BCA: Cấu trúc thành phần câu hỏi v3 (R-3, UNI-2
     expect(rowCountInput("Su chum")).toHaveValue("3");
   });
 
-  it("công tắc Trộn lẫn giữa các loại câu: bật hiện ⇄ Trộn chung, đổi banner thông báo, khóa ↑/↓ và gửi mixBlocks: true; tắt gỡ mixBlocks", async () => {
+  it("công tắc Trộn lẫn giữa các loại câu: bật hiện ⇄ Trộn chung, khóa ↑/↓ và gửi mixBlocks: true; tắt gỡ mixBlocks (không còn banner đảo câu)", async () => {
     const user = userEvent.setup();
     const { server } = await openSection("sec-su", [wirePart([wireBcaHistory()])], "BCA");
     const mixSwitch = screen.getByRole("switch", { name: "Trộn lẫn giữa các loại câu" });
@@ -163,9 +163,7 @@ describe("MT của QDA, BCA: Cấu trúc thành phần câu hỏi v3 (R-3, UNI-2
 
     await user.click(mixSwitch);
     expect(mixSwitch).toBeChecked();
-    const banner = screen.getByTestId("matrix-shuffle-banner");
-    expect(banner).toHaveAttribute("data-mixed", "true");
-    expect(banner).toHaveTextContent(/Đang bật trộn lẫn giữa các loại câu:/);
+    expect(screen.queryByTestId("matrix-shuffle-banner")).not.toBeInTheDocument();
     expect(screen.getAllByText("⇄ Trộn chung")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Đưa dòng Su don xuống dưới" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Đưa dòng Su chum lên trên" })).toHaveAttribute("aria-disabled", "true");
@@ -176,7 +174,7 @@ describe("MT của QDA, BCA: Cấu trúc thành phần câu hỏi v3 (R-3, UNI-2
 
     await user.click(mixSwitch);
     expect(mixSwitch).not.toBeChecked();
-    expect(banner).toHaveAttribute("data-mixed", "false");
+    expect(screen.queryByTestId("matrix-shuffle-banner")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Tiếp tục: Thiết lập điểm" }));
     await waitFor(() => expect(putCalls(server)).toHaveLength(2));
     expect(sectionsOf(putCalls(server)[1]!.body)["sec-su"]).not.toHaveProperty("mixBlocks");

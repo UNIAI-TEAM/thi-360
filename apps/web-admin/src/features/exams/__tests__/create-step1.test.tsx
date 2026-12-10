@@ -135,6 +135,22 @@ describe("trang Tạo bài thi, bước 1: bảng tổng quan", () => {
     expect(screen.queryByRole("combobox", { name: /phiên bản/i })).toBeNull();
   });
 
+  it("UNI-3147: bỏ dòng phụ Phạm vi/Kỳ thi và chuyển hướng dẫn làm bài thành placeholder của ô", async () => {
+    await renderPage();
+    expect(screen.queryByText(/Các lựa chọn lấy theo hồ sơ kỳ thi/)).toBeNull();
+    expect(screen.queryByText(/một mẫu cấu trúc cho cả kỳ thi/)).toBeNull();
+    expect(screen.queryByText(/mẫu cấu trúc theo môn và năm/)).toBeNull();
+    const instructionsField = document.querySelector<HTMLElement>('[data-field="instructions"]')!;
+    expect(
+      within(instructionsField).queryByText("Học viên đọc trước khi bắt đầu. Có thể để trống khi lưu nháp; chưa chèn được ảnh."),
+    ).toBeNull();
+    const placeholderNode = instructionsField.querySelector<HTMLElement>("[data-placeholder]");
+    expect(placeholderNode).toHaveAttribute(
+      "data-placeholder",
+      "Học viên đọc trước khi bắt đầu. Có thể để trống khi lưu nháp; chưa chèn được ảnh.",
+    );
+  });
+
   it("đổi số câu trên dòng không nạp lại mẫu và cộng lại tổng (R-09)", async () => {
     const user = await renderPage();
     const loads = backend.calls("GET", TEMPLATES_PATH).length;

@@ -13,7 +13,6 @@ import {
   EXAM_NAME_MAX,
   type ExamInfoSchemaMessages,
   isPartCode,
-  kindOptionFor,
   scopesForKind,
   type TakenCodes,
   templatePartName,
@@ -170,16 +169,8 @@ export function KindSelect({
   disabled?: boolean;
 }) {
   const t = useTranslations("exams.create");
-  const kindLabel = useKindLabel();
-  const current = kindOptionFor(kinds, value);
-  const hint = current
-    ? t(current.templateBy === "SUBJECT" ? "kindHintSubject" : "kindHintKind", {
-        kind: kindLabel(current.code),
-        timing: t(`timingMode.${current.timing}`),
-      })
-    : undefined;
   return (
-    <FormField label={t("kind")} required hint={hint}>
+    <FormField label={t("kind")} required>
       {(controlProps) => (
         <Select
           {...controlProps}
