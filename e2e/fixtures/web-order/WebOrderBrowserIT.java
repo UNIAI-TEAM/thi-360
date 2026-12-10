@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,12 +37,10 @@ class WebOrderBrowserIT extends WebReceiptBrowserIT {
         env.put("THI360_WEB_URL", "http://localhost:39362");
         env.put("THI360_API_URL", "http://127.0.0.1:" + port);
         env.put("THI360_CTX_SECRET", ctx);
-        env.put("RECEIPT_LINK", secret);
         env.put("RECEIPT_OUT", out.toString());
         env.put("SUPPORT_ORDER_PRODUCT", product.code());
         env.put("HT_A_USER", first.getUsername()); env.put("HT_A_PASSWORD", PASSWORD);
         env.put("HT_B_USER", account.getUsername()); env.put("HT_B_PASSWORD", PASSWORD);
-        owners = Map.of(first.getUsername(), first.getId(), account.getUsername(), account.getId());
         var browser = command.start();
         try {
             assertTrue(browser.waitFor(5, TimeUnit.MINUTES));
@@ -55,7 +52,6 @@ class WebOrderBrowserIT extends WebReceiptBrowserIT {
             assertEquals("student-support.spec.ts", spec.required("file").asText());
             assertTrue(spec.required("title").asText().startsWith("@open order submission "));
         } finally {
-            owners = Map.of();
             if (browser.isAlive()) {
                 browser.descendants().toList().reversed().forEach(ProcessHandle::destroyForcibly);
                 browser.destroyForcibly();

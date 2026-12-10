@@ -99,14 +99,7 @@ class EvidenceVerifiedChannelAdmissionIT extends EvidenceHttpFixture {
                         HttpRequest.newBuilder(URI.create(origin + path))
                                 .header("Authorization", "Bearer " + session.access())
                                 .header("Content-Type", media)
-                                .header(
-                                        HEADER,
-                                        IOS.proof(
-                                                account.getId(),
-                                                session.sid(),
-                                                "PUT",
-                                                path,
-                                                challenges.issue()))
+                                .header(PLATFORM_HEADER, IOS.name())
                                 .PUT(HttpRequest.BodyPublishers.ofByteArray(body))
                                 .build();
                 assertThat(http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode())
@@ -128,8 +121,7 @@ class EvidenceVerifiedChannelAdmissionIT extends EvidenceHttpFixture {
         String path = "/api/v1/me/support/uploads/" + UUID.randomUUID() + "/" + UUID.randomUUID();
         var req =
                 session.authorize(put(path)).contentType("image/png").content(new byte[] {1, 2, 3});
-        req.header(
-                HEADER, IOS.proof(account.getId(), session.sid(), "PUT", path, challenges.issue()));
+        attach(req, IOS);
         mockMvc.perform(req).andExpect(status().isForbidden());
     }
 }

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import vn.unicom.thi360.shared.config.VerifiedIntakeChannel;
 
 import java.util.Map;
 import java.util.UUID;
@@ -130,14 +131,14 @@ AND mode='RowExclusiveLock' AND NOT granted
         }
     }
 
-    private ResultActions submit(Session session, FixtureClient proof, Map<String, String> body)
+    private ResultActions submit(Session session, VerifiedIntakeChannel platform, Map<String, String> body)
             throws Exception {
         String path = ROOT + "/tickets";
         var request =
                 session.authorize(post(path))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsBytes(body));
-        attach(request, proof, session.sid(), path);
+        attach(request, platform);
         return mockMvc.perform(request);
     }
 }

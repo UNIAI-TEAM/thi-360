@@ -14,6 +14,7 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.ResultActions;
 
 import vn.unicom.thi360.shared.api.NotFoundException;
+import vn.unicom.thi360.shared.config.VerifiedIntakeChannel;
 import vn.unicom.thi360.support.intake.spi.*;
 
 import java.util.*;
@@ -96,14 +97,14 @@ abstract class SupportHttpFixture extends IntakeSessionFixture {
         return Map.of("requestKey", key, "category", "OTHER", "description", "Fixture description");
     }
 
-    ResultActions send(Session session, FixtureClient proof, String path, Object body)
+    ResultActions send(Session session, VerifiedIntakeChannel platform, String path, Object body)
             throws Exception {
         var req =
                 session.authorize(post(path))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsBytes(body));
         if (path.startsWith("/api/v1/admin/")) req.header("Origin", adminOrigin);
-        attach(req, proof, session.sid(), path);
+        attach(req, platform);
         return mockMvc.perform(req);
     }
 
@@ -114,11 +115,10 @@ abstract class SupportHttpFixture extends IntakeSessionFixture {
         return mockMvc.perform(session.authorize(get(path)));
     }
 
-    ResultActions intakeState(Session session, FixtureClient proof) throws Exception {
+    ResultActions intakeState(Session session, VerifiedIntakeChannel platform) throws Exception {
         String path = ROOT + "/intake-state";
         var request = session.authorize(get(path));
-        if (proof != null)
-            request.header(HEADER, proof.proof(account.getId(), session.sid(), "GET", path, challenges.issue()));
+        attach(request, platform);
         return mockMvc.perform(request);
     }
 
@@ -130,9 +130,9 @@ abstract class SupportHttpFixture extends IntakeSessionFixture {
         return mapper.readTree(response.getContentAsByteArray());
     }
 
-    UUID create(Session session, FixtureClient proof) throws Exception {
+    UUID create(Session session, VerifiedIntakeChannel platform) throws Exception {
         return UUID.fromString(
-                ok(send(session, proof, TICKETS, createBody(key()))).required("ticketId").asText());
+                ok(send(session, platform, TICKETS, createBody(key()))).required("ticketId").asText());
     }
 
     List<Long> counts() {

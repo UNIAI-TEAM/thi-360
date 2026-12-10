@@ -46,7 +46,7 @@ public class SessionStore {
             local seq = redis.call('INCR', seqKey)
             redis.call('PEXPIRE', seqKey, ttlMs)
 
-            redis.call('HSET', sessKey, 'userId', userId, 'realm', realm, 'createdAt', createdAt, 'channel', channel, 'clientBinding', ARGV[10])
+            redis.call('HSET', sessKey, 'userId', userId, 'realm', realm, 'createdAt', createdAt, 'channel', channel)
             redis.call('PEXPIRE', sessKey, ttlMs)
             redis.call('ZADD', userSessKey, seq, sid)
             redis.call('PEXPIRE', userSessKey, ttlMs)
@@ -79,19 +79,19 @@ public class SessionStore {
 
     private static final DefaultRedisScript<List> FIND_SESSION_SCRIPT = createScript(
             """
-            local vals = redis.call('HMGET', KEYS[1], 'userId', 'realm', 'createdAt', 'channel', 'clientBinding')
+            local vals = redis.call('HMGET', KEYS[1], 'userId', 'realm', 'createdAt', 'channel')
             if not vals[1] or not vals[2] or not vals[3] then
               return {}
             end
             if not redis.call('ZSCORE', ARGV[2] .. vals[1], ARGV[1]) then
               return {}
             end
-            return {vals[1], vals[2], vals[3], vals[4] or 'WEB', vals[5] or ''}
+            return {vals[1], vals[2], vals[3], vals[4] or 'WEB'}
             """,
             List.class);
     private static final DefaultRedisScript<List> FIND_SESSION_WITH_AUTHZ_SCRIPT = createScript(
             """
-            local vals = redis.call('HMGET', KEYS[1], 'userId', 'realm', 'createdAt', 'channel', 'clientBinding')
+            local vals = redis.call('HMGET', KEYS[1], 'userId', 'realm', 'createdAt', 'channel')
             if not vals[1] or not vals[2] or not vals[3] then
               return {}
             end
@@ -99,7 +99,7 @@ public class SessionStore {
               return {}
             end
             local authz = redis.call('GET', KEYS[2])
-            return {vals[1], vals[2], vals[3], authz or '', vals[4] or 'WEB', vals[5] or ''}
+            return {vals[1], vals[2], vals[3], authz or '', vals[4] or 'WEB'}
             """,
             List.class);
 
@@ -169,9 +169,6 @@ public class SessionStore {
             if currentGen ~= expectedGen then
               return 0
             end
-            if redis.call('HGET', sessKey, 'clientBinding') ~= ARGV[5] then
-              redis.call('HDEL', sessKey, 'clientBinding')
-            end
             return 1
             """,
             Long.class);
@@ -193,7 +190,7 @@ public class SessionStore {
             local sessPrefix = ARGV[8]
             local expectedGen = tonumber(ARGV[9])
 
-            local oldVals = redis.call('HMGET', oldSessKey, 'userId', 'realm', 'createdAt', 'channel', 'clientBinding')
+            local oldVals = redis.call('HMGET', oldSessKey, 'userId', 'realm', 'createdAt', 'channel')
             local userId = oldVals[1]
             local realm = oldVals[2]
             if userId ~= expectedUserId or realm ~= expectedRealm then
@@ -220,8 +217,7 @@ public class SessionStore {
             redis.call('PEXPIRE', seqKey, ttlMs)
 
             redis.call('HSET', newSessKey, 'userId', expectedUserId, 'realm', expectedRealm,
-                'createdAt', preservedCreatedAt, 'channel', preservedChannel,
-                'clientBinding', oldVals[5] == ARGV[10] and ARGV[10] or '')
+                'createdAt', preservedCreatedAt, 'channel', preservedChannel)
             redis.call('PEXPIRE', newSessKey, effectiveTtlMs)
 
             redis.call('ZADD', userSessKey, seq, newSid)
@@ -284,11 +280,11 @@ public class SessionStore {
 
     public List<String> createSession(String sessionId, UUID userId, Realm realm, LoginChannel channel) {
         long gen = currentRevocationGeneration(Objects.requireNonNull(userId, "userId must not be null"));
-        return createSessionIfNotRevoked(sessionId, userId, realm, gen, channel, "").evictedSessionIds();
+        return createSessionIfNotRevoked(sessionId, userId, realm, gen, channel).evictedSessionIds();
     }
 
     public SessionCreateResult createSessionIfNotRevoked(String sessionId, UUID userId, Realm realm,
-            long expectedGeneration, LoginChannel channel, String clientBinding) {
+            long expectedGeneration, LoginChannel channel) {
         Objects.requireNonNull(sessionId, "sessionId must not be null");
         Objects.requireNonNull(userId, "userId must not be null");
         Objects.requireNonNull(realm, "realm must not be null");
@@ -313,8 +309,7 @@ public class SessionStore {
                 Integer.toString(maxPerUser),
                 SESSION_KEY_PREFIX,
                 Long.toString(expectedGeneration),
-                channel.name(),
-                clientBinding);
+                channel.name());
 
         if (rawResult == null || rawResult.isEmpty()) {
             return new SessionCreateResult(false, List.of());
@@ -356,7 +351,7 @@ public class SessionStore {
                     UUID.fromString(String.valueOf(values.get(0))),
                     Realm.valueOf(String.valueOf(values.get(1))),
                     Instant.ofEpochMilli(Long.parseLong(String.valueOf(values.get(2)))),
-                    channel, values.size() > 4 ? String.valueOf(values.get(4)) : ""));
+                    channel));
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
@@ -385,7 +380,7 @@ public class SessionStore {
                     UUID.fromString(String.valueOf(values.get(0))),
                     Realm.valueOf(String.valueOf(values.get(1))),
                     Instant.ofEpochMilli(Long.parseLong(String.valueOf(values.get(2)))),
-                    channel, values.size() > 5 ? String.valueOf(values.get(5)) : "");
+                    channel);
             Object rawAuthzObj = values.get(3);
             String rawAuthz = rawAuthzObj == null ? null : String.valueOf(rawAuthzObj);
             if (rawAuthz != null && rawAuthz.isBlank()) {
@@ -443,7 +438,7 @@ public class SessionStore {
     }
 
     private boolean rotateSession(String oldSid, String newSid, UUID userId, Realm realm,
-            long expectedGeneration, String clientBinding) {
+            long expectedGeneration) {
         if (oldSid == null || oldSid.isBlank() || newSid == null || newSid.isBlank()
                 || userId == null || realm == null) {
             return false;
@@ -467,20 +462,18 @@ public class SessionStore {
                 Long.toString(ttlMs),
                 Integer.toString(maxPerUser),
                 SESSION_KEY_PREFIX,
-                Long.toString(expectedGeneration), clientBinding);
+                Long.toString(expectedGeneration));
         return rotated != null && rotated > 0L;
     }
 
-    public boolean refreshSession(SessionData session, String newSid, long generation, String presentedBinding) {
-        String binding = session.clientBinding().equals(presentedBinding) ? presentedBinding : "";
+    public boolean refreshSession(SessionData session, String newSid, long generation) {
         if (!session.sessionId().equals(newSid)) {
-            return rotateSession(session.sessionId(), newSid, session.userId(), session.realm(), generation, binding);
+            return rotateSession(session.sessionId(), newSid, session.userId(), session.realm(), generation);
         }
-        return confirmActive(session.sessionId(), session.userId(), session.realm(), generation, binding);
+        return confirmActive(session.sessionId(), session.userId(), session.realm(), generation);
     }
 
-    private boolean confirmActive(String sessionId, UUID expectedUserId, Realm expectedRealm, long expectedGeneration,
-            String clientBinding) {
+    private boolean confirmActive(String sessionId, UUID expectedUserId, Realm expectedRealm, long expectedGeneration) {
         if (sessionId == null || sessionId.isBlank()
                 || expectedUserId == null || expectedRealm == null) {
             return false;
@@ -488,8 +481,7 @@ public class SessionStore {
         Long active = redisTemplate.execute(
                 CONFIRM_SESSION_ACTIVE_SCRIPT,
                 List.of(sessionKey(sessionId), userSessionsKey(expectedUserId), userRevocationGenKey(expectedUserId)),
-                sessionId, expectedUserId.toString(), expectedRealm.name(), Long.toString(expectedGeneration),
-                clientBinding);
+                sessionId, expectedUserId.toString(), expectedRealm.name(), Long.toString(expectedGeneration));
         return active != null && active > 0L;
     }
 
@@ -538,8 +530,7 @@ public class SessionStore {
             UUID userId,
             Realm realm,
             Instant createdAt,
-            LoginChannel channel,
-            String clientBinding
+            LoginChannel channel
     ) {
     }
 

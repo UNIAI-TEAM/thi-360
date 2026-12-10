@@ -6,37 +6,39 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import vn.unicom.thi360.shared.config.VerifiedIntakeChannel;
 
 class SupportIntakeStateIT extends SupportHttpFixture {
     @Test
     void currentDecisionIsNotCachedAndNeverGrantsAWrite() throws Exception {
-        var approved = login(false, ANDROID);
-        var legacy = login(false, null);
-        var web = login(true, WEB);
-        var ticket = create(approved, ANDROID);
+        var mobile = login(false);
+        var web = login(true);
+        var ticket = create(mobile, ANDROID);
         var before = counts();
         releases(ANDROID, WEB);
-        state(approved, ANDROID, true);
-        state(web, WEB, true);
-        state(approved, null, false);
-        state(approved, IOS, false);
-        state(legacy, ANDROID, false);
-        mockMvc.perform(legacy.authorize(get(ROOT + "/intake-state")
+        state(mobile, ANDROID, true);
+        state(web, null, true);
+        state(web, IOS, true);
+        state(mobile, null, false);
+        state(mobile, IOS, false);
+        state(mobile, WEB, false);
+        mockMvc.perform(mobile.authorize(get(ROOT + "/intake-state")
                         .param("platform", "ANDROID").header("X-Platform", "ANDROID")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.intakeAllowed").value(false));
         releases();
-        state(approved, ANDROID, false);
-        send(approved, ANDROID, TICKETS + "/" + ticket + "/messages",
+        state(mobile, ANDROID, false);
+        state(web, null, false);
+        send(mobile, ANDROID, TICKETS + "/" + ticket + "/messages",
                 Map.of("messageKey", key(), "text", "Closed")).andExpect(status().isForbidden());
-        read(approved, TICKETS + "/" + ticket).andExpect(status().isOk());
+        read(mobile, TICKETS + "/" + ticket).andExpect(status().isOk());
         assertThat(counts()).isEqualTo(before);
-        mockMvc.perform(tokenRequest(approved, "logout")).andExpect(status().is2xxSuccessful());
-        read(approved, ROOT + "/intake-state").andExpect(status().isUnauthorized());
+        mockMvc.perform(tokenRequest(mobile, "logout")).andExpect(status().is2xxSuccessful());
+        read(mobile, ROOT + "/intake-state").andExpect(status().isUnauthorized());
         mockMvc.perform(get(ROOT + "/intake-state")).andExpect(status().isUnauthorized());
     }
 
-    private void state(Session session, FixtureClient proof, boolean expected) throws Exception {
-        var response = intakeState(session, proof).andExpect(status().isOk())
+    private void state(Session session, VerifiedIntakeChannel platform, boolean expected) throws Exception {
+        var response = intakeState(session, platform).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "private, no-store"))
                 .andReturn().getResponse();
         assertThat(mapper.readTree(response.getContentAsByteArray()))

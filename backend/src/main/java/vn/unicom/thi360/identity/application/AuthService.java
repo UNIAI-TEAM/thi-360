@@ -23,7 +23,6 @@ import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditOutcome;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
-import vn.unicom.thi360.identity.spi.ClientPresentation;
 import vn.unicom.thi360.identity.domain.Normalizer;
 import vn.unicom.thi360.identity.domain.PasswordPolicy;
 import vn.unicom.thi360.identity.domain.PlatformAdmin;
@@ -357,8 +356,7 @@ public class AuthService {
         Instant now = Instant.now(clock);
 
         SessionStore.SessionCreateResult sessionResult = sessionStore.createSessionIfNotRevoked(
-                sid, account.getId(), Realm.APP, revocationGeneration, LoginChannel.MOBILE,
-                ClientPresentation.currentBinding(account.getId(), "", LoginChannel.MOBILE));
+                sid, account.getId(), Realm.APP, revocationGeneration, LoginChannel.MOBILE);
         if (!sessionResult.accepted()) {
             keycloakClient.logout(keycloakProperties.realm(), LoginChannel.MOBILE, tokens.refreshToken());
             securityLog.atWarn()
@@ -475,7 +473,7 @@ public class AuthService {
 
         SessionStore.SessionCreateResult sessionResult =
                 sessionStore.createSessionIfNotRevoked(sid, account.getId(), Realm.APP, revocationGeneration,
-                        LoginChannel.WEB, ClientPresentation.currentBinding(account.getId(), "", LoginChannel.WEB));
+                        LoginChannel.WEB);
         if (!sessionResult.accepted()) {
             keycloakClient.logout(keycloakProperties.realm(), tokens.refreshToken());
             securityLog.atWarn()
@@ -569,7 +567,7 @@ public class AuthService {
         long revocationGeneration = sessionStore.currentRevocationGeneration(userId);
         SessionStore.SessionCreateResult sessionResult =
                 sessionStore.createSessionIfNotRevoked(sid, userId, Realm.MASTER, revocationGeneration,
-                        LoginChannel.WEB, ClientPresentation.currentBinding(userId, "", LoginChannel.WEB));
+                        LoginChannel.WEB);
         if (!sessionResult.accepted()) {
             keycloakClient.logout(keycloakProperties.platformRealm(), tokens.refreshToken());
             securityLog.atWarn()
@@ -677,8 +675,7 @@ public class AuthService {
             mustChangePassword = account.isMustChangePassword();
         }
 
-        if (!sessionStore.refreshSession(session, newSid, revocationGeneration,
-                ClientPresentation.currentBinding(userId, oldSid, LoginChannel.WEB))) {
+        if (!sessionStore.refreshSession(session, newSid, revocationGeneration)) {
             keycloakClient.logout(targetRealmName, tokens.refreshToken());
             authCookieService.clearAuthCookies(response);
             throw new UnauthenticatedException("SESSION_REVOKED", null);
@@ -766,8 +763,7 @@ public class AuthService {
             throw new ForbiddenException("APP_STUDENT_ONLY", null);
         }
 
-        if (!sessionStore.refreshSession(session, newSid, revocationGeneration,
-                ClientPresentation.currentBinding(userId, oldSid, LoginChannel.MOBILE))) {
+        if (!sessionStore.refreshSession(session, newSid, revocationGeneration)) {
             keycloakClient.logout(appRealm, LoginChannel.MOBILE, tokens.refreshToken());
             throw new UnauthenticatedException("SESSION_REVOKED", null);
         }

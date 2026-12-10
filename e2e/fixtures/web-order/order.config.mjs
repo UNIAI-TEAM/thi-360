@@ -1,6 +1,5 @@
 import {defineConfig} from "@playwright/test";
-import {resolve, sep} from "node:path";
-import {fileURLToPath} from "node:url";
+import {resolve} from "node:path";
 
 const {THI360_WEB_URL: web, THI360_API_URL: api, RECEIPT_OUT: out} = process.env;
 if (web !== "http://localhost:39362" || api !== "http://127.0.0.1:39363" || !out)
@@ -16,8 +15,6 @@ export default defineConfig({
     cwd: resolve("../apps/web-student"),
     command: "node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 39362",
     url: web + "/logo.svg", reuseExistingServer: false,
-    env: {NODE_OPTIONS: '--require "' + fileURLToPath(new URL("../web-receipt/web-peer.cjs", import.meta.url)).split(sep).join("/") + '"',
-      RECEIPT_OWNERS: JSON.stringify([process.env.HT_A_USER, process.env.HT_B_USER]),
-      HT_A_PASSWORD: "", HT_B_PASSWORD: "", NEXT_TELEMETRY_DISABLED: "1"},
+    env: {HT_A_PASSWORD: "", HT_B_PASSWORD: "", NEXT_TELEMETRY_DISABLED: "1"},
   },
 });

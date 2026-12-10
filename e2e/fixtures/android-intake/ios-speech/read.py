@@ -1,15 +1,14 @@
 """Collect only a completed, known VoiceOver announcement from this W5 simulator."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
-import plistlib
 import subprocess
 import time
 import uuid
 
 CASE = "SupportFlowUITests/testReceivesNewPublicMessageAfterRefresh"
+API = "http://127.0.0.1:23106"
 
 
 def container(device, bundle):
@@ -48,12 +47,6 @@ def run(args):
     result = args.result.resolve()
     if result.suffix != ".xcresult" or result.exists() or args.packet.exists():
         raise ValueError("Choose unused evidence paths")
-    product = plan.parent / "DevDebug-iphonesimulator/Thi360.app"
-    config = plistlib.loads((product / "NativeEnrollment.plist").read_bytes())
-    if config["apiOrigin"] != "http://127.0.0.1:23106" or config["issuer"] != "https://127.0.0.1:23842/presentation":
-        raise ValueError("Requires the pinned, isolated fixture")
-    if hashlib.sha256(args.public_der.read_bytes()).hexdigest() != config["certificateSHA256"]:
-        raise ValueError("Wrong app holder for this build")
     if os.environ["HT_WEB_URL"] != "http://127.0.0.1:23104":
         raise ValueError("Requires the isolated web fixture")
     run_id = str(uuid.uuid4())
@@ -62,7 +55,7 @@ def run(args):
         if not env[key]:
             raise ValueError("Missing private account environment")
         env["TEST_RUNNER_" + key] = env[key]
-    env.update(TEST_RUNNER_THI360_SMOKE_API_URL=config["apiOrigin"], TEST_RUNNER_HT_SPEECH_RUN=run_id,
+    env.update(TEST_RUNNER_THI360_SMOKE_API_URL=API, TEST_RUNNER_HT_SPEECH_RUN=run_id,
                TEST_RUNNER_HT_UI_LOCALE=args.locale)
     # Query the actual service; restore the original setting even when a test fails.
     state = json.loads(subprocess.check_output(["xcrun", "devicectl", "device", "info", "voiceover",
@@ -104,7 +97,7 @@ def run(args):
                 raise RuntimeError("Expected live, nonzero fixture IDs")
         with args.packet.open("x") as f:
             json.dump({"fixtureIDs":provenance, "test": CASE, "simulator":device, "locale":args.locale, "confirmed":1, "run":run_id,
-                       "xcresult":str(result), "holderSHA256":config["certificateSHA256"],
+                       "xcresult":str(result),
                        "completedAt":after["unixTime"]}, f, indent=2)
     finally:
         if proc and proc.poll() is None:
@@ -121,6 +114,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--simulator", required=True)
     parser.add_argument("--locale", choices=("vi", "en"), required=True)
-    for flag in ("xctestrun", "result", "packet", "public-der"):
+    for flag in ("xctestrun", "result", "packet"):
         parser.add_argument("--"+flag, type=Path, required=True)
     run(parser.parse_args())

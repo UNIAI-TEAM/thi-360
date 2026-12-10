@@ -4,12 +4,12 @@ Từ 2026-12-10 00:00 (giờ Việt Nam), WEB, ANDROID và IOS có biên nhận 
 
 | Đầu vào | Chủ chịu trách nhiệm | Điều kiện |
 |---|---|---|
-| Danh tính cho request hiện tại | Identity | Kết quả xác minh trong phiên còn hiệu lực: WEB, ANDROID, IOS hoặc UNKNOWN. UNKNOWN không mở. Không dùng nhãn thiết bị, kiểu token, cookie hoặc đường dẫn. |
+| Kênh của request hiện tại | Identity | Lấy từ phiên đăng nhập server còn hiệu lực (quyết định 10/12/2026 · UNI-3151): phiên `LoginChannel.WEB` → `WEB` (bỏ qua header nền tảng); phiên `LoginChannel.MOBILE` → `ANDROID` hoặc `IOS` theo header `Thi360-Platform` (không phân biệt hoa thường), thiếu hoặc giá trị khác → `UNKNOWN`. `UNKNOWN` không mở. |
 | Biên nhận đã công bố | Vận hành và người phụ trách bảo mật/pháp lý, qua lần phát hành đã rà soát | Một bản ghi duy nhất cho kênh; đã đến thời điểm hiệu lực. Chỉ đưa vào bản build sau khi đối chiếu chính sách, chữ ký phê duyệt và bằng chứng công bố vi/en của **đúng kênh**. |
 | Công tắc phát hành | Người có quyền cấu hình môi trường | Ví dụ với web: `thi360.operations.intake.web.enabled` phải đúng chuỗi `true`; `thi360.operations.intake.web.version` phải đúng phiên bản trong biên nhận. Với app, thay `web` bằng `android` hoặc `ios`. Mặc định bỏ trống cả hai khóa. |
 | Quyền với phiếu/tệp | SUP và FILE | Ở máy chủ, kiểm đăng nhập, quyền với đối tượng và trạng thái nội dung trước ghi hoặc trả byte. Biên nhận không cấp quyền xem phiếu, tải tệp hay hoàn tiền. |
 
-SUP và FILE gọi `identity.spi.VerifiedChannelProvider.permitsIntake()` ngay trước tiếp nhận. Hàm không nhận tham số kênh từ caller và dùng danh tính đã xác minh của request hiện tại. `currentChannel()` chỉ trả nguồn kênh cho việc đối chiếu. Khi chưa cấu hình được nguồn xác minh đáng tin, cả cờ và biên nhận hợp lệ vẫn không mở quyền ghi.
+SUP và FILE gọi `identity.spi.VerifiedChannelProvider.permitsIntake()` ngay trước tiếp nhận. Hàm không nhận tham số kênh từ caller mà suy kênh từ phiên server hiện tại (`LoginChannel.WEB` → `WEB`; `LoginChannel.MOBILE` + header `Thi360-Platform: ANDROID|IOS`) rồi đối chiếu biên nhận và cờ trong `OpsChannelPolicy`. `currentChannel()` trả kênh tương ứng để ghi vào phiếu và đối chiếu. Không còn lớp chứng thực chữ ký client (bỏ theo UNI-3151).
 
 **Cấu trúc biên nhận.** Khóa ngoài là tên kênh viết hoa. Các trường văn bản bắt buộc: `channel` (khớp khóa), `version`, `effectiveAt` (giờ UTC dạng ISO 8601), `viSha256` và `enSha256` (64 chữ số hex thường của đúng nội dung công bố), `operationsApproval`, `privacyApproval`, `publicationRef`. Ba tham chiếu cuối trỏ vào bằng chứng đã lưu ở nơi hạn chế truy cập; không ghi họ tên, chữ ký hoặc hồ sơ gốc vào Git. Người phê duyệt kiểm tài liệu gắn với mã băm trước khi đưa vào danh mục. Backend kiểm cấu trúc và phiên bản của danh mục tin cậy; không gọi hệ thống ký duyệt hoặc suy đoán pháp lý từ mã băm. Không có route quản trị hay biến môi trường nào để chèn biên nhận.
 

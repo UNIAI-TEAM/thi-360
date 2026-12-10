@@ -84,7 +84,7 @@ jobs:
           if [ "$EVENT" = "pull_request" ] && ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- e2e/fixtures/web-receipt/; then
             receipt=true
           fi
-          if [ "$EVENT" = "pull_request" ] && ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- e2e/fixtures/web-order/ e2e/fixtures/web-receipt/WebReceiptBrowserIT.java e2e/fixtures/web-receipt/web-peer.cjs; then
+          if [ "$EVENT" = "pull_request" ] && ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- e2e/fixtures/web-order/ e2e/fixtures/web-receipt/WebReceiptBrowserIT.java; then
             student_order=true
           fi
           if [ "$EVENT" = "pull_request" ] && ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- e2e/tests/helpers/money-browser/ backend/src/test/java/vn/unicom/thi360/commerce/refund/OrdersDecisionBrowserIT.java backend/src/test/java/vn/unicom/thi360/commerce/refund/VerifiedRefundClaimFixture.java; then

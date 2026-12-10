@@ -15,6 +15,7 @@ import software.amazon.awssdk.auth.credentials.*;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 
+import vn.unicom.thi360.shared.config.VerifiedIntakeChannel;
 import vn.unicom.thi360.support.evidence.EvidenceInspection;
 
 import java.net.URI;
@@ -83,14 +84,14 @@ abstract class EvidenceHttpFixture extends IntakeSessionFixture {
     }
 
     ResultActions upload(
-            Session s, FixtureClient proof, String intent, String key, String type, byte[] bytes)
+            Session s, VerifiedIntakeChannel platform, String intent, String key, String type, byte[] bytes)
             throws Exception {
-        return upload(s, proof, intent, key, type, bytes, null);
+        return upload(s, platform, intent, key, type, bytes, null);
     }
 
     ResultActions upload(
             Session s,
-            FixtureClient proof,
+            VerifiedIntakeChannel platform,
             String intent,
             String key,
             String type,
@@ -101,9 +102,7 @@ abstract class EvidenceHttpFixture extends IntakeSessionFixture {
         var req = s.authorize(put(path)).contentType(type).content(bytes);
         if (selectedName != null)
             req.header("Content-Disposition", "attachment; filename=\"" + selectedName + "\"");
-        if (proof != null)
-            req.header(
-                    HEADER, proof.proof(account.getId(), s.sid(), "PUT", path, challenges.issue()));
+        attach(req, platform);
         return mockMvc.perform(req);
     }
 
@@ -115,7 +114,7 @@ abstract class EvidenceHttpFixture extends IntakeSessionFixture {
         return UUID.fromString(data.required("fileId").asText());
     }
 
-    UUID bind(Session s, FixtureClient proof, String key, String text, UUID... ids)
+    UUID bind(Session s, VerifiedIntakeChannel platform, String key, String text, UUID... ids)
             throws Exception {
         String path = BASE + "/tickets";
         var req =
@@ -132,7 +131,7 @@ abstract class EvidenceHttpFixture extends IntakeSessionFixture {
                                                 text,
                                                 "fileIds",
                                                 List.of(ids))));
-        attach(req, proof, s.sid(), path);
+        attach(req, platform);
         var result = mockMvc.perform(req).andReturn().getResponse();
         assertThat(result.getStatus()).as(result.getContentAsString()).isEqualTo(200);
         return UUID.fromString(

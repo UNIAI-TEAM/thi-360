@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jwt.JWTParser;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
@@ -37,8 +36,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
-import vn.unicom.thi360.identity.application.ClientAuthority;
-import vn.unicom.thi360.identity.application.ClientChallenges;
 import vn.unicom.thi360.identity.domain.UserAccount;
 import vn.unicom.thi360.identity.domain.UserSource;
 import vn.unicom.thi360.identity.domain.UserStatus;
@@ -54,19 +51,11 @@ import vn.unicom.thi360.shared.security.AuthCookieService;
 abstract class IntakeSessionFixture extends AbstractKeycloakIntegrationTest {
     static final String MESSAGE = "/api/v1/fixture/intake/message";
     static final String BYTES = "/api/v1/fixture/intake/bytes";
-    static final String HEADER = "Thi360-Client-Proof";
+    static final String PLATFORM_HEADER = VerifiedChannelProvider.PLATFORM_HEADER;
     static final String PASSWORD = "Fixture@360ok";
-    static final FixtureClient WEB = client(VerifiedIntakeChannel.WEB);
-    static final FixtureClient ANDROID = client(VerifiedIntakeChannel.ANDROID);
-    static final FixtureClient IOS = client(VerifiedIntakeChannel.IOS);
-
-    private static FixtureClient client(VerifiedIntakeChannel channel) {
-        try {
-            return new FixtureClient(channel);
-        } catch (JOSEException ex) {
-            throw new IllegalStateException(ex);
-        }
-    }
+    static final VerifiedIntakeChannel WEB = VerifiedIntakeChannel.WEB;
+    static final VerifiedIntakeChannel ANDROID = VerifiedIntakeChannel.ANDROID;
+    static final VerifiedIntakeChannel IOS = VerifiedIntakeChannel.IOS;
 
     record Releases(MockEnvironment settings) {}
 
@@ -77,10 +66,6 @@ abstract class IntakeSessionFixture extends AbstractKeycloakIntegrationTest {
         @Bean @Primary OpsChannelPolicy fixturePolicy(Releases releases, Clock clock) {
             return new OpsChannelPolicy(releases.settings(), clock, new ClassPathResource("ops-policy/fixture-publications.json"));
         }
-
-        @Bean ClientAuthority fixtureWebAuthority() { return WEB.authority; }
-        @Bean ClientAuthority fixtureAndroidAuthority() { return ANDROID.authority; }
-        @Bean ClientAuthority fixtureIosAuthority() { return IOS.authority; }
     }
 
     @TestComponent
@@ -107,7 +92,6 @@ abstract class IntakeSessionFixture extends AbstractKeycloakIntegrationTest {
         }
     }
 
-    @Autowired ClientChallenges challenges;
     @Autowired Ingress ingress;
     @Autowired Releases releases;
     @Autowired KeycloakIdentityClient keycloak;
@@ -126,9 +110,9 @@ abstract class IntakeSessionFixture extends AbstractKeycloakIntegrationTest {
         releases(WEB, ANDROID, IOS);
     }
 
-    void releases(FixtureClient... open) {
-        for (var c : new FixtureClient[]{WEB, ANDROID, IOS}) {
-            String prefix = "thi360.operations.intake." + c.authority.channel().name().toLowerCase(Locale.ROOT);
+    void releases(VerifiedIntakeChannel... open) {
+        for (var c : new VerifiedIntakeChannel[]{WEB, ANDROID, IOS}) {
+            String prefix = "thi360.operations.intake." + c.name().toLowerCase(Locale.ROOT);
             releases.settings().setProperty(prefix + ".enabled", Boolean.toString(Arrays.asList(open).contains(c)));
             releases.settings().setProperty(prefix + ".version", "fixture-1");
         }
@@ -142,19 +126,24 @@ abstract class IntakeSessionFixture extends AbstractKeycloakIntegrationTest {
         }
     }
 
-    Session login(boolean web, FixtureClient proof) throws Exception {
+    Session login(boolean web) throws Exception {
         String path = web ? "/api/v1/auth/login" : "/api/v1/auth/mobile/login";
         var req = post(path).contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsBytes(Map.of("identifier", account.getUsername(), "password", PASSWORD)));
-        attach(req, proof, "", path);
         return session(web, mockMvc.perform(req).andExpect(status().isOk()).andReturn().getResponse());
     }
 
-    Session refresh(Session old, FixtureClient proof) throws Exception {
-        String path = path(old, "refresh");
+    Session login(boolean web, VerifiedIntakeChannel ignored) throws Exception {
+        return login(web);
+    }
+
+    Session refresh(Session old) throws Exception {
         var req = tokenRequest(old, "refresh");
-        attach(req, proof, old.sid(), path);
         return session(old.web(), mockMvc.perform(req).andExpect(status().isOk()).andReturn().getResponse());
+    }
+
+    Session refresh(Session old, VerifiedIntakeChannel ignored) throws Exception {
+        return refresh(old);
     }
 
     MockHttpServletRequestBuilder tokenRequest(Session s, String operation) throws Exception {
@@ -175,8 +164,10 @@ abstract class IntakeSessionFixture extends AbstractKeycloakIntegrationTest {
                 JWTParser.parse(access).getJWTClaimsSet().getStringClaim("sid"));
     }
 
-    void attach(MockHttpServletRequestBuilder req, FixtureClient client, String sid, String path) throws Exception {
-        if (client != null) req.header(HEADER, client.proof(account.getId(), sid, "POST", path, challenges.issue()));
+    void attach(MockHttpServletRequestBuilder req, VerifiedIntakeChannel channel) {
+        if (channel != null && channel != VerifiedIntakeChannel.UNKNOWN) {
+            req.header(PLATFORM_HEADER, channel.name());
+        }
     }
 
     void readProfile(Session s) throws Exception {
@@ -184,10 +175,10 @@ abstract class IntakeSessionFixture extends AbstractKeycloakIntegrationTest {
                 .andExpect(jsonPath("$.id").value(account.getId().toString()));
     }
 
-    void writes(Session s, FixtureClient proof, int expected) throws Exception {
+    void writes(Session s, VerifiedIntakeChannel platform, int expected) throws Exception {
         for (String path : new String[]{MESSAGE, BYTES}) {
             var req = s.authorize(ingressRequest(path));
-            attach(req, proof, s.sid(), path);
+            attach(req, platform);
             checkWrite(req, path, expected);
         }
     }

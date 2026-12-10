@@ -193,27 +193,25 @@ public class EvidenceAdmissionIT extends EvidenceHttpFixture {
 
     @Test
     void bothVerifiedNativeChannelsFollowTheirOwnReleaseAndWritesAreObservable() throws Exception {
-        var android = login(false, ANDROID);
-        var ios = login(false, IOS);
-        var unknown = login(false, null);
-        var nativeAtWeb = login(true, ANDROID);
+        var mobile = login(false);
+        var web = login(true);
         for (var enabled : List.of(ANDROID, IOS)) {
             releases(enabled);
-            var admitted = enabled == ANDROID ? android : ios;
-            var closed = enabled == ANDROID ? ios : android;
-            var closedProof = enabled == ANDROID ? IOS : ANDROID;
+            var closedPlatform = enabled == ANDROID ? IOS : ANDROID;
             String intent = key();
-            var file = accepted(upload(admitted, enabled, intent, key(), "image/png", PNG));
+            var file = accepted(upload(mobile, enabled, intent, key(), "image/png", PNG));
             assertThat(exists(file)).isTrue();
-            bind(admitted, enabled, intent, "admitted", file);
+            bind(mobile, enabled, intent, "admitted", file);
             var rows = storageCounts();
             int keys = bucket.listObjectsV2(b -> b.bucket(BUCKET)).keyCount();
+            upload(mobile, null, key(), key(), "image/png", PNG)
+                    .andExpect(status().isForbidden());
             for (var denied :
                     List.of(
-                            Map.entry(closed, closedProof),
-                            Map.entry(unknown, enabled),
-                            Map.entry(admitted, closedProof),
-                            Map.entry(nativeAtWeb, WEB))) {
+                            Map.entry(mobile, closedPlatform),
+                            Map.entry(mobile, WEB),
+                            Map.entry(web, enabled),
+                            Map.entry(web, WEB))) {
                 upload(denied.getKey(), denied.getValue(), key(), key(), "image/png", PNG)
                         .andExpect(status().isForbidden());
             }

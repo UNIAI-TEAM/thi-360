@@ -1,15 +1,13 @@
 {
   "version": 1,
   "sessions": [
-    {"id":"web","loginChannel":"WEB","declaredPlatform":"WEB","verifiedIntakeChannel":"WEB"},
+    {"id":"web","loginChannel":"WEB","declaredPlatform":null,"verifiedIntakeChannel":"WEB"},
+    {"id":"web-labelled-ios","loginChannel":"WEB","declaredPlatform":"IOS","verifiedIntakeChannel":"WEB"},
     {"id":"android","loginChannel":"MOBILE","declaredPlatform":"ANDROID","verifiedIntakeChannel":"ANDROID"},
     {"id":"ios","loginChannel":"MOBILE","declaredPlatform":"IOS","verifiedIntakeChannel":"IOS"},
-    {"id":"android-labelled-web","loginChannel":"MOBILE","declaredPlatform":"WEB","verifiedIntakeChannel":"ANDROID"},
-    {"id":"ios-labelled-android","loginChannel":"MOBILE","declaredPlatform":"ANDROID","verifiedIntakeChannel":"IOS"},
-    {"id":"android-labelled-ios","loginChannel":"MOBILE","declaredPlatform":"IOS","verifiedIntakeChannel":"ANDROID"},
-    {"id":"legacy-mobile","loginChannel":"MOBILE","declaredPlatform":"ANDROID","verifiedIntakeChannel":"UNKNOWN"},
-    {"id":"legacy-web","loginChannel":"WEB","declaredPlatform":"WEB","verifiedIntakeChannel":"UNKNOWN"},
-    {"id":"missing-channel","loginChannel":null,"declaredPlatform":"WEB","verifiedIntakeChannel":"UNKNOWN"}
+    {"id":"mobile-labelled-web","loginChannel":"MOBILE","declaredPlatform":"WEB","verifiedIntakeChannel":"UNKNOWN"},
+    {"id":"mobile-missing-platform","loginChannel":"MOBILE","declaredPlatform":null,"verifiedIntakeChannel":"UNKNOWN"},
+    {"id":"missing-channel","loginChannel":null,"declaredPlatform":"ANDROID","verifiedIntakeChannel":"UNKNOWN"}
   ],
   "policies": [
     {"id":"closed","approved":[]},
@@ -21,10 +19,10 @@
   ],
   "expected": [
     {"policy":"closed","acceptText":[],"acceptBytes":[]},
-    {"policy":"web","acceptText":["web"],"acceptBytes":["web"]},
-    {"policy":"android","acceptText":["android","android-labelled-web","android-labelled-ios"],"acceptBytes":["android","android-labelled-web","android-labelled-ios"]},
-    {"policy":"ios","acceptText":["ios","ios-labelled-android"],"acceptBytes":["ios","ios-labelled-android"]},
-    {"policy":"native","acceptText":["android","ios","android-labelled-web","ios-labelled-android","android-labelled-ios"],"acceptBytes":["android","ios","android-labelled-web","ios-labelled-android","android-labelled-ios"]},
-    {"policy":"all","acceptText":["web","android","ios","android-labelled-web","ios-labelled-android","android-labelled-ios"],"acceptBytes":["web","android","ios","android-labelled-web","ios-labelled-android","android-labelled-ios"]}
+    {"policy":"web","acceptText":["web","web-labelled-ios"],"acceptBytes":["web","web-labelled-ios"]},
+    {"policy":"android","acceptText":["android"],"acceptBytes":["android"]},
+    {"policy":"ios","acceptText":["ios"],"acceptBytes":["ios"]},
+    {"policy":"native","acceptText":["android","ios"],"acceptBytes":["android","ios"]},
+    {"policy":"all","acceptText":["web","web-labelled-ios","android","ios"],"acceptBytes":["web","web-labelled-ios","android","ios"]}
   ]
 }

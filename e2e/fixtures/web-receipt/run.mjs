@@ -7,9 +7,8 @@ import {waitForNext} from '../../tests/helpers/next-ready.mjs';
 const origin='http://localhost:39362',api=process.env.RECEIPT_API,out=process.env.RECEIPT_OUT;
 assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(api)&&out);
 const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|SystemRoot|ComSpec|WINDIR|PATHEXT|HOME|USERPROFILE|TMP|TEMP|LOCALAPPDATA|APPDATA|PLAYWRIGHT_BROWSERS_PATH|CI|LANG|LC_ALL)$/i.test(k)));
-const dir=resolve('e2e/fixtures/web-receipt'),owners=['HT_A_USER','HT_B_USER'].map(k=>process.env[k]);assert(owners.every(Boolean));
-const web=spawn(process.execPath,['--require',join(dir,'web-peer.cjs'),'node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','39362'],{
-  cwd:resolve('apps/web-student'),windowsHide:true,stdio:'ignore',env:{...env,THI360_CTX_SECRET:process.env.THI360_CTX_SECRET,THI360_WEB_URL:origin,THI360_API_URL:api,NEXT_TELEMETRY_DISABLED:'1',RECEIPT_LINK:process.env.RECEIPT_LINK,RECEIPT_OWNERS:JSON.stringify(owners)}});
+const web=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','39362'],{
+  cwd:resolve('apps/web-student'),windowsHide:true,stdio:'ignore',env:{...env,THI360_CTX_SECRET:process.env.THI360_CTX_SECRET,THI360_WEB_URL:origin,THI360_API_URL:api,NEXT_TELEMETRY_DISABLED:'1'}});
 try{
   await waitForNext(web,origin);
   const testEnv={...env,THI360_WEB_URL:origin,RECEIPT_OUT:out};

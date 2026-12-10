@@ -8,102 +8,107 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import vn.unicom.thi360.shared.security.SessionStore;
 
 class OpsVerifiedChannelSessionIT extends IntakeSessionFixture {
     @Autowired StringRedisTemplate redis;
-    @Autowired vn.unicom.thi360.shared.security.SessionStore sessions;
+    @Autowired SessionStore sessions;
 
     @Test
-    void releaseDecisionsFollowEachProvenSessionBeforeAndAfterRefresh() throws Exception {
-        var web = login(true, WEB);
-        var android = login(false, ANDROID);
-        var ios = login(false, IOS);
+    void releaseDecisionsFollowServerSessionAndMobilePlatformHeaderBeforeAndAfterRefresh() throws Exception {
+        var web = login(true);
+        var mobile = login(false);
         for (int round = 0; round < 2; round++) {
             releases(WEB);
-            writes(web, WEB, 204);
-            writes(android, ANDROID, 403);
-            writes(ios, IOS, 403);
+            writes(web, null, 204);
+            writes(web, IOS, 204);
+            writes(mobile, ANDROID, 403);
+            writes(mobile, IOS, 403);
+
             releases(ANDROID);
-            writes(android, ANDROID, 204);
-            writes(ios, IOS, 403);
+            writes(web, ANDROID, 403);
+            writes(mobile, ANDROID, 204);
+            writes(mobile, IOS, 403);
+            writes(mobile, null, 403);
+
             releases(IOS);
-            writes(android, ANDROID, 403);
-            writes(ios, IOS, 204);
+            writes(web, IOS, 403);
+            writes(mobile, ANDROID, 403);
+            writes(mobile, IOS, 204);
+            writes(mobile, null, 403);
+
             releases(ANDROID, IOS);
-            writes(android, ANDROID, 204);
-            writes(ios, IOS, 204);
-            writes(web, WEB, 403);
+            writes(mobile, ANDROID, 204);
+            writes(mobile, IOS, 204);
+            writes(web, null, 403);
+            writes(web, IOS, 403);
+
             if (round == 0) {
-                web = refresh(web, WEB);
-                android = refresh(android, ANDROID);
-                ios = refresh(ios, IOS);
+                web = refresh(web);
+                mobile = refresh(mobile);
             }
         }
     }
 
     @Test
-    void aRequestNeedsTheSessionOwnerClientKeyAndAnUnusedChallenge() throws Exception {
-        var android = login(false, ANDROID);
-        var second = login(false, ANDROID);
-        writes(android, null, 403);
-        writes(android, WEB, 403);
-        writes(android, IOS, 403);
-        writes(android, ANDROID.newHolder(), 403);
+    void mobilePlatformHeaderIsCaseInsensitiveAndRejectsMissingInvalidOrWebValues() throws Exception {
+        var mobile = login(false);
+        releases(WEB, ANDROID, IOS);
+
         for (String path : new String[]{MESSAGE, BYTES}) {
-            checkWrite(android.authorize(ingressRequest(path)).header("X-Platform", "WEB"), path, 403);
-            var wrongSession = ANDROID.proof(account.getId(), second.sid(), "POST", path, challenges.issue());
-            checkWrite(android.authorize(ingressRequest(path)).header(HEADER, wrongSession), path, 403);
-            var wrongOwner = ANDROID.proof(UUID.randomUUID(), android.sid(), "POST", path, challenges.issue());
-            checkWrite(android.authorize(ingressRequest(path)).header(HEADER, wrongOwner), path, 403);
-            var fresh = ANDROID.proof(account.getId(), android.sid(), "POST", path, challenges.issue());
-            checkWrite(android.authorize(ingressRequest(path)).header(HEADER, fresh), path, 204);
-            checkWrite(android.authorize(ingressRequest(path)).header(HEADER, fresh), path, 403);
+            checkWrite(mobile.authorize(ingressRequest(path)).header(PLATFORM_HEADER, "android"), path, 204);
+            checkWrite(mobile.authorize(ingressRequest(path)).header(PLATFORM_HEADER, "iOs"), path, 204);
+            checkWrite(mobile.authorize(ingressRequest(path)), path, 403);
+            checkWrite(mobile.authorize(ingressRequest(path)).header(PLATFORM_HEADER, ""), path, 403);
+            checkWrite(mobile.authorize(ingressRequest(path)).header(PLATFORM_HEADER, "WEB"), path, 403);
+            checkWrite(mobile.authorize(ingressRequest(path)).header(PLATFORM_HEADER, "DESKTOP"), path, 403);
+            checkWrite(mobile.authorize(ingressRequest(path)).header("X-Platform", "ANDROID"), path, 403);
+            checkWrite(mobile.authorize(ingressRequest(path))
+                    .header(PLATFORM_HEADER, "ANDROID")
+                    .header(PLATFORM_HEADER, "IOS"), path, 403);
         }
-        readProfile(android);
+        readProfile(mobile);
     }
 
     @Test
-    void mismatchedCreateOrRefreshCannotMoveOrRestoreTheBinding() throws Exception {
-        writes(login(true, ANDROID), ANDROID, 403);
-        writes(login(false, WEB), WEB, 403);
-        var unbound = refresh(login(true, null), WEB);
-        readProfile(unbound);
-        writes(unbound, WEB, 403);
-        var changed = refresh(login(false, ANDROID), IOS);
-        writes(changed, IOS, 403);
-        writes(changed, ANDROID, 403);
-        readProfile(changed);
-        var missing = refresh(login(false, IOS), null);
-        writes(missing, IOS, 403);
-        writes(refresh(missing, IOS), IOS, 403);
+    void closedFlagVersionMismatchAndUnauthenticatedRequestsAreRejected() throws Exception {
+        var web = login(true);
+        var mobile = login(false);
+
+        releases();
+        writes(web, null, 403);
+        writes(mobile, ANDROID, 403);
+
+        releases.settings().setProperty("thi360.operations.intake.web.enabled", "true");
+        releases.settings().setProperty("thi360.operations.intake.web.version", "wrong-version");
+        writes(web, null, 403);
+
+        releases(WEB, ANDROID, IOS);
+        for (String path : new String[]{MESSAGE, BYTES}) {
+            mockMvc.perform(ingressRequest(path).header(PLATFORM_HEADER, "ANDROID"))
+                    .andExpect(status().isUnauthorized());
+        }
     }
 
     @Test
-    void changedSidRetiresOldCredentialsAndCannotRestoreADemotedBinding() throws Exception {
-        var credentials = login(false, ANDROID);
-        var snapshot = sessions.findSession(credentials.sid()).orElseThrow();
+    void legacyRedisSessionWithClientBindingRemainsReadableAndRotatesCleanly() throws Exception {
+        var web = login(true);
+        var mobile = login(false);
+        redis.opsForHash().put("sess:" + web.sid(), "clientBinding", "legacy-binding-web");
+        redis.opsForHash().put("sess:" + mobile.sid(), "clientBinding", "legacy-binding-mobile");
+
+        releases(WEB, ANDROID);
+        readProfile(web);
+        readProfile(mobile);
+        writes(web, null, 204);
+        writes(mobile, ANDROID, 204);
+
+        var snapshot = sessions.findSession(mobile.sid()).orElseThrow();
         String nextSid = UUID.randomUUID().toString();
         long generation = sessions.currentRevocationGeneration(account.getId());
-        assertThat(snapshot.clientBinding()).isNotEmpty();
-        assertThat(sessions.refreshSession(snapshot, nextSid, generation, snapshot.clientBinding())).isTrue();
-        var rotated = sessions.findSession(nextSid).orElseThrow();
-        assertThat(rotated.clientBinding()).isEqualTo(snapshot.clientBinding());
-        mockMvc.perform(credentials.authorize(get("/api/v1/me"))).andExpect(status().isUnauthorized());
-        mockMvc.perform(tokenRequest(credentials, "refresh")).andExpect(status().isUnauthorized());
-
-        assertThat(sessions.refreshSession(rotated, nextSid, generation, "")).isTrue();
-        String finalSid = UUID.randomUUID().toString();
-        assertThat(sessions.refreshSession(rotated, finalSid, generation, rotated.clientBinding())).isTrue();
-        assertThat(sessions.findSession(finalSid).orElseThrow().clientBinding()).isEmpty();
-    }
-
-    @Test
-    void erasedBindingDoesNotAcquireDefaultWebIdentity() throws Exception {
-        var web = login(true, WEB);
-        writes(web, WEB, 204);
-        redis.opsForHash().delete("sess:" + web.sid(), "channel", "clientBinding");
-        readProfile(web);
-        writes(web, WEB, 403);
-        writes(refresh(web, WEB), WEB, 403);
+        assertThat(sessions.refreshSession(snapshot, nextSid, generation)).isTrue();
+        assertThat(sessions.findSession(nextSid)).isPresent();
+        mockMvc.perform(mobile.authorize(get("/api/v1/me"))).andExpect(status().isUnauthorized());
+        mockMvc.perform(tokenRequest(mobile, "refresh")).andExpect(status().isUnauthorized());
     }
 }

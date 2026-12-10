@@ -225,14 +225,14 @@ class SessionStoreIT extends AbstractIntegrationTest {
             assertThat(aheadLoginStore.currentRevocationGeneration(userId)).isEqualTo(1L);
 
             SessionStore.SessionCreateResult stale = aheadLoginStore.createSessionIfNotRevoked(
-                    "stale-" + userId, userId, Realm.APP, generationBeforeGrant, LoginChannel.WEB, "");
+                    "stale-" + userId, userId, Realm.APP, generationBeforeGrant, LoginChannel.WEB);
             assertThat(stale.accepted()).isFalse();
             assertThat(aheadLoginStore.findSession("stale-" + userId)).isEmpty();
             assertThat(redisTemplate.hasKey("sess:stale-" + userId)).isFalse();
 
             long freshGeneration = aheadLoginStore.currentRevocationGeneration(userId);
             SessionStore.SessionCreateResult fresh = aheadLoginStore.createSessionIfNotRevoked(
-                    "fresh-" + userId, userId, Realm.APP, freshGeneration, LoginChannel.WEB, "");
+                    "fresh-" + userId, userId, Realm.APP, freshGeneration, LoginChannel.WEB);
             assertThat(fresh.accepted()).isTrue();
             assertThat(aheadLoginStore.findSession("fresh-" + userId)).isPresent();
         } finally {
@@ -254,17 +254,17 @@ class SessionStoreIT extends AbstractIntegrationTest {
         String sid2 = "rot-2-" + userId;
         try {
             long initialGen = storeA.currentRevocationGeneration(userId);
-            assertThat(storeA.createSessionIfNotRevoked(sid1, userId, Realm.APP, initialGen, LoginChannel.WEB, "")
+            assertThat(storeA.createSessionIfNotRevoked(sid1, userId, Realm.APP, initialGen, LoginChannel.WEB)
                     .accepted()).isTrue();
 
             long genBeforeRefresh = storeA.currentRevocationGeneration(userId);
             SessionStore.SessionData session = storeA.findSession(sid1).orElseThrow();
             storeB.deleteAllSessions(userId);
 
-            assertThat(storeA.refreshSession(session, sid2, genBeforeRefresh, "")).isFalse();
+            assertThat(storeA.refreshSession(session, sid2, genBeforeRefresh)).isFalse();
             assertThat(storeA.findSession(sid2)).isEmpty();
             assertThat(redisTemplate.hasKey("sess:" + sid2)).isFalse();
-            assertThat(storeA.refreshSession(session, sid1, genBeforeRefresh, "")).isFalse();
+            assertThat(storeA.refreshSession(session, sid1, genBeforeRefresh)).isFalse();
         } finally {
             storeB.deleteAllSessions(userId);
             redisTemplate.delete(List.of("user-sess-seq:" + userId, "user-rev-gen:" + userId));
@@ -285,12 +285,14 @@ class SessionStoreIT extends AbstractIntegrationTest {
         try {
             long gen = createStore.currentRevocationGeneration(userId);
             assertThat(createStore.createSessionIfNotRevoked(
-                            oldSid, userId, Realm.APP, gen, LoginChannel.MOBILE, "")
+                            oldSid, userId, Realm.APP, gen, LoginChannel.MOBILE)
                     .accepted()).isTrue();
+            redisTemplate.opsForHash().put("sess:" + oldSid, "clientBinding", "legacy-extra-field");
             redisTemplate.expire("sess:" + oldSid, java.time.Duration.ofSeconds(45));
 
             SessionStore.SessionData session = rotateStore.findSession(oldSid).orElseThrow();
-            assertThat(rotateStore.refreshSession(session, newSid, gen, "")).isTrue();
+            assertThat(rotateStore.findSessionWithAuthz(oldSid, "authz:" + userId)).isPresent();
+            assertThat(rotateStore.refreshSession(session, newSid, gen)).isTrue();
             assertThat(rotateStore.findSession(oldSid)).isEmpty();
             assertThat(rotateStore.findSession(newSid))
                     .isPresent()

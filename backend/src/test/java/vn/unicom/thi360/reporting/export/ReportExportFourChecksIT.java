@@ -79,7 +79,7 @@ class ReportExportFourChecksIT extends ExportHttpFixture {
         assertEquals(410,req("GET",path(id)+"/download",a,null,null).statusCode());
         verify(storage,never()).get(anyString()); while(jobs.cleanOne()) {} assertFalse(storage.exists(objectKey(id)));
     }
-    @Test void createNeedsBothPermissionsAndNeverBindsClientAuthority() throws Exception {
+    @Test void createNeedsBothPermissionsAndNeverBindsClientGrant() throws Exception {
         var full=owner(); var snap=snapshot(full);
         for (var p:List.of("REPORT.VIEW","REPORT.EXPORT")) {
             remove(full,p);
