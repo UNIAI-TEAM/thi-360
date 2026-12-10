@@ -44,7 +44,8 @@ class SupportMigrationIT {
                                 "commerce",
                                 "attempt",
                                 "support",
-                                "reporting")
+                                "reporting",
+                                "ai")
                         .placeholders(Map.of("auditAppRole", PG.getUsername()));
         var jdbc = new JdbcTemplate(ds);
         if (upgrade) {

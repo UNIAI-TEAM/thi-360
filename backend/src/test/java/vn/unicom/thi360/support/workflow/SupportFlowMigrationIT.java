@@ -46,7 +46,8 @@ class SupportFlowMigrationIT {
                                 "commerce",
                                 "attempt",
                                 "support",
-                                "reporting")
+                                "reporting",
+                                "ai")
                         .placeholders(Map.of("auditAppRole", PG.getUsername()));
         var jdbc = new JdbcTemplate(ds);
         UUID id = UUID.randomUUID();

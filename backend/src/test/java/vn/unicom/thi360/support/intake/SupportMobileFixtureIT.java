@@ -150,6 +150,6 @@ public class SupportMobileFixtureIT extends SupportHttpFixture {
                 "api/support-" + operation + "-200.json",
                 200,
                 result.andReturn(),
-                Set.of("ticketId", "messageId", "receivedAt", "latestVisibleAt"));
+                Set.of("ticketId", "code", "messageId", "receivedAt", "latestVisibleAt"));
     }
 }
