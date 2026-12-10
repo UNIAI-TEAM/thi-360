@@ -2,7 +2,7 @@
 
 > Cập nhật: 2026-12-10 (đã cập nhật hết đợt 3 · QA UNI-2744, đợt port cổng thi lên app học viên · UNI-2820 / DOC-1 UNI-2872, và lô 2 AI cho học viên · UNI-3087 / T17 UNI-3137) · Tham khảo phong cách: https://hsavnu.edu.vn (đã xem trang chủ, Thi thử, Khóa học, chi tiết khóa học, Tin tức, Đăng nhập). Số liệu dưới đây đo trực tiếp từ các trang đó.
 >
-> Chỉ tham khảo **phong cách**. Không dùng logo, tên, ảnh hay nội dung của HSA Education. Hai web dùng logo thi360.vn (09/12) ở `packages/ui/src/components/brand-logo.tsx`: `BrandLogo` là hình dấu (vòng xanh `#058AFC`, dấu tích cam `#FB7409`), `BrandWordmark` là logo chữ ngang 1946×490 vẽ thẳng bằng SVG, chữ "thi" màu `#071940` ở chế độ sáng và trắng ở chế độ tối (không lót nền). Tài sản tĩnh của mỗi web: `public/logo.svg`, `public/logo.png` (700×700, nền trong suốt), favicon `src/app/icon.svg`, `src/app/apple-icon.png` (700×700, nền trắng); quy tắc logo và biểu tượng riêng của hai app native xem mục 11.
+> Chỉ tham khảo **phong cách**. Không dùng logo, tên, ảnh hay nội dung của HSA Education. Hai web dùng logo thi360.vn (09/12) ở `packages/ui/src/components/brand-logo.tsx`: `BrandLogo` là hình dấu (vòng xanh `#058AFC`, dấu tích cam `#FB7409`), `BrandWordmark` là logo chữ ngang 1946×490 vẽ thẳng bằng SVG, chữ "thi" màu `#071940` ở chế độ sáng và trắng ở chế độ tối (không lót nền); nền luôn tối như footer cổng học viên dùng `tone="onDark"` (chữ "thi" luôn trắng, không lót nền trắng, UNI-3160). Tài sản tĩnh của mỗi web: `public/logo.svg`, `public/logo.png` (700×700, nền trong suốt), favicon `src/app/icon.svg`, `src/app/apple-icon.png` (700×700, nền trắng); quy tắc logo và biểu tượng riêng của hai app native xem mục 11.
 
 ## 1. Phong cách
 

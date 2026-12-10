@@ -11,6 +11,8 @@ export interface BrandLogoProps extends SVGProps<SVGSVGElement> {
 export interface BrandWordmarkProps extends Omit<SVGProps<SVGSVGElement>, "width" | "height"> {
   /** Accessible name (pass empty string when adjacent text already names the brand). */
   alt: string;
+  /** `auto`: chữ "thi" theo giao diện sáng/tối. `onDark`: luôn trắng, cho nền tối cố định (footer). */
+  tone?: "auto" | "onDark";
 }
 
 const BLUE = "#058AFC";
@@ -56,9 +58,9 @@ export function BrandLogo({ className, label, ...props }: BrandLogoProps) {
 
 /**
  * Logo chữ ngang Thi360. Chữ "thi" màu mực `#071940` trên nền sáng, trắng dưới `[data-theme="dark"]`
- * (bản logo nền tối), nên không cần lớp nền lót.
+ * (bản logo nền tối), nên không cần lớp nền lót. `tone="onDark"` giữ chữ trắng cho nền luôn tối.
  */
-export function BrandWordmark({ alt, className, ...props }: BrandWordmarkProps) {
+export function BrandWordmark({ alt, className, tone = "auto", ...props }: BrandWordmarkProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -71,7 +73,10 @@ export function BrandWordmark({ alt, className, ...props }: BrandWordmarkProps) 
     >
       <path fill={BLUE} d={WORD_BLUE_PATH} />
       <path fill={ORANGE} d={WORD_CHECK_PATH} />
-      <path className="fill-[#071940] [[data-theme='dark']_&]:fill-white" d={WORD_INK_PATH} />
+      <path
+        className={tone === "onDark" ? "fill-white" : "fill-[#071940] [[data-theme='dark']_&]:fill-white"}
+        d={WORD_INK_PATH}
+      />
       <path fill={DOMAIN_ORANGE} d={WORD_DOMAIN_PATH} />
     </svg>
   );

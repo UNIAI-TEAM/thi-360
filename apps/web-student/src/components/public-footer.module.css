@@ -41,8 +41,7 @@
 .footer a:focus-visible { outline: 2px solid var(--footer-hover); outline-offset: 3px; }
 .addresses li, .contacts a, .columns li a { display: inline-flex; align-items: baseline; gap: .5rem; }
 .columns li svg, .contacts svg { width: 1rem; height: 1rem; flex-shrink: 0; align-self: flex-start; margin-top: .125rem; }
-.wordmark { display: inline-flex; align-items: center; background: white; border-radius: var(--radius-sm); padding: .3rem .55rem; margin-bottom: .9rem; }
-.landing .wordmark { background: var(--art-paper); }
+.wordmark { display: inline-flex; align-items: center; margin-bottom: .9rem; }
 .landing .contacts { display: flex; flex-wrap: wrap; gap: .15rem .75rem; }
 .bottom { background: var(--footer-bottom); }
 .fine { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .625rem; padding-block: .9rem; }

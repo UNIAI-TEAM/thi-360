@@ -37,6 +37,13 @@ describe("BrandWordmark", () => {
     expect(container.querySelector("svg")?.getAttribute("class")).not.toContain("bg-white");
   });
 
+  it("keeps the 'thi' letters white on a fixed dark background", () => {
+    const { container } = render(<BrandWordmark alt="Thi360" tone="onDark" />);
+    const ink = container.querySelector("path[class]");
+    expect(ink).toHaveClass("fill-white");
+    expect(ink).not.toHaveClass("fill-[#071940]");
+  });
+
   it("marks empty alt wordmarks as aria-hidden", () => {
     const { container } = render(<BrandWordmark alt="" />);
     const svg = container.querySelector("svg");
