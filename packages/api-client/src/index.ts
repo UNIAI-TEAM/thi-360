@@ -87,7 +87,13 @@ function ticketReceipt(row: Schema["TicketReceipt"], key = row.requestKey) {
   if (issued(row.requestKey) !== key) return invalid();
   const { result, requestKey } = row;
   if (result === "RECORDED") {
-    return { result, requestKey, ticketId: issued(row.ticketId), receivedAt: issued(row.receivedAt) };
+    return {
+      result,
+      requestKey,
+      ticketId: issued(row.ticketId),
+      receivedAt: issued(row.receivedAt),
+      ...(row.code ? { code: issued(row.code) } : {}),
+    };
   }
   if (result === "NOT_RECORDED" && row.ticketId == null && row.receivedAt == null) {
     return { result, requestKey, ticketId: null, receivedAt: null };
@@ -122,6 +128,7 @@ function category(value: TicketCommand["category"]) {
 function ticket(row: Schema["TicketView"]) {
   if (row.state !== "NEW" && row.state !== "IN_PROGRESS" && row.state !== "RESOLVED") return invalid();
   return { ticketId: issued(row.ticketId), category: category(row.category), state: row.state,
+    ...(row.code === undefined ? {} : { code: issued(row.code) }),
     ...(row.shortTitle === undefined ? {} : { shortTitle: issued(row.shortTitle) }),
     ...(row.latestVisibleAt === undefined ? {} : { latestVisibleAt: issued(row.latestVisibleAt) }),
     ...(row.publicDeadlineAt === undefined ? {} : {

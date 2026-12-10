@@ -1832,6 +1832,31 @@
         "required" : [ "activeInClass", "buildMode", "code", "examId", "examKind", "name", "scope", "versionNo" ],
         "type" : "object"
       },
+      "AssigneeOption" : {
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "emailMasked" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "platformAdmin" : {
+            "type" : "boolean"
+          },
+          "realm" : {
+            "enum" : [ "APP", "MASTER" ],
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "AttemptActivityDay" : {
         "properties" : {
           "day" : {
@@ -7532,6 +7557,22 @@
         "required" : [ "key", "kind" ],
         "type" : "object"
       },
+      "DeskIncidentSummary" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "incidentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "incidentId", "title" ],
+        "type" : "object"
+      },
       "DeskMessage" : {
         "properties" : {
           "files" : {
@@ -7567,8 +7608,14 @@
             "enum" : [ "WEB", "ANDROID", "IOS", "SYSTEM" ],
             "type" : "string"
           },
+          "defaultIntakeQueue" : {
+            "type" : "boolean"
+          },
           "destination" : {
             "$ref" : "#/components/schemas/DeskDestination"
+          },
+          "incident" : {
+            "$ref" : "#/components/schemas/DeskIncidentSummary"
           },
           "ownerEmailMasked" : {
             "type" : "string"
@@ -7586,8 +7633,18 @@
           "questionConflict" : {
             "$ref" : "#/components/schemas/QuestionConflictInfo"
           },
+          "queueCode" : {
+            "type" : "string"
+          },
           "queueId" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "responseDueAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "summary" : {
             "type" : "string"
           },
           "ticket" : {
@@ -7604,6 +7661,9 @@
         "properties" : {
           "category" : {
             "enum" : [ "ORDER", "ATTEMPT", "RESULT", "AI", "OTHER", "QUESTION" ],
+            "type" : "string"
+          },
+          "code" : {
             "type" : "string"
           },
           "receivedAt" : {
@@ -8105,6 +8165,9 @@
           },
           "channel" : {
             "enum" : [ "WEB", "ANDROID", "IOS", "SYSTEM" ],
+            "type" : "string"
+          },
+          "code" : {
             "type" : "string"
           },
           "incidentId" : {
@@ -12694,8 +12757,14 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "incidentCode" : {
+            "type" : "string"
+          },
           "incidentId" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "incidentTitle" : {
             "type" : "string"
           },
           "occurredAt" : {
@@ -13037,6 +13106,9 @@
       },
       "Incident" : {
         "properties" : {
+          "code" : {
+            "type" : "string"
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -13071,6 +13143,35 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "tickets" : {
+            "items" : {
+              "$ref" : "#/components/schemas/IncidentTicketSummary"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "IncidentTicketSummary" : {
+        "properties" : {
+          "category" : {
+            "enum" : [ "ORDER", "ATTEMPT", "RESULT", "AI", "OTHER", "QUESTION" ],
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "NEW", "IN_PROGRESS", "RESOLVED" ],
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "ticketId" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -19088,6 +19189,21 @@
         "required" : [ "sourceBlocks", "usedIn" ],
         "type" : "object"
       },
+      "QueueOption" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "defaultIntake" : {
+            "type" : "boolean"
+          },
+          "queueId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "QueuePage" : {
         "properties" : {
           "items" : {
@@ -21591,6 +21707,9 @@
       },
       "TicketReceipt" : {
         "properties" : {
+          "code" : {
+            "type" : "string"
+          },
           "receivedAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -21614,6 +21733,9 @@
         "properties" : {
           "category" : {
             "enum" : [ "ORDER", "ATTEMPT", "RESULT", "AI", "OTHER" ],
+            "type" : "string"
+          },
+          "code" : {
             "type" : "string"
           },
           "latestVisibleAt" : {
@@ -57210,6 +57332,172 @@
         "tags" : [ "support-desk-controller" ]
       }
     },
+    "/api/v1/admin/support/tickets/{id}/assignees" : {
+      "get" : {
+        "operationId" : "listSupportTicketAssignees",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AssigneeOption"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "tags" : [ "workflow-controller" ]
+      }
+    },
     "/api/v1/admin/support/tickets/{id}/assignments" : {
       "post" : {
         "operationId" : "assignSupportTicket",
@@ -58967,6 +59255,156 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/Applied"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "tags" : [ "workflow-controller" ]
+      }
+    },
+    "/api/v1/admin/support/tickets/{id}/transfer-queues" : {
+      "get" : {
+        "operationId" : "listSupportTransferQueues",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/QueueOption"
+                  },
+                  "type" : "array"
                 }
               }
             },

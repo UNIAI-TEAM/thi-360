@@ -1,5 +1,6 @@
 package vn.unicom.thi360.identity.spi;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -11,6 +12,14 @@ public interface OperationsAccess {
     enum MetricGroup { COMMERCE, EXAM_LEARNING, AI, SUPPORT }
     enum ReportDetail { TOTALS, ORDER_DETAILS, TICKET_DETAILS }
     enum QueueAction { VIEW, MODIFY }
+
+    record QueueAssigneeCandidate(
+            Realm realm,
+            UUID id,
+            String fullName,
+            String username,
+            String email,
+            boolean platformAdmin) {}
 
     record Session(UUID principalId, Realm realm, String sessionId) {
         public Session {
@@ -50,4 +59,9 @@ public interface OperationsAccess {
 
     /** Also verify the authenticated downloader owns this server-stored grant. */
     void requireDownload(ExportGrant grant);
+
+    /** List active principals eligible to be assigned a ticket in {@code queueId} (APP staff with modify rights + all MASTER platform admins). */
+    default List<QueueAssigneeCandidate> eligibleAssignees(UUID queueId, String query, int limit) {
+        return List.of();
+    }
 }

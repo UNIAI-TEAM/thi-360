@@ -37,6 +37,7 @@ import java.util.*;
 @Transactional
 class TicketIntake implements SupportCaseChanges {
     private final SupportRecords records;
+    private final SupportCodeGenerator codes;
     private final JdbcClient db;
     private final OperationsAccess access;
     private final UserDirectory users;
@@ -51,6 +52,7 @@ class TicketIntake implements SupportCaseChanges {
 
     TicketIntake(
             SupportRecords records,
+            SupportCodeGenerator codes,
             JdbcClient db,
             OperationsAccess access,
             UserDirectory users,
@@ -63,6 +65,7 @@ class TicketIntake implements SupportCaseChanges {
             ObjectProvider<AiSourceReader> aiSources,
             @Value("${thi360.operations.intake.queue-id:}") Optional<UUID> initialQueue) {
         this.records = records;
+        this.codes = codes;
         this.db = db;
         this.access = access;
         this.users = users;
@@ -116,15 +119,17 @@ class TicketIntake implements SupportCaseChanges {
         if (existing.isPresent()) return replayTicket(existing.get(), fingerprint);
         UUID queue = initialQueue.orElseThrow(ForbiddenException::new);
         permit();
+        String code = codes.nextTicketCode();
         int inserted =
                 db.sql(
                                 """
-INSERT INTO support.ticket(id,owner_id,request_key,fingerprint,queue_id,category,channel,
-    app_version,source_id,related_id,received_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+INSERT INTO support.ticket(id,code,owner_id,request_key,fingerprint,queue_id,category,channel,
+    app_version,source_id,related_id,received_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(owner_id,request_key) DO NOTHING
 """)
                         .params(
                                 id,
+                                code,
                                 owner,
                                 cmd.requestKey(),
                                 fingerprint,
@@ -217,7 +222,8 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 ref != null && visible(t.owner(), ref) ? ref : null,
                 row.latestVisibleAt(),
                 null,
-                row.shortTitle());
+                row.shortTitle(),
+                t.code());
     }
 
     MessageReceipt add(UUID id, AddMessage cmd) {
@@ -281,7 +287,10 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 .map(Ticket::id)
                 .toList();
         var conflicts = records.questionConflicts(questionIds);
-        return p.project(rows, Ticket::id, t -> desk(t, null, conflicts.get(t.id()), null, null));
+        return p.project(
+                rows,
+                Ticket::id,
+                t -> desk(t, null, conflicts.get(t.id()), null, null, null, null, null, initialQueue));
     }
 
     private static DeskTicket desk(
@@ -289,9 +298,14 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
             DeskDestination destination,
             QuestionConflictInfo conflict,
             UserDirectory.UserDetailSummary owner,
-            DeskAssignee assignee) {
+            DeskAssignee assignee,
+            String summary,
+            Instant responseDueAt,
+            DeskIncidentSummary incident,
+            Optional<UUID> defaultIntakeQueueId) {
+        boolean isDefaultQueue = defaultIntakeQueueId.map(t.queue()::equals).orElse(false);
         return new DeskTicket(
-                new DeskTicketView(t.id(), t.category(), t.state(), t.received(), t.related()),
+                new DeskTicketView(t.id(), t.category(), t.state(), t.received(), t.related(), t.code()),
                 t.queue(),
                 t.owner(),
                 t.version(),
@@ -301,7 +315,12 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 SupportDisplay.displayName(owner),
                 owner == null ? null : SupportDisplay.safeUsername(owner.username()),
                 owner == null ? null : SupportDisplay.maskEmail(owner.email()),
-                assignee);
+                assignee,
+                summary,
+                responseDueAt,
+                incident,
+                SupportDisplay.queueShortCode(t.queue()),
+                isDefaultQueue);
     }
 
     private Ticket staffTicket(OperationsAccess.Session session, UUID id, QueueAction action) {
@@ -331,7 +350,21 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                     SupportDisplay.displayName(summary),
                     summary == null ? null : SupportDisplay.safeUsername(summary.username()));
         }
-        return desk(ticket, destination, conflict, owner, assignee);
+        String summary = records.ticketSummary(ticket.id(), clock.instant()).orElse(null);
+        Instant responseDueAt = ticket.state() == State.RESOLVED
+                ? null
+                : records.openResponseDueAt(ticket.id()).orElse(null);
+        DeskIncidentSummary incident = records.incidentSummary(ticket.incidentId()).orElse(null);
+        return desk(
+                ticket,
+                destination,
+                conflict,
+                owner,
+                assignee,
+                summary,
+                responseDueAt,
+                incident,
+                initialQueue);
     }
 
     private DeskDestination resolveDestination(OperationsAccess.Session session, Ticket ticket) {

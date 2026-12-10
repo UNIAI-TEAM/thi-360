@@ -30,6 +30,7 @@ class QuestionConflictService implements QuestionConflictIntake {
     private static final String UNIQUE_VIOLATION = "23505";
 
     private final JdbcClient db;
+    private final SupportCodeGenerator codes;
     private final AuditRecorder audit;
     private final Clock clock;
     private final ObjectMapper json;
@@ -37,11 +38,13 @@ class QuestionConflictService implements QuestionConflictIntake {
 
     QuestionConflictService(
             JdbcClient db,
+            SupportCodeGenerator codes,
             AuditRecorder audit,
             Clock clock,
             ObjectMapper json,
             @Value("${thi360.operations.intake.queue-id:}") Optional<UUID> initialQueue) {
         this.db = db;
+        this.codes = codes;
         this.audit = audit;
         this.clock = clock;
         this.json = json;
@@ -115,17 +118,18 @@ class QuestionConflictService implements QuestionConflictIntake {
 
     private UUID tryCreateOpenTicket(QuestionConflict conflict, UUID queue) {
         UUID ticketId = Ids.newId();
+        String code = codes.nextTicketCode();
         Instant at = clock.instant();
         String description = conflict.description().strip();
         byte[] fingerprint = hash("QUESTION", conflict.questionId(), conflict.versionNo(), conflict.outputId());
         db.sql("SAVEPOINT qc_open_ticket").update();
         try {
             db.sql("""
-                    INSERT INTO support.ticket(id, owner_id, request_key, fingerprint, queue_id,
+                    INSERT INTO support.ticket(id, code, owner_id, request_key, fingerprint, queue_id,
                         category, channel, source_id, received_at)
-                    VALUES (?, NULL, ?, ?, ?, 'QUESTION', 'SYSTEM', ?, ?)
+                    VALUES (?, ?, NULL, ?, ?, ?, 'QUESTION', 'SYSTEM', ?, ?)
                     """)
-                    .params(ticketId, "qc:" + ticketId, fingerprint, queue, conflict.outputId(), Timestamp.from(at))
+                    .params(ticketId, code, "qc:" + ticketId, fingerprint, queue, conflict.outputId(), Timestamp.from(at))
                     .update();
             db.sql("""
                     INSERT INTO support.question_conflict(ticket_id, question_id, question_version_no,

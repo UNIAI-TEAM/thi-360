@@ -247,7 +247,7 @@ function QuestionContextSection({
   desk: Desk;
 }) {
   const { tQuestion } = desk;
-  const code = question.questionCode ?? question.questionId;
+  const code = question.questionCode;
   return (
     <section className="space-y-3" aria-label={tQuestion("drawer.questionSection")}>
       <SectionTitle
@@ -394,9 +394,10 @@ export function AiSourceDrawer({
           <DrawerTitle>
             {tQuestion(variant === "question" ? "drawer.aiOutputTitle" : "drawer.sourceTitle")}
           </DrawerTitle>
-          <DrawerDescription className="flex flex-wrap items-center gap-2">
-            <span>{tQuestion("drawer.outputId")}:</span>
-            <span className="font-mono text-text">{outputId}</span>
+          <DrawerDescription>
+            {tQuestion(
+              variant === "question" ? "drawer.aiOutputDescription" : "drawer.sourceDescription",
+            )}
           </DrawerDescription>
         </DrawerHeader>
 

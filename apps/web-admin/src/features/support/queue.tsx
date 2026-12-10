@@ -21,7 +21,6 @@ import {
   Tooltip,
   cn,
   focusRing,
-  type StatusTone,
   type TableProps,
 } from "@thi360/ui";
 import { ArrowRight, Inbox, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
@@ -47,9 +46,10 @@ import {
   formatRelativeTime,
   formatSenderSummary,
   formatShortVietnamDateTime,
+  formatTicketCode,
   Notice,
   scopeOptions,
-  shortTicketCode,
+  ticketStateTone,
   useDesk,
   type Desk,
 } from "./shared";
@@ -61,16 +61,10 @@ type Row = Item & { ticketId: string };
 const SEARCH_DEBOUNCE_MS = 300;
 const RELATIVE_TICK_MS = 60_000;
 const ALL_VALUE = "__all__";
-const ADVANCED_FILTER_KEYS = ["from", "until", "oldestFirst", "accountId", "assigneeId"] as const;
+const ADVANCED_FILTER_KEYS = ["from", "until", "oldestFirst"] as const;
 
 function ticketHref(id: string, filters: string) {
   return "/support/" + encodeURIComponent(id) + (filters ? "?" + filters : "");
-}
-
-function stateTone(state: Row["state"]): StatusTone {
-  if (state === "RESOLVED") return "success";
-  if (state === "IN_PROGRESS") return "info";
-  return "neutral";
 }
 
 function ticketTitle(row: Row, desk: Desk): string {
@@ -78,7 +72,7 @@ function ticketTitle(row: Row, desk: Desk): string {
   if (summary) return summary;
   return desk.t("fallbackTitle", {
     category: categoryLabel(row.category, desk),
-    code: shortTicketCode(row.ticketId),
+    code: formatTicketCode(row.code, row.ticketId),
   });
 }
 
@@ -118,7 +112,7 @@ function TicketLink({
 
 function StateBadge({ state, t }: { state: Row["state"]; t: Desk["t"] }) {
   return state ? (
-    <StatusChip tone={stateTone(state)}>{t(state)}</StatusChip>
+    <StatusChip tone={ticketStateTone(state)}>{t(state)}</StatusChip>
   ) : (
     <span className="text-text-muted">{t("unknown")}</span>
   );
@@ -293,10 +287,17 @@ function QueueRows({
         cell: ({ row }) => {
           const item = row.original;
           const title = ticketTitle(item, desk);
+          const displayCode = item.code?.trim();
           return (
             <div className="flex min-w-56 max-w-md flex-col items-start gap-1 py-1">
               <TicketLink id={item.ticketId} filters={filters} label={title} />
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-text-muted">
+                {displayCode && (
+                  <>
+                    <span className="font-mono text-text-secondary">{displayCode}</span>
+                    <span aria-hidden>·</span>
+                  </>
+                )}
                 <span>{categoryLabel(item.category, desk)}</span>
                 {item.sourceLabel && (
                   <>
@@ -368,7 +369,7 @@ function QueueRows({
       cards={{
         render: (row) => {
           const title = ticketTitle(row, desk);
-          const subtitle = [categoryLabel(row.category, desk), row.sourceLabel]
+          const subtitle = [row.code?.trim(), categoryLabel(row.category, desk), row.sourceLabel]
             .filter(Boolean)
             .join(" · ");
           const deadlineStatus = classifyResponseDeadline(row.responseDueAt, row.state, nowMs);
@@ -427,14 +428,12 @@ function QueueFilters({
   const { t } = desk;
   const advancedId = useId();
   const urlSearch = params.get("q") ?? params.get("code") ?? "";
-  const urlAccountId = params.get("accountId") ?? "";
-  const urlAssigneeId = params.get("assigneeId") ?? "";
   const urlCategory = params.get("category") ?? "";
   const urlUnassigned = params.get("unassigned") === "1";
   const urlFrom = params.get("from") ?? "";
   const urlUntil = params.get("until") ?? "";
   const urlOldest = params.get("oldestFirst") === "1";
-  const urlRealm = params.get("assigneeRealm") === "MASTER" ? "MASTER" : "APP";
+  const hasScopedAccount = Boolean(params.get("accountId"));
 
   const advancedCount = ADVANCED_FILTER_KEYS.filter((k) => Boolean(params.get(k))).length;
   const [expanded, setExpanded] = useState(() => advancedCount > 0);
@@ -444,20 +443,6 @@ function QueueFilters({
   if (syncedSearch !== urlSearch) {
     setSyncedSearch(urlSearch);
     setSearchDraft(urlSearch);
-  }
-
-  const [accountDraft, setAccountDraft] = useState(urlAccountId);
-  const [syncedAccount, setSyncedAccount] = useState(urlAccountId);
-  if (syncedAccount !== urlAccountId) {
-    setSyncedAccount(urlAccountId);
-    setAccountDraft(urlAccountId);
-  }
-
-  const [assigneeDraft, setAssigneeDraft] = useState(urlAssigneeId);
-  const [syncedAssignee, setSyncedAssignee] = useState(urlAssigneeId);
-  if (syncedAssignee !== urlAssigneeId) {
-    setSyncedAssignee(urlAssigneeId);
-    setAssigneeDraft(urlAssigneeId);
   }
 
   useEffect(() => {
@@ -473,32 +458,6 @@ function QueueFilters({
     return () => window.clearTimeout(timer);
   }, [searchDraft, urlSearch, onPatch]);
 
-  useEffect(() => {
-    const trimmed = accountDraft.trim();
-    if (trimmed === urlAccountId) return;
-    if (trimmed === "") {
-      onPatch({ accountId: null });
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      onPatch({ accountId: trimmed });
-    }, SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [accountDraft, urlAccountId, onPatch]);
-
-  useEffect(() => {
-    const trimmed = assigneeDraft.trim();
-    if (trimmed === urlAssigneeId) return;
-    if (trimmed === "") {
-      onPatch({ assigneeId: null, assigneeRealm: null });
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      onPatch({ assigneeId: trimmed, assigneeRealm: urlRealm, unassigned: null });
-    }, SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [assigneeDraft, urlAssigneeId, urlRealm, onPatch]);
-
   const hasAnyFilter = Array.from(params.keys()).some((k) => k !== "assigneeRealm");
 
   const categoryOptions = useMemo(
@@ -509,11 +468,6 @@ function QueueFilters({
     [desk, t],
   );
 
-  const realmOptions = useMemo(
-    () => (["APP", "MASTER"] as const).map((v) => ({ value: v, label: t(v) })),
-    [t],
-  );
-
   return (
     <form
       role="search"
@@ -522,15 +476,9 @@ function QueueFilters({
       onSubmit={(e) => {
         e.preventDefault();
         const trimmedQ = searchDraft.trim();
-        const trimmedAccount = accountDraft.trim();
-        const trimmedAssignee = assigneeDraft.trim();
         onPatch({
           q: trimmedQ || null,
           code: null,
-          accountId: trimmedAccount || null,
-          assigneeId: trimmedAssignee || null,
-          assigneeRealm: trimmedAssignee ? urlRealm : null,
-          ...(trimmedAssignee ? { unassigned: null } : {}),
         });
       }}
     >
@@ -607,6 +555,20 @@ function QueueFilters({
         </div>
       </div>
 
+      {hasScopedAccount && (
+        <div className="flex flex-wrap items-center gap-2 text-caption text-text-secondary">
+          <Badge>{t("filteredByStudent")}</Badge>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            onClick={() => onPatch({ accountId: null })}
+          >
+            {t("clearStudentFilter")}
+          </Button>
+        </div>
+      )}
+
       <ExpandablePanel id={advancedId} open={expanded}>
         <div className={FILTER_FORM + " border-t border-border pt-3"}>
           <FormField label={t("from")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
@@ -631,49 +593,6 @@ function QueueFilters({
                 value={urlUntil}
                 min={urlFrom || undefined}
                 onChange={(e) => onPatch({ until: e.target.value || null })}
-              />
-            )}
-          </FormField>
-
-          <FormField label={t("account")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
-            {(field) => (
-              <Input
-                {...field}
-                name="accountId"
-                type="text"
-                value={accountDraft}
-                onChange={(e) => setAccountDraft(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            )}
-          </FormField>
-
-          <FormField label={t("assignee")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
-            {(field) => (
-              <Input
-                {...field}
-                name="assigneeId"
-                type="text"
-                value={assigneeDraft}
-                onChange={(e) => setAssigneeDraft(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            )}
-          </FormField>
-
-          <FormField label={t("realm")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
-            {(field) => (
-              <Select
-                {...field}
-                value={urlRealm}
-                options={realmOptions}
-                onValueChange={(v) =>
-                  onPatch({
-                    assigneeRealm: v === "MASTER" ? "MASTER" : "APP",
-                  })
-                }
               />
             )}
           </FormField>

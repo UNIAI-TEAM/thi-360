@@ -103,20 +103,42 @@ describe("DESK offline transport",()=>{
     expect(row.questionConflict).toEqual(conflict);
     expect(row.ticket.category).toBe("QUESTION");
   });
-  it("preserves readable owner, assignee and destination label on desk tickets",async()=>{
+  it("preserves readable owner, assignee, short code, incident, queue and destination label on desk tickets",async()=>{
+    const incId = "00000000-0000-4000-8000-000000000077";
     const {c}=fixture(json({
       version:2,ownerId:id,queueId:other,channel:"WEB",
       ownerName:"Nguyễn Văn An",ownerUsername:"an.nv",ownerEmailMasked:"an***@example.com",
       assignee:{realm:"APP",id:other,displayName:"Trần Thị Hỗ Trợ",username:"support01"},
       destination:{kind:"ORDER",key:"DH20261210",label:"DH20261210"},
-      ticket:{ticketId:id,category:"ORDER",state:"IN_PROGRESS",receivedAt:"2026-12-10T02:00:00Z"},
+      summary:"Chưa thấy mở bài sau thanh toán",
+      responseDueAt:"2026-12-11T05:00:00Z",
+      incident:{incidentId:incId,code:"SC261210ABC123",title:"Gián đoạn thanh toán"},
+      queueCode:"NH-EB5AD7",
+      defaultIntakeQueue:true,
+      ticket:{ticketId:id,code:"HT261210XYZ999",category:"ORDER",state:"IN_PROGRESS",receivedAt:"2026-12-10T02:00:00Z"},
     }));
     const row = await api.getSupportDeskTicket(c,id);
+    expect(row.ticket.code).toBe("HT261210XYZ999");
+    expect(row.summary).toBe("Chưa thấy mở bài sau thanh toán");
+    expect(row.responseDueAt).toBe("2026-12-11T05:00:00Z");
+    expect(row.incident).toEqual({incidentId:incId,code:"SC261210ABC123",title:"Gián đoạn thanh toán"});
+    expect(row.queueCode).toBe("NH-EB5AD7");
+    expect(row.defaultIntakeQueue).toBe(true);
     expect(row.ownerName).toBe("Nguyễn Văn An");
     expect(row.ownerUsername).toBe("an.nv");
     expect(row.ownerEmailMasked).toBe("an***@example.com");
     expect(row.assignee).toEqual({realm:"APP",id:other,displayName:"Trần Thị Hỗ Trợ",username:"support01"});
     expect(row.destination).toEqual({kind:"ORDER",key:"DH20261210",label:"DH20261210"});
+  });
+  it("lists eligible assignees and transfer queues for a support ticket",async()=>{
+    const assignees = [{realm:"APP",id:other,displayName:"Trần Thị Hỗ Trợ",username:"support01",emailMasked:"su***@example.com",platformAdmin:false}];
+    const queues = [{queueId:other,code:"NH-000001",defaultIntake:false}];
+    const {c,calls}=fixture(json(assignees),json(queues));
+    expect(await api.listSupportTicketAssignees(c,id,{q:"Trần"})).toEqual(assignees);
+    expect(new URL(calls[0]!.url).pathname).toBe(`/api/v1/admin/support/tickets/${id}/assignees`);
+    expect(new URL(calls[0]!.url).searchParams.get("q")).toBe("Trần");
+    expect(await api.listSupportTransferQueues(c,id)).toEqual(queues);
+    expect(new URL(calls[1]!.url).pathname).toBe(`/api/v1/admin/support/tickets/${id}/transfer-queues`);
   });
   it("reads the published AI source with no-store and surfaces HTTP 403/404",async()=>{
     const outputId = "00000000-0000-4000-8000-000000000099";

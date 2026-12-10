@@ -1,7 +1,7 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { DeskHttpError, type components } from "@thi360/api-client";
-import { Button, StatusPage, Tooltip, cn, focusRing } from "@thi360/ui";
+import { Button, StatusPage, Tooltip, cn, focusRing, type StatusTone } from "@thi360/ui";
 import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import { Check, Copy, SearchX } from "lucide-react";
 import Link from "next/link";
@@ -86,6 +86,35 @@ export type ResponseDeadlineStatus = "overdue" | "soon" | "scheduled";
 
 export function shortTicketCode(ticketId: string): string {
   return ticketId.slice(0, 8);
+}
+
+export function formatTicketCode(code: string | undefined | null, ticketId: string): string {
+  const trimmed = code?.trim();
+  return trimmed ? trimmed : `#${shortTicketCode(ticketId)}`;
+}
+
+export function ticketStateTone(state: string | undefined): StatusTone {
+  if (state === "RESOLVED") return "success";
+  if (state === "IN_PROGRESS") return "info";
+  return "neutral";
+}
+
+export function formatQueueLabel(
+  queueCode: string | undefined | null,
+  defaultIntake: boolean | undefined,
+  t: Desk["t"],
+): string {
+  if (defaultIntake) return t("defaultIntakeQueue");
+  const trimmed = queueCode?.trim();
+  if (trimmed) return t("queueCodeLabel", { code: trimmed });
+  return t("unknown");
+}
+
+export function initialsFromName(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return (words[0]![0]! + words[words.length - 1]![0]!).toUpperCase();
 }
 
 export function formatShortVietnamDateTime(value: string): string | null {

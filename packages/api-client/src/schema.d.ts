@@ -2981,6 +2981,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/support/tickets/{id}/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSupportTicketAssignees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/support/tickets/{id}/assignments": {
         parameters: {
             query?: never;
@@ -3167,6 +3183,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["recordSupportTechnicalResponse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/support/tickets/{id}/transfer-queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSupportTransferQueues"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5625,6 +5657,16 @@ export interface components {
             scopeLabel?: components["schemas"]["LocalizedName"];
             /** Format: int32 */
             versionNo: number;
+        };
+        AssigneeOption: {
+            displayName?: string;
+            emailMasked?: string;
+            /** Format: uuid */
+            id?: string;
+            platformAdmin?: boolean;
+            /** @enum {string} */
+            realm?: "APP" | "MASTER";
+            username?: string;
         };
         AttemptActivityDay: {
             day: string;
@@ -8371,6 +8413,12 @@ export interface components {
             kind: "ORDER" | "ATTEMPT" | "AI_OUTPUT";
             label?: string;
         };
+        DeskIncidentSummary: {
+            code: string;
+            /** Format: uuid */
+            incidentId: string;
+            title: string;
+        };
         DeskMessage: {
             files?: components["schemas"]["VisibleFile"][];
             /** @enum {string} */
@@ -8385,15 +8433,21 @@ export interface components {
             assignee?: components["schemas"]["DeskAssignee"];
             /** @enum {string} */
             channel?: "WEB" | "ANDROID" | "IOS" | "SYSTEM";
+            defaultIntakeQueue?: boolean;
             destination?: components["schemas"]["DeskDestination"];
+            incident?: components["schemas"]["DeskIncidentSummary"];
             ownerEmailMasked?: string;
             /** Format: uuid */
             ownerId?: string;
             ownerName?: string;
             ownerUsername?: string;
             questionConflict?: components["schemas"]["QuestionConflictInfo"];
+            queueCode?: string;
             /** Format: uuid */
             queueId?: string;
+            /** Format: date-time */
+            responseDueAt?: string;
+            summary?: string;
             ticket?: components["schemas"]["DeskTicketView"];
             /** Format: int64 */
             version?: number;
@@ -8401,6 +8455,7 @@ export interface components {
         DeskTicketView: {
             /** @enum {string} */
             category: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER" | "QUESTION";
+            code?: string;
             /** Format: date-time */
             receivedAt: string;
             /** Format: uuid */
@@ -8617,6 +8672,7 @@ export interface components {
             category?: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER" | "QUESTION";
             /** @enum {string} */
             channel?: "WEB" | "ANDROID" | "IOS" | "SYSTEM";
+            code?: string;
             /** Format: uuid */
             incidentId?: string;
             /** Format: date-time */
@@ -10499,8 +10555,10 @@ export interface components {
             actor?: components["schemas"]["Recipient"];
             /** Format: date-time */
             humanResponseAt?: string;
+            incidentCode?: string;
             /** Format: uuid */
             incidentId?: string;
+            incidentTitle?: string;
             /** Format: date-time */
             occurredAt?: string;
             /** Format: date-time */
@@ -10707,6 +10765,7 @@ export interface components {
             validSets?: number;
         };
         Incident: {
+            code?: string;
             /** Format: date-time */
             createdAt?: string;
             /** Format: uuid */
@@ -10720,6 +10779,17 @@ export interface components {
         IncidentDetail: {
             incident?: components["schemas"]["Incident"];
             ticketIds?: string[];
+            tickets?: components["schemas"]["IncidentTicketSummary"][];
+        };
+        IncidentTicketSummary: {
+            /** @enum {string} */
+            category?: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER" | "QUESTION";
+            code?: string;
+            /** @enum {string} */
+            state?: "NEW" | "IN_PROGRESS" | "RESOLVED";
+            summary?: string;
+            /** Format: uuid */
+            ticketId?: string;
         };
         /** @description Khoảng giá trị của các đường đang phục vụ; min bằng max khi mọi đường như nhau */
         IntRange: {
@@ -13572,6 +13642,12 @@ export interface components {
             /** @description Các dòng sổ đã dùng (xem trước, công bố, lượt thi) */
             usedIn: components["schemas"]["LedgerRef"][];
         };
+        QueueOption: {
+            code?: string;
+            defaultIntake?: boolean;
+            /** Format: uuid */
+            queueId?: string;
+        };
         QueuePage: {
             items?: components["schemas"]["Entry"][];
             nextCursor?: string;
@@ -14740,6 +14816,7 @@ export interface components {
             status?: "APPLIED" | "ALREADY_APPLIED" | "UNCHANGED";
         };
         TicketReceipt: {
+            code?: string;
             /** Format: date-time */
             receivedAt?: string;
             requestKey: string;
@@ -14751,6 +14828,7 @@ export interface components {
         TicketView: {
             /** @enum {string} */
             category: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER";
+            code?: string;
             /** Format: date-time */
             latestVisibleAt?: string;
             /** Format: date-time */
@@ -43815,6 +43893,139 @@ export interface operations {
             };
         };
     };
+    listSupportTicketAssignees: {
+        parameters: {
+            query?: {
+                q?: string;
+                size?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AssigneeOption"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     assignSupportTicket: {
         parameters: {
             query?: never;
@@ -45305,6 +45516,136 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Applied"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listSupportTransferQueues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["QueueOption"][];
                 };
             };
             /** @description Bad Request */

@@ -1,26 +1,31 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import * as api from "@thi360/api-client";
+import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { Detail } from "./detail";
 import { Queue } from "./queue";
 
 const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
+const sessionState = vi.hoisted(() => ({
+  status: "ready" as const,
+  session: { realm: "APP" as "APP" | "MASTER", id: "agent", permissions: ["SUPPORT.VIEW"] },
+}));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.search),
   useRouter: () => ({ replace: nav.replace }),
 }));
 vi.mock("@/features/session/session-provider", () => ({
-  useSession: () => ({
-    status: "ready",
-    session: { realm: "APP", id: "agent", permissions: ["SUPPORT.VIEW"] },
-  }),
+  useSession: () => sessionState,
 }));
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   nav.search = "";
   nav.replace.mockClear();
+  sessionState.session.realm = "APP";
+  sessionState.session.id = "agent";
+  sessionState.session.permissions = ["SUPPORT.VIEW"];
   history.replaceState(null, "", "/");
 });
 
@@ -87,6 +92,7 @@ it.each([320, 1100])(
       items: [
         {
           ticketId: id,
+          code: "HT261210ABC123",
           accountId: studentId,
           ownerName: "Nguyễn Văn An",
           ownerUsername: "an.nv",
@@ -104,6 +110,7 @@ it.each([320, 1100])(
         },
         {
           ticketId: nextId,
+          code: "HT261210DEF456",
           accountId: studentId,
           ownerName: "Lê Minh Bình",
           ownerEmailMasked: "le***@gmail.com",
@@ -124,6 +131,7 @@ it.each([320, 1100])(
     expect(area).toContainElement(link);
 
     const row = link.closest(width === 320 ? "li" : "tr")!;
+    expect(row).toHaveTextContent("HT261210ABC123");
     expect(row).toHaveTextContent("Nguyễn Văn An");
     expect(row).toHaveTextContent("an.nv · an***@gmail.com");
     expect(row).toHaveTextContent("Đơn hàng");
@@ -278,10 +286,11 @@ it.each([
   expect(await within(results).findByText(message)).toBeVisible();
 });
 
-it("shows student and assignee names in Detail header and keeps full IDs with copy buttons in secondary info", async () => {
+it("shows short code, student and assignee names in Detail without raw UUIDs and copies short code", async () => {
   const id = "05d69396-9182-43ce-bb90-815947b821b1";
   const ownerId = "3bfe2b17-c13a-45c8-aa65-86a966975d3e";
   const staffId = "8b0d3c1e-5f2a-4c7d-9e1b-2a3c4d5e6f70";
+  const shortCode = "HT261210XYZ999";
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
@@ -291,14 +300,18 @@ it("shows student and assignee names in Detail header and keeps full IDs with co
   vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue({
     version: 2,
     queueId: "queue-1",
+    queueCode: "NH-EB5AD7",
+    defaultIntakeQueue: true,
     ownerId,
     ownerName: "Nguyễn Văn An",
     ownerUsername: "an.nv",
     ownerEmailMasked: "an***@gmail.com",
     assignee: { realm: "APP", id: staffId, displayName: "Trần Thị Hỗ Trợ", username: "support01" },
+    summary: "Đã thanh toán nhưng chưa mở bài thi",
     channel: "WEB",
     ticket: {
       ticketId: id,
+      code: shortCode,
       category: "ORDER",
       state: "IN_PROGRESS",
       receivedAt: "2026-12-10T05:00:00Z",
@@ -311,14 +324,146 @@ it("shows student and assignee names in Detail header and keeps full IDs with co
   });
 
   renderWithProviders(<Detail id={id} />);
-  expect(await screen.findByText("Nguyễn Văn An (an.nv · an***@gmail.com)")).toBeVisible();
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Đã thanh toán nhưng chưa mở bài thi" }),
+  ).toBeVisible();
+  expect(screen.getByText("Nguyễn Văn An (an.nv · an***@gmail.com)")).toBeVisible();
   expect(screen.getByText("Trần Thị Hỗ Trợ")).toBeVisible();
+  expect(screen.getByText("Nhóm tiếp nhận mặc định")).toBeVisible();
+  expect(screen.getAllByText(shortCode).length).toBeGreaterThanOrEqual(1);
 
-  // Secondary metadata keeps full IDs with copy actions
-  expect(screen.getByText(id)).toBeVisible();
-  expect(screen.getByText(ownerId)).toBeVisible();
-  expect(screen.getByText(staffId)).toBeVisible();
+  // Raw UUIDs must NOT appear anywhere in visible text
+  expect(document.body).not.toHaveTextContent(id);
+  expect(document.body).not.toHaveTextContent(ownerId);
+  expect(document.body).not.toHaveTextContent(staffId);
 
-  fireEvent.click(screen.getByRole("button", { name: "Sao chép Mã phiếu" }));
-  await waitFor(() => expect(writeText).toHaveBeenCalledWith(id));
+  fireEvent.click(screen.getAllByRole("button", { name: "Sao chép Mã phiếu" })[0]!);
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(shortCode));
+});
+
+it("shows primary action and More menu items strictly according to ticket state and available options", async () => {
+  const id = "05d69396-9182-43ce-bb90-815947b821b1";
+  const incId = "05d69396-9182-43ce-bb90-815947b82222";
+  const otherQueueId = "05d69396-9182-43ce-bb90-815947b82333";
+  sessionState.session.permissions = ["SUPPORT.VIEW", "SUPPORT.MODIFY"];
+  const user = userEvent.setup();
+
+  const getTicket = vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue({
+    version: 1,
+    queueId: "queue-1",
+    queueCode: "NH-EB5AD7",
+    defaultIntakeQueue: true,
+    ownerId: "owner-1",
+    ownerName: "Nguyễn Văn An",
+    summary: "Cần hỗ trợ thanh toán",
+    channel: "WEB",
+    ticket: {
+      ticketId: id,
+      code: "HT261210NEW001",
+      category: "ORDER",
+      state: "NEW",
+      receivedAt: "2026-12-10T05:00:00Z",
+    },
+  });
+  vi.spyOn(api, "listSupportDeskMessages").mockResolvedValue({
+    publicMessages: [],
+    internalNotes: [],
+    nextCursor: undefined,
+  });
+  vi.spyOn(api, "getSupportTicketHistory").mockResolvedValue({ items: [] });
+  vi.spyOn(api, "listSupportTicketAssignees").mockResolvedValue([
+    {
+      realm: "APP",
+      id: "agent",
+      displayName: "Nhân viên Hiện Tại",
+      username: "agent",
+      emailMasked: "ag***@example.com",
+      platformAdmin: false,
+    },
+  ]);
+  vi.spyOn(api, "listSupportTransferQueues").mockResolvedValue([
+    { queueId: otherQueueId, code: "NH-OTHER1", defaultIntake: false },
+  ]);
+  vi.spyOn(api, "listSupportIncidents").mockResolvedValue({
+    items: [{ incidentId: incId, code: "SC261210INC001", title: "Gián đoạn VNPAY" }],
+    total: 1,
+  });
+
+  const view = renderWithProviders(<Detail id={id} />);
+
+  // NEW + unassigned: primary is "Nhận xử lý", "Đóng phiếu" is hidden
+  expect(await screen.findByRole("button", { name: "Nhận xử lý" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Đóng phiếu" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Giao cho nhân viên" })).toBeVisible();
+
+  // Open More menu: "Liên kết sự cố" & "Chuyển nhóm" visible; "Gỡ liên kết sự cố" hidden
+  await user.click(screen.getByRole("button", { name: "Thêm" }));
+  expect(await screen.findByRole("menuitem", { name: "Liên kết sự cố" })).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: "Chuyển nhóm" })).toBeVisible();
+  expect(screen.queryByRole("menuitem", { name: "Gỡ liên kết sự cố" })).toBeNull();
+  await user.keyboard("{Escape}");
+
+  // Now switch to IN_PROGRESS + assigned + linked incident
+  getTicket.mockResolvedValue({
+    version: 3,
+    queueId: "queue-1",
+    queueCode: "NH-EB5AD7",
+    defaultIntakeQueue: true,
+    ownerId: "owner-1",
+    ownerName: "Nguyễn Văn An",
+    assignee: { realm: "APP", id: "agent", displayName: "Nhân viên Hiện Tại", username: "agent" },
+    incident: { incidentId: incId, code: "SC261210INC001", title: "Gián đoạn VNPAY" },
+    summary: "Cần hỗ trợ thanh toán",
+    channel: "WEB",
+    ticket: {
+      ticketId: id,
+      code: "HT261210NEW001",
+      category: "ORDER",
+      state: "IN_PROGRESS",
+      receivedAt: "2026-12-10T05:00:00Z",
+    },
+  });
+  await act(async () => {
+    await view.client.invalidateQueries({ queryKey: ["desk-ticket"] });
+  });
+
+  // IN_PROGRESS + assigned: primary is "Đóng phiếu", "Nhận xử lý" is hidden
+  expect(await screen.findByRole("button", { name: "Đóng phiếu" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Nhận xử lý" })).toBeNull();
+
+  // More menu now hides "Liên kết sự cố" and shows "Gỡ liên kết sự cố"
+  await user.click(screen.getByRole("button", { name: "Thêm" }));
+  expect(await screen.findByRole("menuitem", { name: "Gỡ liên kết sự cố" })).toBeVisible();
+  expect(screen.queryByRole("menuitem", { name: "Liên kết sự cố" })).toBeNull();
+
+  // Clicking "Gỡ liên kết sự cố" pre-selects the linked incident (no manual UUID typing!)
+  await user.click(screen.getByRole("menuitem", { name: "Gỡ liên kết sự cố" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent("SC261210INC001");
+  expect(dialog).toHaveTextContent("Gián đoạn VNPAY");
+  expect(dialog).not.toHaveTextContent(incId);
+  await user.click(within(dialog).getByRole("button", { name: "Hủy" }));
+
+  // Switch to RESOLVED: all write actions and inline composers disappear
+  getTicket.mockResolvedValue({
+    version: 4,
+    queueId: "queue-1",
+    ownerId: "owner-1",
+    ownerName: "Nguyễn Văn An",
+    summary: "Cần hỗ trợ thanh toán",
+    ticket: {
+      ticketId: id,
+      code: "HT261210NEW001",
+      category: "ORDER",
+      state: "RESOLVED",
+      receivedAt: "2026-12-10T05:00:00Z",
+    },
+  });
+  await act(async () => {
+    await view.client.invalidateQueries({ queryKey: ["desk-ticket"] });
+  });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Đóng phiếu" })).toBeNull());
+  expect(screen.queryByRole("button", { name: "Giao cho nhân viên" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Thêm" })).toBeNull();
+  expect(screen.getByText("Phiếu đã đóng và không thể gửi thêm phản hồi.")).toBeVisible();
 });

@@ -1,8 +1,11 @@
 package vn.unicom.thi360.identity.application.scope;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -226,6 +229,90 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
             throw new ForbiddenException();
         }
         recheckExport(grant);
+    }
+
+    @Override
+    public List<QueueAssigneeCandidate> eligibleAssignees(UUID queueId, String query, int limit) {
+        if (queueId == null || limit <= 0) {
+            return List.of();
+        }
+        int capped = Math.clamp(limit, 1, 100);
+        String trimmed = query == null || query.isBlank() ? null : query.strip().toLowerCase(Locale.ROOT);
+        String pattern = trimmed == null
+                ? null
+                : "%" + trimmed.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+
+        List<QueueAssigneeCandidate> results = new ArrayList<>();
+        // APP staff: active user account with QUEUE grant on queueId + live SUPPORT.VIEW & SUPPORT.MODIFY permissions.
+        String appSql = """
+                SELECT u.id, u.full_name, u.username, u.email
+                FROM identity.ops_group_grant g
+                JOIN identity.user_account u ON u.id = g.principal_id
+                WHERE g.realm = 'APP'
+                  AND g.kind = 'QUEUE'
+                  AND g.group_key = ?
+                  AND u.status = 2
+                  AND u.deleted_at IS NULL
+                """
+                + (pattern == null
+                        ? ""
+                        : """
+                          AND (u.username_normalized LIKE ? ESCAPE '\\'
+                               OR (u.email_normalized IS NOT NULL AND u.email_normalized LIKE ? ESCAPE '\\')
+                               OR LOWER(u.full_name) LIKE ? ESCAPE '\\')
+                          """)
+                + " ORDER BY LOWER(u.full_name) ASC, LOWER(u.username) ASC LIMIT ?";
+        Object[] appArgs = pattern == null
+                ? new Object[] {queueId.toString(), capped * 2}
+                : new Object[] {queueId.toString(), pattern, pattern, pattern, capped * 2};
+        var appCandidates = jdbc.query(
+                appSql,
+                (rs, i) -> new QueueAssigneeCandidate(
+                        Realm.APP,
+                        rs.getObject("id", UUID.class),
+                        rs.getString("full_name"),
+                        rs.getString("username"),
+                        rs.getString("email"),
+                        false),
+                appArgs);
+        for (var candidate : appCandidates) {
+            if (results.size() >= capped) {
+                break;
+            }
+            PermissionSet perms = authz.currentManagePermissions(candidate.id());
+            if (QUEUE_MODIFY.stream().allMatch(p -> perms.hasCode(p.code()))) {
+                results.add(candidate);
+            }
+        }
+
+        // MASTER platform admins bypass all queue scopes and are always eligible assignees.
+        if (results.size() < capped) {
+            int remaining = capped - results.size();
+            String masterSql = """
+                    SELECT id, username
+                    FROM identity.platform_admin
+                    """
+                    + (pattern == null ? "" : " WHERE LOWER(username) LIKE ? ESCAPE '\\'")
+                    + " ORDER BY LOWER(username) ASC LIMIT ?";
+            Object[] masterArgs = pattern == null
+                    ? new Object[] {remaining}
+                    : new Object[] {pattern, remaining};
+            var masters = jdbc.query(
+                    masterSql,
+                    (rs, i) -> {
+                        String username = rs.getString("username");
+                        return new QueueAssigneeCandidate(
+                                Realm.MASTER,
+                                rs.getObject("id", UUID.class),
+                                username,
+                                username,
+                                null,
+                                true);
+                    },
+                    masterArgs);
+            results.addAll(masters);
+        }
+        return List.copyOf(results);
     }
 
     private Set<MetricGroup> metrics(Session session) {

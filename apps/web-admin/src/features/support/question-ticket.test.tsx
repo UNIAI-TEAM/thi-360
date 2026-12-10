@@ -66,7 +66,7 @@ it.each([
       messages: locale === "en" ? en : viMessages,
     });
     const link = await screen.findByRole("link", {
-      name: `${category} #${ticketId.slice(0, 8)}`,
+      name: `${category} · #${ticketId.slice(0, 8)}`,
     });
     const area = screen.getByRole(role, { name: queueName });
     const row = link.closest(rowRole)!;
@@ -132,13 +132,13 @@ it("shows question conflict details and opens the published AI output drawer", a
 
   expect(await screen.findByText("Thông tin lỗi câu hỏi")).toBeVisible();
   expect(screen.getByText("SYSTEM")).toBeVisible();
-  expect(screen.getByText(questionId)).toBeVisible();
+  expect(screen.queryByText(questionId)).toBeNull();
   expect(screen.getByText("Phiên bản 3")).toBeVisible();
   expect(screen.getByText("2 lần báo")).toBeVisible();
   expect(screen.getByText("Đề ghi bốn số hạng, chú thích ghi năm số hạng.")).toBeVisible();
   expect(readAi).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole("button", { name: "Mở bản AI" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Mở bản AI" })[0]!);
   const drawer = await screen.findByRole("dialog");
   expect(readAi).toHaveBeenCalledWith(expect.anything(), ticketId);
   expect(within(drawer).getByText("Bản AI đã công bố")).toBeVisible();
@@ -188,7 +188,7 @@ it("allows platform admin (MASTER realm) to inspect internal question tickets an
   });
 
   renderWithProviders(<Detail id={ticketId} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Mở bản AI" }));
+  fireEvent.click((await screen.findAllByRole("button", { name: "Mở bản AI" }))[0]!);
   const drawer = await screen.findByRole("dialog");
   expect(await within(drawer).findByText("Nội dung AI cho platform admin.")).toBeVisible();
 });
@@ -240,7 +240,7 @@ it("renders question conflict details and AI drawer in English without Vietnames
   expect(await screen.findByText("Question issue details")).toBeVisible();
   expect(screen.getByText("Version 3")).toBeVisible();
   expect(screen.getByText("2 reports")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Open AI output" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Open AI output" })[0]!);
   const drawer = await screen.findByRole("dialog");
   expect(await within(drawer).findByText("Four terms add up to 26.")).toBeVisible();
   expect(within(drawer).getByText("Correct answer")).toBeVisible();

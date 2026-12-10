@@ -1,5 +1,7 @@
 package vn.unicom.thi360.support.intake;
 
+import java.util.Locale;
+import java.util.UUID;
 import vn.unicom.thi360.identity.spi.UserDirectory.UserDetailSummary;
 import vn.unicom.thi360.identity.spi.UserDirectory.UserSummary;
 
@@ -8,6 +10,13 @@ public final class SupportDisplay {
     public static final int QUEUE_SUMMARY_MAX_CHARS = 140;
 
     private SupportDisplay() {}
+
+    public static String queueShortCode(UUID queueId) {
+        if (queueId == null) {
+            return null;
+        }
+        return "NH-" + queueId.toString().substring(0, 6).toUpperCase(Locale.ROOT);
+    }
 
     public static String truncateSummary(String raw, int maxCodePoints) {
         if (raw == null || maxCodePoints < 2) {

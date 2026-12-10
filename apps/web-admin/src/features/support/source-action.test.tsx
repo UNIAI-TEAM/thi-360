@@ -61,40 +61,44 @@ it("never builds a destination from the ticket or owner when the source does not
   for(const link of screen.getAllByRole("link")) expect(link.getAttribute("href")).not.toMatch(/\/(orders|attempts|grading)\//);
 });
 
-it("assigns the ticket to the chosen account realm",async()=>{
+it("assigns the ticket to the selected platform admin from the searchable dropdown without typing UUIDs",async()=>{
   operator.permissions=["SUPPORT.VIEW","SUPPORT.MODIFY"];
   const staff="8b0d3c1e-5f2a-4c7d-9e1b-2a3c4d5e6f70";
-  vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue({version:5,ownerId:"owner",queueId:"team",
-    ticket:{ticketId:id,category:"OTHER",state:"IN_PROGRESS",receivedAt:"2026-12-02T10:00:00Z"}});
+  vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue({version:5,ownerId:"owner",ownerName:"Nguyễn Văn An",queueId:"team",
+    ticket:{ticketId:id,code:"HT261210ABC123",category:"OTHER",state:"IN_PROGRESS",receivedAt:"2026-12-02T10:00:00Z"}});
   vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({publicMessages:[],internalNotes:[],nextCursor:undefined});
   vi.spyOn(api,"getSupportTicketHistory").mockResolvedValue({items:[]});
-  const assign=vi.spyOn(api,"assignSupportTicket").mockResolvedValue(undefined as never);
+  vi.spyOn(api,"listSupportTicketAssignees").mockResolvedValue([
+    {realm:"MASTER",id:staff,displayName:"platform.root",username:"platform.root",platformAdmin:true},
+  ]);
+  const assign=vi.spyOn(api,"assignSupportTicket").mockResolvedValue({transitionId:"t1",version:6});
   renderWithProviders(<Detail id={id}/>);
-  fireEvent.click(await screen.findByRole("button",{name:"Giao cho nhân viên"}));
   const user=userEvent.setup();
-  const realm=screen.getByRole("combobox",{name:"Loại tài khoản phụ trách"});
-  expect(realm).toHaveTextContent("Ứng dụng");
-  fireEvent.change(screen.getByLabelText("Mã người phụ trách"),{target:{value:staff}});
-  await user.click(realm);
-  await user.click(await screen.findByRole("option",{name:"Nền tảng"}));
-  fireEvent.click(screen.getByRole("button",{name:"Xác nhận"}));
+  await user.click(await screen.findByRole("button",{name:"Giao cho nhân viên"}));
+  const dialog=await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent("HT261210ABC123");
+  expect(dialog).toHaveTextContent("Nguyễn Văn An");
+  expect(dialog).not.toHaveTextContent(id);
+  expect(within(dialog).getByRole("button",{name:"Xác nhận"})).toBeDisabled();
+  await user.click(within(dialog).getByRole("combobox",{name:"Chọn nhân viên phụ trách"}));
+  await user.click(await screen.findByRole("option",{name:/platform\.root/}));
+  await user.click(within(dialog).getByRole("button",{name:"Xác nhận"}));
   await vi.waitFor(()=>expect(assign).toHaveBeenCalledWith(expect.anything(),id,{expectedVersion:5,recipient:{realm:"MASTER",id:staff}}));
 });
 
-it("keeps the open case and its reply draft when a background read fails",async()=>{
+it("keeps the open case and its inline reply draft when a background read fails",async()=>{
   operator.permissions=["SUPPORT.VIEW","SUPPORT.MODIFY"];
   const ticket=vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue({version:6,ownerId:"owner",queueId:"team",
     ticket:{ticketId:id,category:"OTHER",state:"IN_PROGRESS",receivedAt:"2026-12-02T10:00:00Z"}});
   vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({publicMessages:[],internalNotes:[],nextCursor:undefined});
   vi.spyOn(api,"getSupportTicketHistory").mockResolvedValue({items:[]});
   const {client}=renderWithProviders(<Detail id={id}/>);
-  fireEvent.click(await screen.findByRole("button",{name:"Phản hồi công khai"}));
-  const draft=within(screen.getByRole("dialog")).getByRole("textbox");
+  const draft=await screen.findByLabelText("Phản hồi công khai");
   fireEvent.change(draft,{target:{value:"typed draft"}});
   ticket.mockRejectedValue(new api.DeskHttpError(500));
   await client.refetchQueries({queryKey:["desk-ticket"]});
   expect(await screen.findByText("Không tải được dữ liệu.",{exact:false})).toBeVisible();
-  expect(within(screen.getByRole("dialog")).getByRole("textbox")).toHaveValue("typed draft");
+  expect(screen.getByLabelText("Phản hồi công khai")).toHaveValue("typed draft");
 });
 
 it("opens the AI source drawer for an IOS AI feedback ticket with stem, options, outcome and AI content",async()=>{

@@ -15,9 +15,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("renders clickable ticket cards with clamped title, fallback title, shortened code, full code in title/copy, and hides missing deadline", async () => {
+it("renders clickable ticket cards with clamped title, fallback title, HT short code without UUIDs, copies short code, and hides missing deadline", async () => {
   const id = "01a25e58-ad44-7cbd-8fa7-214d0075be90";
   const fallbackId = "99bb1122-3344-5566-7788-99aabbccddee";
+  const shortCode = "HT261210ABC123";
+  const fallbackCode = "HT261209DEF456";
   const title = "Cần kiểm tra <đơn> đã trả tiền";
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {
@@ -30,6 +32,7 @@ it("renders clickable ticket cards with clamped title, fallback title, shortened
       items: [
         {
           ticketId: id,
+          code: shortCode,
           shortTitle: title,
           category: "ORDER",
           state: "NEW",
@@ -41,6 +44,7 @@ it("renders clickable ticket cards with clamped title, fallback title, shortened
         },
         {
           ticketId: fallbackId,
+          code: fallbackCode,
           category: "AI",
           state: "IN_PROGRESS",
           receivedAt: "2026-12-09T02:00:00Z",
@@ -60,17 +64,17 @@ it("renders clickable ticket cards with clamped title, fallback title, shortened
   expect(primaryLink.getAttribute("href")).toContain(`/account/support/${id}?`);
   expect(primaryLink.textContent).not.toContain(id);
 
-  const fallbackLink = screen.getByRole("link", { name: "Yêu cầu #99bb1122" });
+  const fallbackLink = screen.getByRole("link", { name: `Yêu cầu #${fallbackCode}` });
   expect(fallbackLink.getAttribute("href")).toContain(`/account/support/${fallbackId}?`);
 
-  // Shortened code visible with full UUID in title attribute
-  const shortCodeEl = screen.getByText("#01a25e58");
-  expect(shortCodeEl).toHaveAttribute("title", id);
+  // Short HT code visible, raw UUID never rendered in text or title tooltip
+  const shortCodeEl = screen.getByText(shortCode);
+  expect(shortCodeEl).not.toHaveAttribute("title");
   expect(screen.queryByText(id)).toBeNull();
 
-  // Copy button copies full UUID
-  fireEvent.click(screen.getByRole("button", { name: "Sao chép mã phiếu 01a25e58" }));
-  await waitFor(() => expect(writeText).toHaveBeenCalledWith(id));
+  // Copy button copies short HT code (not raw UUID)
+  fireEvent.click(screen.getByRole("button", { name: `Sao chép mã phiếu ${shortCode}` }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(shortCode));
 
   // Received time formatted as HH:mm dd/MM/yyyy in Asia/Ho_Chi_Minh
   expect(screen.getByText("12:06 10/12/2026")).toBeVisible();
@@ -108,6 +112,7 @@ it("renders semantic navigation tabs and switches to the receipts card list with
             result: "RECORDED",
             requestKey: crypto.randomUUID(),
             ticketId,
+            code: "HT261210REC001",
             receivedAt: "2026-12-10T05:06:00Z",
           },
         ],
@@ -132,11 +137,12 @@ it("renders semantic navigation tabs and switches to the receipts card list with
   // Status filter is hidden on receipts tab
   expect(screen.queryByRole("group", { name: "Lọc theo trạng thái" })).toBeNull();
 
-  // Receipt renders using the same clickable card pattern
-  const receiptLink = await screen.findByRole("link", { name: "Biên nhận #1234abcd" });
+  // Receipt renders using the same clickable card pattern with short HT code (no raw UUID)
+  const receiptLink = await screen.findByRole("link", { name: "Biên nhận #HT261210REC001" });
   expect(receiptLink.getAttribute("href")).toContain(`/account/support/${ticketId}?`);
   expect(screen.getByText("Đã ghi nhận")).toBeVisible();
-  expect(screen.getByText("#1234abcd")).toHaveAttribute("title", ticketId);
+  expect(screen.getByText("HT261210REC001")).not.toHaveAttribute("title");
+  expect(screen.queryByText(ticketId)).toBeNull();
   expect(screen.getByText("12:06 10/12/2026")).toBeVisible();
 });
 

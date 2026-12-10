@@ -27,7 +27,7 @@ import { coarseTextHitArea } from "@/lib/styles";
 import { supportError, type SupportApi } from "./submission";
 
 type Ticket = Awaited<ReturnType<SupportApi["getMySupportTicket"]>>;
-type ReceiptRow = Pick<Ticket, "ticketId" | "receivedAt">;
+type ReceiptRow = Pick<Ticket, "ticketId" | "receivedAt" | "code">;
 type TicketState = Ticket["state"];
 
 const TICKET_STATES: readonly TicketState[] = ["NEW", "IN_PROGRESS", "RESOLVED"];
@@ -57,8 +57,9 @@ function formatSupportDateTime(iso: string): string {
   return `${parts.hour}:${parts.minute} ${parts.day}/${parts.month}/${parts.year}`;
 }
 
-function shortTicketCode(ticketId: string): string {
-  return ticketId.slice(0, 8);
+function displayTicketCode(code: string | undefined, ticketId: string): string {
+  const trimmed = code?.trim();
+  return trimmed ? trimmed : ticketId.slice(0, 8);
 }
 
 function hasDistinctLatestActivity(
@@ -134,7 +135,7 @@ export function SupportList({
         ...page,
         items: page.items.flatMap((r) =>
           r.result === "RECORDED" && r.ticketId && r.receivedAt
-            ? [{ ticketId: r.ticketId, receivedAt: r.receivedAt }]
+            ? [{ ticketId: r.ticketId, receivedAt: r.receivedAt, ...(r.code ? { code: r.code } : {}) }]
             : [],
         ),
       };
@@ -322,7 +323,8 @@ export function SupportList({
             >
               {rows.map((row) => {
                 const isTicket = "state" in row;
-                const shortCode = shortTicketCode(row.ticketId);
+                const displayCode = displayTicketCode(row.code, row.ticketId);
+                const copyValue = row.code?.trim() || displayCode;
                 const detailHref =
                   "/account/support/" +
                   encodeURIComponent(row.ticketId) +
@@ -358,9 +360,9 @@ export function SupportList({
                             {isTicket && row.shortTitle ? (
                               <span data-exam-content>{row.shortTitle}</span>
                             ) : isTicket ? (
-                              t("ticketFallbackTitle", { code: shortCode })
+                              t("ticketFallbackTitle", { code: displayCode })
                             ) : (
-                              t("receiptTitle", { code: shortCode })
+                              t("receiptTitle", { code: displayCode })
                             )}
                           </span>
                         </Link>
@@ -382,24 +384,20 @@ export function SupportList({
                           </>
                         )}
                         <span className="inline-flex items-center gap-1">
-                          <span
-                            className="font-mono text-text-secondary tabular-nums"
-                            title={row.ticketId}
-                          >
-                            #{shortCode}
+                          <span className="font-mono text-text-secondary tabular-nums">
+                            {row.code ? displayCode : `#${displayCode}`}
                           </span>
                           <button
                             type="button"
-                            aria-label={t("copyCode", { code: shortCode })}
-                            title={row.ticketId}
-                            onClick={() => void handleCopyCode(row.ticketId)}
+                            aria-label={t("copyCode", { code: displayCode })}
+                            onClick={() => void handleCopyCode(copyValue)}
                             className={cn(
                               "relative z-1 inline-flex size-6 items-center justify-center rounded-sm text-text-muted transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle hover:text-text motion-reduce:transition-none",
                               coarseTextHitArea,
                               focusRing,
                             )}
                           >
-                            {copiedId === row.ticketId ? (
+                            {copiedId === copyValue ? (
                               <Check aria-hidden className="size-3.5 text-success" />
                             ) : (
                               <Copy aria-hidden className="size-3.5" />

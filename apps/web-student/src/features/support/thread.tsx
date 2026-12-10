@@ -83,7 +83,7 @@ export function SupportThread({ owner, id, api, from, verify, supplement }: {
   if (!ticket) return <p role="status">{t("loading")}</p>;
   function refresh() { void detail.refetch(); void messages.refetch(); }
   return <>
-    <DetailHeader title={title("detail", { code: ticket.ticketId })} titleProps={{className:"wrap-anywhere"}}
+    <DetailHeader title={title("detail", { code: ticket.code?.trim() || ticket.ticketId.slice(0, 8) })} titleProps={{className:"wrap-anywhere"}}
       back={{href:from,label:t("back")}} linkComponent={Link}>
       <p>{t(ticket.category)} · {t(ticket.state)}</p><p>{t("received")}: <Stamp value={ticket.receivedAt}/></p>
       <PublicTimes {...ticket}/>

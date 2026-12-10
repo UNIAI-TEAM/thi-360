@@ -5,6 +5,7 @@ import static vn.unicom.thi360.support.workflow.WorkflowBindings.*;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -55,6 +56,7 @@ class WorkflowQueries {
 
     record Entry(
             UUID ticketId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String code,
             DeskCategory category,
             DeskChannel channel,
             UUID queueId,
@@ -80,10 +82,21 @@ class WorkflowQueries {
 
     record QueuePage(List<Entry> items, long total, String nextCursor, StateCounts stateCounts) {}
 
+    record AssigneeOption(
+            Realm realm,
+            UUID id,
+            String displayName,
+            String username,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String emailMasked,
+            boolean platformAdmin) {}
+
+    record QueueOption(UUID queueId, String code, boolean defaultIntake) {}
+
     record Page<T>(List<T> items, long total, String nextCursor) {}
 
     private record RawQueueRow(
             UUID ticketId,
+            String code,
             DeskCategory category,
             DeskChannel channel,
             UUID queueId,
@@ -104,9 +117,19 @@ class WorkflowQueries {
                 (SELECT max(w.occurred_at) FROM support.workflow_change w WHERE w.ticket_id=t.id))
             """;
 
-    record Incident(UUID incidentId, String title, Instant createdAt) {}
+    record Incident(UUID incidentId, String code, String title, Instant createdAt) {}
 
-    record IncidentDetail(Incident incident, List<UUID> ticketIds) {}
+    record IncidentTicketSummary(
+            UUID ticketId,
+            String code,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String summary,
+            DeskCategory category,
+            State state) {}
+
+    record IncidentDetail(
+            Incident incident,
+            List<UUID> ticketIds,
+            List<IncidentTicketSummary> tickets) {}
 
     record History(
             UUID transitionId,
@@ -116,6 +139,8 @@ class WorkflowQueries {
             Recipient actor,
             UUID queueId,
             UUID incidentId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String incidentCode,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String incidentTitle,
             String reason,
             Instant occurredAt,
             String receiptChannel,
@@ -131,17 +156,20 @@ class WorkflowQueries {
     private final UserDirectory users;
     private final Map<Category, SupportReferenceSource> referenceSources = new EnumMap<>(Category.class);
     private final Clock clock;
+    private final Optional<UUID> initialQueue;
 
     WorkflowQueries(
             JdbcClient db,
             OperationsAccess access,
             UserDirectory users,
             List<SupportReferenceSource> referenceSources,
-            Clock clock) {
+            Clock clock,
+            @Value("${thi360.operations.intake.queue-id:}") Optional<UUID> initialQueue) {
         this.db = db;
         this.access = access;
         this.users = users;
         this.clock = clock;
+        this.initialQueue = initialQueue;
         for (var source : referenceSources) {
             this.referenceSources.put(Category.valueOf(source.kind().name()), source);
         }
@@ -167,7 +195,7 @@ class WorkflowQueries {
                 || (f.from() != null && f.until() != null && !f.from().isBefore(f.until()))
                 || f.unassigned() && f.assigneeId() != null
                 || (f.assigneeId() == null) != (f.assigneeRealm() == null)
-                || f.code() != null && !f.code().matches("[a-fA-F0-9-]{1,36}")
+                || f.code() != null && !f.code().matches("[A-Za-z0-9-]{1,36}")
                 || f.q() != null && f.q().length() > 120) throw invalid();
         var session = access.currentSession();
         var groups = access.queues(session, QueueAction.VIEW);
@@ -210,28 +238,33 @@ class WorkflowQueries {
                 "t.received_at<:end",
                 "end",
                 f.until() == null ? null : Timestamp.from(f.until()));
-        filter(
-                baseWhere,
-                baseParams,
-                "t.id::text LIKE :code",
-                "code",
-                f.code() == null ? null : f.code().toLowerCase(Locale.ROOT) + "%");
+        if (f.code() != null) {
+            baseParams.put("codeUpper", f.code().toUpperCase(Locale.ROOT) + "%");
+            baseParams.put("codeLower", f.code().toLowerCase(Locale.ROOT) + "%");
+            baseWhere.append(" AND (t.code LIKE :codeUpper OR t.id::text LIKE :codeLower)");
+        }
         if (f.unassigned()) baseWhere.append(" AND t.assignee_id IS NULL");
         if (f.q() != null) {
+            boolean shortCodePrefix = f.q().matches("[A-Za-z0-9]{2,16}");
             boolean hexPrefix = f.q().matches("[a-fA-F0-9-]{1,36}");
             Set<UUID> matchedOwners = users.findIdsMatchingQuery(f.q(), 500);
-            if (hexPrefix && !matchedOwners.isEmpty()) {
+            List<String> predicates = new ArrayList<>();
+            if (shortCodePrefix) {
+                baseParams.put("qCode", f.q().toUpperCase(Locale.ROOT) + "%");
+                predicates.add("t.code LIKE :qCode");
+            }
+            if (hexPrefix) {
                 baseParams.put("qPrefix", f.q().toLowerCase(Locale.ROOT) + "%");
+                predicates.add("t.id::text LIKE :qPrefix");
+            }
+            if (!matchedOwners.isEmpty()) {
                 baseParams.put("qOwners", matchedOwners);
-                baseWhere.append(" AND (t.id::text LIKE :qPrefix OR t.owner_id IN (:qOwners))");
-            } else if (hexPrefix) {
-                baseParams.put("qPrefix", f.q().toLowerCase(Locale.ROOT) + "%");
-                baseWhere.append(" AND t.id::text LIKE :qPrefix");
-            } else if (!matchedOwners.isEmpty()) {
-                baseParams.put("qOwners", matchedOwners);
-                baseWhere.append(" AND t.owner_id IN (:qOwners)");
-            } else {
+                predicates.add("t.owner_id IN (:qOwners)");
+            }
+            if (predicates.isEmpty()) {
                 baseWhere.append(" AND FALSE");
+            } else {
+                baseWhere.append(" AND (").append(String.join(" OR ", predicates)).append(")");
             }
         }
 
@@ -368,6 +401,7 @@ class WorkflowQueries {
             }
             result.add(new Entry(
                     row.ticketId(),
+                    row.code(),
                     row.category(),
                     row.channel(),
                     row.queueId(),
@@ -487,6 +521,7 @@ class WorkflowQueries {
         UUID assignee = uuid(r, "assignee_id");
         return new RawQueueRow(
                 uuid(r, "id"),
+                r.getString("code"),
                 DeskCategory.valueOf(r.getString("category")),
                 DeskChannel.valueOf(r.getString("channel")),
                 uuid(r, "queue_id"),
@@ -510,15 +545,70 @@ class WorkflowQueries {
         }
     }
 
+    List<AssigneeOption> assignees(UUID ticketId, String q, int size) {
+        if (size < 1 || size > 100 || (q != null && q.length() > 120)) throw invalid();
+        var session = access.currentSession();
+        var groups = access.queues(session, QueueAction.MODIFY);
+        boolean allQueues = session.realm() == Realm.MASTER;
+        UUID queueId = findModifiableTicketQueue(ticketId, groups, allQueues);
+        return access.eligibleAssignees(queueId, q, size).stream()
+                .map(c -> new AssigneeOption(
+                        c.realm(),
+                        c.id(),
+                        c.fullName() != null && !c.fullName().isBlank()
+                                ? c.fullName().strip()
+                                : SupportDisplay.safeUsername(c.username()),
+                        SupportDisplay.safeUsername(c.username()),
+                        SupportDisplay.maskEmail(c.email()),
+                        c.platformAdmin()))
+                .toList();
+    }
+
+    List<QueueOption> transferQueues(UUID ticketId) {
+        var session = access.currentSession();
+        var groups = access.queues(session, QueueAction.MODIFY);
+        boolean allQueues = session.realm() == Realm.MASTER;
+        UUID currentQueue = findModifiableTicketQueue(ticketId, groups, allQueues);
+        return groups.stream()
+                .filter(q -> !q.equals(currentQueue))
+                .map(q -> new QueueOption(
+                        q,
+                        SupportDisplay.queueShortCode(q),
+                        initialQueue.map(q::equals).orElse(false)))
+                .sorted(Comparator.comparing(QueueOption::defaultIntake).reversed()
+                        .thenComparing(QueueOption::code))
+                .toList();
+    }
+
+    private UUID findModifiableTicketQueue(UUID ticketId, Set<UUID> groups, boolean allQueues) {
+        if (allQueues) {
+            return db.sql("SELECT queue_id FROM support.ticket WHERE id=:id")
+                    .param("id", ticketId)
+                    .query(UUID.class)
+                    .optional()
+                    .orElseThrow(() -> new NotFoundException(null));
+        }
+        if (groups.isEmpty()) throw new NotFoundException(null);
+        return db.sql("SELECT queue_id FROM support.ticket WHERE id=:id AND queue_id IN (:groups)")
+                .param("id", ticketId)
+                .param("groups", groups)
+                .query(UUID.class)
+                .optional()
+                .orElseThrow(() -> new NotFoundException(null));
+    }
+
     Page<Incident> incidents(String token, int size) {
         if (size < 1 || size > 100) throw invalid();
         var session = access.currentSession();
         var groups = access.queues(session, QueueAction.VIEW);
-        String scope = "incidents|" + session + "|" + new TreeSet<>(groups);
+        boolean allQueues = session.realm() == Realm.MASTER;
+        String scope = "incidents|" + session + "|" + (allQueues ? "*" : new TreeSet<>(groups));
         var cursor = decode(scope, token);
-        if (groups.isEmpty()) return new Page<>(List.of(), 0, null);
-        var where = " FROM support.incident i WHERE " + TicketWorkflow.VISIBLE_INCIDENT;
-        var scopeParams = TicketWorkflow.visibility(session, groups);
+        if (!allQueues && groups.isEmpty()) return new Page<>(List.of(), 0, null);
+        var where = allQueues
+                ? " FROM support.incident i WHERE 1=1"
+                : " FROM support.incident i WHERE " + TicketWorkflow.VISIBLE_INCIDENT;
+        Map<String, Object> scopeParams = allQueues ? Map.of() : TicketWorkflow.visibility(session, groups);
         Timestamp boundary =
                 cursor == null
                         ? null
@@ -532,7 +622,7 @@ class WorkflowQueries {
                 db.sql("SELECT count(*)" + where).params(scopeParams).query(Long.class).single();
         var q =
                 db.sql(
-                                "SELECT i.id,i.title,i.created_at"
+                                "SELECT i.id,i.code,i.title,i.created_at"
                                         + where
                                         + (cursor == null
                                                 ? ""
@@ -546,6 +636,7 @@ class WorkflowQueries {
                                 (r, i) ->
                                         new Incident(
                                                 uuid(r, "id"),
+                                                r.getString("code"),
                                                 r.getString("title"),
                                                 time(r, "created_at")))
                         .list();
@@ -558,31 +649,56 @@ class WorkflowQueries {
     IncidentDetail incident(UUID id) {
         var session = access.currentSession();
         var groups = access.queues(session, QueueAction.VIEW);
-        if (groups.isEmpty()) throw new NotFoundException(null);
-        var row =
-                db.sql(
-                                "SELECT id,title,created_at FROM support.incident i WHERE i.id=:id"
+        boolean allQueues = session.realm() == Realm.MASTER;
+        if (!allQueues && groups.isEmpty()) throw new NotFoundException(null);
+        var incidentQuery = allQueues
+                ? db.sql("SELECT id,code,title,created_at FROM support.incident i WHERE i.id=:id")
+                        .param("id", id)
+                : db.sql(
+                                "SELECT id,code,title,created_at FROM support.incident i WHERE i.id=:id"
                                         + " AND "
                                         + TicketWorkflow.VISIBLE_INCIDENT)
                         .param("id", id)
-                        .params(TicketWorkflow.visibility(session, groups))
-                        .query(
-                                (r, i) ->
-                                        new Incident(
-                                                uuid(r, "id"),
-                                                r.getString("title"),
-                                                time(r, "created_at")))
-                        .optional()
-                        .orElseThrow(() -> new NotFoundException(null));
-        var tickets =
-                db.sql(
-                                "SELECT id FROM support.ticket WHERE incident_id=:id AND queue_id"
+                        .params(TicketWorkflow.visibility(session, groups));
+        var row = incidentQuery
+                .query(
+                        (r, i) ->
+                                new Incident(
+                                        uuid(r, "id"),
+                                        r.getString("code"),
+                                        r.getString("title"),
+                                        time(r, "created_at")))
+                .optional()
+                .orElseThrow(() -> new NotFoundException(null));
+        var ticketQuery = allQueues
+                ? db.sql(
+                                "SELECT id,code,category,state FROM support.ticket WHERE incident_id=:id"
+                                        + " ORDER BY received_at DESC,id DESC")
+                        .param("id", id)
+                : db.sql(
+                                "SELECT id,code,category,state FROM support.ticket WHERE incident_id=:id AND queue_id"
                                         + " IN (:groups) ORDER BY received_at DESC,id DESC")
                         .param("id", id)
-                        .param("groups", groups)
-                        .query(UUID.class)
-                        .list();
-        return new IncidentDetail(row, tickets);
+                        .param("groups", groups);
+        record RawIncidentTicket(UUID id, String code, DeskCategory category, State state) {}
+        var rawTickets = ticketQuery
+                .query((r, i) -> new RawIncidentTicket(
+                        uuid(r, "id"),
+                        r.getString("code"),
+                        DeskCategory.valueOf(r.getString("category")),
+                        State.valueOf(r.getString("state"))))
+                .list();
+        var ticketIds = rawTickets.stream().map(RawIncidentTicket::id).toList();
+        var summaries = fetchSummaries(ticketIds, clock.instant());
+        var ticketSummaries = rawTickets.stream()
+                .map(t -> new IncidentTicketSummary(
+                        t.id(),
+                        t.code(),
+                        summaries.get(t.id()),
+                        t.category(),
+                        t.state()))
+                .toList();
+        return new IncidentDetail(row, ticketIds, ticketSummaries);
     }
 
     Page<History> history(UUID ticket, String token, int size) {
@@ -619,7 +735,8 @@ class WorkflowQueries {
         var q =
                 db.sql(
                                 """
-SELECT w.*,i.id AS visible_incident,r.channel,r.source_reference,r.received_at,r.due_at,r.rule_version,
+SELECT w.*,i.id AS visible_incident,i.code AS visible_incident_code,i.title AS visible_incident_title,
+       r.channel,r.source_reference,r.received_at,r.due_at,r.rule_version,
        r.responded_at,r.response_reference FROM support.workflow_change w
 LEFT JOIN support.channel_receipt r ON r.id=w.id OR r.response_change_id=w.id
 """
@@ -649,6 +766,8 @@ LEFT JOIN support.channel_receipt r ON r.id=w.id OR r.response_change_id=w.id
                                                     uuid(r, "actor_id")),
                                             uuid(r, "queue_id"),
                                             uuid(r, "visible_incident"),
+                                            r.getString("visible_incident_code"),
+                                            r.getString("visible_incident_title"),
                                             r.getString("reason"),
                                             time(r, "occurred_at"),
                                             r.getString("channel"),

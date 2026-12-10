@@ -24,6 +24,7 @@ class SupportRecords {
 
     record Ticket(
             UUID id,
+            String code,
             UUID owner,
             UUID queue,
             String key,
@@ -36,9 +37,10 @@ class SupportRecords {
             long version,
             Instant received,
             UUID assigneeId,
-            Realm assigneeRealm) {
+            Realm assigneeRealm,
+            UUID incidentId) {
         TicketReceipt receipt() {
-            return new TicketReceipt(Lookup.RECORDED, key, id, received);
+            return new TicketReceipt(Lookup.RECORDED, key, id, received, code);
         }
     }
 
@@ -246,11 +248,86 @@ class SupportRecords {
                 .list();
     }
 
+    Optional<String> ticketSummary(UUID ticketId, Instant now) {
+        return db.sql("""
+                SELECT COALESCE(
+                    (SELECT left(btrim(regexp_replace(m.body, '[[:space:]]+', ' ', 'g')), 145)
+                     FROM support.message m
+                     WHERE m.ticket_id = t.id
+                       AND m.kind = 'INITIAL'
+                       AND NOT m.hidden
+                       AND m.body IS NOT NULL
+                       AND :now < (CASE WHEN t.closed_at < m.received_at + interval '90 days' THEN t.closed_at
+                                        ELSE m.received_at END) + interval '90 days'
+                     ORDER BY m.received_at ASC, m.id ASC
+                     LIMIT 1),
+                    (SELECT left(btrim(regexp_replace(qc.description, '[[:space:]]+', ' ', 'g')), 145)
+                     FROM support.question_conflict qc
+                     WHERE qc.ticket_id = t.id
+                     LIMIT 1)
+                ) AS summary_raw
+                FROM support.ticket t
+                WHERE t.id = :id
+                """)
+                .param("id", ticketId)
+                .param("now", java.sql.Timestamp.from(now))
+                .query((r, i) -> SupportDisplay.truncateSummary(
+                        r.getString("summary_raw"), SupportDisplay.QUEUE_SUMMARY_MAX_CHARS))
+                .optional()
+                .filter(Objects::nonNull);
+    }
+
+    Optional<Instant> openResponseDueAt(UUID ticketId) {
+        return db.sql("""
+                SELECT LEAST(
+                    (SELECT MIN(r.due_at)
+                     FROM support.channel_receipt r
+                     WHERE r.ticket_id = t.id AND r.responded_at IS NULL),
+                    (SELECT e.due_at
+                     FROM support.refund_clock_evidence e
+                     JOIN support.workflow_change w ON w.id = e.change_id
+                     WHERE e.ticket_id = t.id
+                       AND e.kind = 'EMAIL'
+                       AND e.email_fields = 7
+                       AND e.due_at IS NOT NULL
+                       AND NOT EXISTS (
+                           SELECT 1 FROM support.refund_clock_evidence resp
+                           WHERE resp.ticket_id = t.id
+                             AND resp.kind = 'HUMAN_RESPONSE'
+                             AND resp.related_email = e.change_id
+                       )
+                     ORDER BY e.effective_at ASC, w.ticket_version ASC
+                     LIMIT 1)
+                ) AS response_due_at
+                FROM support.ticket t
+                WHERE t.id = :id AND t.state <> 'RESOLVED'
+                """)
+                .param("id", ticketId)
+                .query((r, i) -> {
+                    var ts = r.getTimestamp("response_due_at");
+                    return ts == null ? null : ts.toInstant();
+                })
+                .optional()
+                .filter(Objects::nonNull);
+    }
+
+    Optional<DeskIncidentSummary> incidentSummary(UUID incidentId) {
+        if (incidentId == null) return Optional.empty();
+        return db.sql("SELECT id, code, title FROM support.incident WHERE id = ?")
+                .param(incidentId)
+                .query((r, i) -> new DeskIncidentSummary(
+                        uuid(r, "id"),
+                        r.getString("code"),
+                        r.getString("title")))
+                .optional();
+    }
+
     private static Ticket ticketRow(ResultSet r, int i) throws SQLException {
         UUID assigneeId = uuid(r, "assignee_id");
         String realmName = r.getString("assignee_realm");
         return new Ticket(
                 uuid(r, "id"),
+                r.getString("code"),
                 uuid(r, "owner_id"),
                 uuid(r, "queue_id"),
                 r.getString("request_key"),
@@ -263,7 +340,8 @@ class SupportRecords {
                 r.getLong("version"),
                 r.getTimestamp("received_at").toInstant(),
                 assigneeId,
-                assigneeId == null || realmName == null ? null : Realm.valueOf(realmName));
+                assigneeId == null || realmName == null ? null : Realm.valueOf(realmName),
+                uuid(r, "incident_id"));
     }
 
     private static Message messageRow(ResultSet r, int i) throws SQLException {
