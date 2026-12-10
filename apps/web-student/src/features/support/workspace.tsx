@@ -8,9 +8,10 @@ import { DetailHeader, PageHeader } from "@thi360/ui";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
-import { StudentHeader } from "@/components/student-header";
+import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { StudentWorkspaceMain } from "@/components/student-workspace";
 import { loadOptionalSession } from "@/features/session/api";
+import { useOptionalSession } from "@/features/session/use-optional-session";
 import { loadMyExams } from "@/features/my-exams/api";
 import { returnPath } from "./context";
 import { SupportList } from "./list";
@@ -66,8 +67,12 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
     document.addEventListener("visibilitychange", visible); window.addEventListener("pagehide", hide); window.addEventListener("pageshow", restored);
     return () => { revision++; cookies?.removeEventListener("change", changed); document.removeEventListener("visibilitychange", visible); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", restored); };
   }, [epoch]);
-  return <div className="student-workspace min-h-screen bg-page text-text"><StudentHeader skipTo="#student-work" account={access.kind === "user" ?
-    { kind: "user", session: access.value.session } : { kind: access.kind === "loading" ? "loading" : "guest" }}/>
+  // Lúc nội dung hỗ trợ kiểm tra lại phiên, header giữ phiên chung để không nháy; phiên bị thu hồi thì bỏ tài khoản ngay.
+  const shared = useOptionalSession();
+  const account: HeaderAccount = access.kind === "user" ? { kind: "user", session: access.value.session }
+    : access.kind === "loading" && shared.data ? { kind: "user", session: shared.data }
+    : { kind: access.kind === "loading" ? "loading" : "guest" };
+  return <div className="student-workspace min-h-screen bg-page text-text"><StudentHeader skipTo="#student-work" account={account}/>
     <StudentWorkspaceMain>{access.kind === "user" ? <Owned key={JSON.stringify([access.value.session.id, access.value.marker])} identity={access.value} screen={screen}
       revoke={() => flushSync(() => setAccess(current => current.kind === "user" &&
         current.value.session.id === access.value.session.id && current.value.marker === access.value.marker ?
@@ -109,10 +114,11 @@ function Views({ identity: { session, marker }, screen, revoke }: {
       throw new IntakeDenied(decision);
     }
   }), [admissionKey, cache, marker, readAdmission, revoke]);
-  const open = !!marker && admission.isSuccess && !admission.isFetching && admission.data === "allowed";
+  // Đọc lại quyền (vd. khi cửa sổ lấy lại focus sau hộp chọn tệp) không gỡ form: ghi vẫn kiểm quyền mới ngay trước khi gửi.
+  const open = !!marker && admission.data === "allowed";
   const gateNotice = !marker ? <><p role="status">{t("sessionChanged")}</p><Contact/></> : admission.data === "unavailable" || admission.isError
     ? <><QueryNotice error={null} retry={admission.refetch}/><Contact/></>
-    : admission.isFetching || admission.isPending ? <p role="status">{t("loading")}</p> : <Closed/>;
+    : admission.isPending ? <p role="status">{t("loading")}</p> : <Closed/>;
   const from = returnPath(params.get("from"));
   const verify = useCallback(async () => {
     try { await verifyOwner(owner, marker); }

@@ -297,6 +297,7 @@
     "dialogs": {
       "closeLabel": "Close",
       "finishPart": {
+        "allAnsweredSummary": "All {total}/{total} questions answered",
         "cancel": "Keep working",
         "confirm": "Finish section",
         "missingSummary": "{missing}/{total} questions unanswered",
@@ -2047,6 +2048,7 @@
     "text": "Message (required)",
     "invalid": "Complete this required field. Text must be at most 8,000 characters.",
     "files": "Evidence (optional)",
+    "filesFull": "3 files added",
     "fileHint": "Redact personal information. Choose one PDF, JPEG or PNG at a time; up to 3 files, at most 10 MiB each.",
     "badFile": "Check the file type, size and number of files.",
     "remove": "Remove file",
@@ -2079,7 +2081,6 @@
     "attemptHelp": "Get help with this attempt",
     "conflict": "The content differs from the earlier submission. Check its receipt.",
     "login": "Sign in",
-    "notSent": "Not sent",
     "sourceError": "Couldn’t load related items.",
     "locked": "Check the receipt to continue with the original submission.",
     "notReady": "Check or remove files that are not ready before sending.",
@@ -2087,7 +2088,8 @@
     "entry": "Return to related item",
     "expired": "Cannot continue with the current session.",
     "deadlineUnavailable": "There is no published response deadline for this request.",
-    "latest": "Latest public activity"
+    "latest": "Latest public activity",
+    "pickFile": "Choose a file or drop it here"
   },
   "ai": {
     "status": {

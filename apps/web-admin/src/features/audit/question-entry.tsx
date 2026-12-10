@@ -1,5 +1,6 @@
 "use client";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { useQuestion } from "@/features/questions/queries";
 import { usePermissions } from "@/features/session/session-provider";
 
@@ -15,7 +16,7 @@ function VerifiedQuestion({ id }: { id: string }) {
   if (q.isPending || q.isError || q.data.id !== id) return null;
   const returnTo = "/questions/" + encodeURIComponent(id) + "/versions";
   return (
-    <a
+    <Link
       className="underline"
       href={
         "/audit?" +
@@ -23,6 +24,6 @@ function VerifiedQuestion({ id }: { id: string }) {
       }
     >
       {t("title")}
-    </a>
+    </Link>
   );
 }

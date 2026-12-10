@@ -13,6 +13,7 @@ import { PASSWORD_RESET_DONE_PARAM, PASSWORD_RESET_DONE_VALUE } from "@/features
 import { resetPasswordByToken } from "@/features/account/api";
 import { AuthPageStage } from "@/features/auth/auth-backdrop";
 import { ApiStatusError } from "@/lib/api/client";
+import { useAppNavigate } from "@/lib/use-app-navigate";
 import { touchFieldText } from "@/lib/styles";
 
 const CARD_CLASS =
@@ -23,12 +24,14 @@ type ResetFieldErrorKey = "passwordRequired" | "passwordWeak" | "confirmRequired
 type ResetValues = { newPassword: string; confirmPassword: string };
 
 export function ResetPasswordView({
-  navigate = (url: string) => window.location.assign(url),
+  navigate: navigateProp,
   resetApi = resetPasswordByToken,
 }: {
   navigate?: (url: string) => void;
   resetApi?: (token: string, newPassword: string) => Promise<void>;
 }) {
+  const appNavigate = useAppNavigate();
+  const navigate = navigateProp ?? appNavigate;
   const t = useTranslations("account.resetPassword");
   const common = useTranslations("common");
   const searchParams = useSearchParams();

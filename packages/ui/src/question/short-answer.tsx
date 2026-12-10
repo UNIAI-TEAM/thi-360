@@ -65,11 +65,12 @@ export function ShortAnswerQuestion({
       afterSolution={mode === "review" ? renderAfterSolution?.(question.id) : undefined}
       className={className}
     >
-      <div className="flex max-w-[26rem] flex-col gap-2">
+      {/* Chỉ ô nhập giữ bề rộng vừa đáp số; hướng dẫn và ghi chú trải hết khung câu (uniworkos 1806). */}
+      <div className="flex flex-col gap-2">
         <label htmlFor={inputId} className="text-label font-medium text-text">
           {strings.answerLabel}
         </label>
-        <div className="flex items-center gap-3">
+        <div className="flex max-w-[26rem] items-center gap-3">
           <Input
             ref={inputRef}
             id={inputId}
@@ -94,11 +95,13 @@ export function ShortAnswerQuestion({
           )}
         </div>
         {displaySymbolBar && (
-          <SymbolInputBar
-            targetRef={inputRef}
-            value={text}
-            onChange={(nextText) => onChange?.({ text: nextText })}
-          />
+          <div className="max-w-[26rem]">
+            <SymbolInputBar
+              targetRef={inputRef}
+              value={text}
+              onChange={(nextText) => onChange?.({ text: nextText })}
+            />
+          </div>
         )}
         {showNote && (
           <p id={noteId} className="text-caption text-text-secondary">

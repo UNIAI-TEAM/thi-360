@@ -23,6 +23,7 @@ import { isBundleProduct, rangeText, REVIEW_BUILD_MODE, scoreRangeText } from "@
 import { FormatChip } from "@/features/storefront/product-card";
 import type { BundleDetailItem } from "@/features/storefront/types";
 import { ApiStatusError } from "@/lib/api/client";
+import { useAppNavigate } from "@/lib/use-app-navigate";
 import { adminUrl } from "@/lib/env";
 import { coarseTextHitArea, studentContainer } from "@/lib/styles";
 import {
@@ -62,7 +63,7 @@ export function CheckoutView({
   loadAccess = loadExamAccess,
   requestQuote = fetchPriceQuote,
   submitOrder = createOrder,
-  navigate = (url: string) => window.location.assign(url),
+  navigate: navigateProp,
 }: {
   code: string;
   initialProduct?: ProductCheckoutLookup;
@@ -73,6 +74,8 @@ export function CheckoutView({
   submitOrder?: OrderCreateAction;
   navigate?: (url: string) => void;
 }) {
+  const appNavigate = useAppNavigate();
+  const navigate = navigateProp ?? appNavigate;
   const t = useTranslations("checkout");
   const bundleT = useTranslations("bundle");
   const ordersT = useTranslations("orders");

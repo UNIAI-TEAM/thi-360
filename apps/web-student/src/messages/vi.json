@@ -297,6 +297,7 @@
     "dialogs": {
       "closeLabel": "Đóng",
       "finishPart": {
+        "allAnsweredSummary": "Đã trả lời đủ {total}/{total} câu",
         "cancel": "Quay lại làm tiếp",
         "confirm": "Hoàn thành phần",
         "missingSummary": "Còn {missing}/{total} câu chưa trả lời",
@@ -2047,6 +2048,7 @@
     "text": "Nội dung bổ sung (bắt buộc)",
     "invalid": "Điền trường bắt buộc. Nội dung tối đa 8.000 ký tự.",
     "files": "Minh chứng (không bắt buộc)",
+    "filesFull": "Đã đủ 3 tệp",
     "fileHint": "Che thông tin cá nhân. Chọn từng tệp PDF, JPEG hoặc PNG; tối đa 3 tệp, mỗi tệp tối đa 10 MiB.",
     "badFile": "Tệp không hợp lệ. Kiểm tra định dạng, kích thước và số lượng.",
     "remove": "Bỏ tệp",
@@ -2079,7 +2081,6 @@
     "attemptHelp": "Hỗ trợ lượt thi này",
     "conflict": "Nội dung không khớp với lần gửi trước. Kiểm tra biên nhận.",
     "login": "Đăng nhập",
-    "notSent": "Chưa gửi",
     "sourceError": "Không tải được đối tượng liên quan.",
     "locked": "Kiểm tra biên nhận để tiếp tục với nội dung gốc.",
     "notReady": "Kiểm tra hoặc bỏ tệp chưa sẵn sàng trước khi gửi.",
@@ -2087,7 +2088,8 @@
     "entry": "Trở về đối tượng liên quan",
     "expired": "Không thể tiếp tục với phiên hiện tại.",
     "deadlineUnavailable": "Hiện chưa có hạn phản hồi riêng cho yêu cầu này.",
-    "latest": "Trao đổi gần nhất"
+    "latest": "Trao đổi gần nhất",
+    "pickFile": "Chọn tệp hoặc kéo thả vào đây"
   },
   "ai": {
     "status": {

@@ -166,9 +166,9 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
           aria-invalid={!!form.formState.errors.text} className={control}/>}
       </FormField>
       <Attachments api={api} intentKey={key} files={files} update={setFiles} disabled={frozen} authorize={authorize} onBusy={setFileBusy} denied={denied}/>
-      <p role="status">{t(frozen ? "busy" : "notSent")}</p>
-      <div className="flex flex-wrap gap-2"><Button type="submit" disabled={frozen}>{t(ticketId ? "send" : "submit")}</Button>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4"><Button type="submit" disabled={frozen}>{t(ticketId ? "send" : "submit")}</Button>
         <Button type="button" variant="secondary" disabled={frozen} onClick={() => { if (!dirty || window.confirm(t("confirm"))) { journal.draft.clear(); leaving.current = true; cancel(); } }}>{t("cancel")}</Button>
+        <p role="status" className="text-caption text-text-secondary">{frozen ? t("busy") : null}</p>
       </div>
     </form>}
   </section>;

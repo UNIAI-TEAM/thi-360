@@ -29,6 +29,7 @@ import {
 } from "@/features/session/api";
 import { ApiStatusError } from "@/lib/api/client";
 import { webUrl } from "@/lib/env";
+import { useAppNavigate } from "@/lib/use-app-navigate";
 import { useQuery } from "@tanstack/react-query";
 import { Button, cn, focusRing, randomUuid } from "@thi360/ui";
 import {
@@ -173,12 +174,6 @@ export interface AttemptPlayerProps {
 }
 
 const EMPTY_DEPS: AttemptPlayerDeps = {};
-
-function defaultNavigate(url: string): void {
-  if (typeof window !== "undefined") {
-    window.location.assign(url);
-  }
-}
 
 const KNOWN_RETRY_START_ERRORS = new Set<string>([
   "NO_ATTEMPTS_LEFT",
@@ -370,6 +365,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   const t = useTranslations("attempt");
   const tPrepare = useTranslations("prepare");
   const locale = useLocale();
+  const appNavigate = useAppNavigate();
 
   const resolvedDeps = useMemo(
     () => ({
@@ -393,11 +389,11 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       saveAttemptStartContextFn: deps.saveAttemptStartContextFn ?? saveAttemptStartContext,
       startAttemptFn: deps.startAttemptFn ?? startAttempt,
       refreshSessionFn: deps.refreshSessionFn ?? refreshSession,
-      navigateFn: deps.navigateFn ?? defaultNavigate,
+      navigateFn: deps.navigateFn ?? appNavigate,
       createTabLockChannelFn: deps.createTabLockChannelFn,
       audioApi: deps.audioApi,
     }),
-    [deps],
+    [deps, appNavigate],
   );
   const resolvedDepsRef = useRef(resolvedDeps);
   useEffect(() => {
@@ -2595,7 +2591,8 @@ export function AttemptPlayerPageClient({
         typeof window !== "undefined"
           ? window.location.href
           : `${webUrl()}/attempts/${encodeURIComponent(attemptId)}`;
-      defaultNavigate(buildLoginUrl(webUrl(), currentHref));
+      // Hết phiên: tải lại hẳn trang đăng nhập để bỏ mọi dữ liệu của phiên cũ.
+      window.location.assign(buildLoginUrl(webUrl(), currentHref));
     }
   }, [attemptId, sessionQuery.data, sessionQuery.isSuccess]);
 
@@ -2637,5 +2634,5 @@ export function AttemptPlayerPageClient({
     );
   }
 
-  return <AttemptPlayer attemptId={attemptId} userId={sessionQuery.data.id} session={sessionQuery.data} />;
+  return <AttemptPlayer key={attemptId} attemptId={attemptId} userId={sessionQuery.data.id} session={sessionQuery.data} />;
 }

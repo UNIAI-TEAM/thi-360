@@ -1156,7 +1156,7 @@ function AttemptAnswersSection({
   const essayLink = useCallback((item: AdminAttemptItemView) => {
     if (!gradingAttempt || !item.itemId || item.questionType !== "ESSAY" || !item.inScope ||
         !item.outcome || item.outcome === "BLANK") return null;
-    return <a className="underline" referrerPolicy="no-referrer" data-essay-item={item.itemId}
+    return <Link className="underline" referrerPolicy="no-referrer" data-essay-item={item.itemId}
       href={gradingItemHref(item.itemId) + "?from=attempt"}
       onClick={event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -1168,7 +1168,7 @@ function AttemptAnswersSection({
           }));
         } catch { /* Native Back still preserves this page's URL. */ }
         history.replaceState(history.state, "", location.pathname + location.search + "#essay-" + item.itemId);
-      }}>{t("detail.answers.openEssay", { number: item.displayNo ?? item.ord ?? 0 })}</a>;
+      }}>{t("detail.answers.openEssay", { number: item.displayNo ?? item.ord ?? 0 })}</Link>;
   }, [actor, canReadTicket, gradingAttempt, selectedPartId, t]);
 
   const filteredItems = useMemo(

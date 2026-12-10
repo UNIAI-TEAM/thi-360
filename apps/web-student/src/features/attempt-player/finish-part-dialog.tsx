@@ -2,6 +2,7 @@
 
 import {
   Button,
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -9,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@thi360/ui";
-import { TriangleAlert } from "lucide-react";
+import { CircleCheck, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 export interface FinishPartDialogProps {
@@ -41,6 +42,8 @@ export function FinishPartDialog({
   const dialogT = useTranslations("attempt.dialogs");
   const isBusy = status === "submitting" || status === "reconciling";
   const isUnconfirmed = status === "unconfirmed" || status === "reconciling";
+  // Đã trả lời đủ (không còn câu trống hay dở dang) thì báo màu thành công, không dùng màu cảnh báo (uniworkos 1807).
+  const allAnswered = missingCount === 0 && partialCount === 0;
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!isBusy) onOpenChange(next); }}>
@@ -59,12 +62,23 @@ export function FinishPartDialog({
         ) : null}
 
         {!isUnconfirmed ? (
-          <div className="space-y-2 rounded-xl border border-warning bg-warning-bg p-3.5 text-caption text-warning">
+          <div
+            className={cn(
+              "space-y-2 rounded-xl border p-3.5 text-caption",
+              allAnswered ? "border-success bg-success-bg text-success" : "border-warning bg-warning-bg text-warning",
+            )}
+          >
             <div className="flex items-start gap-2">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {allAnswered ? (
+                <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              )}
               <div className="space-y-1">
                 <p className="font-medium">
-                  {t("missingSummary", { missing: missingCount, total: totalCount })}
+                  {allAnswered
+                    ? t("allAnsweredSummary", { total: totalCount })
+                    : t("missingSummary", { missing: missingCount, total: totalCount })}
                 </p>
                 {partialCount > 0 ? <p>{t("partialSummary", { partial: partialCount })}</p> : null}
                 {nextPartState === "AWAITING_CHOICE" ? (

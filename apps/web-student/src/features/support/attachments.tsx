@@ -1,10 +1,14 @@
 "use client";
-import { Button, MOTION_DURATION_FAST_MS, prefersReducedMotion, readCssDurationMs } from "@thi360/ui";
+import { Button, cn, focusRing, MOTION_DURATION_FAST_MS, prefersReducedMotion, readCssDurationMs, StatusChip, type StatusTone } from "@thi360/ui";
+import { FileImage, FileText, Upload, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { type SupportApi, supportError, validFile } from "./submission";
 
 type Upload = Awaited<ReturnType<SupportApi["putMySupportUpload"]>>;
+const MAX_FILES = 3;
+const STATE_TONE: Record<Attachment["state"], StatusTone> = { READY: "success", PENDING: "info", UNKNOWN: "neutral", REJECTED: "danger", QUARANTINED: "danger", REVOKED: "danger" };
+
 export type Attachment = { key: string; name: string; state: Upload["state"] | "UNKNOWN"; fileId?: string };
 export function Attachments({ api, intentKey, files, update, authorize, disabled, onBusy, denied }: {
   api: SupportApi; intentKey: string; files: Attachment[]; update: (files: Attachment[]) => void;
@@ -52,28 +56,51 @@ export function Attachments({ api, intentKey, files, update, authorize, disabled
     } catch (err) { setError(supportError(err)); denied(err); }
     finally { busy.current = false; onBusy(false); }
   }
-  return <section className="grid min-w-0 gap-2">
-    <label className="font-semibold" htmlFor="support-file">{t("files")}</label>
-    <p id="support-file-hint" className="text-label text-text-secondary">{t("fileHint")}</p>
-    <input id="support-file" type="file" className="min-w-0 max-w-full" aria-describedby="support-file-hint"
-      accept="application/pdf,image/jpeg,image/png" disabled={disabled || files.length >= 3}
-      onChange={event => {
-        const file = event.target.files?.[0]; event.target.value = "";
-        if (!file || busy.current || disabled) return;
-        if (!validFile(file) || files.length >= 3) { setError("badFile"); return; }
-        const row: Attachment = { key: crypto.randomUUID(), name: file.name, state: "UNKNOWN" };
-        const current = [...files, row]; selected.current.set(row.key, file); update(current);
-        void act(row, "put", current);
-      }} />
-    {error && <p role="alert">{t(error)}</p>}
-    <ul className="grid gap-2">{files.map(row => <li key={row.key} data-removing={removingKey === row.key ? "true" : undefined} className="student-list-item">
-      <div>
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3">
-          <span className="min-w-0 wrap-anywhere">{row.name}</span><span role="status">{t(row.state)}</span>
-          {row.state !== "READY" && <Button disabled={disabled} variant="secondary" type="button" onClick={() => void act(row, "check")}>{t("check")}</Button>}
-          <Button disabled={disabled} variant="link" type="button" onClick={() => void act(row, "remove")}>{t("remove")}</Button>
+  function add(file: File | undefined) {
+    if (!file || busy.current || disabled) return;
+    if (!validFile(file) || files.length >= MAX_FILES) { setError("badFile"); return; }
+    const row: Attachment = { key: crypto.randomUUID(), name: file.name, state: "UNKNOWN" };
+    const current = [...files, row]; selected.current.set(row.key, file); update(current);
+    void act(row, "put", current);
+  }
+  const full = files.length >= MAX_FILES;
+  const locked = disabled || full;
+  return <section className="grid min-w-0 gap-2.5">
+    <div className="flex items-baseline justify-between gap-3">
+      <span id="support-files-title" className="text-label font-semibold text-text">{t("files")}</span>
+      <span className="text-caption text-text-muted tabular-nums">{files.length}/{MAX_FILES}</span>
+    </div>
+    {/* Khung chọn tệp thay ô tệp mặc định của trình duyệt; bấm hoặc kéo thả tệp vào (UNI-3173). */}
+    <label htmlFor="support-file"
+      onDragOver={event => { if (!locked) event.preventDefault(); }}
+      onDrop={event => { if (locked) return; event.preventDefault(); add(event.dataTransfer.files[0]); }}
+      className={cn("flex flex-col items-center gap-1.5 rounded-xl border border-dashed border-border-strong bg-subtle px-4 py-5 text-center transition-colors duration-(--duration-fast) motion-reduce:transition-none",
+        "has-focus-visible:ring-2 has-focus-visible:ring-primary-text has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-surface",
+        locked ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-border-primary hover:bg-primary-50")}>
+      <Upload aria-hidden className="size-5 text-primary-text" />
+      <span className="text-label font-semibold text-primary-text">{t(full ? "filesFull" : "pickFile")}</span>
+      <span id="support-file-hint" className="text-caption text-text-secondary">{t("fileHint")}</span>
+      <input id="support-file" type="file" className="sr-only" aria-labelledby="support-files-title" aria-describedby="support-file-hint"
+        accept="application/pdf,image/jpeg,image/png" disabled={locked}
+        onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; add(file); }} />
+    </label>
+    {error && <p role="alert" className="text-caption text-danger">{t(error)}</p>}
+    {files.length > 0 && <ul className="grid gap-2">{files.map(row => {
+      const Icon = /\.pdf$/i.test(row.name) ? FileText : FileImage;
+      return <li key={row.key} data-removing={removingKey === row.key ? "true" : undefined} className="student-list-item">
+        <div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-surface px-3 py-2.5">
+          <Icon aria-hidden className="size-5 shrink-0 text-text-muted" />
+          <span className="min-w-0 flex-1 text-label wrap-anywhere text-text">{row.name}</span>
+          <StatusChip tone={STATE_TONE[row.state]} role="status">{t(row.state)}</StatusChip>
+          {row.state !== "READY" && <Button disabled={disabled} variant="link" size="sm" type="button" onClick={() => void act(row, "check")}>{t("check")}</Button>}
+          <button type="button" disabled={disabled} aria-label={t("remove")} title={t("remove")} onClick={() => void act(row, "remove")}
+            className={cn("inline-flex size-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-subtle hover:text-text disabled:pointer-events-none disabled:opacity-50", focusRing)}>
+            <X aria-hidden className="size-4" />
+          </button>
         </div>
-      </div>
-    </li>)}</ul>
+        </div>
+      </li>;
+    })}</ul>}
   </section>;
 }
