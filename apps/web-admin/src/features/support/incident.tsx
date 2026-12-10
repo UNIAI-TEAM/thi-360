@@ -12,6 +12,7 @@ import {
   ListCardTag,
   ListCardTitleLink,
   SectionTitle,
+  Skeleton,
   StatusChip,
 } from "@thi360/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -22,12 +23,30 @@ import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import {
   categoryLabel,
   CopyIdButton,
+  DeskDetailError,
+  formatQueueLabel,
   formatTicketCode,
-  Notice,
   scopeOptions,
   ticketStateTone,
   useDesk,
 } from "./shared";
+
+function IncidentSkeleton({ labelText }: { labelText: string }) {
+  return (
+    <div role="status" aria-busy="true" aria-label={labelText} className="grid gap-5">
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-36" />
+        <Skeleton className="h-8 w-2/3 max-w-lg" />
+        <Skeleton className="h-4 w-1/2 max-w-md" />
+      </div>
+      <Card padding="md" className="space-y-3">
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-14 w-full" />
+      </Card>
+    </div>
+  );
+}
 
 export function Incident({ id }: { id: string }) {
   const desk = useDesk();
@@ -42,17 +61,34 @@ export function Incident({ id }: { id: string }) {
   const incidentCode = q.data?.incident?.code ?? null;
   useSetBreadcrumbLeaf(incidentCode);
 
+  if (desk.loading || (user && q.isPending && !q.data)) {
+    return <IncidentSkeleton labelText={t("loading")} />;
+  }
+
   if (!user || q.isError || !q.data) {
-    return <Notice desk={desk} error={q.error} reload={() => void q.refetch()} />;
+    return (
+      <DeskDetailError
+        desk={desk}
+        error={q.error}
+        backHref="/support/incidents"
+        backLabel={t("backToIncidents")}
+        reload={() => void q.refetch()}
+      />
+    );
   }
 
   const incident = q.data.incident;
   const tickets = q.data.tickets ?? [];
+  const teamText =
+    incident?.queueCode || incident?.defaultIntakeQueue
+      ? formatQueueLabel(incident.queueCode, incident.defaultIntakeQueue, t)
+      : null;
+  const creatorText = incident?.creatorName?.trim() || incident?.creatorUsername?.trim() || null;
 
   return (
     <section className="grid min-w-0 gap-5">
       <DetailHeader
-        back={{ href: "/support", label: t("back") }}
+        back={{ href: "/support/incidents", label: t("backToIncidents") }}
         linkComponent={Link}
         title={incident?.title ?? t("incident")}
         chips={incident?.code ? <Badge className="font-mono">{incident.code}</Badge> : undefined}
@@ -63,16 +99,32 @@ export function Incident({ id }: { id: string }) {
                 <span className="font-mono text-text">{incident.code}</span>
                 <CopyIdButton
                   value={incident.code}
-                  label={t("copyId", { target: t("incident") })}
+                  label={t("copyId", { target: t("incidentId") })}
                   copiedLabel={t("copied")}
                 />
               </span>
             )}
+            {teamText && (
+              <>
+                {incident?.code && <span aria-hidden>·</span>}
+                <span>
+                  {t("teamLabel")}: <span className="text-text">{teamText}</span>
+                </span>
+              </>
+            )}
+            {creatorText && (
+              <>
+                {(incident?.code || teamText) && <span aria-hidden>·</span>}
+                <span>
+                  {t("creatorColumn")}: <span className="text-text">{creatorText}</span>
+                </span>
+              </>
+            )}
             {incident?.createdAt && (
               <>
-                {incident.code && <span aria-hidden>·</span>}
+                {(incident?.code || teamText || creatorText) && <span aria-hidden>·</span>}
                 <span>
-                  {t("received")}: <EventTime value={incident.createdAt} />
+                  {t("createdAtColumn")}: <EventTime value={incident.createdAt} />
                 </span>
               </>
             )}

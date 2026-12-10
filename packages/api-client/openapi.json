@@ -13268,8 +13268,28 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "creatorName" : {
+            "type" : "string"
+          },
+          "creatorRealm" : {
+            "enum" : [ "APP", "MASTER" ],
+            "type" : "string"
+          },
+          "creatorUsername" : {
+            "type" : "string"
+          },
+          "defaultIntakeQueue" : {
+            "type" : "boolean"
+          },
           "incidentId" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "linkedTicketCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "queueCode" : {
             "type" : "string"
           },
           "title" : {
