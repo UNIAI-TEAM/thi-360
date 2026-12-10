@@ -353,7 +353,7 @@ class AnalysisScreenshotTest {
     @Config(qualifiers = "w412dp-h2200dp-xhdpi")
     fun analysis_commentary_r2_states_vi_light() {
         captureCommentaryGallery("analysis_commentary_r2_states_vi_light", ThemeMode.LIGHT, AppLocale.VI)
-        composeRule.onNodeWithText("Đang tạo…").assertExists()
+        composeRule.onNodeWithText("AI đang soạn nội dung, chờ trong giây lát…").assertExists()
         composeRule.onNodeWithText("Không cập nhật được").assertExists()
         composeRule.onNodeWithText("Tính năng AI tạm ngưng").assertExists()
         composeRule.onNodeWithText("Chưa có quyền dùng AI").assertExists()
@@ -363,7 +363,7 @@ class AnalysisScreenshotTest {
     @Config(qualifiers = "w412dp-h2200dp-xhdpi")
     fun analysis_commentary_r2_states_en_dark() {
         captureCommentaryGallery("analysis_commentary_r2_states_en_dark", ThemeMode.DARK, AppLocale.EN)
-        composeRule.onNodeWithText("Generating…").assertExists()
+        composeRule.onNodeWithText("AI is writing this, just a moment…").assertExists()
         composeRule.onNodeWithText("Could not update").assertExists()
         composeRule.onNodeWithText("AI features are temporarily paused").assertExists()
         composeRule.onNodeWithText("AI access not included").assertExists()

@@ -2123,7 +2123,7 @@
   },
   "ai": {
     "status": {
-      "generating": "Generating…",
+      "generating": "AI is writing this, just a moment…",
       "updating": "Updating",
       "serviceError": "Service error",
       "updateFailed": "Could not update",

@@ -217,8 +217,8 @@ describe("PracticeAnalysisView states & R-2 commentary matrix · AC-10", () => {
     { name: "Hidden", dto: { kind: "Hidden" }, expected: null },
     { name: "NoBenefit", dto: { kind: "NoBenefit" }, expected: null },
     { name: "MediaUnsupported", dto: { kind: "MediaUnsupported" }, expected: null },
-    { name: "Creatable (auto-POST transitions to Generating)", dto: { kind: "Creatable" }, expected: "Đang tạo…" },
-    { name: "Generating (first time)", dto: { kind: "Generating" }, expected: "Đang tạo…" },
+    { name: "Creatable (auto-POST transitions to Generating)", dto: { kind: "Creatable" }, expected: "AI đang soạn nội dung, chờ trong giây lát…" },
+    { name: "Generating (first time)", dto: { kind: "Generating" }, expected: "AI đang soạn nội dung, chờ trong giây lát…" },
     {
       name: "Generating (with previous)",
       dto: { kind: "Generating", previous: SAMPLE_OUTPUT },

@@ -2123,7 +2123,7 @@
   },
   "ai": {
     "status": {
-      "generating": "Đang tạo…",
+      "generating": "AI đang soạn nội dung, chờ trong giây lát…",
       "updating": "Đang cập nhật",
       "serviceError": "Lỗi dịch vụ",
       "updateFailed": "Không cập nhật được",
