@@ -3957,7 +3957,6 @@
         "reuseRightHint": "Off: each choice can be assigned to at most one left item."
       },
       "set": {
-        "hint": "Each sub-question is a full question with its own type, classified like the set. At least 2 sub-questions.",
         "childTitle": "Question {number}",
         "childName": "sub-question {number}",
         "hasErrors": "Has errors",
@@ -4003,7 +4002,6 @@
           "columnEdit": "Edit",
           "duplicate": "Duplicate number",
           "edit": "Edit sub-question {number}",
-          "empty": "The passage has no blanks yet. Press Blank in the passage toolbar to insert one.",
           "noChild": "No sub-question {number}",
           "title": "Blanks and sub-questions",
           "updated": "The blanks in the passage were renumbered to follow the sub-question order.",

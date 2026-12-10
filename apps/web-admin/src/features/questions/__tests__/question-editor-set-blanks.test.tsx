@@ -154,10 +154,27 @@ describe("câu chùm: bảng Chỗ trống và câu con (không còn ô Đánh s
     expect(rowsOf()).toHaveLength(2);
     expect(screen.getByText("Sub-questions without a blank: 3, 4.")).toBeInTheDocument();
 
-    // Xóa chỗ trống khỏi ngữ liệu: câu con vẫn còn.
+    // Xóa chỗ trống khỏi ngữ liệu: khung Chỗ trống và câu con tự ẩn, câu con vẫn còn.
     rich(screen.getByRole("textbox", { name: /^Shared passage/ })).set("<p>w1 w2 end</p>");
-    await waitFor(() => expect(screen.getByText(/The passage has no blanks yet/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Blanks and sub-questions" })).toBeNull());
+    expect(screen.queryByRole("table", { name: "Blanks and sub-questions" })).toBeNull();
     expect(screen.getAllByRole("heading", { name: /^Question \d$/ })).toHaveLength(4);
+  });
+
+  it("UNI-3111: mở form câu chùm trống ẩn dòng giải thích và khung Chỗ trống; lỗi tối thiểu 2 câu con chỉ hiện khi lưu", async () => {
+    const user = userEvent.setup();
+    renderEn(<QuestionEditorView mode="create" type="QUESTION_SET" />);
+    await screen.findByRole("group", { name: "Add sub-question" });
+    expect(screen.queryByText(/Each sub-question is a full question/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Blanks and sub-questions" })).toBeNull();
+    expect(screen.queryByText("A question set needs at least 2 sub-questions.")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText("A question set needs at least 2 sub-questions.")).toBeInTheDocument();
+
+    // Khi ngữ liệu có chỗ trống thì khung Chỗ trống và câu con hiện ra để gán với câu con.
+    rich(screen.getByRole("textbox", { name: /^Shared passage/ })).set(`<p>Fill ${blank(1)} here</p>`);
+    expect(await screen.findByRole("table", { name: "Blanks and sub-questions" })).toBeInTheDocument();
   });
 
   it("chỗ trống trỏ tới câu con không có hoặc trùng số được đánh dấu trong bảng", async () => {

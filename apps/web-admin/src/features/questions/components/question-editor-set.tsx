@@ -76,35 +76,36 @@ export function QuestionSetEditor({ reference }: { reference: ContentReference }
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-body text-text-muted">{t("hint")}</p>
       <GroupError id={`${groupId}-error`} message={groupError} />
       <BlankNumbering items={children} onEditChild={openChild} />
-      <ol ref={listRef} className="m-0 flex list-none flex-col gap-3 p-0">
-        {fields.map((field, index) => (
-          <ChildCard
-            key={field.rowKey}
-            flipKey={field.rowKey}
-            anchorId={`${groupId}-child-${index}`}
-            index={index}
-            reference={reference}
-            count={fields.length}
-            child={children[index] ?? field}
-            expanded={expanded.has(field.key)}
-            onToggle={() => toggle(field.key)}
-            onMove={(from, to) => {
-              move(from, to);
-              syncBlanks((html) => renumberBlanksAfterMove(html, from, to));
-              announce(t("moved", { number: from + 1, position: to + 1 }));
-            }}
-            onRemove={() => {
-              remove(index);
-              syncBlanks((html) => renumberBlanksAfterRemove(html, index));
-              announce(t("removed", { number: index + 1 }));
-              addGroupRef.current?.querySelector("button")?.focus();
-            }}
-          />
-        ))}
-      </ol>
+      {fields.length > 0 && (
+        <ol ref={listRef} className="m-0 flex list-none flex-col gap-3 p-0">
+          {fields.map((field, index) => (
+            <ChildCard
+              key={field.rowKey}
+              flipKey={field.rowKey}
+              anchorId={`${groupId}-child-${index}`}
+              index={index}
+              reference={reference}
+              count={fields.length}
+              child={children[index] ?? field}
+              expanded={expanded.has(field.key)}
+              onToggle={() => toggle(field.key)}
+              onMove={(from, to) => {
+                move(from, to);
+                syncBlanks((html) => renumberBlanksAfterMove(html, from, to));
+                announce(t("moved", { number: from + 1, position: to + 1 }));
+              }}
+              onRemove={() => {
+                remove(index);
+                syncBlanks((html) => renumberBlanksAfterRemove(html, index));
+                announce(t("removed", { number: index + 1 }));
+                addGroupRef.current?.querySelector("button")?.focus();
+              }}
+            />
+          ))}
+        </ol>
+      )}
       <div ref={addGroupRef} role="group" aria-labelledby={`${groupId}-add`} className="flex flex-col gap-2">
         <span id={`${groupId}-add`} className="text-label font-semibold text-text">
           {t("addLegend")}
@@ -133,6 +134,7 @@ function BlankNumbering({ items, onEditChild }: { items: EditorChild[]; onEditCh
   const content = useWatch({ control, name: "content" }) ?? "";
   const titleId = useId();
   const numbers = blankNumbersOfHtml(content).sort((left, right) => left - right);
+  if (numbers.length === 0) return null;
   const without = items.flatMap((_, index) => (numbers.includes(index + 1) ? [] : [index + 1]));
 
   return (
@@ -140,69 +142,65 @@ function BlankNumbering({ items, onEditChild }: { items: EditorChild[]; onEditCh
       <h3 id={titleId} className="text-label font-semibold text-text">
         {t("blanks.title")}
       </h3>
-      {numbers.length === 0 ? (
-        <p className="text-body text-text-muted">{t("blanks.empty")}</p>
-      ) : (
-        <div className="relative overflow-x-auto">
-          <table className="w-full min-w-120 border-collapse text-left text-body">
-            <caption className="sr-only">{t("blanks.title")}</caption>
-            <thead>
-              <tr className="border-b border-border text-caption text-text-muted">
-                <th scope="col" className="py-1.5 pe-3 font-medium">
-                  {t("blanks.columnBlank")}
-                </th>
-                <th scope="col" className="py-1.5 pe-3 font-medium">
-                  {t("blanks.columnChild")}
-                </th>
-                <th scope="col" className="py-1.5 pe-3 font-medium">
-                  {t("blanks.columnAnswer")}
-                </th>
-                <th scope="col" className="w-10">
-                  <span className="sr-only">{t("blanks.columnEdit")}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {numbers.map((number, row) => {
-                const child = items[number - 1];
-                const duplicate = numbers.filter((other) => other === number).length > 1;
-                return (
-                  <tr key={`${number}-${row}`} className="border-b border-border last:border-b-0">
-                    <td className="py-2 pe-3">
-                      <span className="rich-text-body">
-                        <span className="blank">{`(${number}) ____`}</span>
-                      </span>
-                    </td>
-                    <td className="py-2 pe-3 text-text">
-                      {child ? (
-                        <>
-                          {t("blanks.child", { number })} · {tType(child.type)}
-                        </>
-                      ) : (
-                        <span className="text-danger">{t("blanks.noChild", { number })}</span>
-                      )}
-                      {duplicate && <span className="ms-2 text-caption font-medium text-danger">{t("blanks.duplicate")}</span>}
-                    </td>
-                    <td className="py-2 pe-3 text-text-secondary">
-                      {child ? t("answerSummary", { answer: answerSummary(child, t) }) : "—"}
-                    </td>
-                    <td className="py-2">
-                      {child && (
-                        <IconButton
-                          aria-label={t("blanks.edit", { number })}
-                          icon={<Pencil />}
-                          onClick={() => onEditChild(number - 1)}
-                        />
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {without.length > 0 && numbers.length > 0 && (
+      <div className="relative overflow-x-auto">
+        <table className="w-full min-w-120 border-collapse text-left text-body">
+          <caption className="sr-only">{t("blanks.title")}</caption>
+          <thead>
+            <tr className="border-b border-border text-caption text-text-muted">
+              <th scope="col" className="py-1.5 pe-3 font-medium">
+                {t("blanks.columnBlank")}
+              </th>
+              <th scope="col" className="py-1.5 pe-3 font-medium">
+                {t("blanks.columnChild")}
+              </th>
+              <th scope="col" className="py-1.5 pe-3 font-medium">
+                {t("blanks.columnAnswer")}
+              </th>
+              <th scope="col" className="w-10">
+                <span className="sr-only">{t("blanks.columnEdit")}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {numbers.map((number, row) => {
+              const child = items[number - 1];
+              const duplicate = numbers.filter((other) => other === number).length > 1;
+              return (
+                <tr key={`${number}-${row}`} className="border-b border-border last:border-b-0">
+                  <td className="py-2 pe-3">
+                    <span className="rich-text-body">
+                      <span className="blank">{`(${number}) ____`}</span>
+                    </span>
+                  </td>
+                  <td className="py-2 pe-3 text-text">
+                    {child ? (
+                      <>
+                        {t("blanks.child", { number })} · {tType(child.type)}
+                      </>
+                    ) : (
+                      <span className="text-danger">{t("blanks.noChild", { number })}</span>
+                    )}
+                    {duplicate && <span className="ms-2 text-caption font-medium text-danger">{t("blanks.duplicate")}</span>}
+                  </td>
+                  <td className="py-2 pe-3 text-text-secondary">
+                    {child ? t("answerSummary", { answer: answerSummary(child, t) }) : "—"}
+                  </td>
+                  <td className="py-2">
+                    {child && (
+                      <IconButton
+                        aria-label={t("blanks.edit", { number })}
+                        icon={<Pencil />}
+                        onClick={() => onEditChild(number - 1)}
+                      />
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {without.length > 0 && (
         <p className="text-caption text-text-muted">{t("blanks.without", { numbers: without.join(", ") })}</p>
       )}
     </section>
