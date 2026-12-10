@@ -246,10 +246,11 @@ async function submitBcaMiniEssayAttempt(
 
     const purchased = await purchaseExamViaUi(page, "DS-BCA-FULL-MINI");
     entitlementId = purchased.entitlementId;
-    attemptId = await startAttemptFromPrepare(page, entitlementId, { preChoiceCode: "CA1" });
+    attemptId = await startAttemptFromPrepare(page, entitlementId);
 
     const finishPartBtn = page.getByRole("button", { name: "Hoàn thành phần" });
     const submitBtn = page.getByRole("button", { name: "Nộp bài" });
+    const partChoiceHeading = page.getByRole("heading", { name: "Chọn phần thi thứ ba" });
 
     // Phần 1 (ESSAY)
     await answerCurrentUnit(page, essayText);
@@ -260,8 +261,8 @@ async function submitBcaMiniEssayAttempt(
     await finishDialog1.getByRole("button", { name: "Hoàn thành phần" }).click();
     await expect(finishDialog1).toBeHidden({ timeout: 20_000 });
 
-    // Các phần tiếp theo cho tới khi chuyển sang bước Nộp bài
-    await expect(finishPartBtn.or(submitBtn)).toBeVisible({ timeout: 30_000 });
+    // Các phần tiếp theo cho tới khi chuyển sang bước chọn Phần 3 hoặc Nộp bài
+    await expect(finishPartBtn.or(partChoiceHeading).or(submitBtn)).toBeVisible({ timeout: 30_000 });
     while (await finishPartBtn.isVisible()) {
       const fieldset = page.locator("main fieldset[data-attempt-question-fieldset]");
       await expect(fieldset).toBeVisible({ timeout: 30_000 });
@@ -273,7 +274,13 @@ async function submitBcaMiniEssayAttempt(
       await expect(finishDialog).toBeVisible();
       await finishDialog.getByRole("button", { name: "Hoàn thành phần" }).click();
       await expect(finishDialog).toBeHidden({ timeout: 20_000 });
-      await expect(finishPartBtn.or(submitBtn)).toBeVisible({ timeout: 30_000 });
+      await expect(finishPartBtn.or(partChoiceHeading).or(submitBtn)).toBeVisible({ timeout: 30_000 });
+    }
+
+    if (await partChoiceHeading.isVisible()) {
+      await page.locator('input[type="radio"][name="attempt-part-choice"][value="CA1"]').check();
+      await page.getByRole("button", { name: "Xác nhận chọn phần 3" }).click();
+      await expect(submitBtn).toBeVisible({ timeout: 45_000 });
     }
 
     // Phần cuối (SINGLE_CHOICE CA1) -> Nộp bài -> Lượt thi đã đóng -> Xem kết quả

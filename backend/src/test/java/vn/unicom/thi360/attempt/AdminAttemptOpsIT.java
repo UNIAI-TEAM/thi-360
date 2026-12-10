@@ -32,7 +32,6 @@ import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.SaveAnswersRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
@@ -76,7 +75,7 @@ class AdminAttemptOpsIT extends ExhaustedGenerationFixture {
         UUID operator = createManager("ops-regrade-admin");
 
         GrantOrderResult.Line grant = grant(student, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt attempt = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
         AttemptItem essayItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId())
@@ -122,6 +121,7 @@ class AdminAttemptOpsIT extends ExhaustedGenerationFixture {
                     new FinishPartRequest(finals)).getResponse().getStatus()).isEqualTo(200);
         }
         AttemptPart lastPart = parts.getLast();
+        confirmChoiceAndAwaitOpen(student, attempt.getId(), lastPart.getId(), sessionId, "CA2");
         List<FinalAnswerChange> submitFinals = allFinals.stream()
                 .filter(fc -> (fc.itemId().equals(essayItem.getId()) && lastPart.getId().equals(essayItem.getPartId()))
                         || (fc.itemId().equals(scItem.getId()) && lastPart.getId().equals(scItem.getPartId())))

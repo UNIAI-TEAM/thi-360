@@ -60,8 +60,8 @@ import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.PartSummaryView;
 import vn.unicom.thi360.attempt.api.SaveAnswersRequest;
 import vn.unicom.thi360.attempt.api.SaveAnswersResponse;
+import vn.unicom.thi360.attempt.api.AttemptChoiceController.ConfirmPartChoiceRequest;
 import vn.unicom.thi360.attempt.api.StartAttemptRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.api.SubmitAttemptResponse;
 import vn.unicom.thi360.attempt.application.AttemptDeadlineWorker;
@@ -787,16 +787,16 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
 
     @Test
     void otherKindsStaySequential() throws Exception {
-        verifySequentialKind("DS-HSA-FULL-MINI", "HSA", 3, null);
-        verifySequentialKind("DS-QDA-FULL-MINI", "QDA", 3, null);
-        verifySequentialKind("DS-BCA-FULL-MINI", "BCA", 3, new PreChoiceInput("CA2", null));
-        verifySequentialKind("DS-VACT-FULL", "VACT", 3, null);
-        verifySequentialKind("DS-SP2E-MATH-2025-MINI", "SP2E", 3, null);
-        verifySequentialKind("DS-SPT-INFORMATICS-MINI", "SPT", 2, new PreChoiceInput("CS", null));
-        verifySequentialKind("DS-HSCA-TOAN", "HSCA", 3, null);
-        verifySequentialKind("DS-VSAT-TOAN", "VSAT", 4, null);
+        verifySequentialKind("DS-HSA-FULL-MINI", "HSA", 3, false);
+        verifySequentialKind("DS-QDA-FULL-MINI", "QDA", 3, false);
+        verifySequentialKind("DS-BCA-FULL-MINI", "BCA", 3, false);
+        verifySequentialKind("DS-VACT-FULL", "VACT", 3, false);
+        verifySequentialKind("DS-SP2E-MATH-2025-MINI", "SP2E", 3, false);
+        verifySequentialKind("DS-SPT-INFORMATICS-MINI", "SPT", 2, true);
+        verifySequentialKind("DS-HSCA-TOAN", "HSCA", 3, false);
+        verifySequentialKind("DS-VSAT-TOAN", "VSAT", 4, false);
 
-        // Contrast with THPTQG mini exam opening as FREE with all parts immediately OPEN.
+        // Contrast with THPTQG mini exam opening as FREE (branch choice once on entry, then all parts OPEN).
         UUID infMiniId = AttemptTestFixtures.dsExamId(jdbc, "DS-THPTQG-INFORMATICS-MINI");
         int infMiniVer = publishedExamPort.findServing(infMiniId).orElseThrow().version().versionNo();
         UUID uThptqg = createStudent("ac7-thptqg-contrast");
@@ -805,9 +805,16 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
                 .isEqualTo(NavigationMode.FREE);
         UUID aThptqg =
                 startAndAwaitInProgress(
-                        uThptqg, gThptqg.entitlementId(), "ac7-thptqg-start", new PreChoiceInput("CS", null));
-        assertThat(attemptRepository.findById(aThptqg).orElseThrow().getNavigationMode())
-                .isEqualTo(NavigationMode.FREE);
+                        uThptqg, gThptqg.entitlementId(), "ac7-thptqg-start", null);
+        Attempt thptqgAttempt = attemptRepository.findById(aThptqg).orElseThrow();
+        assertThat(thptqgAttempt.getNavigationMode()).isEqualTo(NavigationMode.FREE);
+        assertThat(thptqgAttempt.getDeadlineAt()).isNull();
+        List<AttemptPart> initialParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(aThptqg);
+        assertThat(initialParts).extracting(AttemptPart::getState)
+                .containsExactly(PartState.PENDING, PartState.AWAITING_CHOICE);
+
+        UUID thptqgSession = claimSession(uThptqg, aThptqg, null, false);
+        confirmBranchAndAwaitOpen(uThptqg, aThptqg, initialParts.get(1).getId(), thptqgSession, "CS");
         assertThat(attemptPartRepository.findByAttemptIdOrderByOrdAsc(aThptqg))
                 .extracting(AttemptPart::getState)
                 .containsOnly(PartState.OPEN);
@@ -1349,7 +1356,7 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
     // ---------------------------------------------------------------- helpers
 
     private void verifySequentialKind(
-            String examCode, String expectedKindCode, int expectedPartCount, PreChoiceInput preChoice)
+            String examCode, String expectedKindCode, int expectedPartCount, boolean nextPartHasChoice)
             throws Exception {
         UUID examId = AttemptTestFixtures.dsExamId(jdbc, examCode);
         int versionNo = publishedExamPort.findServing(examId).orElseThrow().version().versionNo();
@@ -1361,7 +1368,7 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
 
         UUID attemptId =
                 startAndAwaitInProgress(
-                        userId, grant.entitlementId(), "seq-" + expectedKindCode + "-start", preChoice);
+                        userId, grant.entitlementId(), "seq-" + expectedKindCode + "-start", null);
         Attempt attempt = attemptRepository.findById(attemptId).orElseThrow();
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
 
@@ -1404,7 +1411,8 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
         List<AttemptPart> updated = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
         assertThat(updated.get(0).getState()).isEqualTo(PartState.CLOSED);
         assertThat(updated.get(0).getCloseReason()).isEqualTo(PartCloseReason.FINISHED);
-        assertThat(updated.get(1).getState()).isEqualTo(PartState.OPEN);
+        assertThat(updated.get(1).getState())
+                .isEqualTo(nextPartHasChoice ? PartState.AWAITING_CHOICE : PartState.OPEN);
     }
 
     private void verifyInformaticsBranch(String branchCode) throws Exception {
@@ -1435,7 +1443,32 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
                         userId,
                         grant.entitlementId(),
                         "ac8-" + branchCode + "-start",
-                        new PreChoiceInput(branchCode, null));
+                        null);
+        Attempt beforeChoice = attemptRepository.findById(attemptId).orElseThrow();
+        List<AttemptPart> initialParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
+        assertThat(beforeChoice.getExamKindCode()).isEqualTo("THPTQG");
+        assertThat(beforeChoice.getNavigationMode()).isEqualTo(NavigationMode.FREE);
+        assertThat(beforeChoice.getDeadlineAt()).isNull();
+        assertThat(initialParts).extracting(AttemptPart::getState)
+                .containsExactly(PartState.PENDING, PartState.AWAITING_CHOICE);
+
+        UUID sessionId = claimSession(userId, attemptId, null, false);
+        // Submit before confirming branch must be rejected with 409 PART_NOT_LAST
+        MvcResult earlySubmit =
+                mockMvc.perform(
+                                post("/api/v1/me/attempts/{attemptId}/submit", attemptId)
+                                        .with(AttemptTestFixtures.asExamUser(userId, "learner"))
+                                        .header("Idempotency-Key", "ac8-" + branchCode + "-early-sub")
+                                        .header("X-Attempt-Session", sessionId.toString())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(objectMapper.writeValueAsString(new SubmitAttemptRequest(List.of()))))
+                        .andReturn();
+        assertThat(earlySubmit.getResponse().getStatus()).isEqualTo(409);
+        assertThat(objectMapper.readTree(earlySubmit.getResponse().getContentAsString()).path("code").asText())
+                .isEqualTo("PART_NOT_LAST");
+
+        confirmBranchAndAwaitOpen(userId, attemptId, initialParts.get(1).getId(), sessionId, branchCode);
+
         Attempt attempt = attemptRepository.findById(attemptId).orElseThrow();
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
         List<AttemptItem> items = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId);
@@ -1443,7 +1476,7 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
         assertThat(attempt.getExamKindCode()).isEqualTo("THPTQG");
         assertThat(attempt.getNavigationMode()).isEqualTo(NavigationMode.FREE);
         assertThat(attempt.getDeadlineAt())
-                .isEqualTo(attempt.getStartedAt().plus(Duration.ofMinutes(50)));
+                .isEqualTo(parts.get(1).getStartedAt().plus(Duration.ofMinutes(50)));
         assertThat(parts).hasSize(2);
         assertThat(parts).extracting(AttemptPart::getState).containsOnly(PartState.OPEN);
         assertThat(parts).extracting(AttemptPart::getDeadlineAt).containsOnly(attempt.getDeadlineAt());
@@ -1461,7 +1494,6 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
         assertThat(p1SectionIds).containsAll(chosenSections);
         assertThat(p1SectionIds).doesNotContainAnyElementsOf(otherOnlySections);
 
-        UUID sessionId = claimSession(userId, attemptId, null, false);
         JsonNode p0Item = p0.path("items").get(0);
         JsonNode p1Item = p1.path("items").get(0);
         UUID p0Id = uuid(p0, "partId");
@@ -1498,6 +1530,32 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
         assertThat(submitResp.parts())
                 .extracting(PartSummaryView::closeReason)
                 .containsOnly(PartCloseReason.ATTEMPT_SUBMITTED);
+    }
+
+    private void confirmBranchAndAwaitOpen(
+            UUID userId, UUID attemptId, UUID partId, UUID sessionId, String branchCode)
+            throws Exception {
+        MvcResult choiceRes =
+                mockMvc.perform(
+                                post("/api/v1/me/attempts/{attemptId}/parts/{partId}/choice", attemptId, partId)
+                                        .with(AttemptTestFixtures.asExamUser(userId, "learner"))
+                                        .header("Idempotency-Key", "ch-" + UUID.randomUUID())
+                                        .header("X-Attempt-Session", sessionId.toString())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                objectMapper.writeValueAsString(
+                                                        new ConfirmPartChoiceRequest(branchCode, null))))
+                        .andReturn();
+        assertThat(choiceRes.getResponse().getStatus()).isEqualTo(202);
+        long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (System.nanoTime() < deadlineNanos) {
+            AttemptPart p = attemptPartRepository.findById(partId).orElseThrow();
+            if (p.getState() == PartState.OPEN) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Timed out waiting for part " + partId + " to reach OPEN");
     }
 
     private void stubPart2AudioQuestion(UUID examId, int versionNo, UUID audioQuestionId) {
@@ -1560,7 +1618,7 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
     }
 
     private UUID startAndAwaitInProgress(
-            UUID userId, UUID entitlementId, String idempotencyKey, PreChoiceInput preChoice)
+            UUID userId, UUID entitlementId, String idempotencyKey, String preparationToken)
             throws Exception {
         MvcResult startRes =
                 mockMvc.perform(
@@ -1570,7 +1628,7 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(
                                                 objectMapper.writeValueAsString(
-                                                        new StartAttemptRequest(entitlementId, preChoice))))
+                                                        new StartAttemptRequest(entitlementId, preparationToken))))
                         .andExpect(status().isAccepted())
                         .andReturn();
         String raw = startRes.getResponse().getContentAsString();

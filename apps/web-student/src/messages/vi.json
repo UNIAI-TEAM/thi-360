@@ -404,7 +404,7 @@
         "ATTEMPT_SESSION_REVOKED": "Phiên làm bài không còn hợp lệ vì đã mở ở thiết bị khác.",
         "CHOICE_LOCKED": "Bạn đã xác nhận lựa chọn khác cho phần này nên không thể đổi.",
         "CHOICE_NOT_ALLOWED": "Lựa chọn này không hợp lệ hoặc không thuộc phạm vi bạn đã mua.",
-        "CHOICE_WINDOW_CLOSED": "Đã quá thời hạn chọn phần 3.",
+        "CHOICE_WINDOW_CLOSED": "Đã quá thời hạn chọn phần tự chọn.",
         "PART_GENERATING": "Phần này đang được tạo đề. Vui lòng đợi trong giây lát.",
         "PART_NOT_AWAITING": "Phần thi hiện không ở trạng thái chờ chọn.",
         "RATE_LIMITED": "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
@@ -1459,7 +1459,7 @@
     },
     "afterStartChoices": {
       "chooseSubjects": "chọn đúng {count} trong {total} môn",
-      "deadlineNote": "Thời gian chọn: tối đa 15 phút kể từ lúc phần trước đóng. Quá thời gian mà chưa xác nhận thì lượt thi kết thúc, phần tự chọn được 0 điểm.",
+      "deadlineNote": "Thời gian chọn: tối đa 15 phút khi mở bước chọn nhánh. Quá thời gian mà chưa xác nhận thì lượt thi kết thúc, phần tự chọn được 0 điểm.",
       "timerNote": "Đồng hồ của phần tự chọn chỉ chạy khi bộ câu hỏi đã sẵn sàng.",
       "title": "Lựa chọn sẽ gặp trong bài"
     },
@@ -1512,16 +1512,6 @@
     "omittedGroupsLabel": "Nhóm tự luận tạm lược khỏi đề tự động:",
     "optional": "Tự chọn",
     "pageTitle": "Chuẩn bị làm bài",
-    "preChoice": {
-      "chooseSubjectsCount": "Chọn đúng {count} trong {total} môn",
-      "chooseSubjectsProgress": "Đã chọn {selected}/{total}",
-      "hintSelectOption": "Vui lòng chọn một phương án trước khi bắt đầu.",
-      "hintSelectSubjects": "Vui lòng chọn đủ {count} môn trước khi bắt đầu.",
-      "legend": "Phương án trước khi bắt đầu",
-      "selectedPathSummary": "Đường {code}",
-      "subjectLegend": "Chọn môn tự chọn",
-      "title": "Lựa chọn trước khi bắt đầu"
-    },
     "required": "Bắt buộc",
     "reviewBadge": "Bài ôn",
     "scope": {
@@ -1540,12 +1530,10 @@
     },
     "startCta": "Bắt đầu bài thi",
     "startErrors": {
-      "CHOICE_NOT_ALLOWED": "Lựa chọn hiện tại không hợp lệ hoặc không thuộc phạm vi bạn đã mua.",
       "NO_ATTEMPTS_LEFT": "Bạn đã dùng hết lượt của bài thi này.",
       "PREPARATION_STALE": "Quyền mở lượt thi đã thay đổi. Hãy tải lại thông tin và kiểm tra phương án trước khi bắt đầu.",
       "NO_SERVING_OPTION": "Các phương án bạn đã mua hiện không còn được phục vụ.",
       "RATE_LIMITED": "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
-      "SUBJECTS_INVALID": "Danh sách môn đã chọn chưa đúng số lượng hoặc không hợp lệ.",
       "generic": "Không thể bắt đầu bài thi lúc này. Vui lòng thử lại."
     },
     "structure": {

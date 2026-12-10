@@ -2474,7 +2474,7 @@
         "description" : "Thông tin chuẩn bị trước khi bắt đầu lượt thi (LT §5.1)",
         "properties" : {
           "afterStartChoices" : {
-            "description" : "Lựa chọn sẽ gặp sau khi vào làm (phần mở muộn)",
+            "description" : "Lựa chọn sẽ gặp sau khi vào làm bài",
             "items" : {
               "$ref" : "#/components/schemas/AfterStartChoiceView"
             },
@@ -2561,10 +2561,6 @@
               "$ref" : "#/components/schemas/PreparePartView"
             },
             "type" : "array"
-          },
-          "preChoice" : {
-            "$ref" : "#/components/schemas/PreChoiceView",
-            "description" : "Lựa chọn cần quyết định trước khi bắt đầu; null nếu không cần"
           },
           "preparationToken" : {
             "description" : "Dấu chuẩn bị lượt thi do máy chủ cấp",
@@ -17393,47 +17389,10 @@
         },
         "type" : "object"
       },
-      "PreChoiceInput" : {
-        "properties" : {
-          "optionCode" : {
-            "description" : "Mã phương án hoặc mã tổ hợp đã chọn",
-            "type" : "string"
-          },
-          "subjectCodes" : {
-            "description" : "Danh sách mã môn nếu phương án yêu cầu chọn N trong M môn",
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        },
-        "required" : [ "optionCode" ],
-        "type" : "object"
-      },
-      "PreChoiceView" : {
-        "properties" : {
-          "kind" : {
-            "type" : "string"
-          },
-          "options" : {
-            "items" : {
-              "$ref" : "#/components/schemas/ChoiceOptionView"
-            },
-            "type" : "array"
-          },
-          "partCode" : {
-            "type" : "string"
-          },
-          "preselectedCode" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
       "PreparePartView" : {
         "properties" : {
           "choiceTiming" : {
-            "enum" : [ "NONE", "PRE_START", "AFTER_START" ],
+            "enum" : [ "NONE", "AFTER_START" ],
             "type" : "string"
           },
           "durationMinutes" : {
@@ -21459,10 +21418,6 @@
             "description" : "Id quyền dùng bài thi",
             "format" : "uuid",
             "type" : "string"
-          },
-          "preChoice" : {
-            "$ref" : "#/components/schemas/PreChoiceInput",
-            "description" : "Lựa chọn trước khi bắt đầu (nếu bài có phần chọn trước)"
           },
           "preparationToken" : {
             "maxLength" : 64,

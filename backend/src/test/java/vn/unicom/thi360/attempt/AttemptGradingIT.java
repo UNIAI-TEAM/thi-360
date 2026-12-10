@@ -22,7 +22,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.application.AttemptGradingService;
 import vn.unicom.thi360.attempt.application.AttemptLifecycleService;
@@ -123,7 +122,7 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
     void blankEssayNotQueued() throws Exception {
         UUID studentBlank = createStudent("grading-blank-essay");
         GrantOrderResult.Line grantBlank = grant(studentBlank, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt blankAttempt = startOpen(studentBlank, grantBlank.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt blankAttempt = startOpen(studentBlank, grantBlank.entitlementId(), null);
         UUID blankSession = claimSession(studentBlank, blankAttempt.getId());
         List<AttemptPart> blankParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(blankAttempt.getId());
 
@@ -151,7 +150,7 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
         // Non-blank essay enters PENDING_REVIEW with null total score
         UUID studentText = createStudent("grading-text-essay");
         GrantOrderResult.Line grantText = grant(studentText, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt textAttempt = startOpen(studentText, grantText.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt textAttempt = startOpen(studentText, grantText.entitlementId(), null);
         UUID textSession = claimSession(studentText, textAttempt.getId());
         List<AttemptPart> textParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(textAttempt.getId());
         AttemptItem textEssayItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(textAttempt.getId())
@@ -258,7 +257,7 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
         // Verify finalized manual essay score is preserved on regradeAttempt (AC-18)
         UUID essayUser = createStudent("grading-regrade-essay");
         GrantOrderResult.Line essayGrant = grant(essayUser, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt essayAttempt = startOpen(essayUser, essayGrant.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt essayAttempt = startOpen(essayUser, essayGrant.entitlementId(), null);
         UUID essaySession = claimSession(essayUser, essayAttempt.getId());
         List<AttemptPart> essayParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(essayAttempt.getId());
         AttemptItem essayItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(essayAttempt.getId())
@@ -373,7 +372,7 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
         // reaggregateLockedAttempt, and concurrent regradeAttempt + reaggregateLockedAttempt stay serialized under FOR UPDATE
         UUID student = createStudent("grading-reaggregate-set");
         GrantOrderResult.Line grant = grant(student, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt attempt = startOpen(student, grant.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt attempt = startOpen(student, grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
 
@@ -527,8 +526,8 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
     @Test
     void skippedPartWithItemsNotDoubleCounted() throws Exception {
         UUID student = createStudent("grading-skip-with-items");
-        GrantOrderResult.Line grant = grant(student, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt attempt = startOpen(student, grant.entitlementId(), new PreChoiceInput("CA2", null));
+        GrantOrderResult.Line grant = grant(student, "DS-SP2E-MATH-2025-MINI", 2, List.of());
+        Attempt attempt = startOpen(student, grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
 
         attemptLifecycleService.closeAttempt(
@@ -563,6 +562,10 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
             MvcResult fin = performFinishPart(userId, attemptId, p.getId(), sessionId, new FinishPartRequest(finals));
             assertThat(fin.getResponse().getStatus()).isEqualTo(200);
         }
+        AttemptPart lastPart = attemptPartRepository.findById(parts.getLast().getId()).orElseThrow();
+        if (lastPart.getState() == PartState.AWAITING_CHOICE) {
+            confirmChoiceAndAwaitOpen(userId, attemptId, lastPart.getId(), sessionId, "CA2");
+        }
         submitOk(userId, attemptId, sessionId, List.of());
     }
 
@@ -573,8 +576,8 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
     }
 
-    private Attempt startOpen(UUID userId, UUID entitlementId, PreChoiceInput preChoice) throws Exception {
-        return startAndAwaitOpen(userId, UUID.randomUUID().toString(), entitlementId, preChoice);
+    private Attempt startOpen(UUID userId, UUID entitlementId, String preparationToken) throws Exception {
+        return startAndAwaitOpen(userId, UUID.randomUUID().toString(), entitlementId, preparationToken);
     }
 
     private int drainAllOutbox() {

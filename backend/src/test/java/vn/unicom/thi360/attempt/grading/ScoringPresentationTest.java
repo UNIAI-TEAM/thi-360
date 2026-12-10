@@ -173,7 +173,6 @@ class ScoringPresentationTest {
                 null,
                 List.of(),
                 List.of(),
-                null,
                 List.of(),
                 List.of(),
                 null,
@@ -190,7 +189,6 @@ class ScoringPresentationTest {
                 "instructions",
                 "durationMinutes",
                 "openAttempt",
-                "preChoice",
                 "listeningPolicy");
 
         AttemptPrepareResponse withPres = new AttemptPrepareResponse(
@@ -213,7 +211,6 @@ class ScoringPresentationTest {
                 null,
                 List.of(),
                 List.of(),
-                null,
                 List.of(),
                 List.of(),
                 null,
@@ -231,7 +228,6 @@ class ScoringPresentationTest {
                 "instructions",
                 "durationMinutes",
                 "openAttempt",
-                "preChoice",
                 "listeningPolicy");
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(setRoot);
     }
@@ -510,7 +506,7 @@ class ScoringPresentationTest {
         ServingExam tsaServing = new ServingExam(examId, "PUBLISHED", tsaVersion, List.of());
         when(publishedExamPort.findServing(examId)).thenReturn(Optional.of(tsaServing));
         when(pathResolver.buildPrepareStructure(eq(tsaServing), anyList(), anyBoolean()))
-                .thenReturn(new PrepareStructure(tsaVersion, 150, List.of(), null, List.of()));
+                .thenReturn(new PrepareStructure(tsaVersion, 150, List.of(), List.of()));
 
         AttemptPrepareService service = new AttemptPrepareService(
                 accessGate,
@@ -530,7 +526,7 @@ class ScoringPresentationTest {
         ServingExam hsaServing = new ServingExam(examId, "PUBLISHED", hsaVersion, List.of());
         when(publishedExamPort.findServing(examId)).thenReturn(Optional.of(hsaServing));
         when(pathResolver.buildPrepareStructure(eq(hsaServing), anyList(), anyBoolean()))
-                .thenReturn(new PrepareStructure(hsaVersion, 195, List.of(), null, List.of()));
+                .thenReturn(new PrepareStructure(hsaVersion, 195, List.of(), List.of()));
 
         AttemptPrepareResponse hsaPrep = service.prepare(entitlementId);
         assertThat(hsaPrep.scoringPresentation()).isNull();

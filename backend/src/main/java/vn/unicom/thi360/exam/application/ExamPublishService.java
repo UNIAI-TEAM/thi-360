@@ -186,7 +186,7 @@ public class ExamPublishService {
             if (matchingVersions.contains(old.version())) alreadyServing.addAll(old.paths());
         }
         // E24 first: a serving path that is missing or INVALID in the fresh check is named even when nothing changed (R2-3).
-        List<FieldError> blocking = allPathsBlockers(kindCode, document, selected, valid, allPaths, versions);
+        List<FieldError> blocking = allPathsBlockers(document, selected, valid, allPaths, versions);
         if (blocksServing(blocking)) throw allPathsRequired(blocking);
         if (alreadyServing.containsAll(selected)) throw new ConflictException(ExamErrorCodes.NOTHING_TO_PUBLISH);
         if (!blocking.isEmpty()) throw allPathsRequired(blocking);
@@ -251,15 +251,14 @@ public class ExamPublishService {
     }
 
     /**
-     * E24, BS 8, AD-60: an exam with a choice made after the attempt starts publishes every valid path of the latest
-     * check and EVERY path still serving in one version, the first publish included. A serving path is never dropped
-     * because the fresh check no longer lists it or no longer finds it VALID: the refusal names it so the admin knows
-     * what to fix. A path that is neither valid nor serving may stay out. The code of BCA and the orientation of
-     * Informatics are chosen before the attempt starts: not covered.
+     * E24, BS 8, AD-60, UNI-3180: every exam with a choice part resolves choices after the attempt starts, so it
+     * publishes every valid path of the latest check and EVERY path still serving in one version, the first publish
+     * included. A serving path is never dropped because the fresh check no longer lists it or no longer finds it VALID:
+     * the refusal names it so the admin knows what to fix. A path that is neither valid nor serving may stay out.
      */
-    private List<FieldError> allPathsBlockers(String kindCode, JsonNode structure, Set<String> selected, Set<String> valid,
+    private List<FieldError> allPathsBlockers(JsonNode structure, Set<String> selected, Set<String> valid,
             Set<String> allPaths, List<VersionPaths> serving) {
-        if (!choiceAfterStart(structure, kindCode)) return List.of();
+        if (!choiceAfterStart(structure)) return List.of();
         Set<String> servingPaths = new LinkedHashSet<>();
         for (VersionPaths version : serving) servingPaths.addAll(version.paths());
         List<FieldError> blocking = new ArrayList<>();
@@ -287,15 +286,12 @@ public class ExamPublishService {
         return blocking.stream().anyMatch(error -> !"PATH_VALID_NOT_SELECTED".equals(error.code()));
     }
 
-    /** Part 3 of HSA (a CHOICE part with subject options) and the code of QDA are chosen after the attempt starts. */
-    static boolean choiceAfterStart(JsonNode structure, String kindCode) {
+    /** Every exam with a choice part (codeSource, CHOICE mode, or options) chooses after the attempt starts (UNI-3180). */
+    static boolean choiceAfterStart(JsonNode structure) {
         for (JsonNode part : structure.path("parts")) {
-            if (part.hasNonNull("codeSource") && "QDA".equals(kindCode)) return true;
-            if (!"CHOICE".equals(part.path("participation").path("mode").asText())) continue;
-            for (JsonNode option : part.path("options")) {
-                String kind = option.path("kind").asText();
-                if ("SUBJECT".equals(kind) || "SUBJECT_CHOICE".equals(kind)) return true;
-            }
+            if (part.hasNonNull("codeSource")) return true;
+            if ("CHOICE".equals(part.path("participation").path("mode").asText())) return true;
+            if (part.path("options").isArray() && !part.path("options").isEmpty()) return true;
         }
         return false;
     }

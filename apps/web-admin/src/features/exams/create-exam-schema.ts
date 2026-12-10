@@ -377,9 +377,8 @@ interface PartChoiceLike {
   codeSource?: unknown;
 }
 
-/** HSA/QDA Toàn bài có phần tự chọn mở sau khi hoàn thành phần trước (after-start choice) → khóa không gộp (UNI-3146). */
-export function hasAfterStartChoiceParts(kind: ExamKind, scope: ApiExamScope, parts: readonly PartChoiceLike[]): boolean {
-  if (scope !== "FULL" || (kind !== "HSA" && kind !== "QDA")) return false;
+/** Bất kỳ phần nào có lựa chọn đều chọn nhánh sau khi vào làm bài. */
+export function hasAfterStartChoiceParts(parts: readonly PartChoiceLike[]): boolean {
   return parts.some(
     (part) =>
       part.mode === "CHOICE" ||
@@ -387,6 +386,17 @@ export function hasAfterStartChoiceParts(kind: ExamKind, scope: ApiExamScope, pa
       (part.options?.length ?? 0) > 0 ||
       Boolean(part.codeSource),
   );
+}
+
+/**
+ * Khớp ExamNavigationRules.blocksMerge: khóa không gộp khi bài có nhiều hơn 1 phần, có phần tự chọn sau khi vào bài,
+ * và kỳ thi không mặc định FREE (THPTQG vẫn mở FREE).
+ */
+export function isMergeLockedByAfterStartChoice(kind: ExamKind, parts: readonly PartChoiceLike[]): boolean {
+  if (parts.length <= 1 || defaultNavigationMode(kind, "SHARED", parts.length) === "FREE") {
+    return false;
+  }
+  return hasAfterStartChoiceParts(parts);
 }
 
 interface ScopeDefaults {

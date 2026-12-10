@@ -15,7 +15,6 @@ export {
   type ChoiceSubjectView,
   type ListeningPolicyView,
   type OmittedGroupView,
-  type PreChoiceView,
   type PreparePartView,
   type StartAttemptRequest,
   type StartAttemptResponse,

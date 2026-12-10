@@ -73,17 +73,30 @@ class ExamPublishAllPathsIT extends AbstractExamPublishIT {
     }
 
     @Test
-    void preStartChoicesMayPublishOnePath() throws Exception {
-        // BCA: the code (CA1 to CA4) is chosen on the prepare screen, before the clock starts.
+    void bcaFullMissingCodeIsRejected() throws Exception {
         UUID bca = newExam("BCA", CODE_PART);
         saveCheck(bca, paths("codes:CA1=VALID", "codes:CA2=VALID", "codes:CA3=VALID", "codes:CA4=VALID"));
-        publish(bca, "codes:CA2").andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
-        // Informatics: the orientation (BRANCH) is chosen before the attempt starts (2B K2).
+        publish(bca, "codes:CA2")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("PUBLISH_ALL_PATHS_REQUIRED"));
+        assertThat(versions(bca)).isZero();
+        publish(bca, "codes:CA1", "codes:CA2", "codes:CA3", "codes:CA4")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test
+    void branchChoicesAlsoRequireAllPathsTogether() throws Exception {
+        // Every exam with a choice part now chooses after start, so SPT BRANCH also publishes all valid paths together.
         UUID spt = newExam("SPT", "[{\"id\":\"p2\",\"participation\":{\"mode\":\"CHOICE\",\"choose\":1},\"options\":["
                 + "{\"id\":\"cs\",\"kind\":\"BRANCH\",\"sections\":[]},{\"id\":\"ict\",\"kind\":\"BRANCH\",\"sections\":[]}]}]");
         saveCheck(spt, paths("cs=VALID", "ict=VALID"));
-        publish(spt, "cs").andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        publish(spt, "cs").andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("PUBLISH_ALL_PATHS_REQUIRED"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("ict"));
+        assertThat(versions(spt)).isZero();
+        publish(spt, "cs", "ict").andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
         assertThat(jdbc.queryForObject("SELECT array_to_string(serving_path_ids, ',') FROM exam.exam_version WHERE exam_id = ?",
-                String.class, spt)).isEqualTo("cs");
+                String.class, spt)).isEqualTo("cs,ict");
     }
 }

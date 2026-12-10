@@ -1050,7 +1050,6 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
           })),
           loadAttemptStartContextFn: vi.fn(async () => ({
             entitlementId: "ent-aborted",
-            preChoice: { optionCode: "CA1" },
           })),
           startAttemptFn,
           navigateFn,
@@ -1064,7 +1063,6 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
     await waitFor(() => expect(startAttemptFn).toHaveBeenCalledTimes(1));
     expect(startAttemptFn.mock.calls[0]?.[0]).toEqual({
       entitlementId: "ent-aborted",
-      preChoice: { optionCode: "CA1" },
     });
     expect(navigateFn).toHaveBeenCalledWith("/attempts/att-restarted");
     abortedView.unmount();
@@ -2199,5 +2197,109 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
     );
     expect(await screen.findByText("Câu Toán 1")).toBeInTheDocument();
     expect(document.querySelectorAll("[data-subject-group]")).toHaveLength(0);
+  });
+
+  it("đề FREE có phần chọn nhánh: ẩn nút Nộp bài khi đang chọn nhánh, xác nhận xong mở cả hai phần và nhảy về Phần 1 (UNI-3180)", async () => {
+    const user = userEvent.setup();
+    const awaitingState: AttemptStateResponse = {
+      attemptId: "att-thptqg-inf",
+      state: "IN_PROGRESS",
+      navigationMode: "FREE",
+      timing: "SHARED",
+      examName: "THPTQG Tin học",
+      serverNow: "2026-11-21T10:00:00Z",
+      parts: [
+        {
+          ord: 0,
+          partId: "part-common",
+          partCode: "P1",
+          partName: "Phần 1 · Chung",
+          state: "PENDING",
+          items: [],
+        },
+        {
+          ord: 1,
+          partId: "part-branch",
+          partCode: "P2",
+          partName: "Phần 2 · Tự chọn định hướng",
+          state: "AWAITING_CHOICE",
+          choiceDeadlineAt: "2026-11-21T10:15:00Z",
+          items: [],
+        },
+      ],
+    };
+    const openBothState: AttemptStateResponse = {
+      ...awaitingState,
+      deadlineAt: "2026-11-21T10:50:00Z",
+      parts: [
+        {
+          ord: 0,
+          partId: "part-common",
+          partCode: "P1",
+          partName: "Phần 1 · Chung",
+          state: "OPEN",
+          deadlineAt: "2026-11-21T10:50:00Z",
+          items: [makeOpenMcqItem("item-common-1", 1, "Câu chung số 1")],
+        },
+        {
+          ord: 1,
+          partId: "part-branch",
+          partCode: "P2",
+          partName: "Phần 2 · Tự chọn định hướng",
+          state: "OPEN",
+          deadlineAt: "2026-11-21T10:50:00Z",
+          items: [makeOpenMcqItem("item-cs-25", 25, "Câu CS số 25")],
+        },
+      ],
+    };
+
+    const loadAttemptStateFn = vi
+      .fn<() => Promise<AttemptStateResponse>>()
+      .mockResolvedValueOnce(awaitingState)
+      .mockResolvedValue(openBothState);
+    const confirmPartChoiceFn = vi.fn(async () => ({
+      serverNow: "2026-11-21T10:00:05Z",
+      attemptId: "att-thptqg-inf",
+      attemptState: "IN_PROGRESS" as const,
+      partId: "part-branch",
+      partCode: "P2",
+      state: "GENERATING" as const,
+      generationTries: 1,
+    }));
+
+    renderWithProviders(
+      <AttemptPlayer
+        attemptId="att-thptqg-inf"
+        userId="user-1"
+        deps={makeBaseDeps({
+          loadAttemptStateFn,
+          confirmPartChoiceFn,
+          loadAfterStartChoicesFn: vi.fn(async () => [
+            {
+              partCode: "P2",
+              ord: 1,
+              partName: "Phần 2 · Tự chọn định hướng",
+              kind: "BRANCH",
+              options: [
+                { code: "CS", name: "Khoa học máy tính", kind: "BRANCH", subjects: [] },
+                { code: "ICT", name: "Tin học ứng dụng", kind: "BRANCH", subjects: [] },
+              ],
+            },
+          ]),
+        })}
+      />,
+    );
+
+    // Enters directly on AWAITING_CHOICE and hides Submit button until parts are OPEN
+    const csRadio = await screen.findByRole("radio", { name: /Khoa học máy tính/ });
+    expect(screen.queryByRole("button", { name: "Nộp bài" })).toBeNull();
+
+    await user.click(csRadio);
+    await user.click(screen.getByRole("button", { name: /Xác nhận/ }));
+    await waitFor(() => expect(confirmPartChoiceFn).toHaveBeenCalledTimes(1));
+
+    // Once both parts open, player automatically jumps to Part 0 (Câu chung số 1) and shows Submit
+    expect(await screen.findByText("Câu chung số 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nộp bài" })).toBeEnabled();
   });
 });

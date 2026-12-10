@@ -21,7 +21,6 @@ import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.attempt.api.AttemptChoiceController.ConfirmPartChoiceRequest;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.application.AttemptLifecycleService;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
@@ -114,7 +113,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
         UUID student = createStudent("res-pending");
         GrantOrderResult.Line grant = grant(student, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt attempt = startAndAwaitOpen(
-                student, UUID.randomUUID().toString(), grant.entitlementId(), new PreChoiceInput("CA2", null));
+                student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
 
@@ -142,6 +141,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
                                 new FinalAnswerChange(part2Sc.getId(), 1L, new AnswerValue.SingleChoice(correctOpt)))))
                         .getResponse().getStatus())
                 .isEqualTo(200);
+        confirmChoiceAndAwaitOpen(student, attempt.getId(), parts.get(2).getId(), sessionId, "CA2");
         assertThat(performSubmit(
                         student, attempt.getId(), UUID.randomUUID().toString(), sessionId, new SubmitAttemptRequest(List.of()))
                         .getResponse().getStatus())
@@ -177,7 +177,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
         UUID student = createStudent("res-regrading");
         GrantOrderResult.Line grant = grant(student, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt attempt = startAndAwaitOpen(
-                student, UUID.randomUUID().toString(), grant.entitlementId(), new PreChoiceInput("CA2", null));
+                student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
         AttemptItem essayItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId())
@@ -189,6 +189,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
         performFinishPart(student, attempt.getId(), parts.get(0).getId(), sessionId,
                 new FinishPartRequest(List.of(new FinalAnswerChange(essayItem.getId(), 1L, new AnswerValue.Essay("<p>Bài viết</p>", 2)))));
         performFinishPart(student, attempt.getId(), parts.get(1).getId(), sessionId, new FinishPartRequest(List.of()));
+        confirmChoiceAndAwaitOpen(student, attempt.getId(), parts.get(2).getId(), sessionId, "CA2");
         performSubmit(student, attempt.getId(), UUID.randomUUID().toString(), sessionId, new SubmitAttemptRequest(List.of()));
         outboxRelay.relayBatch(500);
 
@@ -578,7 +579,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
         UUID student = createStudent("res-eval-pending");
         GrantOrderResult.Line grant = grant(student, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt attempt = startAndAwaitOpen(
-                student, UUID.randomUUID().toString(), grant.entitlementId(), new PreChoiceInput("CA2", null));
+                student, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
         List<AttemptItem> issued = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId());
@@ -606,6 +607,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
                                         new AnswerValue.SingleChoice(firstCorrectOptionId(part2Sc))))))
                         .getResponse().getStatus())
                 .isEqualTo(200);
+        confirmChoiceAndAwaitOpen(student, attempt.getId(), parts.get(2).getId(), sessionId, "CA2");
         assertThat(performSubmit(
                         student, attempt.getId(), UUID.randomUUID().toString(), sessionId,
                         new SubmitAttemptRequest(List.of()))

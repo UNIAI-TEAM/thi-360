@@ -17,7 +17,6 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.attempt.api.FinishPartResponse;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.application.AttemptAccessGate;
 import vn.unicom.thi360.attempt.application.AttemptLifecycleService;
 import vn.unicom.thi360.attempt.application.AttemptSessionChecker;
@@ -162,7 +161,7 @@ class AttemptFlowIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line line = grant(userId, "DS-BCA-FULL", 2, List.of());
         Attempt attempt =
                 startAndAwaitOpen(
-                        userId, "bca-full", line.entitlementId(), new PreChoiceInput("CA2", null));
+                        userId, "bca-full", line.entitlementId(), null);
         UUID sid = claimSession(userId, attempt.getId());
 
         assertThat(attempt.getTiming()).isEqualTo(AttemptTiming.SHARED);
@@ -170,11 +169,11 @@ class AttemptFlowIT extends AbstractAttemptDsIT {
         Instant sharedDeadline = attempt.getStartedAt().plus(Duration.ofMinutes(180));
         assertThat(attempt.getDeadlineAt()).isEqualTo(sharedDeadline);
 
-        int totalUnits =
+        int initialUnits =
                 attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId()).stream()
                         .mapToInt(AttemptItem::getUnitCount)
                         .sum();
-        assertThat(totalUnits).isEqualTo(81);
+        assertThat(initialUnits).isEqualTo(66);
 
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
         assertThat(parts).hasSize(3);
@@ -189,16 +188,23 @@ class AttemptFlowIT extends AbstractAttemptDsIT {
         assertThat(Instant.parse(j0.path("nextPart").path("deadlineAt").asText()))
                 .isEqualTo(sharedDeadline);
 
-        // Part 1 -> finish -> Part 2 OPEN with same shared deadline
+        // Part 1 -> finish -> Part 2 AWAITING_CHOICE -> confirm CA2 -> Part 2 OPEN with same shared deadline
         mutableClock.advance(Duration.ofMinutes(40));
         MvcResult f1 = performFinishPart(userId, attempt.getId(), parts.get(1).getId(), sid, null);
         assertThat(f1.getResponse().getStatus()).isEqualTo(200);
         JsonNode j1 = json(f1);
         assertThat(j1.path("nextPart").path("partId").asText())
                 .isEqualTo(parts.get(2).getId().toString());
-        assertThat(j1.path("nextPart").path("state").asText()).isEqualTo("OPEN");
-        assertThat(Instant.parse(j1.path("nextPart").path("deadlineAt").asText()))
-                .isEqualTo(sharedDeadline);
+        assertThat(j1.path("nextPart").path("state").asText()).isEqualTo("AWAITING_CHOICE");
+
+        AttemptPart p2Opened =
+                confirmChoiceAndAwaitOpen(userId, attempt.getId(), parts.get(2).getId(), sid, "CA2");
+        assertThat(p2Opened.getDeadlineAt()).isEqualTo(sharedDeadline);
+        int totalUnits =
+                attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId()).stream()
+                        .mapToInt(AttemptItem::getUnitCount)
+                        .sum();
+        assertThat(totalUnits).isEqualTo(81);
 
         // Part 2 -> submit -> GRADING
         mutableClock.advance(Duration.ofMinutes(10));
@@ -444,7 +450,7 @@ class AttemptFlowIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line line = grant(userId, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt attempt =
                 startAndAwaitOpen(
-                        userId, "early-sub", line.entitlementId(), new PreChoiceInput("CA2", null));
+                        userId, "early-sub", line.entitlementId(), null);
         UUID sid = claimSession(userId, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
 
@@ -475,7 +481,7 @@ class AttemptFlowIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line bcaLine = grant(u1, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt multi =
                 startAndAwaitOpen(
-                        u1, "fin-last-m", bcaLine.entitlementId(), new PreChoiceInput("CA2", null));
+                        u1, "fin-last-m", bcaLine.entitlementId(), null);
         UUID sid1 = claimSession(u1, multi.getId());
         List<AttemptPart> multiParts =
                 attemptPartRepository.findByAttemptIdOrderByOrdAsc(multi.getId());
@@ -489,6 +495,7 @@ class AttemptFlowIT extends AbstractAttemptDsIT {
                                 .getResponse()
                                 .getStatus())
                 .isEqualTo(200);
+        confirmChoiceAndAwaitOpen(u1, multi.getId(), multiParts.get(2).getId(), sid1, "CA2");
 
         MvcResult finLastMulti =
                 performFinishPart(u1, multi.getId(), multiParts.get(2).getId(), sid1, null);
@@ -568,7 +575,7 @@ class AttemptFlowIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line bcaLine = grant(userId, "DS-BCA-FULL-MINI", 3, List.of());
         Attempt bca =
                 startAndAwaitOpen(
-                        userId, "grd-bca", bcaLine.entitlementId(), new PreChoiceInput("CA2", null));
+                        userId, "grd-bca", bcaLine.entitlementId(), null);
         UUID bcaSid = claimSession(userId, bca.getId());
         List<AttemptPart> bcaParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(bca.getId());
 

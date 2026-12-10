@@ -1,4 +1,3 @@
-import type { AttemptPreChoiceSnapshot } from "./db";
 import { loadAttemptMeta, saveAttemptMeta } from "./draft-store";
 import {
   ATTEMPT_START_KEY_PREFIX,
@@ -9,7 +8,6 @@ import {
 
 export interface AttemptStartContext {
   entitlementId: string;
-  preChoice?: AttemptPreChoiceSnapshot | null;
   examName?: string;
   examKind?: string;
   firstPartName?: string;
@@ -18,19 +16,6 @@ export interface AttemptStartContext {
 
 export function makeAttemptStartContextKey(userId: string, attemptId: string): string {
   return `${ATTEMPT_START_KEY_PREFIX}${userId}:${attemptId}`;
-}
-
-function isValidPreChoice(value: unknown): value is AttemptPreChoiceSnapshot {
-  if (typeof value !== "object" || value === null) return false;
-  const record = value as Record<string, unknown>;
-  if (typeof record.optionCode !== "string" || !record.optionCode.trim()) return false;
-  if (
-    record.subjectCodes !== undefined &&
-    (!Array.isArray(record.subjectCodes) || record.subjectCodes.some((s) => typeof s !== "string"))
-  ) {
-    return false;
-  }
-  return true;
 }
 
 function parseStartContext(raw: string | null): AttemptStartContext | null {
@@ -42,7 +27,6 @@ function parseStartContext(raw: string | null): AttemptStartContext | null {
     if (typeof record.entitlementId !== "string" || !record.entitlementId.trim()) return null;
     return {
       entitlementId: record.entitlementId,
-      preChoice: isValidPreChoice(record.preChoice) ? record.preChoice : undefined,
       examName: typeof record.examName === "string" ? record.examName : undefined,
       examKind: typeof record.examKind === "string" ? record.examKind : undefined,
       firstPartName: typeof record.firstPartName === "string" ? record.firstPartName : undefined,
@@ -71,7 +55,6 @@ export async function loadAttemptStartContext(
   if (!meta?.entitlementId) return null;
   return {
     entitlementId: meta.entitlementId,
-    preChoice: meta.preChoice,
     examName: meta.examName,
     examKind: meta.examKindLabel,
     firstPartName: meta.firstPartName,
@@ -94,7 +77,6 @@ export async function saveAttemptStartContext(
     userId,
     attemptId,
     entitlementId: context.entitlementId,
-    preChoice: context.preChoice ?? undefined,
     examName: context.examName,
     examKindLabel: context.examKind,
     firstPartName: context.firstPartName,

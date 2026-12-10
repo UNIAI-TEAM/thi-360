@@ -52,9 +52,7 @@ public record AttemptPrepareResponse(
         List<OmittedGroupView> omittedGroups,
         @Schema(description = "Danh sách phần theo thứ tự cố định của bài", requiredMode = Schema.RequiredMode.REQUIRED)
         List<PreparePartView> parts,
-        @Schema(description = "Lựa chọn cần quyết định trước khi bắt đầu; null nếu không cần", nullable = true)
-        PreChoiceView preChoice,
-        @Schema(description = "Lựa chọn sẽ gặp sau khi vào làm (phần mở muộn)", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Lựa chọn sẽ gặp sau khi vào làm bài", requiredMode = Schema.RequiredMode.REQUIRED)
         List<AfterStartChoiceView> afterStartChoices,
         @Schema(description = "Các định dạng đáp án có trong đề", requiredMode = Schema.RequiredMode.REQUIRED)
         List<String> answerFormats,
@@ -95,16 +93,6 @@ public record AttemptPrepareResponse(
             Integer durationMinutes,
             Integer questionCount,
             BigDecimal maxPoints) {}
-
-    public record PreChoiceView(
-            String partCode,
-            String kind,
-            String preselectedCode,
-            List<ChoiceOptionView> options) {
-        public PreChoiceView {
-            options = options == null ? List.of() : List.copyOf(options);
-        }
-    }
 
     public record AfterStartChoiceView(
             String partCode,

@@ -122,6 +122,41 @@ describe("PartChoiceView (AC-10, AC-11, AC-12)", () => {
     expect(onConfirmChoice).toHaveBeenCalledWith("Q02", undefined);
   });
 
+  it("BCA: chỉ có 1 mã đã mua thì tự chọn sẵn và cho xác nhận phần 3 ngay (UNI-3180)", async () => {
+    const user = userEvent.setup();
+    const onConfirmChoice = vi.fn(async () => undefined);
+    const clock = createServerClockAnchor(new Date().toISOString());
+
+    const afterStartChoice: AfterStartChoiceView = {
+      ord: 2,
+      options: [
+        {
+          code: "CA2",
+          name: "Tổ hợp CA2",
+          subjects: [{ code: "HOA", nameVi: "Hóa học", nameEn: "Chemistry" }],
+        },
+      ],
+    };
+
+    renderWithProviders(
+      <PartChoiceView
+        part={{ ord: 2, partId: "p-3", partName: "Phần 3 · Trắc nghiệm tự chọn", state: "AWAITING_CHOICE" }}
+        afterStartChoice={afterStartChoice}
+        locale="vi"
+        serverClock={clock}
+        onConfirmChoice={onConfirmChoice}
+        onRetryGeneration={vi.fn(async () => undefined)}
+      />,
+    );
+
+    const radio = screen.getByRole("radio", { name: /CA2/ });
+    expect(radio).toBeChecked();
+    const confirmBtn = screen.getByRole("button", { name: "Xác nhận chọn phần 3" });
+    expect(confirmBtn).toBeEnabled();
+    await user.click(confirmBtn);
+    expect(onConfirmChoice).toHaveBeenCalledWith("CA2", undefined);
+  });
+
   it("render trạng thái GENERATING, GENERATION_FAILED/GEN_FAILED với nút thử lại và ánh xạ đủ mã lỗi", async () => {
     const onRetry = vi.fn(async () => undefined);
     const clock = createServerClockAnchor(new Date().toISOString());

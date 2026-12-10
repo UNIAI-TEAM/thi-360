@@ -38,7 +38,7 @@ export async function checkDepletedCard(context: BrowserContext) {
     const prep=await reply.json();
     expect(prep.attemptsLeft).toBe(0);
     expect(prep.preparationToken??null).toBeNull();
-    expect(prep.preChoice?.options??[]).toEqual([]);
+    expect(prep.afterStartChoices?.[0]?.options??[]).toEqual([]);
     await expect(page.getByRole("alert").filter({hasText:"You have used all attempts for this exam."})).toBeVisible();
     await expect(page.getByRole("button",{name:"Start exam",exact:true})).toBeDisabled();
     await expect(page.getByRole("radio")).toHaveCount(0);

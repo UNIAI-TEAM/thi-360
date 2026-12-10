@@ -25,7 +25,7 @@ test.setTimeout(120_000);
 
 let browser: Browser;
 let playerCookies: SessionCookies;
-let preChoiceCookies: SessionCookies;
+let choicesPrepareCookies: SessionCookies;
 let partChoiceCookies: SessionCookies;
 let takeoverCookies: SessionCookies;
 let matchingCookies: SessionCookies;
@@ -166,14 +166,14 @@ test.beforeAll(async () => {
     await ctx1.close();
   }
 
-  // 2) Người dùng cho prepare-prechoice (chưa bắt đầu lượt, dùng DS-BCA-FULL-MINI có CA1..CA4)
-  const userPreChoice = await createVerifiedAccount("vis.prechoice");
-  preChoiceCookies = userPreChoice.cookies;
+  // 2) Người dùng cho prepare-choices (chưa bắt đầu lượt, dùng DS-BCA-PART-TN-TU-CHON-MINI hiển thị danh sách nhánh chọn sau khi vào bài)
+  const userChoicesPrepare = await createVerifiedAccount("vis.choices");
+  choicesPrepareCookies = userChoicesPrepare.cookies;
   const ctx2 = await browser.newContext();
   try {
-    await ctx2.addCookies(preChoiceCookies);
+    await ctx2.addCookies(choicesPrepareCookies);
     const p2 = await ctx2.newPage();
-    const purchased = await purchaseExamViaUi(p2, "DS-BCA-FULL-MINI");
+    const purchased = await purchaseExamViaUi(p2, "DS-BCA-PART-TN-TU-CHON-MINI");
     bcaEntitlementId = purchased.entitlementId;
   } finally {
     await ctx2.close();
@@ -297,13 +297,13 @@ test.describe("Ma trận hiển thị 8 ô cho màn chuẩn bị & làm bài (AC
         }
       }
 
-      // 2. prepare-prechoice
+      // 2. prepare-choices
       {
-        const { context, page } = await openCell(cell, preChoiceCookies);
+        const { context, page } = await openCell(cell, choicesPrepareCookies);
         try {
           await page.goto(`${WEB_URL}/prepare/${encodeURIComponent(bcaEntitlementId)}`);
-          await expect(page.locator('input[type="radio"][name="preChoice"]').first()).toBeVisible({ timeout: 20_000 });
-          await expectMatrixClean(page, "prepare-prechoice", cell);
+          await expect(page.getByRole("heading", { name: "Lựa chọn sẽ gặp trong bài" })).toBeVisible({ timeout: 20_000 });
+          await expectMatrixClean(page, "prepare-choices", cell);
         } finally {
           await context.close();
         }

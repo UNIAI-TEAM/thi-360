@@ -16,13 +16,11 @@ import org.springframework.stereotype.Component;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.AfterStartChoiceView;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.ChoiceOptionView;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.ChoiceSubjectView;
-import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.PreChoiceView;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.PreparePartView;
 import vn.unicom.thi360.attempt.api.ChoiceTiming;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
+import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
-import vn.unicom.thi360.exam.spi.PaperSolverPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Combination;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.CombinationSubject;
@@ -35,7 +33,6 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort.Section;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingPath;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingPathPart;
-import vn.unicom.thi360.shared.api.BusinessRuleException;
 import vn.unicom.thi360.shared.api.ConflictException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 
@@ -58,7 +55,6 @@ public class AttemptPathResolver {
             PublishedVersion representativeVersion,
             Integer durationMinutes,
             List<PreparePartView> parts,
-            PreChoiceView preChoice,
             List<AfterStartChoiceView> afterStartChoices) {}
 
     public record PlannedPart(
@@ -75,9 +71,7 @@ public class AttemptPathResolver {
             ServingPath chosenPath,
             Integer examDurationMinutes,
             BigDecimal totalMaxScore,
-            Map<String, Object> choices,
             List<String> partCodesToGenerate,
-            List<PaperSolverPort.Selection> selections,
             List<PlannedPart> plannedParts,
             String pathDescription) {}
 
@@ -100,7 +94,6 @@ public class AttemptPathResolver {
 
         List<Part> orderedParts = sortedParts(representative.parts());
         List<PreparePartView> partViews = new ArrayList<>(orderedParts.size());
-        PreChoiceView preChoice = null;
         List<AfterStartChoiceView> afterStartChoices = new ArrayList<>();
 
         for (int ord = 0; ord < orderedParts.size(); ord++) {
@@ -120,13 +113,7 @@ public class AttemptPathResolver {
                             metrics.questionCount(),
                             metrics.maxPoints()));
 
-            if (timing == ChoiceTiming.PRE_START && preChoice == null) {
-                List<ChoiceOptionView> options =
-                        buildAllowedOptionsForPart(representative, part, allowedPaths, versionsByNo, subjectsByCode);
-                String kind = resolveChoiceKind(options, part, representative);
-                String preselectedCode = options.size() == 1 ? options.getFirst().code() : null;
-                preChoice = new PreChoiceView(part.id(), kind, preselectedCode, options);
-            } else if (timing == ChoiceTiming.AFTER_START) {
+            if (timing == ChoiceTiming.AFTER_START) {
                 List<ChoiceOptionView> options =
                         buildAllowedOptionsForPart(representative, part, allowedPaths, versionsByNo, subjectsByCode);
                 String kind = resolveChoiceKind(options, part, representative);
@@ -135,74 +122,20 @@ public class AttemptPathResolver {
         }
 
         Integer durationMinutes = resolvePrepareDuration(representative, allowedPaths, partViews);
-        return new PrepareStructure(representative, durationMinutes, partViews, preChoice, afterStartChoices);
+        return new PrepareStructure(representative, durationMinutes, partViews, afterStartChoices);
     }
 
     public ResolvedStartPlan resolveStartPlan(
-            ServingExam serving, List<String> grantedOptionCodes, PreChoiceInput preChoice) {
+            ServingExam serving, List<String> grantedOptionCodes) {
         PublishedVersion baseVersion = serving.version();
         List<ServingPath> allowedPaths = intersectServingPaths(serving.servingPaths(), grantedOptionCodes);
-        boolean examHasChoices = hasAnyChoicePart(baseVersion, serving.servingPaths());
         if (allowedPaths.isEmpty()) {
             throw new ConflictException("NO_SERVING_OPTION", null);
         }
 
         Map<Integer, PublishedVersion> versionsByNo = loadAllowedVersions(serving, allowedPaths);
-        PublishedVersion representative =
-                versionsByNo.getOrDefault(allowedPaths.getFirst().versionNo(), baseVersion);
-        Part preChoicePart = findPreChoicePart(representative, allowedPaths, versionsByNo);
-
-        ServingPath chosenPath;
-        PublishedVersion chosenVersion;
-        List<PaperSolverPort.Selection> selections = new ArrayList<>();
-        Map<String, Object> choicesMap = new LinkedHashMap<>();
-
-        if (preChoicePart != null) {
-            if (preChoice == null || isBlank(preChoice.optionCode())) {
-                throw new BusinessRuleException("CHOICE_NOT_ALLOWED", null);
-            }
-            String requestedCode = normalizeCode(preChoice.optionCode());
-            chosenPath = findPathForChoice(allowedPaths, preChoicePart.id(), requestedCode)
-                    .orElseThrow(() -> new BusinessRuleException("CHOICE_NOT_ALLOWED", null));
-            chosenVersion = versionsByNo.get(chosenPath.versionNo());
-            Part chosenPart = findPartById(chosenVersion, preChoicePart.id())
-                    .orElseThrow(() -> new BusinessRuleException("CHOICE_NOT_ALLOWED", null));
-
-            Optional<Option> optionMatch = findOptionByCode(chosenPart, requestedCode);
-            if (optionMatch.isPresent()) {
-                Option option = optionMatch.get();
-                if ("SUBJECT_CHOICE".equals(option.kind())) {
-                    List<String> selectedSubjects =
-                            validateAndCanonicalizeSubjects(option, preChoice.subjectCodes());
-                    selections.add(
-                            PaperSolverPort.Selection.subjects(
-                                    chosenPart.id(), option.code(), selectedSubjects));
-                    Map<String, Object> entry = new LinkedHashMap<>();
-                    entry.put("optionCode", option.code());
-                    entry.put("subjectCodes", selectedSubjects);
-                    choicesMap.put(chosenPart.id(), entry);
-                } else {
-                    rejectUnexpectedSubjects(preChoice.subjectCodes());
-                    selections.add(PaperSolverPort.Selection.option(chosenPart.id(), option.code()));
-                    choicesMap.put(chosenPart.id(), Map.of("optionCode", option.code()));
-                }
-            } else {
-                Combination combination = findCombinationByCode(chosenVersion, chosenPart.id(), requestedCode)
-                        .orElseThrow(() -> new BusinessRuleException("CHOICE_NOT_ALLOWED", null));
-                rejectUnexpectedSubjects(preChoice.subjectCodes());
-                selections.add(PaperSolverPort.Selection.option(chosenPart.id(), combination.code()));
-                choicesMap.put(chosenPart.id(), Map.of("optionCode", combination.code()));
-            }
-        } else {
-            if (hasNonEmptyPreChoice(preChoice)) {
-                throw new BusinessRuleException("CHOICE_NOT_ALLOWED", null);
-            }
-            if (examHasChoices && allowedPaths.isEmpty()) {
-                throw new ConflictException("NO_SERVING_OPTION", null);
-            }
-            chosenPath = allowedPaths.getFirst();
-            chosenVersion = versionsByNo.get(chosenPath.versionNo());
-        }
+        ServingPath chosenPath = allowedPaths.getFirst();
+        PublishedVersion chosenVersion = versionsByNo.getOrDefault(chosenPath.versionNo(), baseVersion);
 
         List<Part> orderedParts = sortedParts(chosenVersion.parts());
         List<String> partCodesToGenerate = new ArrayList<>();
@@ -254,9 +187,7 @@ public class AttemptPathResolver {
                 chosenPath,
                 examDurationMinutes,
                 resolvedMaxScore,
-                choicesMap,
                 List.copyOf(partCodesToGenerate),
-                List.copyOf(selections),
                 List.copyOf(plannedParts),
                 chosenPath.pathId());
     }
@@ -311,33 +242,6 @@ public class AttemptPathResolver {
         return List.copyOf(matched);
     }
 
-    private static boolean hasAnyChoicePart(PublishedVersion baseVersion, List<ServingPath> allPaths) {
-        for (ServingPath p : allPaths) {
-            if (p.choices() != null && !p.choices().isEmpty()) {
-                return true;
-            }
-        }
-        for (Part part : baseVersion.parts()) {
-            if ((part.options() != null && !part.options().isEmpty())
-                    || baseVersion.combinations().stream().anyMatch(c -> Objects.equals(part.id(), c.partId()))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static Part findPreChoicePart(
-            PublishedVersion baseVersion,
-            List<ServingPath> allowedPaths,
-            Map<Integer, PublishedVersion> versionsByNo) {
-        for (Part part : sortedParts(baseVersion.parts())) {
-            if (classifyPart(baseVersion, part, allowedPaths, versionsByNo) == ChoiceTiming.PRE_START) {
-                return part;
-            }
-        }
-        return null;
-    }
-
     public static boolean isAfterStartChoicePart(PublishedVersion version, String partCode) {
         if (version == null || partCode == null) {
             return false;
@@ -354,19 +258,14 @@ public class AttemptPathResolver {
                 .orElse(false);
     }
 
+    /** Mọi phần có lựa chọn ở tất cả các đề đều chọn nhánh sau khi vào làm bài. */
     static ChoiceTiming classifyPart(
             PublishedVersion baseVersion,
             Part part,
             List<ServingPath> allowedPaths,
             Map<Integer, PublishedVersion> versionsByNo) {
         boolean partHasChoices = hasChoicesInPartOrPaths(baseVersion, part, allowedPaths, versionsByNo);
-        if (!partHasChoices) {
-            return ChoiceTiming.NONE;
-        }
-        boolean isAfterStart =
-                "FULL".equals(baseVersion.scope())
-                        && ("HSA".equals(baseVersion.kindCode()) || "QDA".equals(baseVersion.kindCode()));
-        return isAfterStart ? ChoiceTiming.AFTER_START : ChoiceTiming.PRE_START;
+        return partHasChoices ? ChoiceTiming.AFTER_START : ChoiceTiming.NONE;
     }
 
     private static boolean hasChoicesInPartOrPaths(
@@ -800,6 +699,20 @@ public class AttemptPathResolver {
         return partMinutes != null ? partMinutes : version.durationMinutes();
     }
 
+    static Integer resolveSharedDurationMinutes(PublishedVersion version, List<AttemptPart> parts) {
+        int partSum = 0;
+        boolean anyPartDuration = false;
+        if (parts != null) {
+            for (AttemptPart part : parts) {
+                if (part.getDurationMinutes() != null) {
+                    partSum += part.getDurationMinutes();
+                    anyPartDuration = true;
+                }
+            }
+        }
+        return examMinutes(version, anyPartDuration ? partSum : null);
+    }
+
     private static Integer resolvePrepareDuration(
             PublishedVersion version, List<ServingPath> allowedPaths, List<PreparePartView> partViews) {
         if (!allowedPaths.isEmpty() && allowedPaths.getFirst().durationMinutes() != null) {
@@ -816,89 +729,8 @@ public class AttemptPathResolver {
         return examMinutes(version, any ? sum : null);
     }
 
-    private static Optional<ServingPath> findPathForChoice(
-            List<ServingPath> allowedPaths, String partId, String requestedNormalizedCode) {
-        for (ServingPath path : allowedPaths) {
-            if (path.choices() == null) {
-                continue;
-            }
-            for (PathChoice choice : path.choices()) {
-                if (Objects.equals(partId, choice.partId())
-                        && Objects.equals(requestedNormalizedCode, normalizeCode(choice.code()))) {
-                    return Optional.of(path);
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
     private static Optional<Part> findPartById(PublishedVersion version, String partId) {
         return version.parts().stream().filter(p -> Objects.equals(partId, p.id())).findFirst();
-    }
-
-    private static Optional<Option> findOptionByCode(Part part, String requestedNormalizedCode) {
-        if (part.options() == null) {
-            return Optional.empty();
-        }
-        return part.options().stream()
-                .filter(o -> Objects.equals(requestedNormalizedCode, normalizeCode(o.code())))
-                .findFirst();
-    }
-
-    private static Optional<Combination> findCombinationByCode(
-            PublishedVersion version, String partId, String requestedNormalizedCode) {
-        if (version.combinations() == null) {
-            return Optional.empty();
-        }
-        return version.combinations().stream()
-                .filter(
-                        c ->
-                                Objects.equals(partId, c.partId())
-                                        && Objects.equals(requestedNormalizedCode, normalizeCode(c.code())))
-                .findFirst();
-    }
-
-    private static List<String> validateAndCanonicalizeSubjects(
-            Option option, List<String> rawSubjectCodes) {
-        int expected = option.chooseSubjects() == null ? 0 : option.chooseSubjects();
-        if (rawSubjectCodes == null || rawSubjectCodes.size() != expected || expected <= 0) {
-            throw new BusinessRuleException("SUBJECTS_INVALID", null);
-        }
-        Map<String, String> canonicalByNorm = new LinkedHashMap<>();
-        if (option.sections() != null) {
-            for (Section s : option.sections()) {
-                String norm = normalizeCode(s.subjectCode());
-                if (norm != null) {
-                    canonicalByNorm.putIfAbsent(norm, s.subjectCode());
-                }
-            }
-        }
-        List<String> result = new ArrayList<>(expected);
-        Set<String> seen = new LinkedHashSet<>();
-        for (String raw : rawSubjectCodes) {
-            String norm = normalizeCode(raw);
-            if (norm == null || !canonicalByNorm.containsKey(norm) || !seen.add(norm)) {
-                throw new BusinessRuleException("SUBJECTS_INVALID", null);
-            }
-            result.add(canonicalByNorm.get(norm));
-        }
-        return List.copyOf(result);
-    }
-
-    private static void rejectUnexpectedSubjects(List<String> subjectCodes) {
-        if (subjectCodes != null && !subjectCodes.isEmpty()) {
-            throw new BusinessRuleException("SUBJECTS_INVALID", null);
-        }
-    }
-
-    private static boolean hasNonEmptyPreChoice(PreChoiceInput preChoice) {
-        if (preChoice == null) {
-            return false;
-        }
-        if (!isBlank(preChoice.optionCode())) {
-            return true;
-        }
-        return preChoice.subjectCodes() != null && !preChoice.subjectCodes().isEmpty();
     }
 
     private static List<Part> sortedParts(List<Part> parts) {
@@ -915,9 +747,5 @@ public class AttemptPathResolver {
             return null;
         }
         return raw.trim().toUpperCase(Locale.ROOT);
-    }
-
-    private static boolean isBlank(String raw) {
-        return raw == null || raw.isBlank();
     }
 }

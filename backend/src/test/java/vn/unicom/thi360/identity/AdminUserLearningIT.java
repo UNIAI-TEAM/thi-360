@@ -37,16 +37,17 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.attempt.AttemptTestFixtures;
+import vn.unicom.thi360.attempt.api.AttemptChoiceController.ConfirmPartChoiceRequest;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.StartAttemptRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
+import vn.unicom.thi360.attempt.domain.PartState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
@@ -232,14 +233,14 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
         // 5. PENDING_REVIEW (natural + regrading=true with residual DB scores)
         mutableClock.advance(Duration.ofMinutes(5));
         GrantOrderResult.Line bcaEnt = grant(studentA, "DS-BCA-FULL-MINI", 2);
-        Attempt pendingNatural = startAndAwaitOpen(studentA, bcaEnt.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt pendingNatural = startAndAwaitOpen(studentA, bcaEnt.entitlementId(), null);
         submitBcaWithEssay(studentA, pendingNatural.getId(), "<p>Bài luận chờ chấm tự nhiên</p>");
         drainOutbox();
         assertThat(attemptRepository.findById(pendingNatural.getId()).orElseThrow().getState())
                 .isEqualTo(AttemptState.PENDING_REVIEW);
 
         mutableClock.advance(Duration.ofMinutes(5));
-        Attempt pendingRegrading = startAndAwaitOpen(studentA, bcaEnt.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt pendingRegrading = startAndAwaitOpen(studentA, bcaEnt.entitlementId(), null);
         submitBcaWithEssay(studentA, pendingRegrading.getId(), "<p>Bài luận đang chấm lại</p>");
         drainOutbox();
         jdbc.update(
@@ -606,7 +607,7 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
         // Student A: BCA attempt with real submitted essay answer + rubric/solution in questionbank + regrading=true
         mutableClock.advance(Duration.ofMinutes(5));
         GrantOrderResult.Line bcaEnt = grant(studentA, "DS-BCA-FULL-MINI", 2);
-        Attempt essayAttempt = startAndAwaitOpen(studentA, bcaEnt.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt essayAttempt = startAndAwaitOpen(studentA, bcaEnt.entitlementId(), null);
         submitBcaWithEssay(studentA, essayAttempt.getId(), "<p>" + learnerSecretAnswer + "</p>");
         drainOutbox();
         assertThat(attemptRepository.findById(essayAttempt.getId()).orElseThrow().getState())
@@ -915,12 +916,12 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
                 grantService, userId, examId, attempts, List.of(), versionNo);
     }
 
-    private Attempt startAndAwaitOpen(UUID userId, UUID entitlementId, PreChoiceInput preChoice) throws Exception {
+    private Attempt startAndAwaitOpen(UUID userId, UUID entitlementId, String preparationToken) throws Exception {
         MvcResult startRes = mockMvc.perform(post("/api/v1/me/attempts")
                         .with(AttemptTestFixtures.asExamUser(userId, "learner"))
                         .header("Idempotency-Key", "lp-start-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, preChoice))))
+                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, preparationToken))))
                 .andReturn();
         assertThat(startRes.getResponse().getStatus()).isEqualTo(202);
         UUID attemptId = UUID.fromString(
@@ -974,6 +975,24 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
                         .content(objectMapper.writeValueAsString(new FinishPartRequest(List.of()))))
                 .andReturn();
         assertThat(fin1.getResponse().getStatus()).isEqualTo(200);
+        MvcResult choice = mockMvc.perform(post("/api/v1/me/attempts/{attemptId}/parts/{partId}/choice",
+                                attemptId, parts.get(2).getId())
+                        .with(AttemptTestFixtures.asExamUser(userId, "learner"))
+                        .header("Idempotency-Key", "lp-choice-" + UUID.randomUUID())
+                        .header("X-Attempt-Session", sessionId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConfirmPartChoiceRequest("CA2", null))))
+                .andReturn();
+        assertThat(choice.getResponse().getStatus()).isEqualTo(202);
+        long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        while (System.nanoTime() < deadline) {
+            if (attemptPartRepository.findById(parts.get(2).getId()).orElseThrow().getState() == PartState.OPEN) {
+                break;
+            }
+            Thread.sleep(25);
+        }
+        assertThat(attemptPartRepository.findById(parts.get(2).getId()).orElseThrow().getState())
+                .isEqualTo(PartState.OPEN);
         submitAttempt(userId, attemptId, sessionId, List.of());
     }
 

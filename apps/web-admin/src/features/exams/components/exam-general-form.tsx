@@ -50,7 +50,7 @@ import {
   EXAM_DESCRIPTION_MAX,
   EXAM_NAME_MAX,
   type ExamInfoFormValues,
-  hasAfterStartChoiceParts,
+  isMergeLockedByAfterStartChoice,
   kindOptionFor,
   partNeedsSubject,
   resolveScope,
@@ -421,8 +421,8 @@ function ExamGeneralFormBody({
   const reviewLayout = selection.scope === "SUBJECT" && selection.buildMode === "REVIEW";
   const partRowCount = useMemo(() => rows.filter((row) => row.kind === "part").length, [rows]);
   const mergeLocked = useMemo(
-    () => hasAfterStartChoiceParts(selection.kind, selection.scope, editingSaved ? (structure?.parts ?? exam?.parts ?? []) : (template?.parts ?? [])),
-    [selection.kind, selection.scope, editingSaved, structure, exam, template],
+    () => isMergeLockedByAfterStartChoice(selection.kind, editingSaved ? (structure?.parts ?? exam?.parts ?? []) : (template?.parts ?? [])),
+    [selection.kind, editingSaved, structure, exam, template],
   );
   const showSplitToggle =
     !reviewLayout &&

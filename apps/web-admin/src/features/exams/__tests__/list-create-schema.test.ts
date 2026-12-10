@@ -7,6 +7,8 @@ import {
   type ExamInfoFormValues,
   type ExamInfoSchemaMessages,
   findTemplate,
+  hasAfterStartChoiceParts,
+  isMergeLockedByAfterStartChoice,
   latestTemplate,
   matchingTemplates,
   partCodesForKind,
@@ -414,5 +416,26 @@ describe("V-ACT và THPTQG: phạm vi mới và thời lượng bài theo phần
   it("SP2E Theo phần vẫn lấy thời lượng của mẫu môn (H35 chỉ áp cho THPTQG)", () => {
     const selection: ScopeSelection = { kind: "SP2E", scope: "PART", partCodes: ["P1"], subjectCode: "MATH" };
     expect(scopeTemplate(FIXTURE_TEMPLATES, KINDS, selection)).toMatchObject({ timing: "PER_PART", durationMinutes: 90 });
+  });
+
+  it("UNI-3180: mọi phần có lựa chọn đều là after-start; chỉ khóa gộp bài nhiều phần không mặc định FREE", () => {
+    const bcaFull = template("BCA_FULL");
+    const qdaFull = template("QDA_FULL");
+    const hsaFull = template("HSA_FULL");
+    expect(hasAfterStartChoiceParts(hsaFull.parts)).toBe(true);
+    expect(hasAfterStartChoiceParts(qdaFull.parts)).toBe(true);
+    expect(hasAfterStartChoiceParts(bcaFull.parts)).toBe(true);
+
+    expect(isMergeLockedByAfterStartChoice("HSA", hsaFull.parts)).toBe(true);
+    expect(isMergeLockedByAfterStartChoice("QDA", qdaFull.parts)).toBe(true);
+    expect(isMergeLockedByAfterStartChoice("BCA", bcaFull.parts)).toBe(true);
+    expect(isMergeLockedByAfterStartChoice("SPT", hsaFull.parts)).toBe(true);
+    // THPTQG mặc định FREE nên không khóa gộp
+    expect(isMergeLockedByAfterStartChoice("THPTQG", hsaFull.parts)).toBe(false);
+    // Đề 1 phần chọn nhánh không có gộp nhiều phần
+    const choiceOnly = bcaFull.parts.filter((p) => p.mode === "CHOICE");
+    expect(choiceOnly).toHaveLength(1);
+    expect(hasAfterStartChoiceParts(choiceOnly)).toBe(true);
+    expect(isMergeLockedByAfterStartChoice("BCA", choiceOnly)).toBe(false);
   });
 });

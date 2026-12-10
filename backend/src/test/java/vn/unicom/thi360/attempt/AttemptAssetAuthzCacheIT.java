@@ -254,7 +254,7 @@ class AttemptAssetAuthzCacheIT extends AbstractAttemptAssetCacheIT {
                         userId,
                         "authz-ttl",
                         line.entitlementId(),
-                        new vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput("CA2", null));
+                        null);
         AttemptPart p0 = firstPart(attempt);
         UUID image = storeImage("ttl");
         pointItemAt(rootItemIds(p0.getId()).getFirst(), imageQuestion(image), true);

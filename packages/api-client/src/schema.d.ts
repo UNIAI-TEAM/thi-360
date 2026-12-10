@@ -5944,7 +5944,7 @@ export interface components {
         };
         /** @description Thông tin chuẩn bị trước khi bắt đầu lượt thi (LT §5.1) */
         AttemptPrepareResponse: {
-            /** @description Lựa chọn sẽ gặp sau khi vào làm (phần mở muộn) */
+            /** @description Lựa chọn sẽ gặp sau khi vào làm bài */
             afterStartChoices: components["schemas"]["AfterStartChoiceView"][];
             /** @description Các định dạng đáp án có trong đề */
             answerFormats: string[];
@@ -5995,8 +5995,6 @@ export interface components {
             partCode?: string;
             /** @description Danh sách phần theo thứ tự cố định của bài */
             parts: components["schemas"]["PreparePartView"][];
-            /** @description Lựa chọn cần quyết định trước khi bắt đầu; null nếu không cần */
-            preChoice?: components["schemas"]["PreChoiceView"];
             /** @description Dấu chuẩn bị lượt thi do máy chủ cấp */
             preparationToken?: string;
             /** @description Phạm vi bài thi: FULL, PART hay SUBJECT */
@@ -12914,21 +12912,9 @@ export interface components {
             /** Format: double */
             deltaPoints?: number;
         };
-        PreChoiceInput: {
-            /** @description Mã phương án hoặc mã tổ hợp đã chọn */
-            optionCode: string;
-            /** @description Danh sách mã môn nếu phương án yêu cầu chọn N trong M môn */
-            subjectCodes?: string[];
-        };
-        PreChoiceView: {
-            kind?: string;
-            options?: components["schemas"]["ChoiceOptionView"][];
-            partCode?: string;
-            preselectedCode?: string;
-        };
         PreparePartView: {
             /** @enum {string} */
-            choiceTiming?: "NONE" | "PRE_START" | "AFTER_START";
+            choiceTiming?: "NONE" | "AFTER_START";
             /** Format: int32 */
             durationMinutes?: number;
             maxPoints?: number;
@@ -14636,8 +14622,6 @@ export interface components {
              * @description Id quyền dùng bài thi
              */
             entitlementId: string;
-            /** @description Lựa chọn trước khi bắt đầu (nếu bài có phần chọn trước) */
-            preChoice?: components["schemas"]["PreChoiceInput"];
             preparationToken?: string;
         };
         /** @description Kết quả khởi tạo hoặc nối lại lượt thi (LT §5.2) */

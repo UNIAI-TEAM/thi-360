@@ -743,7 +743,7 @@ class AttemptAssetIT extends AbstractAttemptDsIT {
                             userId,
                             "ac16",
                             line.entitlementId(),
-                            new vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput("CA2", null));
+                            null);
             List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
             AttemptPart p0 = parts.get(0);
             AttemptPart p1 = parts.get(1);
@@ -818,7 +818,7 @@ class AttemptAssetIT extends AbstractAttemptDsIT {
                             userId,
                             "ac16-scope",
                             line.entitlementId(),
-                            new vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput("CA2", null));
+                            null);
             AttemptPart scopedP0 = attemptPartRepository.findByAttemptIdOrderByOrdAsc(scoped.getId()).getFirst();
             jdbc.update("DELETE FROM attempt.attempt_item WHERE part_id = ?", scopedP0.getId());
             UUID outChildrenSetId = vn.unicom.thi360.shared.ids.Ids.newId();

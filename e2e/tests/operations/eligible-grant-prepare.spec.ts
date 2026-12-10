@@ -25,16 +25,15 @@ test("learner starts with the eligible option returned by preparation", async ({
     const response = await observed; expect(response.status()).toBe(200);
     const prep = await response.json();
     expect(typeof prep.preparationToken).toBe("string");
-    expect(prep.preChoice.options).toHaveLength(1);
-    const code = prep.preChoice.options[0].code;
-    const radio = page.getByRole("radio");
-    await expect(radio).toHaveValue(code); await radio.check();
+    expect(prep.afterStartChoices?.[0]?.options).toHaveLength(1);
+    const code = prep.afterStartChoices[0].options[0].code;
+    await expect(page.getByRole("radio")).toHaveCount(0);
     const pending = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/me/attempts" && r.request().method()==="POST");
     await page.getByRole("button",{name:"Start exam",exact:true}).click();
     const started = await pending; expect(started.status()).toBe(202);
     const request = started.request().postDataJSON(), result = await started.json();
     expect(request.preparationToken).toBe(prep.preparationToken);
-    expect(request.preChoice.optionCode).toBe(code);
+    expect(request.preChoice).toBeUndefined();
     expect(result.attemptId).toMatch(/^[0-9a-f-]{36}$/i);
     const reader = await login(browser,"READER");
     try {

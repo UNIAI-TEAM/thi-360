@@ -12,24 +12,9 @@ import {
 } from "./helpers/attempt-fixtures";
 import { createVerifiedAccount } from "./helpers/mail";
 
-async function startAttemptHandlingPreChoice(page: Page, entitlementId: string, preferredPreChoice?: RegExp): Promise<string> {
+async function startAttemptAndHandleEntryChoice(page: Page, entitlementId: string, preferredChoice?: RegExp): Promise<string> {
   await page.goto(`${WEB_URL}/prepare/${encodeURIComponent(entitlementId)}`);
   await expect(page.locator("h1[data-exam-content]")).toBeVisible({ timeout: 20_000 });
-
-  const radios = page.locator('input[type="radio"][name="preChoice"]');
-  const radioCount = await radios.count();
-  if (radioCount > 0) {
-    if (preferredPreChoice) {
-      const targetRadio = page.getByRole("radio", { name: preferredPreChoice }).first();
-      if ((await targetRadio.count()) > 0) {
-        await targetRadio.check();
-      } else {
-        await radios.first().check();
-      }
-    } else {
-      await radios.first().check();
-    }
-  }
 
   const startBtn = page.getByRole("button", { name: "Bắt đầu bài thi" });
   await expect(startBtn).toBeEnabled({ timeout: 15_000 });
@@ -44,7 +29,37 @@ async function startAttemptHandlingPreChoice(page: Page, entitlementId: string, 
   const { attemptId } = (await startRes.json()) as { attemptId: string };
 
   await page.waitForURL(new RegExp(`/attempts/${attemptId}`), { timeout: 45_000 });
-  await expect(page.locator("main fieldset[data-attempt-question-fieldset]")).toBeVisible({ timeout: 45_000 });
+
+  const confirmChoiceBtn = page.getByRole("button", { name: /Xác nhận chọn phần/ });
+  const fieldset = page.locator("main fieldset[data-attempt-question-fieldset]");
+  await expect(confirmChoiceBtn.or(fieldset).first()).toBeVisible({ timeout: 45_000 });
+
+  if ((await confirmChoiceBtn.count()) > 0 && (await confirmChoiceBtn.isVisible())) {
+    const radios = page.locator('main input[type="radio"]');
+    if ((await radios.count()) > 0) {
+      if (preferredChoice) {
+        const targetRadio = page.getByRole("radio", { name: preferredChoice }).first();
+        if ((await targetRadio.count()) > 0) {
+          await targetRadio.check();
+        } else {
+          await radios.first().check();
+        }
+      } else {
+        await radios.first().check();
+      }
+    }
+    const checkboxes = page.locator(
+      'main input[type="checkbox"]:not(:disabled), main button[role="checkbox"]:not([disabled])',
+    );
+    const checkboxCount = Math.min(3, await checkboxes.count());
+    for (let idx = 0; idx < checkboxCount; idx += 1) {
+      await checkboxes.nth(idx).check();
+    }
+    await expect(confirmChoiceBtn).toBeEnabled({ timeout: 10_000 });
+    await confirmChoiceBtn.click();
+  }
+
+  await expect(fieldset).toBeVisible({ timeout: 45_000 });
   return attemptId;
 }
 
@@ -203,10 +218,10 @@ async function runStandardKindFlow(
   page: Page,
   examCode: string,
   admin: Awaited<ReturnType<typeof adminApi>>,
-  options?: { preChoice?: RegExp; maxUnitsPerPart?: number },
+  options?: { choice?: RegExp; maxUnitsPerPart?: number },
 ): Promise<string> {
   const { entitlementId } = await purchaseExamViaUi(page, examCode);
-  const attemptId = await startAttemptHandlingPreChoice(page, entitlementId, options?.preChoice);
+  const attemptId = await startAttemptAndHandleEntryChoice(page, entitlementId, options?.choice);
   await completeAttemptToScored(page, attemptId, admin, options);
   return attemptId;
 }
@@ -236,11 +251,11 @@ test.describe("AC-24 mười kỳ thi E2E (QA1 AC-2)", () => {
       });
 
       await test.step("2. QDA (DS-QDA-PART-SCIENCE-MINI)", async () => {
-        await runStandardKindFlow(page, "DS-QDA-PART-SCIENCE-MINI", admin!, { preChoice: /Q[DĐ]01/i });
+        await runStandardKindFlow(page, "DS-QDA-PART-SCIENCE-MINI", admin!, { choice: /Q[DĐ]01/i });
       });
 
       await test.step("3. BCA (DS-BCA-PART-TN-TU-CHON-MINI)", async () => {
-        await runStandardKindFlow(page, "DS-BCA-PART-TN-TU-CHON-MINI", admin!, { preChoice: /CA1/i });
+        await runStandardKindFlow(page, "DS-BCA-PART-TN-TU-CHON-MINI", admin!, { choice: /CA1/i });
       });
 
       await test.step("4. VACT (DS-VACT-SUBJECT-TOAN-MINI)", async () => {
@@ -257,7 +272,7 @@ test.describe("AC-24 mười kỳ thi E2E (QA1 AC-2)", () => {
 
       await test.step("7. THPTQG (DS-THPTQG-INFORMATICS-MINI): điều hướng FREE đa phần + /result Đã chấm", async () => {
         const { entitlementId } = await purchaseExamViaUi(page, "DS-THPTQG-INFORMATICS-MINI");
-        const attemptId = await startAttemptHandlingPreChoice(page, entitlementId, /CS|Khoa học máy tính/i);
+        const attemptId = await startAttemptAndHandleEntryChoice(page, entitlementId, /CS|Khoa học máy tính/i);
 
         const state = await getAttemptStateApi(page.request, attemptId);
         expect(state.navigationMode).toBe("FREE");
@@ -290,7 +305,7 @@ test.describe("AC-24 mười kỳ thi E2E (QA1 AC-2)", () => {
 
       await test.step("8. HSCA (DS-HSCA-ANH-MINI): nghe 2 lần hết lượt (0/2), không seek/audio[controls]", async () => {
         const { entitlementId } = await purchaseExamViaUi(page, "DS-HSCA-ANH-MINI");
-        const attemptId = await startAttemptHandlingPreChoice(page, entitlementId);
+        const attemptId = await startAttemptAndHandleEntryChoice(page, entitlementId);
 
         const audioRegion = page.getByRole("region", { name: "Trình phát audio" }).first();
         await expect(audioRegion).toBeVisible({ timeout: 20_000 });
@@ -362,7 +377,7 @@ test.describe("AC-24 mười kỳ thi E2E (QA1 AC-2)", () => {
 
       await test.step("9. VSAT (DS-VSAT-ANH): displaySegments Phần I-IV + segments[] breakdown trên /result", async () => {
         const { entitlementId } = await purchaseExamViaUi(page, "DS-VSAT-ANH");
-        const attemptId = await startAttemptHandlingPreChoice(page, entitlementId);
+        const attemptId = await startAttemptAndHandleEntryChoice(page, entitlementId);
 
         await expect(page.locator("[data-segment-header]").filter({ hasText: "Phần I" }).first()).toBeVisible({
           timeout: 15_000,
@@ -378,7 +393,7 @@ test.describe("AC-24 mười kỳ thi E2E (QA1 AC-2)", () => {
 
       await test.step("10. TSA (DS-TSA-FULL): tuần tự 3 phần có câu Kéo thả + /result Đã chấm (QA1 AC-2)", async () => {
         const { entitlementId } = await purchaseExamViaUi(page, "DS-TSA-FULL");
-        const attemptId = await startAttemptHandlingPreChoice(page, entitlementId);
+        const attemptId = await startAttemptAndHandleEntryChoice(page, entitlementId);
 
         const state = await getAttemptStateApi(page.request, attemptId);
         expect(state.timing).toBe("PER_PART");

@@ -13,7 +13,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
+import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
@@ -119,14 +119,22 @@ class AttemptScopeMatrixIT extends AbstractAttemptDsIT {
                 performStart(
                         userId,
                         "inf-" + examCode + "-" + branchCode,
-                        line.entitlementId(),
-                        new PreChoiceInput(branchCode, null));
+                        line.entitlementId());
         assertThat(res.getResponse().getStatus()).isEqualTo(202);
         UUID attemptId = UUID.fromString(json(res).path("attemptId").asText());
         awaitTerminalStartState(attemptId, AttemptState.IN_PROGRESS);
 
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
         assertThat(parts).hasSize(2);
+        UUID sessionId = claimSession(userId, attemptId);
+        if (parts.get(0).getState() == PartState.OPEN && parts.get(1).getState() == PartState.PENDING) {
+            MvcResult fin = performFinishPart(
+                    userId, attemptId, parts.get(0).getId(), sessionId, new FinishPartRequest(List.of()));
+            assertThat(fin.getResponse().getStatus()).isEqualTo(200);
+        }
+        confirmChoiceAndAwaitOpen(userId, attemptId, parts.get(1).getId(), sessionId, branchCode);
+
+        parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
         int requiredSum = parts.stream().mapToInt(AttemptPart::getQuestionCountRequired).sum();
         assertThat(requiredSum).isEqualTo(expectedQuestions);
 

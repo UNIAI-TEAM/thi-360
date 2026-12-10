@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -170,9 +171,7 @@ class AttemptStartServiceTest {
                         path,
                         60,
                         BigDecimal.TEN,
-                        Map.of(),
                         List.of("p1"),
-                        List.of(),
                         List.of(
                                 new PlannedPart(
                                         "p1",
@@ -183,7 +182,7 @@ class AttemptStartServiceTest {
                                         5,
                                         BigDecimal.TEN)),
                         "path-1");
-        when(pathResolver.resolveStartPlan(serving, List.of(), null)).thenReturn(plan);
+        when(pathResolver.resolveStartPlan(serving, List.of())).thenReturn(plan);
         when(entitlementPort.reservePrepared(any(), any(), any(), isNull()))
                 .thenReturn(new EntitlementBenefits(
                         grantId, examId, Map.of(), List.of(), 1));
@@ -410,16 +409,14 @@ class AttemptStartServiceTest {
                 new ServingPath("default", 1, List.of(), 5, BigDecimal.TEN, 60, List.of(), List.of());
         ServingExam serving = new ServingExam(examId, "PUBLISHED", version, List.of(path));
         when(publishedExamPort.findServing(examId)).thenReturn(Optional.of(serving));
-        when(pathResolver.resolveStartPlan(serving, List.of(), null))
+        when(pathResolver.resolveStartPlan(serving, List.of()))
                 .thenReturn(
                         new ResolvedStartPlan(
                                 version,
                                 path,
                                 60,
                                 BigDecimal.TEN,
-                                Map.of(),
                                 List.of("p1"),
-                                List.of(),
                                 List.of(
                                         new PlannedPart(
                                                 "p1",
@@ -546,9 +543,7 @@ class AttemptStartServiceTest {
                         path,
                         60,
                         BigDecimal.TEN,
-                        Map.of(),
                         List.of("p1", "p2"),
-                        List.of(),
                         List.of(
                                 new PlannedPart(
                                         "p1",
@@ -567,7 +562,7 @@ class AttemptStartServiceTest {
                                         5,
                                         BigDecimal.valueOf(5))),
                         "path-1");
-        when(pathResolver.resolveStartPlan(serving, List.of(), null)).thenReturn(multiPlan);
+        when(pathResolver.resolveStartPlan(serving, List.of())).thenReturn(multiPlan);
         when(entitlementPort.reservePrepared(any(), any(), any(), isNull()))
                 .thenReturn(new EntitlementBenefits(
                         grantId, examId, Map.of(), List.of(), 1));
@@ -650,6 +645,104 @@ class AttemptStartServiceTest {
         assertThat(persistedParts.get()).hasSize(2);
         assertThat(persistedParts.get().get(0).getState()).isEqualTo(PartState.OPEN);
         assertThat(persistedParts.get().get(1).getState()).isEqualTo(PartState.PENDING);
+    }
+
+    @Test
+    void singlePartChoiceSkipsSolverDefersSharedClockAndEntersAwaitingChoice() {
+        Instant now = Instant.parse("2026-11-20T10:00:00Z");
+        Clock clock = Clock.fixed(now, ZoneOffset.UTC);
+
+        AttemptAccessGate accessGate = mock(AttemptAccessGate.class);
+        EntitlementPort entitlementPort = mock(EntitlementPort.class);
+        PublishedExamPort publishedExamPort = mock(PublishedExamPort.class);
+        PaperSolverPort paperSolverPort = mock(PaperSolverPort.class);
+        QuestionSourcePort questionSourcePort = mock(QuestionSourcePort.class);
+        AttemptPathResolver pathResolver = mock(AttemptPathResolver.class);
+        AttemptPaperAssembler paperAssembler = mock(AttemptPaperAssembler.class);
+        AttemptRepository attemptRepository = mock(AttemptRepository.class);
+        AttemptPartRepository attemptPartRepository = mock(AttemptPartRepository.class);
+        AttemptItemRepository attemptItemRepository = mock(AttemptItemRepository.class);
+        AttemptEventRepository attemptEventRepository = mock(AttemptEventRepository.class);
+        GenerationExecutor generationExecutor = mock(GenerationExecutor.class);
+        IdempotentCommand idempotentCommand = mock(IdempotentCommand.class);
+        OverdueAttemptCloser overdueAttemptCloser = mock(OverdueAttemptCloser.class);
+        EntityManager entityManager = mock(EntityManager.class);
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+
+        AttemptStartService service =
+                new AttemptStartService(
+                        accessGate, entitlementPort, publishedExamPort, paperSolverPort,
+                        questionSourcePort, pathResolver, paperAssembler, attemptRepository,
+                        attemptPartRepository, attemptItemRepository, attemptEventRepository,
+                        generationExecutor, idempotentCommand, overdueAttemptCloser,
+                        entityManager, jdbcTemplate, txManager, clock);
+
+        UUID userId = UUID.randomUUID();
+        UUID examId = UUID.randomUUID();
+        UUID entitlementId = UUID.randomUUID();
+        UUID grantId = UUID.randomUUID();
+
+        when(accessGate.requireLearner()).thenReturn(userId);
+        when(entitlementPort.describe(userId, entitlementId))
+                .thenReturn(new EntitlementDescription(examId, 2, grantId, GrantSource.PURCHASE, "ORD-1", now, List.of()));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(), any())).thenReturn(1);
+        when(attemptRepository.findByUserIdAndExamIdAndStateIn(any(), any(), any())).thenReturn(Optional.empty());
+        when(attemptRepository.findNextAttemptNo(userId, examId)).thenReturn(1);
+
+        PublishedVersion version =
+                new PublishedVersion(
+                        examId, 1, "SERVING", "PUBLISHED", now, "BCA-PART-1", "BCA Part Choice",
+                        UUID.randomUUID(), "BCA", "PART", "TN_TU_CHON", null,
+                        "STANDARD", "SHARED", 30, BigDecimal.TEN, null, null, null,
+                        List.of(), List.of(), List.of(), List.of("p1:CA1"), List.of("p1:CA1"));
+        ServingPath path = new ServingPath("p1:CA1", 1, List.of(), 10, BigDecimal.TEN, 30, List.of(), List.of());
+        ServingExam serving = new ServingExam(examId, "PUBLISHED", version, List.of(path));
+        when(publishedExamPort.findServing(examId)).thenReturn(Optional.of(serving));
+        when(pathResolver.resolveStartPlan(serving, List.of()))
+                .thenReturn(
+                        new ResolvedStartPlan(
+                                version, path, 30, BigDecimal.TEN, List.of(),
+                                List.of(new PlannedPart("p1", "Phần tự chọn", 0, ChoiceTiming.AFTER_START, 30, 10, BigDecimal.TEN)),
+                                "p1:CA1"));
+        when(entitlementPort.reservePrepared(any(), any(), any(), isNull()))
+                .thenReturn(new EntitlementBenefits(grantId, examId, Map.of(), List.of(), 1));
+
+        AtomicReference<Attempt> savedAttempt = new AtomicReference<>();
+        when(attemptRepository.saveAndFlush(any(Attempt.class)))
+                .thenAnswer(inv -> {
+                    Attempt a = inv.getArgument(0);
+                    savedAttempt.set(a);
+                    when(attemptRepository.findByIdForUpdate(a.getId())).thenReturn(Optional.of(a));
+                    return a;
+                });
+        AtomicReference<List<AttemptPart>> persistedParts = new AtomicReference<>();
+        when(attemptPartRepository.saveAll(any()))
+                .thenAnswer(inv -> {
+                    @SuppressWarnings("unchecked")
+                    List<AttemptPart> list = (List<AttemptPart>) inv.getArgument(0);
+                    persistedParts.set(list);
+                    return list;
+                });
+        doAnswer(inv -> {
+                    ((Runnable) inv.getArgument(0)).run();
+                    return null;
+                })
+                .when(generationExecutor)
+                .submit(any(), any());
+        when(idempotentCommand.execute(any(), any(), any(), eq(StartCommandResult.class), any()))
+                .thenAnswer(inv -> ((Supplier<StartCommandResult>) inv.getArgument(4)).get());
+
+        service.startAttempt("k-single-choice", new StartAttemptRequest(entitlementId));
+
+        verify(paperSolverPort, never()).generate(any(), any(Integer.class), any(), any(), any(Long.class), any());
+        assertThat(savedAttempt.get().getState()).isEqualTo(AttemptState.IN_PROGRESS);
+        assertThat(savedAttempt.get().getDeadlineAt()).isNull();
+        assertThat(persistedParts.get()).singleElement().satisfies(part -> {
+            assertThat(part.getState()).isEqualTo(PartState.AWAITING_CHOICE);
+            assertThat(part.getChoiceDeadlineAt()).isEqualTo(now.plus(AwaitingChoicePartTransitionHook.CHOICE_WINDOW));
+        });
     }
 
     private static Integer eq(Integer val) {

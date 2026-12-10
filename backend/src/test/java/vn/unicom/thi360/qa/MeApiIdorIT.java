@@ -1375,13 +1375,13 @@ class MeApiIdorIT extends AbstractIntegrationTest {
         return AttemptTestFixtures.asExamUser(student.id(), student.username());
     }
 
-    private Attempt startAttempt(Student student, UUID entitlementId, StartAttemptRequest.PreChoiceInput preChoice)
+    private Attempt startAttempt(Student student, UUID entitlementId, String preparationToken)
             throws Exception {
         MvcResult startRes = mockMvc.perform(post("/api/v1/me/attempts")
                         .with(asStudent(student))
                         .header("Idempotency-Key", "idor-st-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, preChoice))))
+                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, preparationToken))))
                 .andExpect(status().isAccepted())
                 .andReturn();
         UUID attemptId = UUID.fromString(

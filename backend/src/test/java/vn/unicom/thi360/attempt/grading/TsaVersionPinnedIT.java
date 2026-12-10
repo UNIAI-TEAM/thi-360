@@ -617,7 +617,7 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
                         .with(AttemptTestFixtures.asExamUser(userId, "learner"))
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, null, token))))
+                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, token))))
                 .andExpect(status().isAccepted())
                 .andReturn();
         UUID attemptId = UUID.fromString(json(res).path("attemptId").asText());

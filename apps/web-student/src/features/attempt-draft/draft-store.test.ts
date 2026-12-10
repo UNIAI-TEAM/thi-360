@@ -205,7 +205,6 @@ describe("attempt-draft storage", () => {
       userId: "user-1",
       attemptId: "att-1",
       entitlementId: "ent-1",
-      preChoice: { optionCode: "CA2" },
       examName: "Đề BCA",
       examKindLabel: "BCA",
       firstPartName: "Phần 1",
@@ -228,7 +227,6 @@ describe("attempt-draft storage", () => {
   it("lưu và khôi phục startContext từ sessionStorage và fallback IndexedDB", async () => {
     await saveAttemptStartContext("user-1", "att-9", {
       entitlementId: "ent-9",
-      preChoice: { optionCode: "KH", subjectCodes: ["LY", "HOA", "SINH"] },
       examName: "Đề HSA FULL",
       examKind: "HSA",
       firstPartName: "Phần 1",
@@ -237,7 +235,6 @@ describe("attempt-draft storage", () => {
 
     expect(readAttemptStartContext("user-1", "att-9")).toMatchObject({
       entitlementId: "ent-9",
-      preChoice: { optionCode: "KH", subjectCodes: ["LY", "HOA", "SINH"] },
       examName: "Đề HSA FULL",
     });
 
@@ -246,7 +243,6 @@ describe("attempt-draft storage", () => {
     expect(readAttemptStartContext("user-1", "att-9")).toBeNull();
     expect(await loadAttemptStartContext("user-1", "att-9")).toMatchObject({
       entitlementId: "ent-9",
-      preChoice: { optionCode: "KH", subjectCodes: ["LY", "HOA", "SINH"] },
       examKind: "HSA",
       firstPartDurationMinutes: 75,
     });
