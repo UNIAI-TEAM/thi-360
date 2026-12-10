@@ -252,8 +252,7 @@ Thanh dọc 4px màu `primary-600` (hoặc màu của nhóm) bên trái, tiêu �
 - Bổ sung qua đợt 2 & đợt 3 (`apps/web-admin/src/lib/navigation.ts`):
   - **Nội dung:** Ngân hàng câu hỏi (`/questions`, `QUESTION.VIEW`), Bài thi (`/exams`, `EXAM.VIEW`), **Chấm tự luận** (`/grading`, `GRADING.VIEW`), Cấu hình chung (`/catalog`, `CATALOG.VIEW`).
   - **Thương mại:** Khuyến mãi (`/promotions`, `PROMOTION.VIEW`), Đơn hàng (`/orders`, `ORDER.VIEW`), Bộ đề (`/bundles`, `EXAM.VIEW`).
-  - **Học viên:** Lượt thi (`/attempts`, `ATTEMPT.VIEW`).
-  - **Vận hành:** Hỗ trợ (`/support`, `SUPPORT.VIEW`, lọc theo phạm vi hàng được cấp), Báo cáo (`/reports`, `REPORT.VIEW`, lọc theo phạm vi).
+  - **Vận hành:** Lượt thi (`/attempts`, `ATTEMPT.VIEW`; chuyển từ nhóm Học viên đã bỏ, breadcrumb "Vận hành › Lượt thi", UNI-3164), Hỗ trợ (`/support`, `SUPPORT.VIEW`, lọc theo phạm vi hàng được cấp), Báo cáo (`/reports`, `REPORT.VIEW`, lọc theo phạm vi).
   - **Hệ thống:** Nhật ký (`/audit`, `AUDIT.VIEW`, lọc theo phạm vi), Phân quyền (`/rbac`, `ROLE.VIEW`/`PERMISSION.VIEW`), Tùy chỉnh giao diện (`/appearance`, `APPEARANCE.MODIFY`), **Cấu hình AI** (`/ai-config`, `AI_CONFIG.MANAGE`, icon `Sparkles`, chỉ platform admin thấy và truy cập; mục 5.17).
   - Chức năng phụ vẫn là nút hoặc tab trong trang chi tiết: Cấp hàng loạt là nút trong Tài khoản; Vai trò, Quyền, Người dùng theo vai trò, Người dùng theo quyền, Gán hàng loạt là năm tab của Phân quyền (UNI-2892: tab Người dùng theo vai trò `?role=CODE` cùng bố cục hai khung với Người dùng theo quyền, cần `ROLE.VIEW` và `USER.VIEW`; số "Tài khoản đang giữ" ở tab Vai trò là liên kết sang tab này như cột "Tài khoản đang có" ở tab Quyền, số 0 chỉ là chữ; tên tài khoản dẫn tới `/users/[id]?tab=roles`); Thông tin bán (`/exams/[id]/listing`) là tab trong khung soạn bài thi; Hồ sơ học tập (`?tab=learning`) là tab trong chi tiết tài khoản (`/users/[id]`).
 

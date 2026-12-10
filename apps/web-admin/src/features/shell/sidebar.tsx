@@ -4,7 +4,6 @@ import { BrandWordmark, cn, focusRing, Tooltip, useSlidingTabIndicator } from "@
 import {
   Workflow,
   BookOpen,
-  GraduationCap,
   LayoutDashboard,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -33,7 +32,6 @@ const groupIcons: Record<string, LucideIcon> = {
   users: Users,
   content: BookOpen,
   commerce: ShoppingBag,
-  learners: GraduationCap,
   system: Settings2,
 };
 

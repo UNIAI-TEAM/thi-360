@@ -102,7 +102,7 @@ describe("resolveBreadcrumb", () => {
 
 describe("NAVIGATION của đợt 1", () => {
   it("giữ thứ tự nhóm hiện có, thêm Vận hành trước Hệ thống", () => {
-    expect(NAVIGATION.map((g) => g.id)).toEqual(["overview", "users", "content", "commerce", "learners", "operations", "system"]);
+    expect(NAVIGATION.map((g) => g.id)).toEqual(["overview", "users", "content", "commerce", "operations", "system"]);
     const contentGroup = NAVIGATION.find((g) => g.id === "content");
     expect(contentGroup?.items).toEqual(
       expect.arrayContaining([
@@ -258,19 +258,21 @@ describe("menu của đợt 3 (FA-1 & FA-4)", () => {
   });
 
   it("mục lượt thi hiện", () => {
-    const learners = NAVIGATION.find((group) => group.id === "learners");
-    expect(learners?.items).toEqual([
+    // UNI-3164: Lượt thi nằm đầu nhóm Vận hành; không còn nhóm Học viên.
+    const operations = NAVIGATION.find((group) => group.id === "operations");
+    expect(operations?.items[0]).toEqual(
       expect.objectContaining({ id: "attempts", href: "/attempts", permission: "ATTEMPT.VIEW" }),
-    ]);
+    );
+    expect(NAVIGATION.find((group) => group.id === "learners")).toBeUndefined();
 
-    // Có ATTEMPT.VIEW: hiện ở sidebar (nhóm Học viên) và thẻ lối tắt.
+    // Có ATTEMPT.VIEW: hiện ở sidebar (nhóm Vận hành) và thẻ lối tắt.
     const withAttemptView = new Set(["ATTEMPT.VIEW"]);
-    expect(idsOf(filterNavigation(NAVIGATION, withAttemptView), "learners")).toEqual(["attempts"]);
+    expect(idsOf(filterNavigation(NAVIGATION, withAttemptView), "operations")).toEqual(["attempts"]);
     expect(shortcutItems(NAVIGATION, withAttemptView).map((item) => item.id)).toContain("attempts");
 
     // Thiếu ATTEMPT.VIEW (dù có ATTEMPT.MODIFY hoặc GRADING.VIEW): ẩn ở cả sidebar và lối tắt.
     const withoutAttemptView = new Set(["ATTEMPT.MODIFY", "GRADING.VIEW", "USER.VIEW"]);
-    expect(idsOf(filterNavigation(NAVIGATION, withoutAttemptView), "learners")).toBeUndefined();
+    expect(idsOf(filterNavigation(NAVIGATION, withoutAttemptView), "operations")).toBeUndefined();
     expect(shortcutItems(NAVIGATION, withoutAttemptView).map((item) => item.id)).not.toContain("attempts");
 
     // Mục Chấm tự luận chỉ hiện theo GRADING.VIEW.
@@ -279,7 +281,7 @@ describe("menu của đợt 3 (FA-1 & FA-4)", () => {
 
     // Lượt thi không nằm trong nhóm Người dùng và breadcrumb khớp /attempts/[id].
     expect(idsOf(filterNavigation(NAVIGATION, new Set(["ATTEMPT.VIEW", "USER.VIEW"])), "users")).toEqual(["accounts"]);
-    expect(resolveBreadcrumb(NAVIGATION, "/attempts/abc")?.group.id).toBe("learners");
+    expect(resolveBreadcrumb(NAVIGATION, "/attempts/abc")?.group.id).toBe("operations");
   });
 
   it("danh sách ẩn đã rỗng sau FA-4; bundles hiện ở sidebar và lối tắt khi có EXAM.VIEW và ẩn khi thiếu EXAM.VIEW", () => {
@@ -293,7 +295,7 @@ describe("menu của đợt 3 (FA-1 & FA-4)", () => {
     expect(shown).toContain("orders");
     expect(shown).toContain("bundles");
     expect(idsOf(groups, "commerce")).toEqual(["promotions", "orders", "bundles"]);
-    expect(idsOf(groups, "learners")).toEqual(["attempts"]);
+    expect(idsOf(groups, "operations")).toEqual(["attempts"]);
     expect(idsOf(groups, "content")).toEqual(["exams"]);
 
     const shortcuts = shortcutItems(NAVIGATION, everything).map((item) => item.id);
@@ -333,7 +335,7 @@ describe("menu của đợt 3 (FA-1 & FA-4)", () => {
     const granted = new Set(["PROMOTION.VIEW", "ORDER.VIEW", "EXAM.VIEW", "ATTEMPT.VIEW"]);
     const groups = filterNavigation(NAVIGATION, granted, ["attempts"]);
     expect(idsOf(groups, "commerce")).toEqual(["promotions", "orders", "bundles"]);
-    expect(idsOf(groups, "learners")).toBeUndefined();
+    expect(idsOf(groups, "operations")).toBeUndefined();
   });
 });
 

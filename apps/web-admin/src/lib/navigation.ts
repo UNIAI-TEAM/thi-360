@@ -132,19 +132,9 @@ export const NAVIGATION: readonly NavGroup[] = [
     ],
   },
   {
-    id: "learners",
-    items: [
-      {
-        id: "attempts",
-        href: "/attempts",
-        icon: Timer,
-        permission: "ATTEMPT.VIEW",
-      },
-    ],
-  },
-  {
     id: "operations",
     items: [
+      { id: "attempts", href: "/attempts", icon: Timer, permission: "ATTEMPT.VIEW" },
       { id: "desk", scoped: true, href: "/support", icon: Headset, permission: "SUPPORT.VIEW" },
       { id: "reports", scoped: true, href: "/reports", icon: ChartColumn, permission: "REPORT.VIEW" },
     ],
