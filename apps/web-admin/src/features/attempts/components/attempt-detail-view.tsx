@@ -290,9 +290,9 @@ function AttemptDetailContent({
             </>
           )
         }
+        actions={<SourceJournalEntry source={{kind:"attempt",id:attempt.attemptId}}/>}
       />
 
-      <SourceJournalEntry source={{kind:"attempt",id:attempt.attemptId}}/>
       {attempt.state === "GRADING_ERROR" && (
         <div
           role="alert"
@@ -365,7 +365,6 @@ function AttemptDetailContent({
       >
         <div className="flex min-w-0 flex-col gap-4">
           <AttemptMetadataCard attempt={attempt} kindLabel={kindLabel} scopeLabel={scopeLabel} />
-          <AttemptPartsSection parts={parts} attemptCode={attemptCode} />
         </div>
 
         {showActionsAside && (
@@ -379,6 +378,7 @@ function AttemptDetailContent({
         )}
       </div>
 
+      <AttemptPartsSection parts={parts} attemptCode={attemptCode} />
       <AttemptTimelineSection events={events} partNameById={partNameById} />
       <AttemptAnswersSection
         key={JSON.stringify([actor, gradingAttempt, canReadTicket])}
@@ -917,10 +917,6 @@ function AttemptActionsAside({
           )}
         </div>
       )}
-
-      <p className="mt-1 border-t border-border pt-3 text-caption text-text-muted">
-        {t("permissionFootnote")}
-      </p>
 
       <FaultAttemptDialog
         open={canMarkFault && selectedEvidence !== null && selectedEvidence === attempt.faultEvidenceId}

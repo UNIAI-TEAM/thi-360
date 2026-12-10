@@ -1,5 +1,7 @@
 "use client";
 import {useTranslations} from "next-intl";
+import {Button} from "@thi360/ui";
+import {History} from "lucide-react";
 import Link from "next/link";
 import {usePermissions} from "@/features/session/session-provider";
 import {useSearchParams} from "next/navigation";
@@ -23,5 +25,12 @@ export function SourceJournalEntry({source}:{source:Source}){
   query.set("targetType","ATTEMPT");query.set("targetId",source.id);
   query.set("returnTo","/attempts/"+encodeURIComponent(source.id)+context);
  }
- return <Link className="underline" href={"/audit?"+query}>{t("label")}</Link>;
+ return (
+  <Button asChild variant="outline">
+   <Link href={"/audit?"+query}>
+    <History aria-hidden="true" className="size-4"/>
+    <span>{t("label")}</span>
+   </Link>
+  </Button>
+ );
 }
