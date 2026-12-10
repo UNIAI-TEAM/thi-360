@@ -33,7 +33,9 @@ export function Topbar({ rightSlot }: { rightSlot?: ReactNode } = {}) {
           : { label: t(`nav.items.${trail.item.id}.label`) },
         ...(leafLabel ? [{ label: leafLabel }] : []),
       ]
-    : [];
+    : leaf
+      ? [{ label: leaf }]
+      : [];
 
   return (
     <header className={styles.bar}>

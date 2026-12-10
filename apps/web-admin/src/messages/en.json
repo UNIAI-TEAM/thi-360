@@ -3126,9 +3126,71 @@
       "changePassword": "Change password",
       "logout": "Sign out",
       "logoutFailed": "Unable to sign out. Please try again.",
+      "profile": "Profile",
       "signedInAs": "Signed in as {username}",
       "trigger": "Account menu"
     }
+  },
+  "profile": {
+    "account": {
+      "emailLabel": "Email",
+      "emailNone": "This account has no email.",
+      "emailUnverified": "Not verified",
+      "emailVerified": "Verified",
+      "platformAdminDescription": "Platform administrator accounts have full system administration access.",
+      "platformAdminRole": "Platform administrator",
+      "rolesEmpty": "No roles assigned",
+      "rolesLabel": "Roles",
+      "title": "Account & roles"
+    },
+    "avatar": {
+      "accountCard": "Administrator account",
+      "cancel": "Cancel",
+      "confirmRemoveDescription": "Your current picture will be removed and replaced with your initials.",
+      "confirmRemoveTitle": "Remove profile picture?",
+      "current": "Current profile picture",
+      "currentEmpty": "No profile picture, showing name initials",
+      "errors": {
+        "DIMENSIONS_EXCEEDED": "The image is larger than 4,096 × 4,096 px. Please choose a smaller image.",
+        "INVALID_IMAGE": "The image cannot be read. Please choose a valid JPG, PNG or WEBP file.",
+        "TOO_LARGE": "The image is larger than 5 MB. Please choose a smaller image.",
+        "TOO_LARGE_FILE": "The image {name} is {size} MB, larger than 5 MB. Please choose a smaller image.",
+        "generic": "Unable to update the profile picture. Your current picture is unchanged."
+      },
+      "hint": "JPG, PNG or WEBP; up to 5 MB and 4,096 × 4,096 px. The image is cropped to a square.",
+      "remove": "Remove picture",
+      "removed": "Profile picture removed.",
+      "title": "Profile picture",
+      "upload": "Upload picture",
+      "uploaded": "Profile picture updated."
+    },
+    "errorDescription": "An error occurred while loading your profile. Please try again.",
+    "errorTitle": "Unable to load profile",
+    "info": {
+      "cancel": "Discard changes",
+      "fullNameLabel": "Full name",
+      "fullNameRequired": "Please enter your full name.",
+      "fullNameTooLong": "Full name is up to 200 characters.",
+      "genericError": "Unable to save changes. Please try again.",
+      "phoneEmpty": "You have not entered a phone number.",
+      "phoneInvalid": "Phone number has 10 digits and starts with 0.",
+      "phoneLabel": "Phone number (optional)",
+      "phonePlaceholder": "For example 0912345678",
+      "save": "Save changes",
+      "saved": "Personal information saved.",
+      "title": "Personal information",
+      "usernameHint": "The username cannot be changed.",
+      "usernameLabel": "Username"
+    },
+    "intro": "Update your profile picture and administrator display details.",
+    "password": {
+      "change": "Change password",
+      "description": "Change your account password on a separate page.",
+      "platformManaged": "Platform administrator passwords are managed directly in the identity console.",
+      "title": "Password"
+    },
+    "security": "Account & security",
+    "title": "Profile"
   },
   "users": {
     "actions": {

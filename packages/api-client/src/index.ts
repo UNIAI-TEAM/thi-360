@@ -276,3 +276,5 @@ export type { AuditListQuery, AuditChainQuery, AuditChain, AuditTerminal } from 
 export * from "./admin-desk";
 
 export * from "./admin-reports";
+
+export * from "./me-profile";

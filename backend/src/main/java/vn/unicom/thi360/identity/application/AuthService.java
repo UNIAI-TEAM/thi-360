@@ -1045,6 +1045,10 @@ public class AuthService {
             Optional<UserAccount> account = userAccountRepository.findById(currentUser.id());
             username = account.map(UserAccount::getUsername).orElse(username);
             fullName = account.map(UserAccount::getFullName).orElse(fullName);
+        } else if (currentUser.realm() == Realm.MASTER) {
+            Optional<PlatformAdmin> admin = platformAdminRepository.findById(currentUser.id());
+            username = admin.map(PlatformAdmin::getUsername).orElse(username);
+            fullName = admin.map(PlatformAdmin::displayName).orElse(fullName);
         }
         List<String> permissions;
         if (currentUser.permissions().isAllGranted()

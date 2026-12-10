@@ -47,6 +47,9 @@
     },
     "profile": {
       "avatar": {
+        "cancel": "Cancel",
+        "confirmRemoveDescription": "Your current picture will be removed and replaced with your initials.",
+        "confirmRemoveTitle": "Remove profile picture?",
         "current": "Current profile picture",
         "currentEmpty": "No profile picture, showing name initials",
         "errors": {

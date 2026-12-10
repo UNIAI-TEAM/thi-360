@@ -47,6 +47,9 @@
     },
     "profile": {
       "avatar": {
+        "cancel": "Hủy",
+        "confirmRemoveDescription": "Ảnh hiện tại sẽ bị xóa và hiển thị lại chữ cái đầu tên của bạn.",
+        "confirmRemoveTitle": "Xóa ảnh đại diện?",
         "current": "Ảnh đại diện hiện tại",
         "currentEmpty": "Chưa có ảnh đại diện, đang hiện chữ cái đầu tên",
         "errors": {

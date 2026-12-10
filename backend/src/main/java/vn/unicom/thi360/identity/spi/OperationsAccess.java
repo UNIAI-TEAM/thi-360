@@ -19,7 +19,18 @@ public interface OperationsAccess {
             String fullName,
             String username,
             String email,
-            boolean platformAdmin) {}
+            boolean platformAdmin,
+            String avatarUrl) {
+        public QueueAssigneeCandidate(
+                Realm realm,
+                UUID id,
+                String fullName,
+                String username,
+                String email,
+                boolean platformAdmin) {
+            this(realm, id, fullName, username, email, platformAdmin, null);
+        }
+    }
 
     record Session(UUID principalId, Realm realm, String sessionId) {
         public Session {

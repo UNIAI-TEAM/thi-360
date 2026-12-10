@@ -101,8 +101,12 @@ abstract class AbstractAvatarMinioIT extends AbstractKeycloakIntegrationTest {
                 .build();
     }
 
+    static final UUID PLATFORM_ADMIN_TEST_ID = UUID.fromString("00000000-0000-7000-8000-0000000000ff");
+
     @AfterEach
     void cleanupSupport() {
+        jdbc.update("DELETE FROM identity.user_avatar WHERE user_id = ?", PLATFORM_ADMIN_TEST_ID);
+        jdbc.update("DELETE FROM identity.platform_admin WHERE id = ?", PLATFORM_ADMIN_TEST_ID);
         support.cleanup();
         s3.close();
     }

@@ -261,7 +261,7 @@ public class UserDirectoryImpl implements UserDirectory {
         return new UserSummary(
                 admin.getId(),
                 admin.getUsername(),
-                admin.getUsername(),
+                admin.displayName(),
                 true);
     }
 
@@ -283,9 +283,9 @@ public class UserDirectoryImpl implements UserDirectory {
                 admin.getId(),
                 null,
                 admin.getUsername(),
-                admin.getUsername(),
+                admin.displayName(),
                 null,
-                null,
+                admin.getPhone(),
                 "ACTIVE",
                 false,
                 true);

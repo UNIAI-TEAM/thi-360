@@ -1,6 +1,8 @@
 package vn.unicom.thi360.identity.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.List;
 import java.util.UUID;
 
 @Schema(description = "Hồ sơ của tài khoản đang đăng nhập (TM 5.5)")
@@ -29,6 +31,10 @@ public record ProfileResponse(
 
         @Schema(types = {"string", "null"},
                 description = "Email mới đang chờ xác nhận (đổi email, TM 5.3); null khi không có yêu cầu đổi email")
-        String pendingEmail
+        String pendingEmail,
+
+        @JsonInclude(JsonInclude.Include.NON_EMPTY)
+        @Schema(description = "Tên các vai trò đang hoạt động của tài khoản; bỏ qua khi không có vai trò")
+        List<String> roles
 ) {
 }

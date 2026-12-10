@@ -1,4 +1,14 @@
-import type { ApiError, components } from "@thi360/api-client";
+import {
+  type ApiError,
+  type components,
+  getMyProfile,
+  PROFILE_QUERY_KEY,
+  type ProfileResponse,
+  type ProfileUpdateRequest,
+  removeMyAvatar,
+  updateMyProfile,
+  uploadMyAvatar,
+} from "@thi360/api-client";
 import { ApiStatusError, createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
 
 export type RegisterRequest = components["schemas"]["RegisterRequest"];
@@ -6,8 +16,7 @@ export type RegisterStartResponse = components["schemas"]["RegisterStartResponse
 export type RegisterResendRequest = components["schemas"]["RegisterResendRequest"];
 export type RegisterVerifyRequest = components["schemas"]["RegisterVerifyRequest"];
 export type RegisterResponse = components["schemas"]["RegisterResponse"];
-export type ProfileResponse = components["schemas"]["ProfileResponse"];
-export type ProfileUpdateRequest = components["schemas"]["ProfileUpdateRequest"];
+export { PROFILE_QUERY_KEY, type ProfileResponse, type ProfileUpdateRequest };
 export type AccountDeletionCheckResponse = components["schemas"]["AccountDeletionCheckResponse"];
 export type AccountDeletionRequest = components["schemas"]["AccountDeletionRequest"];
 export type AccountDeletionBlocker = AccountDeletionCheckResponse["blockers"][number];
@@ -128,24 +137,12 @@ export async function resetPasswordByToken(token: string, newPassword: string): 
   }
 }
 
-export const PROFILE_QUERY_KEY = ["profile", "me"] as const;
-
 export async function loadProfile(): Promise<ProfileResponse> {
-  const client = createBrowserApiClient();
-  const { data, error, response } = await client.GET("/api/v1/me/profile");
-  if (!response.ok || !data) {
-    throw toApiStatusError(response.status, error);
-  }
-  return data;
+  return getMyProfile(createBrowserApiClient());
 }
 
 export async function updateProfile(body: ProfileUpdateRequest): Promise<ProfileResponse> {
-  const client = createBrowserApiClient();
-  const { data, error, response } = await client.PATCH("/api/v1/me/profile", { body });
-  if (!response.ok || !data) {
-    throw toApiStatusError(response.status, error);
-  }
-  return data;
+  return updateMyProfile(createBrowserApiClient(), body);
 }
 
 /**
@@ -196,27 +193,11 @@ export async function confirmEmailChange(code: string): Promise<void> {
 }
 
 export async function uploadAvatar(file: File): Promise<ProfileResponse> {
-  const client = createBrowserApiClient();
-  const { data, error, response } = await client.PUT("/api/v1/me/avatar", {
-    body: { file: file as unknown as string },
-    bodySerializer: () => {
-      const formData = new FormData();
-      formData.append("file", file);
-      return formData;
-    },
-  });
-  if (!response.ok || !data) {
-    throw toApiStatusError(response.status, error);
-  }
-  return data;
+  return uploadMyAvatar(createBrowserApiClient(), file);
 }
 
 export async function removeAvatar(): Promise<void> {
-  const client = createBrowserApiClient();
-  const { error, response } = await client.DELETE("/api/v1/me/avatar");
-  if (!response.ok) {
-    throw toApiStatusError(response.status, error);
-  }
+  return removeMyAvatar(createBrowserApiClient());
 }
 
 export const ACCOUNT_DELETION_CHECK_QUERY_KEY = ["account", "deletion-check"] as const;

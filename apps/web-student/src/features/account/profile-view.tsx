@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { PROFILE_FULL_NAME_MAX, PROFILE_PHONE_PATTERN, readProfileError } from "@thi360/api-client";
 import {
   Button,
   cn,
@@ -12,14 +13,17 @@ import {
   LiveStatus,
   notify,
   PasswordField,
+  PROFILE_AVATAR_MAX_BYTES,
+  ProfileAvatarCard,
+  ProfileInfoCard,
   Skeleton,
   StatusChip,
 } from "@thi360/ui";
 import { initialsOf } from "@thi360/web-kit/client";
-import { AlertCircle, CircleAlert, Clock, Lock, TriangleAlert, Upload } from "lucide-react";
+import { AlertCircle, CircleAlert, Clock, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { type ChangeEvent, useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -38,13 +42,10 @@ import { SESSION_QUERY_KEY } from "@/features/session/api";
 import { ApiStatusError } from "@/lib/api/client";
 import { touchFieldText } from "@/lib/styles";
 
-/** Giới hạn ảnh đại diện (TM E20): kiểm trước khi gửi để ảnh hiện tại không bị đụng tới khi vi phạm hiển nhiên. */
-export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
-const AVATAR_ACCEPT = "image/jpeg,image/png,image/webp";
+/** Giới hạn ảnh đại diện (TM E20). */
+export const AVATAR_MAX_BYTES = PROFILE_AVATAR_MAX_BYTES;
 
-const PHONE_PATTERN = /^0\d{9}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const FULL_NAME_MAX = 200;
 
 const CARD_CLASS = "flex flex-col gap-4 rounded-xl border border-border bg-surface p-6";
 
@@ -56,18 +57,6 @@ type ChangeErrorKey =
   | "currentPasswordRequired"
   | "wrongPassword";
 type CodeErrorKey = "codeRequired" | "codeInvalid";
-
-/** Lỗi ảnh đại diện: khóa dịch `account.profile.avatar.errors.<mã>`. */
-type AvatarErrorCode = "TOO_LARGE" | "INVALID_IMAGE" | "DIMENSIONS_EXCEEDED" | "generic";
-
-function avatarErrorCode(error: unknown): AvatarErrorCode {
-  if (error instanceof ApiStatusError) {
-    if (error.status === 413 || error.code === "AVATAR_TOO_LARGE") return "TOO_LARGE";
-    if (error.code === "AVATAR_DIMENSIONS_EXCEEDED") return "DIMENSIONS_EXCEEDED";
-    if (error.code === "AVATAR_INVALID_IMAGE") return "INVALID_IMAGE";
-  }
-  return "generic";
-}
 
 type InfoValues = { fullName: string; phone: string };
 type ChangeValues = { newEmail: string; currentPassword: string };
@@ -201,127 +190,50 @@ function AvatarCard({
   onProfileChange: (next: ProfileResponse) => void;
 }) {
   const t = useTranslations("account.profile.avatar");
-  const [error, setError] = useState<AvatarErrorCode | null>(null);
-  const [errorFile, setErrorFile] = useState<{ name: string; size: number } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const sizeFormatter = useMemo(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }), []);
-
-  async function onFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    // Cho phép chọn lại đúng tệp vừa chọn.
-    event.target.value = "";
-    if (!file) return;
-    setError(null);
-    setErrorFile(null);
-    // Vượt giới hạn hiển nhiên: báo ngay kèm tên tệp và dung lượng, ảnh hiện tại giữ nguyên, không gọi API.
-    if (file.size > AVATAR_MAX_BYTES) {
-      setErrorFile({ name: file.name, size: file.size });
-      setError("TOO_LARGE");
-      return;
-    }
-    setBusy(true);
-    try {
-      onProfileChange(await uploadAvatar(file));
-      notify.success(t("uploaded"));
-      setErrorFile(null);
-    } catch (uploadError) {
-      setError(avatarErrorCode(uploadError));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onRemove() {
-    setError(null);
-    setErrorFile(null);
-    setBusy(true);
-    try {
-      await removeAvatar();
-      onProfileChange({ ...profile, avatarAssetId: null, avatarUrl: null });
-      notify.success(t("removed"));
-    } catch {
-      setError("generic");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const initials = initialsOf(profile.fullName, profile.username);
 
   return (
-    <section
-      aria-labelledby="profile-avatar-title"
-      className={cn(CARD_CLASS, "workspace-id min-w-0 items-start gap-3.5 text-left")}
-    >
-      <div className="flex w-full items-center justify-between text-overline font-semibold tracking-overline uppercase"><span>Thi360</span><span>{t("studentCard")}</span></div>
-      <h2 id="profile-avatar-title" className="sr-only">
-        {t("title")}
-      </h2>
-      {profile.avatarUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- ảnh có xác thực qua proxy API, không qua trình tối ưu ảnh của Next
-        <img
-          src={profile.avatarUrl}
-          alt={t("current")}
-          width={112}
-          height={112}
-          className="size-28 rounded-full object-cover ring-4 ring-primary-50"
-        />
-      ) : (
-        <span
-          role="img"
-          aria-label={t("currentEmpty")}
-          className="flex size-28 items-center justify-center rounded-full bg-primary-fill text-h2 font-bold text-on-primary ring-4 ring-primary-50"
-        >
-          {initials}
-        </span>
-      )}
-      <div>
-        <div className="text-h2 font-bold wrap-anywhere">{profile.fullName}</div>
-        <div className="text-body wrap-anywhere">{profile.username}</div>
-      </div>
-
-      <div className="flex flex-wrap justify-center gap-2">
-        <label
-          className={cn(
-            "relative inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-primary-200 bg-surface px-4 text-label font-semibold text-primary-800 transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-primary-50 motion-reduce:transition-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary-600",
-            busy && "pointer-events-none opacity-60",
-          )}
-        >
-          <input
-            type="file"
-            accept={AVATAR_ACCEPT}
-            disabled={busy}
-            onChange={(event) => void onFileChange(event)}
-            className="sr-only"
-          />
-          <Upload aria-hidden className="size-4" />
-          {t("upload")}
-        </label>
-        {profile.avatarUrl && (
-          <Button type="button" variant="secondary" disabled={busy} onClick={() => void onRemove()} className="text-danger">
-            {t("remove")}
-          </Button>
-        )}
-      </div>
-      <p className="text-caption">{t("hint")}</p>
-
-      {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 self-stretch rounded-lg border border-danger/30 bg-danger-bg px-3.5 py-3 text-left text-body text-danger"
-        >
-          <AlertCircle aria-hidden className="mt-0.5 size-4.5 shrink-0" />
-          <span>
-            {error === "TOO_LARGE" && errorFile
-              ? t("errors.TOO_LARGE_FILE", {
-                  name: errorFile.name,
-                  size: sizeFormatter.format(errorFile.size / (1024 * 1024)),
-                })
-              : t(`errors.${error}`)}
-          </span>
+    <ProfileAvatarCard
+      titleId="profile-avatar-title"
+      className="workspace-id"
+      fullName={profile.fullName}
+      username={profile.username}
+      avatarUrl={profile.avatarUrl}
+      initials={initialsOf(profile.fullName, profile.username)}
+      header={
+        <div className="flex w-full items-center justify-between text-overline font-semibold tracking-overline uppercase">
+          <span>Thi360</span>
+          <span>{t("studentCard")}</span>
         </div>
-      )}
-    </section>
+      }
+      onUpload={async (file) => {
+        onProfileChange(await uploadAvatar(file));
+        notify.success(t("uploaded"));
+      }}
+      onRemove={async () => {
+        await removeAvatar();
+        onProfileChange({ ...profile, avatarAssetId: null, avatarUrl: null });
+        notify.success(t("removed"));
+      }}
+      labels={{
+        title: t("title"),
+        current: t("current"),
+        currentEmpty: t("currentEmpty"),
+        upload: t("upload"),
+        remove: t("remove"),
+        hint: t("hint"),
+        confirmRemoveTitle: t("confirmRemoveTitle"),
+        confirmRemoveDescription: t("confirmRemoveDescription"),
+        confirmRemoveAction: t("remove"),
+        cancel: t("cancel"),
+        errors: {
+          TOO_LARGE: t("errors.TOO_LARGE"),
+          tooLargeFile: (name, size) => t("errors.TOO_LARGE_FILE", { name, size }),
+          INVALID_IMAGE: t("errors.INVALID_IMAGE"),
+          DIMENSIONS_EXCEEDED: t("errors.DIMENSIONS_EXCEEDED"),
+          generic: t("errors.generic"),
+        },
+      }}
+    />
   );
 }
 
@@ -344,12 +256,12 @@ function InfoForm({
           .string()
           .trim()
           .min(1, "fullNameRequired" satisfies InfoErrorKey)
-          .max(FULL_NAME_MAX, "fullNameTooLong" satisfies InfoErrorKey),
+          .max(PROFILE_FULL_NAME_MAX, "fullNameTooLong" satisfies InfoErrorKey),
         phone: z
           .string()
           .trim()
           .refine(
-            (value) => value === currentPhone || value === "" || PHONE_PATTERN.test(value),
+            (value) => value === currentPhone || value === "" || PROFILE_PHONE_PATTERN.test(value),
             "phoneInvalid" satisfies InfoErrorKey,
           ),
       }),
@@ -386,8 +298,9 @@ function InfoForm({
       onProfileChange(next);
       notify.success(t("saved"));
     } catch (error) {
-      if (error instanceof ApiStatusError) {
-        for (const field of error.fieldErrors) {
+      const detail = readProfileError(error);
+      if (detail) {
+        for (const field of detail.fieldErrors) {
           if (field.field === "phone") {
             setError("phone", { message: "phoneInvalid" satisfies InfoErrorKey }, { shouldFocus: true });
             return;
@@ -407,85 +320,34 @@ function InfoForm({
   }
 
   return (
-    <form aria-labelledby="profile-info-title" noValidate onSubmit={handleSubmit(onSubmit)} className={cn(CARD_CLASS, "gap-4.5")}>
-      <h2 id="profile-info-title" className="text-h3 font-bold text-text">
-        {t("title")}
-      </h2>
-
-      {hasServerError && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-danger/30 bg-danger-bg px-3.5 py-3 text-body text-danger"
-        >
-          <AlertCircle aria-hidden className="mt-0.5 size-4.5 shrink-0" />
-          <span>{t("genericError")}</span>
-        </div>
-      )}
-
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(16.25rem,100%),1fr))] gap-4">
-        <FormField label={t("usernameLabel")} hint={t("usernameHint")}>
-          {(field) => (
-            <Input
-              {...field}
-              size="lg"
-              type="text"
-              readOnly
-              value={profile.username}
-              className={cn("bg-subtle text-text-secondary", touchFieldText)}
-              leadingIcon={<Lock />}
-            />
-          )}
-        </FormField>
-
-        <FormField label={t("fullNameLabel")} error={fieldError(errors.fullName?.message)} required>
-          {(field) => (
-            <Input
-              {...field}
-              {...register("fullName")}
-              size="lg"
-              type="text"
-              required
-              maxLength={FULL_NAME_MAX}
-              autoComplete="name"
-              className={touchFieldText}
-            />
-          )}
-        </FormField>
-
-        <FormField
-          label={t("phoneLabel")}
-          error={fieldError(errors.phone?.message)}
-          hint={profile.phone ? undefined : t("phoneEmpty")}
-        >
-          {(field) => (
-            <Input
-              {...field}
-              {...register("phone")}
-              size="lg"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              className={touchFieldText}
-              placeholder={t("phonePlaceholder")}
-            />
-          )}
-        </FormField>
-      </div>
-
-      <div className="flex justify-end gap-3">
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={!isDirty || isSubmitting}
-          onClick={() => reset({ fullName: profile.fullName, phone: profile.phone ?? "" })}
-        >
-          {t("cancel")}
-        </Button>
-        <Button type="submit" loading={isSubmitting} disabled={!isDirty}>
-          {t("save")}
-        </Button>
-      </div>
-    </form>
+    <ProfileInfoCard
+      titleId="profile-info-title"
+      username={profile.username}
+      fullNameInputProps={register("fullName")}
+      phoneInputProps={register("phone")}
+      fullNameError={fieldError(errors.fullName?.message)}
+      phoneError={fieldError(errors.phone?.message)}
+      hasPhone={Boolean(profile.phone)}
+      serverError={hasServerError ? t("genericError") : null}
+      isDirty={isDirty}
+      isSubmitting={isSubmitting}
+      onSubmit={handleSubmit(onSubmit)}
+      onReset={() => reset({ fullName: profile.fullName, phone: profile.phone ?? "" })}
+      inputSize="lg"
+      inputClassName={touchFieldText}
+      fullNameMaxLength={PROFILE_FULL_NAME_MAX}
+      labels={{
+        title: t("title"),
+        usernameLabel: t("usernameLabel"),
+        usernameHint: t("usernameHint"),
+        fullNameLabel: t("fullNameLabel"),
+        phoneLabel: t("phoneLabel"),
+        phonePlaceholder: t("phonePlaceholder"),
+        phoneEmpty: t("phoneEmpty"),
+        cancel: t("cancel"),
+        save: t("save"),
+      }}
+    />
   );
 }
 

@@ -5659,6 +5659,7 @@ export interface components {
             versionNo: number;
         };
         AssigneeOption: {
+            avatarUrl?: string;
             displayName?: string;
             emailMasked?: string;
             /** Format: uuid */
@@ -13302,6 +13303,8 @@ export interface components {
              * @example 0912345678
              */
             phone?: string | null;
+            /** @description Tên các vai trò đang hoạt động của tài khoản; bỏ qua khi không có vai trò */
+            roles?: string[];
             /** @description Tên đăng nhập, chỉ đọc */
             username: string;
         };
