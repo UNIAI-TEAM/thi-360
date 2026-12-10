@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.EntityManager;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -60,7 +61,9 @@ import vn.unicom.thi360.commerce.pricing.PriceCalculator.PricedProduct;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteCalculation;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteRequest;
 import vn.unicom.thi360.commerce.pricing.PriceQuote;
+import vn.unicom.thi360.commerce.pricing.VoucherQuoteRateLimiter;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService;
+import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.PromotionRevisionChangedException;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.ReserveRequest;
 import vn.unicom.thi360.commerce.storefront.application.ProductDiscontinuedException;
 import vn.unicom.thi360.commerce.storefront.application.StorefrontErrorCodes;
@@ -114,6 +117,8 @@ public class OrderService {
     private final String webUrl;
     private final BundleVersionRepository bundleVersionRepository;
     private final PublishedExamPort publishedExamPort;
+    private final VoucherQuoteRateLimiter voucherQuoteRateLimiter;
+    private final EntityManager entityManager;
 
     public OrderService(
             ExamLearnerGate learnerGate,
@@ -139,7 +144,7 @@ public class OrderService {
         this(learnerGate, storefrontLockRepository, purchaseOrderRepository, purchaseOrderItemRepository,
                 orderHistoryRepository, paymentRepository, priceCalculator, promotionRedemptionService,
                 fulfillmentService, vnpayGateway, codeGenerator, userDirectory, idempotentCommand, auditRecorder,
-                messages, objectMapper, transactionManager, clock, orderExpireDuration, webUrl, null, null);
+                messages, objectMapper, transactionManager, clock, orderExpireDuration, webUrl, null, null, null, null);
     }
 
     @Autowired
@@ -165,7 +170,9 @@ public class OrderService {
             @Value("${thi360.commerce.order.expire-duration:PT15M}") Duration orderExpireDuration,
             @Value("${thi360.web-url:http://localhost:3000}") String webUrl,
             BundleVersionRepository bundleVersionRepository,
-            PublishedExamPort publishedExamPort) {
+            PublishedExamPort publishedExamPort,
+            VoucherQuoteRateLimiter voucherQuoteRateLimiter,
+            EntityManager entityManager) {
         this.learnerGate = Objects.requireNonNull(learnerGate);
         this.storefrontLockRepository = Objects.requireNonNull(storefrontLockRepository);
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
@@ -188,6 +195,8 @@ public class OrderService {
         this.webUrl = normalizeWebUrl(webUrl);
         this.bundleVersionRepository = bundleVersionRepository;
         this.publishedExamPort = publishedExamPort;
+        this.voucherQuoteRateLimiter = voucherQuoteRateLimiter;
+        this.entityManager = entityManager;
     }
 
     public CreateOrderResponse createOrder(
@@ -296,23 +305,68 @@ public class OrderService {
                 storefrontLockRepository.lockByNormalizedCode(StorefrontSearchText.normalize(request.code()))
                         .orElse(null));
 
+        String normalizedVoucher = trimToNull(request.voucherCode());
+        if (normalizedVoucher != null && voucherQuoteRateLimiter != null) {
+            voucherQuoteRateLimiter.checkAndConsume(userId);
+        }
+
         PurchaseOrder existingPending = purchaseOrderRepository
                 .lockPendingByUserAndProduct(userId, stored.code())
                 .orElse(null);
         UUID existingPendingId = existingPending == null ? null : existingPending.getId();
 
-        String normalizedVoucher = trimToNull(request.voucherCode());
         PricedProduct pricedProduct = new PricedProduct(
                 stored.examId(), stored.bundleId(), stored.examKindItemId(), stored.listPriceVnd());
-        QuoteCalculation calc = priceCalculator.calculateQuote(
+        QuoteCalculation initialCalc = priceCalculator.calculateQuote(
                 new QuoteRequest(pricedProduct, userId, normalizedVoucher, existingPendingId, now));
 
         if (!Integer.valueOf(stored.versionNo()).equals(request.expectedVersionNo())
-                || !Long.valueOf(calc.finalPrice()).equals(request.expectedAmountDue())) {
-            throw new OrderPriceChangedException(PriceQuote.from(stored, calc, true));
+                || !Long.valueOf(initialCalc.finalPrice()).equals(request.expectedAmountDue())) {
+            throw new OrderPriceChangedException(PriceQuote.from(stored, initialCalc, true));
         }
 
-        DiscountSnapshot discounts = resolveDiscounts(calc);
+        DiscountSnapshot initialDiscounts = resolveDiscounts(initialCalc);
+
+        // Khóa toàn bộ khuyến mãi cũ và mới theo thứ tự UUID tăng dần toàn cục (storefront_product -> purchase_order
+        // -> promotion ASC) TRƯỚC khi quyết định tái dùng/thay thế/chèn đơn, sau đó tính lại báo giá ngay dưới khóa
+        // (xóa L1 cache Hibernate để đọc dữ liệu mới nhất đã commit từ PostgreSQL).
+        Set<UUID> promotionIdsToLock = new LinkedHashSet<>();
+        if (existingPending != null) {
+            addIfNonNull(promotionIdsToLock, existingPending.getPromotionId());
+            addIfNonNull(promotionIdsToLock, existingPending.getVoucherId());
+        }
+        addIfNonNull(promotionIdsToLock, initialDiscounts.promotionId());
+        addIfNonNull(promotionIdsToLock, initialDiscounts.voucherId());
+        if (initialCalc.promotion() != null) {
+            addIfNonNull(promotionIdsToLock, initialCalc.promotion().id());
+        }
+        if (initialCalc.voucher() != null) {
+            addIfNonNull(promotionIdsToLock, initialCalc.voucher().id());
+        }
+
+        QuoteCalculation calc = initialCalc;
+        DiscountSnapshot discounts = initialDiscounts;
+        Map<UUID, Long> lockedPromotionRevisions = Map.of();
+        if (!promotionIdsToLock.isEmpty()) {
+            lockedPromotionRevisions = storefrontLockRepository.lockPromotionsInOrderWithRevisions(promotionIdsToLock);
+            if (entityManager != null) {
+                entityManager.clear();
+                if (existingPendingId != null) {
+                    existingPending = purchaseOrderRepository.findById(existingPendingId).orElse(null);
+                }
+            }
+            calc = priceCalculator.calculateQuote(
+                    new QuoteRequest(pricedProduct, userId, normalizedVoucher, existingPendingId, now));
+            discounts = resolveDiscounts(calc);
+            if (!Integer.valueOf(stored.versionNo()).equals(request.expectedVersionNo())
+                    || !Long.valueOf(calc.finalPrice()).equals(request.expectedAmountDue())
+                    || calc.discountApplied() != initialCalc.discountApplied()
+                    || !discounts.equals(initialDiscounts)
+                    || (discounts.promotionId() != null && !lockedPromotionRevisions.containsKey(discounts.promotionId()))
+                    || (discounts.voucherId() != null && !lockedPromotionRevisions.containsKey(discounts.voucherId()))) {
+                throw new OrderPriceChangedException(PriceQuote.from(stored, calc, true));
+            }
+        }
 
         if (existingPending != null && canReusePendingOrder(existingPending, stored, calc, discounts, now)) {
             Payment payment = createNextPayment(existingPending, clientIp, now);
@@ -334,20 +388,6 @@ public class OrderService {
                     existingPending.getId(),
                     false,
                     new CreateOrderResponse(detail, "REDIRECT", paymentUrl));
-        }
-
-        // Khóa toàn bộ khuyến mãi cũ và mới theo thứ tự UUID tăng dần toàn cục trước khi thay thế đơn cũ
-        // hoặc chèn purchase_order mới (FK promotion_id/voucher_id lấy FOR KEY SHARE trên promotion; khóa FOR UPDATE
-        // trước tránh deadlock nâng khóa FOR KEY SHARE -> FOR UPDATE khi nhiều sản phẩm dùng chung khuyến mãi).
-        Set<UUID> promotionIdsToLock = new LinkedHashSet<>();
-        if (existingPending != null) {
-            addIfNonNull(promotionIdsToLock, existingPending.getPromotionId());
-            addIfNonNull(promotionIdsToLock, existingPending.getVoucherId());
-        }
-        addIfNonNull(promotionIdsToLock, discounts.promotionId());
-        addIfNonNull(promotionIdsToLock, discounts.voucherId());
-        if (!promotionIdsToLock.isEmpty()) {
-            storefrontLockRepository.lockPromotionsInOrder(promotionIdsToLock);
         }
 
         if (existingPending != null) {
@@ -538,10 +578,12 @@ public class OrderService {
             purchaseOrderItemRepository.saveAndFlush(orderItem);
         }
 
-        List<ReserveRequest> reserveRequests = buildReserveRequests(discounts);
+        List<ReserveRequest> reserveRequests = buildReserveRequests(discounts, lockedPromotionRevisions);
         if (!reserveRequests.isEmpty()) {
             try {
                 promotionRedemptionService.reserveForOrder(userId, newOrderId, newOrderCode, reserveRequests);
+            } catch (PromotionRevisionChangedException ex) {
+                throw new AutoPromotionStaleException(stored.code(), normalizedVoucher, ex);
             } catch (BusinessRuleException ex) {
                 if (discounts.voucherId() == null) {
                     throw new AutoPromotionStaleException(stored.code(), normalizedVoucher, ex);
@@ -729,7 +771,7 @@ public class OrderService {
         return stored;
     }
 
-    private static boolean canReusePendingOrder(
+    private boolean canReusePendingOrder(
             PurchaseOrder existing,
             StoredProduct stored,
             QuoteCalculation calc,
@@ -747,7 +789,7 @@ public class OrderService {
         Integer existingVersion = stored.bundleId() != null
                 ? existing.getBundleVersionNo()
                 : existing.getExamVersionNo();
-        return existing.getProductType() == stored.productType()
+        boolean matchesSnapshot = existing.getProductType() == stored.productType()
                 && Objects.equals(existing.getBundleId(), stored.bundleId())
                 && Objects.equals(existing.getExamId(), stored.examId())
                 && Integer.valueOf(stored.versionNo()).equals(existingVersion)
@@ -758,6 +800,10 @@ public class OrderService {
                 && Objects.equals(existing.getPromotionId(), discounts.promotionId())
                 && Objects.equals(existing.getVoucherId(), discounts.voucherId())
                 && Objects.equals(normalizeUpper(existing.getVoucherCode()), normalizeUpper(discounts.voucherCode()));
+        if (!matchesSnapshot) {
+            return false;
+        }
+        return paymentRepository.findMaxAttemptSeqByOrderId(existing.getId()) < OrderCodeGenerator.MAX_ATTEMPT_SEQ;
     }
 
     private static Map<String, Object> toBenefitsMap(BundleSnapshot.BundleBenefits benefits) {
@@ -801,13 +847,20 @@ public class OrderService {
         };
     }
 
-    private static List<ReserveRequest> buildReserveRequests(DiscountSnapshot discounts) {
+    private static List<ReserveRequest> buildReserveRequests(
+            DiscountSnapshot discounts, Map<UUID, Long> lockedPromotionRevisions) {
         List<ReserveRequest> list = new ArrayList<>(2);
         if (discounts.promotionId() != null) {
-            list.add(new ReserveRequest(discounts.promotionId(), discounts.promotionDiscountVnd()));
+            list.add(new ReserveRequest(
+                    discounts.promotionId(),
+                    discounts.promotionDiscountVnd(),
+                    lockedPromotionRevisions.get(discounts.promotionId())));
         }
         if (discounts.voucherId() != null) {
-            list.add(new ReserveRequest(discounts.voucherId(), discounts.voucherDiscountVnd()));
+            list.add(new ReserveRequest(
+                    discounts.voucherId(),
+                    discounts.voucherDiscountVnd(),
+                    lockedPromotionRevisions.get(discounts.voucherId())));
         }
         return list;
     }

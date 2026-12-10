@@ -147,7 +147,7 @@ public class OrderExpiryService {
 
         List<LockedPayment> payments = orderExpiryRepository.lockPayments(orderId);
         for (LockedPayment payment : payments) {
-            if (payment.state() == PaymentState.SUCCEEDED
+            if ((payment.state() == PaymentState.SUCCEEDED && !payment.duplicate())
                     || payment.state() == PaymentState.CREATED
                     || payment.state() == PaymentState.UNKNOWN
                     || payment.lateSuccessReview() == LateSuccessReview.PENDING) {

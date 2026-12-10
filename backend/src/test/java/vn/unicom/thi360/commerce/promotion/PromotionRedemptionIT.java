@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.PromotionRevisionChangedException;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.RedemptionView;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.ReserveRequest;
 import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
@@ -211,6 +212,28 @@ class PromotionRedemptionIT extends PromotionIntegrationTest {
         var row = promotionRow(voucher.getId());
         assertThat(count(row, "used_count")).isEqualTo(1);
         assertThat(count(row, "over_limit_count")).isZero();
+    }
+
+    @Test
+    void rejectsReserveWhenExpectedRevisionDoesNotMatchLockedPromotion() {
+        Promotion voucher = saveVoucher(5, null);
+        long initialRevision = voucher.getRevision();
+        jdbc.update("UPDATE commerce.promotion SET revision = revision + 1 WHERE id = ?", voucher.getId());
+
+        UUID userId = UUID.randomUUID();
+        UUID orderId = stubOrder(userId, "DH-REV-1");
+
+        assertThatThrownBy(() -> redemptionService.reserveForOrder(
+                userId, orderId, "DH-REV-1",
+                List.of(new ReserveRequest(voucher.getId(), 20_000L, initialRevision))))
+                .isInstanceOf(PromotionRevisionChangedException.class);
+        assertThat(count(promotionRow(voucher.getId()), "used_count")).isZero();
+
+        List<RedemptionView> reserved = redemptionService.reserveForOrder(
+                userId, orderId, "DH-REV-1",
+                List.of(new ReserveRequest(voucher.getId(), 20_000L, initialRevision + 1)));
+        assertThat(reserved).hasSize(1);
+        assertThat(count(promotionRow(voucher.getId()), "used_count")).isEqualTo(1);
     }
 
     private Promotion saveAuto(

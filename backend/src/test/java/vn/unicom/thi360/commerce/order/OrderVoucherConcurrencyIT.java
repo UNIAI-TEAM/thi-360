@@ -198,6 +198,143 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 Integer.class, autoPromo.getId())).isZero();
     }
 
+    @Test
+    void promotionDiscountReducedBetweenQuoteAndLockReturns409PriceChangedAndDoesNotCreateFreeOrder()
+            throws Exception {
+        var buyer = fixtures.createLearner();
+        var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);
+        var autoPromo = fixtures.createAutoPromotion(
+                "Auto 100% Race", DiscountType.AMOUNT, 200_000L, null,
+                Instant.now().minusSeconds(600), Instant.now().plusSeconds(3600),
+                10, PromotionScope.ALL);
+
+        TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+        requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        CountDownLatch quoteCalculated = new CountDownLatch(1);
+        CountDownLatch adminUpdated = new CountDownLatch(1);
+        AtomicBoolean pausedOnce = new AtomicBoolean(false);
+
+        doAnswer(inv -> {
+            Object calc = inv.callRealMethod();
+            if (pausedOnce.compareAndSet(false, true)) {
+                quoteCalculated.countDown();
+                assertThat(adminUpdated.await(15, TimeUnit.SECONDS)).isTrue();
+            }
+            return calc;
+        }).when(priceCalculator).calculateQuote(any());
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<?> adminFuture = pool.submit(() -> {
+                try {
+                    assertThat(quoteCalculated.await(15, TimeUnit.SECONDS)).isTrue();
+                    requiresNew.executeWithoutResult(st -> jdbc.update(
+                            "UPDATE commerce.promotion SET discount_value = 50000, revision = revision + 1 WHERE id = ?",
+                            autoPromo.getId()));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException(e);
+                } finally {
+                    adminUpdated.countDown();
+                }
+            });
+
+            mockMvc.perform(post("/api/v1/me/orders")
+                            .with(fixtures.asLearner(buyer))
+                            .header("Idempotency-Key", "race-free-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(mapper.writeValueAsString(Map.of(
+                                    "code", product.code(),
+                                    "expectedAccountId", buyer.id(),
+                                    "expectedVersionNo", 1,
+                                    "expectedAmountDue", 0L))))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("PRICE_CHANGED"))
+                    .andExpect(jsonPath("$.quote.finalPrice").value(150_000L));
+
+            adminFuture.get(15, TimeUnit.SECONDS);
+        }
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM commerce.purchase_order WHERE user_id = ?", Integer.class, buyer.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM commerce.promotion_redemption WHERE promotion_id = ?",
+                Integer.class, autoPromo.getId())).isZero();
+    }
+
+    @Test
+    void pendingOrderReuseChecksLockedQuoteWhenPromotionChangesBetweenQuoteAndLock() throws Exception {
+        var buyer = fixtures.createLearner();
+        var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);
+        var autoPromo = fixtures.createAutoPromotion(
+                "Auto Reuse Race", DiscountType.AMOUNT, 50_000L, null,
+                Instant.now().minusSeconds(600), Instant.now().plusSeconds(3600),
+                10, PromotionScope.ALL);
+
+        String firstRaw = mockMvc.perform(post("/api/v1/me/orders")
+                        .with(fixtures.asLearner(buyer))
+                        .header("Idempotency-Key", "reuse-init-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of(
+                                "code", product.code(),
+                                "expectedAccountId", buyer.id(),
+                                "expectedVersionNo", 1,
+                                "expectedAmountDue", 150_000L))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID existingOrderId = UUID.fromString(mapper.readTree(firstRaw).path("order").path("id").asText());
+
+        TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+        requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        CountDownLatch quoteCalculated = new CountDownLatch(1);
+        CountDownLatch adminUpdated = new CountDownLatch(1);
+        AtomicBoolean pausedOnce = new AtomicBoolean(false);
+
+        doAnswer(inv -> {
+            Object calc = inv.callRealMethod();
+            if (pausedOnce.compareAndSet(false, true)) {
+                quoteCalculated.countDown();
+                assertThat(adminUpdated.await(15, TimeUnit.SECONDS)).isTrue();
+            }
+            return calc;
+        }).when(priceCalculator).calculateQuote(any());
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<?> adminFuture = pool.submit(() -> {
+                try {
+                    assertThat(quoteCalculated.await(15, TimeUnit.SECONDS)).isTrue();
+                    requiresNew.executeWithoutResult(st -> jdbc.update(
+                            "UPDATE commerce.promotion SET discount_value = 20000, revision = revision + 1 WHERE id = ?",
+                            autoPromo.getId()));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException(e);
+                } finally {
+                    adminUpdated.countDown();
+                }
+            });
+
+            mockMvc.perform(post("/api/v1/me/orders")
+                            .with(fixtures.asLearner(buyer))
+                            .header("Idempotency-Key", "reuse-race-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(mapper.writeValueAsString(Map.of(
+                                    "code", product.code(),
+                                    "expectedAccountId", buyer.id(),
+                                    "expectedVersionNo", 1,
+                                    "expectedAmountDue", 150_000L))))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("PRICE_CHANGED"))
+                    .andExpect(jsonPath("$.quote.finalPrice").value(180_000L));
+
+            adminFuture.get(15, TimeUnit.SECONDS);
+        }
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM commerce.payment WHERE order_id = ?", Integer.class, existingOrderId))
+                .isEqualTo(1);
+    }
+
     private OrderAttemptResult submitOrder(
             CommerceTestFixtures.LearnerAccount buyer,
             String productCode,
