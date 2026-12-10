@@ -20,7 +20,6 @@ import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.ReopenEssayRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
@@ -246,7 +245,7 @@ class EssayGradingConcurrencyIT extends AbstractAttemptDsIT {
 
     private SubmittedEssay submitBcaEssay(UUID studentId) throws Exception {
         GrantOrderResult.Line grant = grant(studentId, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt attempt = startAndAwaitOpen(studentId, UUID.randomUUID().toString(), grant.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt attempt = startAndAwaitOpen(studentId, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(studentId, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
         AttemptItem essayItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId())
@@ -264,6 +263,7 @@ class EssayGradingConcurrencyIT extends AbstractAttemptDsIT {
                     new FinishPartRequest(partFinals)).getResponse().getStatus()).isEqualTo(200);
         }
         AttemptPart lastPart = parts.getLast();
+        confirmChoiceAndAwaitOpen(studentId, attempt.getId(), lastPart.getId(), sessionId, "CA2");
         List<FinalAnswerChange> submitFinals = lastPart.getId().equals(essayItem.getPartId()) ? essayAnswer : List.of();
         assertThat(performSubmit(studentId, attempt.getId(), UUID.randomUUID().toString(), sessionId,
                 new SubmitAttemptRequest(submitFinals))

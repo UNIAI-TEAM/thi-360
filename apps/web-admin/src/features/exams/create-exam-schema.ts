@@ -377,9 +377,9 @@ interface PartChoiceLike {
   codeSource?: unknown;
 }
 
-/** HSA/QDA Toàn bài có phần tự chọn mở sau khi hoàn thành phần trước (after-start choice) → khóa không gộp (UNI-3146). */
+/** HSA/QDA/BCA Toàn bài có phần tự chọn mở sau khi hoàn thành phần trước (after-start choice) → khóa không gộp (UNI-3146). */
 export function hasAfterStartChoiceParts(kind: ExamKind, scope: ApiExamScope, parts: readonly PartChoiceLike[]): boolean {
-  if (scope !== "FULL" || (kind !== "HSA" && kind !== "QDA")) return false;
+  if (scope !== "FULL" || (kind !== "HSA" && kind !== "QDA" && kind !== "BCA")) return false;
   return parts.some(
     (part) =>
       part.mode === "CHOICE" ||

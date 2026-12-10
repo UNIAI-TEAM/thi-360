@@ -1124,7 +1124,7 @@ class ExamCreateIT extends AbstractIntegrationTest {
         assertThat(thptSplit.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
         assertThat(thptSplit.hasNonNull("durationMinutes")).isFalse();
 
-        // 4. HSA FULL & QDA FULL (có phần tự chọn mở sau khi bắt đầu) bị chặn gộp (422 EXAM_MERGE_NOT_ALLOWED)
+        // 4. HSA FULL, QDA FULL & BCA FULL (có phần tự chọn mở sau khi bắt đầu) bị chặn gộp (422 EXAM_MERGE_NOT_ALLOWED)
         String hsaCode = "HSA-MRG-" + UUID.randomUUID().toString().substring(0, 8);
         mockMvc.perform(post("/api/v1/admin/exams").with(asUser(Permissions.EXAM_MODIFY))
                         .header("Idempotency-Key", UUID.randomUUID().toString())
@@ -1140,6 +1140,15 @@ class ExamCreateIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"kind\":\"QDA\",\"scope\":\"FULL\",\"navigationMode\":\"FREE\","
                                 + "\"name\":\"QDA merge blocked\",\"code\":\"" + qdaCode + "\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EXAM_MERGE_NOT_ALLOWED"));
+
+        String bcaCode = "BCA-MRG-" + UUID.randomUUID().toString().substring(0, 8);
+        mockMvc.perform(post("/api/v1/admin/exams").with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"BCA\",\"scope\":\"FULL\",\"navigationMode\":\"FREE\","
+                                + "\"name\":\"BCA merge blocked\",\"code\":\"" + bcaCode + "\"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("EXAM_MERGE_NOT_ALLOWED"));
 

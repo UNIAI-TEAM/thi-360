@@ -354,6 +354,9 @@ public class AttemptPathResolver {
                 .orElse(false);
     }
 
+    /** Khớp {@code ExamNavigationRules}: HSA, QDA, BCA Toàn bài chọn nhánh khi tới phần tự chọn trong lúc làm bài. */
+    private static final Set<String> AFTER_START_KINDS = Set.of("HSA", "QDA", "BCA");
+
     static ChoiceTiming classifyPart(
             PublishedVersion baseVersion,
             Part part,
@@ -365,7 +368,7 @@ public class AttemptPathResolver {
         }
         boolean isAfterStart =
                 "FULL".equals(baseVersion.scope())
-                        && ("HSA".equals(baseVersion.kindCode()) || "QDA".equals(baseVersion.kindCode()));
+                        && AFTER_START_KINDS.contains(baseVersion.kindCode());
         return isAfterStart ? ChoiceTiming.AFTER_START : ChoiceTiming.PRE_START;
     }
 

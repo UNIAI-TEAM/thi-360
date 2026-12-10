@@ -23,7 +23,7 @@ public final class ExamNavigationRules {
 
     private static final Set<String> TIMINGS = Set.of(PER_PART, SHARED);
     private static final Set<String> MODES = Set.of(SEQUENTIAL, FREE);
-    private static final Set<String> AFTER_START_KINDS = Set.of("HSA", "QDA");
+    private static final Set<String> AFTER_START_KINDS = Set.of("HSA", "QDA", "BCA");
 
     private ExamNavigationRules() {
     }
@@ -38,8 +38,13 @@ public final class ExamNavigationRules {
         return SEQUENTIAL;
     }
 
+    /** HSA, QDA, BCA (Toàn bài): học viên chọn nhánh khi tới phần tự chọn trong lúc làm bài, không chọn trước khi bắt đầu. */
+    private static boolean isAfterStartKind(String kindCode) {
+        return kindCode != null && AFTER_START_KINDS.contains(kindCode.trim().toUpperCase(Locale.ROOT));
+    }
+
     /**
-     * Trả về {@code true} khi bài thi có phần tự chọn mở sau khi hoàn thành phần trước (HSA/QDA Toàn bài):
+     * Trả về {@code true} khi bài thi có phần tự chọn mở sau khi hoàn thành phần trước (HSA/QDA/BCA Toàn bài):
      * khớp điều kiện {@code AttemptPathResolver.classifyPart}, không thể gộp thành một bài ({@code FREE}).
      */
     public static boolean hasAfterStartChoice(String kindCode, String scope, ExamStructureDocument doc) {
@@ -47,7 +52,7 @@ public final class ExamNavigationRules {
             return false;
         }
         if (!"FULL".equalsIgnoreCase(scope.trim())
-                || !AFTER_START_KINDS.contains(kindCode.trim().toUpperCase(Locale.ROOT))) {
+                || !isAfterStartKind(kindCode)) {
             return false;
         }
         for (ExamPart part : doc.parts()) {
@@ -72,7 +77,7 @@ public final class ExamNavigationRules {
      *
      * <p>Nếu client chỉ gửi {@code navigationMode = FREE} mà bỏ trống {@code timing} trên bài từ 2 phần trở lên,
      * máy chủ tự chuyển {@code timing = SHARED} (gộp một bài). Nếu client gửi rõ {@code FREE} kèm {@code PER_PART}
-     * trên bài nhiều phần, hoặc gộp bài có lựa chọn sau khi bắt đầu (HSA/QDA Toàn bài), máy chủ từ chối 422.
+     * trên bài nhiều phần, hoặc gộp bài có lựa chọn sau khi bắt đầu (HSA/QDA/BCA Toàn bài), máy chủ từ chối 422.
      */
     public static Resolved resolve(
             String kindCode,

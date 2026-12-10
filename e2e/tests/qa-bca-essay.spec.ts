@@ -12,7 +12,7 @@ import { adminApi, ADMIN_URL, loginAdmin, RUN_ID, WEB_URL } from "./helpers/edit
 import { newAccount, registerViaApi, verifyEmailViaApi } from "./helpers/mail";
 
 /**
- * AC-6: Student hoàn thành `DS-BCA-FULL-MINI` (`preChoiceCode: CA1`, Phần 1 ESSAY + các phần sau) ->
+ * AC-6: Student hoàn thành `DS-BCA-FULL-MINI` (Phần 1 ESSAY, Phần 2 bắt buộc, Phần 3 chọn `CA1` sau khi bắt đầu) ->
  * `/attempts/[id]/result` ở trạng thái `PENDING_REVIEW` (`Chờ chấm`, `displayScore: null`) ->
  * Admin vào `/grading` xác nhận ẩn danh, mở `#shortCode`, bấm `Nhận câu để chấm`, nhập điểm & nhận xét,
  * bấm `Hoàn tất chấm` -> Student reload `/attempts/[id]/result` nhận `SCORED` (`Đã chấm`) kèm điểm số.
@@ -85,13 +85,14 @@ test.describe("QA Core Flow — AC-6: Chấm tự luận BCA ẩn danh tới SCO
       await studentCtx.addCookies([{ name: "thi360_locale", value: "vi", url: WEB_URL }]);
       const studentPage = await studentCtx.newPage();
 
-      // 1. Student mua & thi `DS-BCA-FULL-MINI` với CA1
+      // 1. Student mua & thi `DS-BCA-FULL-MINI` (chọn CA1 khi tới Phần 3)
       const { entitlementId } = await purchaseExamViaUi(studentPage, "DS-BCA-FULL-MINI");
-      const attemptId = await startAttemptFromPrepare(studentPage, entitlementId, { preChoiceCode: "CA1" });
+      const attemptId = await startAttemptFromPrepare(studentPage, entitlementId);
       const shortCode = attemptId.slice(0, 8).toUpperCase();
 
       const finishPartBtn = studentPage.getByRole("button", { name: "Hoàn thành phần" });
       const submitBtn = studentPage.getByRole("button", { name: "Nộp bài" });
+      const partChoiceHeading = studentPage.getByRole("heading", { name: "Chọn phần thi thứ ba" });
 
       // Phần 1 (ESSAY)
       await answerCurrentUnit(studentPage, essayMarker);
@@ -102,8 +103,8 @@ test.describe("QA Core Flow — AC-6: Chấm tự luận BCA ẩn danh tới SCO
       await finishDialog1.getByRole("button", { name: "Hoàn thành phần" }).click();
       await expect(finishDialog1).toBeHidden({ timeout: 20_000 });
 
-      // Các phần tuần tự tiếp theo trước khi đến phần cuối
-      await expect(finishPartBtn.or(submitBtn)).toBeVisible({ timeout: 30_000 });
+      // Các phần tuần tự tiếp theo trước khi đến bước chọn Phần 3 hoặc phần cuối
+      await expect(finishPartBtn.or(partChoiceHeading).or(submitBtn)).toBeVisible({ timeout: 30_000 });
       while (await finishPartBtn.isVisible()) {
         await answerAllUnitsInCurrentPart(studentPage, "1");
         await finishPartBtn.click();
@@ -111,7 +112,13 @@ test.describe("QA Core Flow — AC-6: Chấm tự luận BCA ẩn danh tới SCO
         await expect(finishDialog).toBeVisible();
         await finishDialog.getByRole("button", { name: "Hoàn thành phần" }).click();
         await expect(finishDialog).toBeHidden({ timeout: 20_000 });
-        await expect(finishPartBtn.or(submitBtn)).toBeVisible({ timeout: 30_000 });
+        await expect(finishPartBtn.or(partChoiceHeading).or(submitBtn)).toBeVisible({ timeout: 30_000 });
+      }
+
+      if (await partChoiceHeading.isVisible()) {
+        await studentPage.locator('input[type="radio"][name="attempt-part-choice"][value="CA1"]').check();
+        await studentPage.getByRole("button", { name: "Xác nhận chọn phần 3" }).click();
+        await expect(submitBtn).toBeVisible({ timeout: 45_000 });
       }
 
       // Phần cuối -> Nộp bài

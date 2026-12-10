@@ -111,11 +111,16 @@ class ExamNavigationRulesTest {
                 .isInstanceOf(BusinessRuleException.class)
                 .hasFieldOrPropertyWithValue("code", ExamErrorCodes.MERGE_NOT_ALLOWED);
 
-        // BCA FULL has PRE_START choice — allowed to merge.
-        assertThat(ExamNavigationRules.hasAfterStartChoice("BCA", "FULL", hsaFull)).isFalse();
-        ExamNavigationRules.Resolved bcaMerged = ExamNavigationRules.resolve(
-                "BCA", "FULL", hsaFull, "SHARED", null, "SHARED", "FREE", messages);
-        assertThat(bcaMerged.navigationMode()).isEqualTo("FREE");
+        // BCA FULL has AFTER_START choice — blocked from merge (UNI-3180); BCA PART stays PRE_START.
+        assertThat(ExamNavigationRules.hasAfterStartChoice("BCA", "FULL", qdaFull)).isTrue();
+        assertThat(ExamNavigationRules.hasAfterStartChoice("BCA", "PART", qdaFull)).isFalse();
+        assertThatThrownBy(() -> ExamNavigationRules.resolve(
+                "BCA", "FULL", qdaFull, "SHARED", null, "SHARED", "FREE", messages))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasFieldOrPropertyWithValue("code", ExamErrorCodes.MERGE_NOT_ALLOWED);
+        ExamNavigationRules.Resolved bcaPartMerged = ExamNavigationRules.resolve(
+                "BCA", "PART", qdaFull, "SHARED", null, "SHARED", "FREE", messages);
+        assertThat(bcaPartMerged.navigationMode()).isEqualTo("FREE");
     }
 
     private static ExamStructureDocument multiPartFixed(Integer... durations) {

@@ -35,6 +35,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.attempt.AttemptTestFixtures;
+import vn.unicom.thi360.attempt.api.AttemptChoiceController.ConfirmPartChoiceRequest;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.StartAttemptRequest;
@@ -48,6 +49,7 @@ import vn.unicom.thi360.attempt.domain.AttemptEventType;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
+import vn.unicom.thi360.attempt.domain.PartState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
@@ -295,7 +297,7 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
 
         UUID uPending = createStudent("mc-res-pend");
         var bcaLine = grant(uPending, "DS-BCA-FULL-MINI", 2);
-        Attempt bcaAttempt = startAndAwaitOpen(uPending, "mc-res-bca", bcaLine.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt bcaAttempt = startAndAwaitOpen(uPending, "mc-res-bca", bcaLine.entitlementId(), null);
         UUID bcaSid = claimSession(uPending, bcaAttempt.getId());
         List<AttemptPart> bcaParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(bcaAttempt.getId());
         AttemptItem essayItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(bcaAttempt.getId()).stream()
@@ -316,6 +318,7 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
                         new FinishPartRequest(List.of(new FinalAnswerChange(part2Sc.getId(), 1L, new AnswerValue.SingleChoice(bcaCorrect)))))
                         .getResponse().getStatus())
                 .isEqualTo(200);
+        confirmChoiceAndAwaitOpen(uPending, bcaAttempt.getId(), bcaParts.get(2).getId(), bcaSid, "CA2");
         assertThat(performSubmit(uPending, bcaAttempt.getId(), "mc-sub-bca", bcaSid, new SubmitAttemptRequest(List.of()))
                         .getResponse().getStatus())
                 .isEqualTo(200);
@@ -411,6 +414,27 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andReturn();
+    }
+
+    private void confirmChoiceAndAwaitOpen(
+            UUID userId, UUID attemptId, UUID partId, UUID sessionId, String optionCode)
+            throws Exception {
+        MvcResult res = mockMvc.perform(post("/api/v1/me/attempts/{id}/parts/{partId}/choice", attemptId, partId)
+                        .with(AttemptTestFixtures.asExamUser(userId, "learner"))
+                        .header("Idempotency-Key", "mc-ch-" + UUID.randomUUID())
+                        .header("X-Attempt-Session", sessionId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConfirmPartChoiceRequest(optionCode, null))))
+                .andReturn();
+        assertThat(res.getResponse().getStatus()).isEqualTo(202);
+        long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        while (System.nanoTime() < deadline) {
+            if (attemptPartRepository.findById(partId).orElseThrow().getState() == PartState.OPEN) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Timed out waiting for part " + partId + " to reach OPEN");
     }
 
     private MvcResult performSubmit(UUID userId, UUID attemptId, String key, UUID sessionId, SubmitAttemptRequest req)

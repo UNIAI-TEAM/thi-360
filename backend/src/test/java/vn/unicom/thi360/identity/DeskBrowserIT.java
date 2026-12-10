@@ -113,7 +113,7 @@ class DeskBrowserIT extends SupportHttpFixture {
         var response = mockMvc.perform(learner.authorize(post("/api/v1/me/attempts"))
                         .header("Idempotency-Key",key()).contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsBytes(Map.of("entitlementId",line.entitlement(),
-                                "preChoice",Map.of("optionCode","CA2"),"preparationToken",prepared.required("preparationToken").asText()))))
+                                "preparationToken",prepared.required("preparationToken").asText()))))
                 .andReturn().getResponse();
         assertThat(response.getStatus()).as("start BCA attempt: %s",mapper.readTree(response.getContentAsByteArray()).path("code")).isEqualTo(202);
         UUID attempt = UUID.fromString(mapper.readTree(response.getContentAsByteArray()).required("attemptId").asText());
@@ -130,6 +130,16 @@ class DeskBrowserIT extends SupportHttpFixture {
         var essay = jdbc.queryForMap("SELECT id,part_id FROM attempt.attempt_item WHERE attempt_id=? AND question_type='ESSAY' AND in_scope ORDER BY ord LIMIT 1",attempt);
         UUID itemId=(UUID)essay.get("id");
         for (var part : parts) {
+            if (part.equals(parts.getLast())) {
+                var choiceRes = mockMvc.perform(learner.authorize(post("/api/v1/me/attempts/" + attempt + "/parts/" + part + "/choice"))
+                                .header("X-Attempt-Session", editSession).header("Idempotency-Key", key())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(mapper.writeValueAsBytes(Map.of("optionCode", "CA2"))))
+                        .andReturn().getResponse();
+                assertThat(choiceRes.getStatus()).isEqualTo(202);
+                await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(jdbc.queryForObject(
+                        "SELECT state FROM attempt.attempt_part WHERE id=?", String.class, part)).isEqualTo("OPEN"));
+            }
             var endpoint=part.equals(parts.getLast()) ? "/submit" : "/parts/"+part+"/finish";
             var answers=part.equals(essay.get("part_id")) ? List.of(Map.of("itemId",itemId,"seq",1,
                     "answer",Map.of("type","ESSAY","html","<p>Desk essay receipt</p>"))) : List.of();

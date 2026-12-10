@@ -521,6 +521,52 @@ class AttemptChoiceFlowIT extends AbstractAttemptDsIT {
                 .isEqualTo(202);
         awaitPartState(qdaP2.getId(), PartState.OPEN);
         assertThat(attemptItemRepository.findByPartIdOrderByOrdAsc(qdaP2.getId())).isNotEmpty();
+
+        // 3. Single granted combination ["CA2"] on DS-BCA-FULL-MINI (UNI-3180: AFTER_START like QDA)
+        UUID u3 = createStudent("single-opt-bca");
+        GrantOrderResult.Line bcaLine = grant(u3, "DS-BCA-FULL-MINI", 2, List.of("CA2"));
+        MvcResult preChoiceBca =
+                performStart(
+                        u3,
+                        "so-bca-pre-rejected",
+                        bcaLine.entitlementId(),
+                        new vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput("CA2", null));
+        assertThat(preChoiceBca.getResponse().getStatus()).isEqualTo(422);
+        assertThat(json(preChoiceBca).path("code").asText()).isEqualTo("CHOICE_NOT_ALLOWED");
+
+        AttemptSession s3 =
+                advanceToPartThreeAwaitingChoice(u3, "so-bca", bcaLine.entitlementId());
+        Attempt a3 = s3.attempt();
+        UUID sid3 = s3.sessionId();
+        AttemptPart bcaP2 = attemptPartRepository.findByAttemptIdOrderByOrdAsc(a3.getId()).get(2);
+        assertThat(bcaP2.getState()).isEqualTo(PartState.AWAITING_CHOICE);
+        assertThat(attemptItemRepository.findByPartIdOrderByOrdAsc(bcaP2.getId())).isEmpty();
+
+        MvcResult badBcaChoice =
+                performChoice(
+                        u3,
+                        a3.getId(),
+                        bcaP2.getId(),
+                        "so-bca-bad",
+                        sid3,
+                        new ConfirmPartChoiceRequest("CA1", null));
+        assertThat(badBcaChoice.getResponse().getStatus()).isEqualTo(422);
+        assertThat(json(badBcaChoice).path("code").asText()).isEqualTo("CHOICE_NOT_ALLOWED");
+
+        assertThat(
+                        performChoice(
+                                        u3,
+                                        a3.getId(),
+                                        bcaP2.getId(),
+                                        "so-bca-ok",
+                                        sid3,
+                                        new ConfirmPartChoiceRequest("CA2", null))
+                                .getResponse()
+                                .getStatus())
+                .isEqualTo(202);
+        AttemptPart openedBcaP2 = awaitPartState(bcaP2.getId(), PartState.OPEN);
+        assertThat(openedBcaP2.getDeadlineAt()).isEqualTo(a3.getDeadlineAt());
+        assertThat(attemptItemRepository.findByPartIdOrderByOrdAsc(bcaP2.getId())).isNotEmpty();
     }
 
     @Test

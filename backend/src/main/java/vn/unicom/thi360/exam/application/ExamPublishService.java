@@ -254,8 +254,8 @@ public class ExamPublishService {
      * E24, BS 8, AD-60: an exam with a choice made after the attempt starts publishes every valid path of the latest
      * check and EVERY path still serving in one version, the first publish included. A serving path is never dropped
      * because the fresh check no longer lists it or no longer finds it VALID: the refusal names it so the admin knows
-     * what to fix. A path that is neither valid nor serving may stay out. The code of BCA and the orientation of
-     * Informatics are chosen before the attempt starts: not covered.
+     * what to fix. A path that is neither valid nor serving may stay out. The orientation of Informatics is chosen
+     * before the attempt starts: not covered.
      */
     private List<FieldError> allPathsBlockers(String kindCode, JsonNode structure, Set<String> selected, Set<String> valid,
             Set<String> allPaths, List<VersionPaths> serving) {
@@ -287,10 +287,10 @@ public class ExamPublishService {
         return blocking.stream().anyMatch(error -> !"PATH_VALID_NOT_SELECTED".equals(error.code()));
     }
 
-    /** Part 3 of HSA (a CHOICE part with subject options) and the code of QDA are chosen after the attempt starts. */
+    /** Part 3 of HSA (a CHOICE part with subject options) and the code of QDA/BCA are chosen after the attempt starts. */
     static boolean choiceAfterStart(JsonNode structure, String kindCode) {
         for (JsonNode part : structure.path("parts")) {
-            if (part.hasNonNull("codeSource") && "QDA".equals(kindCode)) return true;
+            if (part.hasNonNull("codeSource") && ("QDA".equals(kindCode) || "BCA".equals(kindCode))) return true;
             if (!"CHOICE".equals(part.path("participation").path("mode").asText())) continue;
             for (JsonNode option : part.path("options")) {
                 String kind = option.path("kind").asText();

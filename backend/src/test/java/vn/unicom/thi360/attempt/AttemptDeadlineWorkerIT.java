@@ -29,7 +29,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.application.AttemptDeadlineWorker;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
@@ -232,7 +231,7 @@ class AttemptDeadlineWorkerIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line line1 = grant(u1, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt a1 =
                 startAndAwaitOpen(
-                        u1, "wrk-sh-1", line1.entitlementId(), new PreChoiceInput("CA2", null));
+                        u1, "wrk-sh-1", line1.entitlementId(), null);
         assertThat(a1.getTiming()).isEqualTo(AttemptTiming.SHARED);
         Instant d1 = a1.getDeadlineAt();
         assertThat(d1).isNotNull();
@@ -271,7 +270,7 @@ class AttemptDeadlineWorkerIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line line2 = grant(u2, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt a2 =
                 startAndAwaitOpen(
-                        u2, "wrk-sh-2", line2.entitlementId(), new PreChoiceInput("CA2", null));
+                        u2, "wrk-sh-2", line2.entitlementId(), null);
         assertThat(a2.getTiming()).isEqualTo(AttemptTiming.SHARED);
         Instant d2 = a2.getDeadlineAt();
         assertThat(d2).isNotNull();
@@ -348,7 +347,7 @@ class AttemptDeadlineWorkerIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line sharedLine = grant(uShared, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt shared =
                 startAndAwaitOpen(
-                        uShared, "wrk-pill", sharedLine.entitlementId(), new PreChoiceInput("CA2", null));
+                        uShared, "wrk-pill", sharedLine.entitlementId(), null);
         List<AttemptPart> sharedParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(shared.getId());
 
         Instant now = mutableClock.instant();

@@ -306,6 +306,21 @@ abstract class AbstractAttemptDsIT extends AbstractIntegrationTest {
                         + (latest == null ? "MISSING" : latest.getState()));
     }
 
+    protected AttemptPart confirmChoiceAndAwaitOpen(
+            UUID userId, UUID attemptId, UUID partId, UUID sessionId, String optionCode)
+            throws Exception {
+        MvcResult res =
+                performChoice(
+                        userId,
+                        attemptId,
+                        partId,
+                        "ch-" + UUID.randomUUID(),
+                        sessionId,
+                        new ConfirmPartChoiceRequest(optionCode, null));
+        assertThat(res.getResponse().getStatus()).isEqualTo(202);
+        return awaitPartState(partId, PartState.OPEN);
+    }
+
     protected Attempt startAndAwaitOpen(
             UUID userId, String keyPrefix, UUID entitlementId, PreChoiceInput preChoice)
             throws Exception {

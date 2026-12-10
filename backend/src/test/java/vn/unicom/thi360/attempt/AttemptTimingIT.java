@@ -15,7 +15,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
@@ -37,7 +36,7 @@ class AttemptTimingIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line line = grant(userId, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt attempt =
                 startAndAwaitOpen(
-                        userId, "bca-skip", line.entitlementId(), new PreChoiceInput("CA2", null));
+                        userId, "bca-skip", line.entitlementId(), null);
         UUID sid = claimSession(userId, attempt.getId());
         Instant sharedDeadline = attempt.getDeadlineAt();
         assertThat(sharedDeadline).isNotNull();

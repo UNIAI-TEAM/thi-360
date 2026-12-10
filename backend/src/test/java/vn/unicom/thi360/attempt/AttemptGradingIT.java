@@ -123,7 +123,7 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
     void blankEssayNotQueued() throws Exception {
         UUID studentBlank = createStudent("grading-blank-essay");
         GrantOrderResult.Line grantBlank = grant(studentBlank, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt blankAttempt = startOpen(studentBlank, grantBlank.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt blankAttempt = startOpen(studentBlank, grantBlank.entitlementId(), null);
         UUID blankSession = claimSession(studentBlank, blankAttempt.getId());
         List<AttemptPart> blankParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(blankAttempt.getId());
 
@@ -151,7 +151,7 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
         // Non-blank essay enters PENDING_REVIEW with null total score
         UUID studentText = createStudent("grading-text-essay");
         GrantOrderResult.Line grantText = grant(studentText, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt textAttempt = startOpen(studentText, grantText.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt textAttempt = startOpen(studentText, grantText.entitlementId(), null);
         UUID textSession = claimSession(studentText, textAttempt.getId());
         List<AttemptPart> textParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(textAttempt.getId());
         AttemptItem textEssayItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(textAttempt.getId())
@@ -258,7 +258,7 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
         // Verify finalized manual essay score is preserved on regradeAttempt (AC-18)
         UUID essayUser = createStudent("grading-regrade-essay");
         GrantOrderResult.Line essayGrant = grant(essayUser, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt essayAttempt = startOpen(essayUser, essayGrant.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt essayAttempt = startOpen(essayUser, essayGrant.entitlementId(), null);
         UUID essaySession = claimSession(essayUser, essayAttempt.getId());
         List<AttemptPart> essayParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(essayAttempt.getId());
         AttemptItem essayItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(essayAttempt.getId())
@@ -373,7 +373,7 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
         // reaggregateLockedAttempt, and concurrent regradeAttempt + reaggregateLockedAttempt stay serialized under FOR UPDATE
         UUID student = createStudent("grading-reaggregate-set");
         GrantOrderResult.Line grant = grant(student, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt attempt = startOpen(student, grant.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt attempt = startOpen(student, grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
 
@@ -527,8 +527,8 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
     @Test
     void skippedPartWithItemsNotDoubleCounted() throws Exception {
         UUID student = createStudent("grading-skip-with-items");
-        GrantOrderResult.Line grant = grant(student, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt attempt = startOpen(student, grant.entitlementId(), new PreChoiceInput("CA2", null));
+        GrantOrderResult.Line grant = grant(student, "DS-SPT-INFORMATICS-MINI", 2, List.of());
+        Attempt attempt = startOpen(student, grant.entitlementId(), new PreChoiceInput("CS", null));
         UUID sessionId = claimSession(student, attempt.getId());
 
         attemptLifecycleService.closeAttempt(
@@ -562,6 +562,10 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
             List<FinalAnswerChange> finals = idx == 0 ? part0Finals : List.of();
             MvcResult fin = performFinishPart(userId, attemptId, p.getId(), sessionId, new FinishPartRequest(finals));
             assertThat(fin.getResponse().getStatus()).isEqualTo(200);
+        }
+        AttemptPart lastPart = attemptPartRepository.findById(parts.getLast().getId()).orElseThrow();
+        if (lastPart.getState() == PartState.AWAITING_CHOICE) {
+            confirmChoiceAndAwaitOpen(userId, attemptId, lastPart.getId(), sessionId, "CA2");
         }
         submitOk(userId, attemptId, sessionId, List.of());
     }

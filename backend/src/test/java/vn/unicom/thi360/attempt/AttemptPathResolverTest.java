@@ -306,7 +306,7 @@ class AttemptPathResolverTest {
         assertThat(ictView.durationMinutes()).isEqualTo(55);
         assertThat(ictView.maxPoints()).isEqualByComparingTo("12");
 
-        // 2. PRE_START Combination-based (BCA CA1 vs CA2 with fallback from parts/version when path totals are null)
+        // 2. AFTER_START Combination-based (BCA FULL CA1 vs CA2 with fallback from parts/version when path totals are null)
         Part bcaP1 = new Part("p1", 1, "Phần 1", null, 30, 30, 30, "ALL", null, new BigDecimal("40"),
                 List.of(), List.of(), List.of(), List.of(),
                 List.of(new PartPath("p2:CA1", 30, new BigDecimal("40"), null),
@@ -342,10 +342,12 @@ class AttemptPathResolverTest {
         ServingExam bcaServing = new ServingExam(examId, "PUBLISHED", bcaVersion, List.of(ca1Path, ca2Path));
 
         PrepareStructure bcaPrepare = resolver.buildPrepareStructure(bcaServing, List.of());
-        assertThat(bcaPrepare.preChoice()).isNotNull();
-        assertThat(bcaPrepare.preChoice().options()).hasSize(2);
-        ChoiceOptionView ca1View = bcaPrepare.preChoice().options().get(0);
-        ChoiceOptionView ca2View = bcaPrepare.preChoice().options().get(1);
+        assertThat(bcaPrepare.preChoice()).isNull();
+        assertThat(bcaPrepare.afterStartChoices()).hasSize(1);
+        List<ChoiceOptionView> bcaOptions = bcaPrepare.afterStartChoices().getFirst().options();
+        assertThat(bcaOptions).hasSize(2);
+        ChoiceOptionView ca1View = bcaOptions.get(0);
+        ChoiceOptionView ca2View = bcaOptions.get(1);
         assertThat(ca1View.code()).isEqualTo("CA1");
         assertThat(ca1View.questionCount()).isEqualTo(50);
         assertThat(ca1View.durationMinutes()).isEqualTo(180);
@@ -354,6 +356,33 @@ class AttemptPathResolverTest {
         assertThat(ca2View.questionCount()).isEqualTo(55);
         assertThat(ca2View.durationMinutes()).isEqualTo(195);
         assertThat(ca2View.maxPoints()).isEqualByComparingTo("110");
+
+        // Single purchased option on BCA FULL stays AFTER_START and rejects preChoice on start
+        PrepareStructure bcaSingleGrant = resolver.buildPrepareStructure(bcaServing, List.of("CA2"));
+        assertThat(bcaSingleGrant.preChoice()).isNull();
+        assertThat(bcaSingleGrant.afterStartChoices()).hasSize(1);
+        assertThat(bcaSingleGrant.afterStartChoices().getFirst().options())
+                .extracting(ChoiceOptionView::code)
+                .containsExactly("CA2");
+        ResolvedStartPlan bcaSinglePlan = resolver.resolveStartPlan(bcaServing, List.of("CA2"), null);
+        assertThat(bcaSinglePlan.partCodesToGenerate()).containsExactly("p1");
+        assertThat(bcaSinglePlan.selections()).isEmpty();
+        assertThatThrownBy(() -> resolver.resolveStartPlan(bcaServing, List.of("CA2"), new PreChoiceInput("CA2", null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasFieldOrPropertyWithValue("code", "CHOICE_NOT_ALLOWED");
+
+        // BCA PART scope keeps PRE_START choice
+        PublishedVersion bcaPartVersion = new PublishedVersion(
+                examId, 1, "SERVING", "PUBLISHED", Instant.parse("2026-11-20T00:00:00Z"),
+                "BCA-PART", "BCA Part", UUID.randomUUID(), "BCA", "PART", "TN_TU_CHON", null,
+                "STANDARD", "SHARED", 30, new BigDecimal("15"), null, "RAW", null,
+                List.of(bcaP2), List.of(ca1, ca2), List.of(),
+                List.of("p2:CA1", "p2:CA2"), List.of("p2:CA1", "p2:CA2"), null);
+        ServingExam bcaPartServing = new ServingExam(examId, "PUBLISHED", bcaPartVersion, List.of(ca1Path, ca2Path));
+        PrepareStructure bcaPartPrepare = resolver.buildPrepareStructure(bcaPartServing, List.of());
+        assertThat(bcaPartPrepare.preChoice()).isNotNull();
+        assertThat(bcaPartPrepare.preChoice().options()).extracting(ChoiceOptionView::code).containsExactly("CA1", "CA2");
+        assertThat(bcaPartPrepare.afterStartChoices()).isEmpty();
 
         // 3. AFTER_START HSA FULL options also populate path metrics
         Option sciOpt = new Option("o-sci", "SUBJECT_CHOICE", "SCIENCE", "Khoa học", 3, List.of(17, 17, 16), List.of());

@@ -79,7 +79,7 @@ test.describe("Hiệu năng soạn tự luận & tách gói lazy chunk (AC-26, A
       const page2 = await essayCtx.newPage();
 
       const { entitlementId: bcaEntId } = await purchaseExamViaUi(page2, "DS-BCA-FULL-MINI");
-      const bcaAttemptId = await startAttemptFromPrepare(page2, bcaEntId, { preChoiceCode: "CA1" });
+      const bcaAttemptId = await startAttemptFromPrepare(page2, bcaEntId);
 
       await page2.close();
       const measurePage2 = await essayCtx.newPage();
@@ -119,7 +119,7 @@ test.describe("Hiệu năng soạn tự luận & tách gói lazy chunk (AC-26, A
     await context.addCookies(cookies);
 
     const { entitlementId } = await purchaseExamViaUi(page, "DS-BCA-FULL-MINI");
-    await startAttemptFromPrepare(page, entitlementId, { preChoiceCode: "CA1" });
+    await startAttemptFromPrepare(page, entitlementId);
 
     const editor = page.locator('main fieldset[data-attempt-question-fieldset] [contenteditable="true"]').first();
     await expect(editor).toBeVisible({ timeout: 30_000 });

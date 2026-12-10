@@ -604,9 +604,8 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
         collectObservedQuestionTypes(hscaToanNode, observedTypes);
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(hscaToanStateJson);
 
-        // D. DS-BCA-FULL-MINI: ESSAY (requires preChoice subject CA2)
-        Attempt bcaAttempt = startAttemptForExam(
-                student, "DS-BCA-FULL-MINI", new StartAttemptRequest.PreChoiceInput("CA2", null));
+        // D. DS-BCA-FULL-MINI: ESSAY (after-start choice at Part 3)
+        Attempt bcaAttempt = startAttemptForExam(student, "DS-BCA-FULL-MINI");
         String bcaStateJson = getAttemptState(student, bcaAttempt.getId());
         JsonNode bcaNode = objectMapper.readTree(bcaStateJson);
         assertThat(bcaNode.path("parts").get(0).path("items")).isNotEmpty();

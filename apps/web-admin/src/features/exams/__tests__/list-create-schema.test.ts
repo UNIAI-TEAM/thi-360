@@ -7,6 +7,7 @@ import {
   type ExamInfoFormValues,
   type ExamInfoSchemaMessages,
   findTemplate,
+  hasAfterStartChoiceParts,
   latestTemplate,
   matchingTemplates,
   partCodesForKind,
@@ -414,5 +415,18 @@ describe("V-ACT và THPTQG: phạm vi mới và thời lượng bài theo phần
   it("SP2E Theo phần vẫn lấy thời lượng của mẫu môn (H35 chỉ áp cho THPTQG)", () => {
     const selection: ScopeSelection = { kind: "SP2E", scope: "PART", partCodes: ["P1"], subjectCode: "MATH" };
     expect(scopeTemplate(FIXTURE_TEMPLATES, KINDS, selection)).toMatchObject({ timing: "PER_PART", durationMinutes: 90 });
+  });
+
+  it("UNI-3180: hasAfterStartChoiceParts khóa gộp cho HSA/QDA/BCA Toàn bài và giữ nguyên PART", () => {
+    const bcaFull = template("BCA_FULL");
+    const qdaFull = template("QDA_FULL");
+    const hsaFull = template("HSA_FULL");
+    expect(hasAfterStartChoiceParts("HSA", "FULL", hsaFull.parts)).toBe(true);
+    expect(hasAfterStartChoiceParts("QDA", "FULL", qdaFull.parts)).toBe(true);
+    expect(hasAfterStartChoiceParts("BCA", "FULL", bcaFull.parts)).toBe(true);
+    expect(hasAfterStartChoiceParts("BCA", "PART", bcaFull.parts)).toBe(false);
+    expect(hasAfterStartChoiceParts("QDA", "PART", qdaFull.parts)).toBe(false);
+    expect(hasAfterStartChoiceParts("HSA", "PART", hsaFull.parts)).toBe(false);
+    expect(hasAfterStartChoiceParts("VACT", "FULL", bcaFull.parts)).toBe(false);
   });
 });

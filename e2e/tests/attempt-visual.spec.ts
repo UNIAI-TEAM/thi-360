@@ -166,14 +166,14 @@ test.beforeAll(async () => {
     await ctx1.close();
   }
 
-  // 2) Người dùng cho prepare-prechoice (chưa bắt đầu lượt, dùng DS-BCA-FULL-MINI có CA1..CA4)
+  // 2) Người dùng cho prepare-prechoice (chưa bắt đầu lượt, dùng DS-BCA-PART-TN-TU-CHON-MINI có CA1..CA4 chọn trước)
   const userPreChoice = await createVerifiedAccount("vis.prechoice");
   preChoiceCookies = userPreChoice.cookies;
   const ctx2 = await browser.newContext();
   try {
     await ctx2.addCookies(preChoiceCookies);
     const p2 = await ctx2.newPage();
-    const purchased = await purchaseExamViaUi(p2, "DS-BCA-FULL-MINI");
+    const purchased = await purchaseExamViaUi(p2, "DS-BCA-PART-TN-TU-CHON-MINI");
     bcaEntitlementId = purchased.entitlementId;
   } finally {
     await ctx2.close();

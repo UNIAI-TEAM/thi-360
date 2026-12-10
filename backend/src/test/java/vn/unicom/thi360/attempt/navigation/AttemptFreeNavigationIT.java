@@ -789,7 +789,7 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
     void otherKindsStaySequential() throws Exception {
         verifySequentialKind("DS-HSA-FULL-MINI", "HSA", 3, null);
         verifySequentialKind("DS-QDA-FULL-MINI", "QDA", 3, null);
-        verifySequentialKind("DS-BCA-FULL-MINI", "BCA", 3, new PreChoiceInput("CA2", null));
+        verifySequentialKind("DS-BCA-FULL-MINI", "BCA", 3, null);
         verifySequentialKind("DS-VACT-FULL", "VACT", 3, null);
         verifySequentialKind("DS-SP2E-MATH-2025-MINI", "SP2E", 3, null);
         verifySequentialKind("DS-SPT-INFORMATICS-MINI", "SPT", 2, new PreChoiceInput("CS", null));
