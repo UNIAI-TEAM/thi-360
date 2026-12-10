@@ -24,7 +24,7 @@ record ExportDocument(byte[] csv, int rows, Summary summary) {
         return switch (s.filter().group()) {
             case COMMERCE -> MONEY;
             case EXAM_LEARNING -> List.of("started","completed","technicalFailure","awaitingGrade","scoreDistribution","knowledgeRate");
-            case AI -> List.of("tasks","processing","succeeded","failed");
+            case AI -> List.of("tasks","processing","succeeded","failed","aiUsers","chargedUnits");
             case SUPPORT -> List.of("received","resolved","incidents","firstResponseOverdue");
         };
     }

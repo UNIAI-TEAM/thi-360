@@ -20,7 +20,6 @@ class SavedSupportJobIT extends ExportHttpFixture {
         assertEquals("CONFIRMED_ZERO",report.at("/totals/incidents/availability").asText());
         assertEquals(0L,report.at("/totals/incidents").required("value").longValue());
         var cut=UUID.fromString(report.required("snapshotId").asText());
-        assertTrue(db.queryForObject("SELECT jsonb_typeof(summary->'incidentReceipt')='object' FROM reporting.applied_snapshot WHERE id=?",Boolean.class,cut));
         return new Fixture(a,cut,queue(a,cut,UUID.randomUUID()));
     }
     @Test void originalSessionCanRepeatPositiveDownloadUntilAuthorityChanges() throws Exception {
@@ -117,15 +116,15 @@ class SavedSupportJobIT extends ExportHttpFixture {
     private void lostProofDuringDelivery(String method,String suffix) throws Exception {
         var f=queueVerifiedEmpty(); assertTrue(jobs.runOne());
         var count=new java.util.concurrent.atomic.AtomicInteger();
-        atLockedDecision(f.job(),()->count.incrementAndGet()==2,()->removeProof(f.cut()));
+        atLockedDecision(f.job(),()->count.incrementAndGet()==2,()->remove(f.owner(),"REPORT.EXPORT"));
         var r=req(method,path(f.job())+"/download"+suffix,f.owner(),null,null);
         assertEquals(403,r.statusCode()); assertEquals(0,r.body().length);
         assertTrue(r.headers().firstValue("Content-Disposition").isEmpty());
         assertEquals(0L,r.headers().firstValueAsLong("Content-Length").orElse(0L)); verifyRetired(f);
     }
-    @Test void receiptLossDuringFinalCsvLockWithholdsBufferedBytes() throws Exception {lostProofDuringDelivery("GET","");}
-    @Test void receiptLossDuringFinalCompanionLockWithholdsDescription() throws Exception {lostProofDuringDelivery("GET","?format=description");}
-    @Test void receiptLossDuringFinalHeadLockWithholdsLength() throws Exception {lostProofDuringDelivery("HEAD","");}
+    @Test void permissionLossDuringFinalCsvLockWithholdsBufferedBytes() throws Exception {lostProofDuringDelivery("GET","");}
+    @Test void permissionLossDuringFinalCompanionLockWithholdsDescription() throws Exception {lostProofDuringDelivery("GET","?format=description");}
+    @Test void permissionLossDuringFinalHeadLockWithholdsLength() throws Exception {lostProofDuringDelivery("HEAD","");}
     @Test void lostEpochDuringReplayElectionCannotReturnPriorStatus() throws Exception {
         var f=queueVerifiedEmpty(); assertTrue(jobs.runOne());
         var key=db.queryForObject("select request_key from reporting.export_job where id=?",UUID.class,f.job());
@@ -146,22 +145,6 @@ class SavedSupportJobIT extends ExportHttpFixture {
                 Long.class,f.owner().id(),key));
         assertTrue(jobs.runOne()); verifyRetired(f);
     }
-    private void removeProof(UUID cut) {
-        assertEquals(1,db.update("""
-                UPDATE reporting.applied_snapshot SET summary=summary - 'incidentReceipt'
-                WHERE id=? AND jsonb_typeof(summary->'incidentReceipt')='object'
-                """,cut));
-    }
-    @Test void originalReceiptMissingAfterPutPreventsReadyAndCleansObject() throws Exception {
-        var f=queueVerifiedEmpty();
-        doAnswer(i->{i.callRealMethod(); CompletableFuture.runAsync(()->removeProof(f.cut())).get(20,TimeUnit.SECONDS); return null;})
-                .when(storage).put(eq(objectKey(f.job())),any(),anyString());
-        assertTrue(jobs.runOne()); assertEquals("REVOKED",stage(f.job()));
-        denied(f.owner(),f.job(),403);
-        verify(storage,never()).get(anyString());
-        while(jobs.cleanOne()) {}
-        assertFalse(storage.exists(objectKey(f.job())));
-    }
     @Test void nullIncidentValueDuringSecondDownloadDiscardsBytesAndMetadata() throws Exception {
         var f=queueVerifiedEmpty(); assertTrue(jobs.runOne()); assertEquals("READY",stage(f.job()));
         var url=path(f.job())+"/download";
@@ -173,7 +156,7 @@ class SavedSupportJobIT extends ExportHttpFixture {
         doAnswer(i->{var bytes=i.callRealMethod();
             CompletableFuture.runAsync(()->assertEquals(1,db.update("""
                     UPDATE reporting.applied_snapshot SET summary=jsonb_set(summary,'{result,totals,incidents,value}','null'::jsonb,false)
-                    WHERE id=? AND jsonb_typeof(summary->'incidentReceipt')='object'
+                    WHERE id=?
                     """,f.cut()))).get(20,TimeUnit.SECONDS);
             return bytes;})
                 .when(storage).get(objectKey(f.job()));

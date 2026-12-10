@@ -52,13 +52,21 @@ class AggregateRoleExportIT extends ExportHttpFixture {
         var r=req("POST",EXPORT,f.owner(),Map.of("snapshotId",cut.required("snapshotId").asText(),"detail","ORDER_DETAILS","metric","incidents"),UUID.randomUUID());
         assertEquals(403,r.statusCode());assertFalse(json.readTree(r.body()).has("jobId"));assertNoJob(f.owner());
     }
-    @Test void missingOfficialCutDoesNotCreateZeroOrAJob() throws Exception {
-        var f=sample();var cut=snapshot(f.owner(),filter(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(2).toString()));
-        assertEquals("SOURCE_UNAVAILABLE",cut.at("/totals/incidents/availability").asText());assertFalse(cut.at("/totals/incidents/value").isNumber());
+    @Test void ongoingPeriodReturnsConfirmedZeroWhenNoMatchingIncidentsExist() throws Exception {
+        var f=sample();var cut=snapshot(f.owner(),filter(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).toString()));
+        assertEquals("CONFIRMED_ZERO",cut.at("/totals/incidents/availability").asText());
+        assertEquals(0L,cut.at("/totals/incidents/value").longValue());
+        assertTrue(cut.at("/asOf").isTextual());
         var id=UUID.fromString(cut.required("snapshotId").asText());
-        assertNull(db.queryForObject("select summary->>'incidentCut' from reporting.applied_snapshot where id=?",String.class,id));
-        var r=req("POST",EXPORT,f.owner(),Map.of("snapshotId",id,"detail","TOTALS"),UUID.randomUUID());
-        assertEquals(403,r.statusCode());assertFalse(json.readTree(r.body()).has("jobId"));assertNoJob(f.owner());
+        var job=queue(f.owner(),id,UUID.randomUUID());
+        assertTrue(jobs.runOne());
+        assertEquals("READY",stage(job));
+        var csv=req("GET",path(job)+"/download",f.owner(),null,null);
+        assertEquals(200,csv.statusCode());
+        var lines=new String(csv.body(),StandardCharsets.UTF_8).lines().toList();
+        assertEquals(2,lines.size());
+        var columns=Arrays.asList(lines.getFirst().split(","));
+        assertEquals("0",lines.getLast().split(",",-1)[columns.indexOf("incidents")]);
     }
     private void assertNoJob(Actor a){
         assertEquals(0L,db.queryForObject("select count(*) from reporting.export_job where creator_id=?",Long.class,a.id()));

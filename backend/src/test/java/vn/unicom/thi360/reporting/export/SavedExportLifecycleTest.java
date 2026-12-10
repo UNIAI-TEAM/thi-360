@@ -59,7 +59,7 @@ class SavedExportLifecycleTest {
     }
     @Test void failedProofAfterPhysicalWriteRetiresAttemptAndSchedulesPrivateObjectCleanup() {
         var b=ready(MetricGroup.AI).binding();
-        var cols=List.of("tasks","processing","succeeded","failed");
+        var cols=List.of("tasks","processing","succeeded","failed","aiUsers","chargedUnits");
         var j=new ExportJobStore.Job(id,b,cols,"RUNNING",1,now,null,null,"private",0,null);
         var filter=mock(vn.unicom.thi360.reporting.query.ReportFilter.class);
         when(filter.group()).thenReturn(MetricGroup.AI);
