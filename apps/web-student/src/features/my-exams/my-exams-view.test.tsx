@@ -62,11 +62,11 @@ describe("MyExamsView · 4 trạng thái AC-17 & AC-18", () => {
     expect(screen.queryByText("Bạn chưa có bài thi nào")).toBeNull();
   });
 
-  it("danh sách rỗng hiện 'Bạn chưa có bài thi nào' kèm nút Khám phá bài thi tới /#exams", async () => {
+  it("danh sách rỗng hiện 'Bạn chưa có bài thi nào' kèm nút Khám phá bài thi tới /exams", async () => {
     renderWithProviders(<MyExamsView session={STUDENT_SESSION} loadExams={async () => ({ items: [] })} />);
 
     expect(await screen.findByRole("heading", { name: "Bạn chưa có bài thi nào" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Khám phá bài thi" })).toHaveAttribute("href", "/#exams");
+    expect(screen.getByRole("link", { name: "Khám phá bài thi" })).toHaveAttribute("href", "/exams");
   });
 
   it("có dữ liệu hiện mục Bài đã mua, số lượng, nút Khám phá bài thi cạnh tiêu đề và khối Đang kiểm tra ở trên", async () => {
@@ -80,7 +80,7 @@ describe("MyExamsView · 4 trạng thái AC-17 & AC-18", () => {
     expect(await screen.findByRole("heading", { name: "Bài đã mua" })).toBeInTheDocument();
     expect(screen.getByText("2 bài")).toBeInTheDocument();
     const exploreButton = screen.getByRole("link", { name: "Khám phá bài thi" });
-    expect(exploreButton).toHaveAttribute("href", "/#exams");
+    expect(exploreButton).toHaveAttribute("href", "/exams");
     expect(exploreButton).toHaveClass("bg-primary-fill", "text-on-primary", "h-11");
     expect(exploreButton).not.toHaveClass("border-primary-200");
 

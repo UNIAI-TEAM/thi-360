@@ -15,7 +15,7 @@ import {
 /**
  * AC-15 (UNI-2737, FB): kiểm thử giao diện ma trận 8 ô (1280 & 390 x light & dark x vi & en)
  * cho các màn hình bộ đề ở web admin (`/bundles`, `/bundles/new`, `/orders/<code>`) và web học viên
- * (`/?format=BUNDLE#exams`, `/exams/<code>`, `/checkout/<code>`, `/home`).
+ * (`/exams?format=BUNDLE`, `/exams/<code>`, `/checkout/<code>`, `/home`).
  */
 test.setTimeout(480_000);
 
@@ -404,9 +404,9 @@ for (const cell of matrixCells()) {
         const { page, errors } = detailCtx;
 
         // 4. bundle-student-catalog
-        await page.goto(`${WEB_URL}/?format=BUNDLE#exams`);
+        await page.goto(`${WEB_URL}/exams?format=BUNDLE`);
         await expect(
-          page.getByRole("heading", { level: 2, name: cell.lang === "vi" ? "Chọn bài thi" : "Choose an exam" }),
+          page.getByRole("heading", { level: 1, name: cell.lang === "vi" ? "Chọn bài thi" : "Choose an exam" }),
         ).toBeVisible();
         await expect(page.getByRole("article").first()).toBeVisible();
         await expect(

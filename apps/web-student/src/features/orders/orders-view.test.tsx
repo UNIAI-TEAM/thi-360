@@ -56,7 +56,7 @@ describe("OrdersView · AC-20", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được danh sách đơn");
     await userEvent.click(screen.getByRole("button", { name: "Thử lại" }));
     expect(await screen.findByRole("heading", { name: "Bạn chưa có đơn nào" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Khám phá bài thi" })).toHaveAttribute("href", "/#exams");
+    expect(screen.getByRole("link", { name: "Khám phá bài thi" })).toHaveAttribute("href", "/exams");
     errView.unmount();
   });
 

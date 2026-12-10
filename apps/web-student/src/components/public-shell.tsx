@@ -5,7 +5,7 @@ import { PublicFooter } from "./public-footer";
 import { PublicStudentHeader } from "./public-student-header";
 import styles from "./public-shell.module.css";
 
-/** Khung chung của trang công khai (`/`, `/exams/<code>`): thanh đầu trang theo phiên tùy chọn, một `<main>`, chân trang. */
+/** Khung chung của trang công khai (`/`, `/exams`, `/exams/<code>`): thanh đầu trang theo phiên tùy chọn, một `<main>`, chân trang. */
 export function PublicShell({
   children,
   mainClassName,

@@ -719,7 +719,7 @@ describe("CheckoutView", () => {
     await user.click(screen.getByRole("button", { name: "Thanh toán qua VNPAY" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Bài thi này hiện đã ngừng bán" })).toBeInTheDocument();
     expect(screen.getByText("Đề HSA")).toHaveAttribute("data-exam-content");
-    expect(screen.getByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/#exams");
+    expect(screen.getByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/exams");
     goneView.unmount();
   });
 

@@ -679,7 +679,7 @@ export function CheckoutView({
             description={t("notFound.description")}
             action={
               <Button asChild variant="primary">
-                <Link href="/#exams">{t("backToCatalog")}</Link>
+                <Link href="/exams">{t("backToCatalog")}</Link>
               </Button>
             }
           />
@@ -699,7 +699,7 @@ export function CheckoutView({
               })}
             </p>
             <Button asChild variant="primary">
-              <Link href="/#exams">{t("backToCatalog")}</Link>
+              <Link href="/exams">{t("backToCatalog")}</Link>
             </Button>
           </div>
         ) : effectiveLookup?.status === "unavailable" && !product ? (
@@ -720,7 +720,7 @@ export function CheckoutView({
                 <Link href={`/exams/${encodeURIComponent(code)}`}>{bundleT("checkout.unavailableActionBack")}</Link>
               </Button>
               <Button asChild variant="primary">
-                <Link href="/#exams">{t("backToCatalog")}</Link>
+                <Link href="/exams">{t("backToCatalog")}</Link>
               </Button>
             </div>
           </div>

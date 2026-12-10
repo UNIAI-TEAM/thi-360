@@ -31,11 +31,11 @@ function MoitBadge({ href, label }: { href: string; label: string }) {
 }
 
 const categories = [
-  ["courses", "/#exams", BookOpenText],
-  ["exams", "/#exams", FileText],
+  ["courses", "/exams", BookOpenText],
+  ["exams", "/exams", FileText],
   ["news", "/#faq", Newspaper],
-  ["books", "/#exams", BookOpen],
-  ["documents", "/#exams", Files],
+  ["books", "/exams", BookOpen],
+  ["documents", "/exams", Files],
 ] as const;
 
 const policies = [

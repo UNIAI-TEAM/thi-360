@@ -147,7 +147,7 @@ export function BundleDetailView({
           </li>
           <li aria-hidden>/</li>
           <li>
-            <Link href="/#exams" className={cn("rounded-sm hover:underline", focusRing, coarseTextHitArea)}>
+            <Link href="/exams" className={cn("rounded-sm hover:underline", focusRing, coarseTextHitArea)}>
               {detail("breadcrumbCatalog")}
             </Link>
           </li>

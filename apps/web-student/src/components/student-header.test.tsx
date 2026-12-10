@@ -225,13 +225,13 @@ describe("StudentHeader", () => {
     expect(main).toHaveClass(...studentContainer.split(" "));
   });
 
-  it("chế độ workspace: nút Khám phá dùng Button primary dạng pill, hiện cả trên màn hẹp và có trạng thái đang chọn", () => {
+  it("chế độ workspace và default: nút Khám phá trỏ tới /exams, hiện cả trên màn hẹp và đánh dấu đang chọn khi ở /exams", () => {
     nav.pathname = "/home";
     const view = renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} variant="workspace" />);
 
     const banner = screen.getByRole("banner");
     const exploreLink = within(banner).getByRole("link", { name: "Khám phá" });
-    expect(exploreLink).toHaveAttribute("href", "/#exams");
+    expect(exploreLink).toHaveAttribute("href", "/exams");
     expect(exploreLink).not.toHaveAttribute("aria-current");
     expect(exploreLink).toHaveClass(
       "bg-primary-fill",
@@ -243,7 +243,7 @@ describe("StudentHeader", () => {
     expect(within(exploreLink).getByText("Khám phá")).toHaveClass("sr-only", "sm:not-sr-only");
     view.unmount();
 
-    nav.pathname = "/";
+    nav.pathname = "/exams";
     const activeView = renderWithProviders(
       <StudentHeader account={{ kind: "user", session: STUDENT }} variant="workspace" />,
     );
@@ -252,13 +252,27 @@ describe("StudentHeader", () => {
     expect(activeExplore).toHaveClass("ring-2", "ring-primary-text", "underline");
     activeView.unmount();
 
+    const defaultOnExams = renderWithProviders(
+      <StudentHeader account={{ kind: "user", session: STUDENT }} variant="default" />,
+    );
+    const defaultExplore = within(screen.getByRole("banner")).getByRole("link", { name: "Khám phá" });
+    expect(defaultExplore).toHaveAttribute("href", "/exams");
+    expect(defaultExplore).toHaveAttribute("aria-current", "page");
+    defaultOnExams.unmount();
+
     nav.pathname = "/home";
     const enView = renderWithProviders(
       <StudentHeader account={{ kind: "user", session: STUDENT }} variant="workspace" />,
       { locale: "en", messages: enMessages },
     );
-    expect(within(screen.getByRole("banner")).getByRole("link", { name: "Explore" })).toHaveAttribute("href", "/#exams");
+    expect(within(screen.getByRole("banner")).getByRole("link", { name: "Explore" })).toHaveAttribute("href", "/exams");
     enView.unmount();
+
+    nav.pathname = "/";
+    const landingGuest = renderWithProviders(<StudentHeader account={{ kind: "guest" }} variant="landing" />);
+    expect(within(screen.getByRole("banner")).getByRole("link", { name: "Chọn bài thi" })).toHaveAttribute("href", "/exams");
+    expect(within(screen.getByRole("banner")).getByRole("link", { name: "FAQ" })).toHaveAttribute("href", "#faq");
+    landingGuest.unmount();
 
     renderWithProviders(
       <StudentHeader

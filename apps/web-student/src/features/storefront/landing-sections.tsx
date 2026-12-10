@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useId } from "react";
 import { SITE_CONTACT } from "@/lib/contact";
-import { CATALOG_ANCHOR_ID, EMPTY_CATALOG_QUERY, catalogSearch } from "./catalog-query";
+import { CATALOG_PATH, catalogHref, EMPTY_CATALOG_QUERY } from "./catalog-query";
 import { PracticeHistory, PracticeSections, PracticeStructure } from "./landing-art/benefits";
 import { ExamSheet } from "./landing-art/hero";
 import { ChooseExam, PayForExam, ReviewScore, TakeExam } from "./landing-art/journey";
@@ -44,7 +44,7 @@ const faqKeys = ["formats", "attempts", "otherAccount", "paidNoExam", "refund", 
 function CatalogLink({ label }: { label: string }) {
   return (
     <Button asChild size="lg" className={styles.catalogLink}>
-      <Link href={`#${CATALOG_ANCHOR_ID}`}>{label}<ArrowRight aria-hidden /></Link>
+      <Link href={CATALOG_PATH}>{label}<ArrowRight aria-hidden /></Link>
     </Button>
   );
 }
@@ -62,7 +62,7 @@ export function HeroSection({ examKinds = DEFAULT_EXAM_KINDS }: { examKinds?: re
             {examKinds.map((kind) => (
               <li key={kind}>
                 <Link
-                  href={`/${catalogSearch({ ...EMPTY_CATALOG_QUERY, kind })}#${CATALOG_ANCHOR_ID}`}
+                  href={catalogHref({ ...EMPTY_CATALOG_QUERY, kind })}
                   prefetch={false}
                   className={focusRing}
                 >

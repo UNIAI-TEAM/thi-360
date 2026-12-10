@@ -60,7 +60,7 @@ export function StudentHeader({
   const intakeHref = useSupportHref(studentNav && !onSupport ? account.session.id : null);
   const supportHref = onSupport ? "/account/support" : intakeHref;
   const activeKey = activeNavKey(pathname);
-  const exploreActive = pathname === "/";
+  const exploreActive = pathname === "/exams";
   return (
     <header className={cn("border-b border-border bg-surface", workspace ? "workspace-head" : "sticky top-0 z-30")}>
       {(workspace || isLanding) && <a href={workspace ? "#student-work" : "#landing-main"} className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:p-3">{ws("skip")}</a>}
@@ -79,7 +79,7 @@ export function StudentHeader({
         {/* Điều hướng là các trang của học viên: tài khoản quản trị chỉ có menu tài khoản, không có mục dẫn tới trang bị chặn. */}
         {isLanding && !studentNav && (
           <nav aria-label={t("nav.label")} className="hidden items-center gap-6 text-label font-semibold text-text-secondary md:flex">
-            <Link href="#exams" className={cn("inline-flex min-h-11 items-center hover:text-primary-text hover:underline", focusRing)}>{catalog("title")}</Link>
+            <Link href="/exams" className={cn("inline-flex min-h-11 items-center hover:text-primary-text hover:underline", focusRing)}>{catalog("title")}</Link>
             <Link href="#faq" className={cn("inline-flex min-h-11 items-center hover:text-primary-text hover:underline", focusRing)}>{t("faq")}</Link>
           </nav>
         )}
@@ -113,8 +113,8 @@ export function StudentHeader({
           </nav>
         )}
 
-        <div className={cn("ml-auto flex items-center", isLanding ? "gap-1 sm:gap-3" : "gap-3", workspace && "workspace-tools")}>
-          {workspace && studentNav && (
+        <div className={cn("ml-auto flex items-center", isLanding ? "gap-1 sm:gap-3" : "gap-2 sm:gap-3", workspace && "workspace-tools")}>
+          {(workspace || variant === "default") && studentNav && (
             <Button
               asChild
               variant="primary"
@@ -124,7 +124,7 @@ export function StudentHeader({
                 exploreActive && "ring-2 ring-primary-text ring-offset-2 ring-offset-surface underline underline-offset-4",
               )}
             >
-              <Link href="/#exams" aria-current={exploreActive ? "page" : undefined}>
+              <Link href="/exams" aria-current={exploreActive ? "page" : undefined}>
                 <Compass aria-hidden />
                 <span className="sr-only sm:not-sr-only">{t("explore")}</span>
               </Link>

@@ -1833,9 +1833,6 @@
     },
     "catalog": {
       "carouselHint": "Swipe or drag horizontally to view more",
-      "loadingMore": "Loading more exams",
-      "loadMoreError": "Could not load more exams.",
-      "loadMoreRetry": "Retry",
       "carouselLabel": "Exam list",
       "clearFilters": "Clear filters",
       "emptyTitle": "No exams are on sale right now",
@@ -1847,11 +1844,16 @@
       "formatLabel": "Format",
       "kindAll": "All exams",
       "kindLabel": "Exam",
+      "loadMore": "Load more exams",
+      "loadMoreError": "Could not load more exams.",
+      "loadMoreRetry": "Retry",
       "loading": "Loading catalog",
       "noResultsDescription": "Try another keyword or remove some filters.",
       "noResultsTitle": "No matching exams found",
+      "pageDescription": "Search and filter practice exams, review exams, and bundles by exam type, format, and subject.",
       "partAll": "All sections, subjects",
       "partLabel": "Section/subject",
+      "previewErrorMessage": "Could not load the exam list. Please try again.",
       "scrollNext": "Scroll list right",
       "scrollPrev": "Scroll list left",
       "searchLabel": "Search by name or code",
@@ -1863,7 +1865,8 @@
         "PRICE_DESC": "Price: high to low"
       },
       "sortLabel": "Sort by",
-      "title": "Choose an exam"
+      "title": "Choose an exam",
+      "viewAll": "View all exams"
     },
     "detail": {
       "answerType": {

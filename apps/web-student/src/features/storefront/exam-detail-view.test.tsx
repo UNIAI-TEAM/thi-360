@@ -381,7 +381,7 @@ describe("trang ngừng bán và 404 (AC-8, AC-9)", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Bài thi đã ngừng bán" })).toBeInTheDocument();
     expect(screen.getByText(GONE.name)).toHaveAttribute("data-exam-content");
     expect(screen.getByText("(QDA-FULL-01)")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/#exams");
+    expect(screen.getByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/exams");
     // Chờ phiên tải xong (khách) rồi mới khẳng định không có nút.
     await screen.findByRole("link", { name: "Về danh mục bài thi" });
     expect(screen.queryByRole("link", { name: "Bài thi của tôi" })).toBeNull();
@@ -398,6 +398,6 @@ describe("trang ngừng bán và 404 (AC-8, AC-9)", () => {
     renderWithProviders(<ExamNotFoundView />);
 
     expect(screen.getByRole("heading", { name: "Không tìm thấy bài thi" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/#exams");
+    expect(screen.getByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/exams");
   });
 });

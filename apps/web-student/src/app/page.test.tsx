@@ -14,6 +14,12 @@ vi.mock("@/features/session/api", async () => {
   return { ...actual, loadOptionalSession: async () => null };
 });
 
+const mockRedirect = vi.hoisted(() =>
+  vi.fn((target: string) => {
+    throw new Error(`NEXT_REDIRECT:${target}`);
+  }),
+);
+
 const mockLoadFilters = vi.hoisted(() =>
   vi.fn<() => Promise<Loaded<StorefrontFilters>>>(async () => ({
     status: "ok",
@@ -21,15 +27,20 @@ const mockLoadFilters = vi.hoisted(() =>
   })),
 );
 
+const mockLoadProducts = vi.hoisted(() =>
+  vi.fn(async () => ({
+    status: "ok" as const,
+    data: { items: [], page: 0, size: 8, totalItems: 0, totalPages: 0 },
+  })),
+);
+
 vi.mock("@/features/storefront/server-api", () => ({
   loadFiltersOnServer: mockLoadFilters,
-  loadProductsOnServer: async () => ({
-    status: "ok",
-    data: { items: [], page: 0, size: 12, totalItems: 0, totalPages: 0 },
-  }),
+  loadProductsOnServer: mockLoadProducts,
 }));
 
 vi.mock("next/navigation", () => ({
+  redirect: mockRedirect,
   usePathname: () => "/",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
@@ -61,13 +72,13 @@ describe("web-student landing page", () => {
     const catalog = within(main).getByRole("region", { name: "Chọn bài thi" });
     expect(tablist.compareDocumentPosition(catalog) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const header = screen.getByRole("banner");
-    expect(within(header).getByRole("link", { name: "Chọn bài thi" })).toHaveAttribute("href", `#${catalog.id}`);
+    expect(within(header).getByRole("link", { name: "Chọn bài thi" })).toHaveAttribute("href", "/exams");
     expect(within(header).getByRole("link", { name: "FAQ" })).toHaveAttribute("href", "#faq");
     expect(main).not.toContainElement(screen.getByRole("banner"));
     expect(main).not.toContainElement(screen.getByRole("contentinfo"));
   });
 
-  it("đủ 6 câu hỏi thường gặp, hai câu đầu mở sẵn; 4 bước; nút Khám phá bài thi trỏ tới #exams (AC-15)", async () => {
+  it("đủ 6 câu hỏi thường gặp, hai câu đầu mở sẵn; 4 bước; nút Khám phá bài thi và Chọn bài thi trỏ tới /exams (AC-15, UNI-3163)", async () => {
     await renderLanding();
 
     const faq = screen.getByRole("region", { name: "Câu hỏi thường gặp" });
@@ -78,8 +89,8 @@ describe("web-student landing page", () => {
 
     const steps = screen.getByRole("region", { name: "Từ chọn bài đến xem kết quả" });
     expect(within(steps).getAllByRole("listitem")).toHaveLength(4);
-    expect(within(steps).getByRole("link", { name: "Chọn bài thi" })).toHaveAttribute("href", "#exams");
-    expect(screen.getByRole("link", { name: /Khám phá bài thi/ })).toHaveAttribute("href", "#exams");
+    expect(within(steps).getByRole("link", { name: "Chọn bài thi" })).toHaveAttribute("href", "/exams");
+    expect(screen.getByRole("link", { name: /Khám phá bài thi/ })).toHaveAttribute("href", "/exams");
   });
 
   it("không câu trả lời nào của FAQ là chuỗi giữ chỗ trong ngoặc vuông, ở cả hai ngôn ngữ", async () => {
@@ -136,7 +147,15 @@ describe("web-student landing page", () => {
       "VSAT",
       "TSA",
     ]);
-    expect(within(kinds).getByRole("link", { name: "VSAT" })).toHaveAttribute("href", "/?kind=VSAT#exams");
+    expect(within(kinds).getByRole("link", { name: "VSAT" })).toHaveAttribute("href", "/exams?kind=VSAT");
+  });
+
+  it("URL cũ trên landing có bộ lọc hoặc số trang sẽ chuyển hướng sang /exams (UNI-3163)", async () => {
+    mockRedirect.mockClear();
+    await expect(
+      LandingPage({ searchParams: Promise.resolve({ q: "hsa", kind: "HSA", sort: "PRICE_ASC" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/exams?q=hsa&kind=HSA&sort=PRICE_ASC");
+    expect(mockRedirect).toHaveBeenCalledWith("/exams?q=hsa&kind=HSA&sort=PRICE_ASC");
   });
 
   it("lấy động danh sách các kỳ thi trên Hero từ catalogKinds của danh mục hệ thống EXAM (UNI-2810)", async () => {

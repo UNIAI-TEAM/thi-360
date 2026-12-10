@@ -1,11 +1,14 @@
 /**
- * Điều kiện của danh mục nằm trên URL (TM 11.2): `/?q=&kind=&format=&subject=&part=&sort=&page=#exams`. Giá trị
- * mặc định không ghi lên URL. `page` trên URL tính từ 1 (API tính từ 0).
+ * Điều kiện của danh mục nằm trên URL trang riêng `/exams`: `/exams?q=&kind=&format=&subject=&part=&sort=&page=`.
+ * Giá trị mặc định không ghi lên URL. `page` trên URL tính từ 1 (API tính từ 0).
  */
+export const CATALOG_PATH = "/exams";
 export const CATALOG_FORMATS = ["FULL", "PART", "SUBJECT", "BUNDLE"] as const;
 export const CATALOG_SORTS = ["NEWEST", "PRICE_ASC", "PRICE_DESC"] as const;
 export const CATALOG_PAGE_SIZE = 12;
-/** Neo của khối danh mục trên trang giới thiệu (`/#exams`). */
+/** Số thẻ tối đa hiện trong khối xem trước ở trang giới thiệu (`/`). */
+export const CATALOG_PREVIEW_SIZE = 8;
+/** Neo của khối xem trước danh mục trên trang giới thiệu (`/#exams`). */
 export const CATALOG_ANCHOR_ID = "exams";
 export const DEFAULT_CATALOG_SORT = "NEWEST";
 
@@ -77,13 +80,18 @@ export function catalogSearch(query: CatalogQuery): string {
   return text ? `?${text}` : "";
 }
 
+/** Đường dẫn đầy đủ tới trang Chọn bài thi (`/exams` hoặc `/exams?...`). */
+export function catalogHref(query: CatalogQuery = EMPTY_CATALOG_QUERY): string {
+  return `${CATALOG_PATH}${catalogSearch(query)}`;
+}
+
 /** Có điều kiện nào khác mặc định không (để hiện "Xóa bộ lọc" và phân biệt "chưa có bài" với "không có kết quả"). */
 export function hasActiveFilters(query: CatalogQuery): boolean {
   return Boolean(query.q || query.kind || query.format || query.subject || query.part) || query.sort !== DEFAULT_CATALOG_SORT;
 }
 
 /** Tham số gọi API danh mục (`page` từ 0). */
-export function toApiQuery(query: CatalogQuery) {
+export function toApiQuery(query: CatalogQuery, size = CATALOG_PAGE_SIZE) {
   return {
     q: query.q || undefined,
     kind: query.kind || undefined,
@@ -92,6 +100,6 @@ export function toApiQuery(query: CatalogQuery) {
     part: query.part || undefined,
     sort: query.sort,
     page: query.page - 1,
-    size: CATALOG_PAGE_SIZE,
+    size,
   };
 }

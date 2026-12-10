@@ -40,7 +40,7 @@ test.beforeAll(async ({ browser }) => {
     await context.clearCookies();
     const guest = await context.newPage();
     await expect.poll(async () => {
-      await guest.goto(`${WEB_URL}/?${bundleFilters}`);
+      await guest.goto(`${WEB_URL}/exams?${bundleFilters}`);
       await expect(guest.getByTestId("user-menu-placeholder")).toHaveCount(0);
       return await cardFor(guest, bundle.name).isVisible()
         && await guest.getByRole("combobox", { name: "Hình thức" }).getByText("Bộ đề", { exact: true }).isVisible();
@@ -145,8 +145,9 @@ test.describe("Danh mục ở trang giới thiệu", () => {
     const full = examByCode(tsaExams().fullExam);
     await page.goto(`${WEB_URL}/`);
     const tsa = page.getByRole("list", { name: "Các kỳ thi" }).getByRole("link", { name: "TSA", exact: true });
-    await expect(tsa).toHaveAttribute("href", "/?kind=TSA#exams");
+    await expect(tsa).toHaveAttribute("href", "/exams?kind=TSA");
     await tsa.click();
+    await expect(page).toHaveURL(`${WEB_URL}/exams?kind=TSA`);
     await expect(page.getByRole("group", { name: "Kỳ thi" }).getByRole("button", { name: "TSA", exact: true }))
       .toHaveAttribute("aria-pressed", "true");
     await page.getByRole("searchbox", { name: "Tìm theo tên hoặc mã" }).fill(full.productCode);
@@ -158,7 +159,7 @@ test.describe("Danh mục ở trang giới thiệu", () => {
 
   test("R1-1: thẻ TSA có danh sách phần giữ khoảng đệm >= 10px trước đường kẻ chân thẻ", async ({ page }) => {
     const full = examByCode(tsaExams().fullExam);
-    await page.goto(`${WEB_URL}/?q=${encodeURIComponent(full.productCode)}`);
+    await page.goto(`${WEB_URL}/exams?q=${encodeURIComponent(full.productCode)}`);
     const card = cardFor(page, full.name);
     const partsList = card.getByRole("list", { name: "Các phần của bài" });
     await expect(partsList).toBeVisible();
@@ -179,9 +180,9 @@ test.describe("Danh mục ở trang giới thiệu", () => {
     const catalog = await readCatalog();
     const target = catalog.items[0]!;
 
-    await page.goto(`${WEB_URL}/`);
+    await page.goto(`${WEB_URL}/exams`);
     await page.getByRole("searchbox", { name: "Tìm theo tên hoặc mã" }).fill(target.code);
-    await expect(page).toHaveURL(new RegExp(`[?&]q=${encodeURIComponent(target.code)}`));
+    await expect(page).toHaveURL(new RegExp(`/exams\\?.*q=${encodeURIComponent(target.code)}`));
     await expect(cardFor(page, target.name)).toBeVisible();
 
     await page.getByRole("combobox", { name: "Sắp xếp" }).click();
@@ -195,12 +196,12 @@ test.describe("Danh mục ở trang giới thiệu", () => {
     await expect(page.getByRole("combobox", { name: "Sắp xếp" })).toContainText("Giá tăng dần");
 
     await page.getByRole("button", { name: "Xóa bộ lọc" }).first().click();
-    await expect(page).toHaveURL(`${WEB_URL}/`);
+    await expect(page).toHaveURL(`${WEB_URL}/exams`);
     await expect(page.getByRole("searchbox", { name: "Tìm theo tên hoặc mã" })).toHaveValue("");
   });
 
   test("AC-2: lọc theo kỳ thi và hình thức; không có kết quả thì có thông báo và Xóa bộ lọc", async ({ page }) => {
-    await page.goto(`${WEB_URL}/?q=${encodeURIComponent(bundle.code)}`);
+    await page.goto(`${WEB_URL}/exams?q=${encodeURIComponent(bundle.code)}`);
     const kind = page.getByRole("group", { name: "Kỳ thi" }).getByRole("button", { name: bundle.kind, exact: true });
     await kind.click();
     await expect(kind).toHaveAttribute("aria-pressed", "true");
@@ -213,21 +214,19 @@ test.describe("Danh mục ở trang giới thiệu", () => {
     await search.fill(`khong-co-${randomUUID()}`);
     await expect(page.getByRole("heading", { name: "Không tìm thấy bài thi phù hợp" })).toBeVisible();
     await page.getByRole("button", { name: "Xóa bộ lọc" }).last().click();
-    await expect(page).toHaveURL(`${WEB_URL}/`);
+    await expect(page).toHaveURL(`${WEB_URL}/exams`);
     await expect(search).toHaveValue("");
     await expect(page.getByRole("heading", { name: "Không tìm thấy bài thi phù hợp" })).toBeHidden();
   });
 
-  test("AC-3 / UNI-2888: cuộn hết dải thì tự tải trang kế theo điều kiện; bấm thẻ mở đúng /exams/<code>", async ({ page }) => {
+  test("AC-3 / UNI-3163: bấm Xem thêm bài thi tải trang kế theo điều kiện; bấm thẻ mở đúng /exams/<code>", async ({ page }) => {
     // Bộ DS có hơn một trang bài đang bán (đếm từ tệp json): trang 2 phải có, không bỏ qua.
     expect(ON_SALE_COUNT, "bộ DS phải có hơn một trang bài đang bán").toBeGreaterThan(CATALOG_PAGE_SIZE);
     const catalog = await readCatalog(`size=${CATALOG_PAGE_SIZE}`);
     expect(catalog.totalPages, "danh mục công khai phải có trang 2").toBeGreaterThanOrEqual(2);
 
-    await page.goto(`${WEB_URL}/?sort=PRICE_ASC`);
-    await expect(page.getByRole("navigation", { name: "Phân trang danh mục" })).toHaveCount(0);
-    const carousel = page.getByRole("region", { name: "Danh sách bài thi" });
-    await carousel.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+    await page.goto(`${WEB_URL}/exams?sort=PRICE_ASC`);
+    await page.getByRole("button", { name: "Xem thêm bài thi" }).click();
 
     const second = await readCatalog("sort=PRICE_ASC&page=1&size=12");
     const open = second.items[0]!;
@@ -241,7 +240,7 @@ test.describe("Danh mục ở trang giới thiệu", () => {
   test("AC-18: bài ôn đang bán có nhãn Bài ôn trên thẻ và trang chi tiết", async ({ page }) => {
     const review = reviewExam();
 
-    await page.goto(`${WEB_URL}/?q=${encodeURIComponent(review.productCode)}`);
+    await page.goto(`${WEB_URL}/exams?q=${encodeURIComponent(review.productCode)}`);
     await expect(cardFor(page, review.name).getByText("Bài ôn", { exact: true })).toBeVisible();
 
     await page.goto(`${WEB_URL}/exams/${review.productCode}`);
@@ -323,7 +322,7 @@ test.describe("Chi tiết bài thi và nút theo quyền", () => {
     expect(response?.status()).toBe(404);
     await expect(page.getByRole("heading", { name: "Không tìm thấy bài thi" })).toBeVisible();
     await page.getByRole("link", { name: "Về danh mục bài thi" }).click();
-    await expect(page).toHaveURL(`${WEB_URL}/#exams`);
+    await expect(page).toHaveURL(`${WEB_URL}/exams`);
   });
 
   test("AC-8: mã ngừng bán hiện 'Bài thi đã ngừng bán'; nút Bài thi của tôi chỉ có khi đã đăng nhập", async ({ page }) => {

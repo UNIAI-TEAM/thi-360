@@ -255,7 +255,7 @@ export function OrderDetailView({
     if (error === "PRODUCT_DISCONTINUED" || error === "PRODUCT_NOT_FOUND") {
       return (
         <Button asChild variant="secondary" size="sm" className={coarseTextHitArea}>
-          <Link href="/#exams">{t("actions.toCatalog")}</Link>
+          <Link href="/exams">{t("actions.toCatalog")}</Link>
         </Button>
       );
     }

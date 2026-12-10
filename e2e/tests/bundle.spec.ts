@@ -135,7 +135,7 @@ test.describe("FB · Bộ đề trên web", () => {
       await studentCtx.addCookies(studentCookies);
       const studentPage = await studentCtx.newPage();
 
-      await studentPage.goto(`${WEB_URL}/#exams`);
+      await studentPage.goto(`${WEB_URL}/exams`);
       await studentPage.getByRole("combobox", { name: "Hình thức" }).click();
       await studentPage.getByRole("option", { name: "Bộ đề", exact: true }).click();
       await expect(studentPage).toHaveURL(/format=BUNDLE/);

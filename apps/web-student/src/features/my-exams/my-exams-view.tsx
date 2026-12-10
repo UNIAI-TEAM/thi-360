@@ -175,7 +175,7 @@ export function MyExamsView({
             description={t("emptyDescription")}
             action={
               <Button asChild className="h-11">
-                <Link href="/#exams">{t("exploreExams")}</Link>
+                <Link href="/exams">{t("exploreExams")}</Link>
               </Button>
             }
           />
@@ -190,7 +190,7 @@ export function MyExamsView({
             className="flex-wrap"
             action={
               <Button asChild variant="primary" className="h-11">
-                <Link href="/#exams">
+                <Link href="/exams">
                   <Compass aria-hidden />
                   {t("exploreExams")}
                 </Link>

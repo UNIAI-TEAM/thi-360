@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CATALOG_PREVIEW_SIZE,
+  catalogHref,
   catalogSearch,
   EMPTY_CATALOG_QUERY,
   hasActiveFilters,
@@ -64,10 +66,13 @@ describe("điều kiện danh mục trên URL", () => {
     expect(hasActiveFilters({ ...EMPTY_CATALOG_QUERY, sort: "PRICE_ASC" })).toBe(true);
   });
 
-  it("hỗ trợ lọc hình thức BUNDLE (AC-10)", () => {
+  it("hỗ trợ lọc hình thức BUNDLE (AC-10) và dựng đường dẫn /exams kèm tham số", () => {
     const query = parseCatalogQuery({ format: "BUNDLE" });
     expect(query.format).toBe("BUNDLE");
     expect(catalogSearch(query)).toBe("?format=BUNDLE");
+    expect(catalogHref(query)).toBe("/exams?format=BUNDLE");
+    expect(catalogHref()).toBe("/exams");
     expect(toApiQuery(query).format).toBe("BUNDLE");
+    expect(toApiQuery(EMPTY_CATALOG_QUERY, CATALOG_PREVIEW_SIZE).size).toBe(CATALOG_PREVIEW_SIZE);
   });
 });

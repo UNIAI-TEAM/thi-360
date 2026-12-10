@@ -68,9 +68,9 @@ test.describe("QA Core Flow — AC-4: Guest đăng ký, mua và hoàn thành DS-
       fullName: `QA-Hsa Student ${RUN_ID}`,
     };
 
-    // 1. Guest truy cập `/` -> lọc catalog `#exams` -> mở chi tiết `/exams/DS-HSA-FULL-MINI`
-    await page.goto(`${WEB_URL}/`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Chọn bài thi" })).toBeVisible({ timeout: 20_000 });
+    // 1. Guest truy cập `/` -> vào trang `/exams` -> lọc catalog -> mở chi tiết `/exams/DS-HSA-FULL-MINI`
+    await page.goto(`${WEB_URL}/exams`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { level: 1, name: "Chọn bài thi" })).toBeVisible({ timeout: 20_000 });
 
     const catalogSearch = page.getByRole("searchbox", { name: "Tìm theo tên hoặc mã" });
     await catalogSearch.fill(exam.code);

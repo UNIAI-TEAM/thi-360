@@ -100,7 +100,7 @@ export function ExamGoneView({
       actions={
         <>
           <Button asChild size="lg">
-            <Link href="/#exams">{t("toCatalog")}</Link>
+            <Link href="/exams">{t("toCatalog")}</Link>
           </Button>
           {session.data && (
             <Button asChild size="lg" variant="secondary">
@@ -125,7 +125,7 @@ export function ExamNotFoundView() {
       description={t("description")}
       actions={
         <Button asChild size="lg">
-          <Link href="/#exams">{t("toCatalog")}</Link>
+          <Link href="/exams">{t("toCatalog")}</Link>
         </Button>
       }
     />
@@ -149,7 +149,7 @@ export function BundleUnavailableView() {
             {buyLabel}
           </Button>
           <Button asChild size="lg" variant="secondary">
-            <Link href="/#exams">{t("toCatalog")}</Link>
+            <Link href="/exams">{t("toCatalog")}</Link>
           </Button>
         </>
       }

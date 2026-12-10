@@ -31,12 +31,12 @@ export async function loadFiltersOnServer(): Promise<Loaded<StorefrontFilters>> 
   }
 }
 
-export async function loadProductsOnServer(query: CatalogQuery): Promise<Loaded<ProductPage>> {
+export async function loadProductsOnServer(query: CatalogQuery, size?: number): Promise<Loaded<ProductPage>> {
   const client = storefrontClient("prices");
   if (!client) return { status: "error" };
   try {
     const { data, response } = await client.GET("/api/v1/public/storefront/products", {
-      params: { query: toApiQuery(query) },
+      params: { query: toApiQuery(query, size) },
     });
     return response.ok && data ? { status: "ok", data } : { status: "error" };
   } catch {

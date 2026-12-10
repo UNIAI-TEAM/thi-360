@@ -2,9 +2,10 @@ import { buildLoginUrl, getEnvUrls, resolveAuthenticatedLanding } from "@thi360/
 import { continueWithSession, resolveNavigationSession, withSessionCookies } from "@thi360/web-kit/session";
 import { type NextRequest, NextResponse } from "next/server";
 
-// Đường công khai của cả đợt 3 (TM 11.1, plan B8): khớp đúng từng đường dẫn...
+// Đường công khai của cả đợt 3 (TM 11.1, plan B8) và trang danh mục riêng `/exams` (UNI-3163): khớp đúng từng đường dẫn...
 const PUBLIC_PATHS: Record<string, true> = {
   "/": true,
+  "/exams": true,
   "/forgot-password": true,
   "/reset-password": true,
   "/checkout/result": true,
@@ -14,7 +15,7 @@ const PUBLIC_PATHS: Record<string, true> = {
   "/dieu-khoan-giao-dich-chung": true,
 };
 
-// ...và theo tiền tố có dấu gạch chéo cuối: `/exams/<code>` công khai, còn `/exams`, `/examsx` cần phiên.
+// ...và theo tiền tố có dấu gạch chéo cuối: `/exams/<code>` công khai, còn `/examsx` vẫn cần phiên.
 const PUBLIC_PREFIXES = ["/exams/", "/.well-known/"] as const;
 
 export async function proxy(request: NextRequest) {

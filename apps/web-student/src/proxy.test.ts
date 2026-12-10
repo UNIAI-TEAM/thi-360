@@ -165,6 +165,8 @@ describe("web-student proxy.ts", () => {
 
     it.each([
       "/",
+      "/exams",
+      "/exams?kind=HSA",
       "/exams/HSA-FULL-01",
       "/exams/QDA-S-TOAN-004",
       "/forgot-password",
@@ -183,7 +185,6 @@ describe("web-student proxy.ts", () => {
     );
 
     it.each([
-      ["/exams", "http%3A%2F%2Flocalhost%3A3000%2Fexams"],
       ["/examsx", "http%3A%2F%2Flocalhost%3A3000%2Fexamsx"],
       ["/checkout/HSA-FULL-01", "http%3A%2F%2Flocalhost%3A3000%2Fcheckout%2FHSA-FULL-01"],
       ["/verify-email", "http%3A%2F%2Flocalhost%3A3000%2Fverify-email"],
@@ -194,9 +195,9 @@ describe("web-student proxy.ts", () => {
       expect(response.headers.get("location")).toBe(`http://localhost:3000/login?callbackUrl=${encoded}`);
     });
 
-    it("trang công khai không gọi backend dù có thi360_rt, cả /exams/<code> lẫn /checkout/result", async () => {
+    it("trang công khai không gọi backend dù có thi360_rt, cả /exams, /exams/<code> lẫn /checkout/result", async () => {
       const fetchSpy = vi.spyOn(globalThis, "fetch");
-      for (const path of ["/exams/HSA-FULL-01", "/checkout/result?vnp_TxnRef=1"]) {
+      for (const path of ["/exams", "/exams/HSA-FULL-01", "/checkout/result?vnp_TxnRef=1"]) {
         const response = await proxy(
           new NextRequest(`http://localhost:3000${path}`, { headers: { cookie: "thi360_rt=refresh-token" } }),
         );
@@ -205,9 +206,9 @@ describe("web-student proxy.ts", () => {
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    it("người đã đăng nhập vẫn mở được /exams/<code> và /checkout/<code>", async () => {
+    it("người đã đăng nhập vẫn mở được /exams, /exams/<code> và /checkout/<code>", async () => {
       const cookie = await ctxCookie("EXAM");
-      for (const path of ["/exams/HSA-FULL-01", "/checkout/HSA-FULL-01?v=3&p=199000"]) {
+      for (const path of ["/exams", "/exams/HSA-FULL-01", "/checkout/HSA-FULL-01?v=3&p=199000"]) {
         const response = await proxy(new NextRequest(`http://localhost:3000${path}`, { headers: { cookie } }));
         expect(response.status).toBe(200);
       }
@@ -260,7 +261,7 @@ describe("web-student proxy.ts", () => {
       ["/.well-known", "http%3A%2F%2Flocalhost%3A3000%2F.well-known"],
       ["/home", "http%3A%2F%2Flocalhost%3A3000%2Fhome"],
       ["/account/profile", "http%3A%2F%2Flocalhost%3A3000%2Faccount%2Fprofile"],
-      ["/exams", "http%3A%2F%2Flocalhost%3A3000%2Fexams"],
+      ["/examsx", "http%3A%2F%2Flocalhost%3A3000%2Fexamsx"],
     ])("đường cần phiên %s vẫn chuyển 307 sang /login kèm callbackUrl", async (path, encoded) => {
       const response = await proxy(new NextRequest(`http://localhost:3000${path}`));
       expect(response.status).toBe(307);

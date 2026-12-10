@@ -262,7 +262,7 @@ describe("BundleDetailView (AC-3, AC-4, AC-11, AC-12, AC-17, A7.7)", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Bài thi đã ngừng bán" })).toBeInTheDocument();
     expect(screen.getByText("Bộ đề SP2E đã ngừng")).toHaveAttribute("data-exam-content");
     expect(screen.getByText("(BO-OLD-01)")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/#exams");
+    expect(await screen.findByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/exams");
   });
 
   it("quản trị viên không có nút mua; lỗi tải quyền hiện nút Tải lại quyền", async () => {
@@ -371,19 +371,19 @@ describe("BundleDetailView (AC-3, AC-4, AC-11, AC-12, AC-17, A7.7)", () => {
     expect(screen.queryByText(/0 lượt/)).toBeNull();
   });
 
-  it("R1-39: dựng BundleUnavailableView ở cả vi và en với nút Mua bộ đề bị khóa và link /#exams", () => {
+  it("R1-39: dựng BundleUnavailableView ở cả vi và en với nút Mua bộ đề bị khóa và link /exams", () => {
     const viView = renderWithProviders(<BundleUnavailableView />);
     expect(screen.getByRole("heading", { level: 1, name: "Bộ đề tạm thời chưa bán được." })).toBeInTheDocument();
     const viBtn = screen.getByRole("button", { name: "Mua bộ đề" });
     expect(viBtn).toBeDisabled();
-    expect(screen.getByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/#exams");
+    expect(screen.getByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/exams");
     viView.unmount();
 
     renderWithProviders(<BundleUnavailableView />, { locale: "en", messages: enMessages });
     expect(screen.getByRole("heading", { level: 1, name: "This bundle is temporarily unavailable." })).toBeInTheDocument();
     const enBtn = screen.getByRole("button", { name: "Buy bundle" });
     expect(enBtn).toBeDisabled();
-    expect(screen.getByRole("link", { name: "Back to the exam catalog" })).toHaveAttribute("href", "/#exams");
+    expect(screen.getByRole("link", { name: "Back to the exam catalog" })).toHaveAttribute("href", "/exams");
   });
 
   it("UNI-1787: hiện tên phần thi (partName) thay cho mã phần thô ở dòng phạm vi PART, dự phòng partCode khi thiếu", () => {

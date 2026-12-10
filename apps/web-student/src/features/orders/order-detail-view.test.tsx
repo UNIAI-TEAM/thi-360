@@ -190,7 +190,7 @@ describe("OrderDetailView · AC-14 & AC-21", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/Bài thi đã ngừng bán/);
-    expect(within(alert).getByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/#exams");
+    expect(within(alert).getByRole("link", { name: "Về danh mục bài thi" })).toHaveAttribute("href", "/exams");
   });
 
   it("AC-21: máy chủ từ chối /cancel (ORDER_NOT_PENDING) hiện lỗi ngay trong hộp thoại và ở chi tiết đơn", async () => {

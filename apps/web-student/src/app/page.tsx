@@ -1,6 +1,13 @@
 import { Lora } from "next/font/google";
+import { redirect } from "next/navigation";
 import { PublicShell } from "@/components/public-shell";
-import { parseCatalogQuery } from "@/features/storefront/catalog-query";
+import {
+  CATALOG_PREVIEW_SIZE,
+  catalogHref,
+  EMPTY_CATALOG_QUERY,
+  hasActiveFilters,
+  parseCatalogQuery,
+} from "@/features/storefront/catalog-query";
 import { CatalogSection } from "@/features/storefront/catalog-section";
 import { FormatFolio } from "@/features/storefront/format-folio";
 import {
@@ -23,10 +30,17 @@ const titleAccent = Lora({
 });
 
 export default async function LandingPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  // Điều kiện của danh mục nằm trên URL; trang đọc cookie giao diện, ngôn ngữ nên luôn dựng theo từng request,
-  // chỉ bộ lọc được cache; giá trên thẻ được đọc lại khi dựng trang.
+  // Liên kết cũ mang bộ lọc/trang danh mục (`/?q=…`, `/?kind=…`, `/?format=…`) chuyển sang trang `/exams`.
   const query = parseCatalogQuery(await searchParams);
-  const [filters, products] = await Promise.all([loadFiltersOnServer(), loadProductsOnServer(query)]);
+  if (hasActiveFilters(query) || query.page > 1) {
+    redirect(catalogHref(query));
+  }
+
+  // Trang giới thiệu chỉ dựng lát cắt xem trước của danh mục; giá khuyến mãi được đọc lại khi dựng trang.
+  const [filters, products] = await Promise.all([
+    loadFiltersOnServer(),
+    loadProductsOnServer(EMPTY_CATALOG_QUERY, CATALOG_PREVIEW_SIZE),
+  ]);
   const examKinds =
     filters.status === "ok"
       ? filters.data.catalogKinds && filters.data.catalogKinds.length > 0
@@ -40,7 +54,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
     <PublicShell variant="landing" mainClassName={titleAccent.variable}>
       <HeroSection examKinds={examKinds} />
       <FormatFolio />
-      <CatalogSection query={query} filters={filters} products={products} />
+      <CatalogSection products={products} />
       <WhySection />
       <StepsSection />
       <FaqSection />

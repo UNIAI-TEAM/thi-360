@@ -170,7 +170,7 @@ export function ExamDetailView({ product }: { product: ProductDetail }) {
           </li>
           <li aria-hidden>/</li>
           <li>
-            <Link href="/#exams" className="hover:underline">
+            <Link href="/exams" className="hover:underline">
               {t("breadcrumbCatalog")}
             </Link>
           </li>

@@ -55,7 +55,7 @@ describe("StudentHomeView", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Bài thi của tôi" })).toBeInTheDocument();
     expect(screen.getByText(/Chào Học viên 01\./)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Bạn chưa có bài thi nào" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Khám phá bài thi" })).toHaveAttribute("href", "/#exams");
+    expect(screen.getByRole("link", { name: "Khám phá bài thi" })).toHaveAttribute("href", "/exams");
 
     const banner = screen.getByRole("banner");
     const nav = within(banner).getByRole("navigation", { name: "Điều hướng chính" });

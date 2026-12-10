@@ -23,7 +23,7 @@ describe("landing sections", () => {
     const kinds = within(screen.getByRole("list", { name: "Các kỳ thi" }));
     const first = kinds.getByRole("link", { name: "B+C / 1" });
     const url = new URL((first as HTMLAnchorElement).href);
-    expect([url.pathname, url.searchParams.get("kind"), url.hash]).toEqual(["/", "B+C / 1", "#exams"]);
+    expect([url.pathname, url.searchParams.get("kind"), url.hash]).toEqual(["/exams", "B+C / 1", ""]);
     expect(kinds.getAllByRole("link")).toHaveLength(2);
     await user.tab();
     expect(catalog).toHaveFocus();
@@ -66,6 +66,6 @@ describe("landing sections", () => {
     expect(journey.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(
       (["choose", "pay", "start", "result"] as const).map((key) => messages.landing.steps.items[key].title),
     );
-    expect(journey.getByRole("link", { name: messages.landing.steps.cta })).toHaveAttribute("href", "#exams");
+    expect(journey.getByRole("link", { name: messages.landing.steps.cta })).toHaveAttribute("href", "/exams");
   });
 });
