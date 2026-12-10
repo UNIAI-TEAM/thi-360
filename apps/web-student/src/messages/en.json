@@ -1271,7 +1271,6 @@
       "createNew": "Create new order",
       "goMyExams": "Go to My exams",
       "toCatalog": "Back to the exam catalog",
-      "viewDetail": "View details",
       "viewReplacement": "View replacement order {code}"
     },
     "adminNotice": {
@@ -1299,6 +1298,7 @@
     "columns": {
       "actions": "Actions",
       "amount": "Amount",
+      "attempts": "Attempts",
       "code": "Order code",
       "createdAt": "Created at",
       "product": "Exam",

@@ -19,9 +19,10 @@ import {
   cn,
   focusRing,
   focusRingInset,
+  getClickableRowProps,
   useCardMode,
 } from "@thi360/ui";
-import { ArrowRight, Receipt, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Receipt, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -169,6 +170,10 @@ export function OrdersView({
   });
 
   const currentOrders = ordersQuery.data?.items ?? [];
+  // Cột Thao tác chỉ hiện khi trang này có đơn còn việc để làm; ô của đơn không có việc gì để trống.
+  const showActionsColumn = currentOrders.some(
+    (order) => order.state === "PENDING_PAYMENT" || order.state === "PAID",
+  );
   const hasOrders = Boolean(isStudent && ordersQuery.data && ordersQuery.data.items.length > 0);
   const [ordersContainerRef, cardMode] = useCardMode<HTMLDivElement>(hasOrders, ORDERS_CARD_BREAKPOINT);
   const [tableScrollerRef, tableOverflows] = useInlineOverflow(hasOrders && !cardMode);
@@ -252,59 +257,48 @@ export function OrdersView({
     }
   }
 
+  /**
+   * Việc học viên còn làm được với đơn: thanh toán tiếp/hủy (chờ thanh toán) hoặc lời nhắn hỗ trợ (đã thanh toán, chờ cấp).
+   * Đơn khác không có gì; mở chi tiết bằng cách bấm cả dòng/thẻ.
+   */
   function renderOrderActions(order: OrderSummary, compact: boolean) {
-    const detailHref = `/account/orders/${encodeURIComponent(order.code)}`;
-    const btnSize = compact ? "md" : "sm";
     const anyActionPending = payingCode !== null || cancelling;
-
-    return (
-      <div className={cn("flex flex-wrap items-center gap-2", compact ? "pt-1" : "-my-1.5 justify-end")}>
-        {order.state === "PENDING_PAYMENT" && (
-          <>
-            <Button
-              type="button"
-              size={btnSize}
-              loading={payingCode === order.code}
-              disabled={cancelling || (payingCode !== null && payingCode !== order.code)}
-              onClick={() => void handlePay(order)}
-              className={cn(compact && "flex-1", "pointer-coarse:min-h-11")}
-            >
-              {t("actions.continuePayment")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size={btnSize}
-              disabled={anyActionPending}
-              onClick={() => openCancelDialog(order)}
-              className="pointer-coarse:min-h-11"
-            >
-              {t("actions.cancel")}
-            </Button>
-          </>
-        )}
-        {order.state === "FULFILLED" && (
-          <Button asChild variant="soft" size={btnSize} className="pointer-coarse:min-h-11">
-            <Link href="/home">{t("actions.goMyExams")}</Link>
+    if (order.state === "PENDING_PAYMENT") {
+      return (
+        <div className={cn("flex flex-wrap items-center gap-2", compact ? "pt-1" : "-my-1.5 justify-end")}>
+          <Button
+            type="button"
+            size={compact ? "md" : "sm"}
+            loading={payingCode === order.code}
+            disabled={cancelling || (payingCode !== null && payingCode !== order.code)}
+            onClick={() => void handlePay(order)}
+            className={cn(compact && "flex-1", "pointer-coarse:min-h-11")}
+          >
+            {t("actions.continuePayment")}
           </Button>
-        )}
-        {order.state === "PAID" && (
-          <p className={cn("text-caption text-text-secondary", !compact && "text-right")}>
-            {supportSummary
-              ? t("paidCheckingSupport", { code: order.code, contact: supportSummary })
-              : t("paidCheckingSupportPending", { code: order.code, pending: support("pending") })}
-          </p>
-        )}
-        {!compact && (
-          <Button asChild variant="link" size={btnSize} className={coarseTextHitArea}>
-            <Link href={detailHref}>
-              {t("actions.viewDetail")}
-              <ArrowRight aria-hidden />
-            </Link>
+          <Button
+            type="button"
+            variant="secondary"
+            size={compact ? "md" : "sm"}
+            disabled={anyActionPending}
+            onClick={() => openCancelDialog(order)}
+            className="pointer-coarse:min-h-11"
+          >
+            {t("actions.cancel")}
           </Button>
-        )}
-      </div>
-    );
+        </div>
+      );
+    }
+    if (order.state === "PAID") {
+      return (
+        <p className={cn("text-caption text-text-secondary", compact ? "pt-1" : "text-right")}>
+          {supportSummary
+            ? t("paidCheckingSupport", { code: order.code, contact: supportSummary })
+            : t("paidCheckingSupportPending", { code: order.code, pending: support("pending") })}
+        </p>
+      );
+    }
+    return null;
   }
 
   function renderActionErrorCta(error: { code: OrderErrorKey; productCode: string }) {
@@ -522,6 +516,10 @@ export function OrdersView({
                               meta={[
                                 { label: t("columns.createdAt"), value: formatDateTime(order.createdAt) },
                                 {
+                                  label: t("columns.attempts"),
+                                  value: t("detail.attemptsValue", { count: order.attemptsGranted }),
+                                },
+                                {
                                   label: t("columns.amount"),
                                   value:
                                     order.paymentMethod === "FREE" || order.amountDueVnd === 0
@@ -540,7 +538,7 @@ export function OrdersView({
                               {order.state === "PAID" && (
                                 <p className="text-caption text-text-muted">{t("stateSubtext.PAID")}</p>
                               )}
-                              <div className="relative z-1 pt-1">{renderOrderActions(order, true)}</div>
+                              <div className="relative z-1">{renderOrderActions(order, true)}</div>
                             </ListCard>
                           </div>
                         </CardListItem>
@@ -563,6 +561,9 @@ export function OrdersView({
                             <th scope="col" className="min-w-48 px-4 py-3">
                               {t("columns.product")}
                             </th>
+                            <th scope="col" className="px-4 py-3 text-right">
+                              {t("columns.attempts")}
+                            </th>
                             <th scope="col" className="px-4 py-3">
                               {t("columns.createdAt")}
                             </th>
@@ -572,14 +573,20 @@ export function OrdersView({
                             <th scope="col" className="px-4 py-3">
                               {t("columns.status")}
                             </th>
-                            <th scope="col" className="px-4 py-3 text-right">
-                              {t("columns.actions")}
-                            </th>
+                            {showActionsColumn && (
+                              <th scope="col" className="px-4 py-3 text-right">
+                                {t("columns.actions")}
+                              </th>
+                            )}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
                           {currentOrders.map((order) => (
-                            <tr key={order.id} className="transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle/50 motion-reduce:transition-none">
+                            <tr
+                              key={order.id}
+                              {...getClickableRowProps(`/account/orders/${encodeURIComponent(order.code)}`)}
+                              className="cursor-pointer transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle/50 motion-reduce:transition-none"
+                            >
                               <td className="px-4 py-3.5 align-top font-semibold whitespace-nowrap tabular-nums">
                                 <Link
                                   href={`/account/orders/${encodeURIComponent(order.code)}`}
@@ -604,6 +611,9 @@ export function OrdersView({
                                   </span>
                                 </div>
                               </td>
+                              <td className="px-4 py-3.5 text-right align-top font-medium whitespace-nowrap tabular-nums">
+                                {t("detail.attemptsValue", { count: order.attemptsGranted })}
+                              </td>
                               <td className="px-4 py-3.5 align-top text-text-secondary whitespace-nowrap tabular-nums">
                                 {formatDateTime(order.createdAt)}
                               </td>
@@ -613,7 +623,9 @@ export function OrdersView({
                               <td className="px-4 py-3.5 align-top">
                                 <OrderStatusCell order={order} />
                               </td>
-                              <td className="px-4 py-3.5 align-top">{renderOrderActions(order, false)}</td>
+                              {showActionsColumn && (
+                                <td className="px-4 py-3.5 align-top">{renderOrderActions(order, false)}</td>
+                              )}
                             </tr>
                           ))}
                         </tbody>

@@ -128,7 +128,13 @@ describe("OrdersView · AC-20", () => {
     expect(scoped.getByText("Đã hủy")).toBeInTheDocument();
     expect(scoped.getByText("Đã hoàn tiền")).toBeInTheDocument();
     expect(scoped.getByText("Miễn phí nhờ voucher")).toBeInTheDocument();
-    expect(scoped.getByRole("link", { name: "Vào Bài thi của tôi" })).toHaveAttribute("href", "/home");
+    // Không còn nút điều hướng thừa; cột Số lượt thay chỗ; cột Thao tác còn vì trang có đơn chờ thanh toán
+    expect(scoped.queryByRole("link", { name: "Vào Bài thi của tôi" })).toBeNull();
+    expect(scoped.queryByRole("link", { name: /Xem chi tiết/ })).toBeNull();
+    expect(scoped.getByRole("columnheader", { name: "Số lượt" })).toBeInTheDocument();
+    expect(scoped.getAllByText("3 lượt").length).toBeGreaterThan(0);
+    expect(scoped.getByRole("columnheader", { name: "Thao tác" })).toBeInTheDocument();
+    expect(scoped.getAllByRole("row")[1]).toHaveClass("cursor-pointer");
 
     // Tiếp tục thanh toán gửi Idempotency-Key và chuyển hướng paymentUrl
     await userEvent.click(scoped.getByRole("button", { name: "Tiếp tục thanh toán" }));
@@ -243,9 +249,7 @@ describe("OrdersView · AC-20", () => {
         "pointer-coarse:min-h-11",
       );
       expect(within(cardItems[0]!).getByRole("button", { name: "Hủy đơn" })).toHaveClass("pointer-coarse:min-h-11");
-      expect(within(cardItems[1]!).getByRole("link", { name: "Vào Bài thi của tôi" })).toHaveClass(
-        "pointer-coarse:min-h-11",
-      );
+      expect(within(cardItems[1]!).queryByRole("link", { name: "Vào Bài thi của tôi" })).toBeNull();
 
       // Mở rộng lại -> refetch lỗi khi nhấn Pay -> giữ dữ liệu cũ + hiện banner stale + không hiện full error
       setWidth(900);
@@ -434,5 +438,26 @@ describe("OrdersView · AC-20", () => {
       dialog.remove();
       target.remove();
     }
+  });
+
+  it("trang không có đơn nào còn việc để làm thì ẩn cột Thao tác; bấm vào dòng mở chi tiết đơn", async () => {
+    const loadOrders = vi.fn(async () => ({
+      items: [makeOrder({ id: "f1", code: "DH-DONE", state: "FULFILLED", attemptsGranted: 1 })],
+      page: 0,
+      size: 20,
+      totalItems: 1,
+      totalPages: 1,
+    }));
+    renderWithProviders(<OrdersView loadCurrentSession={async () => STUDENT_SESSION} loadOrders={loadOrders} />);
+
+    const table = await screen.findByRole("table", { name: "Danh sách đơn hàng của tôi" });
+    expect(within(table).queryByRole("columnheader", { name: "Thao tác" })).toBeNull();
+    expect(within(table).getByText("1 lượt")).toBeInTheDocument();
+
+    const link = within(table).getByRole("link", { name: "DH-DONE" });
+    const clicked = vi.fn((event: MouseEvent) => event.preventDefault());
+    link.addEventListener("click", clicked);
+    await userEvent.click(within(table).getByText("1 lượt"));
+    expect(clicked).toHaveBeenCalledTimes(1);
   });
 });

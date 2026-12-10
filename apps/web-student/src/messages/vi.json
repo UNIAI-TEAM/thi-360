@@ -1271,7 +1271,6 @@
       "createNew": "Tạo đơn mới",
       "goMyExams": "Vào Bài thi của tôi",
       "toCatalog": "Về danh mục bài thi",
-      "viewDetail": "Xem chi tiết",
       "viewReplacement": "Xem đơn thay thế {code}"
     },
     "adminNotice": {
@@ -1299,6 +1298,7 @@
     "columns": {
       "actions": "Thao tác",
       "amount": "Số tiền",
+      "attempts": "Số lượt",
       "code": "Mã đơn",
       "createdAt": "Ngày tạo",
       "product": "Bài thi",
