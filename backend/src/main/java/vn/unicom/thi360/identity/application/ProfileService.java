@@ -1,6 +1,5 @@
 package vn.unicom.thi360.identity.application;
 
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -172,17 +171,7 @@ public class ProfileService {
         UUID adminId = currentUser.id();
         PlatformAdmin saved = transactionTemplate.execute(status -> {
             Instant now = Instant.now(clock);
-            Timestamp ts = Timestamp.from(now);
-            jdbcTemplate.update(
-                    """
-                    INSERT INTO identity.platform_admin (id, username, created_at, updated_at)
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT (id) DO NOTHING
-                    """,
-                    adminId,
-                    currentUser.username(),
-                    ts,
-                    ts);
+            platformAdminRepository.insertIfAbsent(adminId, currentUser.username(), now);
             jdbcTemplate.query("SELECT id FROM identity.platform_admin WHERE id = ? FOR UPDATE", rs -> {}, adminId);
             PlatformAdmin admin = platformAdminRepository.findById(adminId)
                     .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));

@@ -1,6 +1,5 @@
 package vn.unicom.thi360.identity.application;
 
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -178,17 +177,7 @@ public class AvatarService {
         UUID userId = currentUser.id();
         if (currentUser.realm() == Realm.MASTER) {
             if (ensurePlatformRow) {
-                Timestamp ts = Timestamp.from(Instant.now(clock));
-                jdbcTemplate.update(
-                        """
-                        INSERT INTO identity.platform_admin (id, username, created_at, updated_at)
-                        VALUES (?, ?, ?, ?)
-                        ON CONFLICT (id) DO NOTHING
-                        """,
-                        userId,
-                        currentUser.username(),
-                        ts,
-                        ts);
+                platformAdminRepository.insertIfAbsent(userId, currentUser.username(), Instant.now(clock));
             }
             jdbcTemplate.query("SELECT id FROM identity.platform_admin WHERE id = ? FOR UPDATE", rs -> {}, userId);
             String username = platformAdminRepository.findById(userId)
