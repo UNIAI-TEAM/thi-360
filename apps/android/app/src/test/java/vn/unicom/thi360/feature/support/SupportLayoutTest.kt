@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import java.util.UUID
 import org.junit.Assert.assertEquals
@@ -25,10 +26,14 @@ class SupportLayoutTest {
     private fun closed(size: String, mode: ThemeMode = ThemeMode.LIGHT) {
         val harness = AppRootTestHarness(compose)
         try {
+            harness.server.respondJson("GET", "/api/v1/me/support/intake-state", 200, """{"intakeAllowed":false}""")
             harness.mount(themeMode = mode)
             val origin = compose.runOnIdle { harness.navController.currentBackStackEntry?.id }
             listOf(AppRoute.Support, AppRoute.SupportForm("RESULT", UUID.randomUUID()), AppRoute.SupportTicket(UUID.randomUUID())).forEach { route ->
                 compose.runOnIdle { harness.navigator.openSupport(route) }
+                compose.waitUntil(5_000) {
+                    compose.onAllNodesWithText("Để được hỗ trợ, hãy dùng thông tin liên hệ dưới đây.").fetchSemanticsNodes().isNotEmpty()
+                }
                 compose.onNodeWithText("Để được hỗ trợ, hãy dùng thông tin liên hệ dưới đây.").assertIsDisplayed()
                 compose.onNodeWithText("Chọn tệp").assertDoesNotExist()
                 compose.onNodeWithText("Gửi").assertDoesNotExist()

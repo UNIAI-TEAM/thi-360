@@ -2,6 +2,23 @@ import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 
+struct PlatformHeaderMiddleware: ClientMiddleware {
+    static let field = HTTPField.Name("Thi360-Platform")!
+    static let iosValue = "IOS"
+
+    func intercept(
+        _ request: HTTPRequest,
+        body: HTTPBody?,
+        baseURL: URL,
+        operationID: String,
+        next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        var mutableRequest = request
+        mutableRequest.headerFields[Self.field] = Self.iosValue
+        return try await next(mutableRequest, body, baseURL)
+    }
+}
+
 struct AcceptLanguageMiddleware: ClientMiddleware {
     private let localeProvider: @Sendable () async -> AppLocale
 

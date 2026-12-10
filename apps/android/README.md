@@ -4,9 +4,7 @@
 
 ## Kênh tiếp nhận hỗ trợ
 
-Biến thể được cấp nguồn xác nhận thiết bị đóng gói đúng một lớp triển khai `vn.unicom.thi360.core.network.NativeClientEnrollment` và đăng ký tên lớp trong resource `META-INF/services/vn.unicom.thi360.core.network.NativeClientEnrollment`. Lớp này chỉ trả presenter khi đã có enrollment cho đúng ứng dụng và API origin. Mỗi lần đăng nhập, refresh hoặc gọi API hỗ trợ cần bằng chứng mới; máy chủ vẫn kiểm chữ ký, challenge, chủ phiên và chính sách của kênh.
-
-APK mặc định không đóng gói bên cấp xác nhận. Khi thiếu enrollment hoặc dịch vụ cấp bằng chứng không liên lạc được, người dùng vẫn đăng nhập cho các chức năng thông thường; không mở chức năng gửi nội dung hỗ trợ. Không phân phối issuer hay khóa ký thử trong APK phát hành.
+`Thi360ApiFactory` tự động gắn header `Thi360-Platform: ANDROID` cho mọi request API (theo quyết định UNI-3151 bỏ lớp chứng thực client). Máy chủ xác định kênh từ phiên `LoginChannel.MOBILE` + header này và kiểm biên nhận cùng cờ `thi360.operations.intake.android.{enabled,version}` trong `OpsChannelPolicy`. Khi kênh đóng ở máy chủ, ứng dụng giữ lối liên hệ công khai hiện hành.
 
 ## Thông số dự án
 

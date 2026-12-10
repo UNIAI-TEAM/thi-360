@@ -61,7 +61,7 @@ function kotlinTests(cwd,head,kind) {
 }
 
 const supportNames = [
-  'ContractFixturesTest','ContractFixtureIndexTest','NativeEnrollmentTransportTest','LogoutWipesAccountDataTest','SessionCleanupTest','AccountScopedStoreTest',
+  'ContractFixturesTest','ContractFixtureIndexTest','LogoutWipesAccountDataTest','SessionCleanupTest','AccountScopedStoreTest',
   'PortalAuthCallTest','TokenRefreshTest','ShellScreenshotTest','ShellThreeTabsTest','RouteOpenersTest','RouteTableTest','TabBackStackTest','InboundLinkRouterTest',
   'AppRootSavedStateTest','AccountScreenTest','AccountAndLockScreenshotTest','HistoryNavigationTest','HistoryScreenTest','HistoryScreenshotTest','OrderDetailScreenTest',
   'PaymentScreenshotTest','ResultNavigationTest','ResultScreenTest','ResultScreenshotTest','StringKeyParityTest','BrandNameScanTest','HistoryFilterTest','NoPurchaseSurfaceTest'
@@ -86,7 +86,7 @@ export function plan(cwd,base,head) {
       // manifest are understood. A plugin, flavor or another manifest change stays broad.
       if(lines.some(l=>l.startsWith('-'))) return full('Shared Android build or manifest changed');
       const known = p.endsWith('.kts')
-        ? /^(?:\s*|\s*\}|.*(?:contracts\/mobile\/evidence|intakeDeviceFixture|generated\/intake-lease\/public|separately built devDebug APK).*|\s*maybeCreate\("devDebug"\)\.apply \{)$/
+        ? /^(?:\s*|\s*\}|.*contracts\/mobile\/evidence.*)$/
         : /^(?:<\/?manifest(?: xmlns:android="http:\/\/schemas.android.com\/apk\/res\/android")?>|\s*<\/?(?:application|queries|provider|service|intent-filter)>.*|.*(?:LeaseDocuments|LeaseSpeech|fixture.support.documents|MANAGE_DOCUMENTS|android:grantUriPermissions="true"|google.android.marvin.talkback|action.DOCUMENTS_PROVIDER|action.TTS_SERVICE|category.DEFAULT|android.speech.tts|Support speech check).*)$/;
       if(!lines.every(l=>known.test(l.slice(1)))) return full('Unknown Android build or manifest entry');
       areas.add('support');continue;
@@ -94,12 +94,12 @@ export function plan(cwd,base,head) {
     if(p.startsWith(src+'test/'+java)) {
       const name=p.slice((src+'test/'+java).length);
       if(name==='testing/AppRootTestHarness.kt'){areas.add('support');harness=true;continue;}
-      if(/^(?:feature\/support\/|core\/network\/(?:ContractFixturesTest|NativeEnrollmentTransportTest)\.kt|feature\/(?:history\/History(?:Filter|Navigation)Test|result\/ResultNavigationTest)\.kt)/.test(name)) areas.add('support');
+      if(/^(?:feature\/support\/|core\/network\/ContractFixturesTest\.kt|feature\/(?:history\/History(?:Filter|Navigation)Test|result\/ResultNavigationTest)\.kt)/.test(name)) areas.add('support');
       else if(name.startsWith('feature/prepare/')) areas.add('prepare');
       else return full('Unmapped JVM test: '+p);
       touchedTests.add(p);continue;
     }
-    if(p.startsWith(src+'intakeDeviceFixture/') || (p.startsWith(src+'androidTest/'+java+'feature/support/')
+    if((p.startsWith(src+'androidTest/'+java+'feature/support/')
       && /\/(?:LeaseDocuments\.java|LeaseSpeech\.java|ReceiptJourney\.kt|(?:SupportPicker|SupportReceipt|SupportRecovery|WebReceiptInterop)InstrumentedTest\.kt)$/.test(p))
       || p===src+'androidTest/res/xml/lease_speech.xml'
       || /^apps\/android\/app\/src\/(?:main\/res\/values(?:-en)?\/strings_support\.xml|test\/snapshots\/support_[\w]+\.png)$/.test(p)
@@ -112,15 +112,15 @@ export function plan(cwd,base,head) {
       // A change in a shared navigator or client only belongs here if every
       // changed hunk is part of the support entry, enrollment or draft storage.
       if(!n.startsWith('feature/support/') && !n.endsWith('/SupportRoutes.kt') &&
-        !/\/(?:NativeClientPresentation|SupportEvidenceTransport)\.kt$/.test(n)){
+        !/\/SupportEvidenceTransport\.kt$/.test(n)){
         const diff=git(cwd,'diff','--no-color','-U0',base,head,'--',p);
         const hunks=diff.split(/^@@ .*? @@[^\n]*\n/gm).slice(1).map(h=>h.split('\n').filter(l=>/^[+-]/.test(l)).join('\n'));
         const token=n.endsWith('/AccountScopedStore.kt') ? /\bisInvalidated\b|\bexistingFile\b/ :
-          n.endsWith('/Thi360ApiFactory.kt') || n.endsWith('/AppSessionContainer.kt') ? /nativePresentation|packagedPresentation|PresentationInterceptor|import okhttp3.HttpUrl.Companion.toHttpUrl/ :
+          n.endsWith('/Thi360ApiFactory.kt') || n.endsWith('/AppSessionContainer.kt') ? /PlatformHeaderInterceptor|Thi360-Platform/ :
           /support/i;
         if(!hunks.length || hunks.some(h=>!token.test(h))) return full('Unmapped change in shared Android source: '+p);
       }
-      if(n.startsWith('feature/support/') || /^(?:core\/(?:network\/(?:NativeClientPresentation|SupportEvidenceTransport|Thi360ApiFactory)|session\/AppSessionContainer|storage\/AccountScopedStore)|feature\/(?:account\/AccountScreen|history\/HistoryScreen|orders\/ui\/OrderDetailScreen|result\/ResultScreen)|shell\/(?:AppNavHost|routes\/(?:AppNavigator|AppRoute|SupportRoutes)))\.kt$/.test(n)) {areas.add('support');continue;}
+      if(n.startsWith('feature/support/') || /^(?:core\/(?:network\/(?:SupportEvidenceTransport|Thi360ApiFactory)|session\/AppSessionContainer|storage\/AccountScopedStore)|feature\/(?:account\/AccountScreen|history\/HistoryScreen|orders\/ui\/OrderDetailScreen|result\/ResultScreen)|shell\/(?:AppNavHost|routes\/(?:AppNavigator|AppRoute|SupportRoutes)))\.kt$/.test(n)) {areas.add('support');continue;}
     }
     return full('Unmapped Android input: '+p);
   }

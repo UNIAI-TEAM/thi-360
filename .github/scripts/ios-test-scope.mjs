@@ -23,7 +23,7 @@ const groups = {
 };
 const rules = [
   [/^Thi360\/Features\/Support\/\w+\.swift$|^Thi360\/Resources\/Support\.xcstrings$|^Thi360(?:UI)?Tests\/Support\/\w+\.swift$/, 'support'],
-  [/^Thi360\/Core\/Network\/(?:MobileAPIClient|NativePresentationMiddleware|NetworkMiddlewares)\.swift$/, 'network support'],
+  [/^Thi360\/Core\/Network\/(?:MobileAPIClient|NetworkMiddlewares)\.swift$/, 'network support'],
   [/^Thi360\/Core\/Network\/AppLogger\.swift$/, 'logger'],
   [/^Thi360\/Core\/(?:Session\/SessionStore|Storage\/(?:AccountScopedStore|TokenStore))\.swift$|^Thi360Tests\/Base\/AccountScopedStoreTests\.swift$|^Thi360UITests\/Smoke\/(?:AccountIsolationSmokeTest|SmokeAgainstBackendUITests)\.swift$/, 'storage network'],
   [/^Thi360\/Features\/Account\/AccountView\.swift$/, 'account'],

@@ -1,6 +1,5 @@
 import Foundation
 import Security
-import CryptoKit
 
 struct SessionTokens: Codable, Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     let accessToken: String
@@ -216,23 +215,5 @@ struct FirstRunKeychainCleaner: @unchecked Sendable {
         additionalCleanup?()
         userDefaults.set(true, forKey: flagKey)
         return true
-    }
-}
-
-// Like session tokens, provisioned client identities are read from the app Keychain.
-enum AppHolderKeychain {
-    static func identity(pinnedTo certificateSHA256: String) throws -> SecIdentity {
-        let query: [CFString: Any] = [kSecClass: kSecClassIdentity, kSecReturnRef: true,
-                                      kSecMatchLimit: kSecMatchLimitAll, kSecUseAuthenticationUI: kSecUseAuthenticationUIFail]
-        var found: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess,
-              let all = found as? [SecIdentity] else { throw SupportFailure.channelClosed }
-        let matching = all.filter { identity in
-            var cert: SecCertificate?
-            guard SecIdentityCopyCertificate(identity, &cert) == errSecSuccess, let cert else { return false }
-            return SHA256.hash(data: SecCertificateCopyData(cert) as Data).map { String(format:"%02x", $0) }.joined() == certificateSHA256
-        }
-        guard matching.count == 1 else { throw SupportFailure.channelClosed }
-        return matching[0]
     }
 }

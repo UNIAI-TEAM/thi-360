@@ -3,7 +3,7 @@ package vn.unicom.thi360.core.network
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import retrofit2.Response
 import vn.unicom.thi360.core.catalog.CatalogOptionsCache
@@ -120,6 +120,22 @@ class Thi360SessionStack(
         publicApiClient.createService(serviceClass)
 }
 
+internal class PlatformHeaderInterceptor(
+    private val platform: String = PLATFORM_ANDROID,
+) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
+        val request = chain.request().newBuilder()
+            .header(PLATFORM_HEADER, platform)
+            .build()
+        return chain.proceed(request)
+    }
+
+    companion object {
+        const val PLATFORM_HEADER = "Thi360-Platform"
+        const val PLATFORM_ANDROID = "ANDROID"
+    }
+}
+
 object Thi360ApiFactory {
     private const val CONNECT_TIMEOUT_SECONDS = 15L
     private const val READ_TIMEOUT_SECONDS = 30L
@@ -135,11 +151,11 @@ object Thi360ApiFactory {
         startLocked: Boolean = false,
         sessionCleanup: SessionCleanup? = null,
         resolveAccountIdOnAuth: Boolean = true,
-        nativePresentation: NativeClientPresentation? = null,
         catalogOptionsClockMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     ): Thi360SessionStack {
         val normalizedBaseUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
         val acceptLanguageInterceptor = AcceptLanguageInterceptor(localeProvider)
+        val platformHeaderInterceptor = PlatformHeaderInterceptor()
         val redactingLogger = RedactingHttpLoggingInterceptor(
             environment = environment,
             logger = logger,
@@ -150,8 +166,8 @@ object Thi360ApiFactory {
             .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .addInterceptor(acceptLanguageInterceptor)
+            .addInterceptor(platformHeaderInterceptor)
             .addInterceptor(redactingLogger)
-            .apply { if (nativePresentation != null) addNetworkInterceptor(PresentationInterceptor(normalizedBaseUrl.toHttpUrl(), nativePresentation)) }
             .build()
 
         val publicApiClient = ApiClient(
@@ -196,9 +212,9 @@ object Thi360ApiFactory {
             .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .addInterceptor(acceptLanguageInterceptor)
+            .addInterceptor(platformHeaderInterceptor)
             .addInterceptor(AuthHeaderInterceptor { sessionManager.currentAccessToken() })
             .addInterceptor(redactingLogger)
-            .apply { if (nativePresentation != null) addNetworkInterceptor(PresentationInterceptor(normalizedBaseUrl.toHttpUrl(), nativePresentation)) }
             .authenticator(TokenAuthenticator(sessionManager))
             .build()
 

@@ -3,12 +3,10 @@ package vn.unicom.thi360.core.session
 import android.content.Context
 import androidx.annotation.VisibleForTesting
 import java.util.concurrent.atomic.AtomicReference
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.config.AppEnvironment
 import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.network.Thi360SessionStack
-import vn.unicom.thi360.core.network.packagedPresentation
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.storage.KeystoreTokenStore
 
@@ -51,7 +49,6 @@ object AppSessionContainer {
                     onSessionCleared = { biometricController?.clearForSessionEnd() },
                     startLocked = startLocked,
                     sessionCleanup = sessionCleanup,
-                    nativePresentation = packagedPresentation(appContext, AppEnvironment.apiBaseUrl.toHttpUrl()),
                 ).also {
                     cachedAppContext = appContext
                     stack = it

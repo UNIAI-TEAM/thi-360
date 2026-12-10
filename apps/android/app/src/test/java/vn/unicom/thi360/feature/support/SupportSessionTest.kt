@@ -10,7 +10,7 @@ import vn.unicom.thi360.core.config.Environment
 import vn.unicom.thi360.core.network.AppLogger
 import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.network.InMemoryTokenStore
-import vn.unicom.thi360.core.network.SupportPresentationUnavailable
+import vn.unicom.thi360.core.network.PlatformHeaderInterceptor
 import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.storage.AccountScopedStoreProvider
@@ -23,12 +23,12 @@ class SupportSessionTest {
     private val tickets = "/api/v1/me/support/tickets"
     private val empty = """{"items":[],"nextCursor":null}"""
 
-    private fun stack(server: ContractFakeServer, proof: () -> String? = { "proof" }) = InMemoryTokenStore(
+    private fun stack(server: ContractFakeServer) = InMemoryTokenStore(
         Tokens("old-access", "valid-refresh", 300, 604800, false, "learner", accountId = "A"),
     ).let { tokens ->
         Thi360ApiFactory.createSessionStack(
             baseUrl = server.url("/"), environment = Environment.DEV, tokenStore = tokens,
-            localeProvider = { AppLocale.VI }, resolveAccountIdOnAuth = false, nativePresentation = { proof() },
+            localeProvider = { AppLocale.VI }, resolveAccountIdOnAuth = false,
             logger = object : AppLogger {
                 override fun debug(tag: String, message: String) = Unit
                 override fun warn(tag: String, message: String) = Unit
@@ -36,7 +36,7 @@ class SupportSessionTest {
         ) to AccountScopedStoreProvider(folder.root) { tokens.read()?.accountId }
     }
 
-    @Test fun expiredTokenRefreshesAndTheRepositoryFollowsTheNewToken() = runBlocking(Dispatchers.IO) {
+    @Test fun expiredTokenRefreshesAndAttachesAndroidPlatformHeaderOnAllApiCalls() = runBlocking(Dispatchers.IO) {
         val server = ContractFakeServer(false).start()
         try {
             val (stack, stores) = stack(server)
@@ -53,6 +53,10 @@ class SupportSessionTest {
             assertEquals(1, server.requestCount("POST", "/api/v1/auth/mobile/refresh"))
             assertEquals(listOf("Bearer old-access", "Bearer new-access", "Bearer new-access"),
                 server.requests("GET", tickets).map { it.getHeader("Authorization") })
+            assertEquals(listOf("ANDROID"),
+                server.requests("POST", "/api/v1/auth/mobile/refresh").map { it.getHeader(PlatformHeaderInterceptor.PLATFORM_HEADER) })
+            assertEquals(listOf("ANDROID", "ANDROID", "ANDROID"),
+                server.requests("GET", tickets).map { it.getHeader(PlatformHeaderInterceptor.PLATFORM_HEADER) })
         } finally { server.shutdown() }
     }
 
@@ -67,62 +71,30 @@ class SupportSessionTest {
         assertTrue(repo.ticketSummary().second)
     }
 
-    @Test fun unavailablePresentationClosesTheChannelUntilAPresentationSucceeds() = runBlocking(Dispatchers.IO) {
+    @Test fun openForCurrentSessionAndRecheckFollowServerIntakeState() = runBlocking(Dispatchers.IO) {
         val server = ContractFakeServer(false).start()
         try {
-            var proof: String? = "proof"
-            val (stack, stores) = stack(server) { proof }
-            server.respondJson("GET", tickets, 200, empty)
-            val repo = checkNotNull(SupportRepository.forSession(stack, stores) { true })
-            assertFalse(repo.ticketSummary().second)
-            val draft = repo.edit("slot", repo.restore("slot", SupportDraft()).key) { it.copy(text = "Keep me") }
-            proof = null
-            assertTrue(runCatching { repo.ticketSummary() }.exceptionOrNull() is SupportPresentationUnavailable)
-            assertTrue(repo.closed.value)
-            // An editor action during the outage fails visibly and hands the draft back unchanged.
-            assertTrue(runCatching { repo.send("slot", draft.key) }.exceptionOrNull() is SupportPresentationUnavailable)
-            assertEquals(draft, repo.restore("slot", SupportDraft()))
-            assertTrue(runCatching { repo.recheck() }.isFailure)
-            assertTrue(repo.closed.value)
-            proof = "proof"
+            val (stack, stores) = stack(server)
+            server.respondJson("GET", "/api/v1/me/support/intake-state", 200, """{"intakeAllowed":false}""")
+            assertNull(SupportRepository.openForCurrentSession(stack, stores))
+            assertEquals(
+                "ANDROID",
+                server.lastRequest("GET", "/api/v1/me/support/intake-state")?.getHeader(PlatformHeaderInterceptor.PLATFORM_HEADER),
+            )
+
             server.respondJson("GET", "/api/v1/me/support/intake-state", 200, """{"intakeAllowed":true}""")
-            repo.recheck()
+            server.respondJson("GET", tickets, 200, empty)
+            val repo = checkNotNull(SupportRepository.openForCurrentSession(stack, stores))
             assertFalse(repo.closed.value)
-            assertEquals(0, server.requestCount("POST", tickets))
+            assertFalse(repo.ticketSummary().second)
+
             server.respondJson("GET", "/api/v1/me/support/intake-state", 200, """{"intakeAllowed":false}""")
             repo.recheck()
             assertTrue(repo.closed.value)
-            assertFalse(repo.ticketSummary().second)
-            assertFalse(repo.closed.value)
-        } finally { server.shutdown() }
-    }
 
-    @Test fun unreachableIssuerOpensTheCachedList() = runBlocking(Dispatchers.IO) {
-        val server = ContractFakeServer(false).start()
-        try {
-            var reachable = true
-            var presented = 0
-            val (stack, stores) = stack(server) {
-                presented++
-                if (reachable) "proof" else throw java.net.ConnectException("Issuer unreachable")
-            }
-            server.respondJson("GET", tickets, 200, empty)
-            checkNotNull(SupportRepository.forSession(stack, stores) { true }).ticketSummary()
-            reachable = false
-            presented = 0
-            val repo = checkNotNull(SupportRepository.openForCurrentSession(stack, stores))
-            assertTrue(repo.ticketSummary().second)
+            server.respondJson("GET", "/api/v1/me/support/intake-state", 200, """{"intakeAllowed":true}""")
+            repo.recheck()
             assertFalse(repo.closed.value)
-            assertEquals(2, presented)
-        } finally { server.shutdown() }
-    }
-
-    @Test fun unavailablePresentationKeepsSupportClosedWhileOnline() = runBlocking(Dispatchers.IO) {
-        val server = ContractFakeServer(false).start()
-        try {
-            val (stack, stores) = stack(server) { null }
-            assertNull(SupportRepository.openForCurrentSession(stack, stores))
-            assertEquals(0, server.requestCount())
         } finally { server.shutdown() }
     }
 }

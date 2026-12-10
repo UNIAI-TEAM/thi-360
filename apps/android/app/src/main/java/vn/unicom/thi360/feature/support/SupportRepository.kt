@@ -9,8 +9,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import retrofit2.HttpException
 import retrofit2.Response
-import vn.unicom.thi360.core.network.SupportPresentationFailure
-import vn.unicom.thi360.core.network.SupportPresentationUnavailable
 import vn.unicom.thi360.core.network.Thi360SessionStack
 import vn.unicom.thi360.core.network.generated.api.EvidenceControllerApi
 import vn.unicom.thi360.core.network.generated.api.MySupportControllerApi
@@ -31,8 +29,8 @@ internal class SupportRepository(
     private val mutex = ledgerMutex
     private val unavailable = kotlinx.coroutines.flow.MutableStateFlow(false)
     /**
-     * The last call could not present this client, so the channel reads as closed. It does not block calls:
-     * the next call that reaches the server clears it, and drafts stay.
+     * The server reported the channel closed on the last check. It does not block calls:
+     * the next call that succeeds clears it, and drafts stay.
      */
     val closed: kotlinx.coroutines.flow.StateFlow<Boolean> = unavailable
     fun permitted() = current()
@@ -42,10 +40,7 @@ internal class SupportRepository(
     // Account and session changes are detected by [current]; logout cleanup removes the account's data.
     private suspend fun <T> response(call: suspend () -> Response<T>): Response<T> {
         guard()
-        val response = try { call() } catch (e: SupportPresentationUnavailable) {
-            unavailable.value = true
-            throw e
-        }
+        val response = call()
         unavailable.value = false
         if (!permitted()) {
             (response.body() as? java.io.Closeable)?.close()
@@ -85,8 +80,6 @@ internal class SupportRepository(
             guard()
             check(store.writeString(SUMMARY, "list", codec.encodeToString(snapshot.offline())))
             snapshot to false
-        } catch (e: SupportPresentationUnavailable) {
-            throw e // Online but closed: the cached list must not pose as an offline view.
         } catch (e: IOException) {
             guard()
             val cached = store.readString(SUMMARY, "list") ?: throw e
@@ -220,9 +213,6 @@ internal class SupportRepository(
                 check(r.result == MessageReceipt.Result.RECORDED && r.messageKey == key && r.ticketId == ticket && r.messageId != null)
                 ticket
             }
-        } catch (unsent: SupportPresentationFailure) {
-            save(slot, draft) // Stopped before leaving the device: nothing can have been recorded.
-            throw unsent
         } catch (rejected: HttpException) {
             // Only a refusal the receipt confirms as unrecorded hands the draft back for editing.
             // Network, 5xx and unverified outcomes stay checking and resend the original payload.
@@ -263,12 +253,10 @@ internal class SupportRepository(
             val session = stack.sessionManager
             val owner = session.currentAccountIdOrNull() ?: return null
             val generation = session.sessionGeneration.value
-            if (session.state.value !is SessionState.Active ||
-                stack.authenticatedOkHttpClient.networkInterceptors.none { it is vn.unicom.thi360.core.network.PresentationInterceptor }) return null
+            if (session.state.value !is SessionState.Active) return null
             // Offline, the cached ticket summary stays readable; a reachable server decides whether intake is open.
             val status = try {
                 stack.authenticatedService(MySupportControllerApi::class.java).getMySupportIntakeState()
-            } catch (_: SupportPresentationUnavailable) { return null
             } catch (_: IOException) { null }
             if (status != null && !status.isSuccessful) { status.errorBody()?.close(); return null }
             if (status != null && status.body()?.intakeAllowed != true) return null
@@ -283,7 +271,7 @@ internal class SupportRepository(
             val generation = session.sessionGeneration.value
             val active = { granted() && session.state.value is SessionState.Active &&
                 session.currentAccountIdOrNull() == store.accountId && session.sessionGeneration.value == generation }
-            if (!active() || stack.authenticatedOkHttpClient.networkInterceptors.none { it is vn.unicom.thi360.core.network.PresentationInterceptor }) return null
+            if (!active()) return null
             val client = stack.authenticatedOkHttpClient.newBuilder()
                 .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
                 .addInterceptor { chain ->
