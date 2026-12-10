@@ -21,6 +21,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getGradingItemCounts, GRADING_QUERY_KEYS } from "@/features/grading/api";
 import { useSupportNewCount } from "@/features/support/notifications";
+import { clearRememberedListUrl } from "@/lib/list-return";
 import { filterNavigation, isActivePath, NAVIGATION, type NavGroup } from "@/lib/navigation";
 import { usePermissions } from "@/features/session/session-provider";
 import { RailGroup, type RailSelection } from "./rail-group";
@@ -141,7 +142,10 @@ function GroupLinks({
                 active &&
                   "bg-primary-50 font-semibold text-primary-text before:absolute before:inset-y-2 before:left-0 before:border-l-2 before:border-primary-text",
               )}
-              onClick={onNavigate}
+              onClick={() => {
+                clearRememberedListUrl(item.href);
+                onNavigate();
+              }}
             >
               <item.icon aria-hidden className="size-4 shrink-0" />
               {t(`nav.items.${item.id}.label`)}
@@ -231,7 +235,10 @@ export function NavigationGroups({
               aria-description={groupDescription}
               aria-current={active ? "page" : undefined}
               data-active={active}
-              onClick={onNavigate}
+              onClick={() => {
+                clearRememberedListUrl(one.href);
+                onNavigate?.();
+              }}
               className={cn(styles.row, focusRing)}
             >
               <Icon aria-hidden className="size-[18px]" />
