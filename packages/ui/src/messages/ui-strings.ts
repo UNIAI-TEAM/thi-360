@@ -43,6 +43,14 @@ export interface UiStrings {
     label: string;
     options: Record<UiLocale, string>;
   };
+  supportChat: {
+    logLabel: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    today: string;
+    yesterday: string;
+    conclusionBadge: string;
+  };
   question: {
     /** Tên hiển thị của từng dạng câu trên chip của khung câu hỏi. */
     typeLabels: Record<QuestionType, string>;
@@ -230,6 +238,14 @@ export const UI_STRINGS_VI: UiStrings = {
       vi: "Tiếng Việt",
       en: "English",
     },
+  },
+  supportChat: {
+    logLabel: "Nội dung trao đổi hỗ trợ",
+    emptyTitle: "Chưa có tin nhắn nào",
+    emptyDescription: "Các tin nhắn trao đổi về yêu cầu hỗ trợ sẽ hiển thị tại đây.",
+    today: "Hôm nay",
+    yesterday: "Hôm qua",
+    conclusionBadge: "Kết luận",
   },
   question: {
     typeLabels: {
@@ -459,6 +475,14 @@ export const UI_STRINGS_EN: UiStrings = {
       vi: "Tiếng Việt",
       en: "English",
     },
+  },
+  supportChat: {
+    logLabel: "Support conversation",
+    emptyTitle: "No messages yet",
+    emptyDescription: "Messages exchanged for this support request will appear here.",
+    today: "Today",
+    yesterday: "Yesterday",
+    conclusionBadge: "Conclusion",
   },
   question: {
     typeLabels: {

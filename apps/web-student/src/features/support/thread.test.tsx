@@ -45,3 +45,38 @@ it.each([
   renderWithProviders(<SupportThread owner="a" id={id} api={api} from={from(attempt)} verify={async()=>{}} supplement={()=>null}/>);
   expect(await screen.findByRole("link",{name:"Trở về đối tượng liên quan"})).toHaveAttribute("href", expected(attempt));
 });
+
+it("renders the conversation using the shared chat thread with self/other sides and summary header", async () => {
+  const api = supportApi(null), id = crypto.randomUUID();
+  vi.spyOn(api, "getMySupportTicket").mockResolvedValue({
+    ticketId: id,
+    code: "HT261210ABC123",
+    shortTitle: "Không mở được đề thi",
+    receivedAt: "2026-12-10T02:00:00Z",
+    category: "ORDER",
+    state: "IN_PROGRESS",
+    relatedTicketId: null,
+    source: null,
+  });
+  vi.spyOn(api, "listMySupportMessages").mockResolvedValue({
+    items: [
+      { messageId: "m2", receivedAt: "2026-12-10T02:05:00Z", author: "STAFF", text: "Đội ngũ đang kiểm tra giúp bạn.", files: [] },
+      { messageId: "m1", receivedAt: "2026-12-10T02:00:00Z", author: "LEARNER", text: "Em đã thanh toán xong.", files: [] },
+    ],
+    nextCursor: null,
+  });
+  const { container } = renderWithProviders(
+    <SupportThread owner="a" id={id} api={api} from="/account/support" verify={async () => {}} supplement={() => null} />,
+  );
+  expect(await screen.findByRole("heading", { level: 1, name: "Không mở được đề thi" })).toBeVisible();
+  expect(screen.getByText("HT261210ABC123")).toBeVisible();
+  expect(screen.getByText("Đang xử lý")).toBeVisible();
+  expect(await screen.findByRole("log", { name: "Trao đổi" })).toBeVisible();
+
+  const selfBubble = container.querySelector('[data-side="self"]');
+  const otherBubble = container.querySelector('[data-side="other"]');
+  expect(selfBubble).toHaveTextContent("Bạn");
+  expect(selfBubble).toHaveTextContent("Em đã thanh toán xong.");
+  expect(otherBubble).toHaveTextContent("Bộ phận hỗ trợ");
+  expect(otherBubble).toHaveTextContent("Đội ngũ đang kiểm tra giúp bạn.");
+});

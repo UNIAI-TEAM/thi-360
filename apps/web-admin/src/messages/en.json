@@ -10666,6 +10666,7 @@
     "emptyConversation": "No messages in this ticket yet.",
     "replyPlaceholder": "Write a public reply to the student…",
     "replyVisibilityHint": "Visible directly to the student.",
+    "replyShortcutHint": "Ctrl+Enter to send",
     "sendReply": "Send reply",
     "resolvedReadonlyHint": "This ticket is resolved and can no longer receive replies.",
     "ticketInfo": "Ticket information",

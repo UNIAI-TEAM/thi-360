@@ -10666,6 +10666,7 @@
     "emptyConversation": "Chưa có trao đổi nào trong phiếu này.",
     "replyPlaceholder": "Nhập nội dung phản hồi gửi tới học viên…",
     "replyVisibilityHint": "Nội dung này sẽ hiển thị trực tiếp cho học viên.",
+    "replyShortcutHint": "Ctrl+Enter để gửi",
     "sendReply": "Gửi phản hồi",
     "resolvedReadonlyHint": "Phiếu đã đóng và không thể gửi thêm phản hồi.",
     "ticketInfo": "Thông tin phiếu",
