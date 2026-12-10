@@ -5767,6 +5767,68 @@ export interface components {
             /** Format: int32 */
             toPosition?: number;
         };
+        /** @description Đánh giá năng lực cho riêng lượt thi này (R-17, R-18; không có nhãn Wilson hay cận Wilson) */
+        AttemptEvaluation: {
+            /** Format: int32 */
+            blank?: number;
+            /** Format: int32 */
+            correct?: number;
+            difficultyStats?: components["schemas"]["AttemptEvaluationDifficultyStat"][];
+            level?: components["schemas"]["AttemptEvaluationLevel"];
+            /** Format: int32 */
+            partial?: number;
+            /** Format: int32 */
+            pendingReview?: number;
+            questionTypeStats?: components["schemas"]["AttemptEvaluationQuestionTypeStat"][];
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            wrong?: number;
+        };
+        AttemptEvaluationDifficultyStat: {
+            /** Format: int32 */
+            blank?: number;
+            /** Format: int32 */
+            correct?: number;
+            level?: components["schemas"]["AttemptEvaluationLevel"];
+            /** @enum {string} */
+            levelCode?: "NB" | "TH" | "VD" | "VDC" | "UNASSIGNED";
+            /** Format: uuid */
+            levelItemId?: string;
+            nameEn?: string;
+            nameVi?: string;
+            /** Format: int32 */
+            partial?: number;
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            wrong?: number;
+        };
+        AttemptEvaluationLevel: {
+            /** @enum {string} */
+            code?: "EXCELLENT" | "GOOD" | "FAIR" | "AVERAGE" | "WEAK" | "VERY_WEAK" | "NOT_ENOUGH";
+            /** Format: double */
+            rate?: number;
+        };
+        AttemptEvaluationQuestionTypeStat: {
+            /** Format: int32 */
+            blank?: number;
+            /** Format: int32 */
+            correct?: number;
+            level?: components["schemas"]["AttemptEvaluationLevel"];
+            /** Format: int32 */
+            partial?: number;
+            /** @enum {string} */
+            questionType?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CLOZE" | "MATCHING" | "ESSAY";
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            wrong?: number;
+        };
         AttemptExplanationsResponse: {
             /** Format: uuid */
             attemptId: string;
@@ -5978,6 +6040,8 @@ export interface components {
             displayScore?: number;
             /** @enum {string} */
             endReason?: "SUBMITTED" | "TIME_UP" | "CHOICE_TIMEOUT" | "FAULT_CLOSED";
+            /** @description Đánh giá năng lực cho riêng lượt thi này (R-17); vắng mặt khi lượt lỗi hoặc chưa có câu đã chấm */
+            evaluation?: components["schemas"]["AttemptEvaluation"];
             /** Format: uuid */
             examId?: string;
             examKindCode?: string;
@@ -7925,6 +7989,7 @@ export interface components {
             priorities?: components["schemas"]["PriorityItem"][];
             strengths?: components["schemas"]["StrengthItem"][];
             summary?: string;
+            trend?: string;
         };
         CommentaryOutputDto: {
             content?: components["schemas"]["CommentaryOutput"];
@@ -12442,6 +12507,25 @@ export interface components {
             /** Format: uuid */
             questionId?: string;
         };
+        PracticeAnalysisDifficultyStat: {
+            /** Format: int32 */
+            correct?: number;
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
+            /** @enum {string} */
+            levelCode?: "NB" | "TH" | "VD" | "VDC" | "UNASSIGNED";
+            /** Format: uuid */
+            levelItemId?: string;
+            nameEn?: string;
+            nameVi?: string;
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            sampleQuestions?: number;
+        };
+        PracticeAnalysisExamLevel: {
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
+            missingSubjects?: components["schemas"]["PracticeAnalysisMissingSubject"][];
+        };
         PracticeAnalysisFilters: {
             availableKinds?: components["schemas"]["PracticeAnalysisKindOption"][];
             availableSubjects?: components["schemas"]["PracticeAnalysisSubjectOption"][];
@@ -12456,8 +12540,10 @@ export interface components {
             correctCount?: number;
             kind?: string;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             /** Format: int32 */
             partialCount?: number;
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             /** Format: int32 */
             sampleAttemptCount?: number;
             /** Format: int32 */
@@ -12516,6 +12602,16 @@ export interface components {
             /** Format: double */
             wilsonUpper?: number;
         };
+        PracticeAnalysisLevelView: {
+            /** @enum {string} */
+            code?: "EXCELLENT" | "GOOD" | "FAIR" | "AVERAGE" | "WEAK" | "VERY_WEAK" | "NOT_ENOUGH";
+            /** Format: double */
+            rate?: number;
+            /** Format: double */
+            wilsonLower?: number;
+            /** Format: double */
+            wilsonUpper?: number;
+        };
         PracticeAnalysisMilestone: {
             fromLabel?: string;
             targetCode?: string;
@@ -12536,11 +12632,41 @@ export interface components {
             requiredCount?: number;
             strandKey?: string;
         };
+        PracticeAnalysisMissingStrandRef: {
+            /** Format: int32 */
+            missingCount?: number;
+            name?: string;
+            strandKey?: string;
+        };
+        PracticeAnalysisMissingSubject: {
+            code?: string;
+            nameEn?: string;
+            nameVi?: string;
+            /** @enum {string} */
+            reason?: "NOT_ENOUGH" | "NOT_PRACTICED";
+            /** Format: uuid */
+            subjectItemId?: string;
+        };
         PracticeAnalysisNotice: {
             code?: string;
             params?: {
                 [key: string]: Record<string, never>;
             };
+        };
+        PracticeAnalysisPracticePlan: {
+            coverageUnknown?: boolean;
+            /** @enum {string} */
+            kind?: "PRACTICE" | "FILL_GAP";
+            /** @enum {string} */
+            levelCode?: "NB" | "TH" | "VD" | "VDC";
+            /** Format: int32 */
+            missingAttempts?: number;
+            /** Format: int32 */
+            missingQuestions?: number;
+            missingStrands?: components["schemas"]["PracticeAnalysisMissingStrandRef"][];
+            /** Format: int32 */
+            questionCount?: number;
+            questionTypes?: ("SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CLOZE" | "MATCHING" | "ESSAY")[];
         };
         PracticeAnalysisProgressPoint: {
             /** Format: double */
@@ -12573,6 +12699,24 @@ export interface components {
             /** Format: int32 */
             wrongCount?: number;
         };
+        PracticeAnalysisQuestionTypeStat: {
+            /** Format: int32 */
+            correct?: number;
+            label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
+            /** Format: int32 */
+            missingQuestions?: number;
+            /** Format: int32 */
+            partial?: number;
+            /** @enum {string} */
+            questionType?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CLOZE" | "MATCHING" | "ESSAY";
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            sampleQuestions?: number;
+            /** Format: int32 */
+            wrong?: number;
+        };
         /** @description Kết quả phân tích luyện thi của học viên theo kỳ thi, phạm vi và khoảng thời gian (R-8, R-9) */
         PracticeAnalysisResponse: {
             /** Format: uuid */
@@ -12580,20 +12724,35 @@ export interface components {
             /** Format: date-time */
             computedAt?: string;
             crossSubjectPriorityEnabled?: boolean;
+            difficultyStats?: components["schemas"]["PracticeAnalysisDifficultyStat"][];
+            examLevel?: components["schemas"]["PracticeAnalysisExamLevel"];
             filters?: components["schemas"]["PracticeAnalysisFilters"];
             focusItems?: components["schemas"]["PracticeAnalysisFocusItem"][];
             fullExamScores?: components["schemas"]["PracticeAnalysisFullScore"][];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             notices?: components["schemas"]["PracticeAnalysisNotice"][];
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             progress?: components["schemas"]["PracticeAnalysisProgressPoint"][];
+            questionTypeStats?: components["schemas"]["PracticeAnalysisQuestionTypeStat"][];
             /** Format: date-time */
             rangeFrom?: string;
             /** Format: int32 */
             ruleVersion?: number;
             scopeLabel?: components["schemas"]["PracticeAnalysisLabel"];
+            stability?: components["schemas"]["PracticeAnalysisStability"];
             strengthItems?: components["schemas"]["PracticeAnalysisStrengthItem"][];
             subjectStats?: components["schemas"]["PracticeAnalysisSubjectRow"][];
             summary?: components["schemas"]["PracticeAnalysisSummary"];
             topicStats?: components["schemas"]["PracticeAnalysisTopicRow"][];
+            trend?: components["schemas"]["PracticeAnalysisTrend"];
+        };
+        PracticeAnalysisStability: {
+            /** Format: int32 */
+            attemptCount?: number;
+            /** @enum {string} */
+            code?: "STEADY" | "VARIABLE" | "ERRATIC" | "NOT_ENOUGH";
+            /** Format: double */
+            stdDevPoints?: number;
         };
         PracticeAnalysisStrand: {
             covered?: boolean;
@@ -12610,6 +12769,7 @@ export interface components {
             correctCount?: number;
             kind?: string;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             /** Format: int32 */
             sampleAttemptCount?: number;
             /** Format: int32 */
@@ -12648,9 +12808,11 @@ export interface components {
             /** Format: int32 */
             countableCount?: number;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             mandatory?: boolean;
             /** Format: int32 */
             partialCount?: number;
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             practiceStatus?: string;
             /** Format: int32 */
             sampleAttemptCount?: number;
@@ -12727,8 +12889,10 @@ export interface components {
             /** Format: int32 */
             countableCount?: number;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             /** Format: int32 */
             partialCount?: number;
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             /** Format: int32 */
             sampleAttemptCount?: number;
             /** Format: int32 */
@@ -12740,6 +12904,14 @@ export interface components {
             topicNameVi?: string;
             /** Format: int32 */
             wrongCount?: number;
+        };
+        PracticeAnalysisTrend: {
+            /** Format: int32 */
+            attemptCount?: number;
+            /** @enum {string} */
+            code?: "IMPROVING" | "DECLINING" | "FLAT" | "NOT_ENOUGH";
+            /** Format: double */
+            deltaPoints?: number;
         };
         PreChoiceInput: {
             /** @description Mã phương án hoặc mã tổ hợp đã chọn */
@@ -12983,6 +13155,7 @@ export interface components {
             focus?: string;
             nextAction?: string;
             observation?: string;
+            practicePlan?: string;
             selfCheck?: string;
             /** Format: uuid */
             targetId?: string;

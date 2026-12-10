@@ -8,8 +8,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.DifficultyInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.ExamLevelInfo;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.FocusTargetContext;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.LevelInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.MissingStrandInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.MissingSubjectInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.PracticePlanInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.QuestionTypeInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.QuestionTypeRef;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.SelectedQuestion;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.StabilityInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.TrendInfo;
 import vn.unicom.thi360.ai.domain.ModelRequest;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisBasis;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.FocusTarget;
@@ -65,6 +75,49 @@ public class CommentaryPromptBuilder {
             payload.put("scopeLabel", serializeLabel(basis.scopeLabel()));
         }
 
+        LevelInfo scopeLevel = context.scopeLevel();
+        if (scopeLevel != null) {
+            payload.put("scopeLevel", serializeLevel(scopeLevel));
+        }
+
+        ExamLevelInfo examLevel = context.examLevel();
+        if (examLevel != null) {
+            payload.put("examLevel", serializeExamLevel(examLevel));
+        }
+
+        List<QuestionTypeInfo> questionTypeStats = context.questionTypeStats();
+        if (questionTypeStats != null && !questionTypeStats.isEmpty()) {
+            List<Map<String, Object>> rows = new ArrayList<>(questionTypeStats.size());
+            for (QuestionTypeInfo row : questionTypeStats) {
+                rows.add(serializeQuestionType(row));
+            }
+            payload.put("questionTypeStats", rows);
+        }
+
+        List<DifficultyInfo> difficultyStats = context.difficultyStats();
+        if (difficultyStats != null && !difficultyStats.isEmpty()) {
+            List<Map<String, Object>> rows = new ArrayList<>(difficultyStats.size());
+            for (DifficultyInfo row : difficultyStats) {
+                rows.add(serializeDifficulty(row));
+            }
+            payload.put("difficultyStats", rows);
+        }
+
+        StabilityInfo stability = context.stability();
+        if (stability != null) {
+            payload.put("stability", serializeStability(stability));
+        }
+
+        TrendInfo trend = context.trend();
+        if (trend != null) {
+            payload.put("trend", serializeTrend(trend));
+        }
+
+        PracticePlanInfo scopePracticePlan = context.scopePracticePlan();
+        if (scopePracticePlan != null) {
+            payload.put("scopePracticePlan", serializePracticePlan(scopePracticePlan));
+        }
+
         List<Map<String, Object>> focusList = new ArrayList<>(context.focusTargets().size());
         for (FocusTargetContext fc : context.focusTargets()) {
             FocusTarget t = fc.target();
@@ -76,6 +129,14 @@ public class CommentaryPromptBuilder {
                 entry.put("topicName", CommentaryContextBuilder.pickName(locale, t.topicNameVi(), t.topicNameEn()));
             }
             entry.put("label", t.label().code().name());
+            LevelInfo targetLevel = context.levelOf(t);
+            if (targetLevel != null) {
+                entry.put("level", serializeLevel(targetLevel));
+            }
+            PracticePlanInfo targetPlan = context.practicePlanOf(t);
+            if (targetPlan != null) {
+                entry.put("practicePlan", serializePracticePlan(targetPlan));
+            }
             entry.put("sampleQuestionCount", t.sampleQuestionCount());
             entry.put("sampleAttemptCount", t.sampleAttemptCount());
             entry.put("correctCount", t.correctCount());
@@ -112,6 +173,10 @@ public class CommentaryPromptBuilder {
                 entry.put("topicName", CommentaryContextBuilder.pickName(locale, t.topicNameVi(), t.topicNameEn()));
             }
             entry.put("label", t.label().code().name());
+            LevelInfo targetLevel = context.levelOf(t);
+            if (targetLevel != null) {
+                entry.put("level", serializeLevel(targetLevel));
+            }
             entry.put("sampleQuestionCount", t.sampleQuestionCount());
             entry.put("sampleAttemptCount", t.sampleAttemptCount());
             entry.put("correctCount", t.correctCount());
@@ -119,8 +184,136 @@ public class CommentaryPromptBuilder {
         }
         payload.put("strengthTargets", strengthList);
         payload.put("requiresNotEnoughDataNote", context.requiresNotEnoughDataNote());
+        payload.put("requiresTrend", context.requiresTrend());
 
         return payload;
+    }
+
+    private static Map<String, Object> serializeLevel(LevelInfo level) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("code", level.code());
+        map.put("displayName", level.displayName());
+        if (level.rate() != null) {
+            map.put("rate", level.rate());
+        }
+        if (level.wilsonLower() != null) {
+            map.put("wilsonLower", level.wilsonLower());
+        }
+        if (level.wilsonUpper() != null) {
+            map.put("wilsonUpper", level.wilsonUpper());
+        }
+        return map;
+    }
+
+    private static Map<String, Object> serializeExamLevel(ExamLevelInfo examLevel) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        if (examLevel.level() != null) {
+            map.put("level", serializeLevel(examLevel.level()));
+        }
+        if (!examLevel.missingSubjects().isEmpty()) {
+            List<Map<String, Object>> subjects = new ArrayList<>(examLevel.missingSubjects().size());
+            for (MissingSubjectInfo ms : examLevel.missingSubjects()) {
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("code", ms.code());
+                entry.put("name", ms.displayName());
+                entry.put("reason", ms.reason());
+                subjects.add(entry);
+            }
+            map.put("missingSubjects", subjects);
+        }
+        return map;
+    }
+
+    private static Map<String, Object> serializeQuestionType(QuestionTypeInfo row) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("questionType", row.questionType());
+        map.put("name", row.displayName());
+        map.put("sampleQuestions", row.sampleQuestions());
+        map.put("correct", row.correct());
+        map.put("partial", row.partial());
+        map.put("wrong", row.wrong());
+        if (row.rate() != null) {
+            map.put("rate", row.rate());
+        }
+        if (row.level() != null) {
+            map.put("level", serializeLevel(row.level()));
+        }
+        if (row.label() != null) {
+            map.put("label", row.label().code().name());
+        }
+        map.put("missingQuestions", row.missingQuestions());
+        return map;
+    }
+
+    private static Map<String, Object> serializeDifficulty(DifficultyInfo row) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("levelCode", row.levelCode());
+        map.put("name", row.displayName());
+        map.put("sampleQuestions", row.sampleQuestions());
+        map.put("correct", row.correct());
+        map.put("rate", row.rate());
+        if (row.level() != null) {
+            map.put("level", serializeLevel(row.level()));
+        }
+        return map;
+    }
+
+    private static Map<String, Object> serializeStability(StabilityInfo stability) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("code", stability.code());
+        map.put("displayName", stability.displayName());
+        if (stability.stdDevPoints() != null) {
+            map.put("stdDevPoints", stability.stdDevPoints());
+        }
+        map.put("attemptCount", stability.attemptCount());
+        return map;
+    }
+
+    private static Map<String, Object> serializeTrend(TrendInfo trend) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("code", trend.code());
+        map.put("displayName", trend.displayName());
+        if (trend.deltaPoints() != null) {
+            map.put("deltaPoints", trend.deltaPoints());
+        }
+        map.put("attemptCount", trend.attemptCount());
+        return map;
+    }
+
+    private static Map<String, Object> serializePracticePlan(PracticePlanInfo plan) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("kind", plan.kind());
+        if (plan.questionCount() != null) {
+            map.put("questionCount", plan.questionCount());
+        }
+        if (plan.levelCode() != null) {
+            map.put("levelCode", plan.levelCode());
+            map.put("levelName", plan.levelDisplayName());
+        }
+        if (plan.questionTypes() != null && !plan.questionTypes().isEmpty()) {
+            List<Map<String, Object>> types = new ArrayList<>(plan.questionTypes().size());
+            for (QuestionTypeRef qt : plan.questionTypes()) {
+                types.add(Map.of("code", qt.code(), "name", qt.displayName()));
+            }
+            map.put("questionTypes", types);
+        }
+        if (plan.missingQuestions() != null) {
+            map.put("missingQuestions", plan.missingQuestions());
+        }
+        if (plan.missingAttempts() != null) {
+            map.put("missingAttempts", plan.missingAttempts());
+        }
+        if (plan.missingStrands() != null && !plan.missingStrands().isEmpty()) {
+            List<Map<String, Object>> strands = new ArrayList<>(plan.missingStrands().size());
+            for (MissingStrandInfo ms : plan.missingStrands()) {
+                strands.add(Map.of("name", ms.name(), "missingCount", ms.missingCount()));
+            }
+            map.put("missingStrands", strands);
+        }
+        if (plan.coverageUnknown()) {
+            map.put("coverageUnknown", true);
+        }
+        return map;
     }
 
     private static Map<String, Object> serializeLabel(LabelSummary label) {
@@ -158,16 +351,23 @@ public class CommentaryPromptBuilder {
         return """
                 Bạn là trợ lý phân tích luyện thi của Thi 360. Hãy viết nhận xét bằng tiếng Việt, chỉ trả về một đối tượng JSON hợp lệ, không kèm văn bản ngoài JSON.
                 Quy tắc bắt buộc:
-                1. Không tự gắn lại nhãn, không thêm hoặc bỏ mục so với danh sách focusTargets và strengthTargets của hệ thống.
+                1. Không tự gắn lại nhãn, không thêm hoặc bỏ mục so với danh sách focusTargets và strengthTargets của hệ thống. Luôn dùng cụm "lượt làm" khi nhắc đến số lượt.
                 2. Nếu focusTargets rỗng thì priorities phải là mảng rỗng []. Nếu strengthTargets rỗng thì strengths phải là mảng rỗng [].
-                3. Mỗi mục trong priorities phải khớp chính xác targetKind và targetId của một mục trong focusTargets và có đủ 6 trường không rỗng: focus, evidence, observation, whyPriority, nextAction, selfCheck.
-                4. Mỗi mục trong strengths phải khớp chính xác targetKind và targetId của một mục trong strengthTargets và có đủ 3 trường không rỗng: focus, evidence, keepUpAction.
-                5. Trường evidence chỉ được dùng đúng các con số của chính mục đó (correctCount/sampleQuestionCount, sampleAttemptCount, partialCount và wrongCount nếu > 0, khoảng thời gian 30 hoặc 90 ngày nếu có). Tuyệt đối không dùng số của mục khác.
-                6. Chỉ nêu biểu hiện quan sát được từ dữ liệu và câu căn cứ, không suy đoán nguyên nhân tâm lý hay nguyên nhân ngoài dữ liệu.
-                7. Nếu requiresNotEnoughDataNote = true, điền đối tượng notEnoughData gồm whatIsMissing và recommendedNextStep.
-                8. Chỉ dùng văn bản thuần và công thức LaTeX \\(...\\) hoặc \\[...\\]. Không dùng thẻ HTML, không chèn URL hay liên kết.
+                3. Trường summary: khi phạm vi đang xem có mức năng lực đã đánh giá (scopeLevel.code khác NOT_ENOUGH ở trang môn, hoặc examLevel.level.code khác NOT_ENOUGH ở toàn kỳ thi), phải nêu đúng tên mức (displayName) đó. Tuyệt đối không nêu mức năng lực hay nhãn cho bất kỳ phạm vi hoặc mục nào có mã NOT_ENOUGH, chỉ nêu phần dữ liệu còn thiếu.
+                4. Mỗi mục trong priorities phải khớp chính xác targetKind và targetId của một mục trong focusTargets và có đủ 7 trường không rỗng: focus, evidence, observation, whyPriority, nextAction, selfCheck, practicePlan.
+                5. Trường practicePlan của mỗi mục trong priorities chỉ diễn giải ngắn gọn đúng practicePlan của chính mục đó trong payload: dùng đúng số câu (questionCount), chỉ nêu mức độ khó (levelName/levelCode) nếu có trong practicePlan, chỉ nêu các dạng câu (questionTypes) có trong practicePlan. Không tự đặt thêm số, không nhắc tên/mã mức độ khó hoặc dạng câu ngoài practicePlan của mục đó.
+                6. Mỗi mục trong strengths phải khớp chính xác targetKind và targetId của một mục trong strengthTargets và có đủ 3 trường không rỗng: focus, evidence, keepUpAction.
+                7. Trường evidence chỉ được dùng đúng các con số của chính mục đó (correctCount/sampleQuestionCount, sampleAttemptCount, partialCount và wrongCount nếu > 0, khoảng thời gian 30 hoặc 90 ngày nếu có). Tuyệt đối không dùng số của mục khác.
+                8. Trường trend (một đoạn ngắn về độ ổn định và xu hướng của phạm vi đang xem):
+                   - Nếu requiresTrend = true (ít nhất một trong stability.code hoặc trend.code khác NOT_ENOUGH), bắt buộc có trường trend không rỗng.
+                   - Nếu cả hai đều là NOT_ENOUGH (requiresTrend = false), hãy bỏ qua trường trend; nếu có thì chỉ viết rằng chưa đủ lượt làm, không nhận xét ổn định hay xu hướng.
+                   - Tuyệt đối không nói ngược mã hệ thống (DECLINING không được viết là tiến bộ, IMPROVING không được viết là đi xuống, FLAT không được viết là tiến bộ hay đi xuống).
+                   - Chỉ được dùng các số stdDevPoints, deltaPoints, attemptCount của chính phạm vi đang xem (không dùng số của mục hay môn khác). Giữ đúng dấu + hoặc − của deltaPoints, làm tròn tối đa 1 chữ số thập phân (sai lệch <= 0,5), dùng đơn vị "điểm %".
+                9. Chỉ nêu biểu hiện quan sát được từ dữ liệu và câu căn cứ, không suy đoán nguyên nhân tâm lý hay nguyên nhân ngoài dữ liệu.
+                10. Nếu requiresNotEnoughDataNote = true, điền đối tượng notEnoughData gồm whatIsMissing và recommendedNextStep (dùng "lượt làm").
+                11. Chỉ dùng văn bản thuần và công thức LaTeX \\(...\\) hoặc \\[...\\]. Không dùng thẻ HTML, không chèn URL hay liên kết.
                 Định dạng JSON:
-                {"summary":"...","priorities":[{"targetKind":"TOPIC|SUBJECT","targetId":"uuid","focus":"...","evidence":"...","observation":"...","whyPriority":"...","nextAction":"...","selfCheck":"..."}],"strengths":[{"targetKind":"TOPIC|SUBJECT","targetId":"uuid","focus":"...","evidence":"...","keepUpAction":"..."}],"notEnoughData":{"whatIsMissing":"...","recommendedNextStep":"..."}}
+                {"summary":"...","priorities":[{"targetKind":"TOPIC|SUBJECT","targetId":"uuid","focus":"...","evidence":"...","observation":"...","whyPriority":"...","nextAction":"...","selfCheck":"...","practicePlan":"..."}],"strengths":[{"targetKind":"TOPIC|SUBJECT","targetId":"uuid","focus":"...","evidence":"...","keepUpAction":"..."}],"notEnoughData":{"whatIsMissing":"...","recommendedNextStep":"..."},"trend":"..."}
                 """;
     }
 
@@ -175,16 +375,23 @@ public class CommentaryPromptBuilder {
         return """
                 You are the Thi 360 practice analysis coach. Write the commentary in English and return a single valid JSON object with no surrounding text.
                 Strict rules:
-                1. Never re-label targets and never add or drop items compared to the system's focusTargets and strengthTargets lists.
+                1. Never re-label targets and never add or drop items compared to the system's focusTargets and strengthTargets lists. Always use "attempts" when referring to attempt counts.
                 2. If focusTargets is empty, priorities must be []. If strengthTargets is empty, strengths must be [].
-                3. Each item in priorities must match an exact (targetKind, targetId) from focusTargets and include all 6 non-empty fields: focus, evidence, observation, whyPriority, nextAction, selfCheck.
-                4. Each item in strengths must match an exact (targetKind, targetId) from strengthTargets and include all 3 non-empty fields: focus, evidence, keepUpAction.
-                5. Each evidence field must use only the exact numbers belonging to that target (correctCount/sampleQuestionCount, sampleAttemptCount, partialCount and wrongCount when > 0, and 30 or 90 days if applicable). Never mix numbers across targets.
-                6. Describe only observable patterns from the provided metrics and basis questions; never speculate on hidden causes.
-                7. When requiresNotEnoughDataNote is true, include notEnoughData with non-empty whatIsMissing and recommendedNextStep.
-                8. Use plain text and LaTeX \\(...\\) or \\[...\\] only. Never include HTML tags, URLs, or links.
+                3. Summary: when the current scope has an evaluated competency level (scopeLevel.code != NOT_ENOUGH for subject scope, or examLevel.level.code != NOT_ENOUGH for whole-exam scope), state that exact level (displayName) in summary. Never state a competency level or label for any scope or item with code NOT_ENOUGH; only describe what data is missing.
+                4. Each item in priorities must match an exact (targetKind, targetId) from focusTargets and include all 7 non-empty fields: focus, evidence, observation, whyPriority, nextAction, selfCheck, practicePlan.
+                5. Each priority's practicePlan must concisely interpret only that target's practicePlan from the payload: use the exact questionCount, mention levelName/levelCode only if present, and mention only the questionTypes listed. Never invent extra numbers, difficulty levels, or question types outside that target's practicePlan.
+                6. Each item in strengths must match an exact (targetKind, targetId) from strengthTargets and include all 3 non-empty fields: focus, evidence, keepUpAction.
+                7. Each evidence field must use only the exact numbers belonging to that target (correctCount/sampleQuestionCount, sampleAttemptCount, partialCount and wrongCount when > 0, and 30 or 90 days if applicable). Never mix numbers across targets.
+                8. Top-level trend field (one short paragraph on stability and trend for the current scope):
+                   - When requiresTrend is true (at least one of stability.code or trend.code is not NOT_ENOUGH), trend is REQUIRED and must be non-empty.
+                   - When both are NOT_ENOUGH (requiresTrend is false), omit trend; if included, state only that there are not enough attempts yet.
+                   - Never contradict system codes (never describe DECLINING as improving, IMPROVING as declining, or FLAT as improving/declining).
+                   - Use only stdDevPoints, deltaPoints, and attemptCount of the current scope (never numbers from other targets or subjects). Preserve the exact + or - sign of deltaPoints, round to an integer or 1 decimal place (tolerance <= 0.5), and use "percentage points" as the unit.
+                9. Describe only observable patterns from the provided metrics and basis questions; never speculate on hidden causes.
+                10. When requiresNotEnoughDataNote is true, include notEnoughData with non-empty whatIsMissing and recommendedNextStep.
+                11. Use plain text and LaTeX \\(...\\) or \\[...\\] only. Never include HTML tags, URLs, or links.
                 JSON schema:
-                {"summary":"...","priorities":[{"targetKind":"TOPIC|SUBJECT","targetId":"uuid","focus":"...","evidence":"...","observation":"...","whyPriority":"...","nextAction":"...","selfCheck":"..."}],"strengths":[{"targetKind":"TOPIC|SUBJECT","targetId":"uuid","focus":"...","evidence":"...","keepUpAction":"..."}],"notEnoughData":{"whatIsMissing":"...","recommendedNextStep":"..."}}
+                {"summary":"...","priorities":[{"targetKind":"TOPIC|SUBJECT","targetId":"uuid","focus":"...","evidence":"...","observation":"...","whyPriority":"...","nextAction":"...","selfCheck":"...","practicePlan":"..."}],"strengths":[{"targetKind":"TOPIC|SUBJECT","targetId":"uuid","focus":"...","evidence":"...","keepUpAction":"..."}],"notEnoughData":{"whatIsMissing":"...","recommendedNextStep":"..."},"trend":"..."}
                 """;
     }
 }

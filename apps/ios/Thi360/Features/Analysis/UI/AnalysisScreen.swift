@@ -384,6 +384,8 @@ struct AnalysisScreen: View {
                 isWholeExamScope: model.isWholeExamScope,
                 topicStats: model.topicStats,
                 selectedTopicId: viewModel.state.selectedProgressTopicId,
+                stability: model.stability,
+                trend: model.trend,
                 locale: locale,
                 onSelectTopic: { topicId in
                     viewModel.selectProgressTopic(topicId)
@@ -554,13 +556,44 @@ struct AnalysisScreen: View {
             if let scopeLabel = model.scopeLabel {
                 WrappingHStackLayout(horizontalSpacing: 8, verticalSpacing: 6) {
                     AnalysisLabelBadge(code: scopeLabel.code, locale: locale)
-                    if let reason = AnalysisFormat.missingReasonText(scopeLabel, locale: locale) {
-                        Text(reason)
-                            .font(.caption)
-                            .foregroundStyle(palette.textSecondaryColor)
-                            .fixedSize(horizontal: false, vertical: true)
+                    if let scopeLevel = model.level {
+                        AnalysisLevelChipView(
+                            level: scopeLevel,
+                            includeInterval: true,
+                            locale: locale,
+                            probeId: "analysis.summary.level"
+                        )
                     }
                 }
+                if let summary = AnalysisFormat.missingSummary(for: scopeLabel, locale: locale) {
+                    AnalysisMissingSummaryView(
+                        summary: summary,
+                        locale: locale,
+                        probePrefix: "analysis.summary.missing"
+                    )
+                }
+            } else if !model.isWholeExamScope, let scopeLevel = model.level {
+                AnalysisLevelChipView(
+                    level: scopeLevel,
+                    includeInterval: true,
+                    locale: locale,
+                    probeId: "analysis.summary.level"
+                )
+            }
+
+            if model.isWholeExamScope, let examLevel = model.examLevel {
+                examLevelSummaryRow(examLevel)
+            }
+
+            if let scopePlan = model.practicePlan,
+               scopePlan.kind == .practice,
+               !model.focusItems.isEmpty
+            {
+                AnalysisPracticePlanRow(
+                    plan: scopePlan,
+                    locale: locale,
+                    probeId: "analysis.summary.practicePlan"
+                )
             }
         }
         .padding(14)
@@ -575,6 +608,53 @@ struct AnalysisScreen: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("analysis.summary.card")
+    }
+
+    @ViewBuilder
+    private func examLevelSummaryRow(_ examLevel: AnalysisExamLevel) -> some View {
+        if examLevel.level.code == .notEnough {
+            let title = AnalysisStrings.text("analysis.examLevel.notEnough", locale: locale)
+            let subjectNames = examLevel.missingSubjects.map { $0.displayName(locale: locale) }
+            let missingSuffix: String? = subjectNames.isEmpty
+                ? nil
+                : AnalysisStrings.text(
+                    "analysis.examLevel.missingSubjects",
+                    locale: locale,
+                    replacements: ["subjects": subjectNames.joined(separator: ", ")]
+                )
+            let fullLine = [title, missingSuffix].compactMap { $0 }.joined(separator: " · ")
+
+            WrappingHStackLayout(horizontalSpacing: 6, verticalSpacing: 4) {
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.textColor)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let missingSuffix {
+                    Text("· \(missingSuffix)")
+                        .font(.caption)
+                        .foregroundStyle(palette.textSecondaryColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("analysis.summary.examLevel")
+            .resultProbe(id: "analysis.summary.examLevel", label: fullLine, value: "NOT_ENOUGH")
+        } else {
+            let label = AnalysisStrings.text("analysis.examLevel.label", locale: locale)
+            WrappingHStackLayout(horizontalSpacing: 8, verticalSpacing: 6) {
+                Text("\(label):")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.textColor)
+                AnalysisLevelChipView(
+                    level: examLevel.level,
+                    includeInterval: true,
+                    locale: locale,
+                    probeId: "analysis.summary.examLevel"
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     @ViewBuilder

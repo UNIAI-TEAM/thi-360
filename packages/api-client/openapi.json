@@ -2038,6 +2038,154 @@
         },
         "type" : "object"
       },
+      "AttemptEvaluation" : {
+        "description" : "Đánh giá năng lực cho riêng lượt thi này (R-17, R-18; không có nhãn Wilson hay cận Wilson)",
+        "properties" : {
+          "blank" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "correct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "difficultyStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AttemptEvaluationDifficultyStat"
+            },
+            "type" : "array"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/AttemptEvaluationLevel"
+          },
+          "partial" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pendingReview" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "questionTypeStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AttemptEvaluationQuestionTypeStat"
+            },
+            "type" : "array"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "wrong" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "AttemptEvaluationDifficultyStat" : {
+        "properties" : {
+          "blank" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "correct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/AttemptEvaluationLevel"
+          },
+          "levelCode" : {
+            "enum" : [ "NB", "TH", "VD", "VDC", "UNASSIGNED" ],
+            "type" : "string"
+          },
+          "levelItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "nameEn" : {
+            "type" : "string"
+          },
+          "nameVi" : {
+            "type" : "string"
+          },
+          "partial" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "total" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wrong" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "AttemptEvaluationLevel" : {
+        "properties" : {
+          "code" : {
+            "enum" : [ "EXCELLENT", "GOOD", "FAIR", "AVERAGE", "WEAK", "VERY_WEAK", "NOT_ENOUGH" ],
+            "type" : "string"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "AttemptEvaluationQuestionTypeStat" : {
+        "properties" : {
+          "blank" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "correct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/AttemptEvaluationLevel"
+          },
+          "partial" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "questionType" : {
+            "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "CLOZE", "MATCHING", "ESSAY" ],
+            "type" : "string"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "total" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wrong" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "AttemptExplanationsResponse" : {
         "properties" : {
           "attemptId" : {
@@ -2525,6 +2673,10 @@
           "endReason" : {
             "enum" : [ "SUBMITTED", "TIME_UP", "CHOICE_TIMEOUT", "FAULT_CLOSED" ],
             "type" : "string"
+          },
+          "evaluation" : {
+            "$ref" : "#/components/schemas/AttemptEvaluation",
+            "description" : "Đánh giá năng lực cho riêng lượt thi này (R-17); vắng mặt khi lượt lỗi hoặc chưa có câu đã chấm"
           },
           "examId" : {
             "format" : "uuid",
@@ -6458,6 +6610,9 @@
             "type" : "array"
           },
           "summary" : {
+            "type" : "string"
+          },
+          "trend" : {
             "type" : "string"
           }
         },
@@ -16207,6 +16362,56 @@
         },
         "type" : "object"
       },
+      "PracticeAnalysisDifficultyStat" : {
+        "properties" : {
+          "correct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
+          "levelCode" : {
+            "enum" : [ "NB", "TH", "VD", "VDC", "UNASSIGNED" ],
+            "type" : "string"
+          },
+          "levelItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "nameEn" : {
+            "type" : "string"
+          },
+          "nameVi" : {
+            "type" : "string"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "sampleQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisExamLevel" : {
+        "properties" : {
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
+          "missingSubjects" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisMissingSubject"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "PracticeAnalysisFilters" : {
         "properties" : {
           "availableKinds" : {
@@ -16252,9 +16457,15 @@
           "label" : {
             "$ref" : "#/components/schemas/PracticeAnalysisLabel"
           },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
           "partialCount" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "practicePlan" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisPracticePlan"
           },
           "sampleAttemptCount" : {
             "format" : "int32",
@@ -16396,6 +16607,33 @@
         },
         "type" : "object"
       },
+      "PracticeAnalysisLevelView" : {
+        "properties" : {
+          "code" : {
+            "enum" : [ "EXCELLENT", "GOOD", "FAIR", "AVERAGE", "WEAK", "VERY_WEAK", "NOT_ENOUGH" ],
+            "type" : "string"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "wilsonLower" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "wilsonUpper" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
       "PracticeAnalysisMilestone" : {
         "properties" : {
           "fromLabel" : {
@@ -16446,6 +16684,43 @@
         },
         "type" : "object"
       },
+      "PracticeAnalysisMissingStrandRef" : {
+        "properties" : {
+          "missingCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "strandKey" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisMissingSubject" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "nameEn" : {
+            "type" : "string"
+          },
+          "nameVi" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "NOT_ENOUGH", "NOT_PRACTICED" ],
+            "type" : "string"
+          },
+          "subjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "PracticeAnalysisNotice" : {
         "properties" : {
           "code" : {
@@ -16456,6 +16731,47 @@
               "type" : "object"
             },
             "type" : "object"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisPracticePlan" : {
+        "properties" : {
+          "coverageUnknown" : {
+            "type" : "boolean"
+          },
+          "kind" : {
+            "enum" : [ "PRACTICE", "FILL_GAP" ],
+            "type" : "string"
+          },
+          "levelCode" : {
+            "enum" : [ "NB", "TH", "VD", "VDC" ],
+            "type" : "string"
+          },
+          "missingAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingStrands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisMissingStrandRef"
+            },
+            "type" : "array"
+          },
+          "questionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "questionTypes" : {
+            "items" : {
+              "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "CLOZE", "MATCHING", "ESSAY" ],
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         "type" : "object"
@@ -16536,6 +16852,47 @@
         },
         "type" : "object"
       },
+      "PracticeAnalysisQuestionTypeStat" : {
+        "properties" : {
+          "correct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "label" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
+          "missingQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "partial" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "questionType" : {
+            "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "CLOZE", "MATCHING", "ESSAY" ],
+            "type" : "string"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "sampleQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wrong" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PracticeAnalysisResponse" : {
         "description" : "Kết quả phân tích luyện thi của học viên theo kỳ thi, phạm vi và khoảng thời gian (R-8, R-9)",
         "properties" : {
@@ -16549,6 +16906,15 @@
           },
           "crossSubjectPriorityEnabled" : {
             "type" : "boolean"
+          },
+          "difficultyStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisDifficultyStat"
+            },
+            "type" : "array"
+          },
+          "examLevel" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisExamLevel"
           },
           "filters" : {
             "$ref" : "#/components/schemas/PracticeAnalysisFilters"
@@ -16565,15 +16931,27 @@
             },
             "type" : "array"
           },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
           "notices" : {
             "items" : {
               "$ref" : "#/components/schemas/PracticeAnalysisNotice"
             },
             "type" : "array"
           },
+          "practicePlan" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisPracticePlan"
+          },
           "progress" : {
             "items" : {
               "$ref" : "#/components/schemas/PracticeAnalysisProgressPoint"
+            },
+            "type" : "array"
+          },
+          "questionTypeStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisQuestionTypeStat"
             },
             "type" : "array"
           },
@@ -16587,6 +16965,9 @@
           },
           "scopeLabel" : {
             "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "stability" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisStability"
           },
           "strengthItems" : {
             "items" : {
@@ -16608,6 +16989,28 @@
               "$ref" : "#/components/schemas/PracticeAnalysisTopicRow"
             },
             "type" : "array"
+          },
+          "trend" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisTrend"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisStability" : {
+        "properties" : {
+          "attemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "code" : {
+            "enum" : [ "STEADY", "VARIABLE", "ERRATIC", "NOT_ENOUGH" ],
+            "type" : "string"
+          },
+          "stdDevPoints" : {
+            "format" : "double",
+            "maximum" : 50,
+            "minimum" : 0,
+            "type" : "number"
           }
         },
         "type" : "object"
@@ -16648,6 +17051,9 @@
           },
           "label" : {
             "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
           },
           "sampleAttemptCount" : {
             "format" : "int32",
@@ -16737,12 +17143,18 @@
           "label" : {
             "$ref" : "#/components/schemas/PracticeAnalysisLabel"
           },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
           "mandatory" : {
             "type" : "boolean"
           },
           "partialCount" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "practicePlan" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisPracticePlan"
           },
           "practiceStatus" : {
             "type" : "string"
@@ -16921,9 +17333,15 @@
           "label" : {
             "$ref" : "#/components/schemas/PracticeAnalysisLabel"
           },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
           "partialCount" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "practicePlan" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisPracticePlan"
           },
           "sampleAttemptCount" : {
             "format" : "int32",
@@ -16949,6 +17367,25 @@
           "wrongCount" : {
             "format" : "int32",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisTrend" : {
+        "properties" : {
+          "attemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "code" : {
+            "enum" : [ "IMPROVING", "DECLINING", "FLAT", "NOT_ENOUGH" ],
+            "type" : "string"
+          },
+          "deltaPoints" : {
+            "format" : "double",
+            "maximum" : 100,
+            "minimum" : -100,
+            "type" : "number"
           }
         },
         "type" : "object"
@@ -17574,6 +18011,9 @@
             "type" : "string"
           },
           "observation" : {
+            "type" : "string"
+          },
+          "practicePlan" : {
             "type" : "string"
           },
           "selfCheck" : {

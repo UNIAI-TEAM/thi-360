@@ -288,6 +288,10 @@ struct ResultView: View {
                     totalScoreCard(result)
                 }
 
+                if let evaluation = result.evaluation {
+                    ResultEvaluationSectionView(evaluation: evaluation, locale: locale)
+                }
+
                 if result.isVact, !result.vactComponents.isEmpty {
                     ResultVactComponentsSection(
                         components: result.vactComponents,

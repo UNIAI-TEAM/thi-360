@@ -8,9 +8,11 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -248,6 +250,7 @@ class AttemptResultIT extends AbstractAttemptDsIT {
         JsonNode json = objectMapper.readTree(body);
         assertThat(json.path("state").asText()).isEqualTo("GRADING_ERROR");
         assertThat(json.has("gradingError")).isFalse();
+        assertThat(json.has("evaluation")).isFalse();
         assertThat(json.path("statusMessage").asText())
                 .isEqualTo("Bài làm đã được ghi nhận, kết quả đang được xử lý");
         assertThat(json.path("rawScore").isMissingNode() || json.path("rawScore").isNull()).isTrue();
@@ -566,6 +569,250 @@ class AttemptResultIT extends AbstractAttemptDsIT {
         assertThat(jsonAfter.path("compensated").asBoolean()).isTrue();
         assertThat(jsonAfter.path("faultMessage").asText())
                 .contains("Lượt bị ảnh hưởng bởi lỗi hệ thống, đã cấp bù 1 lượt");
+        assertThat(jsonBefore.has("evaluation")).isFalse();
+        assertThat(jsonAfter.has("evaluation")).isFalse();
+    }
+
+    @Test
+    void evaluationReflectsPendingReviewThenUpdatesAfterGradingAndOmitsWhenOnlyPending() throws Exception {
+        UUID student = createStudent("res-eval-pending");
+        GrantOrderResult.Line grant = grant(student, "DS-BCA-FULL-MINI", 2, List.of());
+        Attempt attempt = startAndAwaitOpen(
+                student, UUID.randomUUID().toString(), grant.entitlementId(), new PreChoiceInput("CA2", null));
+        UUID sessionId = claimSession(student, attempt.getId());
+        List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
+        List<AttemptItem> issued = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId());
+
+        AttemptItem essayItem = issued.stream()
+                .filter(i -> i.getQuestionType() == QuestionType.ESSAY)
+                .findFirst()
+                .orElseThrow();
+        AttemptItem part2Sc = issued.stream()
+                .filter(i -> i.getPartId().equals(parts.get(1).getId())
+                        && i.getQuestionType() == QuestionType.SINGLE_CHOICE)
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(performFinishPart(
+                        student, attempt.getId(), parts.get(0).getId(), sessionId,
+                        new FinishPartRequest(List.of(
+                                new FinalAnswerChange(essayItem.getId(), 1L, new AnswerValue.Essay("<p>Bài viết</p>", 2)))))
+                        .getResponse().getStatus())
+                .isEqualTo(200);
+        assertThat(performFinishPart(
+                        student, attempt.getId(), parts.get(1).getId(), sessionId,
+                        new FinishPartRequest(List.of(
+                                new FinalAnswerChange(part2Sc.getId(), 1L,
+                                        new AnswerValue.SingleChoice(firstCorrectOptionId(part2Sc))))))
+                        .getResponse().getStatus())
+                .isEqualTo(200);
+        assertThat(performSubmit(
+                        student, attempt.getId(), UUID.randomUUID().toString(), sessionId,
+                        new SubmitAttemptRequest(List.of()))
+                        .getResponse().getStatus())
+                .isEqualTo(200);
+        outboxRelay.relayBatch(500);
+
+        MvcResult pendingRes = mockMvc.perform(
+                        get("/api/v1/me/attempts/{id}/result", attempt.getId())
+                                .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andReturn();
+        assertThat(pendingRes.getResponse().getStatus()).isEqualTo(200);
+        JsonNode pendingJson = objectMapper.readTree(pendingRes.getResponse().getContentAsString());
+        JsonNode pendingEval = pendingJson.path("evaluation");
+        assertThat(pendingEval.isObject()).isTrue();
+        int gradedBefore = pendingEval.path("correct").asInt()
+                + pendingEval.path("partial").asInt()
+                + pendingEval.path("wrong").asInt()
+                + pendingEval.path("blank").asInt();
+        int correctBefore = pendingEval.path("correct").asInt();
+        assertThat(pendingEval.path("pendingReview").asInt()).isEqualTo(1);
+        assertThat(gradedBefore).isPositive();
+        assertThat(correctBefore).isEqualTo(1);
+        assertThat(pendingEval.path("rate").asDouble()).isEqualTo((double) correctBefore / gradedBefore);
+        assertThat(pendingEval.path("level").has("wilsonLower")).isFalse();
+        assertThat(pendingEval.path("level").has("wilsonUpper")).isFalse();
+        for (JsonNode qt : pendingEval.path("questionTypeStats")) {
+            assertThat(qt.path("questionType").asText()).isNotEqualTo("ESSAY");
+            assertThat(qt.path("questionType").asText()).isNotEqualTo("QUESTION_SET");
+            assertThat(qt.has("label")).isFalse();
+        }
+
+        jdbc.update(
+                "UPDATE attempt.attempt_item SET outcome = 'CORRECT', earned_points = points_max WHERE id = ?",
+                essayItem.getId());
+        jdbc.update(
+                "UPDATE attempt.attempt SET state = 'SCORED', graded_at = now() WHERE id = ?",
+                attempt.getId());
+
+        MvcResult scoredRes = mockMvc.perform(
+                        get("/api/v1/me/attempts/{id}/result", attempt.getId())
+                                .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andReturn();
+        assertThat(scoredRes.getResponse().getStatus()).isEqualTo(200);
+        JsonNode scoredEval = objectMapper.readTree(scoredRes.getResponse().getContentAsString()).path("evaluation");
+        assertThat(scoredEval.path("pendingReview").asInt()).isZero();
+        assertThat(scoredEval.path("correct").asInt()).isEqualTo(correctBefore + 1);
+        assertThat(scoredEval.path("rate").asDouble()).isEqualTo((double) (correctBefore + 1) / (gradedBefore + 1));
+        JsonNode essayRow = findByField(scoredEval.path("questionTypeStats"), "questionType", "ESSAY");
+        assertThat(essayRow).isNotNull();
+        assertThat(essayRow.path("total").asInt()).isEqualTo(1);
+        assertThat(essayRow.path("correct").asInt()).isEqualTo(1);
+        assertThat(essayRow.path("level").path("code").asText()).isEqualTo("NOT_ENOUGH");
+        assertThat(essayRow.path("level").has("rate")).isFalse();
+
+        jdbc.update(
+                "UPDATE attempt.attempt_item SET outcome = 'PENDING_REVIEW', earned_points = NULL WHERE attempt_id = ? AND question_type <> 'QUESTION_SET'",
+                attempt.getId());
+        jdbc.update("UPDATE attempt.attempt SET state = 'PENDING_REVIEW' WHERE id = ?", attempt.getId());
+
+        MvcResult onlyPendingRes = mockMvc.perform(
+                        get("/api/v1/me/attempts/{id}/result", attempt.getId())
+                                .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andReturn();
+        assertThat(onlyPendingRes.getResponse().getStatus()).isEqualTo(200);
+        assertThat(objectMapper.readTree(onlyPendingRes.getResponse().getContentAsString()).has("evaluation")).isFalse();
+    }
+
+    @Test
+    void evaluationReflectsDifficultyUpdateCountsRepeatedQuestionsAndKeepsAborted409() throws Exception {
+        UUID student = createStudent("res-eval-diff");
+        GrantOrderResult.Line grant = grant(student, "DS-HSA-PART-MATH-MINI", 3, List.of());
+
+        Attempt first = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), null);
+        UUID firstSession = claimSession(student, first.getId());
+        assertThat(performSubmit(
+                        student, first.getId(), UUID.randomUUID().toString(), firstSession,
+                        new SubmitAttemptRequest(List.of()))
+                        .getResponse().getStatus())
+                .isEqualTo(200);
+        outboxRelay.relayBatch(500);
+
+        Attempt second = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), null);
+        UUID secondSession = claimSession(student, second.getId());
+        List<AttemptItem> secondItems = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(second.getId());
+        AttemptItem targetItem = secondItems.stream()
+                .filter(i -> i.isInScope() && i.getQuestionType() != QuestionType.QUESTION_SET)
+                .findFirst()
+                .orElseThrow();
+        List<FinalAnswerChange> finals = targetItem.getQuestionType() == QuestionType.SINGLE_CHOICE
+                ? List.of(new FinalAnswerChange(
+                        targetItem.getId(), 1L, new AnswerValue.SingleChoice(firstCorrectOptionId(targetItem))))
+                : List.of();
+        assertThat(performSubmit(
+                        student, second.getId(), UUID.randomUUID().toString(), secondSession,
+                        new SubmitAttemptRequest(finals))
+                        .getResponse().getStatus())
+                .isEqualTo(200);
+        outboxRelay.relayBatch(500);
+
+        Set<UUID> firstQuestionIds = new HashSet<>();
+        for (AttemptItem item : attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(first.getId())) {
+            if (item.isInScope() && item.getQuestionType() != QuestionType.QUESTION_SET) {
+                firstQuestionIds.add(item.getQuestionId());
+            }
+        }
+        List<AttemptItem> secondCountable = secondItems.stream()
+                .filter(i -> i.isInScope() && i.getQuestionType() != QuestionType.QUESTION_SET)
+                .toList();
+        UUID targetQuestionId = targetItem.getQuestionId();
+        if (secondCountable.stream().map(AttemptItem::getQuestionId).noneMatch(firstQuestionIds::contains)) {
+            targetQuestionId = firstQuestionIds.iterator().next();
+            jdbc.update(
+                    "UPDATE attempt.attempt_item SET question_id = ? WHERE id = ?",
+                    targetQuestionId, targetItem.getId());
+        }
+
+        UUID thId = levelItemId("TH");
+        UUID vdId = levelItemId("VD");
+        UUID originalLevelId = jdbc.queryForObject(
+                "SELECT level_item_id FROM questionbank.question WHERE id = ?",
+                UUID.class,
+                targetQuestionId);
+        try {
+            jdbc.update(
+                    "UPDATE questionbank.question SET level_item_id = ? WHERE id = ?",
+                    thId, targetQuestionId);
+
+            MvcResult beforeRes = mockMvc.perform(
+                            get("/api/v1/me/attempts/{id}/result", second.getId())
+                                    .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                    .andReturn();
+            assertThat(beforeRes.getResponse().getStatus()).isEqualTo(200);
+            JsonNode beforeEval = objectMapper.readTree(beforeRes.getResponse().getContentAsString()).path("evaluation");
+            int evalTotal = beforeEval.path("correct").asInt()
+                    + beforeEval.path("partial").asInt()
+                    + beforeEval.path("wrong").asInt()
+                    + beforeEval.path("blank").asInt();
+            assertThat(evalTotal).isEqualTo(secondCountable.size());
+            int thBefore = rowTotal(beforeEval.path("difficultyStats"), "TH");
+            int vdBefore = rowTotal(beforeEval.path("difficultyStats"), "VD");
+            assertThat(thBefore).isPositive();
+
+            jdbc.update(
+                    "UPDATE questionbank.question SET level_item_id = ? WHERE id = ?",
+                    vdId, targetQuestionId);
+
+            MvcResult afterRes = mockMvc.perform(
+                            get("/api/v1/me/attempts/{id}/result", second.getId())
+                                    .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                    .andReturn();
+            assertThat(afterRes.getResponse().getStatus()).isEqualTo(200);
+            JsonNode afterEval = objectMapper.readTree(afterRes.getResponse().getContentAsString()).path("evaluation");
+            assertThat(rowTotal(afterEval.path("difficultyStats"), "TH")).isEqualTo(thBefore - 1);
+            assertThat(rowTotal(afterEval.path("difficultyStats"), "VD")).isEqualTo(vdBefore + 1);
+            for (JsonNode row : afterEval.path("difficultyStats")) {
+                int total = row.path("total").asInt();
+                if (total < 10) {
+                    assertThat(row.path("level").path("code").asText()).isEqualTo("NOT_ENOUGH");
+                    assertThat(row.path("level").has("rate")).isFalse();
+                } else {
+                    assertThat(row.path("level").path("code").asText()).isNotEqualTo("NOT_ENOUGH");
+                    assertThat(row.path("level").path("rate").isNumber()).isTrue();
+                }
+            }
+        } finally {
+            jdbc.update(
+                    "UPDATE questionbank.question SET level_item_id = ? WHERE id = ?",
+                    originalLevelId, targetQuestionId);
+        }
+
+        Attempt aborted = startAndAwaitOpen(student, UUID.randomUUID().toString(), grant.entitlementId(), null);
+        jdbc.update("UPDATE attempt.attempt SET state = 'ABORTED' WHERE id = ?", aborted.getId());
+        MvcResult abortedRes = mockMvc.perform(
+                        get("/api/v1/me/attempts/{id}/result", aborted.getId())
+                                .with(AttemptTestFixtures.asExamUser(student, "learner")))
+                .andReturn();
+        assertThat(abortedRes.getResponse().getStatus()).isEqualTo(409);
+        assertThat(objectMapper.readTree(abortedRes.getResponse().getContentAsString()).path("code").asText())
+                .isEqualTo("ATTEMPT_NOT_FINISHED");
+    }
+
+    private UUID levelItemId(String code) {
+        return jdbc.queryForObject(
+                """
+                SELECT ci.id
+                FROM catalog.catalog_item ci
+                JOIN catalog.catalog_group cg ON cg.id = ci.group_id
+                WHERE cg.code = 'QUESTION_LEVEL' AND UPPER(ci.code) = ?
+                LIMIT 1
+                """,
+                UUID.class,
+                code);
+    }
+
+    private static JsonNode findByField(JsonNode array, String field, String value) {
+        for (JsonNode node : array) {
+            if (value.equals(node.path(field).asText())) {
+                return node;
+            }
+        }
+        return null;
+    }
+
+    private static int rowTotal(JsonNode difficultyStats, String levelCode) {
+        JsonNode row = findByField(difficultyStats, "levelCode", levelCode);
+        return row == null ? 0 : row.path("total").asInt();
     }
 
     private String firstCorrectOptionId(AttemptItem item) {

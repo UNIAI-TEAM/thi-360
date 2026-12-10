@@ -354,9 +354,10 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
                         .with(AttemptTestFixtures.asExamUser(student, "learner")))
                 .andReturn();
         assertThat(secondReview.getResponse().getStatus()).isEqualTo(200);
-        String secondReviewBody = secondReview.getResponse().getContentAsString();
-        ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(secondReviewBody);
-        assertThat(objectMapper.readTree(secondReviewBody).has("resultView")).isFalse();
+        // D-16: a finished attempt's review always shows solutions, so the answer-leak guard does not apply here.
+        JsonNode secondReviewJson = objectMapper.readTree(secondReview.getResponse().getContentAsString());
+        assertThat(secondReviewJson.path("items").isEmpty()).isFalse();
+        assertThat(secondReviewJson.has("resultView")).isFalse();
     }
 
     private record SetIds(UUID parentId, UUID tfChildId, UUID matchChildId, UUID scChildId) {}

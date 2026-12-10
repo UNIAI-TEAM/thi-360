@@ -1594,6 +1594,23 @@
       "TIME_UP": "Hết giờ"
     },
     "endReasonUnknown": "Lượt thi đã kết thúc",
+    "evaluation": {
+      "columns": {
+        "blank": "Bỏ trống",
+        "correct": "Đúng",
+        "difficulty": "Mức độ",
+        "level": "Mức",
+        "partial": "Một phần",
+        "questionType": "Dạng câu",
+        "rate": "Tỷ lệ",
+        "total": "Số câu",
+        "wrong": "Sai"
+      },
+      "difficultyTitle": "Theo mức độ khó",
+      "provisional": "Tạm tính, còn {count} câu chờ chấm",
+      "questionTypesTitle": "Theo dạng câu",
+      "title": "Đánh giá lượt này"
+    },
     "errorDescription": "Kiểm tra kết nối mạng rồi thử lại.",
     "errorTitle": "Không tải được kết quả lượt thi",
     "eyebrow": "Kết quả lượt thi",
@@ -2203,11 +2220,19 @@
       "UNPRACTICED": "Chưa luyện"
     },
     "missing": {
-      "questionsOnly": "{sample}/{required} câu khác nhau qua {attempts, plural, other {# lượt}}, cần thêm {missingQuestions} câu mới.",
-      "attemptsOnly": "{sample}/{required} câu khác nhau qua {attempts, plural, other {# lượt}}, cần thêm {missingAttempts} lượt khác có câu mới.",
-      "questionsAndAttempts": "{sample}/{required} câu khác nhau qua {attempts, plural, other {# lượt}}, cần thêm {missingQuestions} câu mới và {missingAttempts} lượt đóng góp.",
-      "strand": "Chưa đủ độ phủ để đánh giá cả môn: mạch {name} có {actual}/{required} câu, cần thêm {missing} câu.",
-      "coverageUnknown": "Chưa đủ dữ liệu: chưa xác định được độ phủ."
+      "lead": "Cần làm thêm trước khi hệ thống chọn được phần cần ôn",
+      "subjectColumn": "Môn",
+      "haveColumn": "Hiện có",
+      "needColumn": "Cần thêm",
+      "needPrefix": "Cần thêm",
+      "have": "{sample}/{required} câu · {attempts} lượt làm",
+      "needQuestions": "{count} câu mới",
+      "needAttempts": "{count} lượt làm",
+      "needStrands": "{count} mạch chưa đủ",
+      "needCoverageUnknown": "chưa xác định được độ phủ",
+      "showStrands": "Xem {count} mạch chưa đủ",
+      "hideStrands": "Ẩn {count} mạch chưa đủ",
+      "strandItem": "{name}: {actual}/{required} câu, cần thêm {missing}"
     },
     "focus": {
       "title": "Nên ôn gì trước?",
@@ -2229,8 +2254,10 @@
         "observation": "Quan sát",
         "whyPriority": "Ưu tiên",
         "nextAction": "Làm ngay",
-        "selfCheck": "Tự kiểm"
+        "selfCheck": "Tự kiểm",
+        "practicePlan": "Luyện tiếp"
       },
+      "trendLabel": "Nhận xét xu hướng (AI)",
       "strengthKeepUp": "Gợi ý duy trì",
       "notEnoughMissing": "Còn thiếu",
       "notEnoughNextStep": "Việc nên làm"
@@ -2289,6 +2316,7 @@
         "blank": "Trống",
         "partial": "Một phần",
         "accuracy": "Tỷ lệ đúng",
+        "level": "Mức",
         "label": "Nhãn"
       },
       "topicColumns": {
@@ -2297,10 +2325,89 @@
         "correct": "Đúng",
         "partial": "Một phần",
         "blank": "Trống",
+        "level": "Mức",
         "label": "Nhãn",
         "basis": "Câu căn cứ"
       },
       "empty": "Chưa có thống kê chi tiết trong phạm vi này."
+    },
+    "levels": {
+      "EXCELLENT": "Rất tốt",
+      "GOOD": "Tốt",
+      "FAIR": "Khá",
+      "AVERAGE": "Trung bình",
+      "WEAK": "Yếu",
+      "VERY_WEAK": "Rất yếu",
+      "NOT_ENOUGH": "Chưa đủ dữ liệu đánh giá",
+      "withRate": "{level} · {rate}",
+      "withRange": "{level} · {rate} (khoảng {low}–{high}%)"
+    },
+    "examLevel": {
+      "label": "Mức kỳ thi",
+      "notEnough": "Chưa đủ dữ liệu đánh giá kỳ thi",
+      "missingSubjects": "Thiếu: {subjects}"
+    },
+    "questionTypes": {
+      "SINGLE_CHOICE": "Một đáp án",
+      "MULTIPLE_CHOICE": "Nhiều đáp án",
+      "TRUE_FALSE": "Đúng/Sai",
+      "SHORT_ANSWER": "Trả lời ngắn",
+      "CLOZE": "Điền khuyết",
+      "MATCHING": "Ghép nối",
+      "ESSAY": "Tự luận"
+    },
+    "difficultyLevels": {
+      "NB": "Nhận biết",
+      "TH": "Thông hiểu",
+      "VD": "Vận dụng",
+      "VDC": "Vận dụng cao",
+      "UNASSIGNED": "Chưa gán mức độ"
+    },
+    "questionTypeStats": {
+      "title": "Theo dạng câu",
+      "tableLabel": "Bảng thống kê theo dạng câu",
+      "needMore": "cần thêm {count} câu",
+      "columns": {
+        "questionType": "Dạng câu",
+        "sample": "Mẫu",
+        "correct": "Đúng",
+        "partial": "Một phần",
+        "wrong": "Sai",
+        "rate": "Tỷ lệ",
+        "level": "Mức",
+        "label": "Nhãn"
+      }
+    },
+    "difficultyStats": {
+      "title": "Theo mức độ khó",
+      "tableLabel": "Bảng thống kê theo mức độ khó",
+      "columns": {
+        "difficulty": "Mức độ",
+        "sample": "Mẫu",
+        "correct": "Đúng",
+        "rate": "Tỷ lệ",
+        "level": "Mức"
+      }
+    },
+    "stability": {
+      "label": "Ổn định",
+      "STEADY": "Ổn định",
+      "VARIABLE": "Dao động",
+      "ERRATIC": "Thất thường",
+      "NOT_ENOUGH": "Chưa đủ lượt",
+      "withPoints": "{status} · lệch {points} điểm %"
+    },
+    "trend": {
+      "label": "Xu hướng",
+      "IMPROVING": "Tiến bộ",
+      "DECLINING": "Đi xuống",
+      "FLAT": "Giữ mức",
+      "NOT_ENOUGH": "Chưa đủ lượt",
+      "withPoints": "{status} · {points} điểm % so với nửa đầu"
+    },
+    "practicePlan": {
+      "label": "Luyện tiếp",
+      "questionCount": "{count, plural, other {# câu}}"
     }
   }
 }

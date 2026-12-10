@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.result
 
+import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -9,7 +10,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import vn.unicom.thi360.core.network.ApiResult
+import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.session.SessionCleanup
+import vn.unicom.thi360.feature.analysis.AnalysisCompetencyLevelCode
 import vn.unicom.thi360.testing.ContractFakeServer
 
 class ResultRepositoryTest {
@@ -125,5 +128,66 @@ class ResultRepositoryTest {
         val rev = repository.review("not-a-uuid")
         assertTrue(rev is ApiResult.HttpFailure && rev.statusCode == 404)
         assertEquals(0, server.totalRequestCount)
+    }
+
+    @Test
+    fun cr1ResultEvaluationFixturesDecodeAndMapFullPendingAndAbsent() = runTest {
+        fun readCr1(name: String): String {
+            val contractsDir = checkNotNull(ContractFixtureLoader.openApiSpecFile().parentFile?.parentFile)
+            return File(contractsDir, "fixtures/cr1/$name").readText(Charsets.UTF_8)
+        }
+
+        server.respondJson(
+            "GET",
+            "/api/v1/me/attempts/${ResultTestFixtures.ATTEMPT_UUID_1}/result",
+            200,
+            readCr1("result-evaluation-full.json"),
+        )
+        server.respondJson(
+            "GET",
+            "/api/v1/me/attempts/${ResultTestFixtures.ATTEMPT_UUID_2}/result",
+            200,
+            readCr1("result-evaluation-pending.json"),
+        )
+        server.respondJson(
+            "GET",
+            "/api/v1/me/attempts/${ResultTestFixtures.ATTEMPT_UUID_3}/result",
+            200,
+            readCr1("result-without-evaluation.json"),
+        )
+
+        val stack = ResultTestFixtures.createSignedInStack(server = server)
+        val repository = ResultRepository.fromSessionStack(stack)
+
+        val fullOutcome = repository.result(ResultTestFixtures.ATTEMPT_UUID_1)
+        assertTrue(fullOutcome is ApiResult.Success)
+        val fullEval = ResultEvaluationMapper.map((fullOutcome as ApiResult.Success).data.evaluation)
+        assertNotNull(fullEval)
+        assertEquals(AnalysisCompetencyLevelCode.VERY_WEAK, fullEval!!.level.code)
+        assertEquals(0.06, fullEval.rate!!, 1e-9)
+        assertEquals(3, fullEval.correct)
+        assertEquals(9, fullEval.wrong)
+        assertEquals(38, fullEval.blank)
+        assertEquals(0, fullEval.pendingReview)
+        assertEquals(2, fullEval.questionTypeStats.size)
+        assertEquals(AnalysisCompetencyLevelCode.VERY_WEAK, fullEval.questionTypeStats[0].level?.code)
+        assertEquals(AnalysisCompetencyLevelCode.NOT_ENOUGH, fullEval.questionTypeStats[1].level?.code)
+        assertEquals(3, fullEval.difficultyStats.size)
+        assertEquals("UNASSIGNED", fullEval.difficultyStats[2].levelCode)
+        assertEquals(AnalysisCompetencyLevelCode.NOT_ENOUGH, fullEval.difficultyStats[2].level?.code)
+
+        val pendingOutcome = repository.result(ResultTestFixtures.ATTEMPT_UUID_2)
+        assertTrue(pendingOutcome is ApiResult.Success)
+        val pendingEval = ResultEvaluationMapper.map((pendingOutcome as ApiResult.Success).data.evaluation)
+        assertNotNull(pendingEval)
+        assertEquals(AnalysisCompetencyLevelCode.FAIR, pendingEval!!.level.code)
+        assertEquals(12, pendingEval.correct)
+        assertEquals(6, pendingEval.wrong)
+        assertEquals(2, pendingEval.pendingReview)
+
+        val absentOutcome = repository.result(ResultTestFixtures.ATTEMPT_UUID_3)
+        assertTrue(absentOutcome is ApiResult.Success)
+        assertNull((absentOutcome as ApiResult.Success).data.evaluation)
+        assertNull(ResultEvaluationMapper.map(absentOutcome.data.evaluation))
     }
 }

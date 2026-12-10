@@ -5,12 +5,15 @@ import java.util.List;
 
 public final class LabelRules {
 
-    public static final int RULE_VERSION = 1;
+    public static final int RULE_VERSION = 2;
     public static final int TOPIC_MIN_QUESTIONS = 25;
     public static final int TOPIC_MIN_ATTEMPTS = 2;
     public static final int SUBJECT_MIN_QUESTIONS = 45;
     public static final int SUBJECT_MIN_ATTEMPTS = 3;
     public static final int STRAND_MIN_QUESTIONS = 5;
+    public static final int QUESTION_TYPE_MIN_QUESTIONS = 10;
+    public static final int QUESTION_TYPE_MIN_ATTEMPTS = 1;
+    public static final int DIFFICULTY_MIN_QUESTIONS = 10;
     public static final double STRENGTH_LOWER_THRESHOLD = 0.70;
     public static final double NEEDS_WORK_UPPER_THRESHOLD = 0.60;
 
@@ -67,7 +70,7 @@ public final class LabelRules {
         return classifyWilson(sampleQuestions, correctCount, partialCount);
     }
 
-    private static Label classifyWilson(int sampleQuestions, int correctCount, int partialCount) {
+    static Label classifyWilson(int sampleQuestions, int correctCount, int partialCount) {
         double lower = Wilson.lower(correctCount, sampleQuestions);
         double upper = Wilson.upper(correctCount + partialCount, sampleQuestions);
         if (lower >= STRENGTH_LOWER_THRESHOLD) {

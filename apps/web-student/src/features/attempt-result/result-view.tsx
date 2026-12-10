@@ -70,6 +70,7 @@ import {
   resolveResultStatusTone,
 } from "./format";
 import { AnimatedScore } from "./animated-score";
+import { AttemptEvaluationSection } from "./attempt-evaluation-section";
 import { SegmentBreakdownSection } from "./segment-breakdown-section";
 import { ThinkingSubsections } from "./thinking-subsections";
 import { useAttemptResultQuery } from "./use-attempt-result-query";
@@ -1026,6 +1027,10 @@ function LoadedResultContent({
             )}
           </div>
         </section>
+      )}
+
+      {(result.state === "SCORED" || result.state === "PENDING_REVIEW") && result.evaluation && (
+        <AttemptEvaluationSection evaluation={result.evaluation} locale={locale} />
       )}
 
       {isVact && result.vactComponents && result.vactComponents.length > 0 && (

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.within;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class LabelRulesTest {
@@ -80,5 +81,25 @@ class LabelRulesTest {
 
         Label eligibleNeedsWork = LabelRules.evaluateSubject(3, 45, 3, 18, 0, List.of(s1, s2), false);
         assertThat(eligibleNeedsWork).isInstanceOf(Label.NeedsWork.class);
+    }
+
+    @Test
+    void ac7_d27_tenOverlappingStrandsWith45DistinctQuestionsAcross3AttemptsIsEligible() {
+        UUID sharedNode = UUID.randomUUID();
+        List<Strand> tenStrands = IntStream.range(0, 10)
+                .mapToObj(i -> new Strand(
+                        "s-" + i,
+                        "Mạch " + i,
+                        Strand.Source.REQUIRED_GROUP,
+                        Set.of(sharedNode, UUID.randomUUID()),
+                        5,
+                        5))
+                .toList();
+
+        // D-27: subject threshold remains 45 distinct questions (not Max(45, 5*m)=50) when each strand has >= 5.
+        Label label = LabelRules.evaluateSubject(3, 45, 3, 32, 0, tenStrands, false);
+        assertThat(label.isEligible()).isTrue();
+        assertThat(label).isInstanceOf(Label.Neutral.class);
+        assertThat(LabelRules.RULE_VERSION).isEqualTo(2);
     }
 }

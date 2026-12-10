@@ -8,26 +8,36 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisBasisItem
+import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisDifficultyStat
+import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisExamLevel
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisFocusItem
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisFullScore
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisKindOption
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisLabel
+import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisLevelView
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisMilestone
+import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisMissingStrandRef
+import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisMissingSubject
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisNotice
+import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisPracticePlan
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisProgressPoint
+import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisQuestionTypeStat
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisResponse
+import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisStability
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisStrengthItem
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisSubjectOption
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisSubjectRow
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisSuggestions
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisSummary
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisTopicRow
+import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisTrend
 import vn.unicom.thi360.core.preferences.AppLocale
 
 object AnalysisMapper {
@@ -60,6 +70,13 @@ object AnalysisMapper {
             subjectStats = response.subjectStats.orEmpty().mapNotNull(::mapSubjectRow),
             topicStats = response.topicStats.orEmpty().mapNotNull(::mapTopicRow),
             notices = response.notices.orEmpty().mapNotNull(::mapNotice),
+            level = mapLevelView(response.level),
+            examLevel = mapExamLevel(response.examLevel),
+            questionTypeStats = response.questionTypeStats.orEmpty().mapNotNull(::mapQuestionTypeStat),
+            difficultyStats = response.difficultyStats.orEmpty().mapNotNull(::mapDifficultyStat),
+            stability = mapStability(response.stability),
+            trend = mapTrend(response.trend),
+            practicePlan = mapPracticePlan(response.practicePlan),
         )
     }
 
@@ -75,6 +92,38 @@ object AnalysisMapper {
         if (rate == null || rate.isNaN() || rate.isInfinite()) return "—"
         val percent = BigDecimal.valueOf(rate * 100.0).setScale(1, RoundingMode.HALF_UP)
         val normalized = if (percent.compareTo(BigDecimal.ZERO) == 0) BigDecimal.ZERO else percent
+        return "${formatDecimal(normalized, locale)}%"
+    }
+
+    fun formatWholePercent(rate: Double?): String {
+        val rounded = formatWholePercentNumber(rate) ?: return "—"
+        return "$rounded%"
+    }
+
+    fun formatWholePercentNumber(rate: Double?): String? {
+        if (rate == null || rate.isNaN() || rate.isInfinite()) return null
+        val percent = BigDecimal.valueOf(rate * 100.0).setScale(0, RoundingMode.HALF_UP)
+        val normalized = if (percent.compareTo(BigDecimal.ZERO) == 0) BigDecimal.ZERO else percent
+        return normalized.toPlainString()
+    }
+
+    fun formatPoints(value: Double?, locale: AppLocale): String {
+        if (value == null || value.isNaN() || value.isInfinite()) return "—"
+        val rounded = BigDecimal.valueOf(value).setScale(1, RoundingMode.HALF_UP)
+        val normalized = if (rounded.compareTo(BigDecimal.ZERO) == 0) BigDecimal.ZERO else rounded
+        return formatDecimal(normalized, locale)
+    }
+
+    fun formatSignedPoints(value: Double?, locale: AppLocale): String {
+        if (value == null || value.isNaN() || value.isInfinite()) return "—"
+        val rounded = BigDecimal.valueOf(value).setScale(1, RoundingMode.HALF_UP)
+        val cmp = rounded.compareTo(BigDecimal.ZERO)
+        if (cmp == 0) return "0"
+        val magnitude = formatDecimal(BigDecimal.valueOf(abs(rounded.toDouble())).setScale(1, RoundingMode.HALF_UP), locale)
+        return if (cmp > 0) "+$magnitude" else "−$magnitude"
+    }
+
+    private fun formatDecimal(value: BigDecimal, locale: AppLocale): String {
         val symbols = DecimalFormatSymbols(Locale.US).apply {
             if (locale == AppLocale.VI) {
                 decimalSeparator = ','
@@ -87,7 +136,7 @@ object AnalysisMapper {
         val formatter = DecimalFormat("#,##0.#", symbols).apply {
             roundingMode = RoundingMode.HALF_UP
         }
-        return "${formatter.format(normalized)}%"
+        return formatter.format(value)
     }
 
     fun formatShortDate(timestamp: OffsetDateTime?): String {
@@ -212,6 +261,8 @@ object AnalysisMapper {
         wrongCount = dto.wrongCount ?: 0,
         basisItems = dto.basisItems.orEmpty().mapNotNull(::mapBasisItem),
         suggestions = mapSuggestions(dto.suggestions),
+        level = mapLevelView(dto.level),
+        practicePlan = mapPracticePlan(dto.practicePlan),
     )
 
     private fun mapStrengthItem(dto: PracticeAnalysisStrengthItem): AnalysisStrengthItemModel =
@@ -230,6 +281,7 @@ object AnalysisMapper {
             sampleQuestionCount = dto.sampleQuestionCount ?: 0,
             sampleAttemptCount = dto.sampleAttemptCount ?: 0,
             correctCount = dto.correctCount ?: 0,
+            level = mapLevelView(dto.level),
         )
 
     private fun mapMilestone(dto: PracticeAnalysisMilestone): AnalysisMilestoneModel? {
@@ -307,6 +359,8 @@ object AnalysisMapper {
             sampleQuestionCount = dto.sampleQuestionCount ?: 0,
             sampleAttemptCount = dto.sampleAttemptCount ?: 0,
             label = mapLabel(dto.label),
+            level = mapLevelView(dto.level),
+            practicePlan = mapPracticePlan(dto.practicePlan),
         )
     }
 
@@ -335,6 +389,110 @@ object AnalysisMapper {
             sampleAttemptCount = dto.sampleAttemptCount ?: 0,
             label = mapLabel(dto.label),
             basisItems = dto.basisItems.orEmpty().mapNotNull(::mapBasisItem),
+            level = mapLevelView(dto.level),
+            practicePlan = mapPracticePlan(dto.practicePlan),
+        )
+    }
+
+    private fun mapLevelView(dto: PracticeAnalysisLevelView?): AnalysisLevelViewModel? {
+        val code = AnalysisCompetencyLevelCode.fromWire(dto?.code?.value) ?: return null
+        if (code == AnalysisCompetencyLevelCode.NOT_ENOUGH) {
+            return AnalysisLevelViewModel(code = code)
+        }
+        return AnalysisLevelViewModel(
+            code = code,
+            rate = dto?.rate,
+            wilsonLower = dto?.wilsonLower,
+            wilsonUpper = dto?.wilsonUpper,
+        )
+    }
+
+    private fun mapExamLevel(dto: PracticeAnalysisExamLevel?): AnalysisExamLevelModel? {
+        if (dto == null) return null
+        val level = mapLevelView(dto.level) ?: return null
+        val missingSubjects = dto.missingSubjects.orEmpty().mapNotNull(::mapMissingSubject)
+        return AnalysisExamLevelModel(level = level, missingSubjects = missingSubjects)
+    }
+
+    private fun mapMissingSubject(dto: PracticeAnalysisMissingSubject): AnalysisMissingSubjectModel? {
+        val id = dto.subjectItemId?.toString() ?: return null
+        val code = dto.code?.trim().orEmpty()
+        return AnalysisMissingSubjectModel(
+            subjectItemId = id,
+            code = code,
+            nameVi = dto.nameVi?.trim().orEmpty().ifEmpty { code },
+            nameEn = dto.nameEn?.trim().orEmpty().ifEmpty { dto.nameVi?.trim().orEmpty().ifEmpty { code } },
+            reason = AnalysisMissingSubjectReason.fromWire(dto.reason?.value),
+        )
+    }
+
+    private fun mapQuestionTypeStat(dto: PracticeAnalysisQuestionTypeStat): AnalysisQuestionTypeStatModel? {
+        val type = dto.questionType?.value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return AnalysisQuestionTypeStatModel(
+            questionType = type,
+            sampleQuestions = dto.sampleQuestions ?: 0,
+            correct = dto.correct ?: 0,
+            partial = dto.partial ?: 0,
+            wrong = dto.wrong ?: 0,
+            rate = dto.rate,
+            level = mapLevelView(dto.level),
+            label = dto.label?.let(::mapLabel),
+            missingQuestions = dto.missingQuestions ?: 0,
+        )
+    }
+
+    private fun mapDifficultyStat(dto: PracticeAnalysisDifficultyStat): AnalysisDifficultyStatModel? {
+        val code = dto.levelCode?.value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return AnalysisDifficultyStatModel(
+            levelCode = code,
+            levelItemId = dto.levelItemId?.toString(),
+            nameVi = dto.nameVi?.trim().orEmpty().ifEmpty { code },
+            nameEn = dto.nameEn?.trim().orEmpty().ifEmpty { dto.nameVi?.trim().orEmpty().ifEmpty { code } },
+            sampleQuestions = dto.sampleQuestions ?: 0,
+            correct = dto.correct ?: 0,
+            rate = dto.rate,
+            level = mapLevelView(dto.level),
+        )
+    }
+
+    private fun mapStability(dto: PracticeAnalysisStability?): AnalysisStabilityModel? {
+        val code = AnalysisStabilityCode.fromWire(dto?.code?.value) ?: return null
+        return AnalysisStabilityModel(
+            code = code,
+            stdDevPoints = if (code == AnalysisStabilityCode.NOT_ENOUGH) null else dto?.stdDevPoints,
+            attemptCount = dto?.attemptCount ?: 0,
+        )
+    }
+
+    private fun mapTrend(dto: PracticeAnalysisTrend?): AnalysisTrendModel? {
+        val code = AnalysisTrendCode.fromWire(dto?.code?.value) ?: return null
+        return AnalysisTrendModel(
+            code = code,
+            deltaPoints = if (code == AnalysisTrendCode.NOT_ENOUGH) null else dto?.deltaPoints,
+            attemptCount = dto?.attemptCount ?: 0,
+        )
+    }
+
+    private fun mapPracticePlan(dto: PracticeAnalysisPracticePlan?): AnalysisPracticePlanModel? {
+        val kind = AnalysisPracticePlanKind.fromWire(dto?.kind?.value) ?: return null
+        return AnalysisPracticePlanModel(
+            kind = kind,
+            questionCount = dto?.questionCount,
+            levelCode = dto?.levelCode?.value,
+            questionTypes = dto?.questionTypes.orEmpty().map { it.value },
+            missingQuestions = dto?.missingQuestions,
+            missingAttempts = dto?.missingAttempts,
+            missingStrands = dto?.missingStrands.orEmpty().mapNotNull(::mapMissingStrandRef),
+            coverageUnknown = dto?.coverageUnknown == true,
+        )
+    }
+
+    private fun mapMissingStrandRef(dto: PracticeAnalysisMissingStrandRef): AnalysisMissingStrandRefModel? {
+        val name = dto.name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return AnalysisMissingStrandRefModel(
+            strandKey = dto.strandKey.orEmpty(),
+            name = name,
+            missingCount = dto.missingCount ?: 0,
         )
     }
 

@@ -307,6 +307,17 @@ public final class CommentaryTestSupport {
             int total,
             int attempts,
             String summary) {
+        return validTopicCommentaryJson(topicId, correct, total, attempts, summary, null);
+    }
+
+    public static String validTopicCommentaryJson(
+            UUID topicId,
+            int correct,
+            int total,
+            int attempts,
+            String summary,
+            String trend) {
+        String trendField = trend == null ? "" : ",\n  \"trend\": \"" + trend + "\"";
         return """
                 {
                   "summary": "%s",
@@ -315,16 +326,17 @@ public final class CommentaryTestSupport {
                       "targetKind": "TOPIC",
                       "targetId": "%s",
                       "focus": "Cấp số cộng",
-                      "evidence": "Đúng %d/%d câu qua %d lượt trong 90 ngày gần đây",
+                      "evidence": "Đúng %d/%d câu qua %d lượt làm trong 90 ngày gần đây",
                       "observation": "Sai tập trung ở bước tìm công sai và tổng n số hạng đầu",
                       "whyPriority": "Tỷ lệ đúng hiện thấp hơn ngưỡng ổn định",
                       "nextAction": "Xem lại các câu sai và làm thêm một đề luyện cùng chủ đề",
-                      "selfCheck": "Tính lại u_n và S_n từ điều kiện ban đầu"
+                      "selfCheck": "Tính lại u_n và S_n từ điều kiện ban đầu",
+                      "practicePlan": "Luyện thêm 10 câu mới cho chủ đề này."
                     }
                   ],
-                  "strengths": []
+                  "strengths": []%s
                 }
-                """.formatted(summary, topicId, correct, total, attempts);
+                """.formatted(summary, topicId, correct, total, attempts, trendField);
     }
 
     public static String validNotEnoughDataJson(String summary) {

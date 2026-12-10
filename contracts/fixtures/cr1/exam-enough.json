@@ -1,0 +1,295 @@
+{
+  "analysisRunId": "01a25f00-0005-7000-8000-000000000005",
+  "ruleVersion": 2,
+  "computedAt": "2026-12-10T03:00:00Z",
+  "rangeFrom": "2026-09-11T17:00:00Z",
+  "filters": {
+    "selectedKindCode": "HSA",
+    "selectedSubjectItemId": null,
+    "selectedRange": "D90",
+    "availableKinds": [
+      {
+        "code": "HSA",
+        "nameVi": "Đánh giá năng lực ĐHQG Hà Nội (HSA)",
+        "nameEn": "VNU Hanoi Competency Assessment (HSA)",
+        "latestFinishedAt": "2026-12-09T03:00:00Z"
+      }
+    ],
+    "availableSubjects": [
+      {
+        "subjectItemId": "00000000-0000-7000-8200-000000000201",
+        "code": "TOAN",
+        "nameVi": "Toán học",
+        "nameEn": "Mathematics"
+      },
+      {
+        "subjectItemId": "00000000-0000-7000-8200-000000000202",
+        "code": "VAN",
+        "nameVi": "Ngữ văn",
+        "nameEn": "Literature"
+      }
+    ]
+  },
+  "summary": {
+    "attemptCount": 5,
+    "countableCount": 95,
+    "answeredCount": 95,
+    "correctCount": 66,
+    "partialCount": 0,
+    "wrongCount": 29,
+    "blankCount": 0,
+    "completionRate": 1.0,
+    "accuracyRate": 0.6947368421052632
+  },
+  "scopeLabel": null,
+  "crossSubjectPriorityEnabled": true,
+  "focusItems": [],
+  "strengthItems": [],
+  "progress": [
+    {
+      "attemptId": "01a25f00-0005-7000-a000-000000000001",
+      "examId": "01a25f00-0005-7000-d000-000000000001",
+      "examName": "HSA Tổng hợp · Đề 01",
+      "attemptScope": "FULL",
+      "finishedAt": "2026-11-10T03:00:00Z",
+      "countableCount": 100,
+      "answeredCount": 100,
+      "correctCount": 70,
+      "partialCount": 0,
+      "wrongCount": 30,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.7,
+      "noAnsweredItems": false,
+      "fullExamScore": 70.0,
+      "fullExamScaleMax": 100.0,
+      "milestones": [],
+      "topicMilestones": []
+    },
+    {
+      "attemptId": "01a25f00-0005-7000-a000-000000000002",
+      "examId": "01a25f00-0005-7000-d000-000000000001",
+      "examName": "HSA Tổng hợp · Đề 02",
+      "attemptScope": "FULL",
+      "finishedAt": "2026-11-18T03:00:00Z",
+      "countableCount": 100,
+      "answeredCount": 100,
+      "correctCount": 72,
+      "partialCount": 0,
+      "wrongCount": 28,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.72,
+      "noAnsweredItems": false,
+      "fullExamScore": 72.0,
+      "fullExamScaleMax": 100.0,
+      "milestones": [],
+      "topicMilestones": []
+    },
+    {
+      "attemptId": "01a25f00-0005-7000-a000-000000000003",
+      "examId": "01a25f00-0005-7000-d000-000000000001",
+      "examName": "HSA Tổng hợp · Đề 03",
+      "attemptScope": "FULL",
+      "finishedAt": "2026-11-26T03:00:00Z",
+      "countableCount": 100,
+      "answeredCount": 100,
+      "correctCount": 10,
+      "partialCount": 0,
+      "wrongCount": 90,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.1,
+      "noAnsweredItems": false,
+      "fullExamScore": 10.0,
+      "fullExamScaleMax": 100.0,
+      "milestones": [],
+      "topicMilestones": []
+    },
+    {
+      "attemptId": "01a25f00-0005-7000-a000-000000000004",
+      "examId": "01a25f00-0005-7000-d000-000000000001",
+      "examName": "HSA Tổng hợp · Đề 04",
+      "attemptScope": "FULL",
+      "finishedAt": "2026-12-03T03:00:00Z",
+      "countableCount": 100,
+      "answeredCount": 100,
+      "correctCount": 71,
+      "partialCount": 0,
+      "wrongCount": 29,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.71,
+      "noAnsweredItems": false,
+      "fullExamScore": 71.0,
+      "fullExamScaleMax": 100.0,
+      "milestones": [],
+      "topicMilestones": []
+    },
+    {
+      "attemptId": "01a25f00-0005-7000-a000-000000000005",
+      "examId": "01a25f00-0005-7000-d000-000000000001",
+      "examName": "HSA Tổng hợp · Đề 05",
+      "attemptScope": "FULL",
+      "finishedAt": "2026-12-09T03:00:00Z",
+      "countableCount": 100,
+      "answeredCount": 100,
+      "correctCount": 69,
+      "partialCount": 0,
+      "wrongCount": 31,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.69,
+      "noAnsweredItems": false,
+      "fullExamScore": 69.0,
+      "fullExamScaleMax": 100.0,
+      "milestones": [],
+      "topicMilestones": []
+    }
+  ],
+  "fullExamScores": [
+    {
+      "attemptId": "01a25f00-0005-7000-a000-000000000001",
+      "examId": "01a25f00-0005-7000-d000-000000000001",
+      "examName": "HSA Tổng hợp · Đề 01",
+      "finishedAt": "2026-11-10T03:00:00Z",
+      "displayScore": 70.0,
+      "scaleMax": 100.0
+    },
+    {
+      "attemptId": "01a25f00-0005-7000-a000-000000000005",
+      "examId": "01a25f00-0005-7000-d000-000000000001",
+      "examName": "HSA Tổng hợp · Đề 05",
+      "finishedAt": "2026-12-09T03:00:00Z",
+      "displayScore": 69.0,
+      "scaleMax": 100.0
+    }
+  ],
+  "subjectStats": [
+    {
+      "subjectItemId": "00000000-0000-7000-8200-000000000201",
+      "subjectCode": "TOAN",
+      "subjectNameVi": "Toán học",
+      "subjectNameEn": "Mathematics",
+      "mandatory": true,
+      "practiceStatus": "PRACTICED",
+      "attemptCount": 5,
+      "countableCount": 50,
+      "answeredCount": 50,
+      "correctCount": 36,
+      "partialCount": 0,
+      "wrongCount": 14,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.72,
+      "sampleQuestionCount": 50,
+      "sampleAttemptCount": 5,
+      "label": {
+        "code": "NEUTRAL",
+        "sampleQuestions": 50,
+        "requiredQuestions": 45,
+        "sampleAttempts": 5,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": 0.5833487619095525,
+        "wilsonUpper": 0.8252582940118571
+      },
+      "strands": [
+        {
+          "strandKey": "ALG",
+          "name": "Đại số và Giải tích",
+          "source": "REQUIRED",
+          "sampleCount": 30,
+          "requiredCount": 5,
+          "covered": true
+        },
+        {
+          "strandKey": "GEO",
+          "name": "Hình học",
+          "source": "REQUIRED",
+          "sampleCount": 20,
+          "requiredCount": 5,
+          "covered": true
+        }
+      ],
+      "level": {
+        "code": "FAIR",
+        "rate": 0.72,
+        "wilsonLower": 0.5833487619095525,
+        "wilsonUpper": 0.8252582940118571
+      }
+    },
+    {
+      "subjectItemId": "00000000-0000-7000-8200-000000000202",
+      "subjectCode": "VAN",
+      "subjectNameVi": "Ngữ văn",
+      "subjectNameEn": "Literature",
+      "mandatory": true,
+      "practiceStatus": "PRACTICED",
+      "attemptCount": 5,
+      "countableCount": 45,
+      "answeredCount": 45,
+      "correctCount": 30,
+      "partialCount": 0,
+      "wrongCount": 15,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.6666666666666666,
+      "sampleQuestionCount": 45,
+      "sampleAttemptCount": 5,
+      "label": {
+        "code": "NEUTRAL",
+        "sampleQuestions": 45,
+        "requiredQuestions": 45,
+        "sampleAttempts": 5,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": 0.5207048819335636,
+        "wilsonUpper": 0.7864112514410742
+      },
+      "strands": [
+        {
+          "strandKey": "READ",
+          "name": "Đọc hiểu",
+          "source": "REQUIRED",
+          "sampleCount": 45,
+          "requiredCount": 5,
+          "covered": true
+        }
+      ],
+      "level": {
+        "code": "FAIR",
+        "rate": 0.6666666666666666,
+        "wilsonLower": 0.5207048819335636,
+        "wilsonUpper": 0.7864112514410742
+      }
+    }
+  ],
+  "topicStats": [],
+  "notices": [],
+  "examLevel": {
+    "level": {
+      "code": "FAIR",
+      "rate": 0.6947368421052632,
+      "wilsonLower": 0.5960660384906856,
+      "wilsonUpper": 0.7782708077960055
+    },
+    "missingSubjects": []
+  },
+  "stability": {
+    "code": "ERRATIC",
+    "stdDevPoints": 24.2,
+    "attemptCount": 5
+  },
+  "trend": {
+    "code": "FLAT",
+    "deltaPoints": -1.0,
+    "attemptCount": 5
+  }
+}

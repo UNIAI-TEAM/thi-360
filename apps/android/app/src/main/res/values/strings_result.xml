@@ -113,6 +113,13 @@
     <string name="result_stats_title">Thống kê câu hỏi</string>
     <string name="result_stats_wrong">Sai</string>
 
+    <string name="result_evaluation_title">Đánh giá lượt này</string>
+    <string name="result_evaluation_provisionalNote" tools:ignore="PluralsCandidate">Tạm tính, còn %1$d câu chờ chấm</string>
+    <string name="result_evaluation_byQuestionType">Theo dạng câu</string>
+    <string name="result_evaluation_byDifficulty">Theo mức độ khó</string>
+    <string name="result_evaluation_colTotal">Số câu</string>
+    <string name="result_evaluation_colRate">Tỷ lệ</string>
+
     <string name="result_subjects_columns_blank">Bỏ trống</string>
     <string name="result_subjects_columns_correct">Đúng</string>
     <string name="result_subjects_columns_partial">Đúng một phần</string>

@@ -1,0 +1,24 @@
+{
+  "summary": "Trong 90 ngày qua, bạn làm tốt ở Hàm số nhưng cần củng cố Cấp số cộng.",
+  "priorities": [
+    {
+      "targetKind": "TOPIC",
+      "targetId": "00000000-0000-7000-8300-000000000102",
+      "focus": "Cấp số cộng",
+      "evidence": "Đúng 10/25 câu qua 3 lượt trong 90 ngày gần đây",
+      "observation": "Thường nhầm số khoảng giữa u_1 và u_n khi thay công sai.",
+      "whyPriority": "Chủ đề đang ở nhãn Cần củng cố của môn Toán.",
+      "nextAction": "Viết rõ công thức u_n = u_1 + (n - 1)d trước khi thay số và làm thêm 1 đề chuyên đề.",
+      "selfCheck": "Với d = 3, từ u_1 đến u_5 tăng bao nhiêu? Đối chiếu với 12."
+    }
+  ],
+  "strengths": [
+    {
+      "targetKind": "TOPIC",
+      "targetId": "00000000-0000-7000-8300-000000000101",
+      "focus": "Hàm số",
+      "evidence": "Đúng 22/25 câu qua 3 lượt",
+      "keepUpAction": "Duy trì bằng một bài đọc đồ thị mỗi tuần."
+    }
+  ]
+}

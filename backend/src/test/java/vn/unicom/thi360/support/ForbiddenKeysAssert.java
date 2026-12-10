@@ -229,18 +229,21 @@ public final class ForbiddenKeysAssert {
             for (Map.Entry<String, JsonNode> field : node.properties()) {
                 String key = field.getKey();
                 String childPath = path + "." + key;
+                JsonNode value = field.getValue();
                 boolean permittedAnswerPairs =
                         allowAnswerPairs
                                 && "pairs".equals(key)
                                 && "answer".equals(parentObjectField)
-                                && field.getValue().isObject();
+                                && value.isObject();
+                boolean permittedEvaluationStat =
+                        allowAnswerPairs && isPermittedEvaluationField(path, key, value);
                 if (!permittedAnswerPairs
+                        && !permittedEvaluationStat
                         && (forbiddenKeys.contains(key)
                                 || (owningArrayKey != null
                                         && forbiddenScopedKeys.contains(owningArrayKey + "[]." + key)))) {
                     violations.add(childPath);
                 }
-                JsonNode value = field.getValue();
                 if (value.isArray()) {
                     for (int i = 0; i < value.size(); i++) {
                         collect(
@@ -279,6 +282,33 @@ public final class ForbiddenKeysAssert {
                         violations);
             }
         }
+    }
+
+    private static boolean isPermittedEvaluationField(String path, String key, JsonNode value) {
+        if ("correct".equals(key) && value.isIntegralNumber()) {
+            return "$.evaluation".equals(path)
+                    || isDirectArrayElement(path, "$.evaluation.questionTypeStats")
+                    || isDirectArrayElement(path, "$.evaluation.difficultyStats");
+        }
+        return "levelItemId".equals(key)
+                && (value.isTextual() || value.isNull())
+                && isDirectArrayElement(path, "$.evaluation.difficultyStats");
+    }
+
+    private static boolean isDirectArrayElement(String path, String arrayPath) {
+        if (!path.startsWith(arrayPath) || path.length() <= arrayPath.length() + 2) {
+            return false;
+        }
+        if (path.charAt(arrayPath.length()) != '[' || path.charAt(path.length() - 1) != ']') {
+            return false;
+        }
+        for (int i = arrayPath.length() + 1; i < path.length() - 1; i++) {
+            char c = path.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void requireContainer(JsonNode node) {

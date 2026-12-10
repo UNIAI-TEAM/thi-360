@@ -11,29 +11,219 @@ struct AnalysisStatsSectionView: View {
     var body: some View {
         let heading = AnalysisStrings.text("analysis.section.stats", locale: locale)
 
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Rectangle()
-                    .fill(palette.primaryFillColor)
-                    .frame(width: 4, height: 18)
-                    .clipShape(Capsule())
-                    .accessibilityHidden(true)
-
-                Text(heading)
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(palette.textColor)
-                    .accessibilityAddTraits(.isHeader)
-                    .resultProbe(id: "analysis.stats.heading", label: heading)
+        VStack(alignment: .leading, spacing: 18) {
+            if !model.isWholeExamScope, !model.questionTypeStats.isEmpty {
+                questionTypeStatsSection
             }
 
-            if model.isWholeExamScope {
-                subjectStatsContent
-            } else {
-                topicStatsContent
+            if !model.isWholeExamScope, !model.difficultyStats.isEmpty {
+                difficultyStatsSection
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                sectionHeading(heading, probeId: "analysis.stats.heading")
+
+                if model.isWholeExamScope {
+                    subjectStatsContent
+                } else {
+                    topicStatsContent
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("analysis.stats.section")
+        }
+    }
+
+    private func sectionHeading(_ title: String, probeId: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Rectangle()
+                .fill(palette.primaryFillColor)
+                .frame(width: 4, height: 18)
+                .clipShape(Capsule())
+                .accessibilityHidden(true)
+
+            Text(title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(palette.textColor)
+                .accessibilityAddTraits(.isHeader)
+                .resultProbe(id: probeId, label: title)
+        }
+    }
+
+    private var questionTypeStatsSection: some View {
+        let heading = AnalysisStrings.text("analysis.section.questionTypes", locale: locale)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            sectionHeading(heading, probeId: "analysis.questionTypes.heading")
+
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(model.questionTypeStats) { row in
+                    questionTypeStatCard(row)
+                }
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("analysis.stats.section")
+        .accessibilityIdentifier("analysis.questionTypes.section")
+    }
+
+    private func questionTypeStatCard(_ row: AnalysisQuestionTypeStat) -> some View {
+        let name = AnalysisFormat.questionTypeTitle(row.questionType, locale: locale)
+        let rateText = AnalysisFormat.formatRoundedPercent(row.rate) ?? "—"
+        let needMoreText: String? = row.missingQuestions > 0
+            ? AnalysisStrings.text(
+                "analysis.questionType.needMore",
+                locale: locale,
+                replacements: ["count": String(row.missingQuestions)]
+            )
+            : nil
+
+        return VStack(alignment: .leading, spacing: 10) {
+            WrappingHStackLayout(horizontalSpacing: 8, verticalSpacing: 6) {
+                Text(name)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(palette.textColor)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if row.level.code != .notEnough {
+                    AnalysisLevelChipView(
+                        level: row.level,
+                        includeInterval: true,
+                        locale: locale,
+                        probeId: "analysis.questionType.\(row.questionType).level"
+                    )
+                }
+
+                if let label = row.label {
+                    AnalysisLabelBadge(code: label.code, locale: locale)
+                } else if row.level.code == .notEnough {
+                    AnalysisLabelBadge(code: .notEnough, locale: locale)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            WrappingHStackLayout(horizontalSpacing: 14, verticalSpacing: 6) {
+                statPair(
+                    label: AnalysisStrings.text("analysis.stats.sample", locale: locale),
+                    value: String(row.sampleQuestions)
+                )
+                statPair(
+                    label: AnalysisStrings.text("analysis.stats.correct", locale: locale),
+                    value: String(row.correct)
+                )
+                statPair(
+                    label: AnalysisStrings.text("analysis.stats.partial", locale: locale),
+                    value: String(row.partial)
+                )
+                statPair(
+                    label: AnalysisStrings.text("analysis.stats.wrong", locale: locale),
+                    value: String(row.wrong)
+                )
+                statPair(
+                    label: AnalysisStrings.text("analysis.stats.rate", locale: locale),
+                    value: rateText
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let needMoreText {
+                Text(needMoreText)
+                    .font(.caption)
+                    .foregroundStyle(palette.textMutedColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .resultProbe(id: "analysis.questionType.\(row.questionType).needMore", label: needMoreText)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(palette.bgSurfaceColor)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(palette.borderColor, lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("analysis.questionType.\(row.questionType)")
+        .resultProbe(
+            id: "analysis.questionType.\(row.questionType)",
+            label: [name, rateText, needMoreText].compactMap { $0 }.joined(separator: " · "),
+            value: rateText
+        )
+    }
+
+    private var difficultyStatsSection: some View {
+        let heading = AnalysisStrings.text("analysis.section.difficulty", locale: locale)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            sectionHeading(heading, probeId: "analysis.difficulty.heading")
+
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(model.difficultyStats) { row in
+                    difficultyStatCard(row)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("analysis.difficulty.section")
+    }
+
+    private func difficultyStatCard(_ row: AnalysisDifficultyStat) -> some View {
+        let name = row.displayName(locale: locale)
+        let rateText = AnalysisFormat.formatRoundedPercent(row.rate) ?? "—"
+        let showsLevel = row.level.code != .notEnough
+
+        return VStack(alignment: .leading, spacing: 10) {
+            WrappingHStackLayout(horizontalSpacing: 8, verticalSpacing: 6) {
+                Text(name)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(palette.textColor)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if showsLevel {
+                    AnalysisLevelChipView(
+                        level: row.level,
+                        includeInterval: true,
+                        locale: locale,
+                        probeId: "analysis.difficulty.\(row.levelCode).level"
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            WrappingHStackLayout(horizontalSpacing: 14, verticalSpacing: 6) {
+                statPair(
+                    label: AnalysisStrings.text("analysis.stats.sample", locale: locale),
+                    value: String(row.sampleQuestions)
+                )
+                statPair(
+                    label: AnalysisStrings.text("analysis.stats.correct", locale: locale),
+                    value: String(row.correct)
+                )
+                statPair(
+                    label: AnalysisStrings.text("analysis.stats.rate", locale: locale),
+                    value: rateText
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(palette.bgSurfaceColor)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(palette.borderColor, lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("analysis.difficulty.\(row.levelCode)")
+        .resultProbe(
+            id: "analysis.difficulty.\(row.levelCode)",
+            label: "\(name) · \(row.sampleQuestions) · \(rateText)",
+            value: rateText
+        )
     }
 
     private var subjectStatsContent: some View {
@@ -60,7 +250,7 @@ struct AnalysisStatsSectionView: View {
     private func subjectStatCard(_ row: AnalysisSubjectRow) -> some View {
         let name = row.displayName(locale: locale)
         let accuracyText = AnalysisFormat.formatPercent(row.accuracyRate, locale: locale)
-        let missingText = AnalysisFormat.missingReasonText(row.label, locale: locale)
+        let missingSummary = AnalysisFormat.missingSummary(for: row.label, locale: locale)
 
         return VStack(alignment: .leading, spacing: 10) {
             WrappingHStackLayout(horizontalSpacing: 8, verticalSpacing: 6) {
@@ -79,6 +269,15 @@ struct AnalysisStatsSectionView: View {
                 }
 
                 AnalysisLabelBadge(code: row.label.code, locale: locale)
+
+                if let rowLevel = row.level, row.attemptCount > 0 {
+                    AnalysisLevelChipView(
+                        level: rowLevel,
+                        includeInterval: true,
+                        locale: locale,
+                        probeId: "analysis.stats.subject.\(row.subjectCode).level"
+                    )
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -106,11 +305,20 @@ struct AnalysisStatsSectionView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let missingText {
-                Text(missingText)
-                    .font(.caption)
-                    .foregroundStyle(palette.textMutedColor)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let missingSummary {
+                AnalysisMissingSummaryView(
+                    summary: missingSummary,
+                    locale: locale,
+                    probePrefix: "analysis.stats.subject.\(row.subjectCode).missing"
+                )
+            }
+
+            if let plan = row.practicePlan, plan.kind == .practice {
+                AnalysisPracticePlanRow(
+                    plan: plan,
+                    locale: locale,
+                    probeId: "analysis.stats.subject.\(row.subjectCode).practicePlan"
+                )
             }
 
             if row.attemptCount > 0 {
@@ -181,7 +389,7 @@ struct AnalysisStatsSectionView: View {
     private func topicStatCard(_ topic: AnalysisTopicRow) -> some View {
         let name = topic.displayName(locale: locale)
         let accuracyText = AnalysisFormat.formatPercent(topic.accuracyRate, locale: locale)
-        let missingText = AnalysisFormat.missingReasonText(topic.label, locale: locale)
+        let missingSummary = AnalysisFormat.missingSummary(for: topic.label, locale: locale)
 
         return VStack(alignment: .leading, spacing: 10) {
             WrappingHStackLayout(horizontalSpacing: 8, verticalSpacing: 6) {
@@ -199,6 +407,15 @@ struct AnalysisStatsSectionView: View {
                 }
 
                 AnalysisLabelBadge(code: topic.label.code, locale: locale)
+
+                if let topicLevel = topic.level {
+                    AnalysisLevelChipView(
+                        level: topicLevel,
+                        includeInterval: true,
+                        locale: locale,
+                        probeId: "analysis.stats.topic.\(topic.topicCode).level"
+                    )
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -226,11 +443,20 @@ struct AnalysisStatsSectionView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let missingText {
-                Text(missingText)
-                    .font(.caption)
-                    .foregroundStyle(palette.textMutedColor)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let missingSummary {
+                AnalysisMissingSummaryView(
+                    summary: missingSummary,
+                    locale: locale,
+                    probePrefix: "analysis.stats.topic.\(topic.topicCode).missing"
+                )
+            }
+
+            if let plan = topic.practicePlan, plan.kind == .practice {
+                AnalysisPracticePlanRow(
+                    plan: plan,
+                    locale: locale,
+                    probeId: "analysis.stats.topic.\(topic.topicCode).practicePlan"
+                )
             }
 
             if let firstBasis = topic.basisItems.first {

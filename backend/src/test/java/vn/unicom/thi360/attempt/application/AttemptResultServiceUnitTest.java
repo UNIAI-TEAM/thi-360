@@ -65,6 +65,8 @@ import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetMeta;
 import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetKind;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
+import vn.unicom.thi360.questionbank.spi.QuestionLevelLookup;
+import vn.unicom.thi360.questionbank.spi.QuestionLevelLookup.LevelRef;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Version;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
@@ -87,6 +89,7 @@ class AttemptResultServiceUnitTest {
     private AttemptItemRepository attemptItemRepository;
     private AttemptEventRepository attemptEventRepository;
     private QuestionSourcePort questionSourcePort;
+    private QuestionLevelLookup questionLevelLookup;
     private QuestionAssetContentPort questionAssetContentPort;
     private PublishedExamPort publishedExamPort;
     private CatalogLookup catalogLookup;
@@ -102,6 +105,7 @@ class AttemptResultServiceUnitTest {
         attemptEventRepository = mock(AttemptEventRepository.class);
         questionSourcePort = mock(QuestionSourcePort.class);
         QuestionAttachmentPort questionAttachmentPort = mock(QuestionAttachmentPort.class);
+        questionLevelLookup = mock(QuestionLevelLookup.class);
         questionAssetContentPort = mock(QuestionAssetContentPort.class);
         publishedExamPort = mock(PublishedExamPort.class);
         catalogLookup = mock(CatalogLookup.class);
@@ -135,6 +139,7 @@ class AttemptResultServiceUnitTest {
                 attemptEventRepository,
                 questionSourcePort,
                 questionAttachmentPort,
+                questionLevelLookup,
                 publishedExamPort,
                 catalogLookup,
                 new AttemptQuestionSanitizer(),
@@ -753,6 +758,123 @@ class AttemptResultServiceUnitTest {
 
         Attempt subjectAttempt = scoredHsaAttempt(UUID.randomUUID(), userId, UUID.randomUUID());
         assertThat(AttemptHistoryService.resolveScopePartName(subjectAttempt, List.of(part))).isNull();
+    }
+
+    @Test
+    void resultBuildsEvaluationExcludingQuestionSetAndOutOfScopeAndBatchesLevelLookup() {
+        UUID userId = UUID.randomUUID();
+        UUID attemptId = UUID.randomUUID();
+        UUID partId = UUID.randomUUID();
+        UUID thId = UUID.fromString("00000000-0000-7000-8400-000000000002");
+
+        Attempt attempt = scoredHsaAttempt(attemptId, userId, null);
+        ReflectionTestUtils.setField(attempt, "state", AttemptState.PENDING_REVIEW);
+        AttemptPart part = AttemptPart.createPending(
+                partId, attemptId, "P1", "Phần 1", 0, 30, 3, new BigDecimal("10.00"), 1L);
+        part.open(NOW, NOW.plusSeconds(1800));
+        part.close(PartCloseReason.ATTEMPT_SUBMITTED, NOW.plusSeconds(100));
+
+        UUID parentQ = UUID.randomUUID();
+        UUID childQ1 = UUID.randomUUID();
+        UUID childQ2 = UUID.randomUUID();
+        UUID essayQ = UUID.randomUUID();
+        UUID outOfScopeQ = UUID.randomUUID();
+
+        AttemptItem parentSet = AttemptItem.create(
+                UUID.randomUUID(), attemptId, partId, null, "sec-1", null, "blk-1",
+                null, 0, null, 0, parentQ, 1, QuestionType.QUESTION_SET, new BigDecimal("2.00"), List.of());
+        parentSet.recordGrading(BigDecimal.ONE, ItemOutcome.PARTIAL, Map.of());
+
+        AttemptItem child1 = AttemptItem.create(
+                UUID.randomUUID(), attemptId, partId, null, "sec-1", null, "blk-1",
+                parentSet.getId(), 1, 1, 1, childQ1, 1, QuestionType.SINGLE_CHOICE, BigDecimal.ONE, List.of());
+        child1.recordGrading(BigDecimal.ONE, ItemOutcome.CORRECT, Map.of());
+
+        AttemptItem child2 = AttemptItem.create(
+                UUID.randomUUID(), attemptId, partId, null, "sec-1", null, "blk-1",
+                parentSet.getId(), 2, 2, 1, childQ2, 1, QuestionType.SINGLE_CHOICE, BigDecimal.ONE, List.of());
+        child2.recordGrading(BigDecimal.ZERO, ItemOutcome.BLANK, Map.of());
+
+        AttemptItem pendingEssay = AttemptItem.create(
+                UUID.randomUUID(), attemptId, partId, null, "sec-1", null, "blk-2",
+                null, 3, 3, 1, essayQ, 1, QuestionType.ESSAY, new BigDecimal("5.00"), List.of());
+        pendingEssay.recordGrading(null, ItemOutcome.PENDING_REVIEW, Map.of());
+
+        AttemptItem outOfScope = AttemptItem.create(
+                UUID.randomUUID(), attemptId, partId, null, "sec-1", null, "blk-3",
+                null, 4, 4, 1, outOfScopeQ, 1, QuestionType.SHORT_ANSWER, BigDecimal.ONE, List.of());
+        ReflectionTestUtils.setField(outOfScope, "inScope", false);
+        outOfScope.recordGrading(BigDecimal.ONE, ItemOutcome.CORRECT, Map.of());
+
+        when(accessGate.requireLearner()).thenReturn(userId);
+        when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(attempt);
+        when(attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId)).thenReturn(List.of(part));
+        when(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId))
+                .thenReturn(List.of(parentSet, child1, child2, pendingEssay, outOfScope));
+        when(catalogLookup.listGroupItems("SUBJECT")).thenReturn(List.of());
+        when(questionLevelLookup.levels(Set.of(childQ1, childQ2)))
+                .thenReturn(Map.of(childQ1, new LevelRef(thId, "TH", "Thông hiểu", "Comprehension")));
+
+        AttemptResultResponse res = service.getResult(attemptId);
+        assertThat(res.evaluation()).isNotNull();
+        assertThat(res.evaluation().rate()).isEqualTo(0.5);
+        assertThat(res.evaluation().level().code()).isEqualTo("AVERAGE");
+        assertThat(res.evaluation().level().rate()).isEqualTo(0.5);
+        assertThat(res.evaluation().correct()).isEqualTo(1);
+        assertThat(res.evaluation().blank()).isEqualTo(1);
+        assertThat(res.evaluation().pendingReview()).isEqualTo(1);
+        assertThat(res.evaluation().questionTypeStats()).hasSize(1);
+        assertThat(res.evaluation().questionTypeStats().getFirst().questionType()).isEqualTo("SINGLE_CHOICE");
+        assertThat(res.evaluation().questionTypeStats().getFirst().total()).isEqualTo(2);
+        assertThat(res.evaluation().questionTypeStats().getFirst().level().code()).isEqualTo("NOT_ENOUGH");
+        assertThat(res.evaluation().difficultyStats()).hasSize(2);
+        assertThat(res.evaluation().difficultyStats().get(0).levelCode()).isEqualTo("TH");
+        assertThat(res.evaluation().difficultyStats().get(1).levelCode()).isEqualTo("UNASSIGNED");
+        verify(questionLevelLookup).levels(Set.of(childQ1, childQ2));
+    }
+
+    @Test
+    void resultOmitsEvaluationOnFaultFlagAndPendingOnlyAttemptWithoutCallingLevelLookup() {
+        UUID userId = UUID.randomUUID();
+        UUID attemptId = UUID.randomUUID();
+        UUID partId = UUID.randomUUID();
+
+        Attempt faulted = scoredHsaAttempt(attemptId, userId, null);
+        faulted.markFault("SYSTEM_FAULT", "Outage", UUID.randomUUID(), NOW);
+        AttemptPart part = AttemptPart.createPending(
+                partId, attemptId, "P1", "Phần 1", 0, 30, 1, BigDecimal.TEN, 1L);
+        part.open(NOW, NOW.plusSeconds(1800));
+        part.close(PartCloseReason.ATTEMPT_SUBMITTED, NOW.plusSeconds(100));
+
+        AttemptItem sc = AttemptItem.create(
+                UUID.randomUUID(), attemptId, partId, null, "sec-1", null, "blk-1",
+                null, 0, 1, 1, UUID.randomUUID(), 1, QuestionType.SINGLE_CHOICE, BigDecimal.ONE, List.of());
+        sc.recordGrading(BigDecimal.ONE, ItemOutcome.CORRECT, Map.of());
+
+        when(accessGate.requireLearner()).thenReturn(userId);
+        when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(faulted);
+        when(attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId)).thenReturn(List.of(part));
+        when(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attemptId)).thenReturn(List.of(sc));
+        when(catalogLookup.listGroupItems("SUBJECT")).thenReturn(List.of());
+
+        AttemptResultResponse faultedRes = service.getResult(attemptId);
+        assertThat(faultedRes.evaluation()).isNull();
+
+        UUID pendingAttemptId = UUID.randomUUID();
+        Attempt pendingOnly = scoredHsaAttempt(pendingAttemptId, userId, null);
+        ReflectionTestUtils.setField(pendingOnly, "state", AttemptState.PENDING_REVIEW);
+        AttemptItem essay = AttemptItem.create(
+                UUID.randomUUID(), pendingAttemptId, partId, null, "sec-1", null, "blk-1",
+                null, 0, 1, 1, UUID.randomUUID(), 1, QuestionType.ESSAY, BigDecimal.TEN, List.of());
+        essay.recordGrading(null, ItemOutcome.PENDING_REVIEW, Map.of());
+
+        when(attemptGuard.requireOwnedAttempt(pendingAttemptId, userId)).thenReturn(pendingOnly);
+        when(attemptPartRepository.findByAttemptIdOrderByOrdAsc(pendingAttemptId)).thenReturn(List.of(part));
+        when(attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(pendingAttemptId)).thenReturn(List.of(essay));
+
+        AttemptResultResponse pendingOnlyRes = service.getResult(pendingAttemptId);
+        assertThat(pendingOnlyRes.evaluation()).isNull();
+        verify(questionLevelLookup, never()).levels(any());
     }
 
     private static ReviewItemView itemViewById(AttemptReviewResponse review, UUID itemId) {

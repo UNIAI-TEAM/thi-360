@@ -1113,4 +1113,99 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
     );
     enSubjectView.unmount();
   });
+
+  it("CR1-T4 AC-6: khối Đánh giá lượt này với Rush B (full), lượt có câu chờ chấm (pending), và ẩn khi vắng evaluation", async () => {
+    const loadFixture = (name: string) =>
+      JSON.parse(
+        readFileSync(path.resolve(__dirname, "../../../../../contracts/fixtures/cr1", name), "utf8"),
+      ) as AttemptResultResponse;
+
+    const fullFixture = loadFixture("result-evaluation-full.json");
+    const fullView = renderWithProviders(
+      <AttemptResultView
+        attemptId={fullFixture.attemptId!}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={async () => fullFixture}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    const evalSection = await screen.findByRole("region", { name: "Đánh giá lượt này" });
+    expect(within(evalSection).getByText("Rất yếu · 6%")).toBeInTheDocument();
+    expect(evalSection.textContent).not.toContain("khoảng");
+    expect(within(evalSection).getByText("38")).toBeInTheDocument();
+
+    const qTypeTable = within(evalSection).getByRole("table", { name: "Theo dạng câu" });
+    const qTypeRows = within(qTypeTable).getAllByRole("row");
+    const scRow = qTypeRows.find((r) => r.textContent?.includes("Một đáp án"));
+    const saRow = qTypeRows.find((r) => r.textContent?.includes("Trả lời ngắn"));
+    expect(scRow?.textContent).toContain("Rất yếu · 5%");
+    expect(saRow?.querySelector("[data-level-chip]")).toBeNull();
+
+    const diffTable = within(evalSection).getByRole("table", { name: "Theo mức độ khó" });
+    const diffRows = within(diffTable).getAllByRole("row");
+    const thRow = diffRows.find((r) => r.textContent?.includes("Thông hiểu"));
+    const unassignedRow = diffRows.find((r) => r.textContent?.includes("Chưa gán mức độ"));
+    expect(thRow?.textContent).toContain("Rất yếu · 10%");
+    expect(unassignedRow?.querySelector("[data-level-chip]")).toBeNull();
+
+    const chips = Array.from(evalSection.querySelectorAll("[data-level-chip]"));
+    expect(chips.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(chips.map((el) => el.className)).size).toBe(1);
+    fullView.unmount();
+
+    const pendingFixture = loadFixture("result-evaluation-pending.json");
+    const pendingView = renderWithProviders(
+      <AttemptResultView
+        attemptId={pendingFixture.attemptId!}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={async () => pendingFixture}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    const pendingEval = await screen.findByRole("region", { name: "Đánh giá lượt này" });
+    expect(within(pendingEval).getByText("Khá · 67%")).toBeInTheDocument();
+    expect(within(pendingEval).getByText("Tạm tính, còn 2 câu chờ chấm")).toBeInTheDocument();
+    const pendingQTable = within(pendingEval).getByRole("table", { name: "Theo dạng câu" });
+    const pendingQRows = within(pendingQTable).getAllByRole("row");
+    expect(pendingQRows.find((r) => r.textContent?.includes("Một đáp án"))?.textContent).toContain("Tốt · 80%");
+    expect(pendingQRows.find((r) => r.textContent?.includes("Trả lời ngắn"))?.querySelector("[data-level-chip]")).toBeNull();
+    pendingView.unmount();
+
+    const noEvalFixture = loadFixture("result-without-evaluation.json");
+    const noEvalView = renderWithProviders(
+      <AttemptResultView
+        attemptId={noEvalFixture.attemptId!}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={async () => noEvalFixture}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    await screen.findByRole("heading", { level: 1, name: "HSA Toán học · Lượt gắn cờ lỗi" });
+    expect(screen.queryByRole("region", { name: "Đánh giá lượt này" })).not.toBeInTheDocument();
+    noEvalView.unmount();
+
+    const enPendingView = renderWithProviders(
+      <AttemptResultView
+        attemptId={pendingFixture.attemptId!}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={async () => pendingFixture}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+
+    const enEval = await screen.findByRole("region", { name: "This attempt evaluation" });
+    expect(within(enEval).getByText("Fair · 67%")).toBeInTheDocument();
+    expect(within(enEval).getByText("Provisional, 2 questions pending review")).toBeInTheDocument();
+    expect(within(enEval).getByRole("table", { name: "By question type" })).toBeInTheDocument();
+    expect(within(enEval).getByRole("table", { name: "By difficulty level" })).toBeInTheDocument();
+    enPendingView.unmount();
+  });
 });

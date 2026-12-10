@@ -314,6 +314,331 @@ class PracticeAnalysisIT extends AbstractIntegrationTest {
         assertThat(fixtures.countAnalysisRuns(student)).isZero();
     }
 
+    @Test
+    void cr1_subjectAnalysisMatchesFixtureNumbersUpdatesRunOnLevelChangeAndPopulatesSpiBasis() throws Exception {
+        UUID student = fixtures.createStudent("cr1-subject-full");
+        KnowledgeChain csc = fixtures.insertKnowledgeChain("CR1CSC", "Đại số", "Cấp số cộng", "Tìm số hạng");
+        KnowledgeChain hs = fixtures.insertKnowledgeChain("CR1HS", "Đại số", "Hàm số", "Đạo hàm");
+        KnowledgeChain gh = fixtures.insertKnowledgeChain("CR1GH", "Giải tích", "Giới hạn", "Giới hạn dãy");
+
+        UUID exam = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán CR1",
+                Map.of("TOAN", List.of(
+                        new TopicQuotaSpec("Đại số", "REQUIRED", Set.of(csc.chapterId(), hs.chapterId())),
+                        new TopicQuotaSpec("Giải tích", "REQUIRED", Set.of(gh.chapterId())))));
+
+        UUID nbId = fixtures.levelIdByCode("NB");
+        UUID thId = fixtures.levelIdByCode("TH");
+        UUID vdId = fixtures.levelIdByCode("VD");
+
+        UUID qToMoveFromThToVd = null;
+        List<ItemSpec> allDistinct = new ArrayList<>(68);
+        Instant tBase = NOW.minusSeconds(86400L * 20);
+
+        for (int i = 0; i < 2; i++) {
+            UUID q = fixtures.insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SHORT_ANSWER, nbId);
+            allDistinct.add(new ItemSpec(UUID.randomUUID(), q, AnalysisFixtures.TOAN_ID, QuestionType.SHORT_ANSWER,
+                    null, true, ItemOutcome.CORRECT, tBase, List.of(csc.leafId())));
+        }
+        {
+            UUID q = fixtures.insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SHORT_ANSWER, nbId);
+            allDistinct.add(new ItemSpec(UUID.randomUUID(), q, AnalysisFixtures.TOAN_ID, QuestionType.SHORT_ANSWER,
+                    null, true, ItemOutcome.WRONG, tBase, List.of(csc.leafId())));
+        }
+        for (int i = 0; i < 3; i++) {
+            UUID q = fixtures.insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SHORT_ANSWER, thId);
+            if (qToMoveFromThToVd == null) {
+                qToMoveFromThToVd = q;
+            }
+            allDistinct.add(new ItemSpec(UUID.randomUUID(), q, AnalysisFixtures.TOAN_ID, QuestionType.SHORT_ANSWER,
+                    null, true, ItemOutcome.WRONG, tBase, List.of(csc.leafId())));
+        }
+        for (int i = 0; i < 2; i++) {
+            UUID q = fixtures.insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SHORT_ANSWER, vdId);
+            allDistinct.add(new ItemSpec(UUID.randomUUID(), q, AnalysisFixtures.TOAN_ID, QuestionType.SHORT_ANSWER,
+                    null, true, ItemOutcome.WRONG, tBase, List.of(csc.leafId())));
+        }
+        for (int i = 0; i < 2; i++) {
+            UUID q = fixtures.insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SHORT_ANSWER, null);
+            allDistinct.add(new ItemSpec(UUID.randomUUID(), q, AnalysisFixtures.TOAN_ID, QuestionType.SHORT_ANSWER,
+                    null, true, ItemOutcome.WRONG, tBase, List.of(csc.leafId())));
+        }
+        for (int i = 0; i < 2; i++) {
+            UUID q = fixtures.insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.MULTIPLE_CHOICE, nbId);
+            allDistinct.add(new ItemSpec(UUID.randomUUID(), q, AnalysisFixtures.TOAN_ID, QuestionType.MULTIPLE_CHOICE,
+                    null, true, ItemOutcome.CORRECT, tBase, List.of(csc.leafId())));
+        }
+        for (int i = 0; i < 3; i++) {
+            UUID q = fixtures.insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.MULTIPLE_CHOICE, thId);
+            allDistinct.add(new ItemSpec(UUID.randomUUID(), q, AnalysisFixtures.TOAN_ID, QuestionType.MULTIPLE_CHOICE,
+                    null, true, ItemOutcome.CORRECT, tBase, List.of(csc.leafId())));
+        }
+        for (int i = 0; i < 10; i++) {
+            UUID q = fixtures.insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.MULTIPLE_CHOICE, null);
+            allDistinct.add(new ItemSpec(UUID.randomUUID(), q, AnalysisFixtures.TOAN_ID, QuestionType.MULTIPLE_CHOICE,
+                    null, true, ItemOutcome.WRONG, tBase, List.of(csc.leafId())));
+        }
+
+        for (int i = 0; i < 12; i++) {
+            UUID q = fixtures.insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SINGLE_CHOICE, thId);
+            allDistinct.add(new ItemSpec(UUID.randomUUID(), q, AnalysisFixtures.TOAN_ID, QuestionType.SINGLE_CHOICE,
+                    null, true, i < 9 ? ItemOutcome.CORRECT : ItemOutcome.WRONG, tBase, List.of(hs.leafId())));
+        }
+        for (int i = 0; i < 6; i++) {
+            UUID q = fixtures.insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.TRUE_FALSE, nbId);
+            allDistinct.add(new ItemSpec(UUID.randomUUID(), q, AnalysisFixtures.TOAN_ID, QuestionType.TRUE_FALSE,
+                    null, true, i < 4 ? ItemOutcome.CORRECT : ItemOutcome.WRONG, tBase, List.of(hs.leafId())));
+        }
+
+        for (int i = 0; i < 25; i++) {
+            UUID q = fixtures.insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.MULTIPLE_CHOICE, nbId);
+            allDistinct.add(new ItemSpec(UUID.randomUUID(), q, AnalysisFixtures.TOAN_ID, QuestionType.MULTIPLE_CHOICE,
+                    null, true, i < 22 ? ItemOutcome.CORRECT : ItemOutcome.WRONG, tBase, List.of(gh.leafId())));
+        }
+
+        List<ItemSpec> correctPool = allDistinct.stream().filter(i -> i.outcome() == ItemOutcome.CORRECT).toList();
+        List<ItemSpec> wrongPool = allDistinct.stream().filter(i -> i.outcome() == ItemOutcome.WRONG).toList();
+
+        int[] targetCorrect = {8, 10, 12, 14};
+        int cIdx = 0;
+        int wIdx = 0;
+        for (int a = 0; a < 4; a++) {
+            Instant fin = NOW.minusSeconds((4L - a) * 86400L * 3L);
+            List<ItemSpec> batch = new ArrayList<>(20);
+            for (int k = 0; k < targetCorrect[a]; k++) {
+                ItemSpec src = (cIdx < correctPool.size()) ? correctPool.get(cIdx++) : correctPool.get(k);
+                batch.add(new ItemSpec(UUID.randomUUID(), src.questionId(), src.subjectItemId(), src.questionType(),
+                        null, true, ItemOutcome.CORRECT, fin.minusSeconds(60), src.mapidIds()));
+            }
+            for (int k = 0; k < 20 - targetCorrect[a]; k++) {
+                ItemSpec src = (wIdx < wrongPool.size()) ? wrongPool.get(wIdx++) : wrongPool.get(k);
+                batch.add(new ItemSpec(UUID.randomUUID(), src.questionId(), src.subjectItemId(), src.questionType(),
+                        null, true, ItemOutcome.WRONG, fin.minusSeconds(60), src.mapidIds()));
+            }
+            fixtures.insertAttempt(student, exam, 1, "HSA Toán " + (a + 1), "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                    AttemptState.SCORED, null, fin, null, null, batch);
+        }
+
+        String url = "/api/v1/me/practice-analysis?kind=HSA&subjectItemId=" + AnalysisFixtures.TOAN_ID + "&range=D90";
+        JsonNode body = getAnalysis(student, url);
+
+        assertThat(body.path("ruleVersion").asInt()).isEqualTo(2);
+        UUID firstRunId = UUID.fromString(body.path("analysisRunId").asText());
+        assertThat(fixtures.ruleVersionOfRun(firstRunId)).isEqualTo(2);
+        assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(1);
+
+        assertThat(body.at("/level/code").asText()).isEqualTo("AVERAGE");
+        assertThat(body.at("/level/rate").asDouble()).isCloseTo(42.0 / 68.0, within(1e-9));
+        assertThat(body.has("examLevel")).isFalse();
+        assertThat(body.has("practicePlan")).isFalse();
+
+        JsonNode qtStats = body.path("questionTypeStats");
+        assertThat(qtStats).hasSize(4);
+        assertThat(qtStats.get(0).path("questionType").asText()).isEqualTo("MULTIPLE_CHOICE");
+        assertThat(qtStats.get(1).path("questionType").asText()).isEqualTo("SINGLE_CHOICE");
+        assertThat(qtStats.get(1).path("rate").asDouble()).isCloseTo(0.75, within(1e-9));
+        assertThat(qtStats.get(1).at("/level/code").asText()).isEqualTo("FAIR");
+        assertThat(qtStats.get(1).at("/label/code").asText()).isEqualTo("NEUTRAL");
+        assertThat(qtStats.get(2).path("questionType").asText()).isEqualTo("SHORT_ANSWER");
+        assertThat(qtStats.get(2).at("/label/code").asText()).isEqualTo("NEEDS_WORK");
+        assertThat(qtStats.get(3).path("questionType").asText()).isEqualTo("TRUE_FALSE");
+        assertThat(qtStats.get(3).has("rate")).isFalse();
+        assertThat(qtStats.get(3).has("label")).isFalse();
+        assertThat(qtStats.get(3).at("/level/code").asText()).isEqualTo("NOT_ENOUGH");
+        assertThat(qtStats.get(3).path("missingQuestions").asInt()).isEqualTo(4);
+
+        assertThat(body.at("/stability/code").asText()).isEqualTo("VARIABLE");
+        assertThat(body.at("/stability/stdDevPoints").asDouble()).isEqualTo(11.2);
+        assertThat(body.at("/stability/attemptCount").asInt()).isEqualTo(4);
+        assertThat(body.at("/trend/code").asText()).isEqualTo("IMPROVING");
+        assertThat(body.at("/trend/deltaPoints").asDouble()).isEqualTo(20.0);
+        assertThat(body.at("/trend/attemptCount").asInt()).isEqualTo(4);
+
+        assertThat(body.path("focusItems")).hasSize(1);
+        JsonNode focus0 = body.at("/focusItems/0");
+        assertThat(focus0.at("/level/code").asText()).isEqualTo("VERY_WEAK");
+        assertThat(focus0.at("/practicePlan/kind").asText()).isEqualTo("PRACTICE");
+        assertThat(focus0.at("/practicePlan/questionCount").asInt()).isEqualTo(10);
+        assertThat(focus0.at("/practicePlan/levelCode").asText()).isEqualTo("TH");
+        assertThat(focus0.at("/practicePlan/questionTypes")).hasSize(1);
+        assertThat(focus0.at("/practicePlan/questionTypes/0").asText()).isEqualTo("SHORT_ANSWER");
+
+        JsonNode hsTopicRow = null;
+        for (JsonNode tr : body.path("topicStats")) {
+            if (hs.topicId().toString().equals(tr.path("topicItemId").asText())) {
+                hsTopicRow = tr;
+            }
+        }
+        assertThat(hsTopicRow).isNotNull();
+        assertThat(hsTopicRow.at("/level/code").asText()).isEqualTo("NOT_ENOUGH");
+        assertThat(hsTopicRow.at("/practicePlan/kind").asText()).isEqualTo("FILL_GAP");
+        assertThat(hsTopicRow.at("/practicePlan/missingQuestions").asInt()).isEqualTo(7);
+        assertThat(hsTopicRow.path("practicePlan").has("missingAttempts")).isFalse();
+
+        PracticeAnalysisPort.AnalysisBasis basis = practiceAnalysisPort.basis(
+                student,
+                new PracticeAnalysisPort.AnalysisScope("HSA", AnalysisFixtures.TOAN_ID, PracticeAnalysisPort.Range.D90));
+        assertThat(basis.ruleVersion()).isEqualTo(2);
+        assertThat(basis.scopeLevel().code()).isEqualTo("AVERAGE");
+        assertThat(basis.examLevel()).isNull();
+        assertThat(basis.questionTypeStats()).hasSize(4);
+        assertThat(basis.difficultyStats()).isNotEmpty();
+        assertThat(basis.stability().code()).isEqualTo("VARIABLE");
+        assertThat(basis.stability().stdDevPoints()).isEqualTo(11.2);
+        assertThat(basis.trend().code()).isEqualTo("IMPROVING");
+        assertThat(basis.trend().deltaPoints()).isEqualTo(20.0);
+        assertThat(basis.practicePlan()).isNull();
+        assertThat(basis.focusTargets()).hasSize(1);
+        assertThat(basis.focusTargets().getFirst().level().code()).isEqualTo("VERY_WEAK");
+        assertThat(basis.focusTargets().getFirst().practicePlan().levelCode()).isEqualTo("TH");
+        assertThat(basis.focusTargets().getFirst().practicePlan().questionTypes()).containsExactly("SHORT_ANSWER");
+        assertThat(basis.strengthTargets()).hasSize(1);
+        assertThat(basis.strengthTargets().getFirst().level().code()).isEqualTo("GOOD");
+
+        int thBefore = findDifficultyCount(body.path("difficultyStats"), "TH");
+        int vdBefore = findDifficultyCount(body.path("difficultyStats"), "VD");
+        fixtures.updateQuestionLevel(qToMoveFromThToVd, vdId);
+
+        JsonNode afterLevelChange = getAnalysis(student, url);
+        assertThat(findDifficultyCount(afterLevelChange.path("difficultyStats"), "TH")).isEqualTo(thBefore - 1);
+        assertThat(findDifficultyCount(afterLevelChange.path("difficultyStats"), "VD")).isEqualTo(vdBefore + 1);
+        assertThat(afterLevelChange.path("analysisRunId").asText()).isNotEqualTo(firstRunId.toString());
+        assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(2);
+
+        JsonNode reopened = getAnalysis(student, url);
+        assertThat(reopened.path("analysisRunId").asText()).isEqualTo(afterLevelChange.path("analysisRunId").asText());
+        assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(2);
+    }
+
+    @Test
+    void cr1_wholeExamLevelPoolsCountsWithoutAveragingAndReportsMissingOrUnpracticedSubjects() throws Exception {
+        UUID student = fixtures.createStudent("cr1-exam-level");
+        KnowledgeChain alg = fixtures.insertKnowledgeChain("ELALG", "Đại số", "Hàm số", "Cực trị");
+        KnowledgeChain read = fixtures.insertKnowledgeChain("ELREAD", "Đọc hiểu", "Văn bản", "Ý chính");
+        KnowledgeChain write = fixtures.insertKnowledgeChain("ELWRITE", "Nghị luận", "Xã hội", "Lập luận");
+
+        UUID exam = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "FULL", null, "HSA Full CR1",
+                Map.of(
+                        "TOAN", List.of(new TopicQuotaSpec("Đại số", "REQUIRED", Set.of(alg.chapterId()))),
+                        "VAN", List.of(
+                                new TopicQuotaSpec("Đọc hiểu", "REQUIRED", Set.of(read.chapterId())),
+                                new TopicQuotaSpec("Nghị luận", "REQUIRED", Set.of(write.chapterId())))));
+
+        for (int a = 0; a < 3; a++) {
+            Instant fin = NOW.minusSeconds((6L - a) * 86400L);
+            int n = (a == 2) ? 20 : 15;
+            int corr = (a == 2) ? 14 : 11;
+            List<ItemSpec> items = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                items.add(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID,
+                        i < corr ? ItemOutcome.CORRECT : ItemOutcome.WRONG, fin.minusSeconds(30), List.of(alg.leafId())));
+            }
+            fixtures.insertAttempt(student, exam, 1, "HSA Toán " + a, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                    AttemptState.SCORED, null, fin, null, null, items);
+        }
+
+        String wholeUrl = "/api/v1/me/practice-analysis?kind=HSA&range=D90";
+        JsonNode unpracticed = getAnalysis(student, wholeUrl);
+        assertThat(unpracticed.has("level")).isFalse();
+        assertThat(unpracticed.has("questionTypeStats")).isFalse();
+        assertThat(unpracticed.has("difficultyStats")).isFalse();
+        assertThat(unpracticed.at("/examLevel/level/code").asText()).isEqualTo("NOT_ENOUGH");
+        assertThat(unpracticed.at("/examLevel/missingSubjects")).hasSize(1);
+        assertThat(unpracticed.at("/examLevel/missingSubjects/0/code").asText()).isEqualTo("VAN");
+        assertThat(unpracticed.at("/examLevel/missingSubjects/0/reason").asText()).isEqualTo("NOT_PRACTICED");
+
+        int[] vanCounts = {15, 15, 13};
+        int[] vanCorrect = {10, 10, 8};
+        for (int a = 0; a < 3; a++) {
+            Instant fin = NOW.minusSeconds((3L - a) * 86400L);
+            List<ItemSpec> items = new ArrayList<>();
+            for (int i = 0; i < vanCounts[a]; i++) {
+                UUID leaf = (a == 2 && i >= 10) ? write.leafId() : read.leafId();
+                items.add(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.VAN_ID,
+                        i < vanCorrect[a] ? ItemOutcome.CORRECT : ItemOutcome.WRONG, fin.minusSeconds(30), List.of(leaf)));
+            }
+            fixtures.insertAttempt(student, exam, 1, "HSA Văn " + a, "HSA", "SUBJECT", AnalysisFixtures.VAN_ID,
+                    AttemptState.SCORED, null, fin, null, null, items);
+        }
+
+        JsonNode vanMissing = getAnalysis(student, wholeUrl);
+        assertThat(vanMissing.at("/examLevel/level/code").asText()).isEqualTo("NOT_ENOUGH");
+        assertThat(vanMissing.at("/examLevel/missingSubjects")).hasSize(1);
+        assertThat(vanMissing.at("/examLevel/missingSubjects/0/code").asText()).isEqualTo("VAN");
+        assertThat(vanMissing.at("/examLevel/missingSubjects/0/reason").asText()).isEqualTo("NOT_ENOUGH");
+
+        Instant finFinal = NOW.minusSeconds(3600);
+        fixtures.insertAttempt(student, exam, 1, "HSA Văn 4", "HSA", "SUBJECT", AnalysisFixtures.VAN_ID,
+                AttemptState.SCORED, null, finFinal, null, null,
+                List.of(
+                        ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.VAN_ID, ItemOutcome.CORRECT, finFinal.minusSeconds(20), List.of(write.leafId())),
+                        ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.VAN_ID, ItemOutcome.CORRECT, finFinal.minusSeconds(10), List.of(write.leafId()))));
+
+        JsonNode eligible = getAnalysis(student, wholeUrl);
+        assertThat(eligible.at("/examLevel/missingSubjects")).isEmpty();
+        assertThat(eligible.at("/examLevel/level/code").asText()).isEqualTo("FAIR");
+        assertThat(eligible.at("/examLevel/level/rate").asDouble()).isCloseTo(66.0 / 95.0, within(1e-12));
+        assertThat(eligible.at("/examLevel/level/wilsonLower").asDouble()).isCloseTo(0.5960660384906856, within(1e-12));
+        assertThat(eligible.at("/examLevel/level/wilsonUpper").asDouble()).isCloseTo(0.7782708077960055, within(1e-12));
+
+        PracticeAnalysisPort.AnalysisBasis wholeBasis = practiceAnalysisPort.basis(
+                student,
+                new PracticeAnalysisPort.AnalysisScope("HSA", null, PracticeAnalysisPort.Range.D90));
+        assertThat(wholeBasis.scopeLevel()).isNull();
+        assertThat(wholeBasis.examLevel().level().code()).isEqualTo("FAIR");
+        assertThat(wholeBasis.examLevel().level().rate()).isCloseTo(66.0 / 95.0, within(1e-12));
+        assertThat(wholeBasis.examLevel().missingSubjects()).isEmpty();
+        assertThat(wholeBasis.questionTypeStats()).isNull();
+        assertThat(wholeBasis.difficultyStats()).isNull();
+    }
+
+    @Test
+    void cr1_noAttemptsAndCoverageUnknownReturnExpectedPlanAndStabilityTrend() throws Exception {
+        UUID emptyStudent = fixtures.createStudent("cr1-no-attempts");
+        JsonNode noAttempts = getAnalysis(emptyStudent, "/api/v1/me/practice-analysis");
+        assertThat(noAttempts.path("ruleVersion").asInt()).isEqualTo(2);
+        assertThat(noAttempts.has("level")).isFalse();
+        assertThat(noAttempts.has("examLevel")).isFalse();
+        assertThat(noAttempts.has("practicePlan")).isFalse();
+        assertThat(noAttempts.at("/stability/code").asText()).isEqualTo("NOT_ENOUGH");
+        assertThat(noAttempts.at("/stability/attemptCount").asInt()).isZero();
+        assertThat(noAttempts.at("/trend/code").asText()).isEqualTo("NOT_ENOUGH");
+        assertThat(noAttempts.at("/trend/attemptCount").asInt()).isZero();
+
+        UUID covStudent = fixtures.createStudent("cr1-cov-unknown");
+        UUID exam = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA No Groups", Map.of());
+        for (int a = 0; a < 3; a++) {
+            Instant fin = NOW.minusSeconds((3L - a) * 86400L);
+            List<ItemSpec> items = new ArrayList<>();
+            for (int i = 0; i < 15; i++) {
+                items.add(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID,
+                        i < 10 ? ItemOutcome.CORRECT : ItemOutcome.WRONG, fin.minusSeconds(10), List.of()));
+            }
+            fixtures.insertAttempt(covStudent, exam, 1, "No Group " + a, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                    AttemptState.SCORED, null, fin, null, null, items);
+        }
+
+        JsonNode covBody = getAnalysis(
+                covStudent, "/api/v1/me/practice-analysis?kind=HSA&subjectItemId=" + AnalysisFixtures.TOAN_ID + "&range=D90");
+        assertThat(covBody.at("/level/code").asText()).isEqualTo("NOT_ENOUGH");
+        assertThat(covBody.at("/practicePlan/kind").asText()).isEqualTo("FILL_GAP");
+        assertThat(covBody.at("/practicePlan/coverageUnknown").asBoolean()).isTrue();
+        assertThat(covBody.path("practicePlan").has("missingQuestions")).isFalse();
+        assertThat(covBody.path("practicePlan").has("missingAttempts")).isFalse();
+        assertThat(covBody.path("practicePlan").has("missingStrands")).isFalse();
+    }
+
+    private static int findDifficultyCount(JsonNode diffArray, String levelCode) {
+        for (JsonNode row : diffArray) {
+            if (levelCode.equals(row.path("levelCode").asText())) {
+                return row.path("sampleQuestions").asInt();
+            }
+        }
+        return 0;
+    }
+
     private JsonNode getAnalysis(UUID student, String url) throws Exception {
         MvcResult res = mockMvc.perform(get(url).with(AttemptTestFixtures.asExamUser(student, "learner")))
                 .andExpect(status().isOk())

@@ -16,12 +16,17 @@ import { useInlineOverflow } from "@/features/attempt-result/use-inline-overflow
 import type {
   PracticeAnalysisMilestone,
   PracticeAnalysisProgressPoint,
+  PracticeAnalysisStability,
   PracticeAnalysisTopicRow,
+  PracticeAnalysisTrend,
 } from "./api";
+import { TrendCommentaryNote } from "./commentary-content";
 import {
   formatAnalysisPercent,
   formatLocalizedName,
   formatShortDate,
+  formatStabilityText,
+  formatTrendText,
   isKnownLabelCode,
 } from "./format";
 
@@ -136,15 +141,24 @@ export function ScoreTrend({
   points,
   topics,
   isSubjectScope,
+  stability,
+  trend,
+  trendCommentary,
 }: {
   points: readonly PracticeAnalysisProgressPoint[];
   topics?: readonly PracticeAnalysisTopicRow[];
   isSubjectScope: boolean;
+  stability?: PracticeAnalysisStability;
+  trend?: PracticeAnalysisTrend;
+  trendCommentary?: string;
 }) {
   const t = useTranslations("analysis.progress");
+  const analysisT = useTranslations("analysis");
   const labelT = useTranslations("analysis.labels");
   const locale = useLocale();
   const [selectedTopicId, setSelectedTopicId] = useState<string>(SUBJECT_MILESTONE_SENTINEL);
+  const stabilityText = formatStabilityText(stability, locale, analysisT);
+  const trendText = formatTrendText(trend, locale, analysisT);
 
   const activeTopicId = useMemo(() => {
     if (!isSubjectScope || selectedTopicId === SUBJECT_MILESTONE_SENTINEL) return null;
@@ -217,6 +231,29 @@ export function ScoreTrend({
           </div>
         )}
       </div>
+
+      {(stabilityText || trendText) && (
+        <dl className="flex flex-col gap-1 rounded-xl border border-border bg-subtle px-4 py-3 text-body tabular-nums">
+          {stabilityText && (
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <dt className="text-caption font-semibold text-text-secondary">
+                {analysisT("stability.label")}:
+              </dt>
+              <dd className="text-text">{stabilityText}</dd>
+            </div>
+          )}
+          {trendText && (
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <dt className="text-caption font-semibold text-text-secondary">
+                {analysisT("trend.label")}:
+              </dt>
+              <dd className="text-text">{trendText}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+
+      {trendCommentary?.trim() && <TrendCommentaryNote trend={trendCommentary} />}
 
       {model.rows.length === 0 ? (
         <p className="text-body text-text-muted">{t("empty")}</p>

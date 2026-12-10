@@ -16,9 +16,19 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.DifficultyInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.ExamLevelInfo;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.FocusTargetContext;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.LevelInfo;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.MediaTextKey;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.MissingStrandInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.MissingSubjectInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.PracticePlanInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.QuestionTypeInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.QuestionTypeRef;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.SelectedQuestion;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.StabilityInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.TrendInfo;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisBasis;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisScope;
@@ -98,7 +108,7 @@ public class CommentaryContextBuilder {
         return "vi";
     }
 
-    static String computeFingerprint(
+    public static String computeFingerprint(
             String locale,
             AnalysisBasis basis,
             List<FocusTargetContext> focusContexts,
@@ -106,6 +116,8 @@ public class CommentaryContextBuilder {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             ByteBuffer buf = ByteBuffer.allocate(24);
+            Map<String, String> difficultyNamesByCode =
+                    CommentaryContext.difficultyDisplayNamesByCode(locale, basis.difficultyStats());
 
             updateInt(md, buf, CommentaryOutput.SCHEMA_VERSION);
             updateInt(md, buf, CommentaryOutput.PROMPT_VERSION);
@@ -128,6 +140,14 @@ public class CommentaryContextBuilder {
             md.update((byte) (basis.crossSubjectPriorityEnabled() ? 1 : 0));
 
             updateLabelSummary(md, buf, basis.scopeLabel());
+            updateLevelInfo(md, buf, CommentaryContext.mapLevel(locale, basis.scopeLevel()));
+            updateExamLevelInfo(md, buf, CommentaryContext.mapExamLevel(locale, basis.examLevel()));
+            updateQuestionTypeStats(md, buf, CommentaryContext.mapQuestionTypeStats(locale, basis.questionTypeStats()));
+            updateDifficultyStats(md, buf, CommentaryContext.mapDifficultyStats(locale, basis.difficultyStats()));
+            updateStabilityInfo(md, buf, CommentaryContext.mapStability(locale, basis.stability()));
+            updateTrendInfo(md, buf, CommentaryContext.mapTrend(locale, basis.trend()));
+            updatePracticePlanInfo(
+                    md, buf, CommentaryContext.mapPracticePlan(locale, basis.practicePlan(), difficultyNamesByCode));
 
             List<ExamVersionRef> sortedVersions = basis.examVersions().stream()
                     .sorted(Comparator.comparing(ExamVersionRef::examId).thenComparingInt(ExamVersionRef::versionNo))
@@ -160,6 +180,9 @@ public class CommentaryContextBuilder {
                 updateStr(md, t.topicCode());
                 updateStr(md, pickName(locale, t.topicNameVi(), t.topicNameEn()));
                 updateLabelSummary(md, buf, t.label());
+                updateLevelInfo(md, buf, CommentaryContext.mapLevel(locale, t.level()));
+                updatePracticePlanInfo(
+                        md, buf, CommentaryContext.mapPracticePlan(locale, t.practicePlan(), difficultyNamesByCode));
                 updateInt(md, buf, t.sampleQuestionCount());
                 updateInt(md, buf, t.sampleAttemptCount());
                 updateInt(md, buf, t.correctCount());
@@ -200,6 +223,7 @@ public class CommentaryContextBuilder {
                 updateStr(md, t.topicCode());
                 updateStr(md, pickName(locale, t.topicNameVi(), t.topicNameEn()));
                 updateLabelSummary(md, buf, t.label());
+                updateLevelInfo(md, buf, CommentaryContext.mapLevel(locale, t.level()));
                 updateInt(md, buf, t.sampleQuestionCount());
                 updateInt(md, buf, t.sampleAttemptCount());
                 updateInt(md, buf, t.correctCount());
@@ -217,6 +241,136 @@ public class CommentaryContextBuilder {
             return nameEn;
         }
         return nameVi != null ? nameVi : (nameEn != null ? nameEn : "");
+    }
+
+    private static void updateLevelInfo(MessageDigest md, ByteBuffer buf, LevelInfo level) {
+        if (level == null) {
+            md.update((byte) 0);
+            return;
+        }
+        md.update((byte) 1);
+        updateStr(md, level.code());
+        updateStr(md, level.displayName());
+        updateDouble(md, buf, level.rate());
+        updateDouble(md, buf, level.wilsonLower());
+        updateDouble(md, buf, level.wilsonUpper());
+    }
+
+    private static void updateExamLevelInfo(MessageDigest md, ByteBuffer buf, ExamLevelInfo examLevel) {
+        if (examLevel == null) {
+            md.update((byte) 0);
+            return;
+        }
+        md.update((byte) 1);
+        updateLevelInfo(md, buf, examLevel.level());
+        updateInt(md, buf, examLevel.missingSubjects().size());
+        for (MissingSubjectInfo ms : examLevel.missingSubjects()) {
+            updateUuid(md, buf, ms.subjectItemId());
+            updateStr(md, ms.code());
+            updateStr(md, ms.displayName());
+            updateStr(md, ms.reason());
+        }
+    }
+
+    private static void updateQuestionTypeStats(
+            MessageDigest md, ByteBuffer buf, List<QuestionTypeInfo> stats) {
+        if (stats == null) {
+            md.update((byte) 0);
+            return;
+        }
+        md.update((byte) 1);
+        updateInt(md, buf, stats.size());
+        for (QuestionTypeInfo row : stats) {
+            updateStr(md, row.questionType());
+            updateStr(md, row.displayName());
+            updateInt(md, buf, row.sampleQuestions());
+            updateInt(md, buf, row.correct());
+            updateInt(md, buf, row.partial());
+            updateInt(md, buf, row.wrong());
+            updateDouble(md, buf, row.rate());
+            updateLevelInfo(md, buf, row.level());
+            updateLabelSummary(md, buf, row.label());
+            updateInt(md, buf, row.missingQuestions());
+        }
+    }
+
+    private static void updateDifficultyStats(
+            MessageDigest md, ByteBuffer buf, List<DifficultyInfo> stats) {
+        if (stats == null) {
+            md.update((byte) 0);
+            return;
+        }
+        md.update((byte) 1);
+        updateInt(md, buf, stats.size());
+        for (DifficultyInfo row : stats) {
+            updateStr(md, row.levelCode());
+            updateUuid(md, buf, row.levelItemId());
+            updateStr(md, row.displayName());
+            updateInt(md, buf, row.sampleQuestions());
+            updateInt(md, buf, row.correct());
+            updateDouble(md, buf, row.rate());
+            updateLevelInfo(md, buf, row.level());
+        }
+    }
+
+    private static void updateStabilityInfo(MessageDigest md, ByteBuffer buf, StabilityInfo stability) {
+        if (stability == null) {
+            md.update((byte) 0);
+            return;
+        }
+        md.update((byte) 1);
+        updateStr(md, stability.code());
+        updateStr(md, stability.displayName());
+        updateDouble(md, buf, stability.stdDevPoints());
+        updateInt(md, buf, stability.attemptCount());
+    }
+
+    private static void updateTrendInfo(MessageDigest md, ByteBuffer buf, TrendInfo trend) {
+        if (trend == null) {
+            md.update((byte) 0);
+            return;
+        }
+        md.update((byte) 1);
+        updateStr(md, trend.code());
+        updateStr(md, trend.displayName());
+        updateDouble(md, buf, trend.deltaPoints());
+        updateInt(md, buf, trend.attemptCount());
+    }
+
+    private static void updatePracticePlanInfo(MessageDigest md, ByteBuffer buf, PracticePlanInfo plan) {
+        if (plan == null) {
+            md.update((byte) 0);
+            return;
+        }
+        md.update((byte) 1);
+        updateStr(md, plan.kind());
+        updateNullableInt(md, buf, plan.questionCount());
+        updateStr(md, plan.levelCode());
+        updateStr(md, plan.levelDisplayName());
+        if (plan.questionTypes() == null) {
+            md.update((byte) 0);
+        } else {
+            md.update((byte) 1);
+            updateInt(md, buf, plan.questionTypes().size());
+            for (QuestionTypeRef qt : plan.questionTypes()) {
+                updateStr(md, qt.code());
+                updateStr(md, qt.displayName());
+            }
+        }
+        updateNullableInt(md, buf, plan.missingQuestions());
+        updateNullableInt(md, buf, plan.missingAttempts());
+        if (plan.missingStrands() == null) {
+            md.update((byte) 0);
+        } else {
+            md.update((byte) 1);
+            updateInt(md, buf, plan.missingStrands().size());
+            for (MissingStrandInfo ms : plan.missingStrands()) {
+                updateStr(md, ms.strandKey());
+                updateStr(md, ms.name());
+                updateInt(md, buf, ms.missingCount());
+            }
+        }
+        md.update((byte) (plan.coverageUnknown() ? 1 : 0));
     }
 
     private static void updateLabelSummary(MessageDigest md, ByteBuffer buf, LabelSummary label) {
@@ -240,6 +394,15 @@ public class CommentaryContextBuilder {
             updateInt(md, buf, ms.actualCount());
             updateInt(md, buf, ms.requiredCount());
         }
+    }
+
+    private static void updateNullableInt(MessageDigest md, ByteBuffer buf, Integer value) {
+        if (value == null) {
+            md.update((byte) 0);
+            return;
+        }
+        md.update((byte) 1);
+        updateInt(md, buf, value);
     }
 
     private static void updateInt(MessageDigest md, ByteBuffer buf, int value) {

@@ -80,6 +80,7 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PublishedVersion;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
+import vn.unicom.thi360.questionbank.spi.QuestionLevelLookup;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Version;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
@@ -348,6 +349,7 @@ class ScoringPresentationTest {
                 List.of(),
                 null,
                 null,
+                null,
                 null);
         JsonNode withoutRoot = objectMapper.readTree(objectMapper.writeValueAsString(withoutPres));
         assertThat(withoutRoot.has("scoringPresentation")).isFalse();
@@ -392,7 +394,8 @@ class ScoringPresentationTest {
                 List.of(),
                 null,
                 null,
-                ScoringPresentation.forKind("TSA"));
+                ScoringPresentation.forKind("TSA"),
+                null);
         JsonNode withRoot = objectMapper.readTree(objectMapper.writeValueAsString(withPres));
         assertTsaScoringPresentationJson(withRoot);
         assertThat(withRoot.path("officialRevisionId").asText()).isEqualTo(officialRevisionId.toString());
@@ -600,6 +603,7 @@ class ScoringPresentationTest {
         AttemptEventRepository eventRepo = mock(AttemptEventRepository.class);
         QuestionSourcePort sourcePort = mock(QuestionSourcePort.class);
         QuestionAttachmentPort attachmentPort = mock(QuestionAttachmentPort.class);
+        QuestionLevelLookup levelLookup = mock(QuestionLevelLookup.class);
         PublishedExamPort publishedExamPort = mock(PublishedExamPort.class);
         CatalogLookup catalogLookup = mock(CatalogLookup.class);
         PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
@@ -623,6 +627,7 @@ class ScoringPresentationTest {
                 eventRepo,
                 sourcePort,
                 attachmentPort,
+                levelLookup,
                 publishedExamPort,
                 catalogLookup,
                 new AttemptQuestionSanitizer(),

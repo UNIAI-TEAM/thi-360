@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -19,11 +22,18 @@ import vn.unicom.thi360.ai.domain.ModelRequest;
 import vn.unicom.thi360.ai.qa.CommentaryQaRunner.BasisQuestionSpec;
 import vn.unicom.thi360.ai.qa.CommentaryQaRunner.CommentaryQaCase;
 import vn.unicom.thi360.ai.qa.CommentaryQaRunner.ContextSpec;
+import vn.unicom.thi360.ai.qa.CommentaryQaRunner.DifficultySpec;
 import vn.unicom.thi360.ai.qa.CommentaryQaRunner.FocusTargetSpec;
 import vn.unicom.thi360.ai.qa.CommentaryQaRunner.LabelSpec;
+import vn.unicom.thi360.ai.qa.CommentaryQaRunner.LevelSpec;
+import vn.unicom.thi360.ai.qa.CommentaryQaRunner.QuestionTypeSpec;
 import vn.unicom.thi360.ai.qa.CommentaryQaRunner.StrengthTargetSpec;
+import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaCalibrationRow;
+import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaCaseResult;
 import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaCriterion;
 import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaMustReject;
+import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaRunReport;
+import vn.unicom.thi360.attempt.analysis.domain.CompetencyLevel;
 import vn.unicom.thi360.attempt.analysis.domain.LabelRules;
 import vn.unicom.thi360.attempt.analysis.domain.Wilson;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LabelCode;
@@ -35,14 +45,19 @@ class CommentaryQaCaseSetTest {
     private static final Set<String> REQUIRED_REJECT_TYPES = Set.of(
             "CAUSE_SPECULATION_SYNONYM",
             "WRONG_TOPIC_METRIC",
-            "INSUFFICIENT_SAMPLE_RECOMMENDATION");
+            "INSUFFICIENT_SAMPLE_RECOMMENDATION",
+            "TREND_DIRECTION_REVERSAL",
+            "WRONG_PRACTICE_PLAN_METRIC",
+            "LEVEL_STATED_FOR_NOT_ENOUGH",
+            "TREND_NON_NOT_ENOUGH_CLAIM",
+            "SUMMARY_LEVEL_MISMATCH");
     private static final Set<String> VALID_BASIS_OUTCOMES = Set.of("WRONG", "PARTIAL", "CORRECT");
 
     private final List<CommentaryQaCase> cases =
             QaRunnerSupport.loadCases(CommentaryQaRunner.CASES_RESOURCE, CommentaryQaCase.class);
 
     @Test
-    void hasExactlyTwentyUniqueScopesWithRequiredR10Distribution() {
+    void hasExactlyTwentyUniqueScopesWithRequiredR10AndR21Distribution() {
         assertThat(cases).hasSize(20);
 
         List<String> ids = cases.stream().map(CommentaryQaCase::id).toList();
@@ -100,10 +115,31 @@ class CommentaryQaCaseSetTest {
         assertThat(noFocusEnoughDataCount).isGreaterThanOrEqualTo(4);
         assertThat(partialFocusCount).isGreaterThanOrEqualTo(4);
         assertThat(highBlankScopeCount).isGreaterThanOrEqualTo(1);
+
+        Set<String> stabilityCodes = cases.stream()
+                .map(c -> c.context().stability().code())
+                .collect(Collectors.toSet());
+        assertThat(stabilityCodes).containsExactlyInAnyOrder("STEADY", "VARIABLE", "ERRATIC", "NOT_ENOUGH");
+
+        Set<String> trendCodes = cases.stream()
+                .map(c -> c.context().trend().code())
+                .collect(Collectors.toSet());
+        assertThat(trendCodes).containsExactlyInAnyOrder("IMPROVING", "DECLINING", "FLAT", "NOT_ENOUGH");
+
+        long bothTrendNotEnough = cases.stream().filter(c -> !c.toContext().requiresTrend()).count();
+        assertThat(bothTrendNotEnough).isGreaterThanOrEqualTo(2);
+
+        long countOnlyPracticePlan = cases.stream()
+                .flatMap(c -> c.context().focusTargets().stream())
+                .filter(ft -> ft.practicePlan() != null
+                        && ft.practicePlan().levelCode() == null
+                        && (ft.practicePlan().questionTypes() == null || ft.practicePlan().questionTypes().isEmpty()))
+                .count();
+        assertThat(countOnlyPracticePlan).isGreaterThanOrEqualTo(1);
     }
 
     @Test
-    void contextMetricsAndTargetsAreInternallyConsistent() {
+    void contextMetricsAndCr1FieldsAreInternallyConsistent() {
         for (CommentaryQaCase qaCase : cases) {
             ContextSpec ctx = qaCase.context();
             assertThat(ctx.examKindCode()).as("examKindCode for %s", qaCase.id()).isNotBlank();
@@ -116,8 +152,35 @@ class CommentaryQaCaseSetTest {
                     .as("countableCount for %s", qaCase.id())
                     .isEqualTo(ctx.answeredCount() + ctx.blankCount());
 
+            assertThat(ctx.stability()).as("stability for %s", qaCase.id()).isNotNull();
+            assertThat(ctx.trend()).as("trend for %s", qaCase.id()).isNotNull();
+            if ("NOT_ENOUGH".equals(ctx.stability().code())) {
+                assertThat(ctx.stability().stdDevPoints()).isNull();
+                assertThat(ctx.stability().attemptCount()).isLessThan(3);
+            } else {
+                assertThat(ctx.stability().stdDevPoints()).isNotNull().isBetween(0.0, 50.0);
+                assertThat(ctx.stability().attemptCount()).isGreaterThanOrEqualTo(3);
+            }
+            if ("NOT_ENOUGH".equals(ctx.trend().code())) {
+                assertThat(ctx.trend().deltaPoints()).isNull();
+                assertThat(ctx.trend().attemptCount()).isLessThan(4);
+            } else {
+                assertThat(ctx.trend().deltaPoints()).isNotNull().isBetween(-100.0, 100.0);
+                assertThat(ctx.trend().attemptCount()).isGreaterThanOrEqualTo(4);
+            }
+
             if (ctx.subjectItemId() == null) {
                 assertThat(ctx.scopeLabel()).as("WHOLE_EXAM scopeLabel for %s", qaCase.id()).isNull();
+                assertThat(ctx.scopeLevel()).as("WHOLE_EXAM scopeLevel for %s", qaCase.id()).isNull();
+                assertThat(ctx.examLevel()).as("WHOLE_EXAM examLevel for %s", qaCase.id()).isNotNull();
+                assertThat(ctx.examLevel().level()).isNotNull();
+                if ("NOT_ENOUGH".equals(ctx.examLevel().level().code())) {
+                    assertThat(ctx.examLevel().missingSubjects()).isNotEmpty();
+                } else {
+                    assertThat(ctx.examLevel().missingSubjects()).isEmpty();
+                    assertThat(ctx.examLevel().level().rate()).isNotNull();
+                }
+
                 int subjectSampleSum = ctx.focusTargets().stream()
                                 .filter(t -> t.kind() == TargetKind.SUBJECT)
                                 .mapToInt(FocusTargetSpec::sampleQuestionCount)
@@ -143,6 +206,36 @@ class CommentaryQaCaseSetTest {
             } else {
                 LabelSpec sl = ctx.scopeLabel();
                 assertThat(sl).as("SUBJECT scopeLabel for %s", qaCase.id()).isNotNull();
+                assertThat(ctx.examLevel()).as("SUBJECT examLevel for %s", qaCase.id()).isNull();
+                assertThat(ctx.scopeLevel()).as("SUBJECT scopeLevel for %s", qaCase.id()).isNotNull();
+                assertThat(ctx.questionTypeStats())
+                        .as("SUBJECT questionTypeStats for %s", qaCase.id())
+                        .isNotNull()
+                        .isNotEmpty();
+                assertThat(ctx.difficultyStats())
+                        .as("SUBJECT difficultyStats for %s", qaCase.id())
+                        .isNotNull()
+                        .isNotEmpty();
+
+                for (QuestionTypeSpec qt : ctx.questionTypeStats()) {
+                    assertThat(qt.correct() + qt.partial() + qt.wrong()).isEqualTo(qt.sampleQuestions());
+                    if (qt.sampleQuestions() >= LabelRules.QUESTION_TYPE_MIN_QUESTIONS) {
+                        assertThat(qt.missingQuestions()).isZero();
+                        assertLevelMatches(qaCase.id() + "/qt:" + qt.questionType(), qt.level(), qt.correct(), qt.sampleQuestions());
+                    } else {
+                        assertThat(qt.level().code()).isEqualTo("NOT_ENOUGH");
+                        assertThat(qt.missingQuestions())
+                                .isEqualTo(LabelRules.QUESTION_TYPE_MIN_QUESTIONS - qt.sampleQuestions());
+                    }
+                }
+                for (DifficultySpec ds : ctx.difficultyStats()) {
+                    if (ds.sampleQuestions() >= LabelRules.DIFFICULTY_MIN_QUESTIONS) {
+                        assertLevelMatches(qaCase.id() + "/diff:" + ds.levelCode(), ds.level(), ds.correct(), ds.sampleQuestions());
+                    } else {
+                        assertThat(ds.level().code()).isEqualTo("NOT_ENOUGH");
+                    }
+                }
+
                 assertThat(sl.sampleQuestions())
                         .as("scopeLabel.sampleQuestions <= answeredCount for %s", qaCase.id())
                         .isLessThanOrEqualTo(ctx.answeredCount());
@@ -155,7 +248,12 @@ class CommentaryQaCaseSetTest {
                         .isEqualTo(Math.max(0, sl.requiredQuestions() - sl.sampleQuestions()));
                 assertThat(sl.missingAttempts())
                         .isEqualTo(Math.max(0, sl.requiredAttempts() - sl.sampleAttempts()));
-                if (sl.code() != LabelCode.NOT_ENOUGH && sl.code() != LabelCode.NO_DATA) {
+                if (sl.code() == LabelCode.NOT_ENOUGH) {
+                    assertThat(ctx.scopeLevel().code()).isEqualTo("NOT_ENOUGH");
+                    assertThat(ctx.practicePlan()).as("FILL_GAP practicePlan for %s", qaCase.id()).isNotNull();
+                    assertThat(ctx.practicePlan().kind()).isEqualTo("FILL_GAP");
+                } else if (sl.code() != LabelCode.NO_DATA) {
+                    assertThat(ctx.scopeLevel().code()).isNotEqualTo("NOT_ENOUGH");
                     assertThat(sl.sampleQuestions()).isGreaterThanOrEqualTo(LabelRules.SUBJECT_MIN_QUESTIONS);
                     assertThat(sl.sampleAttempts()).isGreaterThanOrEqualTo(LabelRules.SUBJECT_MIN_ATTEMPTS);
                     assertThat(sl.missingStrands()).isEmpty();
@@ -171,6 +269,7 @@ class CommentaryQaCaseSetTest {
                         assertThat(sl.code())
                                 .as("scopeLabel Wilson match for %s (lo=%.4f, hi=%.4f)", qaCase.id(), lo, hi)
                                 .isEqualTo(expected);
+                        assertLevelMatches(qaCase.id() + "/scope", ctx.scopeLevel(), ctx.correctCount(), sl.sampleQuestions());
                     }
                 }
             }
@@ -208,6 +307,10 @@ class CommentaryQaCaseSetTest {
                         .as("R-9 focusTargets ordered by ascending wilsonUpper for %s", qaCase.id())
                         .isGreaterThanOrEqualTo(prevWilsonUpper - 1e-6);
                 prevWilsonUpper = exactUpper;
+                assertLevelMatches(qaCase.id() + "/focus:" + ft.targetId(), ft.level(), ft.correctCount(), ft.sampleQuestionCount());
+                assertThat(ft.practicePlan()).as("focus practicePlan for %s/%s", qaCase.id(), ft.targetId()).isNotNull();
+                assertThat(ft.practicePlan().kind()).isEqualTo("PRACTICE");
+                assertThat(ft.practicePlan().questionCount()).isEqualTo(10);
                 assertThat(seenTargets.add(new TargetKey(ft.kind(), ft.targetId())))
                         .as("duplicate target in %s", qaCase.id())
                         .isTrue();
@@ -258,6 +361,7 @@ class CommentaryQaCaseSetTest {
                         .as("strengthTargets ordered by descending wilsonLower for %s", qaCase.id())
                         .isLessThanOrEqualTo(prevWilsonLower + 1e-6);
                 prevWilsonLower = exactLower;
+                assertLevelMatches(qaCase.id() + "/strength:" + st.targetId(), st.level(), st.correctCount(), st.sampleQuestionCount());
                 assertThat(seenTargets.add(new TargetKey(st.kind(), st.targetId())))
                         .as("target overlap in %s", qaCase.id())
                         .isTrue();
@@ -266,7 +370,7 @@ class CommentaryQaCaseSetTest {
     }
 
     @Test
-    void everyCaseHasCriteriaAndAllThreeMustRejectCategoriesAreCoveredInBothLocales() {
+    void everyCaseHasCriteriaAndAllEightMustRejectCategoriesAreCoveredInBothLocales() {
         for (CommentaryQaCase qaCase : cases) {
             CommentaryContext context = qaCase.toContext();
             assertThat(qaCase.criteria()).as("criteria for %s", qaCase.id()).isNotEmpty();
@@ -281,12 +385,20 @@ class CommentaryQaCaseSetTest {
 
             assertThat(codes)
                     .as("base criteria for %s", qaCase.id())
-                    .contains("NO_CAUSE_SPECULATION", "EXACT_METRIC_ATTRIBUTION", "SYSTEM_SCOPE_FIDELITY");
+                    .contains(
+                            "NO_CAUSE_SPECULATION",
+                            "EXACT_METRIC_ATTRIBUTION",
+                            "SYSTEM_SCOPE_FIDELITY",
+                            "TREND_DIRECTION_ACCURACY");
             assertFatalCriterion(qaCase, "NO_CAUSE_SPECULATION");
             assertFatalCriterion(qaCase, "EXACT_METRIC_ATTRIBUTION");
+            assertFatalCriterion(qaCase, "TREND_DIRECTION_ACCURACY");
 
             if (!context.focusTargets().isEmpty()) {
-                assertThat(codes).as("priority criteria for %s", qaCase.id()).contains("PRIORITY_SIX_FIELDS_QUALITY");
+                assertThat(codes)
+                        .as("priority criteria for %s", qaCase.id())
+                        .contains("PRIORITY_SIX_FIELDS_QUALITY", "PRACTICE_PLAN_FIDELITY");
+                assertFatalCriterion(qaCase, "PRACTICE_PLAN_FIDELITY");
             }
             if (!context.strengthTargets().isEmpty()) {
                 assertThat(codes).as("strength criteria for %s", qaCase.id()).contains("STRENGTH_GUIDANCE");
@@ -295,19 +407,29 @@ class CommentaryQaCaseSetTest {
                 assertThat(codes).as("notEnoughData criteria for %s", qaCase.id()).contains("NOT_ENOUGH_DATA_GUIDANCE");
             }
 
+            boolean scopeLevelNotEnough = isScopeLevelNotEnough(qaCase.context());
+            if (scopeLevelNotEnough) {
+                assertThat(codes).as("not-enough level criterion for %s", qaCase.id()).contains("NO_LEVEL_FOR_NOT_ENOUGH");
+                assertFatalCriterion(qaCase, "NO_LEVEL_FOR_NOT_ENOUGH");
+            } else {
+                assertThat(codes).as("summary level criterion for %s", qaCase.id()).contains("SUMMARY_COMPETENCY_LEVEL");
+            }
+
             Set<String> codeSet = Set.copyOf(codes);
             for (QaMustReject mr : qaCase.mustReject()) {
                 assertThat(REQUIRED_REJECT_TYPES).contains(mr.type());
                 assertThat(mr.reason()).isNotBlank();
                 assertThat(mr.failedCriteria()).isNotEmpty().allSatisfy(fc -> assertThat(codeSet).contains(fc));
-                if ("CAUSE_SPECULATION_SYNONYM".equals(mr.type())) {
-                    assertThat(mr.failedCriteria()).contains("NO_CAUSE_SPECULATION");
-                }
-                if ("WRONG_TOPIC_METRIC".equals(mr.type())) {
-                    assertThat(mr.failedCriteria()).contains("EXACT_METRIC_ATTRIBUTION");
-                }
-                if ("INSUFFICIENT_SAMPLE_RECOMMENDATION".equals(mr.type())) {
-                    assertThat(mr.failedCriteria()).contains("SYSTEM_SCOPE_FIDELITY");
+                switch (mr.type()) {
+                    case "CAUSE_SPECULATION_SYNONYM" -> assertThat(mr.failedCriteria()).contains("NO_CAUSE_SPECULATION");
+                    case "WRONG_TOPIC_METRIC" -> assertThat(mr.failedCriteria()).contains("EXACT_METRIC_ATTRIBUTION");
+                    case "INSUFFICIENT_SAMPLE_RECOMMENDATION" -> assertThat(mr.failedCriteria()).contains("SYSTEM_SCOPE_FIDELITY");
+                    case "TREND_DIRECTION_REVERSAL", "TREND_NON_NOT_ENOUGH_CLAIM" ->
+                            assertThat(mr.failedCriteria()).contains("TREND_DIRECTION_ACCURACY");
+                    case "WRONG_PRACTICE_PLAN_METRIC" -> assertThat(mr.failedCriteria()).contains("PRACTICE_PLAN_FIDELITY");
+                    case "LEVEL_STATED_FOR_NOT_ENOUGH" -> assertThat(mr.failedCriteria()).contains("NO_LEVEL_FOR_NOT_ENOUGH");
+                    case "SUMMARY_LEVEL_MISMATCH" -> assertThat(mr.failedCriteria()).contains("SUMMARY_COMPETENCY_LEVEL");
+                    default -> throw new AssertionError("Unexpected reject type: " + mr.type());
                 }
                 assertThat(mr.output()).isNotNull();
             }
@@ -334,9 +456,13 @@ class CommentaryQaCaseSetTest {
     }
 
     @Test
-    void everyCaseBuildsPromptAndSamplesAndMustRejectPassCommentarySchemaValidator() throws Exception {
+    void everyCaseBuildsPromptAndSamplesAndMustRejectPassCommentarySchemaValidatorAndRenderGradingSheet()
+            throws Exception {
         CommentaryPromptBuilder promptBuilder = new CommentaryPromptBuilder(QaRunnerSupport.objectMapper());
         CommentarySchemaValidator validator = new CommentarySchemaValidator(QaRunnerSupport.objectMapper());
+
+        List<QaCaseResult> results = new ArrayList<>(cases.size());
+        List<QaCalibrationRow> calibrations = new ArrayList<>();
 
         for (CommentaryQaCase qaCase : cases) {
             CommentaryContext context = qaCase.toContext();
@@ -345,6 +471,7 @@ class CommentaryQaCaseSetTest {
             assertThat(prompt.userPrompt()).isNotBlank();
             assertThat(prompt.userPrompt()).doesNotContain("/api/v1/admin/question-assets/");
             assertThat(prompt.userPrompt()).doesNotContain(context.ownerId().toString());
+            assertThat(prompt.userPrompt()).contains("\"stability\"").contains("\"trend\"");
 
             assertThat(qaCase.sample()).as("reference sample for %s", qaCase.id()).isNotNull();
             String sampleJson = QaRunnerSupport.objectMapper().writeValueAsString(qaCase.sample());
@@ -353,6 +480,10 @@ class CommentaryQaCaseSetTest {
                     .as("reference sample schema validation for %s: %s", qaCase.id(), parsed)
                     .isInstanceOf(ParseResult.Valid.class);
 
+            results.add(new QaCaseResult(
+                    qaCase.id(), qaCase.locale(), qaCase.context().examKindCode(),
+                    true, null, "sample", sampleJson, Map.of(), qaCase.criteria()));
+
             for (QaMustReject mr : qaCase.mustReject()) {
                 String rejectJson = QaRunnerSupport.objectMapper().writeValueAsString(mr.output());
                 ParseResult<CommentaryOutput> rejectParsed = validator.parse(context, rejectJson);
@@ -360,12 +491,22 @@ class CommentaryQaCaseSetTest {
                         .as("mustReject calibration output must be schema-valid for %s (%s): %s",
                                 qaCase.id(), mr.type(), rejectParsed)
                         .isInstanceOf(ParseResult.Valid.class);
+                calibrations.add(new QaCalibrationRow(
+                        qaCase.id(), qaCase.locale(), mr.type(), mr.failedCriteria(), mr.reason(), rejectJson));
             }
+        }
+
+        QaRunReport report = new QaRunReport(
+                "Nhận xét phân tích luyện thi (R-10, R-21)",
+                Instant.now(), true, "sample", CommentaryQaRunner.PASS_THRESHOLD, cases.size(), results, calibrations);
+        String markdown = QaRunnerSupport.renderMarkdownGradingSheet(report);
+        for (String rejectType : REQUIRED_REJECT_TYPES) {
+            assertThat(markdown).contains(rejectType);
         }
     }
 
     @Test
-    void caseSetContainsNoApiKeysForbiddenBrandOrRemovedL1Columns() {
+    void caseSetContainsNoApiKeysForbiddenBrandRemovedL1ColumnsOrForbiddenContributingAttemptWording() {
         String raw = new String(
                 QaRunnerSupport.loadResourceBytes(CommentaryQaRunner.CASES_RESOURCE), StandardCharsets.UTF_8);
         assertThat(raw)
@@ -375,7 +516,27 @@ class CommentaryQaCaseSetTest {
                 .doesNotContain("result_view")
                 .doesNotContain("resultView")
                 .doesNotContain("benefit_practice")
-                .doesNotContain("benefitPractice");
+                .doesNotContain("benefitPractice")
+                .doesNotContainIgnoringCase("lượt đóng góp")
+                .doesNotContainIgnoringCase("contributing attempt");
+    }
+
+    private static boolean isScopeLevelNotEnough(ContextSpec ctx) {
+        if (ctx.subjectItemId() == null) {
+            return ctx.examLevel() == null
+                    || ctx.examLevel().level() == null
+                    || "NOT_ENOUGH".equals(ctx.examLevel().level().code());
+        }
+        return ctx.scopeLevel() == null || "NOT_ENOUGH".equals(ctx.scopeLevel().code());
+    }
+
+    private static void assertLevelMatches(String label, LevelSpec spec, int correct, int total) {
+        assertThat(spec).as("level for %s", label).isNotNull();
+        CompetencyLevel expected = CompetencyLevel.of(correct, total).orElseThrow();
+        assertThat(spec.code()).as("level code for %s", label).isEqualTo(expected.name());
+        assertThat(spec.rate()).as("level rate for %s", label).isCloseTo((double) correct / total, within(0.0005));
+        assertThat(spec.wilsonLower()).as("level wilsonLower for %s", label).isCloseTo(Wilson.lower(correct, total), within(0.0005));
+        assertThat(spec.wilsonUpper()).as("level wilsonUpper for %s", label).isCloseTo(Wilson.upper(correct, total), within(0.0005));
     }
 
     private static void assertFatalCriterion(CommentaryQaCase qaCase, String code) {

@@ -120,4 +120,63 @@ final class ResultRepositoryTests: XCTestCase {
             "Review must fetch fresh result after 60-second reuse window expires"
         )
     }
+
+    func testCr1ResultEvaluationFixturesMapFullPendingAndAbsentEvaluation() async throws {
+        let cr1Dir = ContractFixtureLoader.repoRootURL.appendingPathComponent("contracts/fixtures/cr1", isDirectory: true)
+        let fullData = try Data(contentsOf: cr1Dir.appendingPathComponent("result-evaluation-full.json"))
+        let pendingData = try Data(contentsOf: cr1Dir.appendingPathComponent("result-evaluation-pending.json"))
+        let absentData = try Data(contentsOf: cr1Dir.appendingPathComponent("result-without-evaluation.json"))
+
+        let fullId = "01a25f00-0008-7000-8000-000000000001"
+        let pendingId = "01a25f00-0009-7000-8000-000000000001"
+        let absentId = "01a25f00-0010-7000-8000-000000000001"
+
+        let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/attempts/\(fullId)/result", statusCode: 200, data: fullData)
+            transport.registerJSON(method: .get, path: "/api/v1/me/attempts/\(pendingId)/result", statusCode: 200, data: pendingData)
+            transport.registerJSON(method: .get, path: "/api/v1/me/attempts/\(absentId)/result", statusCode: 200, data: absentData)
+        }
+
+        let repo = ResultRepository(apiClient: sessionStore.apiClient)
+
+        let rushB = try await repo.result(attemptId: fullId)
+        let evalFull = try XCTUnwrap(rushB.evaluation)
+        XCTAssertEqual(evalFull.level.code, .veryWeak)
+        XCTAssertEqual(evalFull.level.rate ?? -1, 0.06, accuracy: 0.0001)
+        XCTAssertEqual(evalFull.rate ?? -1, 0.06, accuracy: 0.0001)
+        XCTAssertEqual(evalFull.correct, 3)
+        XCTAssertEqual(evalFull.partial, 0)
+        XCTAssertEqual(evalFull.wrong, 9)
+        XCTAssertEqual(evalFull.blank, 38)
+        XCTAssertEqual(evalFull.pendingReview, 0)
+        XCTAssertEqual(evalFull.questionTypeStats.count, 2)
+        XCTAssertEqual(evalFull.questionTypeStats[0].questionType, "SINGLE_CHOICE")
+        XCTAssertEqual(evalFull.questionTypeStats[0].total, 41)
+        XCTAssertEqual(evalFull.questionTypeStats[0].level.code, .veryWeak)
+        XCTAssertEqual(evalFull.questionTypeStats[1].questionType, "SHORT_ANSWER")
+        XCTAssertEqual(evalFull.questionTypeStats[1].total, 9)
+        XCTAssertEqual(evalFull.questionTypeStats[1].level.code, .notEnough)
+        XCTAssertEqual(evalFull.difficultyStats.count, 3)
+        XCTAssertEqual(evalFull.difficultyStats[0].levelCode, "TH")
+        XCTAssertEqual(evalFull.difficultyStats[0].level.code, .veryWeak)
+        XCTAssertEqual(evalFull.difficultyStats[2].levelCode, "UNASSIGNED")
+        XCTAssertEqual(evalFull.difficultyStats[2].level.code, .notEnough)
+
+        let pending = try await repo.result(attemptId: pendingId)
+        let evalPending = try XCTUnwrap(pending.evaluation)
+        XCTAssertEqual(evalPending.level.code, .fair)
+        XCTAssertEqual(evalPending.correct, 12)
+        XCTAssertEqual(evalPending.wrong, 6)
+        XCTAssertEqual(evalPending.pendingReview, 2)
+        XCTAssertEqual(evalPending.questionTypeStats[0].total, 10)
+        XCTAssertEqual(evalPending.questionTypeStats[0].level.code, .good)
+        XCTAssertEqual(evalPending.questionTypeStats[1].total, 8)
+        XCTAssertEqual(evalPending.questionTypeStats[1].level.code, .notEnough)
+
+        let withoutEval = try await repo.result(attemptId: absentId)
+        XCTAssertNil(withoutEval.evaluation)
+        XCTAssertEqual(withoutEval.faultFlag, "SYSTEM_FAULT")
+    }
 }

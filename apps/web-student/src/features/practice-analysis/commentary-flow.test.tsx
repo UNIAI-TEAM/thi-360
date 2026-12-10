@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
@@ -373,5 +375,75 @@ describe("Commentary flow · AC-9 & P-12", () => {
     await waitFor(() => {
       expect(recordView).toHaveBeenCalledWith("out-subj-1");
     });
+  });
+
+  it("CR1-T4 AC-7: commentary-v2.json hiện trend trong khối Tiến bộ và practicePlan dưới đúng mục ưu tiên; commentary-v1-legacy.json không lỗi, không ô trống", async () => {
+    const loadFixture = <T,>(name: string) =>
+      JSON.parse(
+        readFileSync(path.resolve(__dirname, "../../../../../contracts/fixtures/cr1", name), "utf8"),
+      ) as T;
+
+    navMocks.setSearch("kind=HSA&subject=00000000-0000-7000-8200-000000000201&range=D90");
+    const subjectFixture = loadFixture<PracticeAnalysisResponse>("subject-enough.json");
+    const v2Content = loadFixture<CommentaryOutput>("commentary-v2.json");
+
+    const v2View = renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => subjectFixture}
+        loadCommentary={async () => ({
+          fingerprint: "fp-v2",
+          locale: "vi",
+          state: {
+            kind: "Ready",
+            output: {
+              id: "out-v2",
+              createdAt: "2026-12-10T03:05:00Z",
+              underReview: false,
+              content: v2Content,
+            },
+          },
+        })}
+        recordView={async () => undefined}
+      />,
+    );
+
+    expect(
+      await screen.findByText("Luyện thêm 10 câu mới ở mức Thông hiểu, tập trung dạng Trả lời ngắn."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Qua 4 lượt làm, kết quả còn dao động (lệch 11,2 điểm %) nhưng xu hướng tiến bộ rõ với +20,0 điểm % so với nửa đầu.",
+      ),
+    ).toBeInTheDocument();
+    v2View.unmount();
+
+    const legacyAnalysis = loadFixture<PracticeAnalysisResponse>("legacy-without-cr1-fields.json");
+    const v1Content = loadFixture<CommentaryOutput>("commentary-v1-legacy.json");
+
+    renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => legacyAnalysis}
+        loadCommentary={async () => ({
+          fingerprint: "fp-v1",
+          locale: "vi",
+          state: {
+            kind: "Ready",
+            output: {
+              id: "out-v1",
+              createdAt: "2026-12-09T08:05:00Z",
+              underReview: false,
+              content: v1Content,
+            },
+          },
+        })}
+        recordView={async () => undefined}
+      />,
+    );
+
+    expect(await screen.findByText("Cấp số cộng", { selector: "dd, p, span" })).toBeInTheDocument();
+    expect(screen.queryByTestId("commentary-trend-note")).not.toBeInTheDocument();
+    expect(screen.queryByText("Luyện tiếp")).not.toBeInTheDocument();
   });
 });

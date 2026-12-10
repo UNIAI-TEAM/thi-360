@@ -43,11 +43,31 @@
     <string name="analysis_practiceStatus_UNPRACTICED">Not practiced</string>
     <string name="analysis_practiceStatus_NOT_ENOUGH_SAMPLE">Not enough sample</string>
 
-    <string name="analysis_missing_coverageUnknown">Not enough data: coverage could not be determined.</string>
-    <string name="analysis_missing_questionsAndAttempts" tools:ignore="PluralsCandidate">%1$d/%2$d distinct questions across %3$d attempts; need %4$d more new questions and %5$d more attempts with new questions.</string>
-    <string name="analysis_missing_questionsOnly" tools:ignore="PluralsCandidate">%1$d/%2$d distinct questions across %3$d attempts; need %4$d more new questions.</string>
-    <string name="analysis_missing_attemptsOnly" tools:ignore="PluralsCandidate">%1$d/%2$d distinct questions across %3$d attempts; need %4$d more attempts with new questions.</string>
-    <string name="analysis_missing_strands">Not enough coverage to evaluate the whole subject (missing questions in: %1$s).</string>
+    <string name="analysis_missingSummary_examLead">More practice is needed before the system can pick priority areas</string>
+    <string name="analysis_missingSummary_have">%1$d/%2$d questions · %3$s</string>
+    <string name="analysis_missingSummary_needLine">Need: %1$s</string>
+    <plurals name="analysis_missingSummary_attemptCount">
+        <item quantity="one">%1$d attempt</item>
+        <item quantity="other">%1$d attempts</item>
+    </plurals>
+    <plurals name="analysis_missingSummary_needQuestions">
+        <item quantity="one">%1$d new question</item>
+        <item quantity="other">%1$d new questions</item>
+    </plurals>
+    <plurals name="analysis_missingSummary_needStrands">
+        <item quantity="one">%1$d strand short</item>
+        <item quantity="other">%1$d strands short</item>
+    </plurals>
+    <string name="analysis_missingSummary_coverageUnknown">coverage not determined</string>
+    <plurals name="analysis_missingSummary_showStrands">
+        <item quantity="one">Show %1$d short strand</item>
+        <item quantity="other">Show %1$d short strands</item>
+    </plurals>
+    <plurals name="analysis_missingSummary_hideStrands">
+        <item quantity="one">Hide %1$d short strand</item>
+        <item quantity="other">Hide %1$d short strands</item>
+    </plurals>
+    <string name="analysis_missingSummary_strandRow">%1$s: %2$d/%3$d questions, %4$d more</string>
 
     <string name="analysis_focus_title">What to review first?</string>
     <string name="analysis_focus_empty">No priority areas need review in the selected scope.</string>
@@ -88,15 +108,65 @@
     <string name="analysis_stats_colAnswered">Answered</string>
     <string name="analysis_stats_colSample">Sample</string>
     <string name="analysis_stats_colCorrect">Correct</string>
+    <string name="analysis_stats_colWrong">Wrong</string>
     <string name="analysis_stats_colBlank">Blank</string>
     <string name="analysis_stats_colPartial">Partial</string>
     <string name="analysis_stats_colAccuracy">Accuracy</string>
     <string name="analysis_stats_fullExamFootnote" tools:ignore="PluralsCandidate">%1$d full-exam attempts are counted under each included subject, and counted once at whole-exam level.</string>
 
+    <string name="analysis_competency_EXCELLENT">Excellent</string>
+    <string name="analysis_competency_GOOD">Good</string>
+    <string name="analysis_competency_FAIR">Fair</string>
+    <string name="analysis_competency_AVERAGE">Average</string>
+    <string name="analysis_competency_WEAK">Weak</string>
+    <string name="analysis_competency_VERY_WEAK">Very weak</string>
+    <string name="analysis_competency_NOT_ENOUGH">Not enough data</string>
+    <string name="analysis_competency_withRate">%1$s · %2$s</string>
+    <string name="analysis_competency_withRateAndRange">%1$s · %2$s (range %3$s–%4$s%%)</string>
+
+    <string name="analysis_examLevel_label">Exam level</string>
+    <string name="analysis_examLevel_notEnough">Not enough data to evaluate this exam</string>
+    <string name="analysis_examLevel_notEnoughWithSubjects">Not enough data to evaluate this exam: %1$s</string>
+    <string name="analysis_examLevel_reason_NOT_PRACTICED">%1$s (not practiced)</string>
+    <string name="analysis_examLevel_reason_NOT_ENOUGH">%1$s (not enough data)</string>
+
+    <string name="analysis_questionTypes_title">By question type</string>
+    <string name="analysis_questionTypes_SINGLE_CHOICE">Single choice</string>
+    <string name="analysis_questionTypes_MULTIPLE_CHOICE">Multiple choice</string>
+    <string name="analysis_questionTypes_TRUE_FALSE">True/False</string>
+    <string name="analysis_questionTypes_SHORT_ANSWER">Short answer</string>
+    <string name="analysis_questionTypes_CLOZE">Fill in the blank</string>
+    <string name="analysis_questionTypes_MATCHING">Matching</string>
+    <string name="analysis_questionTypes_ESSAY">Essay</string>
+    <string name="analysis_questionTypes_missing" tools:ignore="PluralsCandidate">Need %1$d more questions</string>
+
+    <string name="analysis_difficulty_title">By difficulty</string>
+    <string name="analysis_difficulty_NB">Recognition</string>
+    <string name="analysis_difficulty_TH">Comprehension</string>
+    <string name="analysis_difficulty_VD">Application</string>
+    <string name="analysis_difficulty_VDC">High Application</string>
+    <string name="analysis_difficulty_UNASSIGNED">Unassigned</string>
+
+    <string name="analysis_stability_STEADY">Steady</string>
+    <string name="analysis_stability_VARIABLE">Variable</string>
+    <string name="analysis_stability_ERRATIC">Erratic</string>
+    <string name="analysis_stability_withSpread">Stability: %1$s · deviation %2$s percentage points</string>
+    <string name="analysis_stability_notEnough">Stability: Not enough attempts</string>
+
+    <string name="analysis_trend_IMPROVING">Improving</string>
+    <string name="analysis_trend_DECLINING">Declining</string>
+    <string name="analysis_trend_FLAT">Flat</string>
+    <string name="analysis_trend_withDelta">Trend: %1$s · %2$s percentage points vs. first half</string>
+    <string name="analysis_trend_notEnough">Trend: Not enough attempts</string>
+
+    <string name="analysis_practicePlan_prefix">Next practice: %1$s</string>
+    <string name="analysis_practicePlan_questionCount" tools:ignore="PluralsCandidate">%1$d questions</string>
+
     <string name="analysis_commentary_title">AI commentary</string>
     <string name="analysis_commentary_expand">Show more</string>
     <string name="analysis_commentary_collapse">Collapse</string>
     <string name="analysis_commentary_serviceErrorDetail">Could not load AI commentary. System metrics and priority lists remain available.</string>
+    <string name="analysis_commentary_trendHeading">Stability &amp; trend</string>
     <string name="analysis_commentary_prioritiesHeading">Priority recommendations</string>
     <string name="analysis_commentary_strengthsHeading">Key strengths</string>
     <string name="analysis_commentary_field_focus">Focus</string>
@@ -104,6 +174,7 @@
     <string name="analysis_commentary_field_observation">Observation</string>
     <string name="analysis_commentary_field_whyPriority">Why priority</string>
     <string name="analysis_commentary_field_nextAction">Next action</string>
+    <string name="analysis_commentary_field_practicePlan">Next practice</string>
     <string name="analysis_commentary_field_selfCheck">Self-check</string>
     <string name="analysis_commentary_field_keepUp">How to keep up</string>
     <string name="analysis_commentary_field_missing">What is missing</string>

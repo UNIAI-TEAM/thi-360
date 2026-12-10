@@ -59,6 +59,197 @@ enum AnalysisPracticeStatus: String, Codable, Equatable, Hashable, Sendable {
     case notEnoughSample = "NOT_ENOUGH_SAMPLE"
 }
 
+enum AnalysisCompetencyLevelCode: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
+    case excellent = "EXCELLENT"
+    case good = "GOOD"
+    case fair = "FAIR"
+    case average = "AVERAGE"
+    case weak = "WEAK"
+    case veryWeak = "VERY_WEAK"
+    case notEnough = "NOT_ENOUGH"
+}
+
+struct AnalysisLevelView: Equatable, Hashable, Sendable, Decodable {
+    let code: AnalysisCompetencyLevelCode
+    let rate: Double?
+    let wilsonLower: Double?
+    let wilsonUpper: Double?
+
+    init(
+        code: AnalysisCompetencyLevelCode,
+        rate: Double? = nil,
+        wilsonLower: Double? = nil,
+        wilsonUpper: Double? = nil
+    ) {
+        self.code = code
+        self.rate = rate
+        self.wilsonLower = wilsonLower
+        self.wilsonUpper = wilsonUpper
+    }
+}
+
+enum AnalysisMissingSubjectReason: String, Codable, Equatable, Hashable, Sendable {
+    case notEnough = "NOT_ENOUGH"
+    case notPracticed = "NOT_PRACTICED"
+}
+
+struct AnalysisMissingSubject: Identifiable, Equatable, Hashable, Sendable, Decodable {
+    let subjectItemId: String
+    let code: String
+    let nameVi: String?
+    let nameEn: String?
+    let reason: AnalysisMissingSubjectReason
+
+    var id: String { subjectItemId }
+
+    func displayName(locale: AppLocale) -> String {
+        AnalysisFormat.pickName(vi: nameVi, en: nameEn, fallback: code, locale: locale)
+    }
+}
+
+struct AnalysisExamLevel: Equatable, Hashable, Sendable, Decodable {
+    let level: AnalysisLevelView
+    let missingSubjects: [AnalysisMissingSubject]
+
+    private enum CodingKeys: String, CodingKey {
+        case level, missingSubjects
+    }
+
+    init(level: AnalysisLevelView, missingSubjects: [AnalysisMissingSubject] = []) {
+        self.level = level
+        self.missingSubjects = missingSubjects
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        level = try container.decode(AnalysisLevelView.self, forKey: .level)
+        missingSubjects = try container.decodeIfPresent([AnalysisMissingSubject].self, forKey: .missingSubjects) ?? []
+    }
+}
+
+enum AnalysisStabilityCode: String, Codable, Equatable, Hashable, Sendable {
+    case steady = "STEADY"
+    case variable = "VARIABLE"
+    case erratic = "ERRATIC"
+    case notEnough = "NOT_ENOUGH"
+}
+
+struct AnalysisStability: Equatable, Hashable, Sendable, Decodable {
+    let code: AnalysisStabilityCode
+    let stdDevPoints: Double?
+    let attemptCount: Int
+}
+
+enum AnalysisTrendCode: String, Codable, Equatable, Hashable, Sendable {
+    case improving = "IMPROVING"
+    case declining = "DECLINING"
+    case flat = "FLAT"
+    case notEnough = "NOT_ENOUGH"
+}
+
+struct AnalysisTrend: Equatable, Hashable, Sendable, Decodable {
+    let code: AnalysisTrendCode
+    let deltaPoints: Double?
+    let attemptCount: Int
+}
+
+enum AnalysisPracticePlanKind: String, Codable, Equatable, Hashable, Sendable {
+    case practice = "PRACTICE"
+    case fillGap = "FILL_GAP"
+}
+
+struct AnalysisMissingStrandRef: Identifiable, Equatable, Hashable, Sendable, Decodable {
+    let strandKey: String
+    let name: String
+    let missingCount: Int
+
+    var id: String { strandKey }
+}
+
+struct AnalysisPracticePlan: Equatable, Hashable, Sendable, Decodable {
+    let kind: AnalysisPracticePlanKind
+    let questionCount: Int?
+    let levelCode: String?
+    let questionTypes: [String]
+    let missingQuestions: Int?
+    let missingAttempts: Int?
+    let missingStrands: [AnalysisMissingStrandRef]
+    let coverageUnknown: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, questionCount, levelCode, questionTypes
+        case missingQuestions, missingAttempts, missingStrands, coverageUnknown
+    }
+
+    init(
+        kind: AnalysisPracticePlanKind,
+        questionCount: Int? = nil,
+        levelCode: String? = nil,
+        questionTypes: [String] = [],
+        missingQuestions: Int? = nil,
+        missingAttempts: Int? = nil,
+        missingStrands: [AnalysisMissingStrandRef] = [],
+        coverageUnknown: Bool = false
+    ) {
+        self.kind = kind
+        self.questionCount = questionCount
+        self.levelCode = levelCode
+        self.questionTypes = questionTypes
+        self.missingQuestions = missingQuestions
+        self.missingAttempts = missingAttempts
+        self.missingStrands = missingStrands
+        self.coverageUnknown = coverageUnknown
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try container.decode(AnalysisPracticePlanKind.self, forKey: .kind)
+        questionCount = try container.decodeIfPresent(Int.self, forKey: .questionCount)
+        levelCode = try container.decodeIfPresent(String.self, forKey: .levelCode)
+        questionTypes = try container.decodeIfPresent([String].self, forKey: .questionTypes) ?? []
+        missingQuestions = try container.decodeIfPresent(Int.self, forKey: .missingQuestions)
+        missingAttempts = try container.decodeIfPresent(Int.self, forKey: .missingAttempts)
+        missingStrands = try container.decodeIfPresent([AnalysisMissingStrandRef].self, forKey: .missingStrands) ?? []
+        coverageUnknown = try container.decodeIfPresent(Bool.self, forKey: .coverageUnknown) ?? false
+    }
+}
+
+struct AnalysisQuestionTypeStat: Identifiable, Equatable, Hashable, Sendable, Decodable {
+    let questionType: String
+    let sampleQuestions: Int
+    let correct: Int
+    let partial: Int
+    let wrong: Int
+    let rate: Double?
+    let level: AnalysisLevelView
+    let label: AnalysisLabel?
+    let missingQuestions: Int
+
+    var id: String { questionType }
+}
+
+struct AnalysisDifficultyStat: Identifiable, Equatable, Hashable, Sendable, Decodable {
+    let levelCode: String
+    let levelItemId: String?
+    let nameVi: String?
+    let nameEn: String?
+    let sampleQuestions: Int
+    let correct: Int
+    let rate: Double?
+    let level: AnalysisLevelView
+
+    var id: String { levelItemId ?? levelCode }
+
+    func displayName(locale: AppLocale) -> String {
+        AnalysisFormat.difficultyLevelTitle(
+            code: levelCode,
+            nameVi: nameVi,
+            nameEn: nameEn,
+            locale: locale
+        )
+    }
+}
+
 enum AnalysisTargetKind: String, Codable, Equatable, Hashable, Sendable {
     case subject = "SUBJECT"
     case topic = "TOPIC"
@@ -240,6 +431,28 @@ struct AnalysisMissingStrand: Identifiable, Equatable, Hashable, Sendable, Decod
     let missingCount: Int
 
     var id: String { strandKey }
+}
+
+struct AnalysisMissingStrandSummary: Identifiable, Equatable, Hashable, Sendable {
+    let strandKey: String
+    let name: String
+    let actualCount: Int
+    let requiredCount: Int
+    let missingCount: Int
+    let lineText: String
+
+    var id: String { strandKey }
+}
+
+struct AnalysisMissingSummary: Equatable, Hashable, Sendable {
+    let haveText: String
+    let needParts: [String]
+    let strands: [AnalysisMissingStrandSummary]
+    let expandsStrandsByDefault: Bool
+
+    var needText: String? {
+        needParts.isEmpty ? nil : needParts.joined(separator: " · ")
+    }
 }
 
 struct AnalysisLabel: Equatable, Hashable, Sendable, Decodable {
@@ -457,6 +670,8 @@ struct AnalysisFocusItem: Identifiable, Equatable, Hashable, Sendable, Decodable
     let wrongCount: Int
     let basisItems: [AnalysisBasisItem]
     let suggestions: AnalysisSuggestions?
+    let level: AnalysisLevelView?
+    let practicePlan: AnalysisPracticePlan?
 
     var id: String {
         switch kind {
@@ -497,7 +712,7 @@ struct AnalysisFocusItem: Identifiable, Equatable, Hashable, Sendable, Decodable
         case kind, subjectItemId, subjectCode, subjectNameVi, subjectNameEn, subjectLabelCode
         case topicItemId, topicCode, topicNameVi, topicNameEn, label
         case sampleQuestionCount, sampleAttemptCount, correctCount, partialCount, wrongCount
-        case basisItems, suggestions
+        case basisItems, suggestions, level, practicePlan
     }
 
     init(from decoder: Decoder) throws {
@@ -522,6 +737,8 @@ struct AnalysisFocusItem: Identifiable, Equatable, Hashable, Sendable, Decodable
         wrongCount = try container.decodeIfPresent(Int.self, forKey: .wrongCount) ?? 0
         basisItems = try container.decodeIfPresent([AnalysisBasisItem].self, forKey: .basisItems) ?? []
         suggestions = try container.decodeIfPresent(AnalysisSuggestions.self, forKey: .suggestions)
+        level = try container.decodeIfPresent(AnalysisLevelView.self, forKey: .level)
+        practicePlan = try container.decodeIfPresent(AnalysisPracticePlan.self, forKey: .practicePlan)
     }
 }
 
@@ -539,6 +756,7 @@ struct AnalysisStrengthItem: Identifiable, Equatable, Hashable, Sendable, Decoda
     let sampleQuestionCount: Int
     let sampleAttemptCount: Int
     let correctCount: Int
+    let level: AnalysisLevelView?
 
     var id: String {
         switch kind {
@@ -567,7 +785,7 @@ struct AnalysisStrengthItem: Identifiable, Equatable, Hashable, Sendable, Decoda
     private enum CodingKeys: String, CodingKey {
         case kind, subjectItemId, subjectCode, subjectNameVi, subjectNameEn
         case topicItemId, topicCode, topicNameVi, topicNameEn, label
-        case sampleQuestionCount, sampleAttemptCount, correctCount
+        case sampleQuestionCount, sampleAttemptCount, correctCount, level
     }
 
     init(from decoder: Decoder) throws {
@@ -586,6 +804,7 @@ struct AnalysisStrengthItem: Identifiable, Equatable, Hashable, Sendable, Decoda
         sampleQuestionCount = try container.decodeIfPresent(Int.self, forKey: .sampleQuestionCount) ?? 0
         sampleAttemptCount = try container.decodeIfPresent(Int.self, forKey: .sampleAttemptCount) ?? 0
         correctCount = try container.decodeIfPresent(Int.self, forKey: .correctCount) ?? 0
+        level = try container.decodeIfPresent(AnalysisLevelView.self, forKey: .level)
     }
 }
 
@@ -732,6 +951,8 @@ struct AnalysisSubjectRow: Identifiable, Equatable, Hashable, Sendable, Decodabl
     let sampleAttemptCount: Int
     let label: AnalysisLabel
     let strands: [AnalysisStrand]
+    let level: AnalysisLevelView?
+    let practicePlan: AnalysisPracticePlan?
 
     var id: String { subjectItemId }
 
@@ -743,6 +964,7 @@ struct AnalysisSubjectRow: Identifiable, Equatable, Hashable, Sendable, Decodabl
         case subjectItemId, subjectCode, subjectNameVi, subjectNameEn, mandatory, practiceStatus
         case attemptCount, countableCount, answeredCount, correctCount, partialCount, wrongCount, blankCount
         case completionRate, accuracyRate, sampleQuestionCount, sampleAttemptCount, label, strands
+        case level, practicePlan
     }
 
     init(from decoder: Decoder) throws {
@@ -767,6 +989,8 @@ struct AnalysisSubjectRow: Identifiable, Equatable, Hashable, Sendable, Decodabl
         sampleAttemptCount = try container.decodeIfPresent(Int.self, forKey: .sampleAttemptCount) ?? 0
         label = try container.decode(AnalysisLabel.self, forKey: .label)
         strands = try container.decodeIfPresent([AnalysisStrand].self, forKey: .strands) ?? []
+        level = try container.decodeIfPresent(AnalysisLevelView.self, forKey: .level)
+        practicePlan = try container.decodeIfPresent(AnalysisPracticePlan.self, forKey: .practicePlan)
     }
 }
 
@@ -791,6 +1015,8 @@ struct AnalysisTopicRow: Identifiable, Equatable, Hashable, Sendable, Decodable 
     let sampleAttemptCount: Int
     let label: AnalysisLabel
     let basisItems: [AnalysisBasisItem]
+    let level: AnalysisLevelView?
+    let practicePlan: AnalysisPracticePlan?
 
     var id: String { topicItemId }
 
@@ -808,6 +1034,7 @@ struct AnalysisTopicRow: Identifiable, Equatable, Hashable, Sendable, Decodable 
         case chapterItemId, chapterNameVi, chapterNameEn
         case attemptCount, countableCount, answeredCount, correctCount, partialCount, wrongCount, blankCount
         case completionRate, accuracyRate, sampleQuestionCount, sampleAttemptCount, label, basisItems
+        case level, practicePlan
     }
 
     init(from decoder: Decoder) throws {
@@ -832,6 +1059,8 @@ struct AnalysisTopicRow: Identifiable, Equatable, Hashable, Sendable, Decodable 
         sampleAttemptCount = try container.decodeIfPresent(Int.self, forKey: .sampleAttemptCount) ?? 0
         label = try container.decode(AnalysisLabel.self, forKey: .label)
         basisItems = try container.decodeIfPresent([AnalysisBasisItem].self, forKey: .basisItems) ?? []
+        level = try container.decodeIfPresent(AnalysisLevelView.self, forKey: .level)
+        practicePlan = try container.decodeIfPresent(AnalysisPracticePlan.self, forKey: .practicePlan)
     }
 }
 
@@ -877,6 +1106,13 @@ struct PracticeAnalysisModel: Equatable, Hashable, Sendable, Decodable {
     let subjectStats: [AnalysisSubjectRow]
     let topicStats: [AnalysisTopicRow]
     let notices: [AnalysisNotice]
+    let level: AnalysisLevelView?
+    let examLevel: AnalysisExamLevel?
+    let questionTypeStats: [AnalysisQuestionTypeStat]
+    let difficultyStats: [AnalysisDifficultyStat]
+    let stability: AnalysisStability?
+    let trend: AnalysisTrend?
+    let practicePlan: AnalysisPracticePlan?
 
     var isWholeExamScope: Bool {
         filters.selectedSubjectItemId == nil
@@ -895,6 +1131,7 @@ struct PracticeAnalysisModel: Equatable, Hashable, Sendable, Decodable {
         case analysisRunId, ruleVersion, computedAt, rangeFrom, filters, summary, scopeLabel
         case crossSubjectPriorityEnabled, focusItems, strengthItems, progress, fullExamScores
         case subjectStats, topicStats, notices
+        case level, examLevel, questionTypeStats, difficultyStats, stability, trend, practicePlan
     }
 
     init(from decoder: Decoder) throws {
@@ -914,6 +1151,13 @@ struct PracticeAnalysisModel: Equatable, Hashable, Sendable, Decodable {
         subjectStats = try container.decodeIfPresent([AnalysisSubjectRow].self, forKey: .subjectStats) ?? []
         topicStats = try container.decodeIfPresent([AnalysisTopicRow].self, forKey: .topicStats) ?? []
         notices = try container.decodeIfPresent([AnalysisNotice].self, forKey: .notices) ?? []
+        level = try container.decodeIfPresent(AnalysisLevelView.self, forKey: .level)
+        examLevel = try container.decodeIfPresent(AnalysisExamLevel.self, forKey: .examLevel)
+        questionTypeStats = try container.decodeIfPresent([AnalysisQuestionTypeStat].self, forKey: .questionTypeStats) ?? []
+        difficultyStats = try container.decodeIfPresent([AnalysisDifficultyStat].self, forKey: .difficultyStats) ?? []
+        stability = try container.decodeIfPresent(AnalysisStability.self, forKey: .stability)
+        trend = try container.decodeIfPresent(AnalysisTrend.self, forKey: .trend)
+        practicePlan = try container.decodeIfPresent(AnalysisPracticePlan.self, forKey: .practicePlan)
     }
 }
 
@@ -926,11 +1170,12 @@ struct AnalysisCommentaryPriority: Identifiable, Equatable, Hashable, Sendable, 
     let whyPriority: String
     let nextAction: String
     let selfCheck: String
+    let practicePlan: String?
 
     var id: String { "\(targetKind.rawValue):\(targetId)" }
 
     private enum CodingKeys: String, CodingKey {
-        case targetKind, targetId, focus, evidence, observation, whyPriority, nextAction, selfCheck
+        case targetKind, targetId, focus, evidence, observation, whyPriority, nextAction, selfCheck, practicePlan
     }
 
     init(
@@ -941,7 +1186,8 @@ struct AnalysisCommentaryPriority: Identifiable, Equatable, Hashable, Sendable, 
         observation: String,
         whyPriority: String,
         nextAction: String,
-        selfCheck: String
+        selfCheck: String,
+        practicePlan: String? = nil
     ) {
         self.targetKind = targetKind
         self.targetId = targetId
@@ -951,6 +1197,7 @@ struct AnalysisCommentaryPriority: Identifiable, Equatable, Hashable, Sendable, 
         self.whyPriority = whyPriority
         self.nextAction = nextAction
         self.selfCheck = selfCheck
+        self.practicePlan = practicePlan
     }
 
     init(from decoder: Decoder) throws {
@@ -964,6 +1211,7 @@ struct AnalysisCommentaryPriority: Identifiable, Equatable, Hashable, Sendable, 
         whyPriority = try container.decode(String.self, forKey: .whyPriority)
         nextAction = try container.decode(String.self, forKey: .nextAction)
         selfCheck = try container.decode(String.self, forKey: .selfCheck)
+        practicePlan = try container.decodeIfPresent(String.self, forKey: .practicePlan)
     }
 }
 
@@ -1015,21 +1263,24 @@ struct AnalysisCommentaryContent: Equatable, Hashable, Sendable, Decodable {
     let priorities: [AnalysisCommentaryPriority]
     let strengths: [AnalysisCommentaryStrength]
     let notEnoughData: AnalysisCommentaryNotEnoughData?
+    let trend: String?
 
     private enum CodingKeys: String, CodingKey {
-        case summary, priorities, strengths, notEnoughData
+        case summary, priorities, strengths, notEnoughData, trend
     }
 
     init(
         summary: String,
         priorities: [AnalysisCommentaryPriority] = [],
         strengths: [AnalysisCommentaryStrength] = [],
-        notEnoughData: AnalysisCommentaryNotEnoughData? = nil
+        notEnoughData: AnalysisCommentaryNotEnoughData? = nil,
+        trend: String? = nil
     ) {
         self.summary = summary
         self.priorities = priorities
         self.strengths = strengths
         self.notEnoughData = notEnoughData
+        self.trend = trend
     }
 
     init(from decoder: Decoder) throws {
@@ -1038,6 +1289,7 @@ struct AnalysisCommentaryContent: Equatable, Hashable, Sendable, Decodable {
         priorities = try container.decodeIfPresent([AnalysisCommentaryPriority].self, forKey: .priorities) ?? []
         strengths = try container.decodeIfPresent([AnalysisCommentaryStrength].self, forKey: .strengths) ?? []
         notEnoughData = try container.decodeIfPresent(AnalysisCommentaryNotEnoughData.self, forKey: .notEnoughData)
+        trend = try container.decodeIfPresent(String.self, forKey: .trend)
     }
 }
 
@@ -1180,71 +1432,121 @@ enum AnalysisFormat {
         AnalysisStrings.text("analysis.outcome.\(outcome.rawValue)", locale: locale)
     }
 
-    static func missingReasonText(_ label: AnalysisLabel, locale: AppLocale) -> String? {
+    static func missingSummary(for label: AnalysisLabel, locale: AppLocale) -> AnalysisMissingSummary? {
         guard label.code == .notEnough else { return nil }
-        if label.coverageUnknown {
-            return AnalysisStrings.text("analysis.missing.coverageUnknown", locale: locale)
-        }
 
-        var parts: [String] = []
-        if label.requiredQuestions > 0 && (label.missingQuestions > 0 || label.missingAttempts > 0) {
-            if label.missingQuestions > 0 && label.missingAttempts > 0 {
-                parts.append(
-                    AnalysisStrings.text(
-                        "analysis.missing.questionsAndAttempts",
-                        locale: locale,
-                        replacements: [
-                            "sampleQuestions": String(label.sampleQuestions),
-                            "requiredQuestions": String(label.requiredQuestions),
-                            "sampleAttempts": String(label.sampleAttempts),
-                            "missingQuestions": String(label.missingQuestions),
-                            "missingAttempts": String(label.missingAttempts)
-                        ]
-                    )
+        let sampleQuestions = max(0, label.sampleQuestions)
+        let requiredQuestions = max(0, label.requiredQuestions)
+        let sampleAttempts = max(0, label.sampleAttempts)
+        let haveKey = (locale == .en && sampleAttempts == 1)
+            ? "analysis.missing.have.oneAttempt"
+            : "analysis.missing.have.otherAttempts"
+        let haveText = AnalysisStrings.text(
+            haveKey,
+            locale: locale,
+            replacements: [
+                "sample": String(sampleQuestions),
+                "required": String(requiredQuestions),
+                "attempts": String(sampleAttempts)
+            ]
+        )
+
+        let sortedStrands: [AnalysisMissingStrandSummary] = label.missingStrands
+            .enumerated()
+            .filter { $0.element.missingCount > 0 }
+            .sorted { lhs, rhs in
+                if lhs.element.missingCount != rhs.element.missingCount {
+                    return lhs.element.missingCount > rhs.element.missingCount
+                }
+                return lhs.offset < rhs.offset
+            }
+            .map { entry in
+                let strand = entry.element
+                let actual = max(0, strand.actualCount)
+                let required = max(0, strand.requiredCount)
+                let lineText = AnalysisStrings.text(
+                    "analysis.missing.strandLine",
+                    locale: locale,
+                    replacements: [
+                        "name": strand.name,
+                        "actual": String(actual),
+                        "required": String(required),
+                        "missing": String(strand.missingCount)
+                    ]
                 )
-            } else if label.missingQuestions > 0 {
-                parts.append(
-                    AnalysisStrings.text(
-                        "analysis.missing.questionsOnly",
-                        locale: locale,
-                        replacements: [
-                            "sampleQuestions": String(label.sampleQuestions),
-                            "requiredQuestions": String(label.requiredQuestions),
-                            "sampleAttempts": String(label.sampleAttempts),
-                            "missingQuestions": String(label.missingQuestions)
-                        ]
-                    )
-                )
-            } else if label.missingAttempts > 0 {
-                parts.append(
-                    AnalysisStrings.text(
-                        "analysis.missing.attemptsOnly",
-                        locale: locale,
-                        replacements: [
-                            "sampleQuestions": String(label.sampleQuestions),
-                            "requiredQuestions": String(label.requiredQuestions),
-                            "sampleAttempts": String(label.sampleAttempts),
-                            "missingAttempts": String(label.missingAttempts)
-                        ]
-                    )
+                return AnalysisMissingStrandSummary(
+                    strandKey: strand.strandKey,
+                    name: strand.name,
+                    actualCount: actual,
+                    requiredCount: required,
+                    missingCount: strand.missingCount,
+                    lineText: lineText
                 )
             }
-        }
 
-        if !label.missingStrands.isEmpty {
-            let strandDetails = label.missingStrands.map { strand in
-                "\(strand.name) (\(strand.actualCount)/\(strand.requiredCount))"
-            }.joined(separator: ", ")
-            parts.append(
-                AnalysisStrings.text(
-                    "analysis.missing.strands",
-                    locale: locale,
-                    replacements: ["strands": strandDetails]
+        let missingQuestions = max(0, label.missingQuestions)
+        let missingAttempts = max(0, label.missingAttempts)
+        let strandCount = sortedStrands.count
+        let hasQuantityGap = missingQuestions > 0 || missingAttempts > 0
+
+        var needParts: [String] = []
+        if hasQuantityGap {
+            if missingQuestions > 0 {
+                let key = (locale == .en && missingQuestions == 1)
+                    ? "analysis.missing.need.oneQuestion"
+                    : "analysis.missing.need.otherQuestions"
+                needParts.append(
+                    AnalysisStrings.text(key, locale: locale, replacements: ["count": String(missingQuestions)])
                 )
+            }
+            if missingAttempts > 0 {
+                let key = (locale == .en && missingAttempts == 1)
+                    ? "analysis.missing.need.oneAttempt"
+                    : "analysis.missing.need.otherAttempts"
+                needParts.append(
+                    AnalysisStrings.text(key, locale: locale, replacements: ["count": String(missingAttempts)])
+                )
+            }
+            if strandCount > 0 {
+                let key = (locale == .en && strandCount == 1)
+                    ? "analysis.missing.need.oneStrand"
+                    : "analysis.missing.need.otherStrands"
+                needParts.append(
+                    AnalysisStrings.text(key, locale: locale, replacements: ["count": String(strandCount)])
+                )
+            }
+        } else if label.coverageUnknown {
+            needParts.append(AnalysisStrings.text("analysis.missing.need.coverageUnknown", locale: locale))
+        } else if strandCount > 0 {
+            let key = (locale == .en && strandCount == 1)
+                ? "analysis.missing.need.oneStrand"
+                : "analysis.missing.need.otherStrands"
+            needParts.append(
+                AnalysisStrings.text(key, locale: locale, replacements: ["count": String(strandCount)])
             )
         }
 
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        let expandsStrandsByDefault = !sortedStrands.isEmpty && !hasQuantityGap && !label.coverageUnknown
+        return AnalysisMissingSummary(
+            haveText: haveText,
+            needParts: needParts,
+            strands: sortedStrands,
+            expandsStrandsByDefault: expandsStrandsByDefault
+        )
+    }
+
+    static func toggleStrandsTitle(count: Int, expanded: Bool, locale: AppLocale) -> String {
+        let key: String
+        if expanded {
+            key = (locale == .en && count == 1)
+                ? "analysis.missing.strands.hideOne"
+                : "analysis.missing.strands.hideOther"
+        } else {
+            key = (locale == .en && count == 1)
+                ? "analysis.missing.strands.showOne"
+                : "analysis.missing.strands.showOther"
+        }
+        return AnalysisStrings.text(key, locale: locale, replacements: ["count": String(count)])
     }
 
     static func noticeText(_ notice: AnalysisNotice, locale: AppLocale) -> String? {
@@ -1320,5 +1622,151 @@ enum AnalysisFormat {
         components.queryItems = trimmed.isEmpty ? nil : [URLQueryItem(name: "kind", value: trimmed)]
         components.fragment = nil
         return components.url ?? webBaseURL
+    }
+
+    private static let knownQuestionTypes: Set<String> = [
+        "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "CLOZE", "MATCHING", "ESSAY"
+    ]
+
+    private static let knownDifficultyCodes: Set<String> = [
+        "NB", "TH", "VD", "VDC", "UNASSIGNED"
+    ]
+
+    static func formatRoundedPercent(_ rate: Double?) -> String? {
+        guard let rate, rate.isFinite else { return nil }
+        let rounded = Int((rate * 100.0).rounded(.toNearestOrAwayFromZero))
+        return "\(rounded)%"
+    }
+
+    static func levelTitle(_ code: AnalysisCompetencyLevelCode, locale: AppLocale) -> String {
+        AnalysisStrings.text("analysis.level.\(code.rawValue)", locale: locale)
+    }
+
+    static func formatLevelChipText(
+        _ level: AnalysisLevelView,
+        includeInterval: Bool,
+        locale: AppLocale
+    ) -> String {
+        let title = levelTitle(level.code, locale: locale)
+        guard level.code != .notEnough, let rateText = formatRoundedPercent(level.rate) else {
+            return title
+        }
+        if includeInterval,
+           let lower = level.wilsonLower, lower.isFinite,
+           let upper = level.wilsonUpper, upper.isFinite
+        {
+            let lowerPct = Int((lower * 100.0).rounded(.toNearestOrAwayFromZero))
+            let upperPct = Int((upper * 100.0).rounded(.toNearestOrAwayFromZero))
+            let interval = AnalysisStrings.text(
+                "analysis.level.interval",
+                locale: locale,
+                replacements: [
+                    "lower": String(lowerPct),
+                    "upper": String(upperPct)
+                ]
+            )
+            return "\(title) · \(rateText) (\(interval))"
+        }
+        return "\(title) · \(rateText)"
+    }
+
+    static func formatPoints(_ value: Double, locale: AppLocale, signed: Bool = false) -> String {
+        guard value.isFinite else { return "—" }
+        let rounded = (value * 10.0).rounded(.toNearestOrAwayFromZero) / 10.0
+        let absVal = abs(rounded)
+        let isWhole = abs(absVal.rounded() - absVal) < 0.0001
+        let decimalSeparator = locale == .en ? "." : ","
+        let magnitude: String = if isWhole {
+            String(Int(absVal.rounded()))
+        } else {
+            String(format: "%.1f", absVal).replacingOccurrences(of: ".", with: decimalSeparator)
+        }
+        if !signed {
+            return magnitude
+        }
+        if rounded > 0 {
+            return "+\(magnitude)"
+        }
+        if rounded < 0 {
+            return "−\(magnitude)"
+        }
+        return "0"
+    }
+
+    static func formatStabilityLine(_ stability: AnalysisStability, locale: AppLocale) -> String {
+        guard stability.code != .notEnough, let stdDev = stability.stdDevPoints, stdDev.isFinite else {
+            return AnalysisStrings.text("analysis.stability.notEnoughLine", locale: locale)
+        }
+        let status = AnalysisStrings.text("analysis.stability.\(stability.code.rawValue)", locale: locale)
+        let points = formatPoints(stdDev, locale: locale, signed: false)
+        return AnalysisStrings.text(
+            "analysis.stability.detailLine",
+            locale: locale,
+            replacements: [
+                "status": status,
+                "points": points
+            ]
+        )
+    }
+
+    static func formatTrendLine(_ trend: AnalysisTrend, locale: AppLocale) -> String {
+        guard trend.code != .notEnough, let delta = trend.deltaPoints, delta.isFinite else {
+            return AnalysisStrings.text("analysis.trend.notEnoughLine", locale: locale)
+        }
+        let status = AnalysisStrings.text("analysis.trend.\(trend.code.rawValue)", locale: locale)
+        let formattedDelta = formatPoints(delta, locale: locale, signed: true)
+        return AnalysisStrings.text(
+            "analysis.trend.detailLine",
+            locale: locale,
+            replacements: [
+                "status": status,
+                "delta": formattedDelta
+            ]
+        )
+    }
+
+    static func formatPracticePlan(_ plan: AnalysisPracticePlan, locale: AppLocale) -> String? {
+        guard plan.kind == .practice else { return nil }
+        var parts: [String] = []
+        if let count = plan.questionCount, count > 0 {
+            parts.append(
+                AnalysisStrings.text(
+                    "analysis.practicePlan.questionCount",
+                    locale: locale,
+                    replacements: ["count": String(count)]
+                )
+            )
+        }
+        if let levelCode = plan.levelCode?.trimmingCharacters(in: .whitespacesAndNewlines), !levelCode.isEmpty {
+            parts.append(difficultyLevelTitle(code: levelCode, nameVi: nil, nameEn: nil, locale: locale))
+        }
+        if !plan.questionTypes.isEmpty {
+            let types = plan.questionTypes.map { questionTypeTitle($0, locale: locale) }.joined(separator: ", ")
+            if !types.isEmpty {
+                parts.append(types)
+            }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    static func questionTypeTitle(_ rawType: String, locale: AppLocale) -> String {
+        guard knownQuestionTypes.contains(rawType) else { return rawType }
+        return AnalysisStrings.text("analysis.questionType.\(rawType)", locale: locale)
+    }
+
+    static func difficultyLevelTitle(
+        code: String,
+        nameVi: String?,
+        nameEn: String?,
+        locale: AppLocale
+    ) -> String {
+        let fromPayload = pickName(vi: nameVi, en: nameEn, fallback: "", locale: locale)
+        if !fromPayload.isEmpty {
+            return fromPayload
+        }
+        if knownDifficultyCodes.contains(code) {
+            return AnalysisStrings.text("analysis.difficulty.\(code)", locale: locale)
+        }
+        return code
     }
 }

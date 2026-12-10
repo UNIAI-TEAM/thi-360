@@ -201,6 +201,7 @@ public class PracticeAnalysisRepository {
                         raw.id(),
                         item.questionId(),
                         item.questionVersionNo(),
+                        item.questionType(),
                         effectiveSubject,
                         item.outcome(),
                         item.answerReceivedAt(),

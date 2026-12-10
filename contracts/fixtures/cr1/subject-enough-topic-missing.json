@@ -1,0 +1,361 @@
+{
+  "analysisRunId": "01a25f00-0013-7000-8000-000000000013",
+  "ruleVersion": 2,
+  "computedAt": "2026-12-10T03:00:00Z",
+  "rangeFrom": "2026-09-11T17:00:00Z",
+  "filters": {
+    "selectedKindCode": "HSA",
+    "selectedSubjectItemId": "00000000-0000-7000-8200-000000000201",
+    "selectedRange": "D90",
+    "availableKinds": [
+      {
+        "code": "HSA",
+        "nameVi": "Đánh giá năng lực ĐHQG Hà Nội (HSA)",
+        "nameEn": "VNU Hanoi Competency Assessment (HSA)",
+        "latestFinishedAt": "2026-12-09T03:00:00Z"
+      }
+    ],
+    "availableSubjects": [
+      {
+        "subjectItemId": "00000000-0000-7000-8200-000000000201",
+        "code": "TOAN",
+        "nameVi": "Toán học",
+        "nameEn": "Mathematics"
+      }
+    ]
+  },
+  "summary": {
+    "attemptCount": 3,
+    "countableCount": 45,
+    "answeredCount": 45,
+    "correctCount": 30,
+    "partialCount": 0,
+    "wrongCount": 15,
+    "blankCount": 0,
+    "completionRate": 1.0,
+    "accuracyRate": 0.6666666666666666
+  },
+  "scopeLabel": {
+    "code": "NEUTRAL",
+    "sampleQuestions": 45,
+    "requiredQuestions": 45,
+    "sampleAttempts": 3,
+    "requiredAttempts": 3,
+    "missingQuestions": 0,
+    "missingAttempts": 0,
+    "missingStrands": [],
+    "coverageUnknown": false,
+    "wilsonLower": 0.5207048819335636,
+    "wilsonUpper": 0.7864112514410742
+  },
+  "crossSubjectPriorityEnabled": false,
+  "focusItems": [
+    {
+      "kind": "TOPIC",
+      "subjectItemId": "00000000-0000-7000-8200-000000000201",
+      "subjectCode": "TOAN",
+      "subjectNameVi": "Toán học",
+      "subjectNameEn": "Mathematics",
+      "subjectLabelCode": "NEUTRAL",
+      "topicItemId": "00000000-0000-7000-8300-000000000101",
+      "topicCode": "BAI-HS",
+      "topicNameVi": "Hàm số",
+      "topicNameEn": "Functions",
+      "label": {
+        "code": "NEEDS_WORK",
+        "sampleQuestions": 25,
+        "requiredQuestions": 25,
+        "sampleAttempts": 2,
+        "requiredAttempts": 2,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": 0.1428385377368367,
+        "wilsonUpper": 0.47576605347773543
+      },
+      "sampleQuestionCount": 25,
+      "sampleAttemptCount": 2,
+      "correctCount": 7,
+      "partialCount": 0,
+      "wrongCount": 18,
+      "basisItems": [],
+      "suggestions": {
+        "kind": "STOREFRONT",
+        "items": null,
+        "storefrontKind": "HSA"
+      },
+      "level": {
+        "code": "VERY_WEAK",
+        "rate": 0.28,
+        "wilsonLower": 0.1428385377368367,
+        "wilsonUpper": 0.47576605347773543
+      },
+      "practicePlan": {
+        "kind": "PRACTICE",
+        "questionCount": 10,
+        "coverageUnknown": false
+      }
+    }
+  ],
+  "strengthItems": [],
+  "progress": [
+    {
+      "attemptId": "01a25f00-0013-7000-a000-000000000001",
+      "examId": "01a25f00-0013-7000-d000-000000000001",
+      "examName": "HSA Toán học · Đề 01",
+      "attemptScope": "SUBJECT",
+      "finishedAt": "2026-11-24T03:00:00Z",
+      "countableCount": 15,
+      "answeredCount": 15,
+      "correctCount": 9,
+      "partialCount": 0,
+      "wrongCount": 6,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.6,
+      "noAnsweredItems": false,
+      "fullExamScore": null,
+      "fullExamScaleMax": null,
+      "milestones": [],
+      "topicMilestones": []
+    },
+    {
+      "attemptId": "01a25f00-0013-7000-a000-000000000002",
+      "examId": "01a25f00-0013-7000-d000-000000000001",
+      "examName": "HSA Toán học · Đề 02",
+      "attemptScope": "SUBJECT",
+      "finishedAt": "2026-12-01T03:00:00Z",
+      "countableCount": 15,
+      "answeredCount": 15,
+      "correctCount": 10,
+      "partialCount": 0,
+      "wrongCount": 5,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.6666666666666666,
+      "noAnsweredItems": false,
+      "fullExamScore": null,
+      "fullExamScaleMax": null,
+      "milestones": [],
+      "topicMilestones": []
+    },
+    {
+      "attemptId": "01a25f00-0013-7000-a000-000000000003",
+      "examId": "01a25f00-0013-7000-d000-000000000001",
+      "examName": "HSA Toán học · Đề 03",
+      "attemptScope": "SUBJECT",
+      "finishedAt": "2026-12-09T03:00:00Z",
+      "countableCount": 15,
+      "answeredCount": 15,
+      "correctCount": 11,
+      "partialCount": 0,
+      "wrongCount": 4,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.7333333333333333,
+      "noAnsweredItems": false,
+      "fullExamScore": null,
+      "fullExamScaleMax": null,
+      "milestones": [],
+      "topicMilestones": []
+    }
+  ],
+  "fullExamScores": [],
+  "subjectStats": [
+    {
+      "subjectItemId": "00000000-0000-7000-8200-000000000201",
+      "subjectCode": "TOAN",
+      "subjectNameVi": "Toán học",
+      "subjectNameEn": "Mathematics",
+      "mandatory": true,
+      "practiceStatus": "PRACTICED",
+      "attemptCount": 3,
+      "countableCount": 45,
+      "answeredCount": 45,
+      "correctCount": 30,
+      "partialCount": 0,
+      "wrongCount": 15,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.6666666666666666,
+      "sampleQuestionCount": 45,
+      "sampleAttemptCount": 3,
+      "label": {
+        "code": "NEUTRAL",
+        "sampleQuestions": 45,
+        "requiredQuestions": 45,
+        "sampleAttempts": 3,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": 0.5207048819335636,
+        "wilsonUpper": 0.7864112514410742
+      },
+      "strands": [
+        {
+          "strandKey": "ALG",
+          "name": "Đại số và Giải tích",
+          "source": "REQUIRED",
+          "sampleCount": 45,
+          "requiredCount": 5,
+          "covered": true
+        }
+      ],
+      "level": {
+        "code": "FAIR",
+        "rate": 0.6666666666666666,
+        "wilsonLower": 0.5207048819335636,
+        "wilsonUpper": 0.7864112514410742
+      }
+    }
+  ],
+  "topicStats": [
+    {
+      "topicItemId": "00000000-0000-7000-8300-000000000102",
+      "topicCode": "BAI-CSC",
+      "topicNameVi": "Cấp số cộng",
+      "topicNameEn": "Arithmetic Progression",
+      "chapterItemId": "00000000-0000-7000-8300-000000000010",
+      "chapterNameVi": "Đại số và Giải tích",
+      "chapterNameEn": "Algebra and Calculus",
+      "attemptCount": 2,
+      "countableCount": 18,
+      "answeredCount": 18,
+      "correctCount": 13,
+      "partialCount": 0,
+      "wrongCount": 5,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.7222222222222222,
+      "sampleQuestionCount": 18,
+      "sampleAttemptCount": 2,
+      "label": {
+        "code": "NOT_ENOUGH",
+        "sampleQuestions": 18,
+        "requiredQuestions": 25,
+        "sampleAttempts": 2,
+        "requiredAttempts": 2,
+        "missingQuestions": 7,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": null,
+        "wilsonUpper": null
+      },
+      "basisItems": [],
+      "level": {
+        "code": "NOT_ENOUGH"
+      },
+      "practicePlan": {
+        "kind": "FILL_GAP",
+        "missingQuestions": 7,
+        "coverageUnknown": false
+      }
+    },
+    {
+      "topicItemId": "00000000-0000-7000-8300-000000000101",
+      "topicCode": "BAI-HS",
+      "topicNameVi": "Hàm số",
+      "topicNameEn": "Functions",
+      "chapterItemId": "00000000-0000-7000-8300-000000000010",
+      "chapterNameVi": "Đại số và Giải tích",
+      "chapterNameEn": "Algebra and Calculus",
+      "attemptCount": 2,
+      "countableCount": 25,
+      "answeredCount": 25,
+      "correctCount": 7,
+      "partialCount": 0,
+      "wrongCount": 18,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.28,
+      "sampleQuestionCount": 25,
+      "sampleAttemptCount": 2,
+      "label": {
+        "code": "NEEDS_WORK",
+        "sampleQuestions": 25,
+        "requiredQuestions": 25,
+        "sampleAttempts": 2,
+        "requiredAttempts": 2,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": 0.1428385377368367,
+        "wilsonUpper": 0.47576605347773543
+      },
+      "basisItems": [],
+      "level": {
+        "code": "VERY_WEAK",
+        "rate": 0.28,
+        "wilsonLower": 0.1428385377368367,
+        "wilsonUpper": 0.47576605347773543
+      }
+    }
+  ],
+  "notices": [],
+  "level": {
+    "code": "FAIR",
+    "rate": 0.6666666666666666,
+    "wilsonLower": 0.5207048819335636,
+    "wilsonUpper": 0.7864112514410742
+  },
+  "questionTypeStats": [
+    {
+      "questionType": "SINGLE_CHOICE",
+      "sampleQuestions": 45,
+      "correct": 30,
+      "partial": 0,
+      "wrong": 15,
+      "rate": 0.6666666666666666,
+      "level": {
+        "code": "FAIR",
+        "rate": 0.6666666666666666,
+        "wilsonLower": 0.5207048819335636,
+        "wilsonUpper": 0.7864112514410742
+      },
+      "label": {
+        "code": "NEUTRAL",
+        "sampleQuestions": 45,
+        "requiredQuestions": 10,
+        "sampleAttempts": 3,
+        "requiredAttempts": 1,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": 0.5207048819335636,
+        "wilsonUpper": 0.7864112514410742
+      },
+      "missingQuestions": 0
+    }
+  ],
+  "difficultyStats": [
+    {
+      "levelCode": "UNASSIGNED",
+      "nameVi": "Chưa gán mức độ",
+      "nameEn": "Unassigned",
+      "sampleQuestions": 45,
+      "correct": 30,
+      "rate": 0.6666666666666666,
+      "level": {
+        "code": "FAIR",
+        "rate": 0.6666666666666666,
+        "wilsonLower": 0.5207048819335636,
+        "wilsonUpper": 0.7864112514410742
+      }
+    }
+  ],
+  "stability": {
+    "code": "STEADY",
+    "stdDevPoints": 5.4,
+    "attemptCount": 3
+  },
+  "trend": {
+    "code": "NOT_ENOUGH",
+    "attemptCount": 3
+  }
+}

@@ -16,15 +16,23 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisBasisItem;
+import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisDifficultyStat;
+import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisExamLevel;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisFilters;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisFocusItem;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisFullScore;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisKindOption;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisLabel;
+import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisLevelView;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisMilestone;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisMissingStrand;
+import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisMissingStrandRef;
+import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisMissingSubject;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisNotice;
+import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisPracticePlan;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisProgressPoint;
+import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisQuestionTypeStat;
+import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisStability;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisStrand;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisStrengthItem;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisSubjectOption;
@@ -33,22 +41,32 @@ import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAn
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisSuggestions;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisSummary;
 import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisTopicRow;
+import vn.unicom.thi360.attempt.analysis.api.PracticeAnalysisResponse.PracticeAnalysisTrend;
 import vn.unicom.thi360.attempt.analysis.domain.AnalysisNotice;
 import vn.unicom.thi360.attempt.analysis.domain.AnalysisRange;
 import vn.unicom.thi360.attempt.analysis.domain.AnswerFact;
 import vn.unicom.thi360.attempt.analysis.domain.AttemptFact;
 import vn.unicom.thi360.attempt.analysis.domain.AttemptMetrics;
+import vn.unicom.thi360.attempt.analysis.domain.DifficultyStats;
+import vn.unicom.thi360.attempt.analysis.domain.ExamLevelCalculator;
 import vn.unicom.thi360.attempt.analysis.domain.FocusList;
 import vn.unicom.thi360.attempt.analysis.domain.KnowledgeAncestry;
 import vn.unicom.thi360.attempt.analysis.domain.KnowledgeAncestry.KnowledgeNode;
 import vn.unicom.thi360.attempt.analysis.domain.Label;
 import vn.unicom.thi360.attempt.analysis.domain.LabelRules;
 import vn.unicom.thi360.attempt.analysis.domain.LabelSample;
+import vn.unicom.thi360.attempt.analysis.domain.LevelView;
 import vn.unicom.thi360.attempt.analysis.domain.PracticeAnalysisEngine;
+import vn.unicom.thi360.attempt.analysis.domain.PracticePlan;
+import vn.unicom.thi360.attempt.analysis.domain.PracticePlanCalculator;
 import vn.unicom.thi360.attempt.analysis.domain.ProgressCalculator.SubjectInfo;
 import vn.unicom.thi360.attempt.analysis.domain.ProgressPoint;
+import vn.unicom.thi360.attempt.analysis.domain.QuestionTypeStats;
 import vn.unicom.thi360.attempt.analysis.domain.RequiredGroupDef;
+import vn.unicom.thi360.attempt.analysis.domain.Stability;
+import vn.unicom.thi360.attempt.analysis.domain.StabilityTrendCalculator;
 import vn.unicom.thi360.attempt.analysis.domain.Strand;
+import vn.unicom.thi360.attempt.analysis.domain.Trend;
 import vn.unicom.thi360.attempt.analysis.infrastructure.PracticeAnalysisRepository;
 import vn.unicom.thi360.attempt.analysis.infrastructure.PracticeAnalysisRepository.KindOptionRow;
 import vn.unicom.thi360.attempt.analysis.infrastructure.PracticeAnalysisRepository.PersistedRun;
@@ -63,6 +81,8 @@ import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.RequiredGroup;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.VersionKey;
+import vn.unicom.thi360.questionbank.spi.QuestionLevelLookup;
+import vn.unicom.thi360.questionbank.spi.QuestionLevelLookup.LevelRef;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.api.ValidationException;
 
@@ -76,6 +96,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
     private final CatalogLookup catalogLookup;
     private final PublishedExamPort publishedExamPort;
     private final EntitlementPort entitlementPort;
+    private final QuestionLevelLookup questionLevelLookup;
     private final PracticeSuggestionService suggestionService;
     private final Clock clock;
 
@@ -85,6 +106,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
             CatalogLookup catalogLookup,
             PublishedExamPort publishedExamPort,
             EntitlementPort entitlementPort,
+            QuestionLevelLookup questionLevelLookup,
             PracticeSuggestionService suggestionService,
             Clock clock) {
         this.accessGate = Objects.requireNonNull(accessGate);
@@ -92,6 +114,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
         this.catalogLookup = Objects.requireNonNull(catalogLookup);
         this.publishedExamPort = Objects.requireNonNull(publishedExamPort);
         this.entitlementPort = Objects.requireNonNull(entitlementPort);
+        this.questionLevelLookup = Objects.requireNonNull(questionLevelLookup);
         this.suggestionService = Objects.requireNonNull(suggestionService);
         this.clock = Objects.requireNonNull(clock);
     }
@@ -127,6 +150,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
         }
 
         if (selectedKind == null) {
+            StabilityTrendCalculator.Result emptySt = StabilityTrendCalculator.empty();
             return new PracticeAnalysisResponse(
                     null,
                     LabelRules.RULE_VERSION,
@@ -142,7 +166,14 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                     List.of(),
                     List.of(),
                     List.of(),
-                    List.of(new PracticeAnalysisNotice(AnalysisNotice.Code.NO_SCORED_ATTEMPTS.name(), Map.of())));
+                    List.of(new PracticeAnalysisNotice(AnalysisNotice.Code.NO_SCORED_ATTEMPTS.name(), Map.of())),
+                    null,
+                    null,
+                    null,
+                    null,
+                    toStabilityDto(emptySt.stability()),
+                    toTrendDto(emptySt.trend()),
+                    null);
         }
 
         Map<UUID, SubjectInfo> subjectDir = loadSubjectDirectory();
@@ -174,7 +205,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 suggestionService.suggestForFocusItems(ownerId, selectedKind, focusItems, subjectCodeById);
         List<PracticeAnalysisFocusItem> focusDtos = new ArrayList<>(focusItems.size());
         for (int i = 0; i < focusItems.size(); i++) {
-            focusDtos.add(toFocusDto(focusItems.get(i), suggestionsList.get(i)));
+            focusDtos.add(toFocusDto(result.focusItems().get(i), suggestionsList.get(i)));
         }
 
         return new PracticeAnalysisResponse(
@@ -192,14 +223,25 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 result.scopeLabel() != null ? toLabelDto(result.scopeLabel()) : null,
                 result.focusResult().crossSubjectPriorityEnabled(),
                 focusDtos,
-                result.focusResult().strengthItems().stream().map(PracticeAnalysisService::toStrengthDto).toList(),
+                result.strengthItems().stream().map(PracticeAnalysisService::toStrengthDto).toList(),
                 result.progressPoints().stream().map(PracticeAnalysisService::toProgressDto).toList(),
                 result.fullExamScores().stream().map(PracticeAnalysisService::toFullScoreDto).toList(),
                 result.subjectRows().stream().map(PracticeAnalysisService::toSubjectRowDto).toList(),
                 result.topicRows().stream().map(PracticeAnalysisService::toTopicRowDto).toList(),
                 result.notices().stream()
                         .map(n -> new PracticeAnalysisNotice(n.code().name(), n.params()))
-                        .toList());
+                        .toList(),
+                toLevelDto(result.scopeLevel()),
+                toExamLevelDto(result.examLevel()),
+                result.questionTypeStats() != null
+                        ? result.questionTypeStats().stream().map(PracticeAnalysisService::toQuestionTypeDto).toList()
+                        : null,
+                result.difficultyStats() != null
+                        ? result.difficultyStats().stream().map(PracticeAnalysisService::toDifficultyDto).toList()
+                        : null,
+                toStabilityDto(result.stability()),
+                toTrendDto(result.trend()),
+                toPracticePlanDto(result.scopePracticePlan()));
     }
 
     @Override
@@ -251,10 +293,21 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                         .map(v -> new ExamVersionRef(v.examId(), v.versionNo()))
                         .toList(),
                 allStrands,
-                result.focusResult().focusItems().stream().map(PracticeAnalysisService::toSpiFocus).toList(),
-                result.focusResult().strengthItems().stream().map(PracticeAnalysisService::toSpiStrength).toList(),
+                result.focusItems().stream().map(PracticeAnalysisService::toSpiFocus).toList(),
+                result.strengthItems().stream().map(PracticeAnalysisService::toSpiStrength).toList(),
                 result.validBasisItems().stream().map(PracticeAnalysisService::toSpiBasisItem).toList(),
-                result.reviewableAttemptIds());
+                result.reviewableAttemptIds(),
+                toSpiLevel(result.scopeLevel()),
+                toSpiExamLevel(result.examLevel()),
+                result.questionTypeStats() != null
+                        ? result.questionTypeStats().stream().map(PracticeAnalysisService::toSpiQuestionType).toList()
+                        : null,
+                result.difficultyStats() != null
+                        ? result.difficultyStats().stream().map(PracticeAnalysisService::toSpiDifficulty).toList()
+                        : null,
+                toSpiStability(result.stability()),
+                toSpiTrend(result.trend()),
+                toSpiPracticePlan(result.scopePracticePlan()));
     }
 
     private record ComputedRun(
@@ -270,14 +323,23 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
             Map<UUID, SubjectInfo> preloadedSubjects) {
         List<AttemptFact> allAttempts = repository.loadValidAttemptsWithItems(ownerId, scope.examKindCode());
 
+        Instant rangeFrom = scope.range().fromInstant(now);
         Set<UUID> allMapidIds = new LinkedHashSet<>();
         Set<VersionKey> allVersionKeys = new LinkedHashSet<>();
+        Set<UUID> answeredQuestionIds = new LinkedHashSet<>();
         for (AttemptFact attempt : allAttempts) {
             allVersionKeys.add(new VersionKey(attempt.examId(), attempt.examVersionNo()));
             for (AnswerFact item : attempt.items()) {
                 allMapidIds.addAll(item.issuedMapidIds());
+                if (item.isAnswered()
+                        && (scope.isWholeExam() || scope.subjectItemId().equals(item.subjectItemId()))
+                        && (rangeFrom == null || !item.effectiveAnsweredAt().isBefore(rangeFrom))) {
+                    answeredQuestionIds.add(item.questionId());
+                }
             }
         }
+
+        Map<UUID, LevelRef> questionLevels = questionLevelLookup.levels(answeredQuestionIds);
 
         Map<UUID, List<CatalogLookup.CatalogNode>> rawAncestry = catalogLookup.ancestry(allMapidIds);
         Map<UUID, List<KnowledgeNode>> domainAncestryMap = new HashMap<>(rawAncestry.size() * 2);
@@ -309,7 +371,8 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 ancestry,
                 requiredGroups,
                 mandatorySubjectCodes,
-                subjectDirectory);
+                subjectDirectory,
+                questionLevels);
 
         PersistedRun persisted = persistRun(ownerId, result, now);
         return new ComputedRun(result, persisted, allAttempts, subjectDirectory);
@@ -327,15 +390,25 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
             return existing.get();
         }
 
-        Map<String, Object> thresholds = Map.of(
-                "topicMinQuestions", LabelRules.TOPIC_MIN_QUESTIONS,
-                "topicMinAttempts", LabelRules.TOPIC_MIN_ATTEMPTS,
-                "subjectMinQuestions", LabelRules.SUBJECT_MIN_QUESTIONS,
-                "subjectMinAttempts", LabelRules.SUBJECT_MIN_ATTEMPTS,
-                "strandMinQuestions", LabelRules.STRAND_MIN_QUESTIONS,
-                "strengthLower", LabelRules.STRENGTH_LOWER_THRESHOLD,
-                "needsWorkUpper", LabelRules.NEEDS_WORK_UPPER_THRESHOLD,
-                "wilsonZ", 1.959964);
+        Map<String, Object> thresholds = new LinkedHashMap<>();
+        thresholds.put("topicMinQuestions", LabelRules.TOPIC_MIN_QUESTIONS);
+        thresholds.put("topicMinAttempts", LabelRules.TOPIC_MIN_ATTEMPTS);
+        thresholds.put("subjectMinQuestions", LabelRules.SUBJECT_MIN_QUESTIONS);
+        thresholds.put("subjectMinAttempts", LabelRules.SUBJECT_MIN_ATTEMPTS);
+        thresholds.put("strandMinQuestions", LabelRules.STRAND_MIN_QUESTIONS);
+        thresholds.put("questionTypeMinQuestions", LabelRules.QUESTION_TYPE_MIN_QUESTIONS);
+        thresholds.put("difficultyMinQuestions", LabelRules.DIFFICULTY_MIN_QUESTIONS);
+        thresholds.put("strengthLower", LabelRules.STRENGTH_LOWER_THRESHOLD);
+        thresholds.put("needsWorkUpper", LabelRules.NEEDS_WORK_UPPER_THRESHOLD);
+        thresholds.put("wilsonZ", 1.959964);
+        thresholds.put("stabilityMinAttempts", StabilityTrendCalculator.STABILITY_MIN_ATTEMPTS);
+        thresholds.put("stabilitySteadyMax", StabilityTrendCalculator.STABILITY_STEADY_MAX);
+        thresholds.put("stabilityVariableMax", StabilityTrendCalculator.STABILITY_VARIABLE_MAX);
+        thresholds.put("trendMinAttempts", StabilityTrendCalculator.TREND_MIN_ATTEMPTS);
+        thresholds.put("trendDeltaThreshold", StabilityTrendCalculator.TREND_DELTA_THRESHOLD);
+        thresholds.put("practicePlanQuestions", PracticePlanCalculator.DEFAULT_PRACTICE_QUESTIONS);
+        thresholds.put("practicePlanMaxTypes", PracticePlanCalculator.MAX_PRACTICE_QUESTION_TYPES);
+        thresholds.put("practicePlanMinLevelQuestions", PracticePlanCalculator.MIN_LEVEL_SAMPLE_QUESTIONS);
 
         List<Map<String, Object>> examVersionsPayload = result.examVersions().stream()
                 .map(v -> Map.<String, Object>of("examId", v.examId().toString(), "versionNo", v.versionNo()))
@@ -363,6 +436,28 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
         }
         for (PracticeAnalysisEngine.TopicRow row : result.topicRows()) {
             labelsPayload.put("topic:" + row.topicItemId(), row.label().code().name());
+        }
+        if (result.scopeLevel() != null) {
+            labelsPayload.put("scopeLevel", result.scopeLevel().code());
+        }
+        if (result.examLevel() != null) {
+            labelsPayload.put("examLevel", result.examLevel().level().code());
+        }
+        if (result.stability() != null) {
+            labelsPayload.put("stability", result.stability().code());
+        }
+        if (result.trend() != null) {
+            labelsPayload.put("trend", result.trend().code());
+        }
+        if (result.questionTypeStats() != null) {
+            for (QuestionTypeStats.Row row : result.questionTypeStats()) {
+                labelsPayload.put("questionType:" + row.questionType().name(), row.level().code());
+            }
+        }
+        if (result.difficultyStats() != null) {
+            for (DifficultyStats.Row row : result.difficultyStats()) {
+                labelsPayload.put("difficulty:" + row.levelCode(), row.level().code());
+            }
         }
 
         return repository.findOrInsertRun(
@@ -487,7 +582,8 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
     }
 
     private static PracticeAnalysisFocusItem toFocusDto(
-            FocusList.FocusItem item, PracticeSuggestion.Suggestions suggestions) {
+            PracticeAnalysisEngine.FocusItemView view, PracticeSuggestion.Suggestions suggestions) {
+        FocusList.FocusItem item = view.item();
         return new PracticeAnalysisFocusItem(
                 item.kind().name(),
                 item.subjectItemId(),
@@ -509,7 +605,9 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                         .limit(MAX_HTTP_BASIS_ITEMS)
                         .map(PracticeAnalysisService::toBasisDto)
                         .toList(),
-                toSuggestionsDto(suggestions));
+                toSuggestionsDto(suggestions),
+                toLevelDto(view.level()),
+                toPracticePlanDto(view.practicePlan()));
     }
 
     private static PracticeAnalysisSuggestions toSuggestionsDto(PracticeSuggestion.Suggestions suggestions) {
@@ -532,7 +630,8 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
         };
     }
 
-    private static PracticeAnalysisStrengthItem toStrengthDto(FocusList.StrengthItem item) {
+    private static PracticeAnalysisStrengthItem toStrengthDto(PracticeAnalysisEngine.StrengthItemView view) {
+        FocusList.StrengthItem item = view.item();
         return new PracticeAnalysisStrengthItem(
                 item.kind().name(),
                 item.subjectItemId(),
@@ -546,7 +645,8 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 toLabelDto(item.label()),
                 item.sampleQuestionCount(),
                 item.sampleAttemptCount(),
-                item.sampleCorrectCount());
+                item.sampleCorrectCount(),
+                toLevelDto(view.level()));
     }
 
     private static PracticeAnalysisMilestone toMilestoneDto(ProgressPoint.LabelMilestone m) {
@@ -611,7 +711,9 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 row.strands().stream()
                         .map(s -> new PracticeAnalysisStrand(
                                 s.strandKey(), s.name(), s.source().name(), s.sampleCount(), s.requiredCount(), s.isCovered()))
-                        .toList());
+                        .toList(),
+                toLevelDto(row.level()),
+                toPracticePlanDto(row.practicePlan()));
     }
 
     private static PracticeAnalysisTopicRow toTopicRowDto(PracticeAnalysisEngine.TopicRow row) {
@@ -639,7 +741,114 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 row.basisItems().stream()
                         .limit(MAX_HTTP_BASIS_ITEMS)
                         .map(PracticeAnalysisService::toBasisDto)
+                        .toList(),
+                toLevelDto(row.level()),
+                toPracticePlanDto(row.practicePlan()));
+    }
+
+    private static PracticeAnalysisLevelView toLevelDto(LevelView view) {
+        if (view == null) {
+            return null;
+        }
+        return new PracticeAnalysisLevelView(view.code(), view.rate(), view.wilsonLower(), view.wilsonUpper());
+    }
+
+    private static PracticeAnalysisExamLevel toExamLevelDto(ExamLevelCalculator.ExamLevel examLevel) {
+        if (examLevel == null) {
+            return null;
+        }
+        return new PracticeAnalysisExamLevel(
+                toLevelDto(examLevel.level()),
+                examLevel.missingSubjects().stream()
+                        .map(ms -> new PracticeAnalysisMissingSubject(
+                                ms.subjectItemId(), ms.code(), ms.nameVi(), ms.nameEn(), ms.reason()))
                         .toList());
+    }
+
+    private static PracticeAnalysisQuestionTypeStat toQuestionTypeDto(QuestionTypeStats.Row row) {
+        PracticeAnalysisLabel labelDto = null;
+        if (row.label() != null) {
+            Double lower = switch (row.label()) {
+                case Label.Strength s -> s.wilsonLower();
+                case Label.NeedsWork nw -> nw.wilsonLower();
+                case Label.Neutral neu -> neu.wilsonLower();
+                default -> null;
+            };
+            Double upper = switch (row.label()) {
+                case Label.Strength s -> s.wilsonUpper();
+                case Label.NeedsWork nw -> nw.wilsonUpper();
+                case Label.Neutral neu -> neu.wilsonUpper();
+                default -> null;
+            };
+            labelDto = new PracticeAnalysisLabel(
+                    row.label().code().name(),
+                    row.sampleQuestions(),
+                    LabelRules.QUESTION_TYPE_MIN_QUESTIONS,
+                    row.sampleAttempts(),
+                    LabelRules.QUESTION_TYPE_MIN_ATTEMPTS,
+                    0,
+                    0,
+                    List.of(),
+                    false,
+                    lower,
+                    upper);
+        }
+        return new PracticeAnalysisQuestionTypeStat(
+                row.questionType().name(),
+                row.sampleQuestions(),
+                row.correct(),
+                row.partial(),
+                row.wrong(),
+                row.rate(),
+                toLevelDto(row.level()),
+                labelDto,
+                row.missingQuestions());
+    }
+
+    private static PracticeAnalysisDifficultyStat toDifficultyDto(DifficultyStats.Row row) {
+        return new PracticeAnalysisDifficultyStat(
+                row.levelCode(),
+                row.levelItemId(),
+                row.nameVi(),
+                row.nameEn(),
+                row.sampleQuestions(),
+                row.correct(),
+                row.rate(),
+                toLevelDto(row.level()));
+    }
+
+    private static PracticeAnalysisStability toStabilityDto(Stability stability) {
+        if (stability == null) {
+            return null;
+        }
+        return new PracticeAnalysisStability(stability.code(), stability.stdDevPoints(), stability.attemptCount());
+    }
+
+    private static PracticeAnalysisTrend toTrendDto(Trend trend) {
+        if (trend == null) {
+            return null;
+        }
+        return new PracticeAnalysisTrend(trend.code(), trend.deltaPoints(), trend.attemptCount());
+    }
+
+    private static PracticeAnalysisPracticePlan toPracticePlanDto(PracticePlan plan) {
+        if (plan == null) {
+            return null;
+        }
+        List<PracticeAnalysisMissingStrandRef> strands = plan.missingStrands() == null
+                ? null
+                : plan.missingStrands().stream()
+                        .map(ms -> new PracticeAnalysisMissingStrandRef(ms.strandKey(), ms.name(), ms.missingCount()))
+                        .toList();
+        return new PracticeAnalysisPracticePlan(
+                plan.kind(),
+                plan.questionCount(),
+                plan.levelCode(),
+                plan.questionTypes(),
+                plan.missingQuestions(),
+                plan.missingAttempts(),
+                strands,
+                plan.coverageUnknown());
     }
 
     private static LabelSummary toSpiLabel(Label label) {
@@ -679,7 +888,98 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 item.answer().attemptFinishedAt());
     }
 
-    private static FocusTarget toSpiFocus(FocusList.FocusItem item) {
+    private static LevelSummary toSpiLevel(LevelView view) {
+        if (view == null) {
+            return null;
+        }
+        return new LevelSummary(view.code(), view.rate(), view.wilsonLower(), view.wilsonUpper());
+    }
+
+    private static ExamLevelSummary toSpiExamLevel(ExamLevelCalculator.ExamLevel examLevel) {
+        if (examLevel == null) {
+            return null;
+        }
+        return new ExamLevelSummary(
+                toSpiLevel(examLevel.level()),
+                examLevel.missingSubjects().stream()
+                        .map(ms -> new MissingSubjectSummary(
+                                ms.subjectItemId(), ms.code(), ms.nameVi(), ms.nameEn(), ms.reason()))
+                        .toList());
+    }
+
+    private static QuestionTypeSummary toSpiQuestionType(QuestionTypeStats.Row row) {
+        LabelSummary label = row.label() == null
+                ? null
+                : new LabelSummary(
+                        LabelCode.valueOf(row.label().code().name()),
+                        row.sampleQuestions(),
+                        LabelRules.QUESTION_TYPE_MIN_QUESTIONS,
+                        row.sampleAttempts(),
+                        LabelRules.QUESTION_TYPE_MIN_ATTEMPTS,
+                        0,
+                        0,
+                        List.of(),
+                        false);
+        return new QuestionTypeSummary(
+                row.questionType().name(),
+                row.sampleQuestions(),
+                row.correct(),
+                row.partial(),
+                row.wrong(),
+                row.rate(),
+                toSpiLevel(row.level()),
+                label,
+                row.missingQuestions());
+    }
+
+    private static DifficultySummary toSpiDifficulty(DifficultyStats.Row row) {
+        return new DifficultySummary(
+                row.levelCode(),
+                row.levelItemId(),
+                row.nameVi(),
+                row.nameEn(),
+                row.sampleQuestions(),
+                row.correct(),
+                row.rate(),
+                toSpiLevel(row.level()));
+    }
+
+    private static StabilitySummary toSpiStability(Stability stability) {
+        if (stability == null) {
+            return null;
+        }
+        return new StabilitySummary(stability.code(), stability.stdDevPoints(), stability.attemptCount());
+    }
+
+    private static TrendSummary toSpiTrend(Trend trend) {
+        if (trend == null) {
+            return null;
+        }
+        return new TrendSummary(trend.code(), trend.deltaPoints(), trend.attemptCount());
+    }
+
+    private static PracticePlanSummary toSpiPracticePlan(PracticePlan plan) {
+        if (plan == null) {
+            return null;
+        }
+        List<MissingStrandRefSummary> strands = plan.missingStrands() == null
+                ? null
+                : plan.missingStrands().stream()
+                        .map(ms -> new MissingStrandRefSummary(ms.strandKey(), ms.name(), ms.missingCount()))
+                        .toList();
+        return new PracticePlanSummary(
+                plan.kind(),
+                plan.questionCount(),
+                plan.levelCode(),
+                plan.questionTypes(),
+                plan.missingQuestions(),
+                plan.missingAttempts(),
+                strands,
+                plan.coverageUnknown());
+    }
+
+    private static FocusTarget toSpiFocus(PracticeAnalysisEngine.FocusItemView view) {
+        FocusList.FocusItem item = view.item();
         return new FocusTarget(
                 TargetKind.valueOf(item.kind().name()),
                 item.subjectItemId(),
@@ -697,10 +997,13 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 item.samplePartialCount(),
                 item.sampleWrongCount(),
                 item.label().wilsonUpper(),
-                item.sampleItems().stream().map(PracticeAnalysisService::toSpiBasisItem).toList());
+                item.sampleItems().stream().map(PracticeAnalysisService::toSpiBasisItem).toList(),
+                toSpiLevel(view.level()),
+                toSpiPracticePlan(view.practicePlan()));
     }
 
-    private static StrengthTarget toSpiStrength(FocusList.StrengthItem item) {
+    private static StrengthTarget toSpiStrength(PracticeAnalysisEngine.StrengthItemView view) {
+        FocusList.StrengthItem item = view.item();
         return new StrengthTarget(
                 TargetKind.valueOf(item.kind().name()),
                 item.subjectItemId(),
@@ -715,6 +1018,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 item.sampleQuestionCount(),
                 item.sampleAttemptCount(),
                 item.sampleCorrectCount(),
-                item.label().wilsonLower());
+                item.label().wilsonLower(),
+                toSpiLevel(view.level()));
     }
 }

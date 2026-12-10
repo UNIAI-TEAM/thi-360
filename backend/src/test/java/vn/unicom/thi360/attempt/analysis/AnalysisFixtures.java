@@ -55,6 +55,7 @@ public final class AnalysisFixtures {
     private final List<UUID> createdAttempts = new ArrayList<>();
     private final List<UUID> createdExams = new ArrayList<>();
     private final List<UUID> createdCatalogNodes = new ArrayList<>();
+    private final List<UUID> createdQuestions = new ArrayList<>();
     private final List<UUID> createdUsers = new ArrayList<>();
 
     public AnalysisFixtures(JdbcTemplate jdbc) {
@@ -272,10 +273,51 @@ public final class AnalysisFixtures {
         return attemptId;
     }
 
+    public UUID levelIdByCode(String code) {
+        return jdbc.queryForObject(
+                """
+                SELECT ci.id
+                FROM catalog.catalog_item ci
+                JOIN catalog.catalog_group cg ON cg.id = ci.group_id
+                WHERE cg.code_normalized = 'question_level'
+                  AND ci.code_normalized = ?
+                """,
+                UUID.class,
+                code.trim().toLowerCase(Locale.ROOT));
+    }
+
+    public UUID insertQuestion(UUID subjectItemId, QuestionType type, UUID levelItemId) {
+        return insertQuestion(null, null, subjectItemId, type, levelItemId);
+    }
+
+    public UUID insertQuestion(UUID parentId, Integer position, UUID subjectItemId, QuestionType type, UUID levelItemId) {
+        UUID questionId = UUID.randomUUID();
+        String code = "QAN-" + questionId.toString().substring(0, 8);
+        jdbc.update(
+                """
+                INSERT INTO questionbank.question (
+                    id, code, type, status, parent_id, position, subject_item_id, level_item_id, current_version_no
+                )
+                VALUES (?, ?, ?, 'READY', ?, ?, ?, ?, 1)
+                """,
+                questionId, code, type.name(), parentId, position, subjectItemId, levelItemId);
+        createdQuestions.add(questionId);
+        return questionId;
+    }
+
+    public void updateQuestionLevel(UUID questionId, UUID levelItemId) {
+        jdbc.update("UPDATE questionbank.question SET level_item_id = ? WHERE id = ?", levelItemId, questionId);
+    }
+
     public int countAnalysisRuns(UUID ownerId) {
         Integer count = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM attempt.analysis_run WHERE owner_id = ?", Integer.class, ownerId);
         return count == null ? 0 : count;
+    }
+
+    public Integer ruleVersionOfRun(UUID runId) {
+        return jdbc.queryForObject(
+                "SELECT rule_version FROM attempt.analysis_run WHERE id = ?", Integer.class, runId);
     }
 
     public void cleanup() {
@@ -286,6 +328,10 @@ public final class AnalysisFixtures {
             jdbc.update("DELETE FROM attempt.attempt WHERE id = ?", attemptId);
         }
         createdAttempts.clear();
+        for (int i = createdQuestions.size() - 1; i >= 0; i--) {
+            jdbc.update("DELETE FROM questionbank.question WHERE id = ?", createdQuestions.get(i));
+        }
+        createdQuestions.clear();
         for (UUID examId : createdExams) {
             jdbc.update("DELETE FROM exam.exam_version WHERE exam_id = ?", examId);
             jdbc.update("DELETE FROM exam.exam WHERE id = ?", examId);

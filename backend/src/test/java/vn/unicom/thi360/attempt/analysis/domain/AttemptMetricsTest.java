@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
+import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 class AttemptMetricsTest {
 
@@ -136,7 +137,8 @@ class AttemptMetricsTest {
                 KnowledgeAncestry.empty(),
                 List.of(),
                 List.of("TOAN", "VAN"),
-                dir);
+                dir,
+                Map.of());
 
         assertThat(res.subjectRows()).extracting(PracticeAnalysisEngine.SubjectRow::subjectCode)
                 .containsExactly("TOAN", "VAN");
@@ -149,7 +151,8 @@ class AttemptMetricsTest {
     }
 
     private static AnswerFact item(UUID attemptId, UUID subjectId, ItemOutcome outcome, Instant at) {
-        return new AnswerFact(UUID.randomUUID(), attemptId, UUID.randomUUID(), 1, subjectId, outcome, at, at, List.of());
+        return new AnswerFact(
+                UUID.randomUUID(), attemptId, UUID.randomUUID(), 1, QuestionType.SINGLE_CHOICE, subjectId, outcome, at, at, List.of());
     }
 
     private static AttemptFact attempt(

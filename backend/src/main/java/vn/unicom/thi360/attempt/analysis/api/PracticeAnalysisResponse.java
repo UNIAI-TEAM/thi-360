@@ -1,5 +1,7 @@
 package vn.unicom.thi360.attempt.analysis.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -23,7 +25,21 @@ public record PracticeAnalysisResponse(
         List<PracticeAnalysisFullScore> fullExamScores,
         List<PracticeAnalysisSubjectRow> subjectStats,
         List<PracticeAnalysisTopicRow> topicStats,
-        List<PracticeAnalysisNotice> notices) {
+        List<PracticeAnalysisNotice> notices,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        PracticeAnalysisLevelView level,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        PracticeAnalysisExamLevel examLevel,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        List<PracticeAnalysisQuestionTypeStat> questionTypeStats,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        List<PracticeAnalysisDifficultyStat> difficultyStats,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        PracticeAnalysisStability stability,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        PracticeAnalysisTrend trend,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        PracticeAnalysisPracticePlan practicePlan) {
 
     public record PracticeAnalysisFilters(
             String selectedKindCode,
@@ -126,7 +142,11 @@ public record PracticeAnalysisResponse(
             int partialCount,
             int wrongCount,
             List<PracticeAnalysisBasisItem> basisItems,
-            PracticeAnalysisSuggestions suggestions) {}
+            PracticeAnalysisSuggestions suggestions,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            PracticeAnalysisLevelView level,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            PracticeAnalysisPracticePlan practicePlan) {}
 
     public record PracticeAnalysisStrengthItem(
             String kind,
@@ -141,7 +161,9 @@ public record PracticeAnalysisResponse(
             PracticeAnalysisLabel label,
             int sampleQuestionCount,
             int sampleAttemptCount,
-            int correctCount) {}
+            int correctCount,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            PracticeAnalysisLevelView level) {}
 
     public record PracticeAnalysisMilestone(
             String targetKind,
@@ -199,7 +221,11 @@ public record PracticeAnalysisResponse(
             int sampleQuestionCount,
             int sampleAttemptCount,
             PracticeAnalysisLabel label,
-            List<PracticeAnalysisStrand> strands) {}
+            List<PracticeAnalysisStrand> strands,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            PracticeAnalysisLevelView level,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            PracticeAnalysisPracticePlan practicePlan) {}
 
     public record PracticeAnalysisTopicRow(
             UUID topicItemId,
@@ -221,7 +247,109 @@ public record PracticeAnalysisResponse(
             int sampleQuestionCount,
             int sampleAttemptCount,
             PracticeAnalysisLabel label,
-            List<PracticeAnalysisBasisItem> basisItems) {}
+            List<PracticeAnalysisBasisItem> basisItems,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            PracticeAnalysisLevelView level,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            PracticeAnalysisPracticePlan practicePlan) {}
 
     public record PracticeAnalysisNotice(String code, Map<String, Object> params) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PracticeAnalysisLevelView(
+            @Schema(allowableValues = {
+                "EXCELLENT", "GOOD", "FAIR", "AVERAGE", "WEAK", "VERY_WEAK", "NOT_ENOUGH"
+            })
+            String code,
+            @Schema(minimum = "0", maximum = "1")
+            Double rate,
+            @Schema(minimum = "0", maximum = "1")
+            Double wilsonLower,
+            @Schema(minimum = "0", maximum = "1")
+            Double wilsonUpper) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PracticeAnalysisMissingSubject(
+            UUID subjectItemId,
+            String code,
+            String nameVi,
+            String nameEn,
+            @Schema(allowableValues = {"NOT_ENOUGH", "NOT_PRACTICED"})
+            String reason) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PracticeAnalysisExamLevel(
+            PracticeAnalysisLevelView level,
+            List<PracticeAnalysisMissingSubject> missingSubjects) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PracticeAnalysisQuestionTypeStat(
+            @Schema(allowableValues = {
+                "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE",
+                "SHORT_ANSWER", "CLOZE", "MATCHING", "ESSAY"
+            })
+            String questionType,
+            int sampleQuestions,
+            int correct,
+            int partial,
+            int wrong,
+            @Schema(minimum = "0", maximum = "1")
+            Double rate,
+            PracticeAnalysisLevelView level,
+            PracticeAnalysisLabel label,
+            int missingQuestions) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PracticeAnalysisDifficultyStat(
+            @Schema(allowableValues = {"NB", "TH", "VD", "VDC", "UNASSIGNED"})
+            String levelCode,
+            UUID levelItemId,
+            String nameVi,
+            String nameEn,
+            int sampleQuestions,
+            int correct,
+            @Schema(minimum = "0", maximum = "1")
+            double rate,
+            PracticeAnalysisLevelView level) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PracticeAnalysisStability(
+            @Schema(allowableValues = {"STEADY", "VARIABLE", "ERRATIC", "NOT_ENOUGH"})
+            String code,
+            @Schema(minimum = "0", maximum = "50")
+            Double stdDevPoints,
+            int attemptCount) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PracticeAnalysisTrend(
+            @Schema(allowableValues = {"IMPROVING", "DECLINING", "FLAT", "NOT_ENOUGH"})
+            String code,
+            @Schema(minimum = "-100", maximum = "100")
+            Double deltaPoints,
+            int attemptCount) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PracticeAnalysisMissingStrandRef(
+            String strandKey,
+            String name,
+            int missingCount) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PracticeAnalysisPracticePlan(
+            @Schema(allowableValues = {"PRACTICE", "FILL_GAP"})
+            String kind,
+            Integer questionCount,
+            @Schema(allowableValues = {"NB", "TH", "VD", "VDC"})
+            String levelCode,
+            @ArraySchema(schema = @Schema(
+                    implementation = String.class,
+                    allowableValues = {
+                        "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE",
+                        "SHORT_ANSWER", "CLOZE", "MATCHING", "ESSAY"
+                    }))
+            List<String> questionTypes,
+            Integer missingQuestions,
+            Integer missingAttempts,
+            List<PracticeAnalysisMissingStrandRef> missingStrands,
+            boolean coverageUnknown) {}
 }

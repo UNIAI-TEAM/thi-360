@@ -1594,6 +1594,23 @@
       "TIME_UP": "Time up"
     },
     "endReasonUnknown": "The attempt has ended",
+    "evaluation": {
+      "columns": {
+        "blank": "Blank",
+        "correct": "Correct",
+        "difficulty": "Difficulty",
+        "level": "Level",
+        "partial": "Partial",
+        "questionType": "Question type",
+        "rate": "Rate",
+        "total": "Questions",
+        "wrong": "Wrong"
+      },
+      "difficultyTitle": "By difficulty level",
+      "provisional": "Provisional, {count, plural, one {# question} other {# questions}} pending review",
+      "questionTypesTitle": "By question type",
+      "title": "This attempt evaluation"
+    },
     "errorDescription": "Check your network connection and try again.",
     "errorTitle": "Unable to load attempt result",
     "eyebrow": "Attempt result",
@@ -2203,11 +2220,19 @@
       "UNPRACTICED": "Not practiced"
     },
     "missing": {
-      "questionsOnly": "{sample}/{required} distinct questions across {attempts, plural, one {# attempt} other {# attempts}}; {missingQuestions} more new questions needed.",
-      "attemptsOnly": "{sample}/{required} distinct questions across {attempts, plural, one {# attempt} other {# attempts}}; {missingAttempts} more attempts with new questions needed.",
-      "questionsAndAttempts": "{sample}/{required} distinct questions across {attempts, plural, one {# attempt} other {# attempts}}; {missingQuestions} more new questions and {missingAttempts} more contributing attempts needed.",
-      "strand": "Insufficient coverage to evaluate the full subject: strand {name} has {actual}/{required} questions ({missing} more needed).",
-      "coverageUnknown": "Not enough data: coverage could not be determined."
+      "lead": "Complete more practice before the system can pick areas to review",
+      "subjectColumn": "Subject",
+      "haveColumn": "Have",
+      "needColumn": "Need",
+      "needPrefix": "Need",
+      "have": "{sample}/{required} {required, plural, one {question} other {questions}} · {attempts, plural, one {# attempt} other {# attempts}}",
+      "needQuestions": "{count, plural, one {# new question} other {# new questions}}",
+      "needAttempts": "{count, plural, one {# attempt} other {# attempts}}",
+      "needStrands": "{count, plural, one {# strand short} other {# strands short}}",
+      "needCoverageUnknown": "coverage not determined",
+      "showStrands": "Show {count, plural, one {# short strand} other {# short strands}}",
+      "hideStrands": "Hide {count, plural, one {# short strand} other {# short strands}}",
+      "strandItem": "{name}: {actual}/{required} {required, plural, one {question} other {questions}}, {missing} more"
     },
     "focus": {
       "title": "What should you review first?",
@@ -2229,8 +2254,10 @@
         "observation": "Observation",
         "whyPriority": "Priority",
         "nextAction": "Next action",
-        "selfCheck": "Self-check"
+        "selfCheck": "Self-check",
+        "practicePlan": "Next practice"
       },
+      "trendLabel": "Trend commentary (AI)",
       "strengthKeepUp": "Keep up",
       "notEnoughMissing": "What is missing",
       "notEnoughNextStep": "Recommended next step"
@@ -2289,6 +2316,7 @@
         "blank": "Blank",
         "partial": "Partial",
         "accuracy": "Accuracy",
+        "level": "Level",
         "label": "Label"
       },
       "topicColumns": {
@@ -2297,10 +2325,89 @@
         "correct": "Correct",
         "partial": "Partial",
         "blank": "Blank",
+        "level": "Level",
         "label": "Label",
         "basis": "Related"
       },
       "empty": "No detailed statistics available in this scope."
+    },
+    "levels": {
+      "EXCELLENT": "Excellent",
+      "GOOD": "Good",
+      "FAIR": "Fair",
+      "AVERAGE": "Average",
+      "WEAK": "Weak",
+      "VERY_WEAK": "Very weak",
+      "NOT_ENOUGH": "Not enough data",
+      "withRate": "{level} · {rate}",
+      "withRange": "{level} · {rate} (range {low}–{high}%)"
+    },
+    "examLevel": {
+      "label": "Exam level",
+      "notEnough": "Not enough data to evaluate exam",
+      "missingSubjects": "Missing: {subjects}"
+    },
+    "questionTypes": {
+      "SINGLE_CHOICE": "Single choice",
+      "MULTIPLE_CHOICE": "Multiple choice",
+      "TRUE_FALSE": "True/False",
+      "SHORT_ANSWER": "Short answer",
+      "CLOZE": "Fill in the blank",
+      "MATCHING": "Matching",
+      "ESSAY": "Essay"
+    },
+    "difficultyLevels": {
+      "NB": "Recognition",
+      "TH": "Comprehension",
+      "VD": "Application",
+      "VDC": "High Application",
+      "UNASSIGNED": "Unassigned"
+    },
+    "questionTypeStats": {
+      "title": "By question type",
+      "tableLabel": "Statistics by question type",
+      "needMore": "{count, plural, one {# more question needed} other {# more questions needed}}",
+      "columns": {
+        "questionType": "Question type",
+        "sample": "Sample",
+        "correct": "Correct",
+        "partial": "Partial",
+        "wrong": "Wrong",
+        "rate": "Rate",
+        "level": "Level",
+        "label": "Label"
+      }
+    },
+    "difficultyStats": {
+      "title": "By difficulty level",
+      "tableLabel": "Statistics by difficulty level",
+      "columns": {
+        "difficulty": "Difficulty",
+        "sample": "Sample",
+        "correct": "Correct",
+        "rate": "Rate",
+        "level": "Level"
+      }
+    },
+    "stability": {
+      "label": "Stability",
+      "STEADY": "Steady",
+      "VARIABLE": "Variable",
+      "ERRATIC": "Erratic",
+      "NOT_ENOUGH": "Not enough attempts",
+      "withPoints": "{status} · deviation {points} percentage points"
+    },
+    "trend": {
+      "label": "Trend",
+      "IMPROVING": "Improving",
+      "DECLINING": "Declining",
+      "FLAT": "Flat",
+      "NOT_ENOUGH": "Not enough attempts",
+      "withPoints": "{status} · {points} percentage points vs. first half"
+    },
+    "practicePlan": {
+      "label": "Next practice",
+      "questionCount": "{count, plural, one {# question} other {# questions}}"
     }
   }
 }

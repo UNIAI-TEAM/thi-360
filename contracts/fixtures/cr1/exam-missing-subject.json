@@ -1,0 +1,235 @@
+{
+  "analysisRunId": "01a25f00-0004-7000-8000-000000000004",
+  "ruleVersion": 2,
+  "computedAt": "2026-12-10T03:00:00Z",
+  "rangeFrom": "2026-09-11T17:00:00Z",
+  "filters": {
+    "selectedKindCode": "HSA",
+    "selectedSubjectItemId": null,
+    "selectedRange": "D90",
+    "availableKinds": [
+      {
+        "code": "HSA",
+        "nameVi": "Đánh giá năng lực ĐHQG Hà Nội (HSA)",
+        "nameEn": "VNU Hanoi Competency Assessment (HSA)",
+        "latestFinishedAt": "2026-12-09T03:00:00Z"
+      }
+    ],
+    "availableSubjects": [
+      {
+        "subjectItemId": "00000000-0000-7000-8200-000000000201",
+        "code": "TOAN",
+        "nameVi": "Toán học",
+        "nameEn": "Mathematics"
+      }
+    ]
+  },
+  "summary": {
+    "attemptCount": 3,
+    "countableCount": 50,
+    "answeredCount": 50,
+    "correctCount": 36,
+    "partialCount": 0,
+    "wrongCount": 14,
+    "blankCount": 0,
+    "completionRate": 1.0,
+    "accuracyRate": 0.72
+  },
+  "scopeLabel": null,
+  "crossSubjectPriorityEnabled": false,
+  "focusItems": [],
+  "strengthItems": [],
+  "progress": [
+    {
+      "attemptId": "01a25f00-0004-7000-a000-000000000001",
+      "examId": "01a25f00-0004-7000-d000-000000000001",
+      "examName": "HSA Toán học · Đề 01",
+      "attemptScope": "SUBJECT",
+      "finishedAt": "2026-11-25T03:00:00Z",
+      "countableCount": 15,
+      "answeredCount": 15,
+      "correctCount": 11,
+      "partialCount": 0,
+      "wrongCount": 4,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.7333333333333333,
+      "noAnsweredItems": false,
+      "fullExamScore": null,
+      "fullExamScaleMax": null,
+      "milestones": [],
+      "topicMilestones": []
+    },
+    {
+      "attemptId": "01a25f00-0004-7000-a000-000000000002",
+      "examId": "01a25f00-0004-7000-d000-000000000001",
+      "examName": "HSA Toán học · Đề 02",
+      "attemptScope": "SUBJECT",
+      "finishedAt": "2026-12-01T03:00:00Z",
+      "countableCount": 15,
+      "answeredCount": 15,
+      "correctCount": 11,
+      "partialCount": 0,
+      "wrongCount": 4,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.7333333333333333,
+      "noAnsweredItems": false,
+      "fullExamScore": null,
+      "fullExamScaleMax": null,
+      "milestones": [],
+      "topicMilestones": []
+    },
+    {
+      "attemptId": "01a25f00-0004-7000-a000-000000000003",
+      "examId": "01a25f00-0004-7000-d000-000000000001",
+      "examName": "HSA Toán học · Đề 03",
+      "attemptScope": "SUBJECT",
+      "finishedAt": "2026-12-09T03:00:00Z",
+      "countableCount": 20,
+      "answeredCount": 20,
+      "correctCount": 14,
+      "partialCount": 0,
+      "wrongCount": 6,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.7,
+      "noAnsweredItems": false,
+      "fullExamScore": null,
+      "fullExamScaleMax": null,
+      "milestones": [],
+      "topicMilestones": []
+    }
+  ],
+  "fullExamScores": [],
+  "subjectStats": [
+    {
+      "subjectItemId": "00000000-0000-7000-8200-000000000201",
+      "subjectCode": "TOAN",
+      "subjectNameVi": "Toán học",
+      "subjectNameEn": "Mathematics",
+      "mandatory": true,
+      "practiceStatus": "PRACTICED",
+      "attemptCount": 3,
+      "countableCount": 50,
+      "answeredCount": 50,
+      "correctCount": 36,
+      "partialCount": 0,
+      "wrongCount": 14,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.72,
+      "sampleQuestionCount": 50,
+      "sampleAttemptCount": 3,
+      "label": {
+        "code": "NEUTRAL",
+        "sampleQuestions": 50,
+        "requiredQuestions": 45,
+        "sampleAttempts": 3,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": 0.5833487619095525,
+        "wilsonUpper": 0.8252582940118571
+      },
+      "strands": [
+        {
+          "strandKey": "ALG",
+          "name": "Đại số và Giải tích",
+          "source": "REQUIRED",
+          "sampleCount": 30,
+          "requiredCount": 5,
+          "covered": true
+        },
+        {
+          "strandKey": "GEO",
+          "name": "Hình học",
+          "source": "REQUIRED",
+          "sampleCount": 20,
+          "requiredCount": 5,
+          "covered": true
+        }
+      ],
+      "level": {
+        "code": "FAIR",
+        "rate": 0.72,
+        "wilsonLower": 0.5833487619095525,
+        "wilsonUpper": 0.8252582940118571
+      }
+    },
+    {
+      "subjectItemId": "00000000-0000-7000-8200-000000000202",
+      "subjectCode": "VAN",
+      "subjectNameVi": "Ngữ văn",
+      "subjectNameEn": "Literature",
+      "mandatory": true,
+      "practiceStatus": "UNPRACTICED",
+      "attemptCount": 0,
+      "countableCount": 0,
+      "answeredCount": 0,
+      "correctCount": 0,
+      "partialCount": 0,
+      "wrongCount": 0,
+      "blankCount": 0,
+      "completionRate": null,
+      "accuracyRate": null,
+      "sampleQuestionCount": 0,
+      "sampleAttemptCount": 0,
+      "label": {
+        "code": "NO_DATA",
+        "sampleQuestions": 0,
+        "requiredQuestions": 45,
+        "sampleAttempts": 0,
+        "requiredAttempts": 3,
+        "missingQuestions": 45,
+        "missingAttempts": 3,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": null,
+        "wilsonUpper": null
+      },
+      "strands": [],
+      "level": {
+        "code": "NOT_ENOUGH"
+      }
+    }
+  ],
+  "topicStats": [],
+  "notices": [
+    {
+      "code": "PARTIAL_SUBJECTS_PRACTICED",
+      "params": {
+        "examKindCode": "HSA",
+        "practicedSubjectCodes": ["TOAN"],
+        "practicedSubjectNamesVi": ["Toán học"],
+        "practicedSubjectNamesEn": ["Mathematics"],
+        "unpracticedMandatoryCodes": ["VAN"]
+      }
+    }
+  ],
+  "examLevel": {
+    "level": {
+      "code": "NOT_ENOUGH"
+    },
+    "missingSubjects": [
+      {
+        "subjectItemId": "00000000-0000-7000-8200-000000000202",
+        "code": "VAN",
+        "nameVi": "Ngữ văn",
+        "nameEn": "Literature",
+        "reason": "NOT_PRACTICED"
+      }
+    ]
+  },
+  "stability": {
+    "code": "STEADY",
+    "stdDevPoints": 1.6,
+    "attemptCount": 3
+  },
+  "trend": {
+    "code": "NOT_ENOUGH",
+    "attemptCount": 3
+  }
+}

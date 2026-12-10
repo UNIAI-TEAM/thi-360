@@ -5,15 +5,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
@@ -38,10 +42,11 @@ class ResultScreenshotTest {
         themeMode: ThemeMode,
         shellWidth: ShellWidth,
         uiState: ResultUiState,
+        locale: AppLocale = AppLocale.VI,
     ) {
         composeRule.setContent {
             Thi360Theme(
-                preferences = AppPreferences(locale = AppLocale.VI, themeMode = themeMode),
+                preferences = AppPreferences(locale = locale, themeMode = themeMode),
             ) {
                 CompositionLocalProvider(LocalShellWidth provides shellWidth) {
                     Box(
@@ -162,4 +167,66 @@ class ResultScreenshotTest {
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     fun result_vact_1280x800_dark() =
         capture("result_vact_1280x800_dark", ThemeMode.DARK, ShellWidth.TwoColumn, loadedState(ResultTestFixtures.loadResult("vact")))
+
+    private fun loadCr1Result(name: String): AttemptResultResponse {
+        val contractsDir = checkNotNull(ContractFixtureLoader.openApiSpecFile().parentFile?.parentFile)
+        val raw = File(contractsDir, "fixtures/cr1/$name").readText(Charsets.UTF_8)
+        return ResultTestFixtures.json.decodeFromString(AttemptResultResponse.serializer(), raw)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1600dp-xhdpi")
+    fun result_cr1_evaluation_full_vi_light() {
+        capture(
+            name = "result_cr1_evaluation_full_vi_light",
+            themeMode = ThemeMode.LIGHT,
+            shellWidth = ShellWidth.Narrow,
+            uiState = loadedState(loadCr1Result("result-evaluation-full.json")),
+            locale = AppLocale.VI,
+        )
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_LEVEL_CHIP).assertTextContains("Rất yếu · 6%")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1600dp-xhdpi")
+    fun result_cr1_evaluation_full_en_dark() {
+        capture(
+            name = "result_cr1_evaluation_full_en_dark",
+            themeMode = ThemeMode.DARK,
+            shellWidth = ShellWidth.Narrow,
+            uiState = loadedState(loadCr1Result("result-evaluation-full.json")),
+            locale = AppLocale.EN,
+        )
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_LEVEL_CHIP).assertTextContains("Very weak · 6%")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1600dp-xhdpi")
+    fun result_cr1_evaluation_pending_vi_light() {
+        capture(
+            name = "result_cr1_evaluation_pending_vi_light",
+            themeMode = ThemeMode.LIGHT,
+            shellWidth = ShellWidth.Narrow,
+            uiState = loadedState(loadCr1Result("result-evaluation-pending.json")),
+            locale = AppLocale.VI,
+        )
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_LEVEL_CHIP).assertTextContains("Khá · 67%")
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_PROVISIONAL_NOTE)
+            .assertTextContains("Tạm tính, còn 2 câu chờ chấm")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1600dp-xhdpi")
+    fun result_cr1_evaluation_pending_en_dark() {
+        capture(
+            name = "result_cr1_evaluation_pending_en_dark",
+            themeMode = ThemeMode.DARK,
+            shellWidth = ShellWidth.Narrow,
+            uiState = loadedState(loadCr1Result("result-evaluation-pending.json")),
+            locale = AppLocale.EN,
+        )
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_LEVEL_CHIP).assertTextContains("Fair · 67%")
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_PROVISIONAL_NOTE)
+            .assertTextContains("Provisional, 2 questions pending review")
+    }
 }

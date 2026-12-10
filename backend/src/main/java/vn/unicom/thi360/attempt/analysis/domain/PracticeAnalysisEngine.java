@@ -19,10 +19,12 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import vn.unicom.thi360.attempt.analysis.domain.ExamLevelCalculator.ExamLevel;
 import vn.unicom.thi360.attempt.analysis.domain.KnowledgeAncestry.KnowledgeNode;
 import vn.unicom.thi360.attempt.analysis.domain.ProgressCalculator.SubjectInfo;
 import vn.unicom.thi360.attempt.analysis.domain.RequiredGroupDef.ExamVersionKey;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
+import vn.unicom.thi360.questionbank.spi.QuestionLevelLookup.LevelRef;
 
 public final class PracticeAnalysisEngine {
 
@@ -47,7 +49,9 @@ public final class PracticeAnalysisEngine {
             int sampleWrongCount,
             Label label,
             List<Strand> strands,
-            boolean coverageUnknown) {}
+            boolean coverageUnknown,
+            LevelView level,
+            PracticePlan practicePlan) {}
 
     public record TopicRow(
             UUID topicItemId,
@@ -64,7 +68,18 @@ public final class PracticeAnalysisEngine {
             int samplePartialCount,
             int sampleWrongCount,
             Label label,
-            List<LabelSample.SampleItem> basisItems) {}
+            List<LabelSample.SampleItem> basisItems,
+            LevelView level,
+            PracticePlan practicePlan) {}
+
+    public record FocusItemView(
+            FocusList.FocusItem item,
+            LevelView level,
+            PracticePlan practicePlan) {}
+
+    public record StrengthItemView(
+            FocusList.StrengthItem item,
+            LevelView level) {}
 
     public record AnalysisResult(
             AnalysisScope scope,
@@ -77,12 +92,21 @@ public final class PracticeAnalysisEngine {
             List<SubjectRow> subjectRows,
             List<TopicRow> topicRows,
             FocusList.Result focusResult,
+            List<FocusItemView> focusItems,
+            List<StrengthItemView> strengthItems,
             List<ProgressPoint> progressPoints,
             List<AnalysisNotice> notices,
             List<ExamVersionKey> examVersions,
             Map<UUID, List<Strand>> strandsBySubject,
             List<LabelSample.SampleItem> validBasisItems,
-            Set<UUID> reviewableAttemptIds) {}
+            Set<UUID> reviewableAttemptIds,
+            LevelView scopeLevel,
+            ExamLevel examLevel,
+            List<QuestionTypeStats.Row> questionTypeStats,
+            List<DifficultyStats.Row> difficultyStats,
+            Stability stability,
+            Trend trend,
+            PracticePlan scopePracticePlan) {}
 
     private static final Comparator<LabelSample.SampleItem> BASIS_DISPLAY_ORDER = Comparator
             .comparingInt((LabelSample.SampleItem item) -> outcomePriority(item.answer().outcome()))
@@ -99,13 +123,15 @@ public final class PracticeAnalysisEngine {
             KnowledgeAncestry ancestry,
             List<RequiredGroupDef> requiredGroups,
             List<String> mandatorySubjectCodes,
-            Map<UUID, SubjectInfo> subjectDirectory) {
+            Map<UUID, SubjectInfo> subjectDirectory,
+            Map<UUID, LevelRef> questionLevels) {
         Instant rangeFrom = scope.range().fromInstant(now);
         KnowledgeAncestry effectiveAncestry = ancestry == null ? KnowledgeAncestry.empty() : ancestry;
         List<AttemptFact> attempts = allValidAttemptsForKind == null ? List.of() : allValidAttemptsForKind;
         List<RequiredGroupDef> reqGroups = requiredGroups == null ? List.of() : requiredGroups;
         List<String> mandatoryCodes = mandatorySubjectCodes == null ? List.of() : mandatorySubjectCodes;
         Map<UUID, SubjectInfo> subjects = subjectDirectory == null ? Map.of() : subjectDirectory;
+        Map<UUID, LevelRef> levels = questionLevels == null ? Map.of() : questionLevels;
 
         Map<String, SubjectInfo> subjectByNormCode = new HashMap<>();
         subjects.values().forEach(info -> {
@@ -172,6 +198,7 @@ public final class PracticeAnalysisEngine {
         List<SubjectRow> subjectRows = new ArrayList<>();
         List<FocusList.EvaluatedSubject> evaluatedSubjects = new ArrayList<>();
         Map<UUID, List<Strand>> strandsBySubject = new LinkedHashMap<>();
+        Map<UUID, List<QuestionTypeStats.Row>> questionTypeStatsBySubject = new HashMap<>();
         List<TopicRow> singleSubjectTopicRows = new ArrayList<>();
 
         for (UUID subjId : subjectIds) {
@@ -183,6 +210,7 @@ public final class PracticeAnalysisEngine {
 
             List<LabelSample.SampleItem> subjSample = labelSample.forSubject(subjId);
             SampleCounts subjCounts = countSample(subjSample);
+            questionTypeStatsBySubject.put(subjId, QuestionTypeStats.compute(subjSample));
 
             StrandResolver.Resolution strandRes = StrandResolver.resolve(
                     info.code(),
@@ -209,6 +237,10 @@ public final class PracticeAnalysisEngine {
                 practiceStatus = PracticeStatus.NOT_ENOUGH_SAMPLE;
             }
 
+            LevelView subjLevel = ExamLevelCalculator.levelView(
+                    subjLabel.isEligible(), subjCounts.correct, subjCounts.questions);
+            PracticePlan subjPlan = PracticePlanCalculator.forLabel(subjLabel);
+
             subjectRows.add(new SubjectRow(
                     subjId,
                     info.code(),
@@ -224,7 +256,9 @@ public final class PracticeAnalysisEngine {
                     subjCounts.wrong,
                     subjLabel,
                     strandRes.strands(),
-                    strandRes.coverageUnknown()));
+                    strandRes.coverageUnknown(),
+                    subjLevel,
+                    subjPlan));
 
             Map<UUID, List<LabelSample.SampleItem>> topicsSampleMap = labelSample.topicsForSubject(subjId);
             Set<UUID> allTopicIds = new TreeSet<>(topicsSampleMap.keySet());
@@ -274,6 +308,9 @@ public final class PracticeAnalysisEngine {
                         sortedBasis));
 
                 if (!scope.isWholeExam() && subjId.equals(scope.subjectItemId())) {
+                    LevelView tLevel = ExamLevelCalculator.levelView(
+                            tLabel.isEligible(), tCounts.correct, tCounts.questions);
+                    PracticePlan tPlan = PracticePlanCalculator.forLabel(tLabel);
                     singleSubjectTopicRows.add(new TopicRow(
                             topicId,
                             tNode != null ? tNode.code() : null,
@@ -289,7 +326,9 @@ public final class PracticeAnalysisEngine {
                             tCounts.partial,
                             tCounts.wrong,
                             tLabel,
-                            sortedBasis));
+                            sortedBasis,
+                            tLevel,
+                            tPlan));
                 }
             }
 
@@ -312,10 +351,27 @@ public final class PracticeAnalysisEngine {
                 ? FocusList.buildWholeExam(evaluatedSubjects)
                 : FocusList.buildSingleSubject(evaluatedSubjects.getFirst());
 
+        List<FocusItemView> focusItemViews = focusResult.focusItems().stream()
+                .map(fi -> new FocusItemView(
+                        fi,
+                        ExamLevelCalculator.levelView(true, fi.sampleCorrectCount(), fi.sampleQuestionCount()),
+                        PracticePlanCalculator.forFocusItem(
+                                fi.sampleItems(),
+                                levels,
+                                questionTypeStatsBySubject.getOrDefault(fi.subjectItemId(), List.of()))))
+                .toList();
+
+        List<StrengthItemView> strengthItemViews = focusResult.strengthItems().stream()
+                .map(si -> new StrengthItemView(
+                        si,
+                        ExamLevelCalculator.levelView(true, si.sampleCorrectCount(), si.sampleQuestionCount())))
+                .toList();
+
         Label scopeLabel = scope.isWholeExam() ? null : subjectRows.getFirst().label();
 
         List<ProgressPoint> progressPoints = ProgressCalculator.compute(
                 attempts, scope.subjectItemId(), rangeFrom, effectiveAncestry, reqGroups, subjects);
+        StabilityTrendCalculator.Result stabilityTrend = StabilityTrendCalculator.compute(progressPoints);
 
         List<AnalysisNotice> notices = buildNotices(scope, metrics.overall(), subjectRows, scopeLabel, focusResult);
 
@@ -331,6 +387,16 @@ public final class PracticeAnalysisEngine {
             reviewableAttemptIds.add(item.answer().attemptId());
         }
 
+        LevelView scopeLevel = scope.isWholeExam() ? null : subjectRows.getFirst().level();
+        ExamLevel examLevel = scope.isWholeExam() ? ExamLevelCalculator.compute(subjectRows) : null;
+        List<QuestionTypeStats.Row> scopeQuestionTypeStats = scope.isWholeExam()
+                ? null
+                : questionTypeStatsBySubject.getOrDefault(scope.subjectItemId(), List.of());
+        List<DifficultyStats.Row> scopeDifficultyStats = scope.isWholeExam()
+                ? null
+                : DifficultyStats.compute(labelSample.forSubject(scope.subjectItemId()), levels);
+        PracticePlan scopePracticePlan = scope.isWholeExam() ? null : subjectRows.getFirst().practicePlan();
+
         String inputDigest = computeInputDigest(
                 ownerId,
                 scope,
@@ -339,7 +405,9 @@ public final class PracticeAnalysisEngine {
                 effectiveAncestry,
                 scopeVersions,
                 reqGroups,
-                mandatoryCodes);
+                mandatoryCodes,
+                validBasisItems,
+                levels);
 
         return new AnalysisResult(
                 scope,
@@ -352,12 +420,21 @@ public final class PracticeAnalysisEngine {
                 List.copyOf(subjectRows),
                 List.copyOf(singleSubjectTopicRows),
                 focusResult,
+                focusItemViews,
+                strengthItemViews,
                 progressPoints,
                 notices,
                 List.copyOf(scopeVersions),
                 strandsBySubject,
                 validBasisItems,
-                Set.copyOf(reviewableAttemptIds));
+                Set.copyOf(reviewableAttemptIds),
+                scopeLevel,
+                examLevel,
+                scopeQuestionTypeStats,
+                scopeDifficultyStats,
+                stabilityTrend.stability(),
+                stabilityTrend.trend(),
+                scopePracticePlan);
     }
 
     private static List<AnalysisNotice> buildNotices(
@@ -467,7 +544,9 @@ public final class PracticeAnalysisEngine {
             KnowledgeAncestry ancestry,
             Set<ExamVersionKey> scopeVersions,
             List<RequiredGroupDef> requiredGroups,
-            List<String> mandatoryCodes) {
+            List<String> mandatoryCodes,
+            List<LabelSample.SampleItem> validBasisItems,
+            Map<UUID, LevelRef> questionLevels) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             ByteBuffer buf = ByteBuffer.allocate(24);
@@ -496,6 +575,7 @@ public final class PracticeAnalysisEngine {
                     updateUuid(md, buf, i.itemId());
                     updateUuid(md, buf, i.questionId());
                     updateInt(md, buf, i.questionVersionNo());
+                    updateInt(md, buf, QuestionTypeStats.tieBreakRank(i.questionType()));
                     updateUuid(md, buf, i.subjectItemId());
                     updateInt(md, buf, i.outcome().ordinal());
                     updateLong(md, buf, i.effectiveAnsweredAt().toEpochMilli());
@@ -539,6 +619,26 @@ public final class PracticeAnalysisEngine {
             }
 
             mandatoryCodes.stream().sorted().forEach(c -> updateStr(md, c));
+
+            if (!questionLevels.isEmpty() && !validBasisItems.isEmpty()) {
+                List<UUID> leveledQuestionIds = new ArrayList<>();
+                Set<UUID> seen = new HashSet<>();
+                for (LabelSample.SampleItem item : validBasisItems) {
+                    UUID qid = item.answer().questionId();
+                    if (questionLevels.containsKey(qid) && seen.add(qid)) {
+                        leveledQuestionIds.add(qid);
+                    }
+                }
+                leveledQuestionIds.sort(Comparator.naturalOrder());
+                for (UUID questionId : leveledQuestionIds) {
+                    LevelRef ref = questionLevels.get(questionId);
+                    updateUuid(md, buf, questionId);
+                    updateUuid(md, buf, ref.itemId());
+                    updateStr(md, DifficultyStats.normalizeLevelCode(ref));
+                    md.update((byte) 0x1C);
+                }
+            }
+
             return HexFormat.of().formatHex(md.digest());
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);
