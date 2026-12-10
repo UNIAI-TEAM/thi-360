@@ -59,6 +59,13 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                 .andReturn().getResponse().getContentAsString());
 
         assertThat(scoring.path("setupMode").asText()).isEqualTo("BY_SUBJECT");
+        assertThat(scoring.has("kindDefaultsStatus")).isFalse();
+        assertThat(scoring.path("checks").has("conventionRuleCount")).isFalse();
+        assertThat(scoring.path("checks").has("undefinedRuleCount")).isFalse();
+        assertThat(scoring.path("kindDefaults").get(0).has("status")).isFalse();
+        assertThat(scoring.path("kindDefaults").get(0).has("source")).isFalse();
+        assertThat(scoring.path("cells").get(0).has("status")).isFalse();
+        assertThat(scoring.path("cells").get(0).has("source")).isFalse();
         assertThat(scoring.path("units")).hasSize(1);
         assertThat(scoring.path("units").get(0).path("unitId").asText()).isEqualTo("TOAN");
         assertThat(scoring.path("units").get(0).path("name").asText()).isNotEqualTo("TOAN").isNotBlank();
@@ -122,7 +129,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
         assertThat(trialRes.path("total").decimalValue()).isEqualByComparingTo("0.125");
 
         // Thiếu quyền EXAM.MODIFY khi sửa mặc định loại đề → 403
-        ObjectNode defaultReq = mapper.createObjectNode().put("status", "OFFICIAL");
+        ObjectNode defaultReq = mapper.createObjectNode();
         defaultReq.putObject("rule").put("mode", "FIXED_POINTS").put("points", 0.25)
                 .put("wrongPoints", 0).put("blankPoints", 0);
         mockMvc.perform(put("/api/v1/admin/exams/scoring-defaults/THPTQG/SINGLE_CHOICE")
@@ -132,7 +139,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                 .andExpect(status().isForbidden());
 
         // Sai phương thức cho dạng câu (COUNT_TABLE cho SINGLE_CHOICE) → 422
-        ObjectNode badModeReq = mapper.createObjectNode().put("status", "OFFICIAL");
+        ObjectNode badModeReq = mapper.createObjectNode();
         badModeReq.putObject("rule").put("mode", "COUNT_TABLE").putArray("levels").add(0).add(1);
         mockMvc.perform(put("/api/v1/admin/exams/scoring-defaults/THPTQG/SINGLE_CHOICE")
                         .with(asUser(Permissions.EXAM_MODIFY))
@@ -142,7 +149,6 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
 
         // Gắn mẫu TRUE_FALSE cho SINGLE_CHOICE → 422
         ObjectNode badTplReq = mapper.createObjectNode()
-                .put("status", "OFFICIAL")
                 .put("ruleTemplateCode", "TF_STAIRCASE_BGD_2025");
         mockMvc.perform(put("/api/v1/admin/exams/scoring-defaults/THPTQG/SINGLE_CHOICE")
                         .with(asUser(Permissions.EXAM_MODIFY))
@@ -153,7 +159,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
 
     @Test
     void vactFixedPointsAndCopyUnitAndSharedTemplatePropagation() throws Exception {
-        // 1. V-ACT: setupMode = BY_PART, điểm cố định 10 điểm/câu khớp thang 600 + 300 + 300 = 1200
+        // 1. V-ACT: setupMode = BY_SUBJECT (4 môn × 300 = 1200)
         ObjectNode vactCreate = mapper.createObjectNode()
                 .put("kind", "VACT")
                 .put("scope", "FULL")
@@ -173,14 +179,17 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                         .with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-        assertThat(vactScoring.path("setupMode").asText()).isEqualTo("BY_PART");
+        assertThat(vactScoring.path("setupMode").asText()).isEqualTo("BY_SUBJECT");
         assertThat(vactScoring.path("checks").path("scaleMatched").asBoolean()).isTrue();
+        assertThat(vactScoring.path("checks").path("questionCountMatched").asBoolean()).isTrue();
         assertThat(vactScoring.path("checks").path("canCompleteStep3").asBoolean()).isTrue();
         assertThat(vactScoring.path("examTotal").decimalValue()).isEqualByComparingTo("1200");
         assertThat(vactScoring.path("examTargetScale").decimalValue()).isEqualByComparingTo("1200");
-        assertThat(vactScoring.path("units")).isNotEmpty();
-        assertThat(vactScoring.path("units").get(0).path("actualTotal").decimalValue()).isEqualByComparingTo("600");
-        assertThat(vactScoring.path("units").get(0).path("targetScale").decimalValue()).isEqualByComparingTo("600");
+        assertThat(vactScoring.path("units")).hasSize(4);
+        assertThat(vactScoring.path("units")).extracting(n -> n.path("unitId").asText())
+                .containsExactly("VIETNAMESE", "ANH", "TOAN", "SCIENTIFIC_THINKING");
+        assertThat(vactScoring.path("units").get(0).path("actualTotal").decimalValue()).isEqualByComparingTo("300");
+        assertThat(vactScoring.path("units").get(0).path("targetScale").decimalValue()).isEqualByComparingTo("300");
         assertThat(vactScoring.path("units").get(0).has("irt")).isFalse();
         assertThat(vactScoring.path("kindDefaults")).extracting(n -> n.path("questionType").asText())
                 .containsExactly("SINGLE_CHOICE");
@@ -189,22 +198,35 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
         assertThat(vactScoring.path("kindDefaults").get(0).path("rule").path("points").decimalValue())
                 .isEqualByComparingTo("10");
 
-        // 2. Sao chép quy tắc sang phần khác (copy-unit) trên V-ACT
-        if (vactScoring.path("units").size() >= 2) {
-            String srcUnit = vactScoring.path("units").get(0).path("unitId").asText();
-            String dstUnit = vactScoring.path("units").get(1).path("unitId").asText();
-            ObjectNode copyReq = mapper.createObjectNode()
-                    .put("expectedRevision", vactScoring.path("revision").asLong())
-                    .put("sourceUnitId", srcUnit);
-            copyReq.putArray("targetUnitIds").add(dstUnit);
-            JsonNode copied = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams/{id}/scoring/copy-unit", vactId)
-                            .with(asUser(Permissions.EXAM_MODIFY))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(copyReq.toString()))
-                    .andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsString());
-            assertThat(copied.path("examId").asText()).isEqualTo(vactId);
-        }
+        // 2. Sao chép quy tắc sang môn khác (copy-unit) trên V-ACT: ghi đè VIETNAMESE sang 12đ rồi sao chép sang ANH
+        String vactPart1Id = vactScoring.path("cells").get(0).path("partId").asText();
+        ObjectNode vactOvReq = mapper.createObjectNode()
+                .put("expectedRevision", vactScoring.path("revision").asLong());
+        vactOvReq.putArray("overrides").addObject()
+                .put("scope", "PART")
+                .put("partId", vactPart1Id)
+                .put("subjectCode", "VIETNAMESE")
+                .put("questionType", "SINGLE_CHOICE")
+                .putObject("rule").put("mode", "FIXED_POINTS").put("points", 12).put("wrongPoints", 0).put("blankPoints", 0);
+        JsonNode vactAfterOv = mapper.readTree(mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", vactId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(vactOvReq.toString()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        ObjectNode copyReq = mapper.createObjectNode()
+                .put("expectedRevision", vactAfterOv.path("revision").asLong())
+                .put("sourceUnitId", "VIETNAMESE");
+        copyReq.putArray("targetUnitIds").add("ANH");
+        JsonNode copied = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams/{id}/scoring/copy-unit", vactId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(copyReq.toString()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(copied.path("examId").asText()).isEqualTo(vactId);
+        assertThat(copied.path("units").get(1).path("actualTotal").decimalValue()).isEqualByComparingTo("360");
+        assertThat(copied.path("units").get(2).path("actualTotal").decimalValue()).isEqualByComparingTo("300");
 
         // 3. Đề SPT + THPTQG đều trỏ về mẫu dùng lại TF_STAIRCASE_BGD_2025
         ObjectNode sptCreate = mapper.createObjectNode()
@@ -332,8 +354,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                 .put("subjectCode", "VAN")
                 .put("questionType", "ESSAY")
                 .put("inputMode", "PART_TOTAL")
-                .put("partTotal", 12)
-                .put("status", "OFFICIAL");
+                .put("partTotal", 12);
         litOv12.putObject("rule").put("mode", "MANUAL");
         JsonNode litScoring12 = mapper.readTree(mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", litExamId)
                         .with(asUser(Permissions.EXAM_MODIFY))
@@ -411,8 +432,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                 .put("subjectCode", "TOAN")
                 .put("questionType", "SINGLE_CHOICE")
                 .put("inputMode", "PART_TOTAL")
-                .put("partTotal", 10)
-                .put("status", "CONVENTION");
+                .put("partTotal", 10);
         ov.putObject("rule").put("mode", "FIXED_POINTS").put("wrongPoints", 0).put("blankPoints", 0);
         mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", mcqExamId)
                         .with(asUser(Permissions.EXAM_MODIFY))
@@ -501,7 +521,6 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                 .put("partId", part1IdForEssay)
                 .put("subjectCode", "TOAN")
                 .put("questionType", "ESSAY")
-                .put("status", "CONVENTION")
                 .putObject("rule").put("mode", "MANUAL").put("points", 2.5);
         saveEssayOverride.set("overrides", essayOverrides);
         mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", examId)
@@ -608,8 +627,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                 .put("scope", "PART")
                 .put("partId", part1Id)
                 .put("subjectCode", "TOAN")
-                .put("questionType", "SHORT_ANSWER")
-                .put("status", "UNDEFINED");
+                .put("questionType", "SHORT_ANSWER");
         staleOv.putObject("rule").put("mode", "FIXED_POINTS");
         JsonNode savedClean = mapper.readTree(mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", examId)
                         .with(asUser(Permissions.EXAM_MODIFY))
@@ -620,7 +638,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
         assertThat(savedClean.path("overrides")).isEmpty();
 
         // 3. Từ chối chế độ IRT ở cả API cập nhật mặc định loại đề lẫn API lưu biểu điểm.
-        ObjectNode irtDefaultReq = mapper.createObjectNode().put("status", "CONVENTION");
+        ObjectNode irtDefaultReq = mapper.createObjectNode();
         irtDefaultReq.putObject("rule").put("mode", "IRT").put("partMaxPoints", 300);
         mockMvc.perform(put("/api/v1/admin/exams/scoring-defaults/VACT/SINGLE_CHOICE")
                         .with(asUser(Permissions.EXAM_MODIFY))
@@ -634,8 +652,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                 .put("scope", "PART")
                 .put("partId", part1Id)
                 .put("subjectCode", "TOAN")
-                .put("questionType", "SINGLE_CHOICE")
-                .put("status", "CONVENTION");
+                .put("questionType", "SINGLE_CHOICE");
         irtOv.putObject("rule").put("mode", "IRT").put("partMaxPoints", 300);
         mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", examId)
                         .with(asUser(Permissions.EXAM_MODIFY))
@@ -669,7 +686,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
     @Test
     void multiAnswerRejectsIgnoreAndInvalidPenaltyAndOptionalBranchExamsMatchScale() throws Exception {
         // 1. Chính sách IGNORE bị từ chối (400) ở mặc định loại đề
-        ObjectNode ignoreReq = mapper.createObjectNode().put("status", "OFFICIAL");
+        ObjectNode ignoreReq = mapper.createObjectNode();
         ObjectNode ignoreRule = ignoreReq.putObject("rule")
                 .put("mode", "MULTI_ANSWER").put("points", 0.25).put("blankPoints", 0);
         ObjectNode ignoreMa = ignoreRule.putObject("multiAnswer").put("wrongPolicy", "IGNORE");
@@ -681,7 +698,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         // 2. DEDUCT_PER_WRONG với X = 0 → 422 SCORING_MULTI_PENALTY_NOT_POSITIVE
-        ObjectNode zeroPenReq = mapper.createObjectNode().put("status", "OFFICIAL");
+        ObjectNode zeroPenReq = mapper.createObjectNode();
         ObjectNode zeroPenRule = zeroPenReq.putObject("rule")
                 .put("mode", "MULTI_ANSWER").put("points", 0.25).put("blankPoints", 0);
         ObjectNode zeroPenMa = zeroPenRule.putObject("multiAnswer")
@@ -696,7 +713,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
         assertThat(zeroPenErr.path("fieldErrors").toString()).contains("SCORING_MULTI_PENALTY_NOT_POSITIVE");
 
         // 3. DEDUCT_PER_WRONG với X = 0.5 > max 0.25 → 422 SCORING_MULTI_PENALTY_EXCEEDS_MAX
-        ObjectNode highPenReq = mapper.createObjectNode().put("status", "OFFICIAL");
+        ObjectNode highPenReq = mapper.createObjectNode();
         ObjectNode highPenRule = highPenReq.putObject("rule")
                 .put("mode", "MULTI_ANSWER").put("points", 0.25).put("blankPoints", 0);
         ObjectNode highPenMa = highPenRule.putObject("multiAnswer")
@@ -710,7 +727,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                 .andReturn().getResponse().getContentAsString());
         assertThat(highPenErr.path("fieldErrors").toString()).contains("SCORING_MULTI_PENALTY_EXCEEDS_MAX");
 
-        // 4. Đề BCA FULL tạo mới: phần Trắc nghiệm tự chọn (subjectPool LY·HOA·SINH·DIA) tính đúng 15/15, không 60/15
+        // 4. Đề BCA FULL tạo mới: BY_SUBJECT với 8 môn (VAN 25, TOAN 35, SU 10, ANH 15, LY/HOA/SINH/DIA 15), tổng 100/100
         ObjectNode bcaCreate = mapper.createObjectNode()
                 .put("kind", "BCA")
                 .put("scope", "FULL")
@@ -728,18 +745,20 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                         .with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-        assertThat(bcaScoring.path("units")).hasSize(3);
-        JsonNode bcaOptPart = bcaScoring.path("units").get(2);
-        assertThat(bcaOptPart.path("questionCount").asInt()).isEqualTo(15);
-        assertThat(bcaOptPart.path("actualTotal").decimalValue()).isEqualByComparingTo("15");
-        assertThat(bcaOptPart.path("targetScale").decimalValue()).isEqualByComparingTo("15");
-        assertThat(bcaOptPart.path("scaleMatch").asBoolean()).isTrue();
+        assertThat(bcaScoring.path("setupMode").asText()).isEqualTo("BY_SUBJECT");
+        assertThat(bcaScoring.path("units")).extracting(n -> n.path("unitId").asText())
+                .containsExactly("VAN", "TOAN", "SU", "ANH", "LY", "HOA", "SINH", "DIA");
+        assertThat(bcaScoring.path("units").get(4).path("questionCount").asInt()).isEqualTo(15);
+        assertThat(bcaScoring.path("units").get(4).path("actualTotal").decimalValue()).isEqualByComparingTo("15");
+        assertThat(bcaScoring.path("units").get(4).path("targetScale").decimalValue()).isEqualByComparingTo("15");
+        assertThat(bcaScoring.path("units").get(4).path("scaleMatch").asBoolean()).isTrue();
         assertThat(bcaScoring.path("examTotal").decimalValue()).isEqualByComparingTo("100");
+        assertThat(bcaScoring.path("examTargetScale").decimalValue()).isEqualByComparingTo("100");
         assertThat(bcaScoring.path("checks").path("scaleMatched").asBoolean()).isTrue();
+        assertThat(bcaScoring.path("checks").path("questionCountMatched").asBoolean()).isTrue();
         assertThat(bcaScoring.path("checks").path("canCompleteStep3").asBoolean()).isTrue();
 
-        // 5. Đề HSA FULL tạo mới: phần 3 Khoa học (options SUBJECT_CHOICE 5 môn chọn 3, gồm TN + TLN) hoặc Tiếng Anh
-        // tính đúng 50/50, không cộng dồn 85/50
+        // 5. Đề HSA FULL tạo mới: BY_SUBJECT với 8 môn (TOAN 50, VAN 50, LY/HOA/SINH/SU/DIA 17, ANH 50), tổng 150/150
         ObjectNode hsaCreate = mapper.createObjectNode()
                 .put("kind", "HSA")
                 .put("scope", "FULL")
@@ -757,15 +776,95 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                         .with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-        assertThat(hsaScoring.path("units")).hasSize(3);
-        JsonNode hsaOptPart = hsaScoring.path("units").get(2);
-        assertThat(hsaOptPart.path("questionCount").asInt()).isEqualTo(50);
-        assertThat(hsaOptPart.path("actualTotal").decimalValue()).isEqualByComparingTo("50");
-        assertThat(hsaOptPart.path("targetScale").decimalValue()).isEqualByComparingTo("50");
-        assertThat(hsaOptPart.path("scaleMatch").asBoolean()).isTrue();
+        assertThat(hsaScoring.path("setupMode").asText()).isEqualTo("BY_SUBJECT");
+        assertThat(hsaScoring.path("units")).extracting(n -> n.path("unitId").asText())
+                .containsExactly("TOAN", "VAN", "LY", "HOA", "SINH", "SU", "DIA", "ANH");
+        assertThat(hsaScoring.path("units").get(2).path("questionCount").asInt()).isEqualTo(17);
+        assertThat(hsaScoring.path("units").get(2).path("actualTotal").decimalValue()).isEqualByComparingTo("17");
+        assertThat(hsaScoring.path("units").get(2).path("targetScale").decimalValue()).isEqualByComparingTo("17");
+        assertThat(hsaScoring.path("units").get(7).path("questionCount").asInt()).isEqualTo(50);
+        assertThat(hsaScoring.path("units").get(7).path("actualTotal").decimalValue()).isEqualByComparingTo("50");
+        assertThat(hsaScoring.path("units").get(7).path("targetScale").decimalValue()).isEqualByComparingTo("50");
         assertThat(hsaScoring.path("examTotal").decimalValue()).isEqualByComparingTo("150");
+        assertThat(hsaScoring.path("examTargetScale").decimalValue()).isEqualByComparingTo("150");
         assertThat(hsaScoring.path("checks").path("scaleMatched").asBoolean()).isTrue();
+        assertThat(hsaScoring.path("checks").path("questionCountMatched").asBoolean()).isTrue();
         assertThat(hsaScoring.path("checks").path("canCompleteStep3").asBoolean()).isTrue();
+
+        // 5b. Đề QDA FULL + TSA FULL + VSAT + SP2E: kiểm danh sách môn và tổng khớp thang
+        ObjectNode qdaCreate = mapper.createObjectNode()
+                .put("kind", "QDA").put("scope", "FULL")
+                .put("code", "SCV2-QDA-" + UUID.randomUUID().toString().substring(0, 6))
+                .put("name", "QDA Subject List Check").put("durationMinutes", 195);
+        JsonNode qdaCreated = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(qdaCreate.toString()))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        JsonNode qdaScoring = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", qdaCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(qdaScoring.path("setupMode").asText()).isEqualTo("BY_SUBJECT");
+        assertThat(qdaScoring.path("units")).extracting(n -> n.path("unitId").asText())
+                .containsExactly("TOAN", "VAN", "LY", "HOA", "SINH", "SU", "DIA", "ANH");
+        assertThat(qdaScoring.path("examTotal").decimalValue()).isEqualByComparingTo("150");
+        assertThat(qdaScoring.path("examTargetScale").decimalValue()).isEqualByComparingTo("150");
+        assertThat(qdaScoring.path("checks").path("scaleMatched").asBoolean()).isTrue();
+        assertThat(qdaScoring.path("checks").path("questionCountMatched").asBoolean()).isTrue();
+        assertThat(qdaScoring.path("checks").path("canCompleteStep3").asBoolean()).isTrue();
+
+        ObjectNode tsaCreate = mapper.createObjectNode()
+                .put("kind", "TSA").put("scope", "FULL")
+                .put("code", "SCV2-TSA-" + UUID.randomUUID().toString().substring(0, 6))
+                .put("name", "TSA Subject List Check").put("durationMinutes", 150);
+        JsonNode tsaCreated = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(tsaCreate.toString()))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        JsonNode tsaScoring = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", tsaCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(tsaScoring.path("setupMode").asText()).isEqualTo("BY_SUBJECT");
+        assertThat(tsaScoring.path("units")).extracting(n -> n.path("unitId").asText())
+                .containsExactly("TOAN", "VAN", "LY", "HOA", "SINH");
+        assertThat(tsaScoring.path("examTotal").decimalValue()).isEqualByComparingTo("100");
+        assertThat(tsaScoring.path("checks").path("scaleMatched").asBoolean()).isTrue();
+        assertThat(tsaScoring.path("checks").path("canCompleteStep3").asBoolean()).isTrue();
+
+        ObjectNode vsatCreate = mapper.createObjectNode()
+                .put("kind", "VSAT").put("scope", "SUBJECT").put("subjectCode", "TOAN")
+                .put("code", "SCV2-VSAT-" + UUID.randomUUID().toString().substring(0, 6))
+                .put("name", "VSAT Subject Check").put("durationMinutes", 90);
+        JsonNode vsatCreated = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(vsatCreate.toString()))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        JsonNode vsatScoring = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", vsatCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(vsatScoring.path("setupMode").asText()).isEqualTo("BY_SUBJECT");
+        assertThat(vsatScoring.path("units")).extracting(n -> n.path("unitId").asText()).containsExactly("TOAN");
+        assertThat(vsatScoring.path("examTotal").decimalValue()).isEqualByComparingTo("150");
+        assertThat(vsatScoring.path("checks").path("canCompleteStep3").asBoolean()).isTrue();
+
+        ObjectNode sp2eCreate = mapper.createObjectNode()
+                .put("kind", "SP2E").put("scope", "SUBJECT").put("subjectCode", "TOAN")
+                .put("code", "SCV2-SP2E-" + UUID.randomUUID().toString().substring(0, 6))
+                .put("name", "SP2E Subject Check").put("durationMinutes", 90);
+        JsonNode sp2eCreated = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(sp2eCreate.toString()))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        JsonNode sp2eScoring = mapper.readTree(mockMvc.perform(get("/api/v1/admin/exams/{id}/scoring", sp2eCreated.path("id").asText())
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(sp2eScoring.path("setupMode").asText()).isEqualTo("BY_SUBJECT");
+        assertThat(sp2eScoring.path("units")).extracting(n -> n.path("unitId").asText()).containsExactly("TOAN");
+        assertThat(sp2eScoring.path("blocking").asBoolean()).isTrue();
+        assertThat(sp2eScoring.path("checks").path("allTypesHaveRules").asBoolean()).isFalse();
 
         // Kiểm tra migration đã gỡ cờ nonNegative khỏi mặc định HSCA MULTIPLE_CHOICE
         ObjectNode hscaCreate = mapper.createObjectNode()
@@ -807,8 +906,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                 .put("scope", "PART")
                 .put("partId", mcCell.path("partId").asText())
                 .put("subjectCode", mcCell.path("subjectCode").asText())
-                .put("questionType", "MULTIPLE_CHOICE")
-                .put("status", "CONVENTION");
+                .put("questionType", "MULTIPLE_CHOICE");
         ObjectNode badOvRule = badOv.putObject("rule")
                 .put("mode", "MULTI_ANSWER").put("points", 0.25).put("blankPoints", 0);
         ObjectNode badOvMa = badOvRule.putObject("multiAnswer")
@@ -882,8 +980,7 @@ class ExamScoringV2IT extends AbstractIntegrationTest {
                 .put("subjectCode", "TOAN")
                 .put("questionType", "MULTIPLE_CHOICE")
                 .put("inputMode", "PART_TOTAL")
-                .put("partTotal", 8)
-                .put("status", "CONVENTION");
+                .put("partTotal", 8);
         ObjectNode ptRule = ptOv.putObject("rule")
                 .put("mode", "MULTI_ANSWER").put("points", 1).put("blankPoints", 0);
         ObjectNode ptMa = ptRule.putObject("multiAnswer")

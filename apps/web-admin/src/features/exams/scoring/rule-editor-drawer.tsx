@@ -10,9 +10,7 @@ import {
   DrawerHeader,
   DrawerTitle,
   FormField,
-  Input,
   Select,
-  StatusChip,
   Switch,
 } from "@thi360/ui";
 import { CircleAlert, Sparkles } from "lucide-react";
@@ -45,7 +43,6 @@ import type {
   ScoringCell,
   ScoringOverride,
   ScoringRule,
-  ScoringStatus,
   WrongSelectionPolicy,
 } from "./types";
 
@@ -66,8 +63,6 @@ export interface RuleEditorTarget {
   initialTemplateCode: string | null;
   initialInputMode: InputMode;
   initialPartTotal: number | null;
-  initialStatus: ScoringStatus;
-  initialSource: string | null;
 }
 
 interface RuleEditorDrawerProps {
@@ -82,8 +77,6 @@ interface RuleEditorDrawerProps {
     rule: ScoringRule | null;
     ruleTemplateCode: string | null;
     updateSharedTemplate: boolean;
-    status: ScoringStatus;
-    source: string | null;
   }) => Promise<void>;
 }
 
@@ -162,8 +155,6 @@ function RuleEditorBody({
     target.scope === "PART" ? target.initialInputMode : "PER_QUESTION",
   );
   const [partTotal, setPartTotal] = useState<number | null>(target.initialPartTotal);
-  const [status, setStatus] = useState<ScoringStatus>(target.initialStatus);
-  const [source, setSource] = useState<string>(target.initialSource ?? "");
   const [multiActiveCount, setMultiActiveCount] = useState<2 | 3 | 4>(2);
   const [penaltyTouched, setPenaltyTouched] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -279,8 +270,6 @@ function RuleEditorBody({
           rule: cleanRule,
           ruleTemplateCode: templateCode,
           updateSharedTemplate,
-          status,
-          source: source.trim() || null,
         });
         onClose();
       } catch {
@@ -302,8 +291,6 @@ function RuleEditorBody({
           : null,
       inputMode: usePartTotal ? "PART_TOTAL" : "PER_QUESTION",
       partTotal: usePartTotal ? partTotal : null,
-      status,
-      source: source.trim() || null,
     });
     onClose();
   };
@@ -365,8 +352,6 @@ function RuleEditorBody({
                       if (tpl) {
                         setTemplateCode(tpl.code);
                         setRule({ ...tpl.rule });
-                        setStatus(tpl.status);
-                        setSource(tpl.source ?? "");
                       }
                     }
                   }}
@@ -715,36 +700,6 @@ function RuleEditorBody({
           </div>
         ) : null}
 
-        {/* 4. Trạng thái dữ liệu và Nguồn (KHÔNG có trường làm tròn theo quyết định Lead #3) */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FormField label={t("drawer.dataStatus")}>
-            {(props) => (
-              <Select
-                id={props.id}
-                value={status}
-                options={(["OFFICIAL", "CONVENTION", "UNDEFINED"] as const).map((s) => ({
-                  value: s,
-                  label: t(`dataStatus.${s}`),
-                }))}
-                onValueChange={(v) => {
-                  if (v === "OFFICIAL" || v === "CONVENTION" || v === "UNDEFINED") setStatus(v);
-                }}
-              />
-            )}
-          </FormField>
-          <FormField label={t("drawer.dataSource")}>
-            {(props) => (
-              <Input
-                {...props}
-                maxLength={120}
-                placeholder={t("drawer.dataSourcePlaceholder")}
-                value={source}
-                onChange={(e) => setSource(e.target.value)}
-              />
-            )}
-          </FormField>
-        </div>
-
         {missing.length > 0 ? (
           <p role="status" className="flex items-start gap-1.5 text-caption text-warning">
             <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -763,9 +718,6 @@ function RuleEditorBody({
       </div>
 
       <DrawerFooter>
-        <StatusChip tone={status === "OFFICIAL" ? "success" : status === "CONVENTION" ? "warning" : "danger"} className="mr-auto">
-          {t(`dataStatus.${status}`)}
-        </StatusChip>
         <Button type="button" variant="secondary" disabled={savingDefault} onClick={onClose}>
           {t("cancel")}
         </Button>

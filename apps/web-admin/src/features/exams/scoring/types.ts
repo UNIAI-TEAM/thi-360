@@ -11,9 +11,6 @@ export const SCORING_MODES = [
 ] as const;
 export type ScoringMode = (typeof SCORING_MODES)[number];
 
-export const SCORING_STATUSES = ["OFFICIAL", "CONVENTION", "UNDEFINED"] as const;
-export type ScoringStatus = (typeof SCORING_STATUSES)[number];
-
 export const WRONG_SELECTION_POLICIES = ["DEDUCT_PER_WRONG", "ZERO_QUESTION"] as const;
 export type WrongSelectionPolicy = (typeof WRONG_SELECTION_POLICIES)[number];
 
@@ -60,8 +57,6 @@ export interface RuleTemplate {
   nameEn: string | null;
   questionType: string;
   rule: ScoringRule;
-  status: ScoringStatus;
-  source: string | null;
   usedByKinds: string[];
   revision: number;
 }
@@ -71,8 +66,6 @@ export interface KindDefault {
   rule: ScoringRule | null;
   ruleTemplateCode: string | null;
   ruleTemplateName: string | null;
-  status: ScoringStatus;
-  source: string | null;
   usedByUnitCount: number;
   overriddenUnitCount: number;
   revision: number;
@@ -87,8 +80,6 @@ export interface ScoringOverride {
   ruleTemplateCode: string | null;
   inputMode: InputMode;
   partTotal: number | null;
-  status: ScoringStatus;
-  source: string | null;
 }
 
 export interface ScoringUnit {
@@ -138,8 +129,6 @@ export interface ScoringCell {
   partTotal: number | null;
   maxPerQuestion: number | null;
   cellMax: number | null;
-  status: ScoringStatus | null;
-  source: string | null;
   overridden: boolean;
   needsReview: boolean;
   fingerprint: ScoringFingerprint | null;
@@ -152,8 +141,6 @@ export interface AutoChecks {
   scaleMatched: boolean;
   questionCountMatched: boolean;
   allTypesHaveRules: boolean;
-  conventionRuleCount: number;
-  undefinedRuleCount: number;
   needsReviewCount: number;
   mismatchedUnitIds: string[];
   canCompleteStep3: boolean;
@@ -187,7 +174,6 @@ export interface ExamScoring {
   source: ScoringSource | null;
   setupMode: SetupMode;
   kindDefaults: KindDefault[];
-  kindDefaultsStatus: ScoringStatus;
   templates: RuleTemplate[];
   units: ScoringUnit[];
   cells: ScoringCell[];

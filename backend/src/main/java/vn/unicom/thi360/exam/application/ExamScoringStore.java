@@ -65,11 +65,11 @@ public class ExamScoringStore {
         if (tpls.isEmpty() && defs.isEmpty()) return ScoringCatalog.standard();
         List<ScoringCatalog.TemplateEntry> tplEntries = tpls.stream()
                 .map(t -> new ScoringCatalog.TemplateEntry(t.getCode(), t.getName(), t.getNameEn(),
-                        t.getQuestionType(), t.getRule(), t.getStatus(), t.getSource()))
+                        t.getQuestionType(), t.getRule()))
                 .toList();
         List<ScoringCatalog.DefaultEntry> defEntries = defs.stream()
                 .map(d -> new ScoringCatalog.DefaultEntry(d.getKindCode(), d.getQuestionType(),
-                        d.getRuleTemplateCode(), d.getRule(), d.getStatus(), d.getSource()))
+                        d.getRuleTemplateCode(), d.getRule()))
                 .toList();
         return new ScoringCatalog(tplEntries, defEntries);
     }

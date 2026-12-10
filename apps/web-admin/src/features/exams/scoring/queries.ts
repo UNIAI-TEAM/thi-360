@@ -10,7 +10,7 @@ import {
   updateExamScoring,
   updateKindScoringDefault,
 } from "./api";
-import type { ExamScoring, RestoreScope, ScoringDraft, ScoringRule, ScoringStatus, TrialAnswer } from "./types";
+import type { ExamScoring, RestoreScope, ScoringDraft, ScoringRule, TrialAnswer } from "./types";
 
 export function useExamScoring(examId: string) {
   return useQuery({
@@ -67,15 +67,11 @@ export function useUpdateKindScoringDefault(examId: string) {
       rule: ScoringRule | null;
       ruleTemplateCode: string | null;
       updateSharedTemplate: boolean;
-      status: ScoringStatus;
-      source: string | null;
     }) =>
       updateKindScoringDefault(payload.kindCode, payload.questionType, {
         rule: payload.rule,
         ruleTemplateCode: payload.ruleTemplateCode,
         updateSharedTemplate: payload.updateSharedTemplate,
-        status: payload.status,
-        source: payload.source,
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: SCORING_QUERY_KEYS.detail(examId) });

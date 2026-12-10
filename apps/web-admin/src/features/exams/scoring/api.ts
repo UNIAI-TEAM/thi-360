@@ -3,7 +3,6 @@ import { createBrowserApiClient } from "@/lib/api/client";
 import { toExamsApiError } from "../errors";
 import {
   SCORING_MODES,
-  SCORING_STATUSES,
   WRONG_SELECTION_POLICIES,
   type ExamScoring,
   type InputMode,
@@ -20,7 +19,6 @@ import {
   type ScoringOverride,
   type ScoringRule,
   type ScoringSettings,
-  type ScoringStatus,
   type ScoringUnit,
   type SetupMode,
   type TrialAnswer,
@@ -144,8 +142,6 @@ function mapKindDefault(d: ApiKindDefault): KindDefault {
     rule: mapRule(d.rule),
     ruleTemplateCode: d.ruleTemplateCode ?? null,
     ruleTemplateName: d.ruleTemplateName ?? null,
-    status: oneOf(SCORING_STATUSES, d.status) ?? "UNDEFINED",
-    source: d.source ?? null,
     usedByUnitCount: d.usedByUnitCount ?? 0,
     overriddenUnitCount: d.overriddenUnitCount ?? 0,
     revision: d.revision ?? 0,
@@ -167,8 +163,6 @@ function mapTemplate(t: ApiTemplate): RuleTemplate {
       wrongPoints: null,
       blankPoints: null,
     },
-    status: oneOf(SCORING_STATUSES, t.status) ?? "OFFICIAL",
-    source: t.source ?? null,
     usedByKinds: t.usedByKinds ?? [],
     revision: t.revision ?? 0,
   };
@@ -217,8 +211,6 @@ function mapCell(c: ApiCell): ScoringCell {
     partTotal: num(c.partTotal),
     maxPerQuestion: num(c.maxPerQuestion),
     cellMax: num(c.cellMax),
-    status: oneOf(SCORING_STATUSES, c.status),
-    source: c.source ?? null,
     overridden: c.overridden ?? false,
     needsReview: c.needsReview ?? false,
     fingerprint: mapFingerprint(c.fingerprint),
@@ -243,8 +235,6 @@ function mapOverride(o: ApiOverride): ScoringOverride {
     ruleTemplateCode: o.ruleTemplateCode ?? null,
     inputMode: oneOf(INPUT_MODES, o.inputMode) ?? "PER_QUESTION",
     partTotal: num(o.partTotal),
-    status: oneOf(SCORING_STATUSES, o.status) ?? "CONVENTION",
-    source: o.source ?? null,
   };
 }
 
@@ -267,7 +257,6 @@ export function mapScoring(data: ApiScoring): ExamScoring {
       : null,
     setupMode: oneOf(SETUP_MODES, data.setupMode) ?? "BY_SUBJECT",
     kindDefaults: (data.kindDefaults ?? []).map(mapKindDefault),
-    kindDefaultsStatus: oneOf(SCORING_STATUSES, data.kindDefaultsStatus) ?? "OFFICIAL",
     templates: (data.templates ?? []).map(mapTemplate),
     units: (data.units ?? []).map(mapUnit),
     cells: (data.cells ?? []).map(mapCell),
@@ -278,8 +267,6 @@ export function mapScoring(data: ApiScoring): ExamScoring {
       scaleMatched: data.checks?.scaleMatched ?? true,
       questionCountMatched: data.checks?.questionCountMatched ?? true,
       allTypesHaveRules: data.checks?.allTypesHaveRules ?? true,
-      conventionRuleCount: data.checks?.conventionRuleCount ?? 0,
-      undefinedRuleCount: data.checks?.undefinedRuleCount ?? 0,
       needsReviewCount: data.checks?.needsReviewCount ?? 0,
       mismatchedUnitIds: data.checks?.mismatchedUnitIds ?? [],
       canCompleteStep3: data.checks?.canCompleteStep3 ?? false,
@@ -306,8 +293,6 @@ export function toUpdateRequest(draft: ScoringDraft, revision: number): ApiUpdat
       ...(ov.ruleTemplateCode ? { ruleTemplateCode: ov.ruleTemplateCode } : {}),
       inputMode: ov.inputMode,
       ...(ov.inputMode === "PART_TOTAL" && ov.partTotal !== null ? { partTotal: ov.partTotal } : {}),
-      status: ov.status,
-      ...(ov.source ? { source: ov.source } : {}),
     })),
     reviewedCellKeys: draft.reviewedCellKeys,
     settings: toApiSettings(draft.settings),
@@ -386,8 +371,6 @@ export async function updateKindScoringDefault(
     rule: ScoringRule | null;
     ruleTemplateCode: string | null;
     updateSharedTemplate: boolean;
-    status: ScoringStatus;
-    source: string | null;
   },
 ): Promise<KindDefault> {
   const client = createBrowserApiClient();
@@ -397,8 +380,6 @@ export async function updateKindScoringDefault(
       ...(payload.rule ? { rule: toApiRule(payload.rule) } : {}),
       ...(payload.ruleTemplateCode ? { ruleTemplateCode: payload.ruleTemplateCode } : {}),
       updateSharedTemplate: payload.updateSharedTemplate,
-      status: payload.status,
-      ...(payload.source ? { source: payload.source } : {}),
     },
   });
   if (!response.ok || !data) throw toExamsApiError(response.status, error);

@@ -54,15 +54,12 @@ function thptqgMathScoring(): ExamScoring {
       structureYear: 2025,
       migrated: false,
     },
-    kindDefaultsStatus: "OFFICIAL",
     kindDefaults: [
       {
         questionType: "SINGLE_CHOICE",
         rule: FIXED_025,
         ruleTemplateCode: null,
         ruleTemplateName: null,
-        status: "OFFICIAL",
-        source: "MOET 2025",
         usedByUnitCount: 1,
         overriddenUnitCount: 0,
         revision: 1,
@@ -72,8 +69,6 @@ function thptqgMathScoring(): ExamScoring {
         rule: TF_BGD,
         ruleTemplateCode: "TF_STAIRCASE_BGD_2025",
         ruleTemplateName: "True/False staircase MOET 2025",
-        status: "OFFICIAL",
-        source: "MOET 2025",
         usedByUnitCount: 1,
         overriddenUnitCount: 0,
         revision: 1,
@@ -83,8 +78,6 @@ function thptqgMathScoring(): ExamScoring {
         rule: FIXED_025,
         ruleTemplateCode: null,
         ruleTemplateName: null,
-        status: "OFFICIAL",
-        source: "MOET 2025",
         usedByUnitCount: 1,
         overriddenUnitCount: 1,
         revision: 1,
@@ -97,8 +90,6 @@ function thptqgMathScoring(): ExamScoring {
         nameEn: "True/False staircase MOET 2025",
         questionType: "TRUE_FALSE",
         rule: TF_BGD,
-        status: "OFFICIAL",
-        source: "MOET 2025",
         usedByKinds: ["SPT", "THPTQG"],
         revision: 1,
       },
@@ -145,8 +136,6 @@ function thptqgMathScoring(): ExamScoring {
         partTotal: null,
         maxPerQuestion: 0.25,
         cellMax: 3,
-        status: "OFFICIAL",
-        source: "MOET 2025",
         overridden: false,
         needsReview: false,
         fingerprint: null,
@@ -179,8 +168,6 @@ function thptqgMathScoring(): ExamScoring {
         partTotal: null,
         maxPerQuestion: 1,
         cellMax: 4,
-        status: "OFFICIAL",
-        source: "MOET 2025",
         overridden: false,
         needsReview: false,
         fingerprint: null,
@@ -213,8 +200,6 @@ function thptqgMathScoring(): ExamScoring {
         partTotal: null,
         maxPerQuestion: 0.5,
         cellMax: 3,
-        status: "OFFICIAL",
-        source: "THPTQG_MATH_2025",
         overridden: true,
         needsReview: false,
         fingerprint: null,
@@ -232,8 +217,6 @@ function thptqgMathScoring(): ExamScoring {
         ruleTemplateCode: null,
         inputMode: "PER_QUESTION",
         partTotal: null,
-        status: "OFFICIAL",
-        source: "THPTQG_MATH_2025",
       },
     ],
     examRule: null,
@@ -242,8 +225,6 @@ function thptqgMathScoring(): ExamScoring {
       scaleMatched: true,
       questionCountMatched: true,
       allTypesHaveRules: true,
-      conventionRuleCount: 0,
-      undefinedRuleCount: 0,
       needsReviewCount: 0,
       mismatchedUnitIds: [],
       canCompleteStep3: true,
@@ -282,8 +263,6 @@ function multiAnswerScoring(): ExamScoring {
         rule: hscaMulti,
         ruleTemplateCode: null,
         ruleTemplateName: null,
-        status: "OFFICIAL",
-        source: "H-SCA",
         usedByUnitCount: 1,
         overriddenUnitCount: 0,
         revision: 1,
@@ -346,11 +325,13 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     expect(drawer.querySelector('input[name="scoring-edit-scope"]')).toBeNull();
     expect(within(drawer).getByTestId("scoring-drawer-save")).toHaveTextContent("Áp dụng cho phần này");
 
-    // Ảnh 5: đã bỏ khối Xem thử chấm ngay, vẫn giữ Trạng thái dữ liệu & Nguồn / Ghi chú
+    // Vòng 4: đã bỏ hoàn toàn Trạng thái dữ liệu, Nguồn / Ghi chú và chip Chính thức / Quy ước / Chưa xác định
     expect(within(drawer).queryByTestId("scoring-drawer-preview")).toBeNull();
     expect(within(drawer).queryByText(/Xem thử chấm ngay/i)).toBeNull();
-    expect(within(drawer).getByText("Trạng thái dữ liệu")).toBeInTheDocument();
-    expect(within(drawer).getByText("Nguồn / Ghi chú")).toBeInTheDocument();
+    expect(within(drawer).queryByText("Trạng thái dữ liệu")).toBeNull();
+    expect(within(drawer).queryByText("Nguồn / Ghi chú")).toBeNull();
+    expect(within(drawer).queryByText(/Chính thức|Quy ước|Chưa xác định/i)).toBeNull();
+    expect(screen.queryByText(/Quy tắc chưa chính thức/i)).toBeNull();
 
     // Ảnh 4: bỏ Không trừ điểm, bỏ lưu ý chọn quá số đáp án đúng, bỏ công tắc Điểm câu không âm
     expect(within(drawer).queryByRole("radio", { name: /Không trừ điểm/i })).toBeNull();
@@ -437,8 +418,6 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
           rule: manual1,
           ruleTemplateCode: null,
           ruleTemplateName: null,
-          status: "OFFICIAL",
-          source: "Bộ GD&ĐT 2025",
           usedByUnitCount: 1,
           overriddenUnitCount: 1,
           revision: 1,
@@ -488,8 +467,6 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
           ruleTemplateCode: null,
           inputMode: "PART_TOTAL",
           partTotal: 10,
-          status: "OFFICIAL",
-          source: "THPTQG_LITERATURE_2025",
         },
       ],
     };
@@ -514,84 +491,62 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     expect(drawer).not.toHaveTextContent("1,43");
   });
 
-  it("hiển thị lỗi chặn SCORING_POOL_TYPE_POINTS_MISMATCH và khóa Hoàn tất bước 3 khi kho trộn dạng lệch điểm/câu", () => {
+  it("vòng 4: thiết lập theo môn cho đề nhiều phần (HSA) nhóm nhẹ theo phần, chọn từng môn chỉ hiện dòng của môn đó và giữ cảnh báo Còn thiếu", async () => {
+    const user = userEvent.setup();
     const base = thptqgMathScoring();
-    const mismatchIssue = {
-      code: "SCORING_POOL_TYPE_POINTS_MISMATCH",
-      cellKey: "p3||SINGLE_CHOICE",
-      field: "points",
-      blocking: true,
-      args: [],
-    };
-    const blockedScoring: ExamScoring = {
+    const fixed1 = rule({ mode: "FIXED_POINTS", points: 1, wrongPoints: 0, blankPoints: 0 });
+    const incompleteMulti = rule({
+      mode: "MULTI_ANSWER",
+      points: 1,
+      multiAnswer: { tables: { 2: [null, null], 3: [null, null, null], 4: [null, null, null, null] }, wrongPolicy: "ZERO_QUESTION", wrongPenalty: null },
+      blankPoints: 0,
+    });
+    const hsaScoring: ExamScoring = {
       ...base,
-      setupMode: "BY_PART",
+      setupMode: "BY_SUBJECT",
+      source: { ...base.source!, kindCode: "HSA", kindName: "HSA" },
+      kindDefaults: [
+        { questionType: "SINGLE_CHOICE", rule: fixed1, ruleTemplateCode: null, ruleTemplateName: null, usedByUnitCount: 3, overriddenUnitCount: 0, revision: 1 },
+        { questionType: "MULTIPLE_CHOICE", rule: incompleteMulti, ruleTemplateCode: null, ruleTemplateName: null, usedByUnitCount: 1, overriddenUnitCount: 0, revision: 1 },
+      ],
       units: [
-        {
-          ...base.units[0]!,
-          unitId: "p3",
-          unitKind: "PART",
-          name: "Khoa học hoặc Tiếng Anh",
-          subjectCodes: ["LY", "HOA", "SINH", "SU", "DIA", "ANH"],
-          questionCount: 50,
-          actualTotal: 50,
-          targetScale: 50,
-          scaleMatch: true,
-        },
+        { ...base.units[0]!, unitId: "MATH", name: "MATH", subjectCodes: ["MATH"], questionCount: 50, actualTotal: 50, targetScale: 50, hasOverride: false },
+        { ...base.units[0]!, unitId: "PHYSICS", name: "PHYSICS", subjectCodes: ["PHYSICS"], questionCount: 17, actualTotal: 17, targetScale: 17, hasOverride: false },
+        { ...base.units[0]!, unitId: "CHEMISTRY", name: "CHEMISTRY", subjectCodes: ["CHEMISTRY"], questionCount: 17, actualTotal: 17, targetScale: 17, hasOverride: false, missingRuleCount: 1 },
       ],
       cells: [
-        {
-          ...base.cells[0]!,
-          cellKey: "p3||SINGLE_CHOICE",
-          unitId: "p3",
-          partId: "p3",
-          partName: "Khoa học hoặc Tiếng Anh",
-          subjectCode: null,
-          questionType: "SINGLE_CHOICE",
-          requiredCount: 48,
-          onPaperCount: 172,
-          effectiveRule: rule({ mode: "FIXED_POINTS", points: 0.9583333333 }),
-          maxPerQuestion: 0.9583333333,
-          cellMax: 46,
-          issues: [mismatchIssue],
-        },
-        {
-          ...base.cells[2]!,
-          cellKey: "p3||SHORT_ANSWER",
-          unitId: "p3",
-          partId: "p3",
-          partName: "Khoa học hoặc Tiếng Anh",
-          subjectCode: null,
-          questionType: "SHORT_ANSWER",
-          requiredCount: 2,
-          onPaperCount: 3,
-          effectiveRule: rule({ mode: "FIXED_POINTS", points: 2 }),
-          maxPerQuestion: 2,
-          cellMax: 4,
-          issues: [{ ...mismatchIssue, cellKey: "p3||SHORT_ANSWER" }],
-        },
+        { ...base.cells[0]!, cellKey: "p1|MATH|SINGLE_CHOICE", unitId: "MATH", partId: "p1", partName: "Tư duy định lượng", partOrder: 1, subjectCode: "MATH", questionType: "SINGLE_CHOICE", requiredCount: 50, onPaperCount: 50, effectiveRule: fixed1, defaultRule: fixed1, maxPerQuestion: 1, cellMax: 50 },
+        { ...base.cells[0]!, cellKey: "p3|PHYSICS|SINGLE_CHOICE", unitId: "PHYSICS", partId: "p3", partName: "Khoa học hoặc Tiếng Anh", partOrder: 3, subjectCode: "PHYSICS", questionType: "SINGLE_CHOICE", requiredCount: 17, onPaperCount: 17, effectiveRule: fixed1, defaultRule: fixed1, maxPerQuestion: 1, cellMax: 17 },
+        { ...base.cells[0]!, cellKey: "p3|CHEMISTRY|MULTIPLE_CHOICE", unitId: "CHEMISTRY", partId: "p3", partName: "Khoa học hoặc Tiếng Anh", partOrder: 3, subjectCode: "CHEMISTRY", questionType: "MULTIPLE_CHOICE", requiredCount: 17, onPaperCount: 17, effectiveRule: incompleteMulti, defaultRule: incompleteMulti, maxPerQuestion: 1, cellMax: 17 },
       ],
       overrides: [],
-      checks: {
-        ...base.checks,
-        scaleMatched: true,
-        allTypesHaveRules: true,
-        canCompleteStep3: false,
-      },
+      checks: { ...base.checks, allTypesHaveRules: false, canCompleteStep3: false },
       blocking: true,
+      hasOverrides: false,
     };
 
     renderWithProviders(
-      <ScoringEditor exam={MOCK_EXAM} scoring={blockedScoring} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
+      <ScoringEditor exam={MOCK_EXAM} scoring={hsaScoring} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
     );
 
+    const left = screen.getByTestId("scoring-left-column");
+    expect(within(left).getByText("Danh sách môn")).toBeInTheDocument();
+    expect(within(left).getByTestId("scoring-part-group-p1")).toHaveTextContent("Tư duy định lượng");
+    expect(within(left).getByTestId("scoring-part-group-p3")).toHaveTextContent("Khoa học hoặc Tiếng Anh");
+    expect(within(left).getByTestId("scoring-unit-MATH")).toHaveTextContent("50/50");
+    expect(within(left).getByTestId("scoring-unit-PHYSICS")).toHaveTextContent("17/17");
+
+    // Chọn môn Hóa học: bảng điểm chỉ hiển thị dòng của Hóa học và vẫn giữ cảnh báo Còn thiếu + khóa Hoàn tất bước 3
+    await user.click(within(left).getByTestId("scoring-unit-CHEMISTRY"));
+    const tableCard = screen.getByTestId("scoring-unit-table-card");
+    expect(within(tableCard).getByText(/Bảng điểm — Hóa học/)).toBeInTheDocument();
+    expect(within(tableCard).queryByTestId("scoring-cell-SINGLE_CHOICE")).toBeNull();
+    expect(within(tableCard).getByTestId("scoring-cell-MULTIPLE_CHOICE")).toHaveTextContent(/Còn thiếu:/);
     expect(screen.getByTestId("scoring-complete-step3-btn")).toBeDisabled();
-    expect(screen.getByTestId("scoring-cell-SINGLE_CHOICE")).toHaveTextContent(
-      /Kho môn tự chọn trộn dạng câu có cơ cấu khác nhau giữa các môn phải dùng cùng mức điểm mỗi câu giữa các dạng/,
-    );
-    expect(screen.getByTestId("scoring-cell-SHORT_ANSWER")).toHaveTextContent(
-      /Kho môn tự chọn trộn dạng câu có cơ cấu khác nhau giữa các môn phải dùng cùng mức điểm mỗi câu giữa các dạng/,
-    );
+
+    // Không có chip trạng thái dữ liệu hay dòng Quy tắc chưa chính thức ở bất kỳ đâu
+    expect(screen.queryByText(/Chính thức|Quy ước|Chưa xác định/i)).toBeNull();
+    expect(screen.queryByText(/Quy tắc chưa chính thức/i)).toBeNull();
   });
 
   it("uniworkos 1744: môn học hiện tên trong danh mục, không hiện mã (đơn vị theo môn, danh sách môn của phần, dòng bảng điểm)", async () => {
@@ -646,8 +601,6 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
           rule: cloze,
           ruleTemplateCode: null,
           ruleTemplateName: null,
-          status: "UNDEFINED",
-          source: null,
           usedByUnitCount: 1,
           overriddenUnitCount: 0,
           revision: 1,
@@ -670,7 +623,6 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
           defaultRule: cloze,
           maxPerQuestion: null,
           cellMax: null,
-          status: "UNDEFINED",
           overridden: false,
         },
       ],
@@ -716,7 +668,7 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     expect(within(defaultsCard).getByTestId("edit-default-TRUE_FALSE")).toBeInTheDocument();
     expect(within(defaultsCard).getByTestId("edit-default-SHORT_ANSWER")).toBeInTheDocument();
     expect(within(defaultsCard).queryByTestId("edit-default-ESSAY")).toBeNull();
-    expect(within(defaultsCard).getByText("Chính thức")).toBeInTheDocument();
+    expect(within(defaultsCard).queryByText(/Chính thức|Quy ước|Chưa xác định/i)).toBeNull();
 
     // Mở ngăn sửa quy tắc câu chọn một đáp án: không còn phương thức IRT.
     await user.click(screen.getByTestId("edit-cell-SINGLE_CHOICE"));

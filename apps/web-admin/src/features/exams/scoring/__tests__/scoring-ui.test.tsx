@@ -40,8 +40,6 @@ function makeCell(patch: Partial<ScoringCell> = {}): ScoringCell {
     partTotal: null,
     maxPerQuestion: 0.25,
     cellMax: 2.5,
-    status: "OFFICIAL",
-    source: null,
     overridden: false,
     needsReview: false,
     fingerprint: null,
@@ -59,7 +57,6 @@ function makeScoring(cells: ScoringCell[], patch: { blocking?: boolean; checks?:
     source: null,
     setupMode: "BY_SUBJECT",
     kindDefaults: [],
-    kindDefaultsStatus: "OFFICIAL",
     templates: [],
     units: [
       {
@@ -84,8 +81,6 @@ function makeScoring(cells: ScoringCell[], patch: { blocking?: boolean; checks?:
       scaleMatched: true,
       questionCountMatched: true,
       allTypesHaveRules: true,
-      conventionRuleCount: 0,
-      undefinedRuleCount: 0,
       needsReviewCount,
       mismatchedUnitIds: [],
       canCompleteStep3: !(patch.blocking ?? false),

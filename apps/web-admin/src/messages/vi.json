@@ -6525,15 +6525,9 @@
       "edit": "Sửa",
       "markReviewed": "Đã kiểm tra",
       "reviewDiff": "Cấu trúc đổi: {before} → {after} câu",
-      "inlinePartTotalSource": "Nhập trực tiếp tổng điểm phần",
       "setupModes": {
         "BY_SUBJECT": "Theo từng môn",
-        "BY_PART": "Theo phần (mỗi phần gồm nhiều môn)"
-      },
-      "dataStatus": {
-        "OFFICIAL": "Chính thức",
-        "CONVENTION": "Quy ước",
-        "UNDEFINED": "Chưa xác định"
+        "BY_PART": "Theo từng phần"
       },
       "inheritance": {
         "inherit": "Kế thừa",
@@ -6602,7 +6596,6 @@
         "checkScale": "Tổng điểm từng môn/phần khớp thang điểm",
         "checkQuestionCount": "Số câu khớp bước 2",
         "checkAllTypes": "Mọi dạng câu hỏi đều đã có quy tắc",
-        "checkUnverified": "Quy tắc chưa chính thức: {convention} Quy ước · {undefined} Chưa xác định",
         "checkNeedsReview": "{count} mục cần kiểm tra lại sau khi đổi cấu trúc",
         "mismatchedTitle": "Đơn vị đang lệch thang điểm",
         "actionsTitle": "Thao tác nhanh",
@@ -6684,9 +6677,6 @@
           "updateShared": "Cập nhật cho toàn bộ mẫu \"{name}\" (áp dụng cho: {kinds})"
         },
         "mode": "Phương thức chấm",
-        "dataStatus": "Trạng thái dữ liệu",
-        "dataSource": "Nguồn / Ghi chú",
-        "dataSourcePlaceholder": "Ví dụ: Quy chế Bộ GD&ĐT 2025",
         "missing": "Còn thiếu: {fields}",
         "saveKindDefault": "Lưu mặc định loại đề",
         "savePartOverride": "Áp dụng cho phần này"
@@ -6754,7 +6744,6 @@
         "SCORING_RULE_MISSING": "Chưa thiết lập quy tắc điểm",
         "SCORING_RULE_INCOMPLETE": "Chưa điền đủ tham số quy tắc",
         "SCORING_NEEDS_REVIEW": "Cấu trúc đã đổi, cần kiểm tra lại",
-        "SCORING_BASIS_INCOMPLETE": "Quy tắc đang ở trạng thái Chưa xác định",
         "SCORING_MODE_TYPE": "Phương thức chấm không khớp dạng câu hỏi",
         "SCORING_LEVELS_SIZE": "Số mức bậc thang không khớp số ý của câu",
         "SCORING_LEVELS_ORDER": "Mức điểm sau không được nhỏ hơn mức trước",
@@ -6764,7 +6753,6 @@
         "SCORING_BAND_INVALID": "Band điểm chưa hợp lệ",
         "SCORING_BAND_OVERLAP": "Các band điểm chồng lên nhau",
         "SCORING_BAND_GAP": "Các band điểm còn khoảng trống",
-        "SCORING_POOL_TYPE_POINTS_MISMATCH": "Kho môn tự chọn trộn dạng câu có cơ cấu khác nhau giữa các môn phải dùng cùng mức điểm mỗi câu giữa các dạng",
         "SCORING_MULTI_PENALTY_NOT_POSITIVE": "Điểm trừ mỗi đáp án sai phải lớn hơn 0",
         "SCORING_MULTI_PENALTY_EXCEEDS_MAX": "Điểm trừ mỗi đáp án sai không được lớn hơn điểm tối đa của một câu",
         "UNKNOWN": "Biểu điểm có mục cần kiểm tra"
@@ -6860,8 +6848,6 @@
         "blocking": "Chưa đủ điều kiện công bố",
         "ready": "Khớp thang điểm",
         "review": "{count} mục cần kiểm tra lại",
-        "conventionCount": "{count} Quy ước",
-        "undefinedCount": "{count} Chưa xác định",
         "colPart": "Phần",
         "colSubject": "Môn",
         "colQuestions": "Số câu",
@@ -6869,7 +6855,6 @@
         "colStatus": "Trạng thái",
         "notSet": "Chưa thiết lập",
         "matched": "Khớp thang",
-        "unverifiedNote": "Lưu ý: bài thi đang sử dụng {convention} quy tắc Quy ước và {undefined} quy tắc Chưa xác định.",
         "open": "Mở bước Thiết lập điểm"
       },
       "close": "Đóng",

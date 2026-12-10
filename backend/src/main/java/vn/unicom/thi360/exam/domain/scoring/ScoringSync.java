@@ -156,7 +156,7 @@ public final class ScoringSync {
                 .map(ov -> new ExamScoringSheet.Override(ov.scope(),
                         ov.partId() == null ? null : partIds.get(ov.partId()),
                         ov.subjectCode(), ov.questionType(), ov.rule(), ov.ruleTemplateCode(),
-                        ov.inputMode(), ov.partTotal(), ov.status(), ov.source()))
+                        ov.inputMode(), ov.partTotal()))
                 .toList();
         List<ExamScoringSheet.ReviewTrack> tracks = sheet.tracks().stream()
                 .filter(tr -> partIds.containsKey(tr.partId()))

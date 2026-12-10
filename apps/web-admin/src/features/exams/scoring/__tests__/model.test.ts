@@ -7,6 +7,7 @@ import {
   emptyRule,
   evaluateLiveCells,
   evaluateLiveUnits,
+  groupUnitsByPart,
   hasInvalidRuleShape,
   isDraftDirty,
   markCellReviewed,
@@ -57,8 +58,6 @@ function makeCell(patch: Partial<ScoringCell>): ScoringCell {
     partTotal: null,
     maxPerQuestion: 0.25,
     cellMax: 3,
-    status: "OFFICIAL",
-    source: "Quy chế Bộ GD&ĐT 2025",
     overridden: false,
     needsReview: false,
     fingerprint: null,
@@ -101,15 +100,12 @@ function thptqgMathScoring(): ExamScoring {
       structureYear: 2025,
       migrated: false,
     },
-    kindDefaultsStatus: "OFFICIAL",
     kindDefaults: [
       {
         questionType: "SINGLE_CHOICE",
         rule: FIXED_025,
         ruleTemplateCode: null,
         ruleTemplateName: null,
-        status: "OFFICIAL",
-        source: "Bộ GD&ĐT 2025",
         usedByUnitCount: 1,
         overriddenUnitCount: 0,
         revision: 1,
@@ -119,8 +115,6 @@ function thptqgMathScoring(): ExamScoring {
         rule: TF_BGD,
         ruleTemplateCode: "TF_STAIRCASE_BGD_2025",
         ruleTemplateName: "Đúng/Sai bậc thang BGD 2025",
-        status: "OFFICIAL",
-        source: "Bộ GD&ĐT 2025",
         usedByUnitCount: 1,
         overriddenUnitCount: 0,
         revision: 1,
@@ -130,8 +124,6 @@ function thptqgMathScoring(): ExamScoring {
         rule: FIXED_025,
         ruleTemplateCode: null,
         ruleTemplateName: null,
-        status: "OFFICIAL",
-        source: "Bộ GD&ĐT 2025",
         usedByUnitCount: 1,
         overriddenUnitCount: 1,
         revision: 1,
@@ -144,8 +136,6 @@ function thptqgMathScoring(): ExamScoring {
         nameEn: "MOET 2025 True/False staircase",
         questionType: "TRUE_FALSE",
         rule: TF_BGD,
-        status: "OFFICIAL",
-        source: "Bộ GD&ĐT 2025",
         usedByKinds: ["THPTQG", "SPT"],
         revision: 1,
       },
@@ -192,8 +182,6 @@ function thptqgMathScoring(): ExamScoring {
         ruleTemplateCode: null,
         inputMode: "PER_QUESTION",
         partTotal: null,
-        status: "OFFICIAL",
-        source: "Toán THPTQG 2025",
       },
     ],
     settings: { bands: [] },
@@ -201,8 +189,6 @@ function thptqgMathScoring(): ExamScoring {
       scaleMatched: true,
       questionCountMatched: true,
       allTypesHaveRules: true,
-      conventionRuleCount: 0,
-      undefinedRuleCount: 0,
       needsReviewCount: 0,
       canCompleteStep3: true,
       mismatchedUnitIds: [],
@@ -307,8 +293,6 @@ describe("ví dụ THPTQG Toán (mục 6) & kế thừa / ghi đè trực tiếp
       ruleTemplateCode: null,
       inputMode: "PART_TOTAL",
       partTotal: 5.2,
-      status: "OFFICIAL",
-      source: "GDCD",
     });
     const cells = evaluateLiveCells(scoring, next);
     const units = evaluateLiveUnits(scoring, cells);
@@ -339,8 +323,6 @@ describe("ví dụ THPTQG Toán (mục 6) & kế thừa / ghi đè trực tiếp
         rule: FIXED_025,
         ruleTemplateCode: null,
         ruleTemplateName: null,
-        status: "CONVENTION",
-        source: "Quy ước luyện tập H-SCA",
         usedByUnitCount: 2,
         overriddenUnitCount: 2,
         revision: 1,
@@ -384,8 +366,8 @@ describe("ví dụ THPTQG Toán (mục 6) & kế thừa / ghi đè trực tiếp
       makeUnit({ unitId: "p-doc", unitKind: "PART", name: "Đọc", subjectCodes: ["ANH"], questionCount: 40, actualTotal: 40, targetScale: 40 }),
     ];
     scoring.overrides = [
-      { scope: "PART", partId: "p-nghe", subjectCode: "ANH", questionType: "SINGLE_CHOICE", rule: fixed1, ruleTemplateCode: null, inputMode: "PER_QUESTION", partTotal: null, status: "CONVENTION", source: "HSCA_SUBJECT_ANH" },
-      { scope: "PART", partId: "p-doc", subjectCode: "ANH", questionType: "SINGLE_CHOICE", rule: fixed1, ruleTemplateCode: null, inputMode: "PER_QUESTION", partTotal: null, status: "CONVENTION", source: "HSCA_SUBJECT_ANH" },
+      { scope: "PART", partId: "p-nghe", subjectCode: "ANH", questionType: "SINGLE_CHOICE", rule: fixed1, ruleTemplateCode: null, inputMode: "PER_QUESTION", partTotal: null },
+      { scope: "PART", partId: "p-doc", subjectCode: "ANH", questionType: "SINGLE_CHOICE", rule: fixed1, ruleTemplateCode: null, inputMode: "PER_QUESTION", partTotal: null },
     ];
     scoring.examTotal = null;
     scoring.examTargetScale = null;
@@ -420,8 +402,6 @@ describe("ví dụ THPTQG Toán (mục 6) & kế thừa / ghi đè trực tiếp
       ruleTemplateCode: null,
       inputMode: "PER_QUESTION",
       partTotal: null,
-      status: "CONVENTION",
-      source: null,
     });
     const scCell = scoring.cells.find((c) => c.questionType === "SINGLE_CHOICE")!;
     const live = evaluateLiveCells(scoring, subjectDraft).find((lc) => lc.cell.cellKey === scCell.cellKey)!;
@@ -484,8 +464,6 @@ describe("công cụ quy tắc và ô nhập thập phân", () => {
           rule: fixed1,
           ruleTemplateCode: null,
           ruleTemplateName: null,
-          status: "OFFICIAL",
-          source: "BCA",
           usedByUnitCount: 1,
           overriddenUnitCount: 0,
           revision: 1,
@@ -566,8 +544,6 @@ describe("công cụ quy tắc và ô nhập thập phân", () => {
           ruleTemplateCode: null,
           inputMode: "PART_TOTAL",
           partTotal: 10,
-          status: "OFFICIAL",
-          source: "THPTQG_LITERATURE_2025",
         },
       ],
     };
@@ -586,5 +562,29 @@ describe("công cụ quy tắc và ô nhập thập phân", () => {
     expect(liveSplit.cellMax).toBe(12);
     expect(liveSplit.blockPoints).toEqual([]);
     expect(liveSplit.maxPerQuestion).toBeCloseTo(12 / 7, 5);
+  });
+
+  it("groupUnitsByPart: nhóm nhẹ môn theo tiêu đề phần cho đề nhiều phần BY_SUBJECT, giữ phẳng cho 1 môn hoặc BY_PART", () => {
+    const units = [
+      makeUnit({ unitId: "TOAN", name: "Toán học", questionCount: 50, actualTotal: 50, targetScale: 50 }),
+      makeUnit({ unitId: "LY", name: "Vật lí", subjectCodes: ["LY"], questionCount: 17, actualTotal: 17, targetScale: 17 }),
+      makeUnit({ unitId: "HOA", name: "Hóa học", subjectCodes: ["HOA"], questionCount: 17, actualTotal: 17, targetScale: 17 }),
+    ];
+    const cells = [
+      makeCell({ cellKey: "p1|TOAN|SINGLE_CHOICE", unitId: "TOAN", partId: "p1", partName: "Phần 1: Tư duy định lượng", partOrder: 1, subjectCode: "TOAN" }),
+      makeCell({ cellKey: "p3|LY|SINGLE_CHOICE", unitId: "LY", partId: "p3", partName: "Phần 3: Khoa học", partOrder: 3, subjectCode: "LY" }),
+      makeCell({ cellKey: "p3|HOA|SINGLE_CHOICE", unitId: "HOA", partId: "p3", partName: "Phần 3: Khoa học", partOrder: 3, subjectCode: "HOA" }),
+    ];
+    const grouped = groupUnitsByPart("BY_SUBJECT", units, cells);
+    expect(grouped).toHaveLength(2);
+    expect(grouped[0]).toMatchObject({ partId: "p1", partName: "Phần 1: Tư duy định lượng" });
+    expect(grouped[0]!.units.map((u) => u.unitId)).toEqual(["TOAN"]);
+    expect(grouped[1]).toMatchObject({ partId: "p3", partName: "Phần 3: Khoa học" });
+    expect(grouped[1]!.units.map((u) => u.unitId)).toEqual(["LY", "HOA"]);
+
+    // BY_PART giữ 1 nhóm phẳng không tiêu đề phần
+    const flatByPart = groupUnitsByPart("BY_PART", units, cells);
+    expect(flatByPart).toHaveLength(1);
+    expect(flatByPart[0]!.partName).toBeNull();
   });
 });

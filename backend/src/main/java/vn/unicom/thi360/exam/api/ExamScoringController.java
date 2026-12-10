@@ -38,8 +38,8 @@ public class ExamScoringController {
     @PutMapping("/{examId}/scoring")
     @RequirePermission(Permissions.EXAM_MODIFY)
     @Operation(operationId = "updateExamScoring",
-            summary = "Lưu ghi đè biểu điểm của bài (cấp môn và cấp phần theo dạng câu)",
-            description = "Lỗi định dạng trả 422 EXAM_SCORING_INVALID. Quy tắc Quy ước/Chưa xác định vẫn lưu được. Sai revision trả 412.")
+            summary = "Lưu ghi đè biểu điểm của bài (theo phần của môn và dạng câu)",
+            description = "Lỗi định dạng trả 422 EXAM_SCORING_INVALID. Sai revision trả 412.")
     public ExamScoringApi.Response update(@PathVariable UUID examId,
             @Valid @RequestBody ExamScoringApi.UpdateRequest request) {
         return scoring.update(examId, request);

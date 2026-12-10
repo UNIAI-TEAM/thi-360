@@ -3,6 +3,7 @@ package vn.unicom.thi360.attempt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -157,10 +158,10 @@ class PreviewGradingIT extends AbstractAttemptDsIT {
                 """.formatted(subject.code()), 3);
         insertScoring(examId, """
                 [{"scope":"PART","partId":"p1","subjectCode":"%s","questionType":"SINGLE_CHOICE",
-                  "inputMode":"PER_QUESTION","status":"OFFICIAL",
+                  "inputMode":"PER_QUESTION",
                   "rule":{"mode":"FIXED_POINTS","points":1,"wrongPoints":0,"blankPoints":0}},
                  {"scope":"PART","partId":"p1","subjectCode":"%s","questionType":"ESSAY",
-                  "inputMode":"PER_QUESTION","status":"OFFICIAL",
+                  "inputMode":"PER_QUESTION",
                   "rule":{"mode":"MANUAL","points":5}}]
                 """.formatted(subject.code(), subject.code()));
 
@@ -730,7 +731,7 @@ class PreviewGradingIT extends AbstractAttemptDsIT {
         // UNI-1744 v2: the exam's scoring gives half the points to one of the two correct options.
         insertScoring(bcaExam, """
                 [{"scope":"PART","partId":"p1","subjectCode":"%s","questionType":"MULTIPLE_CHOICE",
-                  "inputMode":"PER_QUESTION","status":"CONVENTION",
+                  "inputMode":"PER_QUESTION",
                   "rule":{"mode":"MULTI_ANSWER","points":1,
                     "multiAnswer":{"tables":{"2":[0.5,1]},"wrongPolicy":"ZERO_QUESTION"},"blankPoints":0}}]
                 """.formatted(subject.code()));
@@ -880,11 +881,11 @@ class PreviewGradingIT extends AbstractAttemptDsIT {
         // UNI-1744 v2: partial credit for two of three correct options is a level in the exam's multi-answer table.
         insertScoring(vsatExam, """
                 [{"scope":"PART","partId":"p1","subjectCode":"%s","questionType":"MULTIPLE_CHOICE",
-                  "inputMode":"PER_QUESTION","status":"CONVENTION",
+                  "inputMode":"PER_QUESTION",
                   "rule":{"mode":"MULTI_ANSWER","points":3,
                     "multiAnswer":{"tables":{"3":[1,2,3]},"wrongPolicy":"ZERO_QUESTION"},"blankPoints":0}},
                  {"scope":"PART","partId":"p1","subjectCode":"%s","questionType":"MULTIPLE_CHOICE",
-                  "inputMode":"PER_QUESTION","status":"CONVENTION",
+                  "inputMode":"PER_QUESTION",
                   "rule":{"mode":"MULTI_ANSWER","points":1,
                     "multiAnswer":{"tables":{"3":[0.3333,0.6667,1]},"wrongPolicy":"ZERO_QUESTION"},"blankPoints":0}}]
                 """.formatted(s1.code(), s2.code()));
@@ -911,6 +912,59 @@ class PreviewGradingIT extends AbstractAttemptDsIT {
         // 2 + 0.6667 (the levels as entered) = 2.6667, not rounded to 2.67 (UNI-3077)
         assertThat(res.path("rawScore").decimalValue()).isEqualByComparingTo("2.6667");
         assertThat(res.path("maxScore").decimalValue()).isEqualByComparingTo("4.00");
+    }
+
+    @Test
+    void gradesPerSubjectOverridesInSamePart() throws Exception {
+        Subject s1 = createSubject();
+        Subject s2 = createSubject();
+        UUID q1 = insertSingleChoice(s1, false);
+        UUID q2 = insertSingleChoice(s2, false);
+
+        UUID examId = insertCustomExam("BCA", "SHARED", 60, """
+                [{"id":"p1","order":1,"name":"Part 1","questionCount":2,"maxPoints":4.00,"participation":{"mode":"ALL"},
+                  "sections":[
+                    {"id":"s1","subjectCode":"%s","questionCount":1,
+                      "blocks":[{"id":"b1","name":"SC S1","questionType":"SINGLE_CHOICE","questionCount":1}]},
+                    {"id":"s2","subjectCode":"%s","questionCount":1,
+                      "blocks":[{"id":"b2","name":"SC S2","questionType":"SINGLE_CHOICE","questionCount":1}]}
+                  ]}]
+                """.formatted(s1.code(), s2.code()), 2);
+
+        long rev = jdbc.queryForObject("SELECT revision FROM exam.exam WHERE id = ?", Long.class, examId);
+        String putBody = """
+                {"expectedRevision":%d,"overrides":[
+                  {"scope":"PART","partId":"p1","subjectCode":"%s","questionType":"SINGLE_CHOICE",
+                   "inputMode":"PER_QUESTION",
+                   "rule":{"mode":"FIXED_POINTS","points":2.5,"wrongPoints":0,"blankPoints":0}},
+                  {"scope":"PART","partId":"p1","subjectCode":"%s","questionType":"SINGLE_CHOICE",
+                   "inputMode":"PER_QUESTION",
+                   "rule":{"mode":"FIXED_POINTS","points":1.5,"wrongPoints":0,"blankPoints":0}}
+                ]}
+                """.formatted(rev, s1.code(), s2.code());
+
+        JsonNode saved = json(mockMvc.perform(put("/api/v1/admin/exams/{id}/scoring", examId)
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(putBody))
+                .andExpect(status().isOk())
+                .andReturn());
+        assertThat(saved.path("setupMode").asText()).isEqualTo("BY_SUBJECT");
+        assertThat(saved.path("units")).hasSize(2);
+        assertThat(saved.path("examTotal").decimalValue()).isEqualByComparingTo("4");
+
+        UUID previewId = generatePreview(examId);
+        Map<String, Object> answers = new LinkedHashMap<>();
+        answers.put(q1.toString(), Map.of("type", "SINGLE_CHOICE", "optionId", "a"));
+        answers.put(q2.toString(), Map.of("type", "SINGLE_CHOICE", "optionId", "a"));
+
+        JsonNode res = gradeOk(examId, previewId, answers);
+        assertThat(res.path("rawScore").decimalValue()).isEqualByComparingTo("4.00");
+        assertThat(res.path("maxScore").decimalValue()).isEqualByComparingTo("4.00");
+        assertThat(findGradedItem(res.path("items"), q1).path("earnedPoints").decimalValue())
+                .isEqualByComparingTo("2.50");
+        assertThat(findGradedItem(res.path("items"), q2).path("earnedPoints").decimalValue())
+                .isEqualByComparingTo("1.50");
     }
 
     private UUID insertMultipleChoicePartialThreeCorrect(Subject subject, BigDecimal points) {

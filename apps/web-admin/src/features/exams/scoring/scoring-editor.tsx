@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useUnsavedChangesGuard } from "@/features/shell/unsaved-changes-guard";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { EditorStepToolbar } from "../components/editor-step-toolbar";
@@ -30,6 +30,7 @@ import {
   draftOf,
   evaluateLiveCells,
   evaluateLiveUnits,
+  groupUnitsByPart,
   unitDisplayName,
   hasInvalidRuleShape,
   isDraftDirty,
@@ -46,7 +47,7 @@ import { RuleEditorDrawer, type RuleEditorTarget } from "./rule-editor-drawer";
 import { formatDistinctBlockPoints, ruleSummary } from "./rule-summary";
 import { ScoringSettingsCard } from "./scoring-settings-card";
 import { ScoringTrialCard } from "./scoring-trial-card";
-import type { ExamScoring, InputMode, KindDefault, ScoringDraft, ScoringStatus, ScoringUnit } from "./types";
+import type { ExamScoring, InputMode, KindDefault, ScoringDraft, ScoringUnit } from "./types";
 
 type SubmitIntent = "continue" | "review" | "exit" | "leave" | "save";
 
@@ -58,15 +59,9 @@ interface ScoringEditorProps {
   onSaved: () => void;
 }
 
-function statusTone(status: ScoringStatus | null): StatusTone {
-  if (status === "OFFICIAL") return "success";
-  if (status === "CONVENTION") return "warning";
-  return "danger";
-}
-
 /**
- * Màn hình 3 cột bước 3 "Thiết lập điểm" (UNI-1744 v2 mục 5):
- * - Cột trái: thẻ tổng hợp + danh sách môn (hoặc phần với HSA, VACT, TSA, BCA, QDA).
+ * Màn hình 3 cột bước 3 "Thiết lập điểm" (UNI-1744):
+ * - Cột trái: thẻ tổng hợp + danh sách môn (hoặc danh sách phần với H-SCA Tiếng Anh / đề không gắn môn).
  * - Cột giữa trên: bộ quy tắc mặc định của loại đề.
  * - Cột giữa dưới: bảng điểm của môn/phần đang chọn + công tắc Điểm mỗi câu / Tổng điểm phần.
  * - Cột phải: kiểm tra tự động + thao tác nhanh (sao chép nhiều môn/phần, khôi phục toàn bộ, Hoàn tất bước 3).
@@ -100,19 +95,23 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
     () => evaluateLiveUnits(scoring, liveCells).map((u) => ({ ...u, name: unitDisplayName(u, subjectName) })),
     [scoring, liveCells, subjectName],
   );
+  const unitGroups = useMemo(
+    () => groupUnitsByPart(scoring.setupMode, liveUnits, scoring.cells),
+    [scoring.setupMode, liveUnits, scoring.cells],
+  );
+  const orderedUnits = useMemo(() => unitGroups.flatMap((g) => g.units), [unitGroups]);
+  const unitIndexById = useMemo(() => new Map(orderedUnits.map((u, idx) => [u.unitId, idx])), [orderedUnits]);
 
-  const activeUnitId = liveUnits.some((u) => u.unitId === selectedUnitId)
+  const activeUnitId = orderedUnits.some((u) => u.unitId === selectedUnitId)
     ? selectedUnitId
-    : (liveUnits[0]?.unitId ?? "");
-  const activeUnit: ScoringUnit | null = liveUnits.find((u) => u.unitId === activeUnitId) ?? null;
+    : (orderedUnits[0]?.unitId ?? "");
+  const activeUnit: ScoringUnit | null = orderedUnits.find((u) => u.unitId === activeUnitId) ?? null;
   const activeCells = liveCells.filter((lc) => lc.cell.unitId === activeUnitId);
 
   // Kiểm tra tự động tức thì trên bản đang soạn
-  const mismatchedUnits = liveUnits.filter((u) => !u.scaleMatch);
+  const mismatchedUnits = orderedUnits.filter((u) => !u.scaleMatch);
   const scaleMatched = mismatchedUnits.length === 0;
   const allTypesHaveRules = liveCells.filter((lc) => !lc.cell.omitted).every((lc) => lc.missing.length === 0);
-  const conventionCount = liveCells.filter((lc) => !lc.cell.omitted && lc.status === "CONVENTION").length;
-  const undefinedCount = liveCells.filter((lc) => !lc.cell.omitted && lc.status === "UNDEFINED").length;
   const needsReviewCount = liveCells.filter((lc) => !lc.cell.omitted && lc.needsReview).length;
   const hasInvalidShape = liveCells
     .filter((lc) => !lc.cell.omitted)
@@ -120,11 +119,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
   const hasBlockingBand = draft.settings.bands.some(
     (b) => b.from === null || b.to === null || b.from > b.to || !b.label.trim(),
   );
-  const hasPoolTypePointsMismatch =
-    !dirty &&
-    liveCells.some(
-      (lc) => !lc.cell.omitted && lc.cell.issues.some((i) => i.code === "SCORING_POOL_TYPE_POINTS_MISMATCH"),
-    );
   const canCompleteStep3 =
     scaleMatched && allTypesHaveRules && !hasInvalidShape && !hasBlockingBand && (dirty || scoring.checks.canCompleteStep3);
 
@@ -200,8 +194,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
       initialTemplateCode: kd.ruleTemplateCode,
       initialInputMode: "PER_QUESTION",
       initialPartTotal: null,
-      initialStatus: kd.status,
-      initialSource: kd.source,
     });
   };
 
@@ -229,8 +221,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
       initialTemplateCode: lc.ruleTemplateCode,
       initialInputMode,
       initialPartTotal,
-      initialStatus: lc.status ?? "CONVENTION",
-      initialSource: lc.source,
     });
   };
 
@@ -246,8 +236,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
         ruleTemplateCode: null,
         inputMode: "PART_TOTAL",
         partTotal: totalValue,
-        status: lc.status ?? "CONVENTION",
-        source: lc.source ?? t("inlinePartTotalSource"),
       }),
     );
   };
@@ -366,76 +354,90 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                 {isByPart ? t("left.partsListTitle") : t("left.subjectsListTitle")}
               </h3>
               <ul className="flex flex-col gap-1.5" role="listbox" aria-label={isByPart ? t("left.partsListTitle") : t("left.subjectsListTitle")}>
-                {liveUnits.map((unit, unitIndex) => {
-                  const selected = unit.unitId === activeUnitId;
-                  const scoreBadgeText =
-                    unit.targetScale !== null
-                      ? `${unit.actualTotal === null ? "—" : n(unit.actualTotal)}/${n(unit.targetScale)}`
-                      : unit.actualTotal === null
-                        ? "—"
-                        : n(unit.actualTotal);
-                  const badgeTone: StatusTone =
-                    !unit.scaleMatch || unit.missingRuleCount > 0 ? "danger" : "success";
-
-                  return (
-                    <li key={unit.unitId} role="presentation">
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={selected}
-                        data-testid={`scoring-unit-${unit.unitId}`}
-                        onClick={() => setSelectedUnitId(unit.unitId)}
-                        onKeyDown={(e) => {
-                          let nextIdx = -1;
-                          if (e.key === "ArrowDown") nextIdx = (unitIndex + 1) % liveUnits.length;
-                          else if (e.key === "ArrowUp") nextIdx = (unitIndex - 1 + liveUnits.length) % liveUnits.length;
-                          else if (e.key === "Home") nextIdx = 0;
-                          else if (e.key === "End") nextIdx = liveUnits.length - 1;
-                          if (nextIdx >= 0) {
-                            e.preventDefault();
-                            const nextUnit = liveUnits[nextIdx];
-                            if (nextUnit) setSelectedUnitId(nextUnit.unitId);
-                            const options = e.currentTarget
-                              .closest('[role="listbox"]')
-                              ?.querySelectorAll<HTMLElement>('[role="option"]');
-                            options?.[nextIdx]?.focus();
-                          }
-                        }}
-                        className={
-                          selected
-                            ? "flex w-full flex-col gap-1.5 rounded-lg border border-primary-600 bg-primary-50 px-3 py-2.5 text-left transition-colors"
-                            : "flex w-full flex-col gap-1.5 rounded-lg border border-transparent bg-subtle/40 px-3 py-2.5 text-left transition-colors hover:border-border hover:bg-subtle"
-                        }
+                {unitGroups.map((group) => (
+                  <Fragment key={group.partId ?? "__flat__"}>
+                    {group.partName ? (
+                      <li
+                        role="presentation"
+                        className="px-1.5 pt-2 first:pt-0.5 text-caption font-medium text-text-muted"
+                        data-testid={`scoring-part-group-${group.partId}`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="min-w-0 font-medium text-text-primary">{unit.name}</span>
-                          <StatusChip tone={badgeTone} className="shrink-0 tabular-nums">
-                            {scoreBadgeText}
-                          </StatusChip>
-                        </div>
-                        {isByPart && unit.subjectCodes.length > 1 ? (
-                          <span className="text-caption text-text-muted">{unit.subjectCodes.map(subjectName).join(" · ")}</span>
-                        ) : null}
-                        <div className="flex flex-wrap items-center gap-1">
-                          <span className="text-caption text-text-muted tabular-nums">
-                            {t("left.questions", { count: unit.questionCount })}
-                          </span>
-                          {unit.hasOverride ? (
-                            <Chip variant="tag" className="h-5 px-1.5 text-caption">
-                              {t("left.hasOverride")}
-                            </Chip>
-                          ) : null}
-                          {!unit.scaleMatch ? (
-                            <StatusChip tone="danger">{t("left.mismatch")}</StatusChip>
-                          ) : null}
-                          {unit.needsReview ? (
-                            <StatusChip tone="danger">{t("left.needsReview")}</StatusChip>
-                          ) : null}
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
+                        {group.partName}
+                      </li>
+                    ) : null}
+                    {group.units.map((unit) => {
+                      const unitIndex = unitIndexById.get(unit.unitId) ?? 0;
+                      const selected = unit.unitId === activeUnitId;
+                      const scoreBadgeText =
+                        unit.targetScale !== null
+                          ? `${unit.actualTotal === null ? "—" : n(unit.actualTotal)}/${n(unit.targetScale)}`
+                          : unit.actualTotal === null
+                            ? "—"
+                            : n(unit.actualTotal);
+                      const badgeTone: StatusTone =
+                        !unit.scaleMatch || unit.missingRuleCount > 0 ? "danger" : "success";
+
+                      return (
+                        <li key={unit.unitId} role="presentation">
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            data-testid={`scoring-unit-${unit.unitId}`}
+                            onClick={() => setSelectedUnitId(unit.unitId)}
+                            onKeyDown={(e) => {
+                              let nextIdx = -1;
+                              if (e.key === "ArrowDown") nextIdx = (unitIndex + 1) % orderedUnits.length;
+                              else if (e.key === "ArrowUp") nextIdx = (unitIndex - 1 + orderedUnits.length) % orderedUnits.length;
+                              else if (e.key === "Home") nextIdx = 0;
+                              else if (e.key === "End") nextIdx = orderedUnits.length - 1;
+                              if (nextIdx >= 0) {
+                                e.preventDefault();
+                                const nextUnit = orderedUnits[nextIdx];
+                                if (nextUnit) setSelectedUnitId(nextUnit.unitId);
+                                const options = e.currentTarget
+                                  .closest('[role="listbox"]')
+                                  ?.querySelectorAll<HTMLElement>('[role="option"]');
+                                options?.[nextIdx]?.focus();
+                              }
+                            }}
+                            className={
+                              selected
+                                ? "flex w-full flex-col gap-1.5 rounded-lg border border-primary-600 bg-primary-50 px-3 py-2.5 text-left transition-colors"
+                                : "flex w-full flex-col gap-1.5 rounded-lg border border-transparent bg-subtle/40 px-3 py-2.5 text-left transition-colors hover:border-border hover:bg-subtle"
+                            }
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="min-w-0 font-medium text-text-primary">{unit.name}</span>
+                              <StatusChip tone={badgeTone} className="shrink-0 tabular-nums">
+                                {scoreBadgeText}
+                              </StatusChip>
+                            </div>
+                            {isByPart && unit.subjectCodes.length > 1 ? (
+                              <span className="text-caption text-text-muted">{unit.subjectCodes.map(subjectName).join(" · ")}</span>
+                            ) : null}
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="text-caption text-text-muted tabular-nums">
+                                {t("left.questions", { count: unit.questionCount })}
+                              </span>
+                              {unit.hasOverride ? (
+                                <Chip variant="tag" className="h-5 px-1.5 text-caption">
+                                  {t("left.hasOverride")}
+                                </Chip>
+                              ) : null}
+                              {!unit.scaleMatch ? (
+                                <StatusChip tone="danger">{t("left.mismatch")}</StatusChip>
+                              ) : null}
+                              {unit.needsReview ? (
+                                <StatusChip tone="danger">{t("left.needsReview")}</StatusChip>
+                              ) : null}
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </Fragment>
+                ))}
               </ul>
             </Card>
           </aside>
@@ -445,14 +447,9 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
             {/* 5.2 Cột giữa, trên: Bộ quy tắc mặc định của loại đề */}
             <Card className="flex flex-col gap-3" data-testid="scoring-kind-defaults">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-title font-semibold text-text-primary">
-                    {t("defaults.title", { kind: scoring.source?.kindCode ?? t("customKind") })}
-                  </h2>
-                  <StatusChip tone={statusTone(scoring.kindDefaultsStatus)}>
-                    {t(`dataStatus.${scoring.kindDefaultsStatus}`)}
-                  </StatusChip>
-                </div>
+                <h2 className="text-title font-semibold text-text-primary">
+                  {t("defaults.title", { kind: scoring.source?.kindCode ?? t("customKind") })}
+                </h2>
                 <span className="text-caption text-text-muted">{t("defaults.subtitle")}</span>
               </div>
 
@@ -479,11 +476,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                           <tr key={kd.questionType} className="border-t border-border align-top">
                             <td className="px-3 py-2.5 font-medium text-text-primary">
                               <div>{t(`types.${kd.questionType}`)}</div>
-                              {kd.status !== "OFFICIAL" ? (
-                                <StatusChip tone={statusTone(kd.status)} className="mt-1">
-                                  {t(`dataStatus.${kd.status}`)}
-                                </StatusChip>
-                              ) : null}
                             </td>
                             <td className="px-3 py-2.5">
                               <div className="text-text-primary">{ruleSummary(kd.rule, t, n)}</div>
@@ -491,9 +483,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                                 <div className="mt-0.5 text-caption text-primary-text">
                                   {t("defaults.sharedTemplate", { name: kd.ruleTemplateName })}
                                 </div>
-                              ) : null}
-                              {kd.source ? (
-                                <div className="text-caption text-text-muted">{kd.source}</div>
                               ) : null}
                             </td>
                             <td className="px-3 py-2.5 text-caption text-text-secondary tabular-nums">
@@ -647,9 +636,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                                     {t("inheritance.inherit")}
                                   </StatusChip>
                                 )}
-                                {lc.status && lc.status !== "OFFICIAL" && !cell.omitted ? (
-                                  <StatusChip tone={statusTone(lc.status)}>{t(`dataStatus.${lc.status}`)}</StatusChip>
-                                ) : null}
                                 {lc.needsReview ? (
                                   <StatusChip tone="danger">{t("status.review")}</StatusChip>
                                 ) : null}
@@ -675,13 +661,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                                       .map((f) => t(`missingFields.${f.replaceAll(".", "_")}`))
                                       .join(", "),
                                   })}
-                                </div>
-                              ) : null}
-                              {!dirty &&
-                              !cell.omitted &&
-                              cell.issues.some((i) => i.code === "SCORING_POOL_TYPE_POINTS_MISMATCH") ? (
-                                <div className="mt-0.5 text-caption text-danger" role="alert">
-                                  {t("issues.SCORING_POOL_TYPE_POINTS_MISMATCH")}
                                 </div>
                               ) : null}
                             </td>
@@ -827,19 +806,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                 <CheckRow ok={scaleMatched} label={t("right.checkScale")} />
                 <CheckRow ok={scoring.checks.questionCountMatched} label={t("right.checkQuestionCount")} />
                 <CheckRow ok={allTypesHaveRules} label={t("right.checkAllTypes")} />
-                <li className="flex items-start gap-2">
-                  <CircleAlert
-                    aria-hidden
-                    className={
-                      conventionCount + undefinedCount > 0
-                        ? "mt-0.5 size-4 shrink-0 text-warning"
-                        : "mt-0.5 size-4 shrink-0 text-success"
-                    }
-                  />
-                  <span className="text-text-secondary">
-                    {t("right.checkUnverified", { convention: conventionCount, undefined: undefinedCount })}
-                  </span>
-                </li>
                 {needsReviewCount > 0 ? (
                   <li className="flex items-start gap-2 text-danger">
                     <XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -919,11 +885,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                     </Button>
                     {!canCompleteStep3 ? (
                       <p className="mt-1.5 text-caption text-danger" role="status">
-                        {!scaleMatched
-                          ? t("right.lockedByScale")
-                          : hasPoolTypePointsMismatch
-                            ? t("issues.SCORING_POOL_TYPE_POINTS_MISMATCH")
-                            : t("right.lockedByMissing")}
+                        {!scaleMatched ? t("right.lockedByScale") : t("right.lockedByMissing")}
                       </p>
                     ) : null}
                   </div>
@@ -957,7 +919,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
         revision={scoring.revision}
         open={copyOpen}
         sourceUnit={activeUnit}
-        units={liveUnits}
+        units={orderedUnits}
         onClose={() => setCopyOpen(false)}
       />
 

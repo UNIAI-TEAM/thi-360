@@ -40,13 +40,6 @@ public class ScoringRuleTemplate {
     @Column(name = "rule", nullable = false, columnDefinition = "jsonb")
     private ScoringRule rule;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false)
-    private ScoringStatus status;
-
-    @Column(name = "source")
-    private String source;
-
     @Column(name = "updated_by")
     private UUID updatedBy;
 
@@ -61,16 +54,14 @@ public class ScoringRuleTemplate {
     }
 
     public ScoringRuleTemplate(String code, String name, String nameEn, QuestionType questionType, ScoringRule rule,
-            ScoringStatus status, String source, UUID updatedBy, Instant updatedAt) {
+            UUID updatedBy, Instant now) {
         this.code = code;
         this.name = name;
         this.nameEn = nameEn;
         this.questionType = questionType;
         this.rule = rule;
-        this.status = status;
-        this.source = source;
         this.updatedBy = updatedBy;
-        this.updatedAt = updatedAt;
+        this.updatedAt = now;
     }
 
     public String getCode() { return code; }
@@ -78,19 +69,14 @@ public class ScoringRuleTemplate {
     public String getNameEn() { return nameEn; }
     public QuestionType getQuestionType() { return questionType; }
     public ScoringRule getRule() { return rule; }
-    public ScoringStatus getStatus() { return status; }
-    public String getSource() { return source; }
     public UUID getUpdatedBy() { return updatedBy; }
     public Instant getUpdatedAt() { return updatedAt; }
     public long getRevision() { return revision; }
 
-    public void update(String name, String nameEn, ScoringRule rule, ScoringStatus status, String source, UUID actorId,
-            Instant now) {
+    public void update(String name, String nameEn, ScoringRule rule, UUID actorId, Instant now) {
         if (name != null && !name.isBlank()) this.name = name;
         if (nameEn != null) this.nameEn = nameEn;
         this.rule = rule;
-        this.status = status;
-        this.source = source;
         this.updatedBy = actorId;
         this.updatedAt = now;
     }

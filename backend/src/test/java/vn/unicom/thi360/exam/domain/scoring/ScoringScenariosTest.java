@@ -169,7 +169,7 @@ class ScoringScenariosTest {
                         QuestionType.MULTIPLE_CHOICE,
                         ScoringRule.multiAnswer(dec("0.25"), new ScoringRule.MultiAnswerConfig(
                                 tables, ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG, BigDecimal.ZERO)),
-                        null, ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.OFFICIAL, "bad 0")),
+                        null, ExamScoringSheet.InputMode.PER_QUESTION, null)),
                 List.of(), ScoringSettings.defaults());
         assertThat(ScoringEvaluation.evaluate(mcDoc, badZeroPenalty, STANDARD, ScoringEvaluation.Context.minimal("SP2E"))
                 .allIssues()).extracting(ScoringEvaluation.Issue::code)
@@ -180,7 +180,7 @@ class ScoringScenariosTest {
                         QuestionType.MULTIPLE_CHOICE,
                         ScoringRule.multiAnswer(dec("0.25"), new ScoringRule.MultiAnswerConfig(
                                 tables, ScoringRule.WrongSelectionPolicy.DEDUCT_PER_WRONG, dec("0.5"))),
-                        null, ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.OFFICIAL, "bad > max")),
+                        null, ExamScoringSheet.InputMode.PER_QUESTION, null)),
                 List.of(), ScoringSettings.defaults());
         assertThat(ScoringEvaluation.evaluate(mcDoc, badHighPenalty, STANDARD, ScoringEvaluation.Context.minimal("SP2E"))
                 .allIssues()).extracting(ScoringEvaluation.Issue::code)
@@ -208,10 +208,10 @@ class ScoringScenariosTest {
         ExamScoringSheet layered = new ExamScoringSheet(source("THPTQG", null), null, List.of(
                 new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.SUBJECT, null, "TOAN",
                         QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.4")), null,
-                        ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.CONVENTION, "Ghi đè môn"),
+                        ExamScoringSheet.InputMode.PER_QUESTION, null),
                 new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p2", "TOAN",
                         QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.5")), null,
-                        ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.CONVENTION, "Ghi đè phần")),
+                        ExamScoringSheet.InputMode.PER_QUESTION, null)),
                 List.of(), ScoringSettings.defaults());
         ScoringEvaluation.Result r2 = ScoringEvaluation.evaluate(multiPartDoc, layered, STANDARD,
                 ScoringEvaluation.Context.minimal("THPTQG"));
@@ -224,13 +224,12 @@ class ScoringScenariosTest {
         ScoringCatalog updatedCatalog = new ScoringCatalog(
                 List.of(new ScoringCatalog.TemplateEntry(ScoringCatalog.TEMPLATE_TF_BGD_2025,
                         "Đúng/Sai bậc thang BGD 2025", "MOET 2025", QuestionType.TRUE_FALSE,
-                        ScoringRule.countTable(List.of(dec("0"), dec("0.2"), dec("0.4"), dec("0.6"), dec("1"))),
-                        ScoringStatus.OFFICIAL, "BGD mới")),
+                        ScoringRule.countTable(List.of(dec("0"), dec("0.2"), dec("0.4"), dec("0.6"), dec("1"))))),
                 List.of(
                         new ScoringCatalog.DefaultEntry("THPTQG", QuestionType.TRUE_FALSE,
-                                ScoringCatalog.TEMPLATE_TF_BGD_2025, null, ScoringStatus.OFFICIAL, "BGD"),
+                                ScoringCatalog.TEMPLATE_TF_BGD_2025, null),
                         new ScoringCatalog.DefaultEntry("SPT", QuestionType.TRUE_FALSE,
-                                ScoringCatalog.TEMPLATE_TF_BGD_2025, null, ScoringStatus.OFFICIAL, "SPT")));
+                                ScoringCatalog.TEMPLATE_TF_BGD_2025, null)));
         assertThat(ScoringRules.apply(updatedCatalog.resolve("THPTQG", QuestionType.TRUE_FALSE).rule(),
                 ScoringRules.Tally.units(4, 3, false)).earned()).isEqualByComparingTo("0.6");
         assertThat(ScoringRules.apply(updatedCatalog.resolve("SPT", QuestionType.TRUE_FALSE).rule(),
@@ -252,11 +251,10 @@ class ScoringScenariosTest {
                 .isEqualByComparingTo("0.75");
     }
 
-    // 03: H-SCA nhiều đáp án (Lead #4) + SP2E Toán nhiều đáp án (Lead #5) + SP2E GDKT&PL Đúng/Sai 0,8.
+    // 03: H-SCA nhiều đáp án (Lead #4) + SP2E Toán nhiều đáp án thiếu dữ liệu (Lead #5) + SP2E GDKT&PL Đúng/Sai 0,8.
     @Test
-    void scenario03_hscaOfficialMultiAnswerAndSp2eUndefinedAndEconLaw() {
+    void scenario03_hscaMultiAnswerAndSp2eIncompleteAndEconLaw() {
         ScoringCatalog.ResolvedDefault hsca = STANDARD.resolve("HSCA", QuestionType.MULTIPLE_CHOICE);
-        assertThat(hsca.status()).isEqualTo(ScoringStatus.OFFICIAL);
         ScoringRule hscaRule = hsca.rule();
         assertThat(ScoringRules.apply(hscaRule, ScoringRules.Tally.choices(1, 0, 3)).earned())
                 .isEqualByComparingTo("0.125");
@@ -267,15 +265,18 @@ class ScoringScenariosTest {
         assertThat(ScoringRules.apply(hscaRule, ScoringRules.Tally.choices(1, 1, 3)).earned())
                 .isEqualByComparingTo("0");
 
-        // SP2E Toán nhiều đáp án: Chưa xác định (UNDEFINED), chặn công bố cho tới khi nhập
+        // SP2E Toán nhiều đáp án: thiếu bảng điểm nhiều đáp án → chặn công bố qua SCORING_RULE_INCOMPLETE cho tới khi nhập
         ExamStructureDocument sp2eDoc = doc("{\"id\":\"b1\",\"questionType\":\"MULTIPLE_CHOICE\",\"questionCount\":5,"
                 + "\"requiredPointsPerQuestion\":0.25}");
         ExamScoringSheet sp2eSheet = ScoringDefaults.fromTemplate(source("SP2E", "SP2E_MATH_2026"), sp2eDoc, STANDARD);
         ScoringEvaluation.Result sp2eEval = ScoringEvaluation.evaluate(sp2eDoc, sp2eSheet, STANDARD,
                 ScoringEvaluation.Context.minimal("SP2E"));
-        assertThat(sp2eEval.cells().getFirst().status()).isEqualTo(ScoringStatus.UNDEFINED);
         assertThat(sp2eEval.blocking()).isTrue();
-        assertThat(sp2eEval.checks().undefinedRuleCount()).isEqualTo(1);
+        assertThat(sp2eEval.checks().allTypesHaveRules()).isFalse();
+        assertThat(sp2eEval.checks().canCompleteStep3()).isFalse();
+        assertThat(sp2eEval.allIssues()).extracting(ScoringEvaluation.Issue::code)
+                .contains("SCORING_RULE_INCOMPLETE")
+                .doesNotContain("SCORING_BASIS_INCOMPLETE");
 
         // SP2E GDKT&PL Đúng/Sai: mẫu TF_STAIRCASE_SP2E_08 (0 / 0,08 / 0,2 / 0,4 / 0,8)
         ExamStructureDocument econDoc = doc("{\"id\":\"b1\",\"questionType\":\"TRUE_FALSE\",\"questionCount\":6,"
@@ -323,12 +324,16 @@ class ScoringScenariosTest {
 
         ScoringEvaluation.Result eval = ScoringEvaluation.evaluate(vactDoc, vactSheet, STANDARD,
                 ScoringEvaluation.Context.of("VACT", "STANDARD", "FULL", dec("900")));
-        assertThat(eval.setupMode()).isEqualTo(ScoringEvaluation.SetupMode.BY_PART);
-        assertThat(eval.units().get(0).actualTotal()).isEqualByComparingTo("600");
-        assertThat(eval.units().get(0).targetScale()).isEqualByComparingTo("600");
-        assertThat(eval.units().get(1).actualTotal()).isEqualByComparingTo("300");
-        assertThat(eval.units().get(1).targetScale()).isEqualByComparingTo("300");
+        assertThat(eval.setupMode()).isEqualTo(ScoringEvaluation.SetupMode.BY_SUBJECT);
+        assertThat(eval.units()).extracting(ScoringEvaluation.UnitSummary::unitId)
+                .containsExactly("VIETNAMESE", "ANH", "TOAN");
+        assertThat(eval.units()).allSatisfy(u -> {
+            assertThat(u.actualTotal()).isEqualByComparingTo("300");
+            assertThat(u.targetScale()).isEqualByComparingTo("300");
+            assertThat(u.scaleMatch()).isTrue();
+        });
         assertThat(eval.examTotal()).isEqualByComparingTo("900");
+        assertThat(eval.examTargetScale()).isEqualByComparingTo("900");
         assertThat(eval.checks().scaleMatched()).isTrue();
         assertThat(eval.checks().canCompleteStep3()).isTrue();
         assertThat(eval.pointsByBlock().values()).allSatisfy(v -> assertThat(v).isEqualByComparingTo("10"));
@@ -350,13 +355,13 @@ class ScoringScenariosTest {
         ExamScoringSheet sheet = new ExamScoringSheet(source("THPTQG", null), null, List.of(
                 new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p1", "TOAN",
                         QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.5")), null,
-                        ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.CONVENTION, "SC"),
+                        ExamScoringSheet.InputMode.PER_QUESTION, null),
                 new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p1", "TOAN",
                         QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1")), null,
-                        ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.CONVENTION, "SA"),
+                        ExamScoringSheet.InputMode.PER_QUESTION, null),
                 new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.SUBJECT, null, "TOAN",
                         QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1")), null,
-                        ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.CONVENTION, "SA-SUB")),
+                        ExamScoringSheet.InputMode.PER_QUESTION, null)),
                 List.of(), ScoringSettings.defaults());
 
         ExamScoringSheet reconciled = ScoringSync.reconcile(sheet, after);
@@ -419,7 +424,7 @@ class ScoringScenariosTest {
         ExamScoringSheet partTotalSheet = new ExamScoringSheet(source("SP2E", "SP2E_ECON_LAW_2026"), null,
                 List.of(new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p1", "TOAN",
                         QuestionType.SINGLE_CHOICE, ScoringRule.fixed(null), null,
-                        ExamScoringSheet.InputMode.PART_TOTAL, dec("5.2"), ScoringStatus.OFFICIAL, "GDCD SP2E")),
+                        ExamScoringSheet.InputMode.PART_TOTAL, dec("5.2"))),
                 List.of(), ScoringSettings.defaults());
         ScoringEvaluation.Result eval = ScoringEvaluation.evaluate(gdcdDoc, partTotalSheet, STANDARD,
                 ScoringEvaluation.Context.minimal("SP2E"));
@@ -546,8 +551,7 @@ class ScoringScenariosTest {
                 List.of(new ExamScoringSheet.Override(
                         ExamScoringSheet.OverrideScope.PART, "p1", "TOAN", QuestionType.MULTIPLE_CHOICE,
                         ScoringDefaults.shellForPartTotal(baseMulti), null,
-                        ExamScoringSheet.InputMode.PART_TOTAL, dec("2.5"),
-                        ScoringStatus.CONVENTION, "Tổng phần 2,5 đ cho 5 câu")),
+                        ExamScoringSheet.InputMode.PART_TOTAL, dec("2.5"))),
                 List.of(),
                 ScoringSettings.defaults());
 
@@ -601,8 +605,7 @@ class ScoringScenariosTest {
                 List.of(new ExamScoringSheet.Override(
                         ExamScoringSheet.OverrideScope.PART, "p1", "TOAN", QuestionType.SINGLE_CHOICE,
                         ScoringDefaults.shellForPartTotal(ScoringRule.fixed(dec("1"))), null,
-                        ExamScoringSheet.InputMode.PART_TOTAL, dec("10"),
-                        ScoringStatus.CONVENTION, "Tổng 10 đ chia 7 câu")),
+                        ExamScoringSheet.InputMode.PART_TOTAL, dec("10"))),
                 List.of(),
                 ScoringSettings.defaults());
 
@@ -682,7 +685,7 @@ class ScoringScenariosTest {
         ExamScoringSheet changed = sheet.withOverrides(List.of(new ExamScoringSheet.Override(
                 ExamScoringSheet.OverrideScope.PART, "p1", "VAN", QuestionType.ESSAY,
                 ScoringDefaults.shellForPartTotal(ScoringRule.manual(dec("1"))), null,
-                ExamScoringSheet.InputMode.PART_TOTAL, dec("12"), ScoringStatus.OFFICIAL, "Đổi tổng 12")));
+                ExamScoringSheet.InputMode.PART_TOTAL, dec("12"))));
         ScoringEvaluation.Result eval12 = ScoringEvaluation.evaluate(doc, changed, STANDARD,
                 new ScoringEvaluation.Context("THPTQG", "STANDARD", "SUBJECT", dec("12"), changed));
         assertThat(eval12.cells().getFirst().preservesBlockPoints()).isFalse();
@@ -714,7 +717,7 @@ class ScoringScenariosTest {
                 List.of(new ExamScoringSheet.Override(
                         ExamScoringSheet.OverrideScope.PART, "p1", "TOAN", QuestionType.SINGLE_CHOICE,
                         ScoringDefaults.shellForPartTotal(ScoringRule.fixed(dec("0.25"))), null,
-                        ExamScoringSheet.InputMode.PART_TOTAL, dec("3.5"), ScoringStatus.CONVENTION, "Tổng 3,5")),
+                        ExamScoringSheet.InputMode.PART_TOTAL, dec("3.5"))),
                 List.of(), ScoringSettings.defaults());
 
         ScoringEvaluation.Result eval = ScoringEvaluation.evaluate(doc, sheet, STANDARD,
@@ -727,8 +730,8 @@ class ScoringScenariosTest {
     }
 
     @Test
-    void subjectPoolPartsCollapseToRequiredCountForBcaAndQda() {
-        // BCA phần 3: kho 4 môn × 15 câu trắc nghiệm (60 câu trên kho), thí sinh làm 1 môn = 15 câu / 15 điểm.
+    void subjectPoolPartsSeparateBySubjectForBcaAndQdaWithoutDoublingExamTotal() {
+        // BCA phần 3: kho 4 môn × 15 câu trắc nghiệm, mỗi môn là một đơn vị riêng 15/15; tổng đề chỉ cộng 1 nhánh (25 + 15 = 40).
         ExamStructureDocument bcaDoc = new ExamStructureCodec(MAPPER).read("""
                 {"parts":[
                   {"id":"p1","order":1,"name":"Tự luận Ngữ văn","questionCount":1,"questionCountRequired":1,"maxPoints":25,
@@ -749,31 +752,40 @@ class ScoringScenariosTest {
         ScoringEvaluation.Result bcaEval = ScoringEvaluation.evaluate(bcaDoc, bcaSheet, STANDARD,
                 ScoringEvaluation.Context.of("BCA", "STANDARD", "FULL", dec("40")));
 
-        var bcaPart3 = bcaEval.units().get(1);
-        assertThat(bcaPart3.questionCount()).isEqualTo(15);
-        assertThat(bcaPart3.actualTotal()).isEqualByComparingTo("15");
-        assertThat(bcaPart3.targetScale()).isEqualByComparingTo("15");
-        assertThat(bcaPart3.scaleMatch()).isTrue();
-        assertThat(bcaPart3.subjectCodes()).containsExactly("LY", "HOA", "SINH", "DIA");
+        assertThat(bcaEval.setupMode()).isEqualTo(ScoringEvaluation.SetupMode.BY_SUBJECT);
+        assertThat(bcaEval.units()).extracting(ScoringEvaluation.UnitSummary::unitId)
+                .containsExactly("VAN", "LY", "HOA", "SINH", "DIA");
+        for (int i = 1; i < bcaEval.units().size(); i++) {
+            var u = bcaEval.units().get(i);
+            assertThat(u.questionCount()).isEqualTo(15);
+            assertThat(u.actualTotal()).isEqualByComparingTo("15");
+            assertThat(u.targetScale()).isEqualByComparingTo("15");
+            assertThat(u.scaleMatch()).isTrue();
+        }
+        assertThat(bcaEval.examTotal()).isEqualByComparingTo("40");
+        assertThat(bcaEval.examTargetScale()).isEqualByComparingTo("40");
         assertThat(bcaEval.checks().questionCountMatched()).isTrue();
         assertThat(bcaEval.checks().scaleMatched()).isTrue();
         assertThat(bcaEval.checks().canCompleteStep3()).isTrue();
         assertThat(bcaEval.pointsByBlock().get("b-ly")).isEqualByComparingTo("1");
         assertThat(bcaEval.pointsByBlock().get("b-sinh")).isEqualByComparingTo("1");
 
-        // Ghi đè phần 3 lên 2 đ/câu → tổng 30/15, lệch thang và khóa bước 3; cả 4 khối kho đều nhận 2 đ/câu.
-        ExamScoringSheet bcaOverridden = bcaSheet.withOverrides(List.of(new ExamScoringSheet.Override(
-                ExamScoringSheet.OverrideScope.PART, "p3", null, QuestionType.SINGLE_CHOICE,
-                ScoringRule.fixed(dec("2")), null, ExamScoringSheet.InputMode.PER_QUESTION, null,
-                ScoringStatus.CONVENTION, "Thử ghi đè")));
-        ScoringEvaluation.Result bcaMismatch = ScoringEvaluation.evaluate(bcaDoc, bcaOverridden, STANDARD,
+        // Ghi đè riêng môn LY lên 2 đ/câu → chỉ LY thành 30/15 (lệch thang), HOA/SINH/DIA vẫn giữ 15/15 và 1 đ/câu.
+        ExamScoringSheet lyOverridden = bcaSheet.withOverrides(List.of(new ExamScoringSheet.Override(
+                ExamScoringSheet.OverrideScope.PART, "p3", "LY", QuestionType.SINGLE_CHOICE,
+                ScoringRule.fixed(dec("2")), null, ExamScoringSheet.InputMode.PER_QUESTION, null)));
+        ScoringEvaluation.Result bcaMismatch = ScoringEvaluation.evaluate(bcaDoc, lyOverridden, STANDARD,
                 ScoringEvaluation.Context.of("BCA", "STANDARD", "FULL", dec("40")));
         assertThat(bcaMismatch.units().get(1).actualTotal()).isEqualByComparingTo("30");
         assertThat(bcaMismatch.units().get(1).scaleMatch()).isFalse();
+        assertThat(bcaMismatch.units().get(2).actualTotal()).isEqualByComparingTo("15");
+        assertThat(bcaMismatch.units().get(2).scaleMatch()).isTrue();
+        assertThat(bcaMismatch.checks().mismatchedUnitIds()).containsExactly("LY");
         assertThat(bcaMismatch.checks().canCompleteStep3()).isFalse();
-        assertThat(bcaMismatch.pointsByBlock().get("b-dia")).isEqualByComparingTo("2");
+        assertThat(bcaMismatch.pointsByBlock().get("b-ly")).isEqualByComparingTo("2");
+        assertThat(bcaMismatch.pointsByBlock().get("b-dia")).isEqualByComparingTo("1");
 
-        // QDA phần 3: kho 6 môn (175 câu trên kho, 2 dạng SINGLE_CHOICE + SHORT_ANSWER), thí sinh làm 50 câu / 50 điểm.
+        // QDA phần 3: kho 6 môn (LY/HOA/SINH/SU/DIA 25 câu = 25/25, ANH 50 câu = 50/50); tổng phần/đề = 50/50.
         ExamStructureDocument qdaDoc = new ExamStructureCodec(MAPPER).read("""
                 {"parts":[
                   {"id":"p3","order":3,"name":"Khoa học hoặc Tiếng Anh","questionCount":50,"questionCountRequired":50,"maxPoints":50,
@@ -802,17 +814,21 @@ class ScoringScenariosTest {
         ScoringEvaluation.Result qdaEval = ScoringEvaluation.evaluate(qdaDoc, qdaSheet, STANDARD,
                 ScoringEvaluation.Context.of("QDA", "STANDARD", "FULL", dec("50")));
 
-        assertThat(qdaEval.cells()).hasSize(2);
-        assertThat(qdaEval.cells()).extracting(c -> c.cell().questionType())
-                .containsExactly(QuestionType.SINGLE_CHOICE, QuestionType.SHORT_ANSWER);
-        assertThat(qdaEval.cells()).extracting(c -> c.cell().requiredCount()).containsExactly(48, 2);
-        assertThat(qdaEval.cells()).extracting(c -> c.cell().onPaperCount()).containsExactly(172, 3);
-        var qdaUnit = qdaEval.units().getFirst();
-        assertThat(qdaUnit.questionCount()).isEqualTo(50);
-        assertThat(qdaUnit.actualTotal()).isEqualByComparingTo("50");
-        assertThat(qdaUnit.targetScale()).isEqualByComparingTo("50");
-        assertThat(qdaUnit.scaleMatch()).isTrue();
-        assertThat(qdaUnit.subjectCodes()).containsExactly("LY", "HOA", "SINH", "SU", "DIA", "ANH");
+        assertThat(qdaEval.setupMode()).isEqualTo(ScoringEvaluation.SetupMode.BY_SUBJECT);
+        assertThat(qdaEval.units()).extracting(ScoringEvaluation.UnitSummary::unitId)
+                .containsExactly("LY", "HOA", "SINH", "SU", "DIA", "ANH");
+        for (int i = 0; i < 5; i++) {
+            assertThat(qdaEval.units().get(i).questionCount()).isEqualTo(25);
+            assertThat(qdaEval.units().get(i).actualTotal()).isEqualByComparingTo("25");
+            assertThat(qdaEval.units().get(i).targetScale()).isEqualByComparingTo("25");
+            assertThat(qdaEval.units().get(i).scaleMatch()).isTrue();
+        }
+        assertThat(qdaEval.units().get(5).questionCount()).isEqualTo(50);
+        assertThat(qdaEval.units().get(5).actualTotal()).isEqualByComparingTo("50");
+        assertThat(qdaEval.units().get(5).targetScale()).isEqualByComparingTo("50");
+        assertThat(qdaEval.units().get(5).scaleMatch()).isTrue();
+        assertThat(qdaEval.examTotal()).isEqualByComparingTo("50");
+        assertThat(qdaEval.examTargetScale()).isEqualByComparingTo("50");
         assertThat(qdaEval.checks().questionCountMatched()).isTrue();
         assertThat(qdaEval.checks().scaleMatched()).isTrue();
         assertThat(qdaEval.checks().canCompleteStep3()).isTrue();
@@ -821,9 +837,8 @@ class ScoringScenariosTest {
     }
 
     @Test
-    void collapsedSubjectPoolPreservesPerBlockPointsWhenMatchingOneChoiceTotal() {
-        // Review 2c: BCA kho 4 môn, mỗi môn 10 câu × 1đ + 5 câu × 2đ = 20đ → tổng mặc định 20 (không phải 80),
-        // giữ nguyên điểm từng khối cho cả 4 môn, không báo "Lệch thang"; chỉ chia đều khi tác giả đổi tổng phần.
+    void subjectPoolPerSubjectPreservesBlockPointsAndAllowsSubjectOverride() {
+        // BCA kho 4 môn, mỗi môn 10 câu × 1đ + 5 câu × 2đ = 20đ → mỗi môn giữ điểm từng khối 1đ / 2đ, tổng 20/20.
         ExamStructureDocument bcaDoc = new ExamStructureCodec(MAPPER).read("""
                 {"parts":[
                   {"id":"p3","order":3,"name":"Trắc nghiệm tự chọn","questionCount":15,"questionCountRequired":15,"maxPoints":20,
@@ -849,193 +864,45 @@ class ScoringScenariosTest {
         ScoringEvaluation.Result eval = ScoringEvaluation.evaluate(bcaDoc, bcaSheet, STANDARD,
                 new ScoringEvaluation.Context("BCA", "STANDARD", "FULL", dec("20"), bcaSheet));
 
-        assertThat(eval.cells()).hasSize(1);
-        ScoringEvaluation.EvaluatedCell cell = eval.cells().getFirst();
-        assertThat(cell.inputMode()).isEqualTo(ExamScoringSheet.InputMode.PART_TOTAL);
-        assertThat(cell.partTotal()).isEqualByComparingTo("20");
-        assertThat(cell.cellMax()).isEqualByComparingTo("20");
-        assertThat(cell.preservesBlockPoints()).isTrue();
-        assertThat(cell.blockPoints()).extracting(ScoringEvaluation.BlockPoint::questionCount)
-                .containsExactly(10, 5);
-        assertThat(cell.blockPoints()).extracting(ScoringEvaluation.BlockPoint::pointsPerQuestion)
-                .containsExactly(dec("1"), dec("2"));
-        assertThat(cell.issues()).extracting(ScoringEvaluation.Issue::code)
-                .doesNotContain("SCORING_TOTAL_SPLIT_INEXACT");
-
-        var unit = eval.units().getFirst();
-        assertThat(unit.questionCount()).isEqualTo(15);
-        assertThat(unit.actualTotal()).isEqualByComparingTo("20");
-        assertThat(unit.targetScale()).isEqualByComparingTo("20");
-        assertThat(unit.scaleMatch()).isTrue();
+        assertThat(eval.cells()).hasSize(4);
+        assertThat(eval.units()).hasSize(4);
+        for (ScoringEvaluation.EvaluatedCell cell : eval.cells()) {
+            assertThat(cell.inputMode()).isEqualTo(ExamScoringSheet.InputMode.PART_TOTAL);
+            assertThat(cell.partTotal()).isEqualByComparingTo("20");
+            assertThat(cell.preservesBlockPoints()).isTrue();
+            assertThat(cell.blockPoints()).extracting(ScoringEvaluation.BlockPoint::pointsPerQuestion)
+                    .containsExactly(dec("1"), dec("2"));
+        }
+        assertThat(eval.examTotal()).isEqualByComparingTo("20");
+        assertThat(eval.examTargetScale()).isEqualByComparingTo("20");
         assertThat(eval.checks().scaleMatched()).isTrue();
         assertThat(eval.checks().canCompleteStep3()).isTrue();
-        assertThat(eval.blocking()).isFalse();
 
-        // Mọi khối của cả 4 môn đều giữ đúng 1đ / 2đ khi chấm và khi mirror lại cấu trúc.
         for (String subj : List.of("ly", "hoa", "sinh", "dia")) {
             assertThat(eval.pointsByBlock().get("b-" + subj + "-1")).isEqualByComparingTo("1");
             assertThat(eval.pointsByBlock().get("b-" + subj + "-2")).isEqualByComparingTo("2");
-            assertThat(eval.rulesByBlock().get("b-" + subj + "-1").points()).isEqualByComparingTo("1");
-            assertThat(eval.rulesByBlock().get("b-" + subj + "-2").points()).isEqualByComparingTo("2");
-        }
-        ExamStructureDocument mirrored = ScoringSync.mirror(bcaDoc, bcaSheet, STANDARD,
-                new ScoringEvaluation.Context("BCA", "STANDARD", "FULL", dec("20"), bcaSheet));
-        for (var sec : mirrored.parts().getFirst().subjectPool()) {
-            assertThat(sec.blocks().get(0).requiredPointsPerQuestion()).isEqualByComparingTo("1");
-            assertThat(sec.blocks().get(1).requiredPointsPerQuestion()).isEqualByComparingTo("2");
         }
 
-        // Khi tác giả đổi tổng phần 20 → 30 (khác tổng hiện tại) thì chia đều 30/15 = 2 đ/câu cho mọi khối.
-        ExamScoringSheet changed = bcaSheet.withOverrides(List.of(new ExamScoringSheet.Override(
-                ExamScoringSheet.OverrideScope.PART, "p3", null, QuestionType.SINGLE_CHOICE,
-                ScoringDefaults.shellForPartTotal(ScoringRule.fixed(dec("1"))), null,
-                ExamScoringSheet.InputMode.PART_TOTAL, dec("30"), ScoringStatus.CONVENTION, "Đổi tổng 30")));
-        ScoringEvaluation.Result eval30 = ScoringEvaluation.evaluate(bcaDoc, changed, STANDARD,
-                ScoringEvaluation.Context.of("BCA", "STANDARD", "FULL", dec("30")));
+        // Chỉ đổi tổng phần của môn LY sang 30 → chỉ LY chia đều 2 đ/câu, các môn khác vẫn giữ 1đ/2đ.
+        List<ExamScoringSheet.Override> updatedOverrides = bcaSheet.overrides().stream()
+                .map(ov -> "LY".equals(ov.subjectCode())
+                        ? new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p3", "LY",
+                                QuestionType.SINGLE_CHOICE, ScoringDefaults.shellForPartTotal(ScoringRule.fixed(dec("1"))),
+                                null, ExamScoringSheet.InputMode.PART_TOTAL, dec("30"))
+                        : ov)
+                .toList();
+        ScoringEvaluation.Result eval30 = ScoringEvaluation.evaluate(bcaDoc, bcaSheet.withOverrides(updatedOverrides),
+                STANDARD, new ScoringEvaluation.Context("BCA", "STANDARD", "FULL", dec("20"), bcaSheet));
         assertThat(eval30.cells().getFirst().preservesBlockPoints()).isFalse();
         assertThat(eval30.pointsByBlock().get("b-ly-1")).isEqualByComparingTo("2");
+        assertThat(eval30.pointsByBlock().get("b-ly-2")).isEqualByComparingTo("2");
+        assertThat(eval30.pointsByBlock().get("b-dia-1")).isEqualByComparingTo("1");
         assertThat(eval30.pointsByBlock().get("b-dia-2")).isEqualByComparingTo("2");
     }
 
     @Test
-    void mixedTypeSubjectPoolBlocksDifferentPerQuestionPointsAndIsOrderIndependent() {
-        // Review 2a + 2b: QDA với thứ tự kho SU, DIA, LY, HOA, SINH, ANH (đặt môn thuần TN lên trước KHTN).
-        ExamStructureDocument qdaReordered = new ExamStructureCodec(MAPPER).read("""
-                {"parts":[
-                  {"id":"p3","order":3,"name":"Khoa học hoặc Tiếng Anh","questionCount":50,"questionCountRequired":50,"maxPoints":50,
-                   "codeSource":{"source":"GLOBAL_LIST"},
-                   "subjectPool":[
-                     {"id":"s-su","subjectCode":"SU","questionCount":25,"blocks":[
-                       {"id":"b-su-sc","questionType":"SINGLE_CHOICE","questionCount":25,"requiredPointsPerQuestion":1}]},
-                     {"id":"s-dia","subjectCode":"DIA","questionCount":25,"blocks":[
-                       {"id":"b-dia-sc","questionType":"SINGLE_CHOICE","questionCount":25,"requiredPointsPerQuestion":1}]},
-                     {"id":"s-ly","subjectCode":"LY","questionCount":25,"blocks":[
-                       {"id":"b-ly-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
-                       {"id":"b-ly-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1}]},
-                     {"id":"s-hoa","subjectCode":"HOA","questionCount":25,"blocks":[
-                       {"id":"b-hoa-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
-                       {"id":"b-hoa-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1}]},
-                     {"id":"s-sinh","subjectCode":"SINH","questionCount":25,"blocks":[
-                       {"id":"b-sinh-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
-                       {"id":"b-sinh-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":1}]},
-                     {"id":"s-anh","subjectCode":"ANH","questionCount":50,"blocks":[
-                       {"id":"b-anh-sc","questionType":"SINGLE_CHOICE","questionCount":50,"requiredPointsPerQuestion":1}]}
-                   ]}
-                ]}
-                """);
-
-        // 1. Mặc định đồng nhất 1 đ/câu: không chặn, số câu theo dạng vẫn ổn định 48 TN / 2 TLN dù SU, DIA đứng đầu.
-        ExamScoringSheet defaultSheet = ScoringDefaults.fromTemplate(
-                new ExamScoringSheet.Source("QDA_FULL", "QDA", "FULL", null, null, null, null),
-                qdaReordered, STANDARD);
-        ScoringEvaluation.Result uniformEval = ScoringEvaluation.evaluate(qdaReordered, defaultSheet, STANDARD,
-                ScoringEvaluation.Context.of("QDA", "STANDARD", "FULL", dec("50")));
-        assertThat(uniformEval.cells()).extracting(c -> c.cell().questionType())
-                .containsExactly(QuestionType.SINGLE_CHOICE, QuestionType.SHORT_ANSWER);
-        assertThat(uniformEval.cells()).extracting(c -> c.cell().requiredCount()).containsExactly(48, 2);
-        assertThat(uniformEval.cells()).extracting(c -> c.cell().onPaperCount()).containsExactly(172, 3);
-        assertThat(uniformEval.checks().scaleMatched()).isTrue();
-        assertThat(uniformEval.checks().canCompleteStep3()).isTrue();
-        assertThat(uniformEval.blocking()).isFalse();
-        assertThat(uniformEval.allIssues()).extracting(ScoringEvaluation.Issue::code)
-                .doesNotContain(ScoringEvaluation.ISSUE_POOL_TYPE_POINTS_MISMATCH);
-
-        // 2. Đặt điểm/câu lệch giữa TN (tổng 46 → 46/48 đ/câu) và TLN (tổng 4 → 2 đ/câu):
-        // dù tổng 46 + 4 = 50 khớp thang nhưng KHXH/ANH chỉ đạt 50×46/48 = 47,92 → PHẢI chặn bước 3!
-        ExamScoringSheet splitMismatchSheet = defaultSheet.withOverrides(List.of(
-                new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p3", null,
-                        QuestionType.SINGLE_CHOICE, ScoringDefaults.shellForPartTotal(ScoringRule.fixed(dec("1"))),
-                        null, ExamScoringSheet.InputMode.PART_TOTAL, dec("46"), ScoringStatus.CONVENTION, "TN 46đ"),
-                new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p3", null,
-                        QuestionType.SHORT_ANSWER, ScoringDefaults.shellForPartTotal(ScoringRule.fixed(dec("1"))),
-                        null, ExamScoringSheet.InputMode.PART_TOTAL, dec("4"), ScoringStatus.CONVENTION, "TLN 4đ")));
-        ScoringEvaluation.Result splitBlocked = ScoringEvaluation.evaluate(qdaReordered, splitMismatchSheet, STANDARD,
-                ScoringEvaluation.Context.of("QDA", "STANDARD", "FULL", dec("50")));
-        assertThat(splitBlocked.units().getFirst().actualTotal()).isEqualByComparingTo("50");
-        assertThat(splitBlocked.checks().scaleMatched()).isTrue();
-        assertThat(splitBlocked.checks().canCompleteStep3()).isFalse();
-        assertThat(splitBlocked.blocking()).isTrue();
-        assertThat(splitBlocked.allIssues()).extracting(ScoringEvaluation.Issue::code)
-                .contains(ScoringEvaluation.ISSUE_POOL_TYPE_POINTS_MISMATCH);
-
-        // 3. Đặt điểm/câu theo PER_QUESTION khác nhau (TN 1đ, TLN 2đ): cũng chặn bước 3.
-        ExamScoringSheet perQuestionMismatch = defaultSheet.withOverrides(List.of(
-                new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART, "p3", null,
-                        QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("2")), null,
-                        ExamScoringSheet.InputMode.PER_QUESTION, null, ScoringStatus.CONVENTION, "TLN 2đ")));
-        ScoringEvaluation.Result perQBlocked = ScoringEvaluation.evaluate(qdaReordered, perQuestionMismatch, STANDARD,
-                ScoringEvaluation.Context.of("QDA", "STANDARD", "FULL", dec("52")));
-        assertThat(perQBlocked.checks().canCompleteStep3()).isFalse();
-        assertThat(perQBlocked.blocking()).isTrue();
-        assertThat(perQBlocked.allIssues()).extracting(ScoringEvaluation.Issue::code)
-                .contains(ScoringEvaluation.ISSUE_POOL_TYPE_POINTS_MISMATCH);
-
-        // 4. Kho trộn dạng mà mọi tổ hợp môn hợp lệ có CÙNG cơ cấu dạng câu (cả 3 môn đều 24 TN + 1 TLN = 25 câu, làm 50):
-        // đặt TN 1đ và TLN 2đ thì mọi lựa chọn đều 52đ → KHÔNG chặn.
-        ExamStructureDocument uniformCompPool = new ExamStructureCodec(MAPPER).read("""
-                {"parts":[
-                  {"id":"p3","order":3,"name":"Khoa học đồng cơ cấu","questionCount":50,"questionCountRequired":50,"maxPoints":52,
-                   "codeSource":{"source":"GLOBAL_LIST"},
-                   "subjectPool":[
-                     {"id":"s-ly","subjectCode":"LY","questionCount":25,"blocks":[
-                       {"id":"b-ly-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
-                       {"id":"b-ly-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":2}]},
-                     {"id":"s-hoa","subjectCode":"HOA","questionCount":25,"blocks":[
-                       {"id":"b-hoa-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
-                       {"id":"b-hoa-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":2}]},
-                     {"id":"s-sinh","subjectCode":"SINH","questionCount":25,"blocks":[
-                       {"id":"b-sinh-sc","questionType":"SINGLE_CHOICE","questionCount":24,"requiredPointsPerQuestion":1},
-                       {"id":"b-sinh-sa","questionType":"SHORT_ANSWER","questionCount":1,"requiredPointsPerQuestion":2}]}
-                   ]}
-                ]}
-                """);
-        ExamScoringSheet uniformCompSheet = ScoringDefaults.fromTemplate(
-                new ExamScoringSheet.Source("QDA_CUSTOM", "QDA", "FULL", null, null, null, null),
-                uniformCompPool, STANDARD);
-        ScoringEvaluation.Result uniformCompEval = ScoringEvaluation.evaluate(uniformCompPool, uniformCompSheet,
-                STANDARD, ScoringEvaluation.Context.of("QDA", "STANDARD", "FULL", dec("52")));
-        assertThat(uniformCompEval.checks().canCompleteStep3()).isTrue();
-        assertThat(uniformCompEval.blocking()).isFalse();
-        assertThat(uniformCompEval.allIssues()).extracting(ScoringEvaluation.Issue::code)
-                .doesNotContain(ScoringEvaluation.ISSUE_POOL_TYPE_POINTS_MISMATCH);
-    }
-
-    @Test
-    void collapsedSubjectPoolMergesOmittedBlocksAndClearsConflictingUnits() {
-        // Review mục 3: gộp đủ onPaperCount/blockIds cho các ô bị bỏ cùng dạng và trả unitsPerQuestion=null khi số ý
-        // giữa các môn trong kho khác nhau (4 ý vs 3 ý), không ép bậc thang 4 ý theo môn đầu tiên.
-        ExamStructureDocument poolDoc = new ExamStructureCodec(MAPPER).read("""
-                {"parts":[
-                  {"id":"p3","order":3,"name":"Kho tự chọn","questionCount":4,"questionCountRequired":4,"maxPoints":4,
-                   "subjectPool":[
-                     {"id":"s-1","subjectCode":"LY","questionCount":4,"blocks":[
-                       {"id":"b-1-tf","questionType":"TRUE_FALSE","questionCount":4,"itemShape":{"statements":4},"requiredPointsPerQuestion":1},
-                       {"id":"b-1-es","questionType":"ESSAY","questionCount":1,"omitted":true}]},
-                     {"id":"s-2","subjectCode":"HOA","questionCount":4,"blocks":[
-                       {"id":"b-2-tf","questionType":"TRUE_FALSE","questionCount":4,"itemShape":{"statements":3},"requiredPointsPerQuestion":1},
-                       {"id":"b-2-es","questionType":"ESSAY","questionCount":2,"omitted":true}]}
-                   ]}
-                ]}
-                """);
-        List<ScoringPositions.Cell> cells = ScoringPositions.cells(poolDoc);
-        assertThat(cells).hasSize(2);
-        ScoringPositions.Cell tfCell = cells.stream()
-                .filter(c -> c.questionType() == QuestionType.TRUE_FALSE).findFirst().orElseThrow();
-        assertThat(tfCell.unitsPerQuestion()).isNull();
-        assertThat(tfCell.requiredCount()).isEqualTo(4);
-        assertThat(tfCell.onPaperCount()).isEqualTo(8);
-
-        ScoringPositions.Cell essayCell = cells.stream()
-                .filter(c -> c.questionType() == QuestionType.ESSAY).findFirst().orElseThrow();
-        assertThat(essayCell.omitted()).isTrue();
-        assertThat(essayCell.onPaperCount()).isEqualTo(3);
-        assertThat(essayCell.blockIds()).containsExactlyInAnyOrder("b-1-es", "b-2-es");
-    }
-
-    @Test
-    void hsaScienceChoiceOptionWithMultipleTypesAndBcaOptionBranchesScoreByOneBranchOnly() {
-        // 1. HSA phần 3 dùng options (không dùng subjectPool): nhánh Khoa học (SUBJECT_CHOICE, chọn 3/5 môn = 17+17+16=50,
-        // gồm cả SINGLE_CHOICE và SHORT_ANSWER) vs nhánh Tiếng Anh (50 SINGLE_CHOICE) → tổng 50/50, không cộng thành 85/50!
+    void hsaScienceChoiceOptionBcaOptionsTsaAndSubjectlessPart() {
+        // 1. HSA phần 3: 5 môn Khoa học (mỗi môn 17/17) + Tiếng Anh (50/50); tổng phần/đề = 50/50 (chỉ tính 1 nhánh).
         ExamStructureDocument hsaDoc = new ExamStructureCodec(MAPPER).read("""
                 {"parts":[
                   {"id":"p3","order":3,"name":"Khoa học hoặc Tiếng Anh","questionCount":50,"questionCountRequired":50,"maxPoints":50,
@@ -1070,19 +937,25 @@ class ScoringScenariosTest {
         ScoringEvaluation.Result hsaEval = ScoringEvaluation.evaluate(hsaDoc, hsaSheet, STANDARD,
                 ScoringEvaluation.Context.of("HSA", "STANDARD", "FULL", dec("50")));
 
-        var hsaUnit = hsaEval.units().getFirst();
-        assertThat(hsaUnit.questionCount()).isEqualTo(50);
-        assertThat(hsaUnit.actualTotal()).isEqualByComparingTo("50");
-        assertThat(hsaUnit.targetScale()).isEqualByComparingTo("50");
-        assertThat(hsaUnit.scaleMatch()).isTrue();
-        assertThat(hsaUnit.subjectCodes()).contains("LY", "HOA", "SINH", "SU", "DIA", "ANH");
+        assertThat(hsaEval.setupMode()).isEqualTo(ScoringEvaluation.SetupMode.BY_SUBJECT);
+        assertThat(hsaEval.units()).extracting(ScoringEvaluation.UnitSummary::unitId)
+                .containsExactly("LY", "HOA", "SINH", "SU", "DIA", "ANH");
+        for (int i = 0; i < 5; i++) {
+            assertThat(hsaEval.units().get(i).questionCount()).isEqualTo(17);
+            assertThat(hsaEval.units().get(i).actualTotal()).isEqualByComparingTo("17");
+            assertThat(hsaEval.units().get(i).targetScale()).isEqualByComparingTo("17");
+            assertThat(hsaEval.units().get(i).scaleMatch()).isTrue();
+        }
+        assertThat(hsaEval.units().get(5).questionCount()).isEqualTo(50);
+        assertThat(hsaEval.units().get(5).actualTotal()).isEqualByComparingTo("50");
+        assertThat(hsaEval.units().get(5).targetScale()).isEqualByComparingTo("50");
+        assertThat(hsaEval.examTotal()).isEqualByComparingTo("50");
+        assertThat(hsaEval.examTargetScale()).isEqualByComparingTo("50");
         assertThat(hsaEval.checks().questionCountMatched()).isTrue();
         assertThat(hsaEval.checks().scaleMatched()).isTrue();
         assertThat(hsaEval.checks().canCompleteStep3()).isTrue();
-        assertThat(hsaEval.pointsByBlock().get("b-ly-sa")).isEqualByComparingTo("1");
-        assertThat(hsaEval.pointsByBlock().get("b-anh-sc")).isEqualByComparingTo("1");
 
-        // 2. BCA phần tự chọn dạng options (không dùng subjectPool): 4 nhánh CA1..CA4 mỗi nhánh 15 câu → tổng 15/15 (không 60/15).
+        // 2. BCA phần tự chọn dạng options: 4 môn LY/HOA/SINH/DIA mỗi môn 15/15, tổng phần = 15/15.
         ExamStructureDocument bcaOptionsDoc = new ExamStructureCodec(MAPPER).read("""
                 {"parts":[
                   {"id":"p3","order":3,"name":"Trắc nghiệm tự chọn","questionCount":15,"questionCountRequired":15,"maxPoints":15,
@@ -1099,13 +972,77 @@ class ScoringScenariosTest {
                 new ExamScoringSheet.Source("BCA_FULL", "BCA", "FULL", null, null, null, null), bcaOptionsDoc, STANDARD);
         ScoringEvaluation.Result bcaOptEval = ScoringEvaluation.evaluate(bcaOptionsDoc, bcaOptSheet, STANDARD,
                 ScoringEvaluation.Context.of("BCA", "STANDARD", "FULL", dec("15")));
-        var bcaOptUnit = bcaOptEval.units().getFirst();
-        assertThat(bcaOptUnit.questionCount()).isEqualTo(15);
-        assertThat(bcaOptUnit.actualTotal()).isEqualByComparingTo("15");
-        assertThat(bcaOptUnit.targetScale()).isEqualByComparingTo("15");
-        assertThat(bcaOptUnit.scaleMatch()).isTrue();
+        assertThat(bcaOptEval.units()).extracting(ScoringEvaluation.UnitSummary::unitId)
+                .containsExactly("LY", "HOA", "SINH", "DIA");
+        assertThat(bcaOptEval.units()).allSatisfy(u -> {
+            assertThat(u.questionCount()).isEqualTo(15);
+            assertThat(u.actualTotal()).isEqualByComparingTo("15");
+            assertThat(u.targetScale()).isEqualByComparingTo("15");
+            assertThat(u.scaleMatch()).isTrue();
+        });
+        assertThat(bcaOptEval.examTotal()).isEqualByComparingTo("15");
+        assertThat(bcaOptEval.examTargetScale()).isEqualByComparingTo("15");
         assertThat(bcaOptEval.checks().scaleMatched()).isTrue();
         assertThat(bcaOptEval.checks().canCompleteStep3()).isTrue();
+
+        // 3. TSA FULL: 5 môn (TOAN 40, VAN 20, LY 14, HOA 13, SINH 13) -> tổng 100/100.
+        ExamStructureDocument tsaDoc = new ExamStructureCodec(MAPPER).read("""
+                {"parts":[
+                  {"id":"p1","order":1,"name":"Tư duy Toán học","questionCount":40,"maxPoints":40,"sections":[
+                    {"id":"s1","subjectCode":"TOAN","questionCount":40,"blocks":[
+                      {"id":"b1","questionType":"SINGLE_CHOICE","questionCount":20,"requiredPointsPerQuestion":1},
+                      {"id":"b2","questionType":"SHORT_ANSWER","questionCount":11,"requiredPointsPerQuestion":1},
+                      {"id":"b3","questionType":"TRUE_FALSE","questionCount":7,"requiredPointsPerQuestion":1},
+                      {"id":"b4","questionType":"MATCHING","questionCount":2,"requiredPointsPerQuestion":1}]}]},
+                  {"id":"p2","order":2,"name":"Tư duy Đọc hiểu","questionCount":20,"maxPoints":20,"sections":[
+                    {"id":"s2","subjectCode":"VAN","questionCount":20,"blocks":[
+                      {"id":"b5","questionType":"QUESTION_SET","questionCount":20,"setCount":2,"setSize":10,"requiredPointsPerQuestion":1}]}]},
+                  {"id":"p3","order":3,"name":"Tư duy Khoa học","questionCount":40,"maxPoints":40,"sections":[
+                    {"id":"s3","subjectCode":"LY","questionCount":14,"blocks":[
+                      {"id":"b6a","questionType":"QUESTION_SET","questionCount":10,"setCount":2,"setSize":5,"requiredPointsPerQuestion":1},
+                      {"id":"b6b","questionType":"QUESTION_SET","questionCount":4,"setCount":1,"setSize":4,"requiredPointsPerQuestion":1}]},
+                    {"id":"s4","subjectCode":"HOA","questionCount":13,"blocks":[
+                      {"id":"b7a","questionType":"QUESTION_SET","questionCount":8,"setCount":2,"setSize":4,"requiredPointsPerQuestion":1},
+                      {"id":"b7b","questionType":"QUESTION_SET","questionCount":5,"setCount":1,"setSize":5,"requiredPointsPerQuestion":1}]},
+                    {"id":"s5","subjectCode":"SINH","questionCount":13,"blocks":[
+                      {"id":"b8a","questionType":"QUESTION_SET","questionCount":8,"setCount":2,"setSize":4,"requiredPointsPerQuestion":1},
+                      {"id":"b8b","questionType":"QUESTION_SET","questionCount":5,"setCount":1,"setSize":5,"requiredPointsPerQuestion":1}]}]}
+                ]}
+                """);
+        ExamScoringSheet tsaSheet = ScoringDefaults.fromTemplate(
+                new ExamScoringSheet.Source("TSA_FULL", "TSA", "FULL", null, null, null, null), tsaDoc, STANDARD);
+        ScoringEvaluation.Result tsaEval = ScoringEvaluation.evaluate(tsaDoc, tsaSheet, STANDARD,
+                ScoringEvaluation.Context.of("TSA", "STANDARD", "FULL", dec("100")));
+        assertThat(tsaEval.setupMode()).isEqualTo(ScoringEvaluation.SetupMode.BY_SUBJECT);
+        assertThat(tsaEval.units()).extracting(ScoringEvaluation.UnitSummary::unitId)
+                .containsExactly("TOAN", "VAN", "LY", "HOA", "SINH");
+        assertThat(tsaEval.units()).allSatisfy(u -> assertThat(u.scaleMatch()).isTrue());
+        assertThat(tsaEval.examTotal()).isEqualByComparingTo("100");
+        assertThat(tsaEval.examTargetScale()).isEqualByComparingTo("100");
+        assertThat(tsaEval.checks().canCompleteStep3()).isTrue();
+
+        // 4. Đề không gắn môn: chuyển sang BY_PART, mỗi phần là một mục mang tên phần, không trống.
+        ExamStructureDocument noSubjectDoc = new ExamStructureCodec(MAPPER).read("""
+                {"parts":[
+                  {"id":"p-a","order":1,"name":"Phần tổng hợp A","questionCount":10,"maxPoints":10,
+                   "sections":[{"id":"s-a","questionCount":10,"blocks":[
+                     {"id":"b-a","questionType":"SINGLE_CHOICE","questionCount":10,"requiredPointsPerQuestion":1}]}]},
+                  {"id":"p-b","order":2,"name":"Phần tổng hợp B","questionCount":5,"maxPoints":5,
+                   "sections":[{"id":"s-b","questionCount":5,"blocks":[
+                     {"id":"b-b","questionType":"SHORT_ANSWER","questionCount":5,"requiredPointsPerQuestion":1}]}]}
+                ]}
+                """);
+        ExamScoringSheet noSubjSheet = ScoringDefaults.fromTemplate(
+                new ExamScoringSheet.Source(null, "HSA", "FULL", null, null, null, null), noSubjectDoc, STANDARD);
+        ScoringEvaluation.Result noSubjEval = ScoringEvaluation.evaluate(noSubjectDoc, noSubjSheet, STANDARD,
+                ScoringEvaluation.Context.of("HSA", "STANDARD", "FULL", dec("15")));
+        assertThat(noSubjEval.setupMode()).isEqualTo(ScoringEvaluation.SetupMode.BY_PART);
+        assertThat(noSubjEval.units()).hasSize(2);
+        assertThat(noSubjEval.units().get(0).name()).isEqualTo("Phần tổng hợp A");
+        assertThat(noSubjEval.units().get(0).unitKind()).isEqualTo("PART");
+        assertThat(noSubjEval.units().get(1).name()).isEqualTo("Phần tổng hợp B");
+        assertThat(noSubjEval.examTotal()).isEqualByComparingTo("15");
+        assertThat(noSubjEval.checks().scaleMatched()).isTrue();
     }
 
     @Test
@@ -1143,8 +1080,7 @@ class ScoringScenariosTest {
                 null,
                 List.of(new ExamScoringSheet.Override(
                         ExamScoringSheet.OverrideScope.PART, "p1", "TOAN", QuestionType.MULTIPLE_CHOICE,
-                        baseRule25, null, ExamScoringSheet.InputMode.PART_TOTAL, dec("8"),
-                        ScoringStatus.CONVENTION, "Giữ điểm từng nhóm")),
+                        baseRule25, null, ExamScoringSheet.InputMode.PART_TOTAL, dec("8"))),
                 List.of(), null);
         ScoringEvaluation.Result eval25 = ScoringEvaluation.evaluate(doc, sheet25, STANDARD,
                 ScoringEvaluation.Context.of("HSCA", "STANDARD", "SUBJECT", dec("8")));
@@ -1159,8 +1095,7 @@ class ScoringScenariosTest {
         ScoringRule baseRule35 = new ScoringRule(ScoringMode.MULTI_ANSWER, dec("1"), null, null, ma35, null, dec("0"), null);
         ExamScoringSheet sheet35 = sheet25.withOverrides(List.of(new ExamScoringSheet.Override(
                 ExamScoringSheet.OverrideScope.PART, "p1", "TOAN", QuestionType.MULTIPLE_CHOICE,
-                baseRule35, null, ExamScoringSheet.InputMode.PART_TOTAL, dec("8"),
-                ScoringStatus.CONVENTION, "Vượt trần 3đ")));
+                baseRule35, null, ExamScoringSheet.InputMode.PART_TOTAL, dec("8"))));
         ScoringEvaluation.Result eval35 = ScoringEvaluation.evaluate(doc, sheet35, STANDARD,
                 ScoringEvaluation.Context.of("HSCA", "STANDARD", "SUBJECT", dec("8")));
         assertThat(eval35.cells().getFirst().issues()).extracting(ScoringEvaluation.Issue::code)

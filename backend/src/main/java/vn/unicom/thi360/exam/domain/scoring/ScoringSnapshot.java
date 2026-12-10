@@ -12,7 +12,7 @@ import vn.unicom.thi360.exam.spi.ScoringSettings;
 
 /**
  * Bản chụp biểu điểm đóng băng trong {@code exam_version.config->'scoring'} (UNI-1744 v2): biểu điểm đã soạn, quy tắc
- * hiệu lực theo mã nhóm (đã giải xong từ mẫu dùng lại + mặc định + ghi đè), trạng thái dữ liệu theo mã nhóm và band.
+ * hiệu lực theo mã nhóm (đã giải xong từ mẫu dùng lại + mặc định + ghi đè) và band.
  * Xem trước, sinh đề và chấm thật đọc cùng bản chụp này để đổi mặc định/mẫu sau này không ảnh hưởng đề đã công bố.
  */
 public final class ScoringSnapshot {
@@ -23,14 +23,9 @@ public final class ScoringSnapshot {
     public static ObjectNode write(ObjectMapper mapper, ExamStructureDocument doc, ExamScoringSheet sheet,
             ScoringCatalog catalog, ScoringEvaluation.Context ctx) {
         ScoringEvaluation.Result result = ScoringEvaluation.evaluate(doc, sheet, catalog, ctx);
-        Map<String, String> labels = new LinkedHashMap<>();
-        result.statusByBlock().forEach((blockId, status) -> {
-            if (status != null) labels.put(blockId, status.name());
-        });
         ObjectNode node = mapper.createObjectNode();
         node.set("sheet", mapper.valueToTree(sheet));
         node.set("rules", mapper.valueToTree(result.rulesByBlock()));
-        node.set("labels", mapper.valueToTree(labels));
         node.set("settings", mapper.valueToTree(sheet.settings()));
         return node;
     }
@@ -49,12 +44,5 @@ public final class ScoringSnapshot {
         ScoringSettings settings = scoring.hasNonNull("settings")
                 ? mapper.convertValue(scoring.get("settings"), ScoringSettings.class) : ScoringSettings.defaults();
         return new PublishedExamPort.PublishedScoring(rules, settings);
-    }
-
-    public static Map<String, String> labels(JsonNode scoring) {
-        Map<String, String> labels = new LinkedHashMap<>();
-        JsonNode node = scoring.path("labels");
-        node.fieldNames().forEachRemaining(blockId -> labels.put(blockId, node.get(blockId).asText()));
-        return labels;
     }
 }

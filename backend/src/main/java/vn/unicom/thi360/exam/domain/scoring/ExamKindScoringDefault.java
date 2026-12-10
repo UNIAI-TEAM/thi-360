@@ -3,8 +3,6 @@ package vn.unicom.thi360.exam.domain.scoring;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
@@ -32,13 +30,6 @@ public class ExamKindScoringDefault {
     @Column(name = "rule", columnDefinition = "jsonb")
     private ScoringRule rule;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false)
-    private ScoringStatus status;
-
-    @Column(name = "source")
-    private String source;
-
     @Column(name = "updated_by")
     private UUID updatedBy;
 
@@ -53,12 +44,10 @@ public class ExamKindScoringDefault {
     }
 
     public ExamKindScoringDefault(String kindCode, QuestionType questionType, String ruleTemplateCode, ScoringRule rule,
-            ScoringStatus status, String source, UUID updatedBy, Instant updatedAt) {
+            UUID updatedBy, Instant updatedAt) {
         this.id = new ExamKindScoringDefaultId(kindCode, questionType);
         this.ruleTemplateCode = ruleTemplateCode;
         this.rule = rule;
-        this.status = status;
-        this.source = source;
         this.updatedBy = updatedBy;
         this.updatedAt = updatedAt;
     }
@@ -68,18 +57,13 @@ public class ExamKindScoringDefault {
     public QuestionType getQuestionType() { return id.getQuestionType(); }
     public String getRuleTemplateCode() { return ruleTemplateCode; }
     public ScoringRule getRule() { return rule; }
-    public ScoringStatus getStatus() { return status; }
-    public String getSource() { return source; }
     public UUID getUpdatedBy() { return updatedBy; }
     public Instant getUpdatedAt() { return updatedAt; }
     public long getRevision() { return revision; }
 
-    public void replace(String ruleTemplateCode, ScoringRule rule, ScoringStatus status, String source, UUID actorId,
-            Instant now) {
+    public void replace(String ruleTemplateCode, ScoringRule rule, UUID actorId, Instant now) {
         this.ruleTemplateCode = ruleTemplateCode;
         this.rule = rule;
-        this.status = status;
-        this.source = source;
         this.updatedBy = actorId;
         this.updatedAt = now;
     }

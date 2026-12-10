@@ -34,7 +34,6 @@ import vn.unicom.thi360.exam.domain.scoring.ScoringEvaluation;
 import vn.unicom.thi360.exam.domain.scoring.ScoringPositions;
 import vn.unicom.thi360.exam.domain.scoring.ScoringRuleTemplate;
 import vn.unicom.thi360.exam.domain.scoring.ScoringSnapshot;
-import vn.unicom.thi360.exam.domain.scoring.ScoringStatus;
 import vn.unicom.thi360.exam.infrastructure.ExamKindScoringDefaultRepository;
 import vn.unicom.thi360.exam.infrastructure.ExamRepository;
 import vn.unicom.thi360.exam.infrastructure.ExamStructureRepository;
@@ -152,14 +151,11 @@ public class ExamScoringService {
                     .orElseThrow(() -> invalid(List.of(error("targetUnitIds", "UNKNOWN"))));
 
             // Xóa ghi đè cũ của đơn vị đích rồi sao chép quy tắc tương ứng theo dạng câu có ở đơn vị đích.
+            boolean targetIsPart = "PART".equals(targetUnit.unitKind());
             Set<String> targetPartIds = new HashSet<>();
-            Set<String> targetSubjects = new HashSet<>();
-            targetUnit.cells().forEach(c -> {
-                targetPartIds.add(c.cell().partId());
-                if (c.cell().subjectCode() != null) targetSubjects.add(c.cell().subjectCode());
-            });
+            targetUnit.cells().forEach(c -> targetPartIds.add(c.cell().partId()));
             nextOverrides.removeIf(ov -> {
-                if (eval.setupMode() == ScoringEvaluation.SetupMode.BY_PART) {
+                if (targetIsPart) {
                     return ov.scope() == ExamScoringSheet.OverrideScope.PART && targetPartIds.contains(ov.partId());
                 }
                 return Objects.equals(ov.subjectCode(), targetUnit.unitId());
@@ -171,22 +167,20 @@ public class ExamScoringService {
                 ScoringEvaluation.EvaluatedCell srcCell = sourceByType.get(targetCell.cell().questionType());
                 if (srcCell == null || srcCell.override() == null) continue;
                 ExamScoringSheet.Override src = srcCell.override();
-                ExamScoringSheet.Override copied;
-                if (eval.setupMode() == ScoringEvaluation.SetupMode.BY_PART) {
-                    copied = new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.PART,
-                            targetCell.cell().partId(), targetCell.cell().subjectCode(),
-                            targetCell.cell().questionType(), src.rule(), src.ruleTemplateCode(),
-                            src.inputMode(), src.partTotal(), src.status(), src.source());
-                } else {
-                    // Nếu nguồn dùng PART_TOTAL (rule chỉ là shell), lấy effectiveRule đã chia điểm mỗi câu cho ghi đè cấp môn.
-                    ScoringRule concreteRule = src.ruleTemplateCode() != null ? null
-                            : (src.effectiveInputMode() == ExamScoringSheet.InputMode.PART_TOTAL
-                                    ? srcCell.effectiveRule() : src.rule());
-                    copied = new ExamScoringSheet.Override(ExamScoringSheet.OverrideScope.SUBJECT,
-                            null, targetUnit.unitId(), targetCell.cell().questionType(),
-                            concreteRule, src.ruleTemplateCode(), ExamScoringSheet.InputMode.PER_QUESTION, null,
-                            src.status(), src.source());
-                }
+                boolean keepPartTotal = src.effectiveInputMode() == ExamScoringSheet.InputMode.PART_TOTAL
+                        && targetCell.cell().requiredCount() == srcCell.cell().requiredCount();
+                ScoringRule concreteRule = src.ruleTemplateCode() != null ? null
+                        : (src.effectiveInputMode() == ExamScoringSheet.InputMode.PART_TOTAL && !keepPartTotal
+                                ? srcCell.effectiveRule() : src.rule());
+                ExamScoringSheet.Override copied = new ExamScoringSheet.Override(
+                        ExamScoringSheet.OverrideScope.PART,
+                        targetCell.cell().partId(),
+                        targetCell.cell().subjectCode(),
+                        targetCell.cell().questionType(),
+                        concreteRule,
+                        src.ruleTemplateCode(),
+                        keepPartTotal ? ExamScoringSheet.InputMode.PART_TOTAL : ExamScoringSheet.InputMode.PER_QUESTION,
+                        keepPartTotal ? src.partTotal() : null);
                 if (addedKeys.add(copied.key())) nextOverrides.add(copied);
             }
         }
@@ -219,6 +213,9 @@ public class ExamScoringService {
         ExamScoringSheet restoredSheet = restored(current, defaults, beforeEval, request);
         ScoringEvaluation.Result afterEval = ScoringEvaluation.evaluate(doc, restoredSheet, catalog, ctx);
 
+        boolean english = java.util.Locale.ENGLISH.getLanguage()
+                .equalsIgnoreCase(LocaleConfig.currentLocale().getLanguage());
+        Map<String, String> subjectNames = store.subjectNames(english);
         List<ExamScoringApi.RestoreChange> changes = new ArrayList<>();
         for (int i = 0; i < beforeEval.cells().size(); i++) {
             ScoringEvaluation.EvaluatedCell was = beforeEval.cells().get(i);
@@ -228,7 +225,10 @@ public class ExamScoringService {
                     && Objects.equals(was.partTotal(), will.partTotal())) {
                 continue;
             }
-            String label = was.cell().part().name() + " · " + was.cell().questionType().name();
+            String subjPrefix = was.cell().subjectCode() != null && !was.cell().subjectCode().isBlank()
+                    ? subjectNames.getOrDefault(was.cell().subjectCode(), was.cell().subjectCode()) + " · "
+                    : "";
+            String label = subjPrefix + was.cell().part().name() + " · " + was.cell().questionType().name();
             changes.add(new ExamScoringApi.RestoreChange(was.cell().cellKey(), label,
                     was.effectiveRule(), will.effectiveRule(), was.maxPerQuestion(), will.maxPerQuestion()));
         }
@@ -256,15 +256,20 @@ public class ExamScoringService {
         List<ExamScoringSheet.Override> kept = new ArrayList<>(current.overrides());
         if ("UNIT".equals(request.scope())) {
             String unitId = request.targetId();
+            boolean targetIsPart = eval.units().stream()
+                    .filter(u -> Objects.equals(u.unitId(), unitId))
+                    .findFirst()
+                    .map(u -> "PART".equals(u.unitKind()))
+                    .orElse(eval.setupMode() == ScoringEvaluation.SetupMode.BY_PART);
             kept.removeIf(ov -> {
-                if (eval.setupMode() == ScoringEvaluation.SetupMode.BY_PART) {
+                if (targetIsPart) {
                     return ov.scope() == ExamScoringSheet.OverrideScope.PART && Objects.equals(ov.partId(), unitId);
                 }
                 return Objects.equals(ov.subjectCode(), unitId);
             });
             // Khôi phục lại ghi đè chuẩn của mẫu cho unit đó nếu mẫu có (vd. THPTQG Toán Phần III = 0,5).
             for (ExamScoringSheet.Override defOv : defaults.overrides()) {
-                boolean matches = eval.setupMode() == ScoringEvaluation.SetupMode.BY_PART
+                boolean matches = targetIsPart
                         ? defOv.scope() == ExamScoringSheet.OverrideScope.PART && Objects.equals(defOv.partId(), unitId)
                         : Objects.equals(defOv.subjectCode(), unitId);
                 if (matches && kept.stream().noneMatch(k -> k.key().equals(defOv.key()))) {
@@ -303,12 +308,6 @@ public class ExamScoringService {
         if (type == QuestionType.QUESTION_SET) {
             throw invalid(List.of(error("questionType", "INVALID")));
         }
-        ScoringStatus status;
-        try {
-            status = ScoringStatus.valueOf(request.status());
-        } catch (IllegalArgumentException ex) {
-            throw invalid(List.of(error("status", "INVALID")));
-        }
 
         List<FieldError> errors = new ArrayList<>();
         if (request.rule() == null && (request.ruleTemplateCode() == null || request.ruleTemplateCode().isBlank())) {
@@ -333,11 +332,11 @@ public class ExamScoringService {
                 throw invalid(List.of(error("ruleTemplateCode", "INVALID")));
             }
             if (request.updateSharedTemplate() && request.rule() != null) {
-                tpl.update(tpl.getName(), tpl.getNameEn(), request.rule(), status, request.source(), actor, now);
+                tpl.update(tpl.getName(), tpl.getNameEn(), request.rule(), actor, now);
                 templateRepository.saveAndFlush(tpl);
                 audit.record(AuditEvent.builder("EXAM", "EXAM.SCORING_TEMPLATE_UPDATE")
                         .target("SCORING_TEMPLATE", tpl.getCode(), tpl.getName())
-                        .after(Map.of("code", tpl.getCode(), "status", status.name()))
+                        .after(Map.of("code", tpl.getCode()))
                         .build());
                 savedRule = null; // Default tiếp tục trỏ vào mẫu dùng chung đã cập nhật.
             } else if (!request.updateSharedTemplate()) {
@@ -357,14 +356,14 @@ public class ExamScoringService {
         ExamKindScoringDefaultId id = new ExamKindScoringDefaultId(kind, type);
         ExamKindScoringDefault entity = defaultRepository.findById(id).orElse(null);
         if (entity == null) {
-            entity = new ExamKindScoringDefault(kind, type, templateCode, savedRule, status, request.source(), actor, now);
+            entity = new ExamKindScoringDefault(kind, type, templateCode, savedRule, actor, now);
         } else {
-            entity.replace(templateCode, savedRule, status, request.source(), actor, now);
+            entity.replace(templateCode, savedRule, actor, now);
         }
         entity = defaultRepository.saveAndFlush(entity);
         audit.record(AuditEvent.builder("EXAM", "EXAM.SCORING_DEFAULT_UPDATE")
                 .target("EXAM_KIND", kind, kind + ":" + type.name())
-                .after(Map.of("kindCode", kind, "questionType", type.name(), "status", status.name(),
+                .after(Map.of("kindCode", kind, "questionType", type.name(),
                         "ruleTemplateCode", templateCode == null ? "" : templateCode))
                 .build());
 
@@ -374,7 +373,7 @@ public class ExamScoringService {
                 resolved == null ? entity.getRule() : resolved.rule(),
                 resolved == null ? entity.getRuleTemplateCode() : resolved.ruleTemplateCode(),
                 resolved == null ? null : resolved.ruleTemplateName(),
-                entity.getStatus().name(), entity.getSource(), 0, 0, entity.getRevision());
+                0, 0, entity.getRevision());
     }
 
     @Transactional(readOnly = true)
@@ -642,18 +641,9 @@ public class ExamScoringService {
             ScoringRule legacy = current.findOverride(scope, partId, input.subjectCode(), type)
                     .map(ExamScoringSheet.Override::rule).orElse(null);
             validateRule(field + ".rule", input.rule(), legacy, effectiveMaxOverride, errors);
-            ScoringStatus status = ScoringStatus.CONVENTION;
-            if (input.status() != null) {
-                try {
-                    status = ScoringStatus.valueOf(input.status());
-                } catch (IllegalArgumentException ex) {
-                    errors.add(error(field + ".status", "INVALID"));
-                }
-            }
             overrides.add(new ExamScoringSheet.Override(scope, partId, input.subjectCode(), type,
                     input.rule(), input.ruleTemplateCode(), inputMode,
-                    inputMode == ExamScoringSheet.InputMode.PART_TOTAL ? input.partTotal() : null,
-                    status, input.source()));
+                    inputMode == ExamScoringSheet.InputMode.PART_TOTAL ? input.partTotal() : null));
         }
 
         // Xóa cờ needsReview cho các ô người soạn đã xác nhận "Đã kiểm tra".
@@ -841,31 +831,23 @@ public class ExamScoringService {
         }
 
         List<ExamScoringApi.KindDefault> kindDefaults = new ArrayList<>();
-        ScoringStatus overallDefaultStatus = null;
         for (QuestionType qt : defaultTypes) {
             ScoringCatalog.ResolvedDefault rd = kindDefMap.get(qt);
-            ScoringStatus st = rd != null && rd.status() != null ? rd.status() : ScoringStatus.UNDEFINED;
-            overallDefaultStatus = ScoringStatus.worst(overallDefaultStatus, st);
             kindDefaults.add(new ExamScoringApi.KindDefault(
                     qt.name(),
                     rd == null ? null : rd.rule(),
                     rd == null ? null : rd.ruleTemplateCode(),
                     rd == null ? null : localizedTemplateName(catalog, rd.ruleTemplateCode(), rd.ruleTemplateName(), english),
-                    st.name(),
-                    rd == null ? null : rd.source(),
                     unitsUsingType.getOrDefault(qt, Set.of()).size(),
                     unitsOverridingType.getOrDefault(qt, Set.of()).size(),
                     defaultRevisions.getOrDefault(qt, 0L)));
-        }
-        if (overallDefaultStatus == null) {
-            overallDefaultStatus = ScoringStatus.OFFICIAL;
         }
 
         Map<String, Long> tplRevisions = new HashMap<>();
         templateRepository.findAllByOrderByCodeAsc().forEach(t -> tplRevisions.put(t.getCode(), t.getRevision()));
         List<ExamScoringApi.RuleTemplate> templateViews = catalog.allTemplates().stream()
                 .map(t -> new ExamScoringApi.RuleTemplate(t.code(), t.name(), t.nameEn(), t.questionType().name(),
-                        t.rule(), t.status().name(), t.source(), catalog.kindsUsingTemplate(t.code()),
+                        t.rule(), catalog.kindsUsingTemplate(t.code()),
                         tplRevisions.getOrDefault(t.code(), 0L)))
                 .toList();
 
@@ -895,7 +877,6 @@ public class ExamScoringService {
                     ec.ruleTemplateCode(),
                     localizedTemplateName(catalog, ec.ruleTemplateCode(), ec.ruleTemplateName(), english),
                     ec.inputMode().name(), ec.partTotal(), ec.maxPerQuestion(), ec.cellMax(),
-                    ec.status() == null ? null : ec.status().name(), ec.source(),
                     ec.isOverridden(), ec.needsReview(),
                     fingerprint(c.fingerprint()), fingerprint(ec.previous()),
                     ec.issues().stream().map(this::issue).toList(),
@@ -908,8 +889,7 @@ public class ExamScoringService {
         List<ExamScoringApi.Override> overrideViews = sheet.overrides().stream()
                 .map(ov -> new ExamScoringApi.Override(ov.scope().name(), ov.partId(), ov.subjectCode(),
                         ov.questionType().name(), ov.rule(), ov.ruleTemplateCode(),
-                        ov.effectiveInputMode().name(), ov.partTotal(),
-                        ov.status() == null ? null : ov.status().name(), ov.source()))
+                        ov.effectiveInputMode().name(), ov.partTotal()))
                 .toList();
 
         ExamScoringSheet.Source source = sheet.source() != null ? sheet.source() : store.source(exam, false);
@@ -925,8 +905,7 @@ public class ExamScoringService {
         ScoringEvaluation.AutoChecks ch = result.checks();
         ExamScoringApi.AutoChecks checksView = new ExamScoringApi.AutoChecks(
                 ch.scaleMatched(), ch.questionCountMatched(), ch.allTypesHaveRules(),
-                ch.conventionRuleCount(), ch.undefinedRuleCount(), ch.needsReviewCount(),
-                ch.mismatchedUnitIds(), ch.canCompleteStep3());
+                ch.needsReviewCount(), ch.mismatchedUnitIds(), ch.canCompleteStep3());
 
         return new ExamScoringApi.Response(
                 exam.getId(),
@@ -934,7 +913,6 @@ public class ExamScoringService {
                 sourceView,
                 result.setupMode().name(),
                 kindDefaults,
-                overallDefaultStatus.name(),
                 templateViews,
                 unitViews,
                 cellViews,

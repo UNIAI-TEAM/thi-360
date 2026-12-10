@@ -30,8 +30,6 @@ interface ScoringOverrideLite {
   ruleTemplateCode?: string | null;
   inputMode?: "PER_QUESTION" | "PART_TOTAL";
   partTotal?: number | null;
-  status?: "OFFICIAL" | "CONVENTION" | "UNDEFINED";
-  source?: string | null;
 }
 
 interface ScoringCellLite {
@@ -100,18 +98,12 @@ export async function ensureExamScoring(admin: AdminApi, examId: string, opts: {
         questionType: cell.questionType,
         rule,
         inputMode: "PER_QUESTION",
-        status: "CONVENTION",
-        source: "E2E fixture",
       };
       if (idx >= 0) overrides[idx] = next;
       else overrides.push(next);
     };
 
     const effective = cell.effectiveRule ?? null;
-    if (effective && nonReviewBlocking.every((code) => code === "SCORING_BASIS_INCOMPLETE")) {
-      upsertPartOverride(effective);
-      continue;
-    }
     const kept = Number(cell.maxPerQuestion ?? effective?.points ?? 0);
     const points = kept > 0 ? kept : (opts.points ?? 1);
     const rule: ScoringRuleLite =

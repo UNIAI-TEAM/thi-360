@@ -1228,8 +1228,8 @@ export interface paths {
         /** Biểu điểm bước 3: bộ mặc định loại đề, danh sách môn/phần, bảng điểm theo phần × dạng câu, kiểm tra tự động */
         get: operations["getExamScoring"];
         /**
-         * Lưu ghi đè biểu điểm của bài (cấp môn và cấp phần theo dạng câu)
-         * @description Lỗi định dạng trả 422 EXAM_SCORING_INVALID. Quy tắc Quy ước/Chưa xác định vẫn lưu được. Sai revision trả 412.
+         * Lưu ghi đè biểu điểm của bài (theo phần của môn và dạng câu)
+         * @description Lỗi định dạng trả 422 EXAM_SCORING_INVALID. Sai revision trả 412.
          */
         put: operations["updateExamScoring"];
         post?: never;
@@ -9678,15 +9678,11 @@ export interface components {
         ExamScoringAutoChecks: {
             allTypesHaveRules?: boolean;
             canCompleteStep3?: boolean;
-            /** Format: int32 */
-            conventionRuleCount?: number;
             mismatchedUnitIds?: string[];
             /** Format: int32 */
             needsReviewCount?: number;
             questionCountMatched?: boolean;
             scaleMatched?: boolean;
-            /** Format: int32 */
-            undefinedRuleCount?: number;
         };
         /** @description Điểm thực tế của một khối khi ô PART_TOTAL giữ nguyên điểm khác nhau từng khối khớp tổng */
         ExamScoringBlockPoint: {
@@ -9731,9 +9727,6 @@ export interface components {
             requiredCount?: number;
             ruleTemplateCode?: string;
             ruleTemplateName?: string;
-            source?: string;
-            /** @description OFFICIAL, CONVENTION hoặc UNDEFINED */
-            status?: string;
             subjectCode?: string;
             unitId: string;
             /** Format: int32 */
@@ -9765,13 +9758,10 @@ export interface components {
             rule?: components["schemas"]["ScoringRule"];
             ruleTemplateCode?: string;
             ruleTemplateName?: string;
-            source?: string;
-            /** @description OFFICIAL, CONVENTION hoặc UNDEFINED */
-            status: string;
             /** Format: int32 */
             usedByUnitCount?: number;
         };
-        /** @description Một ghi đè ở cấp phần hoặc cấp môn theo dạng câu */
+        /** @description Một ghi đè ở cấp phần của môn (hoặc cấp môn) theo dạng câu */
         ExamScoringOverride: {
             /** @description PER_QUESTION hoặc PART_TOTAL */
             inputMode?: string;
@@ -9782,9 +9772,6 @@ export interface components {
             ruleTemplateCode?: string;
             /** @description PART hoặc SUBJECT */
             scope: string;
-            source?: string;
-            /** @description OFFICIAL, CONVENTION hoặc UNDEFINED */
-            status?: string;
             subjectCode?: string;
         };
         ExamScoringResponse: {
@@ -9800,8 +9787,6 @@ export interface components {
             hasOverrides?: boolean;
             issues?: components["schemas"]["ExamScoringIssue"][];
             kindDefaults?: components["schemas"]["ExamScoringKindDefault"][];
-            /** @description OFFICIAL, CONVENTION hoặc UNDEFINED */
-            kindDefaultsStatus?: string;
             overrides?: components["schemas"]["ExamScoringOverride"][];
             /** Format: int64 */
             revision: number;
@@ -9835,9 +9820,6 @@ export interface components {
             /** Format: int64 */
             revision?: number;
             rule: components["schemas"]["ScoringRule"];
-            source?: string;
-            /** @description OFFICIAL, CONVENTION hoặc UNDEFINED */
-            status: string;
             usedByKinds?: string[];
         };
         /** @description Nguồn bài thi: mẫu, loại đề, phạm vi, môn */
@@ -15176,9 +15158,6 @@ export interface components {
         UpdateKindScoringDefaultRequest: {
             rule?: components["schemas"]["ScoringRule"];
             ruleTemplateCode?: string;
-            source?: string;
-            /** @description OFFICIAL, CONVENTION hoặc UNDEFINED */
-            status: string;
             updateSharedTemplate?: boolean;
         };
         /** @description Yêu cầu cập nhật khuyến mãi hoặc voucher (TM 7.3) */

@@ -62,8 +62,6 @@ public record ExamScoringSheet(
      * @param ruleTemplateCode mã mẫu quy tắc dùng lại (nếu ghi đè chọn từ mẫu dùng chung)
      * @param inputMode        {@code PER_QUESTION} (mặc định) hoặc {@code PART_TOTAL}
      * @param partTotal        tổng điểm phần khi {@code inputMode == PART_TOTAL}
-     * @param status           trạng thái dữ liệu (Chính thức / Quy ước / Chưa xác định)
-     * @param source           nguồn tài liệu/quy ước
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -75,9 +73,7 @@ public record ExamScoringSheet(
             ScoringRule rule,
             String ruleTemplateCode,
             InputMode inputMode,
-            BigDecimal partTotal,
-            ScoringStatus status,
-            String source) {
+            BigDecimal partTotal) {
 
         public String key() {
             return keyOf(scope, partId, subjectCode, questionType);

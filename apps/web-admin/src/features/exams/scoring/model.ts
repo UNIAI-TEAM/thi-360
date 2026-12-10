@@ -9,7 +9,6 @@ import type {
   ScoringMode,
   ScoringOverride,
   ScoringRule,
-  ScoringStatus,
   ScoringUnit,
 } from "./types";
 
@@ -424,8 +423,6 @@ export interface LiveCell {
   partTotal: number | null;
   maxPerQuestion: number | null;
   cellMax: number | null;
-  status: ScoringStatus | null;
-  source: string | null;
   overridden: boolean;
   needsReview: boolean;
   missing: string[];
@@ -455,8 +452,6 @@ export function evaluateLiveCells(scoring: ExamScoring, draft: ScoringDraft): Li
     let baseRule: ScoringRule | null = null;
     let level: ScoringCell["level"] = null;
     let ruleTemplateCode: string | null = null;
-    let status: ScoringStatus | null = null;
-    let source: string | null = null;
     let inputMode: InputMode = "PER_QUESTION";
     let partTotal: number | null = null;
 
@@ -465,20 +460,15 @@ export function evaluateLiveCells(scoring: ExamScoring, draft: ScoringDraft): Li
       const tpl = chosen.ruleTemplateCode ? tplByCode.get(chosen.ruleTemplateCode) : undefined;
       ruleTemplateCode = tpl ? tpl.code : null;
       baseRule = tpl ? tpl.rule : chosen.rule;
-      status = chosen.status ?? tpl?.status ?? "CONVENTION";
-      source = chosen.source ?? tpl?.source ?? null;
       inputMode = chosen.inputMode;
       partTotal = inputMode === "PART_TOTAL" ? chosen.partTotal : null;
     } else if (kindDef?.rule) {
       baseRule = kindDef.rule;
       level = "KIND_DEFAULT";
       ruleTemplateCode = kindDef.ruleTemplateCode;
-      status = kindDef.status;
-      source = kindDef.source;
     } else if (draft.examRule) {
       baseRule = draft.examRule;
       level = "EXAM_FALLBACK";
-      status = "CONVENTION";
     }
 
     const preserved = hasPreservedBlockPoints(cell, inputMode, partTotal);
@@ -506,8 +496,6 @@ export function evaluateLiveCells(scoring: ExamScoring, draft: ScoringDraft): Li
       partTotal,
       maxPerQuestion: maxPerQ,
       cellMax,
-      status,
-      source,
       overridden: level === "PART_OVERRIDE" || level === "SUBJECT_OVERRIDE",
       needsReview: cell.needsReview && !reviewedSet.has(cell.cellKey),
       missing: effectiveRule ? missingValues(effectiveRule) : ["mode"],
@@ -567,4 +555,53 @@ export function evaluateLiveUnits(scoring: ExamScoring, liveCells: readonly Live
       missingRuleCount,
     };
   });
+}
+
+export interface UnitPartGroup {
+  partId: string | null;
+  partName: string | null;
+  units: ScoringUnit[];
+}
+
+/**
+ * Nhóm nhẹ các môn theo tiêu đề phần khi đề thiết lập theo môn có nhiều phần và mỗi môn nằm gọn trong 1 phần
+ * (vd. HSA, QDA, BCA, V-ACT, TSA). Các đề 1 môn hoặc thiết lập theo phần trả về 1 nhóm phẳng không tiêu đề.
+ */
+export function groupUnitsByPart(
+  setupMode: ExamScoring["setupMode"],
+  units: readonly ScoringUnit[],
+  cells: readonly ScoringCell[],
+): UnitPartGroup[] {
+  if (setupMode !== "BY_SUBJECT" || units.length <= 1) {
+    return [{ partId: null, partName: null, units: [...units] }];
+  }
+  const partByUnit = new Map<string, { partId: string; partName: string; partOrder: number }>();
+  for (const unit of units) {
+    const unitCells = cells.filter((c) => c.unitId === unit.unitId && !c.omitted);
+    const source = unitCells.length > 0 ? unitCells : cells.filter((c) => c.unitId === unit.unitId);
+    const distinctParts = new Map<string, { partId: string; partName: string; partOrder: number }>();
+    for (const c of source) {
+      if (!distinctParts.has(c.partId)) {
+        distinctParts.set(c.partId, { partId: c.partId, partName: c.partName, partOrder: c.partOrder });
+      }
+    }
+    if (distinctParts.size !== 1) {
+      return [{ partId: null, partName: null, units: [...units] }];
+    }
+    partByUnit.set(unit.unitId, [...distinctParts.values()][0]!);
+  }
+  const distinctPartIds = new Set([...partByUnit.values()].map((p) => p.partId));
+  if (distinctPartIds.size < 2) {
+    return [{ partId: null, partName: null, units: [...units] }];
+  }
+  const grouped = new Map<string, { partId: string; partName: string; partOrder: number; units: ScoringUnit[] }>();
+  for (const unit of units) {
+    const part = partByUnit.get(unit.unitId)!;
+    const entry = grouped.get(part.partId);
+    if (entry) entry.units.push(unit);
+    else grouped.set(part.partId, { ...part, units: [unit] });
+  }
+  return [...grouped.values()]
+    .sort((a, b) => a.partOrder - b.partOrder)
+    .map(({ partId, partName, units: groupUnits }) => ({ partId, partName, units: groupUnits }));
 }

@@ -11,8 +11,8 @@ import { unitDisplayName } from "./model";
 import { useExamScoring } from "./queries";
 
 /**
- * Bản tổng hợp điểm ở bước 4 Xem lại (UNI-1744 v2 mục 2 & 7): tổng điểm từng môn/phần so với thang, số ghi đè,
- * trạng thái khớp thang, ghi nhận quy tắc đang ở trạng thái Quy ước / Chưa xác định và liên kết về bước 3.
+ * Bản tổng hợp điểm ở bước 4 Xem lại (UNI-1744): tổng điểm từng môn/phần so với thang, số ghi đè,
+ * trạng thái khớp thang và liên kết về bước 3.
  */
 export function ScoringReviewSummary({ examId }: { examId: string }) {
   const t = useTranslations("exams.scoring.review");
@@ -49,12 +49,6 @@ export function ScoringReviewSummary({ examId }: { examId: string }) {
           )}
           {checks.needsReviewCount > 0 ? (
             <StatusChip tone="danger">{t("review", { count: checks.needsReviewCount })}</StatusChip>
-          ) : null}
-          {checks.conventionRuleCount > 0 ? (
-            <StatusChip tone="warning">{t("conventionCount", { count: checks.conventionRuleCount })}</StatusChip>
-          ) : null}
-          {checks.undefinedRuleCount > 0 ? (
-            <StatusChip tone="danger">{t("undefinedCount", { count: checks.undefinedRuleCount })}</StatusChip>
           ) : null}
         </div>
       </div>
@@ -108,15 +102,6 @@ export function ScoringReviewSummary({ examId }: { examId: string }) {
             </tbody>
           </table>
         </div>
-      ) : null}
-
-      {checks.conventionRuleCount > 0 || checks.undefinedRuleCount > 0 ? (
-        <p className="text-caption text-text-secondary">
-          {t("unverifiedNote", {
-            convention: checks.conventionRuleCount,
-            undefined: checks.undefinedRuleCount,
-          })}
-        </p>
       ) : null}
 
       <Link

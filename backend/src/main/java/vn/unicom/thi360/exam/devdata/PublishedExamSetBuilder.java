@@ -285,9 +285,9 @@ public class PublishedExamSetBuilder {
     }
 
     /**
-     * UNI-1744 v2: a template cell the documents leave open (SP2E 2026 multi-answer levels) blocks publishing. Sample
-     * data completes it with an even proportional split and zero-on-wrong, labelled CONVENTION, the same thing an
-     * admin does in the Scoring step.
+     * UNI-1744 v2: a template cell with missing rule parameters (SP2E 2026 multi-answer tables) blocks publishing.
+     * Sample data completes it with an even proportional split and zero-on-wrong, the same thing an admin does in the
+     * Scoring step.
      */
     private void confirmScoring(UUID id) {
         ExamScoringApi.Response sheet = scoring.get(id);
@@ -306,7 +306,7 @@ public class PublishedExamSetBuilder {
                     && java.util.Objects.equals(ov.subjectCode(), cell.subjectCode())
                     && java.util.Objects.equals(ov.questionType(), cell.questionType()));
             overrides.add(new ExamScoringApi.Override("PART", cell.partId(), cell.subjectCode(),
-                    cell.questionType(), fixed, null, "PER_QUESTION", null, "CONVENTION", "Dữ liệu mẫu"));
+                    cell.questionType(), fixed, null, "PER_QUESTION", null));
         }
         scoring.update(id, new ExamScoringApi.UpdateRequest(sheet.revision(), sheet.examRule(), overrides,
                 reviewed, sheet.settings()));

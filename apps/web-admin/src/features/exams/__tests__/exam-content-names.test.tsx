@@ -218,7 +218,6 @@ describe("tab Kiểm tra bản en: tóm tắt biểu điểm", () => {
           examId: EXAM_ID,
           revision: 1,
           setupMode: "BY_PART",
-          kindDefaultsStatus: "OFFICIAL",
           kindDefaults: [],
           templates: [],
           units: [
@@ -258,8 +257,6 @@ describe("tab Kiểm tra bản en: tóm tắt biểu điểm", () => {
             scaleMatched: true,
             questionCountMatched: true,
             allTypesHaveRules: true,
-            conventionRuleCount: 0,
-            undefinedRuleCount: 0,
             needsReviewCount: 0,
             canCompleteStep3: true,
             mismatchedUnitIds: [],

@@ -6525,15 +6525,9 @@
       "edit": "Edit",
       "markReviewed": "Checked",
       "reviewDiff": "Structure changed: {before} → {after} questions",
-      "inlinePartTotalSource": "Entered directly as part total",
       "setupModes": {
         "BY_SUBJECT": "By subject",
-        "BY_PART": "By part (multi-subject parts)"
-      },
-      "dataStatus": {
-        "OFFICIAL": "Official",
-        "CONVENTION": "Convention",
-        "UNDEFINED": "Undefined"
+        "BY_PART": "By part"
       },
       "inheritance": {
         "inherit": "Inherited",
@@ -6602,7 +6596,6 @@
         "checkScale": "Every subject/part matches its scale",
         "checkQuestionCount": "Question count matches Step 2",
         "checkAllTypes": "Every question type has a rule",
-        "checkUnverified": "Non-official rules: {convention} Convention · {undefined} Undefined",
         "checkNeedsReview": "{count} items need re-check after structure edits",
         "mismatchedTitle": "Units with scale mismatch",
         "actionsTitle": "Quick actions",
@@ -6684,9 +6677,6 @@
           "updateShared": "Update shared template \"{name}\" (affects: {kinds})"
         },
         "mode": "Scoring method",
-        "dataStatus": "Data status",
-        "dataSource": "Source / Note",
-        "dataSourcePlaceholder": "e.g., MOET 2025 regulations",
         "missing": "Missing: {fields}",
         "saveKindDefault": "Save kind default",
         "savePartOverride": "Apply to this part"
@@ -6754,7 +6744,6 @@
         "SCORING_RULE_MISSING": "Scoring rule not set",
         "SCORING_RULE_INCOMPLETE": "Incomplete scoring rule",
         "SCORING_NEEDS_REVIEW": "Structure changed, needs re-check",
-        "SCORING_BASIS_INCOMPLETE": "Rule status is Undefined",
         "SCORING_MODE_TYPE": "Method doesn't fit the question type",
         "SCORING_LEVELS_SIZE": "Staircase size doesn't match the item count",
         "SCORING_LEVELS_ORDER": "A level is lower than the previous one",
@@ -6764,7 +6753,6 @@
         "SCORING_BAND_INVALID": "Invalid band",
         "SCORING_BAND_OVERLAP": "Bands overlap",
         "SCORING_BAND_GAP": "Bands leave a gap",
-        "SCORING_POOL_TYPE_POINTS_MISMATCH": "A mixed-type subject pool with varying question-type composition across choices must use the same points per question across all types",
         "SCORING_MULTI_PENALTY_NOT_POSITIVE": "Deduction per wrong answer must be greater than 0",
         "SCORING_MULTI_PENALTY_EXCEEDS_MAX": "Deduction per wrong answer cannot exceed the maximum points per question",
         "UNKNOWN": "The scoring sheet has an issue to check"
@@ -6860,8 +6848,6 @@
         "blocking": "Blocks publishing",
         "ready": "Scale matched",
         "review": "{count} items need re-check",
-        "conventionCount": "{count} Convention",
-        "undefinedCount": "{count} Undefined",
         "colPart": "Part",
         "colSubject": "Subject",
         "colQuestions": "Questions",
@@ -6869,7 +6855,6 @@
         "colStatus": "Status",
         "notSet": "Not set",
         "matched": "Matched",
-        "unverifiedNote": "Note: this exam uses {convention} Convention rules and {undefined} Undefined rules.",
         "open": "Open Scoring"
       },
       "close": "Close",

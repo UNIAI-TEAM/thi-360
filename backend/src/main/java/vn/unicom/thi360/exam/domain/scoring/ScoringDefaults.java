@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import vn.unicom.thi360.exam.domain.BlockExpectedScoring;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.QuestionBlock;
@@ -17,7 +16,7 @@ import vn.unicom.thi360.exam.spi.ScoringSettings;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 /**
- * Khởi tạo biểu điểm mặc định (bộ mặc định theo loại đề × dạng câu + chỉ tạo ghi đè cho phần khác mặc định của mẫu)
+ * Khởi tạo biểu điểm mặc định (bộ mặc định theo loại đề × dạng câu + chỉ tạo ghi đè cho phần/môn khác mặc định của mẫu)
  * và chuyển đổi dữ liệu cũ sang mô hình UNI-1744 v2.
  */
 public final class ScoringDefaults {
@@ -45,24 +44,18 @@ public final class ScoringDefaults {
         }
     }
 
-    private static final Set<String> PRACTICE_KINDS = Set.of("TSA", "HSCA", "VACT");
-    private static final Set<String> SP2E_PRACTICE_TEMPLATES = Set.of("SP2E_ANH_2026", "SP2E_MATH_2026",
-            "SP2E_LY_2026", "SP2E_HOA_2026", "SP2E_SINH_2026", "SP2E_SU_2026");
-    private static final Set<String> SP2E_UNDEFINED_TEMPLATES = Set.of("SP2E_VAN_2026");
-
     private ScoringDefaults() {
     }
 
     /**
-     * Tạo biểu điểm cho bài nạp từ mẫu trên nền {@link ScoringCatalog}: mọi phần trùng mặc định của loại đề sẽ kế
-     * thừa (không tạo ghi đè); chỉ tạo ghi đè cấp phần khi mẫu có mức điểm riêng (vd. THPTQG Toán Phần III Trả lời
-     * ngắn = 0,5 thay vì mặc định 0,25; BCA Tiếng Anh = 0,75; SP2E GDKT&amp;PL Đúng/Sai 0,8).
+     * Tạo biểu điểm cho bài nạp từ mẫu trên nền {@link ScoringCatalog}: mọi ô trùng mặc định của loại đề sẽ kế
+     * thừa (không tạo ghi đè); chỉ tạo ghi đè cấp phần của môn khi mẫu có mức điểm riêng (vd. THPTQG Toán Phần III
+     * Trả lời ngắn = 0,5 thay vì mặc định 0,25; BCA Tiếng Anh = 0,75; SP2E GDKT&amp;PL Đúng/Sai 0,8).
      */
     public static ExamScoringSheet fromTemplate(ExamScoringSheet.Source source, ExamStructureDocument doc,
             ScoringCatalog catalog) {
         ScoringCatalog effectiveCatalog = catalog == null ? ScoringCatalog.standard() : catalog;
         String kindCode = source == null ? null : source.kindCode();
-        String templateCode = source == null ? null : source.templateCode();
         List<ScoringPositions.Position> positions = ScoringPositions.of(doc);
         Map<String, ScoringPositions.Position> posByBlock = new LinkedHashMap<>();
         positions.forEach(p -> posByBlock.put(p.blockId(), p));
@@ -77,7 +70,7 @@ public final class ScoringDefaults {
             if (cell.omitted()) continue;
 
             ScoringCatalog.ResolvedDefault kindDef = effectiveCatalog.resolve(kindCode, cell.questionType());
-            // SP2E Toán nhiều đáp án: kế thừa mặc định UNDEFINED của SP2E (người soạn tự nhập),
+            // SP2E Toán nhiều đáp án: kế thừa mặc định chưa đủ bảng điểm của SP2E (người soạn tự nhập),
             // trừ khi khối đã khai rõ expectedScoring.multipleChoiceRule = ALL_OR_NOTHING.
             if ("SP2E".equals(ScoringCatalog.normalizeKind(kindCode))
                     && cell.questionType() == QuestionType.MULTIPLE_CHOICE
@@ -89,8 +82,6 @@ public final class ScoringDefaults {
 
             List<ScoringRule> blockRules = new ArrayList<>();
             BigDecimal sumTotal = BigDecimal.ZERO;
-            Map<String, Integer> sectionCounts = new LinkedHashMap<>();
-            Map<String, ExactFraction> sectionTotals = new LinkedHashMap<>();
             boolean allHavePoints = true;
             boolean anyHasPoints = false;
             for (String blockId : cell.blockIds()) {
@@ -114,9 +105,6 @@ public final class ScoringDefaults {
                 BigDecimal maxEach = derived.maxPerQuestion(pos.unitsPerQuestion());
                 if (maxEach != null) {
                     sumTotal = sumTotal.add(maxEach.multiply(BigDecimal.valueOf(count)));
-                    String secKey = poolSectionKey(pos);
-                    sectionCounts.merge(secKey, count, Integer::sum);
-                    sectionTotals.merge(secKey, ExactFraction.of(maxEach).multiply(count), ExactFraction::add);
                 } else {
                     allHavePoints = false;
                 }
@@ -130,24 +118,9 @@ public final class ScoringDefaults {
 
             ScoringRule first = blockRules.getFirst();
             boolean uniform = blockRules.stream().allMatch(r -> rulesEquivalent(r, first));
-            ScoringStatus status = statusForTemplate(first, kindCode, templateCode, kindDef);
-            String src = templateCode != null ? templateCode : (kindCode != null ? kindCode : "Mẫu đề");
-
-            BigDecimal effectivePartTotal = null;
-            if (!uniform && allHavePoints && supportsPartTotal(first.mode())) {
-                if (ScoringPositions.isCollapsedPoolCell(cell)
-                        || ScoringPositions.isCollapsedOptionCell(cell)) {
-                    // Ô kho subjectPool hoặc phương án SUBJECT_CHOICE đã thu gọn: tổng mặc định phải tính theo số câu
-                    // phải làm của một lựa chọn môn hợp lệ, không cộng dồn tất cả các môn trên kho/phương án.
-                    effectivePartTotal = uniformPoolSelectionTotal(sectionCounts, sectionTotals, cell.requiredCount());
-                } else if (sumTotal.signum() > 0) {
-                    effectivePartTotal = sumTotal;
-                }
-            }
 
             if (uniform) {
-                if (kindDef != null && rulesEquivalent(first, kindDef.rule())
-                        && (templateCode == null || !SP2E_UNDEFINED_TEMPLATES.contains(templateCode))) {
+                if (kindDef != null && rulesEquivalent(first, kindDef.rule())) {
                     continue; // Trùng mặc định loại đề → kế thừa.
                 }
                 String matchedTpl = matchTemplateCode(first, effectiveCatalog);
@@ -155,94 +128,25 @@ public final class ScoringDefaults {
                 overrides.add(new ExamScoringSheet.Override(
                         ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(), cell.questionType(),
                         matchedTpl != null ? null : first, matchedTpl,
-                        ExamScoringSheet.InputMode.PER_QUESTION, null, status, src));
-            } else if (effectivePartTotal != null && effectivePartTotal.signum() > 0) {
-                // Nhiều nhóm cùng phần × dạng câu khác điểm nhau → dùng cách nhập "Tổng điểm phần" để giữ đúng tổng.
+                        ExamScoringSheet.InputMode.PER_QUESTION, null));
+            } else if (allHavePoints && supportsPartTotal(first.mode()) && sumTotal.signum() > 0) {
+                // Nhiều nhóm cùng phần × môn × dạng câu khác điểm nhau → dùng cách nhập "Tổng điểm phần" để giữ đúng tổng.
                 ScoringRule shell = shellForPartTotal(first);
                 seenOverrideKeys.put(overrideKey, Boolean.TRUE);
                 overrides.add(new ExamScoringSheet.Override(
                         ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(), cell.questionType(),
-                        shell, null, ExamScoringSheet.InputMode.PART_TOTAL, effectivePartTotal.stripTrailingZeros(),
-                        status, src));
+                        shell, null, ExamScoringSheet.InputMode.PART_TOTAL, sumTotal.stripTrailingZeros()));
             } else {
                 // Không giữ được tổng qua chia đều → giữ quy tắc dòng đầu và đánh dấu "Cần kiểm tra lại".
                 seenOverrideKeys.put(overrideKey, Boolean.TRUE);
                 overrides.add(new ExamScoringSheet.Override(
                         ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(), cell.questionType(),
-                        first, null, ExamScoringSheet.InputMode.PER_QUESTION, null, status, src));
+                        first, null, ExamScoringSheet.InputMode.PER_QUESTION, null));
                 tracks.set(tracks.size() - 1, new ExamScoringSheet.ReviewTrack(cell.partId(), cell.subjectCode(),
                         cell.questionType(), Boolean.TRUE, cell.fingerprint(), null));
             }
         }
         return new ExamScoringSheet(source, null, overrides, tracks, ScoringSettings.defaults());
-    }
-
-    static String poolSectionKey(ScoringPositions.Position pos) {
-        if (pos == null) return "";
-        String subject = pos.subjectCode() == null ? "" : pos.subjectCode();
-        String sectionId = pos.sectionId() == null ? "" : pos.sectionId();
-        return subject + "|" + sectionId;
-    }
-
-    /**
-     * Tính tổng điểm thống nhất cho một lựa chọn môn hợp lệ (tổng số câu bằng {@code targetRequired}) trong ô kho
-     * {@code subjectPool} đã thu gọn. Chỉ trả giá trị khi mọi tổ hợp môn khớp {@code targetRequired} đều cho cùng một
-     * tổng điểm và mọi môn trong ô đều tham gia ít nhất một tổ hợp hợp lệ.
-     */
-    private static BigDecimal uniformPoolSelectionTotal(Map<String, Integer> sectionCounts,
-            Map<String, ExactFraction> sectionTotals, int targetRequired) {
-        if (targetRequired <= 0 || sectionCounts.isEmpty() || sectionCounts.size() > 16) return null;
-        List<String> keys = new ArrayList<>(sectionCounts.keySet());
-        int n = keys.size();
-        int[] counts = new int[n];
-        ExactFraction[] totals = new ExactFraction[n];
-        for (int i = 0; i < n; i++) {
-            String k = keys.get(i);
-            counts[i] = sectionCounts.getOrDefault(k, 0);
-            totals[i] = sectionTotals.getOrDefault(k, ExactFraction.ZERO);
-        }
-        int[] suffixCount = new int[n + 1];
-        for (int i = n - 1; i >= 0; i--) {
-            suffixCount[i] = suffixCount[i + 1] + counts[i];
-        }
-        boolean[] picked = new boolean[n];
-        boolean[] covered = new boolean[n];
-        ExactFraction[] unique = new ExactFraction[1];
-        boolean[] flags = new boolean[2]; // [0] = foundAny, [1] = conflict
-        searchPoolTotals(0, 0, ExactFraction.ZERO, targetRequired, counts, suffixCount, totals, picked, covered,
-                unique, flags);
-        if (!flags[0] || flags[1] || unique[0] == null) return null;
-        for (boolean c : covered) {
-            if (!c) return null;
-        }
-        BigDecimal value = unique[0].toDecimal();
-        return value.signum() > 0 ? value : null;
-    }
-
-    private static void searchPoolTotals(int idx, int sumCount, ExactFraction sumPoints, int target,
-            int[] counts, int[] suffixCount, ExactFraction[] totals, boolean[] picked, boolean[] covered,
-            ExactFraction[] unique, boolean[] flags) {
-        if (flags[1]) return;
-        if (sumCount == target) {
-            flags[0] = true;
-            if (unique[0] == null) {
-                unique[0] = sumPoints;
-            } else if (!unique[0].equals(sumPoints)) {
-                flags[1] = true;
-                return;
-            }
-            for (int i = 0; i < idx; i++) {
-                if (picked[i]) covered[i] = true;
-            }
-            return;
-        }
-        if (sumCount > target || idx >= counts.length || sumCount + suffixCount[idx] < target) return;
-        picked[idx] = true;
-        searchPoolTotals(idx + 1, sumCount + counts[idx], sumPoints.add(totals[idx]), target,
-                counts, suffixCount, totals, picked, covered, unique, flags);
-        picked[idx] = false;
-        searchPoolTotals(idx + 1, sumCount, sumPoints, target,
-                counts, suffixCount, totals, picked, covered, unique, flags);
     }
 
     /** Giữ chữ ký cũ cho {@code V202612071001__ExamScoringBackfill} và kiểm thử chuyển đổi. */
@@ -259,7 +163,7 @@ public final class ScoringDefaults {
 
     /**
      * Phiên bản đã công bố trước UNI-3061: giữ cách chấm theo điểm phiên bản câu ({@link ScoringMode#QUESTION_POINTS})
-     * ở mức phần × dạng câu để đề cũ cho cùng điểm với cùng bộ đáp án.
+     * ở mức phần × môn × dạng câu để đề cũ cho cùng điểm với cùng bộ đáp án.
      */
     public static ExamScoringSheet migratedVersion(ExamScoringSheet.Source source, ExamStructureDocument doc) {
         List<ScoringPositions.Position> positions = ScoringPositions.of(doc);
@@ -285,8 +189,7 @@ public final class ScoringDefaults {
                 seen.put(key, Boolean.TRUE);
                 overrides.add(new ExamScoringSheet.Override(
                         ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(), cell.questionType(),
-                        ScoringRule.questionPoints(pts), null, ExamScoringSheet.InputMode.PER_QUESTION, null,
-                        pts == null ? ScoringStatus.CONVENTION : ScoringStatus.OFFICIAL, "Chuyển đổi phiên bản cũ"));
+                        ScoringRule.questionPoints(pts), null, ExamScoringSheet.InputMode.PER_QUESTION, null));
             }
         }
         return new ExamScoringSheet(source, null, overrides, tracks, ScoringSettings.defaults());
@@ -351,20 +254,6 @@ public final class ScoringDefaults {
             return ScoringRule.perUnit(null, perUnit);
         }
         return ScoringRule.perUnit(points, null);
-    }
-
-    private static ScoringStatus statusForTemplate(ScoringRule rule, String kindCode, String templateCode,
-            ScoringCatalog.ResolvedDefault kindDef) {
-        if (rule == null || !rule.missingValues().isEmpty()) return ScoringStatus.UNDEFINED;
-        if (templateCode != null && SP2E_UNDEFINED_TEMPLATES.contains(templateCode)) return ScoringStatus.UNDEFINED;
-        if (kindDef != null && kindDef.status() != null) return kindDef.status();
-        if (kindCode != null && PRACTICE_KINDS.contains(ScoringCatalog.normalizeKind(kindCode))) {
-            return ScoringStatus.CONVENTION;
-        }
-        if (templateCode != null && SP2E_PRACTICE_TEMPLATES.contains(templateCode)) {
-            return ScoringStatus.CONVENTION;
-        }
-        return ScoringStatus.OFFICIAL;
     }
 
     private static String matchTemplateCode(ScoringRule rule, ScoringCatalog catalog) {

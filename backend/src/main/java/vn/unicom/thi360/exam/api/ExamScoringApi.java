@@ -38,9 +38,6 @@ public final class ExamScoringApi {
             String nameEn,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String questionType,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ScoringRule rule,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "OFFICIAL, CONVENTION hoặc UNDEFINED")
-            String status,
-            String source,
             List<String> usedByKinds,
             long revision) {
     }
@@ -51,15 +48,12 @@ public final class ExamScoringApi {
             ScoringRule rule,
             String ruleTemplateCode,
             String ruleTemplateName,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "OFFICIAL, CONVENTION hoặc UNDEFINED")
-            String status,
-            String source,
             int usedByUnitCount,
             int overriddenUnitCount,
             long revision) {
     }
 
-    @Schema(name = "ExamScoringOverride", description = "Một ghi đè ở cấp phần hoặc cấp môn theo dạng câu")
+    @Schema(name = "ExamScoringOverride", description = "Một ghi đè ở cấp phần của môn (hoặc cấp môn) theo dạng câu")
     public record Override(
             @NotNull @Schema(description = "PART hoặc SUBJECT") String scope,
             String partId,
@@ -68,9 +62,7 @@ public final class ExamScoringApi {
             @Valid ScoringRule rule,
             String ruleTemplateCode,
             @Schema(description = "PER_QUESTION hoặc PART_TOTAL") String inputMode,
-            BigDecimal partTotal,
-            @Schema(description = "OFFICIAL, CONVENTION hoặc UNDEFINED") String status,
-            String source) {
+            BigDecimal partTotal) {
     }
 
     @Schema(name = "ExamScoringIssue", description = "Vấn đề của biểu điểm; blocking chặn công bố điểm")
@@ -132,8 +124,6 @@ public final class ExamScoringApi {
             BigDecimal partTotal,
             BigDecimal maxPerQuestion,
             BigDecimal cellMax,
-            @Schema(description = "OFFICIAL, CONVENTION hoặc UNDEFINED") String status,
-            String source,
             boolean overridden,
             boolean needsReview,
             Fingerprint fingerprint,
@@ -147,8 +137,6 @@ public final class ExamScoringApi {
             boolean scaleMatched,
             boolean questionCountMatched,
             boolean allTypesHaveRules,
-            int conventionRuleCount,
-            int undefinedRuleCount,
             int needsReviewCount,
             List<String> mismatchedUnitIds,
             boolean canCompleteStep3) {
@@ -162,7 +150,6 @@ public final class ExamScoringApi {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "BY_SUBJECT hoặc BY_PART")
             String setupMode,
             List<KindDefault> kindDefaults,
-            @Schema(description = "OFFICIAL, CONVENTION hoặc UNDEFINED") String kindDefaultsStatus,
             List<RuleTemplate> templates,
             List<Unit> units,
             List<Cell> cells,
@@ -191,9 +178,7 @@ public final class ExamScoringApi {
     public record UpdateKindDefaultRequest(
             @Valid ScoringRule rule,
             String ruleTemplateCode,
-            boolean updateSharedTemplate,
-            @NotBlank @Schema(description = "OFFICIAL, CONVENTION hoặc UNDEFINED") String status,
-            String source) {
+            boolean updateSharedTemplate) {
     }
 
     @Schema(name = "CopyUnitScoringRequest", description = "Sao chép quy tắc ghi đè từ một môn/phần sang nhiều môn/phần khác")

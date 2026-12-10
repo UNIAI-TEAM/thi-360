@@ -21,7 +21,6 @@ import vn.unicom.thi360.exam.domain.scoring.ExamScoringSheet;
 import vn.unicom.thi360.exam.domain.scoring.ScoringCatalog;
 import vn.unicom.thi360.exam.domain.scoring.ScoringDefaults;
 import vn.unicom.thi360.exam.domain.scoring.ScoringPositions;
-import vn.unicom.thi360.exam.domain.scoring.ScoringStatus;
 import vn.unicom.thi360.exam.domain.scoring.ScoringSync;
 import vn.unicom.thi360.exam.spi.ScoringRule;
 import vn.unicom.thi360.exam.spi.ScoringSettings;
@@ -153,7 +152,6 @@ public class V202612081611__ExamScoringV2Migrate extends BaseJavaMigration {
             boolean anyGroupTotal = false;
             List<ScoringRule> rules = new ArrayList<>();
             Map<String, BigDecimal> cellBlockPoints = new LinkedHashMap<>();
-            ScoringStatus worstStatus = null;
             BigDecimal sumTotal = BigDecimal.ZERO;
             boolean allTotalsKnown = true;
 
@@ -162,8 +160,6 @@ public class V202612081611__ExamScoringV2Migrate extends BaseJavaMigration {
                 ScoringPositions.Position pos = posByBlock.get(blockId);
                 if (r != null) {
                     if (r.path("needsReview").asBoolean(false)) anyNeedsReview = true;
-                    ScoringStatus st = mapStatus(r.path("basis").asText(null));
-                    worstStatus = ScoringStatus.worst(worstStatus, st);
                 }
                 ScoringRule rule = null;
                 if (r != null && r.hasNonNull("rule")) {
@@ -220,9 +216,7 @@ public class V202612081611__ExamScoringV2Migrate extends BaseJavaMigration {
                         overrides.add(new ExamScoringSheet.Override(
                                 ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(),
                                 cell.questionType(), matchedTpl != null ? null : first, matchedTpl,
-                                ExamScoringSheet.InputMode.PER_QUESTION, null,
-                                worstStatus != null ? worstStatus : ScoringStatus.CONVENTION,
-                                "Chuyển đổi từ biểu điểm cũ"));
+                                ExamScoringSheet.InputMode.PER_QUESTION, null));
                     }
                 } else if (sameMode && allTotalsKnown && sumTotal.signum() > 0
                         && ScoringDefaults.supportsPartTotal(first.mode())) {
@@ -230,9 +224,7 @@ public class V202612081611__ExamScoringV2Migrate extends BaseJavaMigration {
                     overrides.add(new ExamScoringSheet.Override(
                             ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(),
                             cell.questionType(), ScoringDefaults.shellForPartTotal(first), null,
-                            ExamScoringSheet.InputMode.PART_TOTAL, sumTotal.stripTrailingZeros(),
-                            worstStatus != null ? worstStatus : ScoringStatus.CONVENTION,
-                            "Chuyển đổi từ biểu điểm cũ (tổng phần)"));
+                            ExamScoringSheet.InputMode.PART_TOTAL, sumTotal.stripTrailingZeros()));
                     if (!anyGroupTotal && cellBlockPoints.size() > 1) {
                         preservedBlockPoints.putAll(cellBlockPoints);
                     }
@@ -240,9 +232,7 @@ public class V202612081611__ExamScoringV2Migrate extends BaseJavaMigration {
                     seenKeys.put(ovKey, Boolean.TRUE);
                     overrides.add(new ExamScoringSheet.Override(
                             ExamScoringSheet.OverrideScope.PART, cell.partId(), cell.subjectCode(),
-                            cell.questionType(), first, null, ExamScoringSheet.InputMode.PER_QUESTION, null,
-                            worstStatus != null ? worstStatus : ScoringStatus.CONVENTION,
-                            "Chuyển đổi từ biểu điểm cũ"));
+                            cell.questionType(), first, null, ExamScoringSheet.InputMode.PER_QUESTION, null));
                     anyNeedsReview = true;
                 }
             }
@@ -306,15 +296,6 @@ public class V202612081611__ExamScoringV2Migrate extends BaseJavaMigration {
             if (ScoringDefaults.rulesEquivalent(rule, tpl.rule())) return tpl.code();
         }
         return null;
-    }
-
-    private static ScoringStatus mapStatus(String legacyBasis) {
-        if (legacyBasis == null) return null;
-        return switch (legacyBasis) {
-            case "DOCUMENTED", "OFFICIAL" -> ScoringStatus.OFFICIAL;
-            case "INCOMPLETE", "UNDEFINED" -> ScoringStatus.UNDEFINED;
-            default -> ScoringStatus.CONVENTION;
-        };
     }
 
     private static ExamStructureDocument document(String raw) throws Exception {

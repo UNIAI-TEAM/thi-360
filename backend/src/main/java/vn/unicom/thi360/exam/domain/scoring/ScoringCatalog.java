@@ -22,16 +22,13 @@ public final class ScoringCatalog {
     public static final String TEMPLATE_TF_VSAT = "TF_STAIRCASE_VSAT";
     public static final String TEMPLATE_TF_SP2E_08 = "TF_STAIRCASE_SP2E_08";
 
-    public record TemplateEntry(String code, String name, String nameEn, QuestionType questionType, ScoringRule rule,
-            ScoringStatus status, String source) {
+    public record TemplateEntry(String code, String name, String nameEn, QuestionType questionType, ScoringRule rule) {
     }
 
-    public record DefaultEntry(String kindCode, QuestionType questionType, String ruleTemplateCode, ScoringRule rule,
-            ScoringStatus status, String source) {
+    public record DefaultEntry(String kindCode, QuestionType questionType, String ruleTemplateCode, ScoringRule rule) {
     }
 
-    public record ResolvedDefault(ScoringRule rule, ScoringStatus status, String source, String ruleTemplateCode,
-            String ruleTemplateName) {
+    public record ResolvedDefault(ScoringRule rule, String ruleTemplateCode, String ruleTemplateName) {
     }
 
     private final Map<String, TemplateEntry> templates;
@@ -94,13 +91,10 @@ public final class ScoringCatalog {
         if (entry.ruleTemplateCode() != null) {
             TemplateEntry tpl = templates.get(entry.ruleTemplateCode());
             if (tpl != null) {
-                return new ResolvedDefault(tpl.rule(),
-                        tpl.status() != null ? tpl.status() : entry.status(),
-                        entry.source() != null && !entry.source().isBlank() ? entry.source() : tpl.source(),
-                        tpl.code(), tpl.name());
+                return new ResolvedDefault(tpl.rule(), tpl.code(), tpl.name());
             }
         }
-        return new ResolvedDefault(entry.rule(), entry.status(), entry.source(), null, null);
+        return new ResolvedDefault(entry.rule(), null, null);
     }
 
     /** Toàn bộ bộ mặc định đã giải của một loại đề, theo thứ tự dạng câu. */
@@ -127,97 +121,92 @@ public final class ScoringCatalog {
     }
 
     /**
-     * Bộ dữ liệu mặc định chuẩn của 10 loại đề và 3 mẫu dùng lại (khớp 100% với migration
-     * {@code V202612081610__exam_scoring_v2_defaults.sql}), dùng cho unit test và backfill không có DB.
+     * Bộ dữ liệu mặc định chuẩn của 10 loại đề và 3 mẫu dùng lại, dùng cho unit test và backfill không có DB.
      */
     public static ScoringCatalog standard() {
         List<TemplateEntry> tpls = List.of(
                 new TemplateEntry(TEMPLATE_TF_BGD_2025, "Đúng/Sai bậc thang BGD 2025",
                         "True/False staircase MOET 2025", QuestionType.TRUE_FALSE,
-                        ScoringRule.countTable(List.of(dec("0"), dec("0.1"), dec("0.25"), dec("0.5"), dec("1"))),
-                        ScoringStatus.OFFICIAL, "Bộ GD&ĐT 2025 (THPTQG, SPT)"),
+                        ScoringRule.countTable(List.of(dec("0"), dec("0.1"), dec("0.25"), dec("0.5"), dec("1")))),
                 new TemplateEntry(TEMPLATE_TF_VSAT, "Đúng/Sai bậc thang V-SAT",
                         "True/False staircase V-SAT", QuestionType.TRUE_FALSE,
-                        ScoringRule.countTable(List.of(dec("0"), dec("1"), dec("2"), dec("3"), dec("6"))),
-                        ScoringStatus.OFFICIAL, "V-SAT (0 / 1 / 2 / 3 / 6)"),
+                        ScoringRule.countTable(List.of(dec("0"), dec("1"), dec("2"), dec("3"), dec("6")))),
                 new TemplateEntry(TEMPLATE_TF_SP2E_08, "Đúng/Sai bậc thang SP2E (0,8 đ)",
                         "True/False staircase SP2E (0.8 pts)", QuestionType.TRUE_FALSE,
-                        ScoringRule.countTable(List.of(dec("0"), dec("0.08"), dec("0.2"), dec("0.4"), dec("0.8"))),
-                        ScoringStatus.OFFICIAL, "SP2E 2026 (GDKT&PL, BA chốt 08/12)"));
+                        ScoringRule.countTable(List.of(dec("0"), dec("0.08"), dec("0.2"), dec("0.4"), dec("0.8")))));
 
         List<DefaultEntry> defs = new ArrayList<>();
         // 1. THPTQG
-        defs.add(def("THPTQG", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.25")), ScoringStatus.OFFICIAL, "Bộ GD&ĐT 2025"));
-        defs.add(tplDef("THPTQG", QuestionType.TRUE_FALSE, TEMPLATE_TF_BGD_2025, ScoringStatus.OFFICIAL, "Bộ GD&ĐT 2025"));
-        defs.add(def("THPTQG", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("0.25")), ScoringStatus.OFFICIAL, "Bộ GD&ĐT 2025"));
-        defs.add(def("THPTQG", QuestionType.ESSAY, ScoringRule.manual(dec("1")), ScoringStatus.OFFICIAL, "Bộ GD&ĐT 2025"));
+        defs.add(def("THPTQG", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.25"))));
+        defs.add(tplDef("THPTQG", QuestionType.TRUE_FALSE, TEMPLATE_TF_BGD_2025));
+        defs.add(def("THPTQG", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("0.25"))));
+        defs.add(def("THPTQG", QuestionType.ESSAY, ScoringRule.manual(dec("1"))));
 
         // 2. SPT
-        defs.add(def("SPT", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.25")), ScoringStatus.OFFICIAL, "ĐHSP Hà Nội (SPT 2025)"));
-        defs.add(tplDef("SPT", QuestionType.TRUE_FALSE, TEMPLATE_TF_BGD_2025, ScoringStatus.OFFICIAL, "ĐHSP Hà Nội (SPT 2025)"));
-        defs.add(def("SPT", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("0.25")), ScoringStatus.OFFICIAL, "ĐHSP Hà Nội (SPT 2025)"));
-        defs.add(def("SPT", QuestionType.ESSAY, ScoringRule.manual(dec("1")), ScoringStatus.OFFICIAL, "ĐHSP Hà Nội (SPT 2025)"));
+        defs.add(def("SPT", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.25"))));
+        defs.add(tplDef("SPT", QuestionType.TRUE_FALSE, TEMPLATE_TF_BGD_2025));
+        defs.add(def("SPT", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("0.25"))));
+        defs.add(def("SPT", QuestionType.ESSAY, ScoringRule.manual(dec("1"))));
 
         // 3. SP2E
-        defs.add(def("SP2E", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.2")), ScoringStatus.OFFICIAL, "ĐHSP Hà Nội 2 (SP2E)"));
-        defs.add(def("SP2E", QuestionType.TRUE_FALSE, ScoringRule.perUnit(null, dec("0.25")), ScoringStatus.OFFICIAL, "SP2E Toán (0,25 đ/ý)"));
+        defs.add(def("SP2E", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.2"))));
+        defs.add(def("SP2E", QuestionType.TRUE_FALSE, ScoringRule.perUnit(null, dec("0.25"))));
         defs.add(def("SP2E", QuestionType.MULTIPLE_CHOICE,
-                ScoringRule.multiAnswer(dec("0.25"), new ScoringRule.MultiAnswerConfig(Map.of(), null, null)),
-                ScoringStatus.UNDEFINED, "Chờ xác nhận quy tắc nhiều đáp án SP2E Toán"));
-        defs.add(def("SP2E", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("0.25")), ScoringStatus.CONVENTION, "SP2E 2026"));
-        defs.add(def("SP2E", QuestionType.MATCHING, ScoringRule.perUnit(null, dec("0.2")), ScoringStatus.OFFICIAL, "SP2E 2025 (0,2 đ/cặp)"));
-        defs.add(def("SP2E", QuestionType.ESSAY, ScoringRule.manual(dec("1")), ScoringStatus.CONVENTION, "SP2E"));
+                ScoringRule.multiAnswer(dec("0.25"), new ScoringRule.MultiAnswerConfig(Map.of(), null, null))));
+        defs.add(def("SP2E", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("0.25"))));
+        defs.add(def("SP2E", QuestionType.MATCHING, ScoringRule.perUnit(null, dec("0.2"))));
+        defs.add(def("SP2E", QuestionType.ESSAY, ScoringRule.manual(dec("1"))));
 
         // 4. HSCA
-        defs.add(def("HSCA", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.25")), ScoringStatus.CONVENTION, "Quy ước luyện tập H-SCA"));
-        defs.add(def("HSCA", QuestionType.MULTIPLE_CHOICE, ScoringRule.hscaMultiAnswer(dec("0.25")), ScoringStatus.OFFICIAL, "H-SCA (BA chốt 08/12)"));
-        defs.add(def("HSCA", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("0.25")), ScoringStatus.CONVENTION, "Quy ước luyện tập H-SCA"));
-        defs.add(def("HSCA", QuestionType.CLOZE, ScoringRule.perUnit(null, dec("0.25")), ScoringStatus.CONVENTION, "Quy ước luyện tập H-SCA"));
-        defs.add(def("HSCA", QuestionType.ESSAY, ScoringRule.manual(dec("1")), ScoringStatus.CONVENTION, "H-SCA"));
+        defs.add(def("HSCA", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("0.25"))));
+        defs.add(def("HSCA", QuestionType.MULTIPLE_CHOICE, ScoringRule.hscaMultiAnswer(dec("0.25"))));
+        defs.add(def("HSCA", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("0.25"))));
+        defs.add(def("HSCA", QuestionType.CLOZE, ScoringRule.perUnit(null, dec("0.25"))));
+        defs.add(def("HSCA", QuestionType.ESSAY, ScoringRule.manual(dec("1"))));
 
         // 5. VSAT
-        defs.add(def("VSAT", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("6")), ScoringStatus.OFFICIAL, "V-SAT (6 đ/câu)"));
-        defs.add(tplDef("VSAT", QuestionType.TRUE_FALSE, TEMPLATE_TF_VSAT, ScoringStatus.OFFICIAL, "V-SAT (0 / 1 / 2 / 3 / 6)"));
-        defs.add(def("VSAT", QuestionType.MATCHING, ScoringRule.perUnit(null, dec("1.5")), ScoringStatus.OFFICIAL, "V-SAT (1,5 đ/cặp, tối đa 6)"));
-        defs.add(def("VSAT", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("6")), ScoringStatus.OFFICIAL, "V-SAT (6 đ/câu)"));
-        defs.add(def("VSAT", QuestionType.CLOZE, ScoringRule.perUnit(null, dec("6")), ScoringStatus.OFFICIAL, "V-SAT (6 đ/ô)"));
-        defs.add(def("VSAT", QuestionType.ESSAY, ScoringRule.manual(dec("30")), ScoringStatus.OFFICIAL, "V-SAT Ngữ văn (30 đ)"));
+        defs.add(def("VSAT", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("6"))));
+        defs.add(tplDef("VSAT", QuestionType.TRUE_FALSE, TEMPLATE_TF_VSAT));
+        defs.add(def("VSAT", QuestionType.MATCHING, ScoringRule.perUnit(null, dec("1.5"))));
+        defs.add(def("VSAT", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("6"))));
+        defs.add(def("VSAT", QuestionType.CLOZE, ScoringRule.perUnit(null, dec("6"))));
+        defs.add(def("VSAT", QuestionType.ESSAY, ScoringRule.manual(dec("30"))));
 
         // 6. HSA
-        defs.add(def("HSA", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("1")), ScoringStatus.OFFICIAL, "ĐHQG Hà Nội (HSA)"));
-        defs.add(def("HSA", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1")), ScoringStatus.OFFICIAL, "ĐHQG Hà Nội (HSA)"));
-        defs.add(def("HSA", QuestionType.CLOZE, ScoringRule.perUnit(null, dec("1")), ScoringStatus.OFFICIAL, "ĐHQG Hà Nội (HSA)"));
+        defs.add(def("HSA", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("1"))));
+        defs.add(def("HSA", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1"))));
+        defs.add(def("HSA", QuestionType.CLOZE, ScoringRule.perUnit(null, dec("1"))));
 
         // 7. QDA
-        defs.add(def("QDA", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("1")), ScoringStatus.OFFICIAL, "Đánh giá năng lực QDA"));
-        defs.add(def("QDA", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1")), ScoringStatus.OFFICIAL, "Đánh giá năng lực QDA"));
+        defs.add(def("QDA", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("1"))));
+        defs.add(def("QDA", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1"))));
 
         // 8. BCA
-        defs.add(def("BCA", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("1")), ScoringStatus.OFFICIAL, "Bộ Công an (BCA, BA chốt 08/12)"));
-        defs.add(def("BCA", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1")), ScoringStatus.OFFICIAL, "Bộ Công an (BCA, BA chốt 08/12)"));
-        defs.add(def("BCA", QuestionType.ESSAY, ScoringRule.manual(dec("25")), ScoringStatus.OFFICIAL, "Bộ Công an (BCA)"));
+        defs.add(def("BCA", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("1"))));
+        defs.add(def("BCA", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1"))));
+        defs.add(def("BCA", QuestionType.ESSAY, ScoringRule.manual(dec("25"))));
 
         // 9. TSA
-        defs.add(def("TSA", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("1")), ScoringStatus.CONVENTION, "Quy ước phòng luyện TSA"));
-        defs.add(def("TSA", QuestionType.TRUE_FALSE, ScoringRule.allOrNothing(dec("1")), ScoringStatus.CONVENTION, "Quy ước phòng luyện TSA (đúng hết mới được điểm)"));
-        defs.add(def("TSA", QuestionType.MATCHING, ScoringRule.allOrNothing(dec("1")), ScoringStatus.CONVENTION, "Quy ước phòng luyện TSA (đúng hết mới được điểm)"));
-        defs.add(def("TSA", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1")), ScoringStatus.CONVENTION, "Quy ước phòng luyện TSA"));
-        defs.add(def("TSA", QuestionType.CLOZE, ScoringRule.allOrNothing(dec("1")), ScoringStatus.CONVENTION, "Quy ước phòng luyện TSA (đúng hết mới được điểm)"));
-        defs.add(def("TSA", QuestionType.MULTIPLE_CHOICE, ScoringRule.allOrNothing(dec("1")), ScoringStatus.CONVENTION, "Quy ước phòng luyện TSA"));
+        defs.add(def("TSA", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("1"))));
+        defs.add(def("TSA", QuestionType.TRUE_FALSE, ScoringRule.allOrNothing(dec("1"))));
+        defs.add(def("TSA", QuestionType.MATCHING, ScoringRule.allOrNothing(dec("1"))));
+        defs.add(def("TSA", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("1"))));
+        defs.add(def("TSA", QuestionType.CLOZE, ScoringRule.allOrNothing(dec("1"))));
+        defs.add(def("TSA", QuestionType.MULTIPLE_CHOICE, ScoringRule.allOrNothing(dec("1"))));
 
         // 10. VACT (điểm cố định 10 điểm/câu theo thang đã có)
-        defs.add(def("VACT", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("10")), ScoringStatus.CONVENTION, "Quy ước luyện tập V-ACT (10 đ/câu)"));
-        defs.add(def("VACT", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("10")), ScoringStatus.CONVENTION, "Quy ước luyện tập V-ACT (10 đ/câu)"));
+        defs.add(def("VACT", QuestionType.SINGLE_CHOICE, ScoringRule.fixed(dec("10"))));
+        defs.add(def("VACT", QuestionType.SHORT_ANSWER, ScoringRule.fixed(dec("10"))));
 
         return new ScoringCatalog(tpls, defs);
     }
 
-    private static DefaultEntry def(String kind, QuestionType type, ScoringRule rule, ScoringStatus status, String source) {
-        return new DefaultEntry(kind, type, null, rule, status, source);
+    private static DefaultEntry def(String kind, QuestionType type, ScoringRule rule) {
+        return new DefaultEntry(kind, type, null, rule);
     }
 
-    private static DefaultEntry tplDef(String kind, QuestionType type, String tpl, ScoringStatus status, String source) {
-        return new DefaultEntry(kind, type, tpl, null, status, source);
+    private static DefaultEntry tplDef(String kind, QuestionType type, String tpl) {
+        return new DefaultEntry(kind, type, tpl, null);
     }
 
     private static BigDecimal dec(String s) {
