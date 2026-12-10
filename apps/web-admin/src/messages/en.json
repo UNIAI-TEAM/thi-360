@@ -6520,7 +6520,7 @@
       "emptyAction": "Open Structure and matrix",
       "notSet": "Not set",
       "edit": "Edit",
-      "markReviewed": "Checked",
+      "markReviewed": "Mark as checked",
       "reviewDiff": "Structure changed: {before} → {after} questions",
       "setupModes": {
         "BY_SUBJECT": "By subject",

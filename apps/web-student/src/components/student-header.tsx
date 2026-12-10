@@ -94,12 +94,11 @@ export function StudentHeader({
                       href={item.href}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        workspace
-                          ? "relative flex min-h-11 items-center justify-center gap-2 px-3 text-label transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none"
-                          : "flex min-h-11 items-center gap-2 rounded-md border-b-2 px-3 text-label font-medium transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
-                        workspace ? (active ? "font-semibold text-primary-text" : "font-medium text-text-secondary hover:text-text") : active
-                          ? "border-primary-text text-primary-text"
-                          : "border-transparent text-text-secondary hover:text-text",
+                        "relative flex min-h-11 items-center gap-2 px-3 text-label transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
+                        workspace && "justify-center",
+                        active ? "font-semibold text-primary-text" : "font-medium text-text-secondary hover:text-text",
+                        // Gạch chân thẳng như header workspace (student-workspace.css), không bo theo góc ô.
+                        active && !workspace && "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-current",
                         focusRing,
                       )}
                     >

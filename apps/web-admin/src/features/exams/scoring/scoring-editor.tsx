@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  CheckCheck,
   CircleAlert,
   Copy,
   Lock,
@@ -697,7 +698,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                             </td>
                             <td className="px-3 py-2.5 text-right">
                               {canEdit && !cell.omitted ? (
-                                <div className="flex flex-wrap justify-end gap-1">
+                                <div className="flex flex-wrap justify-end gap-x-4 gap-y-1">
                                   <Button
                                     type="button"
                                     variant="link"
@@ -715,6 +716,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                                       size="sm"
                                       onClick={() => setDraft((cur) => markCellReviewed(cur, cell.cellKey))}
                                     >
+                                      <CheckCheck aria-hidden />
                                       {t("markReviewed")}
                                     </Button>
                                   ) : null}

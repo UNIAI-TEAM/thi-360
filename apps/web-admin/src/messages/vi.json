@@ -6520,7 +6520,7 @@
       "emptyAction": "Mở bước Cấu trúc và ma trận",
       "notSet": "Chưa thiết lập",
       "edit": "Sửa",
-      "markReviewed": "Đã kiểm tra",
+      "markReviewed": "Xác nhận đã kiểm tra",
       "reviewDiff": "Cấu trúc đổi: {before} → {after} câu",
       "setupModes": {
         "BY_SUBJECT": "Theo từng môn",
