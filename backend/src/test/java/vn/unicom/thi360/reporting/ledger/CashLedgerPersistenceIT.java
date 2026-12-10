@@ -70,6 +70,40 @@ class CashLedgerPersistenceIT extends CashLedgerReadFixture {
         assertEquals(Set.of(order), ledger.read(cut(), PERIOD).paidOrderIds());
     }
 
+    @Test
+    void pinReturnsLastSuccessfulImportTimeInsteadOfCurrentReportClock() throws Exception {
+        // Before any successful worker import, there is no recorded sync timestamp.
+        var initial = ledger.pin();
+        assertEquals(0L, initial.commerceWatermark());
+        assertNull(initial.asOf());
+
+        // A failed import must not advance synced_at.
+        UUID order = order(false);
+        pay(order, T);
+        attempt(db, order, 1, "SUCCEEDED", false);
+        db.execute("ALTER TABLE reporting.cash_checkpoint ADD CONSTRAINT test_fail_sync CHECK(watermark=0)");
+        assertThrows(DataIntegrityViolationException.class, importer::reconcile);
+        assertNull(ledger.pin().asOf());
+        db.execute("ALTER TABLE reporting.cash_checkpoint DROP CONSTRAINT test_fail_sync");
+
+        // After a successful import, pin().asOf() freezes at that import timestamp even as DB clock advances.
+        importer.reconcile();
+        var afterFirst = ledger.pin();
+        assertNotNull(afterFirst.asOf());
+        assertTrue(afterFirst.commerceWatermark() > 0L);
+
+        Thread.sleep(50);
+        var reopenedWithoutWorker = ledger.pin();
+        assertEquals(afterFirst.asOf(), reopenedWithoutWorker.asOf());
+        assertEquals(afterFirst.commerceWatermark(), reopenedWithoutWorker.commerceWatermark());
+
+        // A subsequent successful worker run (even with 0 new rows) advances the sync timestamp.
+        importer.reconcile();
+        var afterSecond = ledger.pin();
+        assertTrue(afterSecond.asOf().isAfter(afterFirst.asOf()));
+        assertEquals(afterFirst.commerceWatermark(), afterSecond.commerceWatermark());
+    }
+
     private int count(String table) {
         return db.queryForObject("SELECT count(*) FROM reporting." + table, Integer.class);
     }

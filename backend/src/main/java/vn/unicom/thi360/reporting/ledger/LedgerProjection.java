@@ -68,11 +68,11 @@ public final class LedgerProjection {
 
     public record Cut(Instant asOf, long commerceWatermark) {
         public Cut {
-            Objects.requireNonNull(asOf);
             if (commerceWatermark < 0) throw new IllegalArgumentException("Negative source watermark");
+            if (asOf == null && commerceWatermark > 0) throw new IllegalArgumentException("Missing cut timestamp");
         }
         boolean sees(long watermark, Instant time) {
-            return watermark <= commerceWatermark && !time.isAfter(asOf);
+            return asOf != null && watermark <= commerceWatermark && !time.isAfter(asOf);
         }
     }
 

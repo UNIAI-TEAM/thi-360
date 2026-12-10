@@ -49,6 +49,7 @@ public class CashLedgerImporter {
             if (locked.isEmpty()) return;
             var before = locked.getFirst();
             long watermark = before.watermark;
+            Instant maxObserved = null;
             HistoryCursor scanned = null;
             // History has no commit-order cursor. Rescan IDs in this consistent snapshot; never checkpoint event time.
             while (true) {
@@ -59,7 +60,13 @@ public class CashLedgerImporter {
                         "SELECT history_id FROM reporting.cash_order_history WHERE history_id IN (:ids)",
                         Map.of("ids", ids), UUID.class));
                 for (var input : page) {
-                    if (known.add(input.cursor().historyId())) insertOrder(input, ++watermark);
+                    if (known.add(input.cursor().historyId())) {
+                        insertOrder(input, ++watermark);
+                        var o = input.order();
+                        maxObserved = max(maxObserved, o.effectiveAt());
+                        maxObserved = max(maxObserved, o.paidAt());
+                        maxObserved = max(maxObserved, o.freeConfirmedAt());
+                    }
                 }
                 scanned = page.getLast().cursor();
                 if (page.size() < PAGE) break;
@@ -99,13 +106,17 @@ public class CashLedgerImporter {
                             """, m.source().transitionId(), ++watermark, m.orderId(), m.paymentId(), m.refundId(),
                             m.decisionId(), m.source().correctsId(), m.kind().name(), m.source().excess(),
                             m.vnd(), ts(m.confirmedAt()), binding.paymentLookupCode(), binding.refundLookupCode());
+                    maxObserved = max(maxObserved, m.confirmedAt());
                 }
                 if (page.size() < PAGE) break;
             }
-            if (watermark != before.watermark || !cursor.equals(before.cursor)) {
-                db.update("UPDATE reporting.cash_checkpoint SET money_xid=CAST(? AS xid8),money_seq=?,watermark=? WHERE singleton",
-                        cursor.xid(), cursor.sequence(), watermark);
-            }
+            db.update("""
+                    UPDATE reporting.cash_checkpoint
+                    SET money_xid=CAST(? AS xid8), money_seq=?, watermark=?,
+                        synced_at=GREATEST(COALESCE(synced_at, '-infinity'::timestamptz), statement_timestamp(),
+                            COALESCE(CAST(? AS timestamptz), '-infinity'::timestamptz))
+                    WHERE singleton
+                    """, cursor.xid(), cursor.sequence(), watermark, ts(maxObserved));
         });
     }
 
@@ -118,6 +129,12 @@ public class CashLedgerImporter {
                 """, input.cursor().historyId(), watermark, o.orderId(), o.buyerId(), o.product().type().name(),
                 o.product().id(), o.voucherId(), o.voucherDiscountVnd(), o.channel().name(), o.bucket().name(),
                 ts(o.createdAt()), ts(o.effectiveAt()), ts(o.paidAt()), ts(o.freeConfirmedAt()));
+    }
+
+    private static Instant max(Instant a, Instant b) {
+        if (a == null) return b;
+        if (b == null) return a;
+        return a.isAfter(b) ? a : b;
     }
 
     private static Timestamp ts(Instant time) { return time == null ? null : Timestamp.from(time); }

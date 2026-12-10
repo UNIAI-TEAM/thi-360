@@ -625,9 +625,19 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
             """,Boolean.class,order.id(),product.examId()));
         var req=json.writeValueAsString(Map.of("filterVersion",1,"filter",Map.of("group","COMMERCE","fromDate",day.toString(),"toDate",day.toString(),"product",Map.of("type","EXAM","id",product.examId()))));
         var res=call(ROOT+"/snapshots/cash-source-fields",req,owner.cookies);if(!recorded){
-            assertEquals(410,res.statusCode());var error=json.readTree(res.body());
+            // Without recorded order history, product-scoped read matches no orders (empty period, never leaks 50k).
+            assertEquals(200,res.statusCode());var empty=json.readTree(res.body());
+            assertEquals(0,empty.required("total").intValue());
+            assertEquals(0,empty.required("sourceFields").size());
+            var emptySummary=json.readTree(call(ROOT+"/snapshots/"+empty.required("snapshotId").asText(),null,owner.cookies).body());
+            assertEquals("NO_MATCH",emptySummary.at("/totals/net/availability").asText());
+            assertTrue(emptySummary.at("/totals/net/value").isNull());
+            // Unfiltered read still refuses to disclose a movement with missing order history (410).
+            var unfiltered=json.writeValueAsString(Map.of("filterVersion",1,"filter",Map.of("group","COMMERCE","fromDate",day.toString(),"toDate",day.toString())));
+            var refused=call(ROOT+"/snapshots/cash-source-fields",unfiltered,owner.cookies);
+            assertEquals(410,refused.statusCode());var error=json.readTree(refused.body());
             for(String key:List.of("snapshotId","total","sourceFields","nextCursor"))assertFalse(error.has(key));
-            assertEquals("NO_MATCH",apply(owner,req).at("/totals/net/availability").asText());return;
+            return;
         }
         assertEquals(200,res.statusCode());
         var result=json.readTree(res.body());assertEquals(1,result.required("total").intValue());assertEquals(json.readTree("{\"reversalAmountVnd\":50000}"),result.at("/sourceFields/0"));
@@ -676,9 +686,11 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
             assertEquals(Boolean.TRUE,db.queryForObject("""
                     select exists(select 1 from reporting.cash_order_history h
                         join reporting.cash_movement m on m.order_id=h.order_id
+                        join reporting.cash_checkpoint c on c.singleton
                         where h.order_id=? and h.product_id=? and m.payment_id=? and m.kind='PRIMARY'
-                        and h.paid_at<=statement_timestamp() and h.effective_at<=statement_timestamp()
-                        and m.confirmed_at<=statement_timestamp())
+                        and c.synced_at is not null
+                        and h.paid_at<=c.synced_at and h.effective_at<=c.synced_at
+                        and m.confirmed_at<=c.synced_at)
                     """,Boolean.class,order.id(),product.examId(),payment.id()),"expected original paid history and movement at a readable cut");
         });
         return order;

@@ -523,3 +523,79 @@ it.each([
   expect(rows[2]).toHaveTextContent(help);
   expect(rows[3]).toHaveTextContent(language(locale)("refund"));
 });
+
+it("shows empty-period copy instead of expired alert in cash source mode while preserving 410 expiry", async () => {
+  const prevPerms = session.permissions;
+  session.permissions = ["REPORT.VIEW", "REPORT.EXPORT", "ORDER.VIEW"];
+  try {
+    const emptyCashSummary: Summary & { snapshotId: string } = {
+      snapshotId: "original",
+      filter: { group: "COMMERCE", fromDate: "2026-11-01", toDate: "2026-11-01" },
+      asOf: "2026-11-02T00:00:00Z",
+      watermarks: { commerce: { watermark: 0 } },
+      dictionary: [{ key: "net", group: "COMMERCE", family: "MONEY", unit: "VND" }],
+      totals: { net: { availability: "NO_MATCH", reason: "NO_MATCHING_ROWS" } },
+    };
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReportRows
+          t={language("vi")}
+          locale="vi"
+          saved={{ kind: "cash", group: "COMMERCE", summary: emptyCashSummary, rows: [], next: undefined }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Không có khoản tiền trong kỳ.");
+    unmount();
+
+    board(
+      "cash",
+      {
+        "snapshots/original/cash-source-fields": () =>
+          Response.json({ snapshotId: "original", sourceFields: [], total: 0, nextCursor: null }),
+      },
+      emptyCashSummary,
+    );
+    expect(await screen.findByText("No cash entries in this period.")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Unsynced commerce source cut (watermark 0, no asOf) must not show a fake timestamp.
+    fireEvent.click(screen.getByText("Report filters"));
+    fireEvent.click(screen.getByText("Source checkpoints"));
+    const sourceRegion = screen.getByRole("region", { name: "Source checkpoints" });
+    expect(sourceRegion).toHaveTextContent("Version: 0");
+    expect(sourceRegion).toHaveTextContent("No checkpoint recorded");
+    expect(sourceRegion.querySelector("time")).toBeNull();
+
+    // Export dialog also shows the context-specific empty cash message.
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(within(await screen.findByRole("dialog")).getByText("No cash entries in this period.")).toBeVisible();
+  } finally {
+    session.permissions = prevPerms;
+  }
+});
+
+it("still shows the expired alert when cash source mode returns 410", async () => {
+  const prevPerms = session.permissions;
+  session.permissions = ["REPORT.VIEW", "REPORT.EXPORT", "ORDER.VIEW"];
+  try {
+    const expiredCashSummary: Summary & { snapshotId: string } = {
+      snapshotId: "original",
+      filter: { group: "COMMERCE", fromDate: "2026-11-01", toDate: "2026-11-01" },
+      asOf: "2026-11-02T00:00:00Z",
+      watermarks: { commerce: { watermark: 3, asOf: "2026-11-01T12:00:00Z" } },
+      dictionary: [{ key: "net", group: "COMMERCE", family: "MONEY", unit: "VND" }],
+      totals: { net: { availability: "DATA", value: 120000 } },
+    };
+    board(
+      "cash",
+      {
+        "snapshots/original/cash-source-fields": () =>
+          Response.json({ code: "REPORT_SNAPSHOT_EXPIRED", nextAction: "REAPPLY" }, { status: 410 }),
+      },
+      expiredCashSummary,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("expired");
+  } finally {
+    session.permissions = prevPerms;
+  }
+});

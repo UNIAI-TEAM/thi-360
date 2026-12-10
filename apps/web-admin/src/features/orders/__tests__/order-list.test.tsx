@@ -230,7 +230,7 @@ describe("OrderListView (AC-1, AC-2, AC-18, AC-19)", () => {
     await user.type(toInput, "2026-11-21");
 
     await waitFor(() => {
-      expect(seenQueries.some((q) => q.to === "2026-11-21T16:59:59.999Z")).toBe(true);
+      expect(seenQueries.some((q) => q.to === "2026-11-21T17:00:00.000Z")).toBe(true);
     });
 
     // Exam, paymentStatus, refundStatus, paymentMethod, attention & Reset (R1-52)
@@ -442,5 +442,28 @@ describe("OrderListView (AC-1, AC-2, AC-18, AC-19)", () => {
         onlineManager.setOnline(true);
       });
     }
+  });
+
+  it("gửi khoảng nửa mở [đầu ngày, đầu ngày kế) theo giờ VN cho cả đơn thường và đơn đã thu (kể cả ranh giới năm)", async () => {
+    const seenQueries: Array<Record<string, unknown>> = [];
+    fakeApi.get("/api/v1/admin/exams", () => ok({ items: [] }));
+    fakeApi.get("/api/v1/admin/orders", (call) => {
+      const params = call.options?.params as { query?: Record<string, unknown> } | undefined;
+      seenQueries.push(params?.query ?? {});
+      return ok(makeOrderListResponse([makeOrderSummary()]));
+    });
+
+    resetMockNavigation("/orders", "?from=2026-12-31&to=2026-12-31&collected=true");
+    renderOrdersUi(<OrderListView />);
+    await screen.findByText("DH-261121-0001");
+
+    expect(
+      seenQueries.some(
+        (q) =>
+          q.collected === true &&
+          q.from === "2026-12-30T17:00:00.000Z" &&
+          q.to === "2026-12-31T17:00:00.000Z",
+      ),
+    ).toBe(true);
   });
 });

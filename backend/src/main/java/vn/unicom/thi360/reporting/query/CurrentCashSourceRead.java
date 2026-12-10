@@ -35,8 +35,11 @@ class CurrentCashSourceRead implements SavedCashSourceFields {
     private RetainedCashDrill.Selection selection(UUID id,Session owner,Summary summary){
         if(!id.equals(summary.snapshotId()) || summary.filter().group()!=MetricGroup.COMMERCE)throw new ForbiddenException();
         var net=summary.totals().get("net");var cut=summary.watermarks().get("commerce");
-        if(cut==null || cut.watermark()==null || cut.asOf()==null || net==null || net.value()==null ||
-                !(net.availability()==Availability.DATA || net.availability()==Availability.CONFIRMED_ZERO))throw new ReportSnapshotExpiredException();
+        if(cut==null || cut.watermark()==null || (cut.asOf()==null && cut.watermark()>0) || net==null)
+            throw new ReportSnapshotExpiredException();
+        boolean numeric=(net.availability()==Availability.DATA || net.availability()==Availability.CONFIRMED_ZERO) && net.value()!=null;
+        boolean emptyPeriod=net.availability()==Availability.NO_MATCH && net.value()==null;
+        if(!numeric && !emptyPeriod)throw new ReportSnapshotExpiredException();
         return new RetainedCashDrill.Selection(id,owner,summary.scopeVersion(),Dataset.OFFICIAL,summary.filter(),cut,"net",net.value());
     }
     @Override @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.REPEATABLE_READ)

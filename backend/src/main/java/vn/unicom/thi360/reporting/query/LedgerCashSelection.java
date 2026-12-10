@@ -42,8 +42,10 @@ final class LedgerCashSelection {
     Proof capture(RetainedCashDrill.Selection s) {
         if(!s.owner().equals(access.currentSession()))throw new ForbiddenException();
         session(s);
-        var snapshot=CashDrill.capture(ledger,cut(s),window(s.filter()),CashDrill.Metric.NET,s.net())
+        long expectedAmount=s.net()==null?0L:s.net();
+        var snapshot=CashDrill.capture(ledger,cut(s),window(s.filter()),CashDrill.Metric.NET,expectedAmount)
                 .orElseThrow(ReportSnapshotExpiredException::new);
+        if(s.net()==null && !snapshot.entries().isEmpty())throw new ReportSnapshotExpiredException();
         var binding=new CashDestinationFields.Binding(CashDestinationFields.V1,s.owner(),s.scopeRevision());
         var pins=origins(snapshot);
         var historical=orders(s,pins);
@@ -58,8 +60,10 @@ final class LedgerCashSelection {
         if(p==null || !s.equals(p.selection()) || p.fields()==null || !CashDestinationFields.V1.equals(p.fields().policy())
                 || !s.owner().equals(p.fields().owner()) || s.scopeRevision()!=p.fields().scopeVersion())throw new ForbiddenException();
         var original=p.ledger();
+        long expectedAmount=s.net()==null?0L:s.net();
         if(original==null || !cut(s).equals(original.cut()) || !window(s.filter()).equals(original.window())
-                || original.metric()!=CashDrill.Metric.NET || original.amount()!=s.net())throw new ReportSnapshotExpiredException();
+                || original.metric()!=CashDrill.Metric.NET || original.amount()!=expectedAmount
+                || (s.net()==null && !original.entries().isEmpty()))throw new ReportSnapshotExpiredException();
         // The owner replays and compares the entire original Snapshot before it slices even one entry.
         CashDrill.page(ledger,original,0,1).orElseThrow(ReportSnapshotExpiredException::new);
         var pins=origins(original);

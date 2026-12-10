@@ -143,7 +143,7 @@ export function ExportDialog({
           ? !saved.rows.length
           : fields.every(
               (k) => saved.summary.totals?.[k]?.availability === "NO_MATCH",
-            )) && <p>{t("empty")}</p>}
+            )) && <p>{t(saved.kind === "cash" ? "cashEmpty" : "empty")}</p>}
         {error && <p role="alert">{t("error")}</p>}
         <LiveStatus className="not-sr-only" message={job?.state ? t(expired ? "EXPIRED" : job.state) : ""} />
         {job?.expiresAt && <p>{t("until")}: <ReportTime iso={job.expiresAt} locale={locale} t={t} /></p>}
