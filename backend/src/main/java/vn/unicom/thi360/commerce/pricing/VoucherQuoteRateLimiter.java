@@ -18,6 +18,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import vn.unicom.thi360.commerce.pricing.CommercePricingProperties.VoucherProperties;
 import vn.unicom.thi360.shared.api.RateLimitedException;
 
@@ -85,7 +88,15 @@ public class VoucherQuoteRateLimiter {
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
-    /** Consumes one voucher-quote attempt for {@code userId}, setting rate-limit headers or throwing 429. */
+    /**
+     * Consumes one voucher-check attempt for {@code userId} at the business layer, populating rate-limit headers
+     * on the active HTTP response when present and throwing 429 {@code RATE_LIMITED} when exceeded.
+     */
+    public void checkAndConsume(UUID userId) {
+        checkAndConsume(userId, resolveCurrentResponse());
+    }
+
+    /** Consumes one voucher-check attempt for {@code userId}, setting rate-limit headers or throwing 429. */
     public void checkAndConsume(UUID userId, HttpServletResponse response) {
         Objects.requireNonNull(userId, "userId must not be null");
         VoucherProperties voucher = properties.voucher();
@@ -107,13 +118,17 @@ public class VoucherQuoteRateLimiter {
             return;
         }
 
-        response.setHeader("X-RateLimit-Remaining", Long.toString(decision.remaining()));
+        if (response != null) {
+            response.setHeader("X-RateLimit-Remaining", Long.toString(decision.remaining()));
+        }
         if (decision.allowed()) {
             return;
         }
 
         long retryAfterSeconds = Math.max(1L, (decision.retryAfterMillis() + 999L) / 1000L);
-        response.setHeader("Retry-After", Long.toString(retryAfterSeconds));
+        if (response != null) {
+            response.setHeader("Retry-After", Long.toString(retryAfterSeconds));
+        }
         securityLog.atWarn()
                 .addKeyValue("event", "rate_limit.voucher_quote_exceeded")
                 .addKeyValue("userId", userId)
@@ -121,6 +136,14 @@ public class VoucherQuoteRateLimiter {
                 .addKeyValue("dayLimit", voucher.quotePerUserDayLimit())
                 .log("Per-user voucher quote rate limit exceeded");
         throw new RateLimitedException("RATE_LIMITED");
+    }
+
+    private static HttpServletResponse resolveCurrentResponse() {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof ServletRequestAttributes servletAttrs) {
+            return servletAttrs.getResponse();
+        }
+        return null;
     }
 
     @PreDestroy

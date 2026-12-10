@@ -39,8 +39,12 @@ public class OrderExpiryRepository {
     public record LockedPayment(
             UUID id,
             PaymentState state,
-            LateSuccessReview lateSuccessReview
+            LateSuccessReview lateSuccessReview,
+            boolean duplicate
     ) {
+        public LockedPayment(UUID id, PaymentState state, LateSuccessReview lateSuccessReview) {
+            this(id, state, lateSuccessReview, false);
+        }
     }
 
     private static final String LOCK_ORDER_SQL = """
@@ -51,7 +55,7 @@ public class OrderExpiryRepository {
             """;
 
     private static final String LOCK_PAYMENTS_SQL = """
-            SELECT id, state, late_success_review
+            SELECT id, state, late_success_review, is_duplicate
             FROM commerce.payment
             WHERE order_id = ?
             ORDER BY attempt_seq ASC
@@ -94,7 +98,7 @@ public class OrderExpiryRepository {
                       AND NOT EXISTS (
                           SELECT 1 FROM commerce.payment p
                           WHERE p.order_id = o.id
-                            AND (p.state = 'SUCCEEDED'
+                            AND ((p.state = 'SUCCEEDED' AND p.is_duplicate = false)
                                  OR p.late_success_review = 'PENDING'
                                  OR (p.state IN ('CREATED', 'UNKNOWN')
                                      AND (p.created_at < ? OR (p.next_query_at IS NOT NULL AND p.next_query_at > ?))))
@@ -122,7 +126,7 @@ public class OrderExpiryRepository {
                   AND NOT EXISTS (
                       SELECT 1 FROM commerce.payment p
                       WHERE p.order_id = o.id
-                        AND (p.state = 'SUCCEEDED'
+                        AND ((p.state = 'SUCCEEDED' AND p.is_duplicate = false)
                              OR p.late_success_review = 'PENDING'
                              OR (p.state IN ('CREATED', 'UNKNOWN')
                                  AND (p.created_at < ? OR (p.next_query_at IS NOT NULL AND p.next_query_at > ?))))
@@ -189,7 +193,8 @@ public class OrderExpiryRepository {
         return new LockedPayment(
                 rs.getObject("id", UUID.class),
                 PaymentState.valueOf(rs.getString("state")),
-                rawReview == null ? null : LateSuccessReview.valueOf(rawReview));
+                rawReview == null ? null : LateSuccessReview.valueOf(rawReview),
+                rs.getBoolean("is_duplicate"));
     }
 
     private static OffsetDateTime utc(Instant instant) {

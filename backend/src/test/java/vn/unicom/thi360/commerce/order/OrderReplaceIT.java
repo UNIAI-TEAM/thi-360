@@ -357,6 +357,84 @@ class OrderReplaceIT extends AbstractIntegrationTest {
                 .isEqualTo("RESERVED");
     }
 
+    @Test
+    void replacesPendingOrderWhenPaymentAttemptsReached99Limit() throws Exception {
+        var buyer = fixtures.createLearner();
+        var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);
+        var voucher = fixtures.createVoucher(
+                "MAX99", DiscountType.AMOUNT, 50_000L, null,
+                5, 1, false, PromotionScope.ALL, PromotionAudienceType.ALL);
+
+        String firstRaw = mockMvc.perform(post("/api/v1/me/orders")
+                        .with(fixtures.asLearner(buyer))
+                        .header("Idempotency-Key", "max99-1-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of(
+                                "code", product.code(),
+                                "voucherCode", voucher.getCode(),
+                                "expectedAccountId", buyer.id(),
+                                "expectedVersionNo", 1,
+                                "expectedAmountDue", 150_000L))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode firstOrder = mapper.readTree(firstRaw).path("order");
+        UUID firstOrderId = UUID.fromString(firstOrder.path("id").asText());
+        String firstOrderCode = firstOrder.path("code").asText();
+
+        // Đưa đơn chờ tới giới hạn 99 lần thử.
+        jdbc.update(
+                "UPDATE commerce.payment SET attempt_seq = 99, txn_ref = ? WHERE order_id = ?",
+                firstOrderCode + "99", firstOrderId);
+
+        // Tiếp tục thanh toán trực tiếp trên đơn cũ vẫn bị chặn 422 PAYMENT_ATTEMPTS_EXCEEDED.
+        mockMvc.perform(post("/api/v1/me/orders/" + firstOrderCode + "/pay")
+                        .with(fixtures.asLearner(buyer))
+                        .header("Idempotency-Key", "max99-pay-" + UUID.randomUUID()))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("PAYMENT_ATTEMPTS_EXCEEDED"));
+
+        // Tạo đơn mới phải KHÔNG tái dùng đơn đã cạn 99 lượt -> thay bằng đơn mới (attemptSeq = 1).
+        String replacedRaw = mockMvc.perform(post("/api/v1/me/orders")
+                        .with(fixtures.asLearner(buyer))
+                        .header("Idempotency-Key", "max99-new-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of(
+                                "code", product.code(),
+                                "voucherCode", voucher.getCode(),
+                                "expectedAccountId", buyer.id(),
+                                "expectedVersionNo", 1,
+                                "expectedAmountDue", 150_000L))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.next").value("REDIRECT"))
+                .andExpect(jsonPath("$.order.state").value("PENDING_PAYMENT"))
+                .andExpect(jsonPath("$.order.payments[0].attemptSeq").value(1))
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode newOrder = mapper.readTree(replacedRaw).path("order");
+        UUID newOrderId = UUID.fromString(newOrder.path("id").asText());
+        String newOrderCode = newOrder.path("code").asText();
+        assertThat(newOrderId).isNotEqualTo(firstOrderId);
+        assertThat(newOrder.path("payments").get(0).path("txnRef").asText()).isEqualTo(newOrderCode + "01");
+
+        assertThat(jdbc.queryForObject(
+                "SELECT state FROM commerce.purchase_order WHERE id = ?", String.class, firstOrderId))
+                .isEqualTo("REPLACED");
+        assertThat(jdbc.queryForObject(
+                "SELECT replaced_by_order_id FROM commerce.purchase_order WHERE id = ?", UUID.class, firstOrderId))
+                .isEqualTo(newOrderId);
+        assertThat(jdbc.queryForObject(
+                "SELECT state FROM commerce.promotion_redemption WHERE order_id = ? AND promotion_id = ?",
+                String.class, firstOrderId, voucher.getId()))
+                .isEqualTo("RELEASED");
+        assertThat(jdbc.queryForObject(
+                "SELECT state FROM commerce.promotion_redemption WHERE order_id = ? AND promotion_id = ?",
+                String.class, newOrderId, voucher.getId()))
+                .isEqualTo("RESERVED");
+        assertThat(jdbc.queryForObject(
+                "SELECT used_count FROM commerce.promotion WHERE id = ?", Integer.class, voucher.getId()))
+                .isEqualTo(1);
+    }
+
     private static int compareUuidUnsigned(UUID a, UUID b) {
         int msb = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
         return msb != 0 ? msb : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
