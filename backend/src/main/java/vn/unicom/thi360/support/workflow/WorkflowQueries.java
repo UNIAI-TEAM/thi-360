@@ -117,7 +117,27 @@ class WorkflowQueries {
                 (SELECT max(w.occurred_at) FROM support.workflow_change w WHERE w.ticket_id=t.id))
             """;
 
-    record Incident(UUID incidentId, String code, String title, Instant createdAt) {}
+    record Incident(
+            UUID incidentId,
+            String code,
+            String title,
+            Instant createdAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String queueCode,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean defaultIntakeQueue,
+            long linkedTicketCount,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String creatorName,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String creatorUsername,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Realm creatorRealm) {}
+
+    private record RawIncidentRow(
+            UUID id,
+            String code,
+            String title,
+            Instant createdAt,
+            UUID queueId,
+            UUID createdBy,
+            Realm creatorRealm,
+            long linkedTicketCount) {}
 
     record IncidentTicketSummary(
             UUID ticketId,
@@ -608,6 +628,9 @@ class WorkflowQueries {
         var where = allQueues
                 ? " FROM support.incident i WHERE 1=1"
                 : " FROM support.incident i WHERE " + TicketWorkflow.VISIBLE_INCIDENT;
+        String ticketCountSql = allQueues
+                ? "(SELECT count(*) FROM support.ticket t WHERE t.incident_id=i.id)"
+                : "(SELECT count(*) FROM support.ticket t WHERE t.incident_id=i.id AND t.queue_id IN (:groups))";
         Map<String, Object> scopeParams = allQueues ? Map.of() : TicketWorkflow.visibility(session, groups);
         Timestamp boundary =
                 cursor == null
@@ -622,7 +645,9 @@ class WorkflowQueries {
                 db.sql("SELECT count(*)" + where).params(scopeParams).query(Long.class).single();
         var q =
                 db.sql(
-                                "SELECT i.id,i.code,i.title,i.created_at"
+                                "SELECT i.id,i.code,i.title,i.created_at,i.queue_id,i.created_by,i.creator_realm,"
+                                        + ticketCountSql
+                                        + " AS linked_ticket_count"
                                         + where
                                         + (cursor == null
                                                 ? ""
@@ -631,19 +656,28 @@ class WorkflowQueries {
                         .params(scopeParams)
                         .param("n", size + 1);
         if (cursor != null) q = q.param("cursor", cursor).param("boundary", boundary);
-        var rows =
+        var rawRows =
                 q.query(
                                 (r, i) ->
-                                        new Incident(
+                                        new RawIncidentRow(
                                                 uuid(r, "id"),
                                                 r.getString("code"),
                                                 r.getString("title"),
-                                                time(r, "created_at")))
+                                                time(r, "created_at"),
+                                                uuid(r, "queue_id"),
+                                                uuid(r, "created_by"),
+                                                Realm.valueOf(r.getString("creator_realm")),
+                                                r.getLong("linked_ticket_count")))
                         .list();
+        var pageRows = rawRows.stream().limit(size).toList();
+        var creators = loadIncidentCreators(pageRows);
+        var items = pageRows.stream()
+                .map(row -> toIncident(row, row.linkedTicketCount(), creators))
+                .toList();
         return new Page<>(
-                rows.stream().limit(size).toList(),
+                items,
                 total,
-                rows.size() > size ? encode(scope, rows.get(size - 1).incidentId()) : null);
+                rawRows.size() > size ? encode(scope, pageRows.get(size - 1).id()) : null);
     }
 
     IncidentDetail incident(UUID id) {
@@ -652,22 +686,26 @@ class WorkflowQueries {
         boolean allQueues = session.realm() == Realm.MASTER;
         if (!allQueues && groups.isEmpty()) throw new NotFoundException(null);
         var incidentQuery = allQueues
-                ? db.sql("SELECT id,code,title,created_at FROM support.incident i WHERE i.id=:id")
+                ? db.sql("SELECT id,code,title,created_at,queue_id,created_by,creator_realm FROM support.incident i WHERE i.id=:id")
                         .param("id", id)
                 : db.sql(
-                                "SELECT id,code,title,created_at FROM support.incident i WHERE i.id=:id"
+                                "SELECT id,code,title,created_at,queue_id,created_by,creator_realm FROM support.incident i WHERE i.id=:id"
                                         + " AND "
                                         + TicketWorkflow.VISIBLE_INCIDENT)
                         .param("id", id)
                         .params(TicketWorkflow.visibility(session, groups));
-        var row = incidentQuery
+        var raw = incidentQuery
                 .query(
                         (r, i) ->
-                                new Incident(
+                                new RawIncidentRow(
                                         uuid(r, "id"),
                                         r.getString("code"),
                                         r.getString("title"),
-                                        time(r, "created_at")))
+                                        time(r, "created_at"),
+                                        uuid(r, "queue_id"),
+                                        uuid(r, "created_by"),
+                                        Realm.valueOf(r.getString("creator_realm")),
+                                        0L))
                 .optional()
                 .orElseThrow(() -> new NotFoundException(null));
         var ticketQuery = allQueues
@@ -698,7 +736,42 @@ class WorkflowQueries {
                         t.category(),
                         t.state()))
                 .toList();
+        var creators = loadIncidentCreators(List.of(raw));
+        var row = toIncident(raw, rawTickets.size(), creators);
         return new IncidentDetail(row, ticketIds, ticketSummaries);
+    }
+
+    private Map<ActorKey, UserDirectory.UserSummary> loadIncidentCreators(List<RawIncidentRow> rows) {
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Set<ActorKey> keys = new LinkedHashSet<>();
+        for (var row : rows) {
+            if (row.createdBy() != null && row.creatorRealm() != null) {
+                keys.add(new ActorKey(row.creatorRealm(), row.createdBy()));
+            }
+        }
+        return keys.isEmpty() ? Map.of() : users.findSummariesByActors(keys);
+    }
+
+    private Incident toIncident(
+            RawIncidentRow row,
+            long linkedTicketCount,
+            Map<ActorKey, UserDirectory.UserSummary> creators) {
+        var creator = row.createdBy() == null || row.creatorRealm() == null
+                ? null
+                : creators.get(new ActorKey(row.creatorRealm(), row.createdBy()));
+        return new Incident(
+                row.id(),
+                row.code(),
+                row.title(),
+                row.createdAt(),
+                SupportDisplay.queueShortCode(row.queueId()),
+                initialQueue.map(row.queueId()::equals).orElse(false),
+                linkedTicketCount,
+                SupportDisplay.displayName(creator),
+                creator == null ? null : SupportDisplay.safeUsername(creator.username()),
+                row.creatorRealm());
     }
 
     Page<History> history(UUID ticket, String token, int size) {

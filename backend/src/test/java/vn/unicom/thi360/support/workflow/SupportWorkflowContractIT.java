@@ -2,10 +2,15 @@ package vn.unicom.thi360.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import vn.unicom.thi360.shared.security.AuthCookieService;
+import vn.unicom.thi360.shared.security.ClientIpResolver;
 
 import java.util.Map;
 import java.util.UUID;
@@ -253,7 +258,130 @@ class SupportWorkflowContractIT extends SupportHttpFixture {
 
         var incidentDetail = ok(read(viewer, "/api/v1/admin/support/incidents/" + incidentId));
         assertThat(incidentDetail.required("incident").required("code").asText()).isEqualTo(incidentCode);
+        assertThat(incidentDetail.required("incident").required("queueCode").asText()).startsWith("NH-");
+        assertThat(incidentDetail.required("incident").required("defaultIntakeQueue").asBoolean()).isTrue();
+        assertThat(incidentDetail.required("incident").required("linkedTicketCount").asLong()).isEqualTo(1);
+        assertThat(incidentDetail.required("incident").required("creatorName").asText()).isEqualTo("Trần Thị Hỗ Trợ");
+        assertThat(incidentDetail.required("incident").required("creatorRealm").asText()).isEqualTo("APP");
         assertThat(incidentDetail.required("tickets").size()).isEqualTo(1);
         assertThat(incidentDetail.required("tickets").get(0).required("code").asText()).isEqualTo(ticketACode);
+    }
+
+    @Test
+    void incidentListReturnsReadableMetadataAndPlatformAdminSeesAllQueues() throws Exception {
+        var learner = login(false, ANDROID);
+        UUID ticketA = create(learner, ANDROID);
+        UUID ticketB = create(learner, ANDROID);
+        UUID otherQueue = UUID.randomUUID();
+        jdbc.update("UPDATE support.ticket SET queue_id=? WHERE id=?", otherQueue, ticketB);
+
+        newAccount();
+        UUID staffAId = account.getId();
+        String staffAUsername = account.getUsername();
+        jdbc.update("UPDATE identity.user_account SET full_name=? WHERE id=?", "Phạm Minh Anh", staffAId);
+        staff(QUEUE, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+        var staffA = login(true, null);
+
+        newAccount();
+        UUID staffBId = account.getId();
+        jdbc.update("UPDATE identity.user_account SET full_name=? WHERE id=?", "Lê Quốc Bảo", staffBId);
+        staff(otherQueue, "SUPPORT.VIEW", "SUPPORT.MODIFY");
+        var staffB = login(true, null);
+
+        String incidentsPath = "/api/v1/admin/support/incidents";
+        UUID incidentA = UUID.fromString(
+                ok(send(staffA, null, incidentsPath, Map.of(
+                        "queueId", QUEUE.toString(),
+                        "title", "Sự cố đăng nhập nhóm mặc định")))
+                        .required("incidentId")
+                        .asText());
+        UUID incidentB = UUID.fromString(
+                ok(send(staffB, null, incidentsPath, Map.of(
+                        "queueId", otherQueue.toString(),
+                        "title", "Sự cố thanh toán nhóm khác")))
+                        .required("incidentId")
+                        .asText());
+
+        ok(send(staffA, null, DESK + "/" + ticketA + "/incident-links", Map.of(
+                "expectedVersion", 0,
+                "incidentId", incidentA.toString(),
+                "reason", "Cùng nguyên nhân",
+                "action", "LINK")));
+        ok(send(staffB, null, DESK + "/" + ticketB + "/incident-links", Map.of(
+                "expectedVersion", 0,
+                "incidentId", incidentB.toString(),
+                "reason", "Cùng nguyên nhân",
+                "action", "LINK")));
+
+        // Staff A only sees incidents within their queue scope, with readable metadata
+        var listA = ok(read(staffA, incidentsPath + "?size=30"));
+        JsonNode rowA = null;
+        for (JsonNode item : listA.required("items")) {
+            String itemId = item.required("incidentId").asText();
+            assertThat(itemId).isNotEqualTo(incidentB.toString());
+            if (incidentA.toString().equals(itemId)) {
+                rowA = item;
+            }
+        }
+        assertThat(rowA).isNotNull();
+        assertThat(rowA.required("code").asText()).matches("^SC\\d{6}[A-Z0-9]{6}$");
+        assertThat(rowA.required("title").asText()).isEqualTo("Sự cố đăng nhập nhóm mặc định");
+        assertThat(rowA.required("queueCode").asText()).startsWith("NH-");
+        assertThat(rowA.required("defaultIntakeQueue").asBoolean()).isTrue();
+        assertThat(rowA.required("linkedTicketCount").asLong()).isEqualTo(1);
+        assertThat(rowA.required("creatorName").asText()).isEqualTo("Phạm Minh Anh");
+        assertThat(rowA.required("creatorUsername").asText()).isEqualTo(staffAUsername);
+        assertThat(rowA.required("creatorRealm").asText()).isEqualTo("APP");
+        assertThat(rowA.required("createdAt").asText()).isNotBlank();
+
+        // Platform admin (MASTER) sees incidents across ALL queues
+        Cookie platformCookie = platformAdminCookie();
+        var platformRes = mockMvc.perform(get(incidentsPath + "?size=50").cookie(platformCookie))
+                .andExpect(status().isOk())
+                .andReturn().getResponse();
+        var platformList = mapper.readTree(platformRes.getContentAsByteArray());
+        JsonNode platformRowA = null;
+        JsonNode platformRowB = null;
+        for (JsonNode item : platformList.required("items")) {
+            String itemId = item.required("incidentId").asText();
+            if (incidentA.toString().equals(itemId)) {
+                platformRowA = item;
+            } else if (incidentB.toString().equals(itemId)) {
+                platformRowB = item;
+            }
+        }
+        assertThat(platformRowA).isNotNull();
+        assertThat(platformRowA.required("defaultIntakeQueue").asBoolean()).isTrue();
+        assertThat(platformRowA.required("linkedTicketCount").asLong()).isEqualTo(1);
+        assertThat(platformRowA.required("creatorName").asText()).isEqualTo("Phạm Minh Anh");
+
+        assertThat(platformRowB).isNotNull();
+        assertThat(platformRowB.required("code").asText()).matches("^SC\\d{6}[A-Z0-9]{6}$");
+        assertThat(platformRowB.required("title").asText()).isEqualTo("Sự cố thanh toán nhóm khác");
+        assertThat(platformRowB.required("queueCode").asText()).startsWith("NH-");
+        assertThat(platformRowB.required("defaultIntakeQueue").asBoolean()).isFalse();
+        assertThat(platformRowB.required("linkedTicketCount").asLong()).isEqualTo(1);
+        assertThat(platformRowB.required("creatorName").asText()).isEqualTo("Lê Quốc Bảo");
+        assertThat(platformRowB.required("creatorRealm").asText()).isEqualTo("APP");
+
+        // Platform admin can also read incident detail from any queue
+        var platformDetailRes = mockMvc.perform(get(incidentsPath + "/" + incidentB).cookie(platformCookie))
+                .andExpect(status().isOk())
+                .andReturn().getResponse();
+        var platformDetail = mapper.readTree(platformDetailRes.getContentAsByteArray());
+        assertThat(platformDetail.required("incident").required("title").asText())
+                .isEqualTo("Sự cố thanh toán nhóm khác");
+        assertThat(platformDetail.required("incident").required("linkedTicketCount").asLong()).isEqualTo(1);
+        assertThat(platformDetail.required("tickets")).hasSize(1);
+    }
+
+    private Cookie platformAdminCookie() throws Exception {
+        var response = mockMvc.perform(post("/api/v1/auth/login")
+                        .header(ClientIpResolver.X_FORWARDED_FOR, SelfRegistrationSupport.freshIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"platform\",\"password\":\"" + TEST_PLATFORM_PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse();
+        return response.getCookie(AuthCookieService.ACCESS_TOKEN_COOKIE);
     }
 }
