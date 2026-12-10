@@ -210,7 +210,7 @@ public final class CommentaryTestSupport {
         }
 
         public void insertMediaText(UUID assetId, byte[] bytes, MediaKind kind, String text, String model) {
-            String digest = MediaStepCoordinator.sha256Hex(bytes);
+            String digest = MediaStepCoordinator.mediaDigest(bytes, kind);
             jdbc.update(
                     """
                     INSERT INTO ai.media_text (id, asset_id, content_digest, kind, text, model, created_at)

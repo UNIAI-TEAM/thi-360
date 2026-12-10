@@ -370,7 +370,7 @@ class MediaStepIT extends AbstractIntegrationTest {
         UUID audioId = UUID.randomUUID();
         byte[] wav3 = AiTaskTestSupport.readTestResource("ai/audio/silence-3s.wav");
         assetContentPort.put(audioId, AssetKind.ATTACHMENT, "raced.wav", "audio/wav", wav3);
-        String digest = MediaStepCoordinator.sha256Hex(wav3);
+        String digest = MediaStepCoordinator.mediaDigest(wav3, MediaKind.AUDIO_TRANSCRIPT);
         String stepKey = MediaStepCoordinator.mediaResultKey(audioId, digest, MediaKind.AUDIO_TRANSCRIPT);
 
         jdbcTemplate.update(
