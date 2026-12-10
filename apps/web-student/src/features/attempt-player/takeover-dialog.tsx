@@ -13,7 +13,7 @@ import {
 } from "@thi360/ui";
 import { AlertTriangle, MonitorSmartphone } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import Link from "next/link";
+import { ListReturnLink } from "@/components/list-return-link";
 
 function formatLastSeenAt(value: string, format: ReturnType<typeof useFormatter>): string {
   const parsed = new Date(value);
@@ -108,15 +108,15 @@ export function SessionEvictedView({
       <h2 className="text-h3 font-bold text-text">{t("heading")}</h2>
       <p className="text-body text-text-muted">{t("description")}</p>
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-        <Link
-          href="/home"
+        <ListReturnLink
+          listPath="/home"
           className={cn(
             "inline-flex h-10 items-center justify-center rounded-lg border border-border bg-surface px-4 text-label font-medium text-text-secondary hover:bg-subtle",
             focusRing,
           )}
         >
           {t("backToMyExams")}
-        </Link>
+        </ListReturnLink>
         {onTakeoverHere ? (
           <Button
             type="button"

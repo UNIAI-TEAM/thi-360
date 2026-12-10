@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ListReturnLink } from "@/components/list-return-link";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { withCallbackUrl } from "@/features/account/account-links";
 import { formatOrderSupportSummary, shouldResetIdempotencyKey } from "@/features/orders/format";
@@ -739,7 +740,7 @@ export function CheckoutView({
             description={t("notFound.description")}
             action={
               <Button asChild variant="primary">
-                <Link href="/exams">{t("backToCatalog")}</Link>
+                <ListReturnLink listPath="/exams">{t("backToCatalog")}</ListReturnLink>
               </Button>
             }
           />
@@ -759,7 +760,7 @@ export function CheckoutView({
               })}
             </p>
             <Button asChild variant="primary">
-              <Link href="/exams">{t("backToCatalog")}</Link>
+              <ListReturnLink listPath="/exams">{t("backToCatalog")}</ListReturnLink>
             </Button>
           </div>
         ) : effectiveLookup?.status === "unavailable" && !product ? (
@@ -780,7 +781,7 @@ export function CheckoutView({
                 <Link href={`/exams/${encodeURIComponent(code)}`}>{bundleT("checkout.unavailableActionBack")}</Link>
               </Button>
               <Button asChild variant="primary">
-                <Link href="/exams">{t("backToCatalog")}</Link>
+                <ListReturnLink listPath="/exams">{t("backToCatalog")}</ListReturnLink>
               </Button>
             </div>
           </div>

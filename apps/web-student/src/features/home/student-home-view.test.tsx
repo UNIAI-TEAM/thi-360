@@ -6,6 +6,12 @@ import type { MyExamsResponse } from "@/features/my-exams/api";
 import { renderWithProviders } from "@/test/render";
 import { StudentHomeView } from "./student-home-view";
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/home",
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 const STUDENT = {
   id: "u-stu",
   username: "student01",

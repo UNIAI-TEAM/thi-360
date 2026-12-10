@@ -1,10 +1,16 @@
 import { screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { OrderDetail, OrderPage } from "@/features/orders/api";
 import { OrderDetailView } from "@/features/orders/order-detail-view";
 import { OrdersView } from "@/features/orders/orders-view";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/account/orders",
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 describe("AC-25: đơn bộ đề có examId trống", () => {
   it("OrdersView hiển thị đúng đơn bộ đề khi examId là undefined", async () => {

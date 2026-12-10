@@ -52,6 +52,7 @@ import {
 import { useInlineOverflow } from "@/features/attempt-result/use-inline-overflow";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
 import { adminUrl } from "@/lib/env";
+import { useRecordListReturn } from "@/lib/list-return";
 import { touchFieldText } from "@/lib/styles";
 import {
   ATTEMPT_HISTORY_QUERY_KEY,
@@ -161,6 +162,7 @@ export function AttemptHistoryView({
   const searchParams = useSearchParams();
 
   const searchParamsKey = searchParams.toString();
+  useRecordListReturn("/history", searchParamsKey ? `/history?${searchParamsKey}` : "/history");
   const filterState = useMemo(
     () => parseHistorySearchParams(new URLSearchParams(searchParamsKey)),
     [searchParamsKey],

@@ -27,6 +27,7 @@ import {
   type SessionLoader,
   type StudentSession,
 } from "@/features/session/api";
+import { ListReturnLink } from "@/components/list-return-link";
 import { ApiStatusError } from "@/lib/api/client";
 import { webUrl } from "@/lib/env";
 import { useAppNavigate } from "@/lib/use-app-navigate";
@@ -56,7 +57,6 @@ import {
   RotateCw,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import Link from "next/link";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type AfterStartChoiceView,
@@ -1564,15 +1564,15 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
                 <span>{t("errors.retry")}</span>
               </Button>
             ) : null}
-            <Link
-              href="/home"
+            <ListReturnLink
+              listPath="/home"
               className={cn(
                 "inline-flex h-10 items-center justify-center rounded-lg border border-border bg-surface px-4 text-label font-medium text-text-secondary hover:bg-subtle",
                 focusRing,
               )}
             >
               {t("errors.loadBackToMyExams")}
-            </Link>
+            </ListReturnLink>
           </div>
         </section>
       </main>
@@ -2616,15 +2616,15 @@ export function AttemptPlayerPageClient({
               <RotateCw className="size-4" aria-hidden="true" />
               <span>{t("errors.retry")}</span>
             </Button>
-            <Link
-              href="/home"
+            <ListReturnLink
+              listPath="/home"
               className={cn(
                 "inline-flex h-10 items-center justify-center rounded-lg border border-border bg-surface px-4 text-label font-medium text-text-secondary hover:bg-subtle",
                 focusRing,
               )}
             >
               {t("errors.loadBackToMyExams")}
-            </Link>
+            </ListReturnLink>
           </div>
         </section>
       </main>

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { useSyncExternalStore } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MY_ORDERS_QUERY_KEY,
   type OrderDetail,
@@ -10,10 +11,47 @@ import {
 } from "@/features/orders/api";
 import { focusAfterDialogUnmount } from "@/features/orders/format";
 import { ApiStatusError } from "@/lib/api/client";
+import { readListReturnUrl } from "@/lib/list-return";
 import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-width";
 import { renderWithProviders } from "@/test/render";
 import { ADMIN_SESSION, STUDENT_SESSION } from "@/test/storefront-fixtures";
+import { OrderDetailView } from "./order-detail-view";
 import { OrdersView } from "./orders-view";
+
+const navMocks = vi.hoisted(() => ({
+  search: "",
+  listeners: new Set<() => void>(),
+  setSearch(next: string) {
+    this.search = next;
+    for (const listener of this.listeners) listener();
+  },
+  replace: vi.fn((url: string) => {
+    const idx = url.indexOf("?");
+    navMocks.setSearch(idx >= 0 ? url.slice(idx + 1) : "");
+  }),
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/account/orders",
+  useRouter: () => ({ replace: navMocks.replace, push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => {
+    const search = useSyncExternalStore(
+      (cb) => {
+        navMocks.listeners.add(cb);
+        return () => navMocks.listeners.delete(cb);
+      },
+      () => navMocks.search,
+      () => navMocks.search,
+    );
+    return new URLSearchParams(search);
+  },
+}));
+
+beforeEach(() => {
+  navMocks.setSearch("");
+  navMocks.replace.mockClear();
+  window.sessionStorage.clear();
+});
 
 function makeOrder(overrides: Partial<OrderSummary> = {}): OrderSummary {
   return {
@@ -459,5 +497,51 @@ describe("OrdersView · AC-20", () => {
     link.addEventListener("click", clicked);
     await userEvent.click(within(table).getByText("1 lượt"));
     expect(clicked).toHaveBeenCalledTimes(1);
+  });
+
+  it("UNI-3209: đồng bộ lọc trạng thái và phân trang lên URL và quay lại đúng URL từ chi tiết đơn", async () => {
+    const user = userEvent.setup();
+    const loadOrders = vi.fn(async ({ page, state }: { page: number; size: number; state?: OrderSummary["state"] }) => ({
+      items: [
+        makeOrder({
+          id: `o-${state ?? "ALL"}-${page}`,
+          code: `DH-${state ?? "ALL"}-P${page + 1}`,
+          state: state ?? "FULFILLED",
+        }),
+      ],
+      page,
+      size: 20,
+      totalItems: 25,
+      totalPages: 2,
+    }));
+
+    const view = renderWithProviders(
+      <OrdersView loadCurrentSession={async () => STUDENT_SESSION} loadOrders={loadOrders} />,
+    );
+    await screen.findByText("DH-ALL-P1");
+
+    await user.click(screen.getByRole("combobox", { name: "Lọc theo trạng thái đơn" }));
+    await user.click(await screen.findByRole("option", { name: "Đã cấp bài thi" }));
+    expect(navMocks.replace).toHaveBeenCalledWith("/account/orders?state=FULFILLED", { scroll: false });
+    await screen.findByText("DH-FULFILLED-P1");
+
+    await user.click(screen.getByRole("button", { name: "Trang 2" }));
+    expect(navMocks.replace).toHaveBeenCalledWith("/account/orders?state=FULFILLED&page=2", { scroll: true });
+    await screen.findByText("DH-FULFILLED-P2");
+    expect(readListReturnUrl("/account/orders")).toBe("/account/orders?state=FULFILLED&page=2");
+    view.unmount();
+
+    // Vào chi tiết đơn -> link Quay lại danh sách đơn dẫn về đúng URL đã lọc
+    renderWithProviders(
+      <OrderDetailView
+        code="DH-FULFILLED-P2"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrderDetail={() => new Promise(() => {})}
+      />,
+    );
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Đơn của tôi" })).toHaveAttribute(
+      "href",
+      "/account/orders?state=FULFILLED&page=2",
+    );
   });
 });

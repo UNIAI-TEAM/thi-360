@@ -1,13 +1,16 @@
+import { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as SessionApi from "@/features/session/api";
+import { readListReturnUrl, writeListScrollPosition } from "@/lib/list-return";
 import enMessages from "@/messages/en.json";
-import { FULL_CARD, PART_CARD } from "@/test/storefront-fixtures";
+import { FULL_CARD, FULL_DETAIL, PART_CARD } from "@/test/storefront-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { EMPTY_CATALOG_QUERY } from "./catalog-query";
 import { CatalogGridResults, CatalogPageView } from "./catalog-page-view";
 import styles from "./catalog-page-view.module.css";
+import { ExamDetailView } from "./exam-detail-view";
 import type { Loaded, ProductPage, StorefrontFilters } from "./types";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
@@ -298,5 +301,51 @@ describe("CatalogPageView · trang Chọn bài thi riêng (/exams)", () => {
     expect(partLabel).toHaveAttribute("data-exam-content");
     const subjectOption = screen.getByRole("option", { name: "Math" });
     expect(within(subjectOption).queryByText("Math")).not.toHaveAttribute("data-exam-content");
+  });
+
+  it("UNI-3209: lưu URL đã lọc cho breadcrumb chi tiết, quay lại dùng cache React Query ngay lập tức và khôi phục vị trí cuộn", async () => {
+    const query = { ...EMPTY_CATALOG_QUERY, kind: "HSA", q: "toan" };
+    const third = { ...FULL_CARD, code: "HSA-THIRD", name: "Bài thi thứ ba" };
+    const loadPage = vi.fn(async () => ({ items: [third], page: 1, size: 12, totalItems: 3, totalPages: 2 }));
+    const sharedClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const scrollTo = vi.fn();
+    vi.spyOn(window, "scrollTo").mockImplementation(scrollTo);
+
+    const firstMount = renderWithProviders(
+      <CatalogPageView
+        query={query}
+        filters={FILTERS}
+        products={page({ totalItems: 3, totalPages: 2 })}
+        loadPage={loadPage}
+      />,
+      { client: sharedClient },
+    );
+
+    expect(readListReturnUrl("/exams")).toBe("/exams?q=toan&kind=HSA");
+    await userEvent.click(screen.getByRole("button", { name: "Xem thêm bài thi" }));
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(3));
+    writeListScrollPosition("/exams", "/exams?q=toan&kind=HSA", 640);
+    firstMount.unmount();
+
+    // Màn chi tiết bài thi: breadcrumb "Chọn bài thi" dẫn về đúng URL danh mục đã lọc
+    const detail = renderWithProviders(<ExamDetailView product={FULL_DETAIL} />, { client: sharedClient });
+    expect(screen.getByRole("link", { name: "Chọn bài thi" })).toHaveAttribute("href", "/exams?q=toan&kind=HSA");
+    detail.unmount();
+
+    // Quay lại danh mục cùng QueryClient: hiện ngay 3 bài đã tải từ cache (không gọi lại loadPage) và khôi phục cuộn
+    loadPage.mockClear();
+    renderWithProviders(
+      <CatalogPageView
+        query={query}
+        filters={FILTERS}
+        products={page({ totalItems: 3, totalPages: 2 })}
+        loadPage={loadPage}
+      />,
+      { client: sharedClient },
+    );
+
+    expect(screen.getAllByRole("article")).toHaveLength(3);
+    expect(loadPage).not.toHaveBeenCalled();
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 640, behavior: "instant" }));
   });
 });
