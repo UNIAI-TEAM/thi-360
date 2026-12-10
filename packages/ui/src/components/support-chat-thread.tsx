@@ -950,7 +950,7 @@ export function SupportChatThread({
       {composer && (
         <div
           data-slot="chat-composer"
-          className="border-t border-border bg-page/60 px-3.5 py-3.5 sm:px-5 sm:py-4"
+          className="border-t border-border bg-page/60 px-3 py-2.5 sm:px-4 sm:py-3"
         >
           {composer}
         </div>

@@ -6,7 +6,8 @@ import {
   DetailHeader,
   ListCardTag,
   LiveStatus,
-  SectionTitle,
+  cn,
+  focusRing,
   StatusChip,
   SupportChatThread,
   type StatusTone,
@@ -279,15 +280,16 @@ export function SupportThread({
       />
 
       <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3.5 sm:px-5">
-          <SectionTitle
-            title={t("conversation")}
-            count={rows && rows.length > 0 ? String(rows.length) : undefined}
-          />
-          <Button type="button" variant="secondary" size="sm" onClick={refresh}>
-            <RefreshCw aria-hidden className="size-3.5" />
-            {t("refresh")}
-          </Button>
+        {/* Thanh đầu khung chat gọn: tên + số tin, nút tải lại chỉ có biểu tượng (UNI-3185). */}
+        <div className="flex items-center justify-between gap-2 border-b border-border py-1.5 ps-4 pe-1.5 sm:ps-5">
+          <h2 className="text-label font-semibold text-text">
+            {t("conversation")}
+            {rows && rows.length > 0 && <span className="ms-1.5 font-normal text-text-muted tabular-nums">{rows.length}</span>}
+          </h2>
+          <button type="button" onClick={refresh} aria-label={t("refresh")} title={t("refresh")}
+            className={cn("inline-flex size-8 items-center justify-center rounded-md text-text-muted transition-colors duration-(--duration-fast) hover:bg-subtle hover:text-text motion-reduce:transition-none", focusRing)}>
+            <RefreshCw aria-hidden className="size-4" />
+          </button>
         </div>
 
         {messages.isError ? (
