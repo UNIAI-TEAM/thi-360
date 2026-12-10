@@ -4,12 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import java.io.File
@@ -18,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vn.unicom.thi360.R
 import vn.unicom.thi360.core.network.generated.model.VisibleFile
+import vn.unicom.thi360.core.ui.ContrastAwareBitmapImage
 import vn.unicom.thi360.core.ui.Thi360TextButton
 import vn.unicom.thi360.core.ui.thi360DialogEnter
 
@@ -41,7 +40,14 @@ internal fun SupportFileView(repo: SupportRepository, file: VisibleFile) {
     val dismiss = { page = -1; bytes = null }
     AlertDialog(onDismissRequest = dismiss, modifier = Modifier.thi360DialogEnter(), text = {
         val image = preview
-        if (image != null && repo.permitted()) Image(image.first.asImageBitmap(), file.name, Modifier.fillMaxWidth())
+        if (image != null && repo.permitted()) {
+            ContrastAwareBitmapImage(
+                bitmap = image.first,
+                cacheKey = "support:${file.id}:$page",
+                contentDescription = file.name,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         else Text(stringResource(if (failed) R.string.support_error else R.string.common_loading))
     }, confirmButton = { SupportAction(R.string.common_close, click = dismiss) },
         dismissButton = {

@@ -1,11 +1,16 @@
 package vn.unicom.thi360.feature.richcontent
 
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -13,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
@@ -36,6 +42,7 @@ import vn.unicom.thi360.core.preferences.AppPreferences
 import vn.unicom.thi360.core.preferences.ThemeMode
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.core.theme.Thi360Theme
+import vn.unicom.thi360.core.ui.TransparentImageContrast
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetSource
 import vn.unicom.thi360.feature.richcontent.formula.SourceBoxFormulaEngine
 import vn.unicom.thi360.feature.richcontent.parser.RichHtmlParser
@@ -57,6 +64,7 @@ class RichImageTest {
 
     @Before
     fun setUp() {
+        TransparentImageContrast.clearCache()
         cacheDir = Files.createTempDirectory("thi360-rich-image-test-").toFile()
         samplePng = requireNotNull(javaClass.classLoader?.getResourceAsStream("richcontent/sample.png"))
             .use { it.readBytes() }
@@ -64,6 +72,7 @@ class RichImageTest {
 
     @After
     fun tearDown() {
+        TransparentImageContrast.clearCache()
         cacheDir.deleteRecursively()
     }
 
@@ -272,6 +281,278 @@ class RichImageTest {
                 }.getOrDefault(false)
             }
             assertEquals("Double-tapping error card must send strictly 1 retry request (total 2)", 2, hits.get())
+        }
+    }
+
+    private fun createSyntheticPng(
+        width: Int = 80,
+        height: Int = 40,
+        backgroundArgb: Int,
+        centerArgb: Int,
+    ): ByteArray {
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(backgroundArgb)
+        for (y in (height / 3) until (height * 2 / 3)) {
+            for (x in (width / 3) until (width * 2 / 3)) {
+                bmp.setPixel(x, y, centerArgb)
+            }
+        }
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        bmp.recycle()
+        return out.toByteArray()
+    }
+
+    private fun renderRichImageAndCaptureCornerPixel(
+        assetId: String,
+        attemptId: String,
+        pngBytes: ByteArray,
+        themeMode: ThemeMode,
+    ): Int {
+        val html = """<p><img src="/api/v1/me/attempts/$attemptId/assets/$assetId" data-asset-id="$assetId" alt="Test contrast image"></p>"""
+        val doc = RichHtmlParser.parse(html)
+        var cornerPixel = 0
+
+        PortalTestHarness.create(initialTokens = testTokens()) {
+            respond("GET", "/api/v1/me/attempts/$attemptId/assets/$assetId") {
+                MockResponse()
+                    .setResponseCode(200)
+                    .addHeader("Content-Type", "image/png")
+                    .setBody(Buffer().write(pngBytes))
+            }
+        }.use { harness ->
+            val assetSource = AttemptAssetSource(
+                attemptId = attemptId,
+                baseUrl = harness.server.url("/"),
+                client = harness.stack.authenticatedOkHttpClient,
+                cacheDir = cacheDir,
+            )
+
+            composeRule.setContent {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = themeMode)) {
+                    CompositionLocalProvider(LocalFormulaEngine provides SourceBoxFormulaEngine()) {
+                        Box(
+                            modifier = Modifier
+                                .width(240.dp)
+                                .background(Thi360Theme.colors.bgSurface),
+                        ) {
+                            RichContentView(document = doc, assets = assetSource)
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag(RichContentTestTags.IMAGE_CONTENT).assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.waitForIdle()
+            Thread.sleep(200)
+            composeRule.waitForIdle()
+
+            val rendered = composeRule.onNodeWithTag(RichContentTestTags.IMAGE_CONTENT)
+                .captureToImage()
+                .asAndroidBitmap()
+            cornerPixel = rendered.getPixel(rendered.width / 8, rendered.height / 2)
+        }
+        return cornerPixel
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun transparentDarkInkGetsWhitePlateInDarkMode() {
+        val darkInkPng = createSyntheticPng(
+            backgroundArgb = AndroidColor.TRANSPARENT,
+            centerArgb = AndroidColor.BLACK,
+        )
+        val darkModePixel = renderRichImageAndCaptureCornerPixel(
+            assetId = "33333333-1111-4111-8111-111111111111",
+            attemptId = "att-plate-dark-ink-dark",
+            pngBytes = darkInkPng,
+            themeMode = ThemeMode.DARK,
+        )
+        assertEquals(
+            "Transparent dark-ink image must render on white plate in dark mode",
+            0xFFFFFFFF.toInt(),
+            darkModePixel,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun transparentDarkInkKeepsLightSurfaceInLightMode() {
+        val darkInkPng = createSyntheticPng(
+            backgroundArgb = AndroidColor.TRANSPARENT,
+            centerArgb = AndroidColor.BLACK,
+        )
+        val lightModePixel = renderRichImageAndCaptureCornerPixel(
+            assetId = "33333333-2222-4111-8111-111111111111",
+            attemptId = "att-plate-dark-ink-light",
+            pngBytes = darkInkPng,
+            themeMode = ThemeMode.LIGHT,
+        )
+        assertEquals(
+            "Transparent dark-ink image must keep light surface in light mode",
+            0xFFFFFFFF.toInt(),
+            lightModePixel,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun transparentLightInkGetsDarkPlateInLightMode() {
+        val lightInkPng = createSyntheticPng(
+            backgroundArgb = AndroidColor.TRANSPARENT,
+            centerArgb = AndroidColor.WHITE,
+        )
+        val lightModePixel = renderRichImageAndCaptureCornerPixel(
+            assetId = "44444444-1111-4111-8111-111111111111",
+            attemptId = "att-plate-light-ink-light",
+            pngBytes = lightInkPng,
+            themeMode = ThemeMode.LIGHT,
+        )
+        assertEquals(
+            "Transparent light-ink image must render on dark plate (#1F2328) in light mode",
+            0xFF1F2328.toInt(),
+            lightModePixel,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun transparentLightInkKeepsDarkSurfaceInDarkMode() {
+        val lightInkPng = createSyntheticPng(
+            backgroundArgb = AndroidColor.TRANSPARENT,
+            centerArgb = AndroidColor.WHITE,
+        )
+        val darkModePixel = renderRichImageAndCaptureCornerPixel(
+            assetId = "44444444-2222-4111-8111-111111111111",
+            attemptId = "att-plate-light-ink-dark",
+            pngBytes = lightInkPng,
+            themeMode = ThemeMode.DARK,
+        )
+        assertEquals(
+            "Transparent light-ink image must keep dark surface (#171D22) in dark mode",
+            0xFF171D22.toInt(),
+            darkModePixel,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun opaqueImageKeepsOriginalPixelsInDarkMode() {
+        val opaqueGreen = 0xFF228833.toInt()
+        val opaquePng = createSyntheticPng(
+            backgroundArgb = opaqueGreen,
+            centerArgb = AndroidColor.BLACK,
+        )
+        val darkModePixel = renderRichImageAndCaptureCornerPixel(
+            assetId = "55555555-1111-4111-8111-111111111111",
+            attemptId = "att-plate-opaque-dark",
+            pngBytes = opaquePng,
+            themeMode = ThemeMode.DARK,
+        )
+        assertEquals("Opaque image must remain unchanged in dark mode", opaqueGreen, darkModePixel)
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun opaqueImageKeepsOriginalPixelsInLightMode() {
+        val opaqueGreen = 0xFF228833.toInt()
+        val opaquePng = createSyntheticPng(
+            backgroundArgb = opaqueGreen,
+            centerArgb = AndroidColor.BLACK,
+        )
+        val lightModePixel = renderRichImageAndCaptureCornerPixel(
+            assetId = "55555555-2222-4111-8111-111111111111",
+            attemptId = "att-plate-opaque-light",
+            pngBytes = opaquePng,
+            themeMode = ThemeMode.LIGHT,
+        )
+        assertEquals("Opaque image must remain unchanged in light mode", opaqueGreen, lightModePixel)
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun transparentMixedInkGetsWhitePlateInDarkMode() {
+        val bmp = Bitmap.createBitmap(80, 40, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(AndroidColor.TRANSPARENT)
+        for (y in 12 until 28) {
+            for (x in 24 until 40) bmp.setPixel(x, y, AndroidColor.BLACK)
+            for (x in 40 until 56) bmp.setPixel(x, y, AndroidColor.WHITE)
+        }
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        bmp.recycle()
+
+        val darkModePixel = renderRichImageAndCaptureCornerPixel(
+            assetId = "66666666-1111-4111-8111-111111111111",
+            attemptId = "att-plate-mixed-ink-dark",
+            pngBytes = out.toByteArray(),
+            themeMode = ThemeMode.DARK,
+        )
+        assertEquals(
+            "Transparent mixed-ink image must render on white plate in dark mode",
+            0xFFFFFFFF.toInt(),
+            darkModePixel,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun transparentDarkInkZoomDialogRendersWhitePlateEvenInLightMode() {
+        val assetId = "77777777-1111-4111-8111-111111111111"
+        val attemptId = "att-plate-zoom-dark-ink"
+        val darkInkPng = createSyntheticPng(
+            backgroundArgb = AndroidColor.TRANSPARENT,
+            centerArgb = AndroidColor.BLACK,
+        )
+        val html = """<figure class="image" data-width="medium" data-zoom="true"><img src="/api/v1/me/attempts/$attemptId/assets/$assetId" data-asset-id="$assetId" alt="Zoom formula"></figure>"""
+        val doc = RichHtmlParser.parse(html)
+
+        PortalTestHarness.create(initialTokens = testTokens()) {
+            respond("GET", "/api/v1/me/attempts/$attemptId/assets/$assetId") {
+                MockResponse().setResponseCode(200).addHeader("Content-Type", "image/png").setBody(Buffer().write(darkInkPng))
+            }
+        }.use { harness ->
+            val assetSource = AttemptAssetSource(
+                attemptId = attemptId,
+                baseUrl = harness.server.url("/"),
+                client = harness.stack.authenticatedOkHttpClient,
+                cacheDir = cacheDir,
+            )
+
+            composeRule.setContent {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                    CompositionLocalProvider(LocalFormulaEngine provides SourceBoxFormulaEngine()) {
+                        RichContentView(document = doc, assets = assetSource)
+                    }
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag(RichContentTestTags.IMAGE_CONTENT).assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.waitForIdle()
+            Thread.sleep(200)
+            composeRule.onNodeWithTag(RichContentTestTags.IMAGE_CONTENT).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(RichContentTestTags.IMAGE_ZOOM_DIALOG).assertIsDisplayed()
+
+            val zoomBitmap = composeRule.onNodeWithTag(RichContentTestTags.IMAGE_ZOOM_SURFACE)
+                .captureToImage()
+                .asAndroidBitmap()
+            val platePixel = zoomBitmap.getPixel(zoomBitmap.width / 8, zoomBitmap.height / 2)
+            assertEquals(
+                "Zoom dialog (dark backdrop) must show white plate behind dark-ink transparent image",
+                0xFFFFFFFF.toInt(),
+                platePixel,
+            )
         }
     }
 }
