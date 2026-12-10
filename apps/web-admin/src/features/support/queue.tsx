@@ -53,6 +53,7 @@ import {
   useDesk,
   type Desk,
 } from "./shared";
+import { SupportNavTabs } from "./support-nav-tabs";
 
 type QueueResponse = Awaited<ReturnType<typeof searchSupportQueue>>;
 type Item = NonNullable<QueueResponse["items"]>[number];
@@ -699,6 +700,7 @@ export function Queue() {
   return (
     <section className="flex w-full min-w-0 flex-col gap-5 break-words">
       <PageHeader title={t("queue")} description={t("queueDescription")} />
+      <SupportNavTabs active="tickets" />
       <Card padding="md" className="@container space-y-3">
         <StatusFilterTabs
           legend={t("state")}

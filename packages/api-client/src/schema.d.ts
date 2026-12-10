@@ -10768,8 +10768,16 @@ export interface components {
             code?: string;
             /** Format: date-time */
             createdAt?: string;
+            creatorName?: string;
+            /** @enum {string} */
+            creatorRealm?: "APP" | "MASTER";
+            creatorUsername?: string;
+            defaultIntakeQueue?: boolean;
             /** Format: uuid */
             incidentId?: string;
+            /** Format: int64 */
+            linkedTicketCount?: number;
+            queueCode?: string;
             title?: string;
         };
         IncidentCreated: {
