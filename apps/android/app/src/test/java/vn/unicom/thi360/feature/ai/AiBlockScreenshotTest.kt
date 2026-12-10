@@ -188,7 +188,7 @@ class AiBlockScreenshotTest {
         capture("ai_block_r2_states_vi_light", ThemeMode.LIGHT, AppLocale.VI) {
             ReadyAndR2StatesGallery(AppLocale.VI)
         }
-        composeRule.onNodeWithText("Đang tạo…").assertIsDisplayed()
+        composeRule.onNodeWithText("AI đang soạn nội dung, chờ trong giây lát…").assertIsDisplayed()
         composeRule.onNodeWithText("Nội dung câu này đang được kiểm tra lại").assertIsDisplayed()
     }
 
@@ -198,7 +198,7 @@ class AiBlockScreenshotTest {
         capture("ai_block_r2_states_vi_dark", ThemeMode.DARK, AppLocale.VI) {
             ReadyAndR2StatesGallery(AppLocale.VI)
         }
-        composeRule.onNodeWithText("Đang tạo…").assertIsDisplayed()
+        composeRule.onNodeWithText("AI đang soạn nội dung, chờ trong giây lát…").assertIsDisplayed()
     }
 
     @Test
@@ -207,7 +207,7 @@ class AiBlockScreenshotTest {
         capture("ai_block_r2_states_en_light", ThemeMode.LIGHT, AppLocale.EN) {
             ReadyAndR2StatesGallery(AppLocale.EN)
         }
-        composeRule.onNodeWithText("Generating…").assertIsDisplayed()
+        composeRule.onNodeWithText("AI is writing this, just a moment…").assertIsDisplayed()
         composeRule.onAllNodesWithText("Report inaccurate AI content", substring = false).assertCountEquals(5)
     }
 
@@ -217,7 +217,7 @@ class AiBlockScreenshotTest {
         capture("ai_block_r2_states_en_dark", ThemeMode.DARK, AppLocale.EN) {
             ReadyAndR2StatesGallery(AppLocale.EN)
         }
-        composeRule.onNodeWithText("Generating…").assertIsDisplayed()
+        composeRule.onNodeWithText("AI is writing this, just a moment…").assertIsDisplayed()
     }
 
     @Test

@@ -69,16 +69,16 @@ describe("AiBlock", () => {
     {
       name: "Generating (chưa có bản cũ)",
       state: { kind: "Generating" },
-      expectedText: ["Đang tạo…"],
+      expectedText: ["AI đang soạn nội dung, chờ trong giây lát…"],
       absentText: ["Đang cập nhật", "Thử lại"],
-      liveMessage: "Đang tạo…",
+      liveMessage: "AI đang soạn nội dung, chờ trong giây lát…",
       showsOutput: false,
     },
     {
       name: "Generating (có bản cũ)",
       state: { kind: "Generating", previous: SAMPLE_OUTPUT },
       expectedText: ["Đang cập nhật", SAMPLE_OUTPUT.content, "Bản ngày 08/12/2026 · 14:30"],
-      absentText: ["Đang tạo…", "Thử lại"],
+      absentText: ["AI đang soạn nội dung, chờ trong giây lát…", "Thử lại"],
       liveMessage: "Đang cập nhật",
       showsOutput: true,
     },
@@ -362,7 +362,7 @@ describe("AiBlock", () => {
       { locale: "en", messages: en },
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent("Generating…");
+    expect(screen.getByRole("status")).toHaveTextContent("AI is writing this, just a moment…");
 
     rerender(
       <AiBlock

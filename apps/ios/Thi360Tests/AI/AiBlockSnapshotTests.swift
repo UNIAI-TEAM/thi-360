@@ -97,7 +97,7 @@ final class AiBlockSnapshotTests: XCTestCase {
 
             let sink = lightResult.sink
             if locale == .vi {
-                XCTAssertEqual(sink.nodes["snap.generating.generatingLabel"]?.label, "Đang tạo…")
+                XCTAssertEqual(sink.nodes["snap.generating.generatingLabel"]?.label, "AI đang soạn nội dung, chờ trong giây lát…")
                 XCTAssertEqual(sink.nodes["snap.generating-with-previous.updatingBadge"]?.label, "Đang cập nhật")
                 XCTAssertEqual(sink.nodes["snap.failed.serviceErrorLabel"]?.label, "Lỗi dịch vụ")
                 XCTAssertEqual(sink.nodes["snap.failed.retryButton"]?.label, "Thử lại")
@@ -119,7 +119,7 @@ final class AiBlockSnapshotTests: XCTestCase {
                 XCTAssertNotNil(sink.nodes["ai.appStatus.serviceError.retryButton"])
                 XCTAssertNil(sink.nodes["ai.appStatus.noBenefit.retryButton"])
             } else {
-                XCTAssertEqual(sink.nodes["snap.generating.generatingLabel"]?.label, "Generating…")
+                XCTAssertEqual(sink.nodes["snap.generating.generatingLabel"]?.label, "AI is writing this, just a moment…")
                 XCTAssertEqual(sink.nodes["snap.generating-with-previous.updatingBadge"]?.label, "Updating")
                 XCTAssertEqual(sink.nodes["snap.failed.serviceErrorLabel"]?.label, "Service error")
                 XCTAssertEqual(sink.nodes["snap.failed.retryButton"]?.label, "Retry")

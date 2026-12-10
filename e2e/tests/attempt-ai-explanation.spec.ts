@@ -318,7 +318,7 @@ test.describe("Web học viên: Giải thích AI trong màn xem lại (T15 · UN
       }
     });
 
-    test("AC-1, AC-4, AC-8, AC-9: nhấn câu 3 chỉ câu 3 Đang tạo…, thu gọn/mở lại và tải lại không POST thêm, ghi đúng 1 view và cuộn neo #item-<id>", async ({
+    test("AC-1, AC-4, AC-8, AC-9: nhấn câu 3 chỉ câu 3 AI đang soạn nội dung, chờ trong giây lát…, thu gọn/mở lại và tải lại không POST thêm, ghi đúng 1 view và cuộn neo #item-<id>", async ({
       browser,
       context,
       page,
@@ -375,9 +375,9 @@ test.describe("Web học viên: Giải thích AI trong màn xem lại (T15 · UN
       holdNextReply();
       await card3.getByRole("button", { name: "AI giải thích" }).click();
 
-      await expect(card3.getByText("Đang tạo…").first()).toBeVisible();
-      await expect(card1.getByText("Đang tạo…")).toHaveCount(0);
-      await expect(card2.getByText("Đang tạo…")).toHaveCount(0);
+      await expect(card3.getByText("AI đang soạn nội dung, chờ trong giây lát…").first()).toBeVisible();
+      await expect(card1.getByText("AI đang soạn nội dung, chờ trong giây lát…")).toHaveCount(0);
+      await expect(card2.getByText("AI đang soạn nội dung, chờ trong giây lát…")).toHaveCount(0);
 
       releaseHeldReply();
 

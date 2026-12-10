@@ -218,7 +218,7 @@ final class AnalysisSnapshotTests: XCTestCase {
 
             let sink = light.sink
             if locale == .vi {
-                XCTAssertEqual(sink.nodes["commentary.generating.generatingLabel"]?.label, "Đang tạo…")
+                XCTAssertEqual(sink.nodes["commentary.generating.generatingLabel"]?.label, "AI đang soạn nội dung, chờ trong giây lát…")
                 XCTAssertEqual(sink.nodes["commentary.updating.updatingBadge"]?.label, "Đang cập nhật")
                 XCTAssertEqual(sink.nodes["commentary.failed.serviceErrorLabel"]?.label, "Lỗi dịch vụ")
                 XCTAssertEqual(sink.nodes["commentary.failed-with-previous.updateFailedBadge"]?.label, "Không cập nhật được")
@@ -228,7 +228,7 @@ final class AnalysisSnapshotTests: XCTestCase {
                 XCTAssertEqual(sink.nodes["commentary.no-benefit.noBenefitTitle"]?.label, "Chưa có quyền dùng AI")
                 XCTAssertEqual(sink.nodes["commentary.not-enough-data.notEnoughDataTitle"]?.label, "Chưa đủ dữ liệu")
             } else {
-                XCTAssertEqual(sink.nodes["commentary.generating.generatingLabel"]?.label, "Generating…")
+                XCTAssertEqual(sink.nodes["commentary.generating.generatingLabel"]?.label, "AI is writing this, just a moment…")
                 XCTAssertEqual(sink.nodes["commentary.updating.updatingBadge"]?.label, "Updating")
                 XCTAssertEqual(sink.nodes["commentary.failed.serviceErrorLabel"]?.label, "Service error")
                 XCTAssertEqual(sink.nodes["commentary.failed-with-previous.updateFailedBadge"]?.label, "Could not update")

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ai_status_generating">Đang tạo…</string>
+    <string name="ai_status_generating">AI đang soạn nội dung, chờ trong giây lát…</string>
     <string name="ai_status_updating">Đang cập nhật</string>
     <string name="ai_status_serviceError">Lỗi dịch vụ</string>
     <string name="ai_status_serviceErrorDetail">Không tải được nội dung AI.</string>
