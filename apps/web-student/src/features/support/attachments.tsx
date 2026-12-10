@@ -103,7 +103,7 @@ export function Attachments({ api, intentKey, files, update, authorize, disabled
     <div className="flex min-w-0 items-end gap-1 rounded-xl border border-border bg-surface p-1 transition-colors duration-(--duration-fast) focus-within:border-primary-600 motion-reduce:transition-none">
       <label htmlFor="support-file" title={t(full ? "filesFull" : "fileHint")}
         className={cn("inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors duration-(--duration-fast) motion-reduce:transition-none",
-          "has-focus-visible:ring-2 has-focus-visible:ring-primary-text",
+          "has-focus-visible:outline-3 has-focus-visible:outline-primary-text",
           locked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-subtle hover:text-text")}>
         <Paperclip aria-hidden className="size-5" />
         {input}
@@ -118,7 +118,7 @@ export function Attachments({ api, intentKey, files, update, authorize, disabled
       <label htmlFor="support-file"
         {...drop}
         className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-dashed border-border-strong px-3 py-1.5 text-label font-semibold text-primary-text transition-colors duration-(--duration-fast) motion-reduce:transition-none",
-          "has-focus-visible:ring-2 has-focus-visible:ring-primary-text has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-surface",
+          "has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary-text",
           locked ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-border-primary hover:bg-primary-50")}>
         <Paperclip aria-hidden className="size-4" />
         <span>{t(full ? "filesFull" : "pickFile")}</span>
