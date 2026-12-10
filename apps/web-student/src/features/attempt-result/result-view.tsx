@@ -100,7 +100,7 @@ function StatBuckets({
   const buckets = [
     { key: "correct", label: t("correct"), count: correct, dot: "bg-success", highlight: false },
     { key: "partial", label: t("partial"), count: partial, dot: "bg-warning", highlight: false },
-    { key: "wrong", label: t("wrong"), count: wrong, dot: "bg-danger", highlight: false },
+    { key: "wrong", label: t("wrong"), count: wrong, dot: "border border-danger/40 bg-danger/30", highlight: false },
     { key: "blank", label: t("blank"), count: blank, dot: "border border-border-strong bg-subtle", highlight: false },
     ...(pending > 0 || showPendingBucket
       ? [{ key: "pending", label: t("pending"), count: pending, dot: "bg-info", highlight: pending > 0 }]
@@ -129,12 +129,13 @@ function StatBuckets({
         ))}
       </div>
 
-      <div aria-hidden className="h-2.5 overflow-hidden rounded-full bg-subtle">
-        <div className="student-progress-bar flex h-full w-full">
-          {correct > 0 && <span className="bg-success" style={{ width: `${(correct / denom) * 100}%` }} />}
-          {partial > 0 && <span className="bg-warning" style={{ width: `${(partial / denom) * 100}%` }} />}
-          {wrong > 0 && <span className="bg-danger" style={{ width: `${(wrong / denom) * 100}%` }} />}
-          {pending > 0 && <span className="bg-info" style={{ width: `${(pending / denom) * 100}%` }} />}
+      {/* Cùng kiểu thanh Điểm từng phần (#432): đoạn bo tròn cách nhau, Sai đỏ nhạt. */}
+      <div aria-hidden className="h-2 overflow-hidden rounded-full bg-subtle">
+        <div className="student-progress-bar flex h-full w-full gap-0.5">
+          {correct > 0 && <span className="rounded-full bg-success" style={{ width: `${(correct / denom) * 100}%` }} />}
+          {partial > 0 && <span className="rounded-full bg-warning" style={{ width: `${(partial / denom) * 100}%` }} />}
+          {wrong > 0 && <span className="rounded-full bg-danger/30" style={{ width: `${(wrong / denom) * 100}%` }} />}
+          {pending > 0 && <span className="rounded-full bg-info" style={{ width: `${(pending / denom) * 100}%` }} />}
         </div>
       </div>
 
