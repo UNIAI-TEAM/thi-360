@@ -79,6 +79,7 @@ const KNOWN_HISTORY_REASON_CODES = new Set([
 ]);
 
 const QUERYDR_STATUS_PREFIX = "VNPAY_QUERYDR_STATUS_";
+const IPN_RESPONSE_PREFIX = "VNPAY_IPN_RESPONSE_";
 
 export interface FormattedReasonText {
   localized: string | null;
@@ -117,6 +118,18 @@ export function formatStructuredOrderReason(
     const combined = [statusPart, rawDetail].filter(Boolean).join(" · ");
     return {
       localized: tReasons("VNPAY_QUERYDR_STATUS", {
+        hasDetail: combined ? "yes" : "no",
+        detail: combined,
+      }),
+      rawText: null,
+    };
+  }
+
+  if (code.startsWith(IPN_RESPONSE_PREFIX)) {
+    const codePart = code.slice(IPN_RESPONSE_PREFIX.length);
+    const combined = [codePart, rawDetail].filter(Boolean).join(" · ");
+    return {
+      localized: tReasons("VNPAY_IPN_RESPONSE", {
         hasDetail: combined ? "yes" : "no",
         detail: combined,
       }),

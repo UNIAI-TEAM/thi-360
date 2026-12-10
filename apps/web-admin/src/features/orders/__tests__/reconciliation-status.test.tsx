@@ -42,7 +42,7 @@ describe("ReconciliationStatus (AC-22, UNI-3161)", () => {
     expect(screen.queryByText("Báo cáo được tạo tự động bởi tác vụ đối soát cuối ngày.")).not.toBeInTheDocument();
   });
 
-  it("bỏ mục bằng 0 và báo khớp khi mọi số đếm bằng 0", async () => {
+  it("bỏ mục bằng 0 và nêu rõ không có ngoại lệ nội bộ (không phải khớp sao kê ngân hàng)", async () => {
     const zeroLatest = makeReconciliationLatest();
     if (zeroLatest.available && zeroLatest.report) {
       zeroLatest.report.paidUnfulfilledCount = 0;
@@ -54,7 +54,9 @@ describe("ReconciliationStatus (AC-22, UNI-3161)", () => {
 
     renderOrdersUi(<ReconciliationStatus />);
 
-    expect(await screen.findByText("khớp, không có chênh lệch")).toBeInTheDocument();
+    expect(
+      await screen.findByText("không có ngoại lệ nội bộ (không phải khớp sao kê ngân hàng)"),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Đã thu tiền chưa cấp quyền/)).not.toBeInTheDocument();
   });
 

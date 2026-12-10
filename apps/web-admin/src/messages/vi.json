@@ -2517,6 +2517,7 @@
       "REFUND_SUCCEEDED_QUERY_MISMATCH": "{hasDetail, select, yes {Tra cứu phát hiện chênh lệch trạng thái hoàn ({detail})} other {Tra cứu phát hiện chênh lệch trạng thái hoàn}}",
       "REPLACED_BY": "{hasDetail, select, yes {Đơn được thay thế bởi đơn mới ({detail})} other {Đơn được thay thế bởi đơn mới}}",
       "REUSE_PENDING_PAYMENT": "{hasDetail, select, yes {Tạo lại giao dịch thanh toán trên đơn chờ ({detail})} other {Tạo lại giao dịch thanh toán trên đơn chờ}}",
+      "VNPAY_IPN_RESPONSE": "{hasDetail, select, yes {VNPAY IPN báo mã cần rà soát ({detail})} other {VNPAY IPN báo mã cần rà soát}}",
       "VNPAY_QUERYDR_AMOUNT_MISMATCH": "{hasDetail, select, yes {Tra cứu VNPAY phát hiện lệch số tiền ({detail})} other {Tra cứu VNPAY phát hiện lệch số tiền}}",
       "VNPAY_QUERYDR_STATUS": "{hasDetail, select, yes {Tra cứu VNPAY ghi nhận trạng thái cần rà soát ({detail})} other {Tra cứu VNPAY ghi nhận trạng thái cần rà soát}}",
       "VNPAY_QUERYDR_TXN_REF_MISMATCH": "{hasDetail, select, yes {Tra cứu VNPAY phát hiện lệch mã tham chiếu ({detail})} other {Tra cứu VNPAY phát hiện lệch mã tham chiếu}}"
@@ -2583,7 +2584,7 @@
       "UNKNOWN": "Chưa rõ"
     },
     "reconciliation": {
-      "matched": "khớp, không có chênh lệch",
+      "matched": "không có ngoại lệ nội bộ (không phải khớp sao kê ngân hàng)",
       "notRunYet": "Chưa chạy đối soát ngày",
       "offlineError": "Thiết bị đang ngoại tuyến, chưa tải được báo cáo đối soát.",
       "paidUnfulfilled": "Đã thu tiền chưa cấp quyền",

@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.commerce.reconciliation.api.LatestReconciliationReportResponse;
 import vn.unicom.thi360.commerce.reconciliation.api.ReconciliationReportResponse;
@@ -50,7 +51,9 @@ public class ReconciliationService {
         this.jdbc = Objects.requireNonNull(jdbc);
         this.properties = Objects.requireNonNull(properties);
         PlatformTransactionManager txMgr = Objects.requireNonNull(transactionManager);
-        this.txTemplate = new TransactionTemplate(txMgr);
+        TransactionTemplate writeTx = new TransactionTemplate(txMgr);
+        writeTx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        this.txTemplate = writeTx;
         TransactionTemplate ro = new TransactionTemplate(txMgr);
         ro.setReadOnly(true);
         this.readOnlyTx = ro;
