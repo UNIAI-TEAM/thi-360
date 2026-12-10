@@ -659,8 +659,8 @@ final class AnalysisMapperTests: XCTestCase {
         )
 
         let missingStrand = try decoder.decode(PracticeAnalysisModel.self, from: loadCr1Fixture("subject-missing-strand.json"))
-        XCTAssertEqual(missingStrand.level?.code, .notEnough)
-        XCTAssertNil(missingStrand.level?.rate)
+        XCTAssertEqual(missingStrand.level?.code, .average)
+        XCTAssertEqual(try XCTUnwrap(missingStrand.level?.rate), 29.0 / 45.0, accuracy: 1e-9)
         XCTAssertEqual(missingStrand.practicePlan?.kind, .fillGap)
         XCTAssertEqual(missingStrand.practicePlan?.missingStrands.first?.name, "Hình học")
         XCTAssertEqual(missingStrand.practicePlan?.missingStrands.first?.missingCount, 2)
@@ -676,6 +676,8 @@ final class AnalysisMapperTests: XCTestCase {
         XCTAssertEqual(strandSummaryVi.strands.first?.lineText, "Hình học: 3/5 câu, cần thêm 2")
 
         let coverageUnknown = try decoder.decode(PracticeAnalysisModel.self, from: loadCr1Fixture("subject-coverage-unknown.json"))
+        XCTAssertEqual(coverageUnknown.level?.code, .fair)
+        XCTAssertEqual(try XCTUnwrap(coverageUnknown.level?.rate), 30.0 / 45.0, accuracy: 1e-9)
         XCTAssertEqual(coverageUnknown.practicePlan?.kind, .fillGap)
         XCTAssertEqual(coverageUnknown.practicePlan?.coverageUnknown, true)
         XCTAssertNil(AnalysisFormat.formatPracticePlan(try XCTUnwrap(coverageUnknown.practicePlan), locale: .vi))

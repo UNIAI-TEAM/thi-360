@@ -95,10 +95,14 @@ public final class StrandResolver {
         List<KnowledgeNode> orderedChapters = chapters.values().stream()
                 .sorted(Comparator.comparing(KnowledgeNode::id))
                 .toList();
+        int sampleSize = subjectSample == null ? 0 : subjectSample.size();
         List<Strand> strands = new ArrayList<>(orderedChapters.size());
         for (KnowledgeNode chapter : orderedChapters) {
             Set<UUID> nodeSet = Set.of(chapter.id());
             int count = countMatching(subjectSample, nodeSet);
+            if (!LabelRules.meetsChapterStrandMinShare(count, sampleSize)) {
+                continue;
+            }
             strands.add(new Strand(
                     chapter.id().toString(),
                     chapter.nameVi() != null && !chapter.nameVi().isBlank() ? chapter.nameVi() : chapter.code(),

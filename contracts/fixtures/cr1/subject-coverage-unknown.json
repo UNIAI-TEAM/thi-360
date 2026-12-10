@@ -1,6 +1,6 @@
 {
   "analysisRunId": "01a25f00-0003-7000-8000-000000000003",
-  "ruleVersion": 2,
+  "ruleVersion": 3,
   "computedAt": "2026-12-10T03:00:00Z",
   "rangeFrom": "2026-09-11T17:00:00Z",
   "filters": {
@@ -148,7 +148,10 @@
       },
       "strands": [],
       "level": {
-        "code": "NOT_ENOUGH"
+        "code": "FAIR",
+        "rate": 0.6666666666666666,
+        "wilsonLower": 0.5207048819335636,
+        "wilsonUpper": 0.7864112514410742
       },
       "practicePlan": {
         "kind": "FILL_GAP",
@@ -159,7 +162,10 @@
   "topicStats": [],
   "notices": [],
   "level": {
-    "code": "NOT_ENOUGH"
+    "code": "FAIR",
+    "rate": 0.6666666666666666,
+    "wilsonLower": 0.5207048819335636,
+    "wilsonUpper": 0.7864112514410742
   },
   "questionTypeStats": [
     {

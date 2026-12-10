@@ -61,7 +61,7 @@ public final class ExamLevelCalculator {
             practicedSubjects++;
             totalQuestions += row.sampleQuestionCount();
             totalCorrect += row.sampleCorrectCount();
-            if (!row.label().isEligible()) {
+            if (row.level() == null || !row.level().isEvaluated()) {
                 missing.add(new MissingSubject(
                         row.subjectItemId(),
                         row.subjectCode(),

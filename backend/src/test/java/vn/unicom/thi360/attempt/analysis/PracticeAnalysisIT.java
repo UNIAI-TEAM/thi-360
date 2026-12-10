@@ -422,9 +422,9 @@ class PracticeAnalysisIT extends AbstractIntegrationTest {
         String url = "/api/v1/me/practice-analysis?kind=HSA&subjectItemId=" + AnalysisFixtures.TOAN_ID + "&range=D90";
         JsonNode body = getAnalysis(student, url);
 
-        assertThat(body.path("ruleVersion").asInt()).isEqualTo(2);
+        assertThat(body.path("ruleVersion").asInt()).isEqualTo(3);
         UUID firstRunId = UUID.fromString(body.path("analysisRunId").asText());
-        assertThat(fixtures.ruleVersionOfRun(firstRunId)).isEqualTo(2);
+        assertThat(fixtures.ruleVersionOfRun(firstRunId)).isEqualTo(3);
         assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(1);
 
         assertThat(body.at("/level/code").asText()).isEqualTo("AVERAGE");
@@ -478,7 +478,7 @@ class PracticeAnalysisIT extends AbstractIntegrationTest {
         PracticeAnalysisPort.AnalysisBasis basis = practiceAnalysisPort.basis(
                 student,
                 new PracticeAnalysisPort.AnalysisScope("HSA", AnalysisFixtures.TOAN_ID, PracticeAnalysisPort.Range.D90));
-        assertThat(basis.ruleVersion()).isEqualTo(2);
+        assertThat(basis.ruleVersion()).isEqualTo(3);
         assertThat(basis.scopeLevel().code()).isEqualTo("AVERAGE");
         assertThat(basis.examLevel()).isNull();
         assertThat(basis.questionTypeStats()).hasSize(4);
@@ -597,7 +597,7 @@ class PracticeAnalysisIT extends AbstractIntegrationTest {
     void cr1_noAttemptsAndCoverageUnknownReturnExpectedPlanAndStabilityTrend() throws Exception {
         UUID emptyStudent = fixtures.createStudent("cr1-no-attempts");
         JsonNode noAttempts = getAnalysis(emptyStudent, "/api/v1/me/practice-analysis");
-        assertThat(noAttempts.path("ruleVersion").asInt()).isEqualTo(2);
+        assertThat(noAttempts.path("ruleVersion").asInt()).isEqualTo(3);
         assertThat(noAttempts.has("level")).isFalse();
         assertThat(noAttempts.has("examLevel")).isFalse();
         assertThat(noAttempts.has("practicePlan")).isFalse();
@@ -622,12 +622,66 @@ class PracticeAnalysisIT extends AbstractIntegrationTest {
 
         JsonNode covBody = getAnalysis(
                 covStudent, "/api/v1/me/practice-analysis?kind=HSA&subjectItemId=" + AnalysisFixtures.TOAN_ID + "&range=D90");
-        assertThat(covBody.at("/level/code").asText()).isEqualTo("NOT_ENOUGH");
+        assertThat(covBody.at("/level/code").asText()).isEqualTo("FAIR");
+        assertThat(covBody.at("/level/rate").asDouble()).isCloseTo(30.0 / 45.0, within(1e-9));
+        assertThat(covBody.at("/scopeLabel/code").asText()).isEqualTo("NOT_ENOUGH");
+        assertThat(covBody.at("/scopeLabel/coverageUnknown").asBoolean()).isTrue();
         assertThat(covBody.at("/practicePlan/kind").asText()).isEqualTo("FILL_GAP");
         assertThat(covBody.at("/practicePlan/coverageUnknown").asBoolean()).isTrue();
         assertThat(covBody.path("practicePlan").has("missingQuestions")).isFalse();
         assertThat(covBody.path("practicePlan").has("missingAttempts")).isFalse();
         assertThat(covBody.path("practicePlan").has("missingStrands")).isFalse();
+    }
+
+    @Test
+    void ac110_ruleVersion3WritesNewAnalysisRunWithChapterStrandMinShareAndReusesOnReopen() throws Exception {
+        UUID student = fixtures.createStudent("cr2-ac110-run");
+        KnowledgeChain ch1 = fixtures.insertKnowledgeChain("CR2A", "Đại số", "Hàm số", "Cực trị");
+        UUID exam = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán CR2", Map.of());
+
+        for (int a = 0; a < 3; a++) {
+            Instant fin = NOW.minusSeconds((3L - a) * 86400L);
+            List<ItemSpec> items = new ArrayList<>();
+            for (int i = 0; i < 15; i++) {
+                items.add(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID,
+                        i < 12 ? ItemOutcome.CORRECT : ItemOutcome.WRONG, fin.minusSeconds(10), List.of(ch1.leafId())));
+            }
+            fixtures.insertAttempt(student, exam, 1, "HSA Toán " + a, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                    AttemptState.SCORED, null, fin, null, null, items);
+        }
+
+        // Seed a prior rule_version = 2 run for the same scope to prove v2 -> v3 inserts a new run.
+        UUID legacyRunId = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO attempt.analysis_run (
+                    id, owner_id, exam_kind_code, subject_item_id, range_code,
+                    rule_version, input_digest, thresholds, exam_versions,
+                    strands, basis_items, labels, computed_at
+                )
+                VALUES (?, ?, 'HSA', ?, 'D90', 2, 'legacy-v2-digest', '{}'::jsonb, '[]'::jsonb,
+                        '{}'::jsonb, '[]'::jsonb, '{}'::jsonb, ?)
+                """,
+                legacyRunId, student, AnalysisFixtures.TOAN_ID, java.sql.Timestamp.from(NOW.minusSeconds(600)));
+        assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(1);
+
+        String url = "/api/v1/me/practice-analysis?kind=HSA&subjectItemId=" + AnalysisFixtures.TOAN_ID + "&range=D90";
+        JsonNode first = getAnalysis(student, url);
+        assertThat(first.path("ruleVersion").asInt()).isEqualTo(3);
+        UUID v3RunId = UUID.fromString(first.path("analysisRunId").asText());
+        assertThat(v3RunId).isNotEqualTo(legacyRunId);
+        assertThat(fixtures.ruleVersionOfRun(v3RunId)).isEqualTo(3);
+        assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(2);
+
+        String thresholdsJson = jdbc.queryForObject(
+                "SELECT thresholds::text FROM attempt.analysis_run WHERE id = ?", String.class, v3RunId);
+        JsonNode thresholds = objectMapper.readTree(thresholdsJson);
+        assertThat(thresholds.path("chapterStrandMinShare").asDouble()).isCloseTo(0.10, within(1e-9));
+
+        JsonNode reopened = getAnalysis(student, url);
+        assertThat(reopened.path("analysisRunId").asText()).isEqualTo(v3RunId.toString());
+        assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(2);
     }
 
     private static int findDifficultyCount(JsonNode diffArray, String levelCode) {

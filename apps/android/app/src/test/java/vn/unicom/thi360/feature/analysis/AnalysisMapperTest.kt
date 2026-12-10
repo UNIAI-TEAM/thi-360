@@ -269,8 +269,8 @@ class AnalysisMapperTest {
     @Test
     fun cr1MissingStrandCoverageUnknownAndTopicMissingMapFillGapPlans() {
         val missingStrand = loadCr1Analysis("subject-missing-strand.json")
-        assertEquals(AnalysisCompetencyLevelCode.NOT_ENOUGH, missingStrand.level?.code)
-        assertNull(missingStrand.level?.rate)
+        assertEquals(AnalysisCompetencyLevelCode.AVERAGE, missingStrand.level?.code)
+        assertEquals(29.0 / 45.0, missingStrand.level?.rate!!, 1e-9)
         assertEquals(AnalysisPracticePlanKind.FILL_GAP, missingStrand.practicePlan?.kind)
         assertEquals(1, missingStrand.practicePlan?.missingStrands?.size)
         assertEquals("Hình học", missingStrand.practicePlan?.missingStrands?.single()?.name)
@@ -281,6 +281,8 @@ class AnalysisMapperTest {
         assertNull(missingStrand.trend?.deltaPoints)
 
         val coverageUnknown = loadCr1Analysis("subject-coverage-unknown.json")
+        assertEquals(AnalysisCompetencyLevelCode.FAIR, coverageUnknown.level?.code)
+        assertEquals(30.0 / 45.0, coverageUnknown.level?.rate!!, 1e-9)
         assertEquals(AnalysisPracticePlanKind.FILL_GAP, coverageUnknown.practicePlan?.kind)
         assertTrue(coverageUnknown.practicePlan?.coverageUnknown == true)
         assertNull(coverageUnknown.practicePlan?.missingQuestions)
