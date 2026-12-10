@@ -11013,6 +11013,7 @@
     "expired": "Mốc hoặc tệp đã hết hạn. Hãy áp dụng lại để lấy mốc mới.",
     "error": "Không đọc được báo cáo. Vui lòng thử lại.",
     "empty": "Không có dòng phù hợp.",
+    "cashEmpty": "Không có khoản tiền trong kỳ.",
     "waiting": "Chọn nhóm và khoảng ngày, sau đó nhấn Xem báo cáo.",
     "columns": "Các cột trong tệp",
     "QUEUED": "Đang chờ",

@@ -11013,6 +11013,7 @@
     "expired": "This cut or file has expired. Apply for a new cut.",
     "error": "Could not read this report. Try again.",
     "empty": "No matching rows.",
+    "cashEmpty": "No cash entries in this period.",
     "waiting": "Select a period to view its report.",
     "columns": "File columns",
     "QUEUED": "Queued",

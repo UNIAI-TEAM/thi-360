@@ -8,6 +8,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -28,13 +29,19 @@ public class JdbcCashLedger implements CashLedger, CashOrderRelations {
 
     @Override
     public Cut pin() {
-        return db.queryForObject("SELECT statement_timestamp(), watermark FROM reporting.cash_checkpoint WHERE singleton",
-                (rs, n) -> new Cut(rs.getTimestamp(1).toInstant(), rs.getLong(2)));
+        return db.queryForObject("SELECT synced_at, watermark FROM reporting.cash_checkpoint WHERE singleton",
+                (rs, n) -> {
+                    Timestamp synced = rs.getTimestamp(1);
+                    return new Cut(synced == null ? null : synced.toInstant(), rs.getLong(2));
+                });
     }
 
     @Override
     public Result read(Cut cut, Window window) {
         requirePublished(cut);
+        if (cut.asOf() == null) {
+            return new Result(Set.of(), Set.of(), Set.of(), Set.of(), List.of(), new Totals(0, 0, 0, 0));
+        }
         ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
         var args = Map.of("start", Timestamp.from(window.from().atStartOfDay(zone).toInstant()),
                 "end", Timestamp.from(window.to().plusDays(1).atStartOfDay(zone).toInstant()),
@@ -83,6 +90,7 @@ public class JdbcCashLedger implements CashLedger, CashOrderRelations {
         var ids = Set.copyOf(serverOrderIds);
         requirePublished(cut);
         if (ids.isEmpty()) return new Batch(Map.of(), Set.of());
+        if (cut.asOf() == null) return new Batch(Map.of(), ids);
         var visible = named.query("""
                 SELECT DISTINCT ON (order_id) * FROM reporting.cash_order_history
                 WHERE order_id IN (:ids) AND effective_at<=:at AND observed<=:wm

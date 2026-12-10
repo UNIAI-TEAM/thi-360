@@ -306,6 +306,48 @@ class AdminOrderListIT extends AbstractIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void dateFilterUsesHalfOpenIntervalIncludingEndOfDayMicrosecondsAndExcludingNextMidnight() throws Exception {
+        var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 1);
+        var buyer = fixtures.createLearner();
+
+        // 2026-11-21 in VN (UTC+7): [2026-11-20T17:00:00Z, 2026-11-21T17:00:00Z)
+        Instant fromStart = Instant.parse("2026-11-20T17:00:00Z");
+        Instant endOfDayMicros = Instant.parse("2026-11-21T16:59:59.999500Z"); // 23:59:59.999500+07:00
+        Instant nextDayMidnight = Instant.parse("2026-11-21T17:00:00Z");      // 2026-11-22T00:00:00+07:00
+
+        var inDayOrder = fixtures.insertStubOrder(
+                buyer, product, OrderState.FULFILLED, PaymentMethod.VNPAY, 200_000L, null, endOfDayMicros);
+        jdbc.update("UPDATE commerce.purchase_order SET created_at = ?, updated_at = ?, paid_at = ? WHERE id = ?",
+                Timestamp.from(endOfDayMicros), Timestamp.from(endOfDayMicros), Timestamp.from(endOfDayMicros), inDayOrder.id());
+
+        var nextDayOrder = fixtures.insertStubOrder(
+                buyer, product, OrderState.FULFILLED, PaymentMethod.VNPAY, 200_000L, null, nextDayMidnight);
+        jdbc.update("UPDATE commerce.purchase_order SET created_at = ?, updated_at = ?, paid_at = ? WHERE id = ?",
+                Timestamp.from(nextDayMidnight), Timestamp.from(nextDayMidnight), Timestamp.from(nextDayMidnight), nextDayOrder.id());
+
+        var admin = asUser(UUID.randomUUID(), "viewer", Permissions.ORDER_VIEW);
+
+        // Normal order list (created_at): includes .999500, excludes next day 00:00:00.
+        mockMvc.perform(get("/api/v1/admin/orders")
+                        .with(admin)
+                        .param("from", fromStart.toString())
+                        .param("to", nextDayMidnight.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items[0].code").value(inDayOrder.code()));
+
+        // Collected order list (paid_at): includes .999500, excludes next day 00:00:00.
+        mockMvc.perform(get("/api/v1/admin/orders")
+                        .with(admin)
+                        .param("collected", "true")
+                        .param("from", fromStart.toString())
+                        .param("to", nextDayMidnight.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items[0].code").value(inDayOrder.code()));
+    }
+
     private void setOrderTimestamps(UUID orderId, Instant createdAt) {
         jdbc.update("UPDATE commerce.purchase_order SET created_at = ?, updated_at = ? WHERE id = ?",
                 Timestamp.from(createdAt), Timestamp.from(createdAt), orderId);

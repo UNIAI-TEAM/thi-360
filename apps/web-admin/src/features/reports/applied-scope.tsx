@@ -31,8 +31,8 @@ function SourceCuts({ saved, mode, locale, t }: {
           <dt className="text-text-muted">{name}{ordinal && /^\d+$/.test(ordinal) ? " · " + ordinal : ""}</dt>
           <dd className="flex flex-wrap gap-x-2">
             {cut.watermark != null && <span>{t("sourceVersion")}: {cut.watermark}</span>}
-            {cut.asOf && <ReportTime iso={cut.asOf} locale={locale} t={t} />}
-            {cut.watermark == null && !cut.asOf && t("noSourceCut")}
+            {cut.asOf ? <ReportTime iso={cut.asOf} locale={locale} t={t} />
+              : (cut.watermark == null || feed === "commerce") && <span>{t("noSourceCut")}</span>}
           </dd>
         </div>;
       })}

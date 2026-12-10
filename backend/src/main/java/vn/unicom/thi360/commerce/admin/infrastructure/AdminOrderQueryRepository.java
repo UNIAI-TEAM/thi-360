@@ -506,7 +506,7 @@ public class AdminOrderQueryRepository {
             params.addValue("fromTs", Timestamp.from(filter.from()));
         }
         if (filter.to() != null) {
-            predicates.add(timeColumn + " <= :toTs");
+            predicates.add(timeColumn + " < :toTs");
             params.addValue("toTs", Timestamp.from(filter.to()));
         }
         if (filter.paymentMethod() != null) {

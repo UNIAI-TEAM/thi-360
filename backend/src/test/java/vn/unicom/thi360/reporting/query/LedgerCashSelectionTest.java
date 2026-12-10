@@ -34,8 +34,8 @@ class LedgerCashSelectionTest {
         var consumer=new LedgerCashSelection(ledger,fx.access,(o,ids)->Map.of(id(10),9L),fx.history,new OriginalCashFields(fx.access,money));
         var f=new ReportFilter(vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup.COMMERCE,LocalDate.parse("2026-01-01"),
                 LocalDate.parse("2026-01-03"),null,Channel.WEB,null,null,null,null,null);
-        var m1=new RetainedCashDrill.Selection(id(100),fx.owner,9,ReportSnapshotReader.Dataset.OFFICIAL,f,new ReportSnapshotReader.Cut(day(3),3L),"net",70000);
-        var m2=new RetainedCashDrill.Selection(id(200),fx.owner,9,ReportSnapshotReader.Dataset.OFFICIAL,f,new ReportSnapshotReader.Cut(day(3),4L),"net",120000);
+        var m1=new RetainedCashDrill.Selection(id(100),fx.owner,9,ReportSnapshotReader.Dataset.OFFICIAL,f,new ReportSnapshotReader.Cut(day(3),3L),"net",70000L);
+        var m2=new RetainedCashDrill.Selection(id(200),fx.owner,9,ReportSnapshotReader.Dataset.OFFICIAL,f,new ReportSnapshotReader.Cut(day(3),4L),"net",120000L);
         var json=new ObjectMapper().findAndRegisterModules();
         var orig=json.readValue(json.writeValueAsBytes(consumer.capture(m1)),LedgerCashSelection.Proof.class);
         var later=consumer.capture(m2);
@@ -51,5 +51,37 @@ class LedgerCashSelectionTest {
         assertThrows(vn.unicom.thi360.shared.api.ForbiddenException.class,()->consumer.verify(m2,orig));
         var prev=cash.get(1);cash.set(1,new Observation<>(2,prev.fact()));
         assertThrows(ReportSnapshotExpiredException.class,()->consumer.verify(m1,orig));
+    }
+
+    @Test void emptyNoMatchSelectionCapturesEmptyProofAndRejectsNonEmptyEntries() {
+        var fx=new RetainedCashDrillTest();
+        CashLedger emptyLedger=new CashLedger(){
+            public Cut pin(){throw new AssertionError("no fresh cut");}
+            public Result read(Cut cut,Window w){
+                return LedgerProjection.read(cut,w,List.of(),List.of());
+            }};
+        CashDestinationFields denyAny=(b,pins)->{throw new AssertionError("must not query money fields for empty period");};
+        var consumer=new LedgerCashSelection(emptyLedger,fx.access,(o,ids)->Map.of(),fx.history,new OriginalCashFields(fx.access,denyAny));
+        var f=new ReportFilter(vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup.COMMERCE,LocalDate.parse("2026-01-01"),
+                LocalDate.parse("2026-01-03"),null,Channel.WEB,null,null,null,null,null);
+        var emptySel=new RetainedCashDrill.Selection(id(300),fx.owner,9,ReportSnapshotReader.Dataset.OFFICIAL,f,new ReportSnapshotReader.Cut(null,0L),"net",null);
+        var proof=consumer.capture(emptySel);
+        assertTrue(proof.ledger().entries().isEmpty());
+        assertTrue(consumer.originalSourceFields(emptySel,proof).isEmpty());
+
+        // Even if a zero-sum period (+50k, -50k) exists, net==null (NO_MATCH) rejects non-empty entries.
+        var matchingZero=new ArrayList<Observation<LedgerMovement>>();
+        matchingZero.add(new Observation<>(2,new LedgerMovement(id(10),id(11),null,null,PRIMARY,50000,day(1),new LedgerMovement.Source(id(1),null,false))));
+        matchingZero.add(new Observation<>(3,new LedgerMovement(id(10),id(11),id(12),null,REFUND_PRIMARY,50000,day(2),new LedgerMovement.Source(id(2),null,false))));
+        CashLedger nonEmptyZero=new CashLedger(){
+            public Cut pin(){throw new AssertionError("no fresh cut");}
+            public Result read(Cut cut,Window w){
+                var version=new OrderVersion(id(10),id(20),new Product(ProductType.EXAM,id(30)),null,Channel.WEB,
+                        OrderBucket.OTHER,day(1),day(1),day(1),null);
+                return LedgerProjection.read(cut,w,List.of(new Observation<>(1,version)),matchingZero);
+            }};
+        var nonEmptyConsumer=new LedgerCashSelection(nonEmptyZero,fx.access,(o,ids)->Map.of(id(10),9L),fx.history,new OriginalCashFields(fx.access,denyAny));
+        var forgedEmpty=new RetainedCashDrill.Selection(id(301),fx.owner,9,ReportSnapshotReader.Dataset.OFFICIAL,f,new ReportSnapshotReader.Cut(day(3),3L),"net",null);
+        assertThrows(ReportSnapshotExpiredException.class,()->nonEmptyConsumer.capture(forgedEmpty));
     }
 }

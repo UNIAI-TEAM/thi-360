@@ -88,4 +88,43 @@ class ReportAsOfMutationIT extends ReportComponentFixture {
         db.update("UPDATE reporting.applied_snapshot SET invalidated_at=now() WHERE id=?", UUID.fromString(m1));
         assertEquals("REPORT_SNAPSHOT_EXPIRED", body(read(m1, "").andExpect(status().isGone())).get("code").asText());
     }
+
+    @Test void emptyPeriodInCashSourceModeReturnsEmptyListWithoutConvertingNullToZeroOrLooseningRights() throws Exception {
+        var request = json.createObjectNode().put("filterVersion", 1);
+        request.putObject("filter")
+                .put("group", "COMMERCE")
+                .put("fromDate", "2020-12-01")
+                .put("toDate", "2020-12-03")
+                .putObject("product").put("type", "BUNDLE").put("id", product.toString());
+
+        var created = body(http.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(ROOT + "/snapshots/cash-source-fields?size=10")
+                                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsBytes(request)))
+                .andExpect(status().isOk()));
+        var id = UUID.fromString(created.required("snapshotId").asText());
+        assertEquals(0, created.required("total").intValue());
+        assertEquals(0, created.required("sourceFields").size());
+        assertTrue(created.path("nextCursor").isNull() || created.path("nextCursor").isMissingNode());
+
+        // Saved summary preserves NO_MATCH and null value (never replaced with 0).
+        var summary = body(read(id.toString(), "").andExpect(status().isOk()));
+        assertEquals("NO_MATCH", summary.at("/totals/net/availability").asText());
+        assertTrue(summary.at("/totals/net/value").isNull());
+
+        // Reopening the empty cash-source snapshot succeeds with an empty page.
+        var reopened = body(read(id.toString(), "/cash-source-fields?size=10").andExpect(status().isOk()));
+        assertEquals(0, reopened.required("total").intValue());
+        assertEquals(0, reopened.required("sourceFields").size());
+
+        // Permissions are still enforced on reopen.
+        when(access.reportGroups(owner)).thenReturn(Set.of(MetricGroup.AI));
+        read(id.toString(), "/cash-source-fields?size=10").andExpect(status().isForbidden());
+        when(access.reportGroups(owner)).thenReturn(EnumSet.allOf(MetricGroup.class));
+
+        // Genuine snapshot invalidation still returns 410 REPORT_SNAPSHOT_EXPIRED.
+        db.update("UPDATE reporting.applied_snapshot SET invalidated_at=now() WHERE id=?", id);
+        var expired = body(read(id.toString(), "/cash-source-fields?size=10").andExpect(status().isGone()));
+        assertEquals("REPORT_SNAPSHOT_EXPIRED", expired.required("code").asText());
+    }
 }

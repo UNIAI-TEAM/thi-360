@@ -15,11 +15,12 @@ import java.util.stream.Collectors;
 /** Private foreground follow-up. No Spring bean, endpoint, job adapter or legacy receipt conversion. */
 final class RetainedCashDrill {
     record Selection(UUID snapshot, Session owner, long scopeRevision, Dataset dataset, ReportFilter filter,
-                     Cut cut, String metric, long net) {
+                     Cut cut, String metric, Long net) {
         Selection {
             Objects.requireNonNull(snapshot);Objects.requireNonNull(owner);
             if (dataset!=Dataset.OFFICIAL || filter.group()!=MetricGroup.COMMERCE || !"net".equals(metric)
-                    || cut.asOf()==null || cut.watermark()==null || cut.watermark()<0) throw new IllegalArgumentException();
+                    || cut.watermark()==null || cut.watermark()<0
+                    || (cut.asOf()==null && cut.watermark()>0)) throw new IllegalArgumentException();
         }
     }
     record Origin(UUID transition, long observed, PaymentKey payment, RefundKey refund) {}
@@ -101,7 +102,7 @@ final class RetainedCashDrill {
         for(var c:rows) {
             validate(s,c.origin);
             if(!seen.add(c.origin.transition) || c.confirmedAt.isBefore(s.filter.start()) || !c.confirmedAt.isBefore(s.filter.until())
-                    || c.confirmedAt.isAfter(s.cut.asOf()) || c.kind==null)throw new ReportSnapshotExpiredException();
+                    || s.cut.asOf()==null || c.confirmedAt.isAfter(s.cut.asOf()) || c.kind==null)throw new ReportSnapshotExpiredException();
             boolean collection=c.kind==Kind.PRIMARY || c.kind==Kind.EXCESS;
             if(collection!=(c.origin.refund==null) || (c.kind==Kind.REVERSAL)!=(c.correctedRefund!=null))
                 throw new ReportSnapshotExpiredException();
@@ -112,7 +113,7 @@ final class RetainedCashDrill {
             }
             sum=Math.addExact(sum,c.signedVnd);
         }
-        if(sum!=s.net)throw new ReportSnapshotExpiredException();
+        if(s.net==null ? !rows.isEmpty() : sum!=s.net)throw new ReportSnapshotExpiredException();
         return rows;
     }
     private static void validate(Selection s,Origin o) {

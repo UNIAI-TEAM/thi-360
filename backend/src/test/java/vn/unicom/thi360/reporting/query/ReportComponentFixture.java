@@ -146,7 +146,12 @@ abstract class ReportComponentFixture {
                 UUID.randomUUID(),original.transition,"REVERSAL",amount,time));
     }
     long advance() {
-        return db.queryForObject("UPDATE reporting.cash_checkpoint SET watermark=watermark+1 WHERE singleton RETURNING watermark",Long.class);
+        return db.queryForObject("""
+                UPDATE reporting.cash_checkpoint
+                SET watermark=watermark+1,
+                    synced_at=GREATEST(COALESCE(synced_at, '-infinity'::timestamptz), statement_timestamp())
+                WHERE singleton RETURNING watermark
+                """,Long.class);
     }
     void movement(UUID order,UUID payment,UUID refund,UUID id,UUID correction,String kind,long vnd,Instant when) {
         fieldGrants.put(id,Set.of(refund==null ? CashDestinationFields.Field.PAYMENT_AMOUNT_VND :
