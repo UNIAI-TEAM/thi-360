@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
-import { Button, ConfirmDialog, FormField, cn } from "@thi360/ui";
+import { Button, ConfirmDialog, FormField, cn, focusRing } from "@thi360/ui";
 import { Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -137,13 +137,12 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
   const frozen = !ready || busy || fileBusy;
   const textField = form.register("text");
   return <section className={cn("grid min-w-0", embedded ? "gap-3" : "gap-4 rounded-xl border border-border bg-surface p-4 sm:p-6")}>
-    {ticketId && <h2 className={embedded ? "text-label font-semibold text-text" : "text-title font-semibold"}>{t("reply")}</h2>}
     {error && <p role="alert" className="text-danger">{t(error)}</p>}
     {pending ? <>
       <p role="status">{t("locked")}</p>
       <p className="whitespace-pre-wrap wrap-anywhere">{pending.kind === "ticket" ? pending.command.description : pending.command.text}</p>
       <Button type="button" disabled={frozen} onClick={() => void send(pending, "resume")}>{t("recover")}</Button>
-    </> : <form noValidate method="post" className={cn("grid min-w-0", embedded ? "gap-3" : "gap-4")} onSubmit={event => void form.handleSubmit(submit)(event)}>
+    </> : <form noValidate method="post" className={cn("grid min-w-0", embedded ? "gap-2" : "gap-4")} onSubmit={event => void form.handleSubmit(submit)(event)}>
       {!ticketId && <>
         <FormField label={t("category")} required error={form.formState.errors.category && t("invalid")}>
         {props => <select {...props} {...form.register("category", { onChange: () => setSource("") })} defaultValue={initialKind ?? ""} required disabled={frozen}
@@ -161,45 +160,52 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
         </FormField>}
         {sources.isError && <p role="alert">{t("sourceError")} <button type="button" onClick={() => void sources.refetch()}>{t("retry")}</button></p>}
       </>}
-      <FormField label={t(ticketId ? "text" : "description")} required error={form.formState.errors.text && t("invalid")}>
+      {ticketId ? <>
+        {/* Khung chat một hàng như ứng dụng nhắn tin: kẹp giấy, ô nhập tự giãn, nút gửi; Enter gửi, Shift+Enter xuống dòng (UNI-3185). */}
+        <Attachments api={api} intentKey={key} files={files} update={setFiles} disabled={frozen} authorize={authorize} onBusy={setFileBusy} denied={denied}>
+          <textarea
+            {...textField}
+            required
+            rows={1}
+            maxLength={8000}
+            disabled={frozen}
+            aria-label={t("text")}
+            placeholder={t("replyPlaceholder")}
+            aria-invalid={!!form.formState.errors.text}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                event.preventDefault();
+                if (!frozen) void form.handleSubmit(submit)();
+              }
+            }}
+            className="min-h-10 max-h-[40vh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-2 text-body text-text [field-sizing:content] placeholder:text-text-placeholder focus:outline-none"
+          />
+          <button type="submit" disabled={frozen} aria-label={t("send")} title={t("send")}
+            className={cn("inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-primary-text transition-colors duration-(--duration-fast) hover:bg-primary-50 disabled:pointer-events-none disabled:text-text-muted disabled:opacity-50 motion-reduce:transition-none", focusRing)}>
+            <Send aria-hidden className="size-5" />
+          </button>
+        </Attachments>
+        <p role="status" className="sr-only">{frozen ? t("busy") : null}</p>
+      </> : <>
+      <FormField label={t("description")} required error={form.formState.errors.text && t("invalid")}>
         {props => <textarea
           {...props}
           {...textField}
           required
-          rows={ticketId ? 2 : 5}
+          rows={5}
           maxLength={8000}
           disabled={frozen}
-          placeholder={ticketId ? t("replyPlaceholder") : undefined}
           aria-invalid={!!form.formState.errors.text}
-          onKeyDown={ticketId ? (event) => {
-            if (
-              (event.ctrlKey || event.metaKey) &&
-              event.key === "Enter" &&
-              !event.nativeEvent.isComposing &&
-              event.keyCode !== 229
-            ) {
-              event.preventDefault();
-              if (!frozen) void form.handleSubmit(submit)();
-            }
-          } : undefined}
-          className={cn(
-            control,
-            ticketId && "h-auto min-h-12 max-h-[60vh] resize-y overflow-y-auto [field-sizing:content] placeholder:text-text-placeholder focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20",
-          )}
+          className={control}
         />}
       </FormField>
       <Attachments api={api} intentKey={key} files={files} update={setFiles} disabled={frozen} authorize={authorize} onBusy={setFileBusy} denied={denied}/>
-      <div className={cn("flex flex-wrap items-center justify-between gap-2", !embedded && "border-t border-border pt-4")}>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" disabled={frozen}>
-            {ticketId && <Send aria-hidden className="size-4" />}
-            {t(ticketId ? "send" : "submit")}
-          </Button>
-          <Button type="button" variant="secondary" disabled={frozen} onClick={() => { if (dirty) setLeave({ kind: "discard" }); else discard(); }}>{t("cancel")}</Button>
-          <p role="status" className="text-caption text-text-secondary">{frozen ? t("busy") : null}</p>
-        </div>
-        {ticketId && <span className="text-caption text-text-muted">{t("replyShortcutHint")}</span>}
+      <div className={cn("flex flex-wrap items-center gap-2", !embedded && "border-t border-border pt-4")}>
+        <Button type="submit" disabled={frozen}>{t("submit")}</Button>
+        <Button type="button" variant="secondary" disabled={frozen} onClick={() => { if (dirty) setLeave({ kind: "discard" }); else discard(); }}>{t("cancel")}</Button>
+        <p role="status" className="text-caption text-text-secondary">{frozen ? t("busy") : null}</p>
       </div>
+      </>}
     </form>}
     <ConfirmDialog open={leave !== null} onOpenChange={open => { if (!open) setLeave(null); }} tone="danger"
       title={t("confirm")} description={t("discardDescription")} confirmLabel={t("discardConfirm")} cancelLabel={t("keepEditing")}
