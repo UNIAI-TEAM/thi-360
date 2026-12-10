@@ -25,7 +25,6 @@ import vn.unicom.thi360.identity.application.ProfileService;
 import vn.unicom.thi360.identity.application.SelfRegistrationService;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 import vn.unicom.thi360.shared.security.ClientIpResolver;
-import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 @RestController
@@ -190,6 +189,6 @@ public class AuthController {
                 result.access(),
                 result.permissions(),
                 result.homeUrl(),
-                result.realm() == Realm.APP ? profileService.avatarUrlOf(result.id()) : null);
+                profileService.avatarUrlOf(result.id()));
     }
 }

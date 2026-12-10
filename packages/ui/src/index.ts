@@ -188,6 +188,20 @@ export { Textarea, type TextareaProps } from "./components/textarea";
 export { notify, Toaster, toast, type ToasterProps } from "./components/toaster";
 export { Tooltip, type TooltipProps } from "./components/tooltip";
 export { UserAvatar, type UserAvatarProps } from "./components/user-avatar";
+export {
+  classifyProfileAvatarError,
+  PROFILE_AVATAR_ACCEPT,
+  PROFILE_AVATAR_MAX_BYTES,
+  ProfileAvatarCard,
+  type ProfileAvatarCardLabels,
+  type ProfileAvatarCardProps,
+  type ProfileAvatarErrorCode,
+} from "./components/profile-avatar-card";
+export {
+  ProfileInfoCard,
+  type ProfileInfoCardLabels,
+  type ProfileInfoCardProps,
+} from "./components/profile-info-card";
 export { HelpPopover } from "./components/help-popover";
 export { LocaleSwitcher, type LocaleSwitcherProps } from "./components/locale-switcher";
 export { ThemeToggle, type ThemeToggleProps } from "./components/theme-toggle";

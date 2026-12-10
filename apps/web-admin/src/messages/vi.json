@@ -3126,9 +3126,71 @@
       "changePassword": "Đổi mật khẩu",
       "logout": "Đăng xuất",
       "logoutFailed": "Không đăng xuất được. Hãy thử lại.",
+      "profile": "Hồ sơ",
       "signedInAs": "Tài khoản: {username}",
       "trigger": "Menu tài khoản"
     }
+  },
+  "profile": {
+    "account": {
+      "emailLabel": "Email",
+      "emailNone": "Tài khoản chưa có email.",
+      "emailUnverified": "Chưa xác minh",
+      "emailVerified": "Đã xác minh",
+      "platformAdminDescription": "Tài khoản quản trị nền tảng có toàn quyền vận hành hệ thống.",
+      "platformAdminRole": "Quản trị nền tảng",
+      "rolesEmpty": "Chưa gắn vai trò",
+      "rolesLabel": "Vai trò",
+      "title": "Thông tin tài khoản và vai trò"
+    },
+    "avatar": {
+      "accountCard": "Tài khoản quản trị",
+      "cancel": "Hủy",
+      "confirmRemoveDescription": "Ảnh đại diện hiện tại sẽ bị xóa và hiển thị lại chữ cái đầu tên của bạn.",
+      "confirmRemoveTitle": "Xóa ảnh đại diện?",
+      "current": "Ảnh đại diện hiện tại",
+      "currentEmpty": "Chưa có ảnh đại diện, đang hiện chữ cái đầu tên",
+      "errors": {
+        "DIMENSIONS_EXCEEDED": "Ảnh lớn hơn 4.096 × 4.096 px. Hãy chọn ảnh nhỏ hơn.",
+        "INVALID_IMAGE": "Không đọc được ảnh. Hãy chọn tệp JPG, PNG hoặc WEBP hợp lệ.",
+        "TOO_LARGE": "Ảnh lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.",
+        "TOO_LARGE_FILE": "Ảnh {name} nặng {size} MB, lớn hơn 5 MB. Hãy chọn ảnh nhỏ hơn.",
+        "generic": "Không cập nhật được ảnh đại diện. Ảnh hiện tại được giữ nguyên."
+      },
+      "hint": "JPG, PNG hoặc WEBP; tối đa 5 MB và 4.096 × 4.096 px. Ảnh được cắt vuông.",
+      "remove": "Xóa ảnh",
+      "removed": "Đã xóa ảnh đại diện.",
+      "title": "Ảnh đại diện",
+      "upload": "Tải ảnh lên",
+      "uploaded": "Đã cập nhật ảnh đại diện."
+    },
+    "errorDescription": "Đã có lỗi khi tải hồ sơ. Hãy thử lại.",
+    "errorTitle": "Không tải được hồ sơ",
+    "info": {
+      "cancel": "Hủy thay đổi",
+      "fullNameLabel": "Họ và tên",
+      "fullNameRequired": "Vui lòng nhập họ và tên.",
+      "fullNameTooLong": "Họ và tên tối đa 200 ký tự.",
+      "genericError": "Không lưu được thay đổi. Vui lòng thử lại.",
+      "phoneEmpty": "Bạn chưa nhập số điện thoại.",
+      "phoneInvalid": "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0.",
+      "phoneLabel": "Số điện thoại (không bắt buộc)",
+      "phonePlaceholder": "Ví dụ 0912345678",
+      "save": "Lưu thay đổi",
+      "saved": "Đã lưu thông tin cá nhân.",
+      "title": "Thông tin cá nhân",
+      "usernameHint": "Tên đăng nhập không đổi được.",
+      "usernameLabel": "Tên đăng nhập"
+    },
+    "intro": "Cập nhật ảnh đại diện và thông tin hiển thị của tài khoản quản trị.",
+    "password": {
+      "change": "Đổi mật khẩu",
+      "description": "Đổi mật khẩu tài khoản ở trang riêng.",
+      "platformManaged": "Mật khẩu tài khoản quản trị nền tảng được quản lý trực tiếp trong hệ thống định danh.",
+      "title": "Mật khẩu"
+    },
+    "security": "Tài khoản và bảo mật",
+    "title": "Hồ sơ"
   },
   "users": {
     "actions": {

@@ -52,7 +52,7 @@ describe("initialsOf", () => {
 });
 
 describe("AppShell", () => {
-  it("hiện sidebar, breadcrumb Tổng quan › Bảng điều khiển, và menu avatar chỉ có Đổi mật khẩu, Đăng xuất", async () => {
+  it("hiện sidebar, breadcrumb Tổng quan › Bảng điều khiển, và menu avatar gồm Hồ sơ, Đổi mật khẩu, Đăng xuất", async () => {
     renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
         <AppShell>
@@ -87,14 +87,15 @@ describe("AppShell", () => {
     expect(trigger.className).not.toContain("ring-primary-600/30");
     await userEvent.click(trigger);
 
-    // UNI-2877: menu tài khoản không lặp mục điều hướng (Trang quản trị, Trang học viên, Hồ sơ).
+    // Menu tài khoản không lặp mục điều hướng sidebar (Trang quản trị, Trang học viên); Hồ sơ ở đầu menu (UNI-3186).
     expect(screen.queryByRole("menuitem", { name: "Trang quản trị" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Trang học viên" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Hồ sơ" })).toBeNull();
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Hồ sơ",
       "Đổi mật khẩu",
       "Đăng xuất",
     ]);
+    expect(screen.getByRole("menuitem", { name: "Hồ sơ" })).toHaveAttribute("href", "/profile");
     expect(screen.getByRole("menuitem", { name: "Đổi mật khẩu" })).toHaveAttribute(
       "href",
       "http://localhost:3000/change-password?source=account-menu",
@@ -103,6 +104,26 @@ describe("AppShell", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Đăng xuất" }));
 
     await waitFor(() => expect(mocks.logout).toHaveBeenCalledTimes(1));
+  });
+
+  it("nút mở menu tài khoản hiện ảnh đại diện thật khi phiên có avatarUrl", async () => {
+    renderWithProviders(
+      <SessionProvider
+        loadSession={async () => ({
+          ...TEST_ADMIN_SESSION,
+          avatarUrl: "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000001",
+        })}
+      >
+        <AppShell>
+          <p>Nội dung trang</p>
+        </AppShell>
+      </SessionProvider>,
+    );
+
+    const trigger = await screen.findByRole("button", { name: "Menu tài khoản" });
+    const img = trigger.querySelector("img");
+    expect(img).not.toBeNull();
+    expect(img).toHaveAttribute("src", "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000001");
   });
 
   it("folds each group or all groups and shows only permitted links in the compact rail", async () => {

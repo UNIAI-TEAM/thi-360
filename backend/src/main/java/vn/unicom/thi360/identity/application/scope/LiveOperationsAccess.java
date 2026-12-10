@@ -245,9 +245,10 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
         List<QueueAssigneeCandidate> results = new ArrayList<>();
         // APP staff: active user account with QUEUE grant on queueId + live SUPPORT.VIEW & SUPPORT.MODIFY permissions.
         String appSql = """
-                SELECT u.id, u.full_name, u.username, u.email
+                SELECT u.id, u.full_name, u.username, u.email, a.asset_id
                 FROM identity.ops_group_grant g
                 JOIN identity.user_account u ON u.id = g.principal_id
+                LEFT JOIN identity.user_avatar a ON a.user_id = u.id
                 WHERE g.realm = 'APP'
                   AND g.kind = 'QUEUE'
                   AND g.group_key = ?
@@ -267,13 +268,17 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
                 : new Object[] {queueId.toString(), pattern, pattern, pattern, capped * 2};
         var appCandidates = jdbc.query(
                 appSql,
-                (rs, i) -> new QueueAssigneeCandidate(
-                        Realm.APP,
-                        rs.getObject("id", UUID.class),
-                        rs.getString("full_name"),
-                        rs.getString("username"),
-                        rs.getString("email"),
-                        false),
+                (rs, i) -> {
+                    UUID assetId = rs.getObject("asset_id", UUID.class);
+                    return new QueueAssigneeCandidate(
+                            Realm.APP,
+                            rs.getObject("id", UUID.class),
+                            rs.getString("full_name"),
+                            rs.getString("username"),
+                            rs.getString("email"),
+                            false,
+                            assetId == null ? null : "/api/v1/avatars/" + assetId);
+                },
                 appArgs);
         for (var candidate : appCandidates) {
             if (results.size() >= capped) {
@@ -289,25 +294,33 @@ public class LiveOperationsAccess implements OperationsAccess, QueueCommandGuard
         if (results.size() < capped) {
             int remaining = capped - results.size();
             String masterSql = """
-                    SELECT id, username
-                    FROM identity.platform_admin
+                    SELECT p.id, p.username, p.full_name, a.asset_id
+                    FROM identity.platform_admin p
+                    LEFT JOIN identity.user_avatar a ON a.user_id = p.id
                     """
-                    + (pattern == null ? "" : " WHERE LOWER(username) LIKE ? ESCAPE '\\'")
-                    + " ORDER BY LOWER(username) ASC LIMIT ?";
+                    + (pattern == null
+                            ? ""
+                            : " WHERE LOWER(p.username) LIKE ? ESCAPE '\\'"
+                                    + " OR (p.full_name IS NOT NULL AND LOWER(p.full_name) LIKE ? ESCAPE '\\')")
+                    + " ORDER BY LOWER(COALESCE(NULLIF(BTRIM(p.full_name), ''), p.username)) ASC,"
+                    + " LOWER(p.username) ASC LIMIT ?";
             Object[] masterArgs = pattern == null
                     ? new Object[] {remaining}
-                    : new Object[] {pattern, remaining};
+                    : new Object[] {pattern, pattern, remaining};
             var masters = jdbc.query(
                     masterSql,
                     (rs, i) -> {
                         String username = rs.getString("username");
+                        String fullName = rs.getString("full_name");
+                        UUID assetId = rs.getObject("asset_id", UUID.class);
                         return new QueueAssigneeCandidate(
                                 Realm.MASTER,
                                 rs.getObject("id", UUID.class),
-                                username,
+                                (fullName != null && !fullName.isBlank()) ? fullName : username,
                                 username,
                                 null,
-                                true);
+                                true,
+                                assetId == null ? null : "/api/v1/avatars/" + assetId);
                     },
                     masterArgs);
             results.addAll(masters);

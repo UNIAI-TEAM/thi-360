@@ -88,7 +88,8 @@ class WorkflowQueries {
             String displayName,
             String username,
             @JsonInclude(JsonInclude.Include.NON_NULL) String emailMasked,
-            boolean platformAdmin) {}
+            boolean platformAdmin,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String avatarUrl) {}
 
     record QueueOption(UUID queueId, String code, boolean defaultIntake) {}
 
@@ -580,7 +581,8 @@ class WorkflowQueries {
                                 : SupportDisplay.safeUsername(c.username()),
                         SupportDisplay.safeUsername(c.username()),
                         SupportDisplay.maskEmail(c.email()),
-                        c.platformAdmin()))
+                        c.platformAdmin(),
+                        c.avatarUrl()))
                 .toList();
     }
 

@@ -22,12 +22,15 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.identity.PasswordResetTestSupport.Account;
 import vn.unicom.thi360.identity.domain.UserAccount;
+import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.shared.mail.MailKind;
+import vn.unicom.thi360.shared.security.Realm;
 
 /** {@code GET/PATCH /me/profile} (TM 5.5): AC-22 đến AC-27 của plan ID-2 và các ca rủi ro hồ sơ. */
 class MeProfileIT extends AbstractAvatarMinioIT {
@@ -36,6 +39,8 @@ class MeProfileIT extends AbstractAvatarMinioIT {
     private ObjectMapper objectMapper;
     @Autowired
     private UserDirectory userDirectory;
+    @Autowired
+    private OperationsAccess operationsAccess;
     @MockitoSpyBean
     private AuditRecorder auditRecorder;
 
@@ -303,12 +308,104 @@ class MeProfileIT extends AbstractAvatarMinioIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fullName").value("Nguyễn Văn Test"))
                 .andExpect(jsonPath("$.avatarUrl").doesNotExist());
+    }
 
-        // Tài khoản nền tảng không có hồ sơ ứng dụng.
-        mockMvc.perform(get("/api/v1/me/profile").with(asPlatformAdmin())).andExpect(status().isNotFound());
-        mockMvc.perform(patch("/api/v1/me/profile").with(asPlatformAdmin())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"fullName\":\"X\"}"))
-                .andExpect(status().isNotFound());
+    @Test
+    void appStaffProfileIncludesReadableActiveRolesAndEligibleAssigneeAvatar() throws Exception {
+        Account staff = support.eligible("profile.staff");
+        UUID queueId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO identity.user_role (user_id, role_id, assigned_at) VALUES (?, ?::uuid, now())",
+                staff.id(), "00000000-0000-7000-8000-000000000003");
+        jdbc.update(
+                """
+                INSERT INTO identity.user_permission (user_id, permission_id, reason)
+                SELECT ?, p.id, 'it'
+                FROM identity.permission p
+                WHERE p.code IN ('SUPPORT.VIEW', 'SUPPORT.MODIFY')
+                ON CONFLICT DO NOTHING
+                """,
+                staff.id());
+        jdbc.update(
+                "INSERT INTO identity.ops_group_grant (realm, principal_id, kind, group_key)"
+                        + " VALUES ('APP', ?, 'QUEUE', ?)",
+                staff.id(), queueId.toString());
+
+        try {
+            mockMvc.perform(get("/api/v1/me/profile").with(sessionOf(staff)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.roles[0]").value("Vận hành / CSKH"));
+
+            String assetId = objectMapper.readTree(mockMvc.perform(
+                            putAvatar(AvatarTestImages.png(32, 32), "staff.png", "image/png").with(sessionOf(staff)))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                    .get("avatarAssetId").asText();
+
+            var assignees = operationsAccess.eligibleAssignees(queueId, staff.username(), 20);
+            assertThat(assignees).anySatisfy(candidate -> {
+                assertThat(candidate.realm()).isEqualTo(Realm.APP);
+                assertThat(candidate.id()).isEqualTo(staff.id());
+                assertThat(candidate.avatarUrl()).isEqualTo("/api/v1/avatars/" + assetId);
+            });
+        } finally {
+            jdbc.update("DELETE FROM identity.ops_group_grant WHERE principal_id = ?", staff.id());
+            jdbc.update("DELETE FROM identity.user_permission WHERE user_id = ?", staff.id());
+        }
+    }
+
+    @Test
+    void platformAdminProfileReadsUpdatesAuditsAndSyncsMeAndDirectory() throws Exception {
+        // Trước khi có dòng platform_admin: đọc được hồ sơ mặc định với username.
+        mockMvc.perform(get("/api/v1/me/profile").with(asPlatformAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("platform"))
+                .andExpect(jsonPath("$.fullName").value("platform"))
+                .andExpect(jsonPath("$.email").doesNotExist())
+                .andExpect(jsonPath("$.emailVerified").value(false))
+                .andExpect(jsonPath("$.phone").doesNotExist())
+                .andExpect(jsonPath("$.avatarUrl").doesNotExist())
+                .andExpect(jsonPath("$.roles").doesNotExist());
+
+        // Cập nhật họ tên và số điện thoại: lưu vào identity.platform_admin và ghi audit PLATFORM.
+        mockMvc.perform(patch("/api/v1/me/profile")
+                        .with(asPlatformAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Quản trị Nền tảng\",\"phone\":\"0912345678\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("platform"))
+                .andExpect(jsonPath("$.fullName").value("Quản trị Nền tảng"))
+                .andExpect(jsonPath("$.phone").value("0912345678"));
+
+        // /me và UserDirectory đều thấy họ tên mới.
+        mockMvc.perform(get("/api/v1/me").with(asPlatformAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Quản trị Nền tảng"));
+
+        UserDirectory.UserDetailSummary detail = userDirectory.findDetailById(PLATFORM_ADMIN_TEST_ID).orElseThrow();
+        assertThat(detail.platformAdmin()).isTrue();
+        assertThat(detail.fullName()).isEqualTo("Quản trị Nền tảng");
+        assertThat(detail.phone()).isEqualTo("0912345678");
+
+        List<AuditEvent> platformEvents = mockingDetails(auditRecorder).getInvocations().stream()
+                .filter(i -> i.getMethod().getName().equals("record"))
+                .map(i -> (AuditEvent) i.getArgument(0))
+                .filter(e -> "USER_PROFILE_UPDATED".equals(e.action())
+                        && PLATFORM_ADMIN_TEST_ID.toString().equals(e.targetId()))
+                .toList();
+        assertThat(platformEvents).hasSize(1);
+        assertThat(platformEvents.getFirst().actorType()).isEqualTo(AuditActorType.PLATFORM);
+        assertThat(platformEvents.getFirst().targetType()).isEqualTo("PLATFORM_ADMIN");
+        assertThat(platformEvents.getFirst().after())
+                .containsEntry("fullName", "Quản trị Nền tảng")
+                .containsEntry("phone", "0912345678");
+
+        // Số điện thoại không hợp lệ vẫn bị từ chối như APP.
+        mockMvc.perform(patch("/api/v1/me/profile")
+                        .with(asPlatformAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"12345\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("phone"));
     }
 
     @Test

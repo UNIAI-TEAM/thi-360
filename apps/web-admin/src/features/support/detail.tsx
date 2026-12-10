@@ -555,6 +555,7 @@ function CaseFile({
           label: (
             <span className="flex min-w-0 items-center gap-2.5">
               <UserAvatar
+                src={option.avatarUrl}
                 initials={initialsFromName(display)}
                 className="size-7 bg-primary-50 text-caption font-semibold text-primary-text"
               />
