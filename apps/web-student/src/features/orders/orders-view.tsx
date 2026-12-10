@@ -258,7 +258,7 @@ export function OrdersView({
     const anyActionPending = payingCode !== null || cancelling;
 
     return (
-      <div className={cn("flex flex-wrap items-center gap-2", compact && "pt-1")}>
+      <div className={cn("flex flex-wrap items-center gap-2", compact ? "pt-1" : "-my-1.5 justify-end")}>
         {order.state === "PENDING_PAYMENT" && (
           <>
             <Button
@@ -289,7 +289,7 @@ export function OrdersView({
           </Button>
         )}
         {order.state === "PAID" && (
-          <p className="text-caption text-text-secondary">
+          <p className={cn("text-caption text-text-secondary", !compact && "text-right")}>
             {supportSummary
               ? t("paidCheckingSupport", { code: order.code, contact: supportSummary })
               : t("paidCheckingSupportPending", { code: order.code, pending: support("pending") })}
@@ -572,7 +572,7 @@ export function OrdersView({
                             <th scope="col" className="px-4 py-3">
                               {t("columns.status")}
                             </th>
-                            <th scope="col" className="px-4 py-3">
+                            <th scope="col" className="px-4 py-3 text-right">
                               {t("columns.actions")}
                             </th>
                           </tr>

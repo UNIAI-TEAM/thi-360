@@ -1,5 +1,7 @@
 "use client";
 
+import { buttonVariants, cn } from "@thi360/ui";
+import { Headset } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -20,9 +22,14 @@ export function useSupportHref(learnerId: string | null) {
   }, [learnerId]);
   return learnerId && open === learnerId ? "/account/support" : "/#support";
 }
-export function SupportEntry({ kind, id, from }: { kind: "ORDER" | "ATTEMPT"; id: string; from: string }) {
+/** `link`: inline text link (table rows). `button`: secondary button for a page's action group. */
+export function SupportEntry({ kind, id, from, appearance = "link" }: { kind: "ORDER" | "ATTEMPT"; id: string; from: string; appearance?: "link" | "button" }) {
   const t = useTranslations("supportFlow");
-  return <Link prefetch={false} className="inline-flex min-h-11 items-center text-label font-semibold text-primary-text underline" href={composeLink(kind, id, from)}>
+  const className = appearance === "button"
+    ? cn(buttonVariants({ variant: "secondary" }), "pointer-coarse:min-h-11")
+    : "inline-flex min-h-11 items-center text-label font-semibold text-primary-text underline";
+  return <Link prefetch={false} className={className} href={composeLink(kind, id, from)}>
+    {appearance === "button" && <Headset aria-hidden />}
     {id ? t(({ ORDER: "orderHelp", ATTEMPT: "attemptHelp" } as const)[kind]) : t("newTitle")}
   </Link>;
 }

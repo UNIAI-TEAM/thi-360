@@ -2,12 +2,17 @@
 
 import "@/components/student-workspace.css";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
+import { loadAttemptResult, type AttemptResultLoader } from "@/features/attempt-result/api";
+import { AnimatedScore } from "@/features/attempt-result/animated-score";
 import {
   computeActualDuration,
+  formatScoreValue,
   isKnownResultState,
   isKnownScope,
+  resolveAttemptDisplayScore,
   resolveResultStatusTone,
 } from "@/features/attempt-result/format";
+import { useAttemptResultQuery } from "@/features/attempt-result/use-attempt-result-query";
 import { Button, StatusChip, cn, focusRing } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
 import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
@@ -22,6 +27,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
+import { useState } from "react";
 import type { ChoiceSubjectView } from "./api";
 import {
   type AttemptPartStateView,
@@ -40,6 +46,9 @@ export interface AttemptSubmittedViewProps {
   finishedAt?: string | null;
   account?: HeaderAccount;
   choiceSubjectsByCode?: ReadonlyMap<string, ChoiceSubjectView>;
+  /** Chủ lượt làm bài, để màn tự hỏi lại kết quả khi còn đang chấm (cùng cache với màn kết quả). */
+  userId?: string | null;
+  loadResult?: AttemptResultLoader;
 }
 
 const SUBMITTED_DATE_TIME_PARTS = new Intl.DateTimeFormat("en-GB", {
@@ -265,6 +274,8 @@ export function AttemptSubmittedView({
   finishedAt,
   account = { kind: "none" },
   choiceSubjectsByCode,
+  userId = null,
+  loadResult = loadAttemptResult,
 }: AttemptSubmittedViewProps) {
   const t = useTranslations("attempt");
   const tResult = useTranslations("result");
@@ -277,9 +288,30 @@ export function AttemptSubmittedView({
         ? t("closed.headingChoiceTimeout")
         : t("closed.heading");
 
-  const stateKey = isKnownResultState(attemptState.state) ? attemptState.state : "GRADING";
-  const statusTone = resolveResultStatusTone(attemptState.state, false);
+  const { resultQuery, gradingTimedOut, reloadGrading } = useAttemptResultQuery({
+    attemptId,
+    userId,
+    enabled: Boolean(attemptId),
+    loadResult,
+  });
+  const result = resultQuery.data;
+  const liveState = result?.state ?? attemptState.state;
+  // Hiệu ứng chỉ chạy khi chính màn này thấy "đang chấm" chuyển sang trạng thái khác, không chạy khi mở lại màn.
+  const [openedWhileGrading] = useState(() => attemptState.state === "GRADING");
+  const justGraded = openedWhileGrading && liveState !== "GRADING";
+  const isGrading = liveState === "GRADING";
+  const resolvedScore = result ? resolveAttemptDisplayScore(result) : null;
+
+  const stateKey = isKnownResultState(liveState) ? liveState : "GRADING";
+  const statusTone = resolveResultStatusTone(liveState, false);
   const statusLabel = tResult(`states.${stateKey}`);
+  const description = isGrading
+    ? gradingTimedOut
+      ? tResult("grading.timeoutDescription")
+      : tResult("grading.description")
+    : liveState === "SCORED"
+      ? t("closed.descriptionGraded")
+      : t("closed.description");
 
   const resolvedFinishedAt = finishedAt ?? resolveLatestPartClosedAt(attemptState.parts);
   const submittedAtText = formatSubmittedDateTime(resolvedFinishedAt) ?? "—";
@@ -388,9 +420,26 @@ export function AttemptSubmittedView({
                     {heading}
                   </h1>
                 </div>
-                <p className="text-title font-normal text-text-secondary">
-                  {t("closed.description")}
+                <p aria-live="polite" className="text-title font-normal text-text-secondary">
+                  {description}
                 </p>
+                {resolvedScore ? (
+                  <div className="motion-safe:animate-content-in flex flex-wrap items-baseline gap-x-2 gap-y-1 pt-1 tabular-nums">
+                    <span className="text-label font-semibold text-text-muted">
+                      {result?.examKindCode === "VACT" ? tResult("vact.scoreLabel") : tResult("total.title")}
+                    </span>
+                    <AnimatedScore
+                      score={resolvedScore.score}
+                      locale={locale}
+                      className="text-h1 font-bold text-primary-900"
+                    />
+                    {resolvedScore.max != null && (
+                      <span className="text-title font-semibold text-text-muted">
+                        /{formatScoreValue(resolvedScore.max, locale)}
+                      </span>
+                    )}
+                  </div>
+                ) : null}
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -406,6 +455,17 @@ export function AttemptSubmittedView({
                 <Button asChild variant="secondary" size="lg" className="w-full sm:w-auto">
                   <Link href="/home">{t("closed.backToMyExams")}</Link>
                 </Button>
+                {gradingTimedOut ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    loading={resultQuery.isFetching}
+                    onClick={reloadGrading}
+                    className="min-h-11"
+                  >
+                    {tResult("grading.reload")}
+                  </Button>
+                ) : null}
               </div>
             </div>
 
@@ -446,7 +506,14 @@ export function AttemptSubmittedView({
                 </div>
               </div>
 
-              <StatusChip tone={statusTone} className="h-7 shrink-0 px-3 text-caption font-semibold">
+              <StatusChip
+                key={stateKey}
+                tone={statusTone}
+                className={cn(
+                  "h-7 shrink-0 px-3 text-caption font-semibold",
+                  justGraded && liveState !== "GRADING_ERROR" && "student-success-pop",
+                )}
+              >
                 {statusLabel}
               </StatusChip>
             </div>

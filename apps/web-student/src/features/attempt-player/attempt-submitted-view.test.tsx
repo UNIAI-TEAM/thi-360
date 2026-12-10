@@ -5,6 +5,11 @@ import { renderWithProviders } from "@/test/render";
 import { AttemptSubmittedView } from "./attempt-submitted-view";
 import type { AttemptStateResponse } from "./mappers";
 
+vi.mock("@/features/attempt-result/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/attempt-result/api")>()),
+  loadAttemptResult: () => Promise.reject(new Error("no network in tests")),
+}));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/attempts/att-1",
@@ -86,7 +91,7 @@ describe("AttemptSubmittedView", () => {
     expect(
       within(main).getByRole("heading", { level: 1, name: "Nộp bài thành công" }),
     ).toBeInTheDocument();
-    expect(within(main).getByText("Bài làm của bạn đã được ghi nhận.")).toBeInTheDocument();
+    expect(within(main).getByText("Đã chấm xong, kết quả đã sẵn sàng.")).toBeInTheDocument();
     expect(within(main).getByRole("link", { name: "Xem kết quả" })).toHaveAttribute(
       "href",
       "/attempts/att-1/result",
@@ -261,7 +266,7 @@ describe("AttemptSubmittedView", () => {
     expect(
       within(main).getByRole("heading", { level: 1, name: "Submitted successfully" }),
     ).toBeInTheDocument();
-    expect(within(main).getByText("Your answers have been recorded.")).toBeInTheDocument();
+    expect(within(main).getByText("Graded. Your result is ready.")).toBeInTheDocument();
     expect(within(main).getByRole("link", { name: "View result" })).toBeInTheDocument();
     expect(within(main).getByRole("link", { name: "Back to My exams" })).toBeInTheDocument();
     expect(within(main).getByText("Mathematics")).toBeInTheDocument();
@@ -309,5 +314,67 @@ describe("AttemptSubmittedView", () => {
     expect(within(main).getByText("Bài thi theo môn")).toBeInTheDocument();
     expect(within(main).getByText("Lần 1")).toBeInTheDocument();
     expect(within(main).queryByText("CUSTOM_SUB_99")).toBeNull();
+  });
+
+  it("mở lúc đang chấm: tự hỏi lại kết quả, chấm xong thì đổi nhãn (bật lên một lần), dòng phụ, hiện điểm", async () => {
+    const loadResult = vi
+      .fn()
+      .mockResolvedValue({ attemptId: "att-1", state: "SCORED", displayScore: 7.5, scaleMax: 10 });
+    renderWithProviders(
+      <AttemptSubmittedView
+        attemptId="att-1"
+        attemptState={makeScoredSingleSubjectState({ state: "GRADING" })}
+        endReason="SUBMITTED"
+        userId="user-1"
+        loadResult={loadResult}
+      />,
+    );
+
+    expect(screen.getByText("Đang chấm")).toBeInTheDocument();
+    expect(
+      screen.getByText("Bài làm đã được ghi nhận. Hệ thống đang tính điểm, trang sẽ tự cập nhật."),
+    ).toHaveAttribute("aria-live", "polite");
+
+    const chip = await screen.findByText("Đã chấm");
+    expect(chip).toHaveAttribute("data-tone", "success");
+    expect(chip).toHaveClass("student-success-pop");
+    expect(loadResult).toHaveBeenCalledWith("att-1");
+    expect(screen.getByText("Đã chấm xong, kết quả đã sẵn sàng.")).toBeInTheDocument();
+    expect(screen.getByText("Tổng điểm")).toBeInTheDocument();
+    expect(screen.getByText("/10")).toBeInTheDocument();
+  });
+
+  it("mở lại khi đã chấm: hiện điểm nhưng không chạy hiệu ứng chuyển trạng thái", async () => {
+    const loadResult = vi
+      .fn()
+      .mockResolvedValue({ attemptId: "att-1", state: "SCORED", displayScore: 8, scaleMax: 10 });
+    renderWithProviders(
+      <AttemptSubmittedView
+        attemptId="att-1"
+        attemptState={makeScoredSingleSubjectState()}
+        endReason="SUBMITTED"
+        userId="user-1"
+        loadResult={loadResult}
+      />,
+    );
+
+    expect(await screen.findByText("Tổng điểm")).toBeInTheDocument();
+    expect(screen.getByText("Đã chấm")).not.toHaveClass("student-success-pop");
+  });
+
+  it("chờ chấm tay: không hiện điểm, không hiệu ứng", async () => {
+    const loadResult = vi.fn().mockResolvedValue({ attemptId: "att-1", state: "PENDING_REVIEW" });
+    renderWithProviders(
+      <AttemptSubmittedView
+        attemptId="att-1"
+        attemptState={makeScoredSingleSubjectState({ state: "GRADING" })}
+        endReason="SUBMITTED"
+        loadResult={loadResult}
+      />,
+    );
+
+    expect(await screen.findByText("Chờ chấm")).toBeInTheDocument();
+    expect(screen.queryByText("Tổng điểm")).toBeNull();
+    expect(screen.getByText("Bài làm của bạn đã được ghi nhận.")).toBeInTheDocument();
   });
 });

@@ -393,45 +393,52 @@ export function OrderDetailView({
                 </div>
               </div>
 
-              <SupportEntry kind="ORDER" id={order.id} from={`/account/orders/${encodeURIComponent(order.code)}`} />
-              {order.state === "PENDING_PAYMENT" && (
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <Button
-                    type="button"
-                    loading={paying}
-                    disabled={cancelling}
-                    onClick={() => void handlePay()}
-                  >
-                    {t("actions.continuePayment")}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <SupportEntry
+                  kind="ORDER"
+                  id={order.id}
+                  from={`/account/orders/${encodeURIComponent(order.code)}`}
+                  appearance="button"
+                />
+                {order.state === "PENDING_PAYMENT" && (
+                  <>
+                    <Button
+                      type="button"
+                      loading={paying}
+                      disabled={cancelling}
+                      onClick={() => void handlePay()}
+                    >
+                      {t("actions.continuePayment")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={paying || cancelling}
+                      onClick={openCancelDialog}
+                    >
+                      {t("actions.cancel")}
+                    </Button>
+                  </>
+                )}
+
+                {order.state === "FULFILLED" && (
+                  <Button asChild>
+                    <Link href="/home">{t("actions.goMyExams")}</Link>
                   </Button>
+                )}
+
+                {order.state === "REPLACED" && order.replacedByOrderCode && (
                   <Button
-                    type="button"
+                    asChild
                     variant="secondary"
-                    disabled={paying || cancelling}
-                    onClick={openCancelDialog}
+                    className="h-auto min-h-11 max-w-full py-2.5 text-center whitespace-normal wrap-anywhere"
                   >
-                    {t("actions.cancel")}
+                    <Link href={`/account/orders/${encodeURIComponent(order.replacedByOrderCode)}`}>
+                      {t("actions.viewReplacement", { code: order.replacedByOrderCode })}
+                    </Link>
                   </Button>
-                </div>
-              )}
-
-              {order.state === "FULFILLED" && (
-                <Button asChild>
-                  <Link href="/home">{t("actions.goMyExams")}</Link>
-                </Button>
-              )}
-
-              {order.state === "REPLACED" && order.replacedByOrderCode && (
-                <Button
-                  asChild
-                  variant="secondary"
-                  className="h-auto min-h-11 max-w-full py-2.5 text-center whitespace-normal wrap-anywhere"
-                >
-                  <Link href={`/account/orders/${encodeURIComponent(order.replacedByOrderCode)}`}>
-                    {t("actions.viewReplacement", { code: order.replacedByOrderCode })}
-                  </Link>
-                </Button>
-              )}
+                )}
+              </div>
             </div>
 
             {orderQuery.isError && (

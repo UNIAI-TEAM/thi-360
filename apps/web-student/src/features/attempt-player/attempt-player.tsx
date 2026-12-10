@@ -128,6 +128,7 @@ import {
   SubmitConfirmDialog,
   type SubmitPartBreakdownRow,
 } from "./submit-confirm-dialog";
+import type { AttemptResultLoader } from "@/features/attempt-result/api";
 import { AttemptSubmittedView } from "./attempt-submitted-view";
 import { ReadonlyTabBanner, SessionEvictedView, TakeoverDialog } from "./takeover-dialog";
 
@@ -142,6 +143,7 @@ export interface AttemptPlayerDeps {
   retryPartGenerationFn?: typeof retryPartGeneration;
   loadAfterStartChoicesFn?: (attemptId: string, userId: string) => Promise<AfterStartChoiceView[]>;
   loadAttemptSubjectsFn?: (attemptId: string, userId: string) => Promise<ChoiceSubjectView[]>;
+  loadResultFn?: AttemptResultLoader;
   loadDraftsFn?: typeof loadAttemptDrafts;
   saveItemDraftFn?: typeof saveItemDraft;
   deleteItemDraftFn?: typeof deleteItemDraft;
@@ -1656,6 +1658,8 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         finishedAt={closedFinishedAt?.attemptId === attemptId ? closedFinishedAt.finishedAt : null}
         account={session ? { kind: "user", session } : { kind: "none" }}
         choiceSubjectsByCode={choiceSubjectsByCode}
+        userId={userId}
+        loadResult={deps.loadResultFn}
       />
     );
   }

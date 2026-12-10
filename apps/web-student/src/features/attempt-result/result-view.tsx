@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { buildAnalysisHref } from "@/features/practice-analysis/analysis-query";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
@@ -42,10 +42,7 @@ import { ApiStatusError } from "@/lib/api/client";
 import { adminUrl } from "@/lib/env";
 import { studentContainer } from "@/lib/styles";
 import {
-  ATTEMPT_RESULT_QUERY_KEY,
   CATALOG_OPTIONS_QUERY_KEY,
-  GRADING_POLL_INTERVAL_MS,
-  GRADING_POLL_TIMEOUT_MS,
   loadAttemptResult,
   loadExamKindOptions,
   loadSubjectOptions,
@@ -75,6 +72,7 @@ import {
 import { AnimatedScore } from "./animated-score";
 import { SegmentBreakdownSection } from "./segment-breakdown-section";
 import { ThinkingSubsections } from "./thinking-subsections";
+import { useAttemptResultQuery } from "./use-attempt-result-query";
 import { useInlineOverflow } from "./use-inline-overflow";
 
 const SUBJECTS_CARD_BREAKPOINT = 680;
@@ -479,9 +477,6 @@ export function AttemptResultView({
   const common = useTranslations("common");
   const locale = useLocale();
 
-  const [timedOutToken, setTimedOutToken] = useState<string | null>(null);
-  const [reloadCount, setReloadCount] = useState(0);
-
   const sessionQuery = useQuery({
     queryKey: SESSION_QUERY_KEY,
     queryFn: loadCurrentSession,
@@ -507,35 +502,12 @@ export function AttemptResultView({
     staleTime: 300_000,
   });
 
-  const resultQuery = useQuery({
-    queryKey: ATTEMPT_RESULT_QUERY_KEY(normalizedAttemptId, userId),
-    queryFn: () => loadResult(normalizedAttemptId),
+  const { resultQuery, gradingTimedOut, reloadGrading } = useAttemptResultQuery({
+    attemptId: normalizedAttemptId,
+    userId,
     enabled: isStudent && validAttemptId,
-    retry: false,
-    refetchInterval: (query) => {
-      if (query.state.data?.state === "GRADING") {
-        const token = `${normalizedAttemptId}:${reloadCount}`;
-        if (timedOutToken !== token) {
-          return GRADING_POLL_INTERVAL_MS;
-        }
-      }
-      return false;
-    },
+    loadResult,
   });
-
-  const isGrading = resultQuery.data?.state === "GRADING";
-  const currentGradingToken = isGrading ? `${normalizedAttemptId}:${reloadCount}` : null;
-  const gradingTimedOut = currentGradingToken !== null && timedOutToken === currentGradingToken;
-
-  useEffect(() => {
-    if (!currentGradingToken || gradingTimedOut) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setTimedOutToken(currentGradingToken);
-    }, GRADING_POLL_TIMEOUT_MS);
-    return () => window.clearTimeout(timer);
-  }, [currentGradingToken, gradingTimedOut]);
 
   const examKindMap = useMemo(() => buildCatalogMap(examKindsQuery.data ?? []), [examKindsQuery.data]);
   const subjectMap = useMemo(() => buildCatalogMap(subjectsQuery.data ?? []), [subjectsQuery.data]);
@@ -554,11 +526,6 @@ export function AttemptResultView({
   const result = resultQuery.data;
   const isSessionOffline = sessionQuery.isPaused && !sessionQuery.data;
   const isOffline = isSessionOffline || (isStudent && validAttemptId && resultQuery.isPaused && !result);
-
-  function handleReloadGrading() {
-    setReloadCount((count) => count + 1);
-    void resultQuery.refetch();
-  }
 
   return (
     <div className="min-h-screen bg-page text-text">
@@ -734,7 +701,7 @@ export function AttemptResultView({
             locale={locale}
             gradingTimedOut={gradingTimedOut}
             isRefetching={resultQuery.isFetching}
-            onReloadGrading={handleReloadGrading}
+            onReloadGrading={reloadGrading}
           />
         )}
       </main>

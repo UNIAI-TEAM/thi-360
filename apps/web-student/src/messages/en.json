@@ -286,6 +286,7 @@
       "backLink": "My exams",
       "backToMyExams": "Back to My exams",
       "description": "Your answers have been recorded.",
+      "descriptionGraded": "Graded. Your result is ready.",
       "durationLabel": "Time spent",
       "heading": "Submitted successfully",
       "headingChoiceTimeout": "Section 3 selection timed out",
