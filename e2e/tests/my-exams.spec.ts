@@ -51,9 +51,9 @@ test.describe("Bài thi của tôi & Đơn của tôi", () => {
     const header = page.getByRole("banner");
     const navigation = header.getByRole("navigation");
     await page.setViewportSize({ width: 1025, height: 700 });
-    const profile = navigation.getByRole("link", { name: "Hồ sơ", exact: true });
+    const ordersNav = navigation.getByRole("link", { name: "Đơn của tôi", exact: true });
     const explore = header.getByRole("link", { name: "Khám phá", exact: true });
-    expect(await profile.evaluate(el => el.getBoundingClientRect().right))
+    expect(await ordersNav.evaluate(el => el.getBoundingClientRect().right))
       .toBeLessThanOrEqual(await explore.evaluate(el => el.getBoundingClientRect().left));
 
     // The purchased library keeps all four destinations at the bottom on a small screen.
@@ -106,7 +106,7 @@ test.describe("Bài thi của tôi & Đơn của tôi", () => {
     await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
     await expect(page.getByText("Đã hủy").first()).toBeVisible();
 
-    await page.getByRole("link", { name: "Xem chi tiết" }).first().click();
+    await page.locator('main a[href^="/account/orders/"]').first().click();
     await page.waitForURL(/\/account\/orders\/.+/);
     await expect(page.getByRole("heading", { level: 2, name: "Thông tin đơn hàng" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Lịch sử xử lý" })).toBeVisible();

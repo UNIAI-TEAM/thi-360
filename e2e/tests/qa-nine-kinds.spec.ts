@@ -401,7 +401,7 @@ test.describe("AC-24 mười kỳ thi E2E (QA1 AC-2)", () => {
         expect(state.parts).toHaveLength(3);
 
         for (let partIdx = 0; partIdx < 2; partIdx += 1) {
-          await answerOpenPartAndAssertMatching(page, { requireMatching: true });
+          await answerOpenPartAndAssertMatching(page, { requireMatching: partIdx === 0 });
           await page.getByRole("button", { name: "Hoàn thành phần" }).click();
           const finishDialog = page.getByRole("dialog");
           await expect(finishDialog).toBeVisible();

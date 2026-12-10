@@ -457,6 +457,21 @@ export function auditThemeApplied(page: Page): Promise<{ theme: string | null; l
   });
 }
 
+/** Chờ mọi animation hữu hạn trên document timeline (fade-in, content-in, dialog...) chạy xong trước khi chụp ảnh và đo tương phản; bỏ qua animation vô hạn (skeleton pulse, spinner) và animation gắn scroll/view timeline. */
+async function waitForFiniteAnimations(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () =>
+      document.getAnimations().every((anim) => {
+        if (anim.timeline !== document.timeline) return true;
+        if (anim.playState !== "running" && !anim.pending) return true;
+        const timing = anim.effect?.getComputedTiming();
+        return !timing || !Number.isFinite(timing.iterations);
+      }),
+    undefined,
+    { timeout: 5_000 },
+  );
+}
+
 /**
  * Một lần kiểm đủ các phép cho trang đang mở ở ô `cell`, sau khi trang đã dựng xong: chụp ảnh `<màn>-<khổ>-
  * <chế độ>-<ngôn ngữ>.png`, rồi khẳng định `lang`, nền, tràn ngang, tương phản và lẫn ngôn ngữ. Trả đường dẫn ảnh.
@@ -472,6 +487,7 @@ export async function expectMatrixClean(
     elementOverflow?: boolean | Parameters<typeof auditElementOverflow>[1];
   } = {},
 ): Promise<string> {
+  await waitForFiniteAnimations(page);
   const shot = await captureMatrixShot(page, screen, cell);
   const tag = `${screen} ${cellLabel(cell)}`;
   expect(await auditHtmlLang(page), `${tag}: html lang`).toBe(cell.lang);

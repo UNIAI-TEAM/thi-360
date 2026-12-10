@@ -305,6 +305,25 @@ public final class AiTaskTestSupport {
         jdbc.update("DELETE FROM ai.model_call");
         jdbc.update("DELETE FROM ai.task");
         jdbc.update("DELETE FROM ai.media_text");
+        resetAiConfig(jdbc);
+    }
+
+    public static void resetAiConfig(JdbcTemplate jdbc) {
+        jdbc.update("UPDATE ai.config SET enabled = false, version = 0, updated_by = NULL WHERE id = 1");
+        jdbc.update(
+                """
+                UPDATE ai.connection
+                SET enabled = false,
+                    mode = CASE WHEN role = 'MAIN' THEN 'OWN' ELSE 'SHARED' END,
+                    provider = NULL,
+                    api_style = NULL,
+                    base_url = NULL,
+                    key_enc = NULL,
+                    key_last4 = NULL,
+                    model = NULL,
+                    models = '[]'::jsonb,
+                    models_loaded_at = NULL
+                """);
     }
 
     public static void configureMain(

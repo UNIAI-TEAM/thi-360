@@ -194,7 +194,7 @@ class PublishedScoreCorrectionIT extends ScoreCorrectionFixture {
     private BigDecimal learnerScore(Actor learner, UUID attempt) throws Exception {
         var current = response(mockMvc.perform(get("/api/v1/me/attempts/{id}/result", attempt)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + learner.token())).andExpect(status().isOk()));
-        assertThat(current.required("reviewAvailable").asBoolean()).isFalse();
+        assertThat(current.required("reviewAvailable").asBoolean()).isTrue();
         return current.required("displayScore").decimalValue();
     }
 

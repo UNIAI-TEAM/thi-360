@@ -1,3 +1,4 @@
+import { expectStudentMenuFor } from "./helpers/student-menu";
 import { clickAdminMenu } from "./helpers/admin-navigation";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 
@@ -111,7 +112,7 @@ test.describe("Access token hết hạn: phiên tự làm mới, không tải l�
     await page.goto(`${WEB_URL}/login`);
 
     await expect(page).toHaveURL(`${WEB_URL}/home`);
-    await expect(page.getByRole("button", { name: "Menu tài khoản" })).toContainText("student02");
+    await expectStudentMenuFor(page, "student02");
   });
 
   test("đã có phiên mà mở trang đăng nhập kèm callbackUrl: quay lại đúng trang đó, kể cả khi vừa hết hạn", async ({

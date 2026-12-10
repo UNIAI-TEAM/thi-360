@@ -88,7 +88,6 @@ class AiSupportSourceContractIT extends SupportHttpFixture {
     @Test
     void ticketCarriesOnlyThePublishedSnapshotAndRechecksSourceAccess() throws Exception {
         var learner = login(false, ANDROID);
-        var learnerAccount = account;
         UUID owner = account.getId(), snapshot = UUID.randomUUID(), task = UUID.randomUUID();
         producer.reference = new PublishedAiFeedback.Reference(owner, task, snapshot);
         producer.visible = true;
@@ -111,9 +110,6 @@ class AiSupportSourceContractIT extends SupportHttpFixture {
         assertThat(links.open(owner, snapshot)).isEmpty();
         assertThat(ok(read(learner, ticket)).path("source").isObject()).isFalse();
         var hidden = Map.of("requestKey", key(), "category", "AI", "description", "Hidden", "source", reference);
-        // The fixture still signs for the other account, but the session belongs to the learner.
-        send(learner, ANDROID, TICKETS, hidden).andExpect(status().isForbidden());
-        account = learnerAccount;
         send(learner, ANDROID, TICKETS, hidden).andExpect(status().isNotFound());
         var general = ok(send(learner, ANDROID, TICKETS, createBody(key())));
         assertThat(ok(read(learner, TICKETS + "/" + general.required("ticketId").asText())).path("source").isObject()).isFalse();

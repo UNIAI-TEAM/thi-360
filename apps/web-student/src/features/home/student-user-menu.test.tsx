@@ -77,6 +77,16 @@ describe("StudentUserMenu", () => {
     expect(mocks.navigate).not.toHaveBeenCalledWith("/login");
   });
 
+  it("nút mở menu chỉ hiện avatar, không cắt tên đăng nhập dài trên thanh điều hướng; tên đầy đủ nằm trong menu", async () => {
+    const longSession = { ...STUDENT, username: "qa1-tsa-prep-176534567890", fullName: "Thí sinh TSA dài" };
+    renderWithProviders(<StudentUserMenu session={longSession} navigate={mocks.navigate} />);
+
+    const trigger = screen.getByRole("button", { name: "Menu tài khoản" });
+    expect(trigger).not.toHaveTextContent(longSession.username);
+    await userEvent.click(trigger);
+    expect(screen.getByText("Thí sinh TSA dài")).toBeInTheDocument();
+  });
+
   it("Đăng xuất lỗi thì ở lại trang và báo lỗi", async () => {
     mocks.logoutSession.mockRejectedValue(new ApiStatusError(500, "x"));
     await openMenu();

@@ -117,12 +117,22 @@ describe("lưu thông tin chung, nhánh thật", () => {
     expect(screen.queryByText(/name too long/)).not.toBeInTheDocument();
   });
 
-  it("422 không gắn được vào ô nhập thì báo chung bằng tiếng Việt", async () => {
+  it("422 có mã nghiệp vụ đã dịch thì báo đúng câu tiếng Việt của mã đó", async () => {
     server.on("PATCH", EXAM_PATH, { status: 422, body: { code: "EXAM_SCOPE_NOT_ALLOWED", message: "scope" } });
+    await renameAndSave();
+
+    expect(await screen.findByText("Kỳ thi này không cho phạm vi đã chọn. Chọn phạm vi khác.")).toBeInTheDocument();
+    expect(screen.queryByText(/Không lưu được thông tin chung/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\bscope\b/)).not.toBeInTheDocument();
+  });
+
+  it("422 không gắn được vào ô nhập và không có bản dịch mã riêng thì báo chung bằng tiếng Việt", async () => {
+    server.on("PATCH", EXAM_PATH, { status: 422, body: { code: "EXAM_UNKNOWN_RULE", message: "raw backend reason" } });
     await renameAndSave();
 
     expect(await screen.findByText(/Thông tin bài thi có giá trị không hợp lệ/)).toBeInTheDocument();
     expect(screen.queryByText(/Không lưu được thông tin chung/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/raw backend reason/)).not.toBeInTheDocument();
   });
 
   async function changeCodeAndSave(published = false) {

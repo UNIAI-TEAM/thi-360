@@ -271,7 +271,7 @@ function buildTsaSourceDrafts(leaves: Readonly<Record<string, string>>): Questio
   );
   for (let copy = 1; copy <= 4; copy += 1) {
     const children = Array.from({ length: readingSetSize }, (_, idx) => {
-      const childType = idx === 2 || idx === 7 ? "TRUE_FALSE" : idx === 9 ? "MATCHING" : "SINGLE_CHOICE";
+      const childType = idx === 2 || idx === 7 ? "TRUE_FALSE" : idx === 9 ? "SHORT_ANSWER" : "SINGLE_CHOICE";
       const diff = perSetLevels[idx] ?? "TH";
       return {
         type: childType,

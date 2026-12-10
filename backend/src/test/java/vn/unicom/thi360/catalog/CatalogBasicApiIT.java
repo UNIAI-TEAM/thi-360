@@ -89,13 +89,13 @@ class CatalogBasicApiIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void migrationSeedsTenSystemGroupsWithI18nNamesAndKnowledgeDefaults() throws Exception {
+    void migrationSeedsNineSystemGroupsWithI18nNamesAndKnowledgeDefaults() throws Exception {
         mockMvc.perform(get("/api/v1/admin/catalog/groups")
                         .param("type", "SYSTEM")
                         .param("size", "50")
                         .with(asUser(Permissions.CATALOG_VIEW)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items", hasSize(10)))
+                .andExpect(jsonPath("$.items", hasSize(9)))
                 .andExpect(jsonPath("$.items[?(@.code=='EXAM')].nameVi").value("Kỳ thi"))
                 .andExpect(jsonPath("$.items[?(@.code=='EXAM')].nameEn").value("Exam"))
                 .andExpect(jsonPath("$.items[?(@.code=='COMPETENCY')].nameVi").value("Năng lực"))

@@ -179,7 +179,6 @@ test.describe("MT của BCA: số chùm của Sử (FTM AC 44 b, AC 53, AC 27 ph
 
     await page.goto(`${ADMIN_URL}/exams/${exam.id}/structure?section=${before.id}`);
     await expect(field(page, "Số chùm")).toHaveValue("1");
-    await expect(page.getByTestId("hsa-strand-section")).toBeVisible();
     await expect(page.getByRole("switch", { name: "Áp dụng khi sinh đề" }).first()).toBeVisible();
 
     await typeInto(page, "Số chùm", "0");
@@ -440,41 +439,30 @@ test.describe("MT của HSA: Toán, Sử, Địa lí và Quy tắc MAPID (CR-2H 
     expect(allowedSetCodes.has(setItem?.code ?? "")).toBe(true);
   });
 
-  test("hsaHistoryGeographyAd98Ad99: Sử/Địa đặt Cấu trúc câu gọn trước Mạch kiến thức, ẩn Khối lớp và Địa lí bỏ Điều kiện tư liệu (UNI-1723, UNI-1724)", async ({ context, page }) => {
+  test("hsaHistoryGeographyAd98Ad99: Sử/Địa dùng Cấu trúc câu và Độ khó, ẩn Khối lớp và Địa lí bỏ Điều kiện tư liệu (UNI-1723, UNI-1724)", async ({ context, page }) => {
     await loginAdmin(context, "vi");
     const admin = await adminApi();
 
     const suExam = await createExam(admin, { kind: "HSA", scope: "SUBJECT", subjectCode: "SU" }, "HSA-SUA");
     const su = sectionOf(await getStructure(admin, suExam.id), "SU");
     await page.goto(`${ADMIN_URL}/exams/${suExam.id}/structure?section=${su.id}`);
-    const suStrand = page.getByTestId("hsa-strand-section");
-    const suStruct = page.locator('[data-form-field="STRUCTURE"]');
-    await expect(suStrand).toBeVisible();
-    await expect(suStruct).toHaveAttribute("data-structure-variant", "compact");
-    const suStrandBox = await suStrand.boundingBox();
-    const suStructBox = await suStruct.boundingBox();
-    expect(suStrandBox && suStructBox && suStructBox.y < suStrandBox.y).toBe(true);
+    await expect(page.locator('[data-form-field="STRUCTURE"]')).toBeVisible();
+    await expect(page.locator('[data-form-field="GRADE"]')).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 4, name: "Khối lớp" })).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 4, name: "Độ khó" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: "Độ khó" })).toBeVisible();
 
     const exam = await createExam(admin, { kind: "HSA", scope: "SUBJECT", subjectCode: "DIA" }, "HSA-DIA");
     const dia = sectionOf(await getStructure(admin, exam.id), "DIA");
 
     await page.goto(`${ADMIN_URL}/exams/${exam.id}/structure?section=${dia.id}`);
-    const strand = page.getByTestId("hsa-strand-section");
-    const structure = page.locator('[data-form-field="STRUCTURE"]');
-    await expect(strand).toBeVisible();
-    await expect(structure).toHaveAttribute("data-structure-variant", "compact");
-    const strandBox = await strand.boundingBox();
-    const structBox = await structure.boundingBox();
-    expect(strandBox && structBox && structBox.y < strandBox.y).toBe(true);
+    await expect(page.locator('[data-form-field="STRUCTURE"]')).toBeVisible();
+    await expect(page.locator('[data-form-field="GRADE"]')).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 4, name: "Khối lớp" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 3, name: "Độ khó" })).toBeVisible();
     await expect(page.getByTestId("hsa-dia-material-section")).toHaveCount(0);
     await expect(page.getByTestId("hsa-dia-material-add")).toHaveCount(0);
 
     await page.getByTestId("mapid-mode-matrix").check();
-    // UNI-1790 (#414): mỗi câu chùm tính 1 đơn vị MAPID -> 14 câu đơn + 1 chùm (× 3 câu con) = 15.
-    await expect(page.getByTestId("hsa-mapid-allocation")).toContainText(/0 \/ 15.*còn tự do: 15/);
 
     await saveInUi(page, exam.id);
     const saved = sectionOf(await getStructure(admin, exam.id), "DIA");

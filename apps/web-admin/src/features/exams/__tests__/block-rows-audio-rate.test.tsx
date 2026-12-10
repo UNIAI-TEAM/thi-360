@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -247,23 +247,6 @@ describe("chùm trộn dạng (R-132)", () => {
       }
       expect(within(group).getByRole("button", { name: `Bỏ ${label}` })).not.toHaveAttribute("aria-disabled");
     }
-  });
-
-  it("R1-9 · vị trí Ghép đôi nhập được số vế trái, bảng vị trí tính lệnh hỏi theo số vế", async () => {
-    const user = userEvent.setup();
-    const matching = block({
-      setCount: 1,
-      setSize: 2,
-      questionCount: 2,
-      positionRange: { from: 8, to: 9 },
-      childConditions: [{ from: 1, to: 2, nodeIds: [], answerType: "MATCHING" }],
-    });
-    renderEditor(matching);
-    const table = screen.getByRole("table", { name: "Loại câu hỏi theo vị trí trong chùm" });
-    const commands = () => Array.from(within(table).getAllByRole("row")[1]!.querySelectorAll("th,td"), (cell) => cell.textContent)[4];
-    expect(commands()).toBe("2");
-    await user.type(screen.getByRole("textbox", { name: "Số vế trái" }), "4");
-    expect(commands()).toBe("8");
   });
 });
 

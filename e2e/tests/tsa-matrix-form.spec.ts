@@ -98,7 +98,7 @@ test.describe("TSA: cả 5 môn dùng ma trận như Toán HSA, không mặc đ�
     await expect(page.getByRole("textbox", { name: "Số chùm của Bài đọc", exact: true })).toHaveValue("2");
     await expect(page.getByRole("textbox", { name: "Số câu mỗi chùm của Bài đọc", exact: true })).toHaveValue("10");
     await expect(page.getByRole("heading", { level: 4, name: "Khối lớp" })).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 4, name: "Độ khó" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: "Độ khó" })).toBeVisible();
   });
 
   test("Khoa học: Hóa học có hai dòng chùm 2 × 4 và 1 × 5, lớp 3/5/5, mức độ 3/6/4; mặc định Không giới hạn MAPID", async ({ context, page }) => {

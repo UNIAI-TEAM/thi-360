@@ -40,6 +40,7 @@ public final class ExplanationTestSupport {
 
     private final List<UUID> createdUsers = new ArrayList<>();
     private final List<UUID> createdQuestions = new ArrayList<>();
+    private final List<UUID> allCreatedQuestions = new ArrayList<>();
     private final List<UUID> createdAssets = new ArrayList<>();
 
     public ExplanationTestSupport(
@@ -164,6 +165,7 @@ public final class ExplanationTestSupport {
                 now,
                 now);
         insertQuestionVersion(questionId, versionNo, snapshot);
+        allCreatedQuestions.add(questionId);
         if (parentId == null) {
             createdQuestions.add(questionId);
         }
@@ -367,16 +369,67 @@ public final class ExplanationTestSupport {
     }
 
     public void cleanup() {
+        cleanupQuestionConflictTickets();
         for (UUID userId : createdUsers) {
             AttemptTestFixtures.cleanupUser(jdbc, userId);
         }
         createdUsers.clear();
         AttemptTestFixtures.cleanupSyntheticQuestions(jdbc, createdQuestions);
         createdQuestions.clear();
+        allCreatedQuestions.clear();
         for (UUID assetId : createdAssets) {
             AttemptTestFixtures.cleanupSyntheticAsset(jdbc, objectStorage, assetId);
         }
         createdAssets.clear();
+    }
+
+    private void cleanupQuestionConflictTickets() {
+        for (UUID questionId : allCreatedQuestions) {
+            List<UUID> ticketIds = jdbc.queryForList(
+                    "SELECT ticket_id FROM support.question_conflict WHERE question_id = ?",
+                    UUID.class,
+                    questionId);
+            for (UUID ticketId : ticketIds) {
+                deleteSupportTicket(jdbc, ticketId);
+            }
+        }
+    }
+
+    public static void deleteSupportTicket(JdbcTemplate jdbc, UUID ticketId) {
+        jdbc.update("DELETE FROM support.question_conflict_report WHERE ticket_id = ?", ticketId);
+        jdbc.update("DELETE FROM support.question_conflict WHERE ticket_id = ?", ticketId);
+        jdbc.update("DELETE FROM support.ticket_outage_assessment WHERE ticket_id = ?", ticketId);
+        jdbc.update("DELETE FROM support.refund_clock_evidence WHERE ticket_id = ?", ticketId);
+        jdbc.update("DELETE FROM support.channel_receipt WHERE ticket_id = ?", ticketId);
+        jdbc.update("DELETE FROM support.workflow_change WHERE ticket_id = ?", ticketId);
+        jdbc.update(
+                """
+                DELETE FROM support.evidence_hold
+                WHERE file_id IN (
+                    SELECT e.id FROM support.evidence e
+                    JOIN support.message m ON m.id = e.message_id
+                    WHERE m.ticket_id = ?
+                )
+                """,
+                ticketId);
+        jdbc.update(
+                """
+                DELETE FROM support.evidence_erasure
+                WHERE file_id IN (
+                    SELECT e.id FROM support.evidence e
+                    JOIN support.message m ON m.id = e.message_id
+                    WHERE m.ticket_id = ?
+                )
+                """,
+                ticketId);
+        jdbc.update(
+                "DELETE FROM support.evidence WHERE message_id IN (SELECT id FROM support.message WHERE ticket_id = ?)",
+                ticketId);
+        jdbc.update(
+                "DELETE FROM support.message_file WHERE message_id IN (SELECT id FROM support.message WHERE ticket_id = ?)",
+                ticketId);
+        jdbc.update("DELETE FROM support.message WHERE ticket_id = ?", ticketId);
+        jdbc.update("DELETE FROM support.ticket WHERE id = ?", ticketId);
     }
 
     public String writeJson(Object obj) {

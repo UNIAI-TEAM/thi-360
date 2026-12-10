@@ -14,12 +14,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.ai.support.FakeAiProvider;
+import vn.unicom.thi360.ai.task.AiTaskTestSupport;
 import vn.unicom.thi360.identity.domain.PermissionEntity;
 import vn.unicom.thi360.identity.domain.Role;
 import vn.unicom.thi360.identity.domain.RolePermission;
@@ -50,6 +52,7 @@ class AiConfigPermissionIT extends AbstractIntegrationTest {
 
     private UUID createdRoleId;
 
+    @BeforeEach
     @AfterEach
     void cleanup() {
         if (createdRoleId != null) {
@@ -58,21 +61,7 @@ class AiConfigPermissionIT extends AbstractIntegrationTest {
             createdRoleId = null;
         }
         jdbcTemplate.update("DELETE FROM ai.model_call");
-        jdbcTemplate.update("UPDATE ai.config SET enabled = false, version = 0, updated_by = NULL WHERE id = 1");
-        jdbcTemplate.update(
-                """
-                UPDATE ai.connection
-                SET enabled = false,
-                    mode = CASE WHEN role = 'MAIN' THEN 'OWN' ELSE 'SHARED' END,
-                    provider = NULL,
-                    api_style = NULL,
-                    base_url = NULL,
-                    key_enc = NULL,
-                    key_last4 = NULL,
-                    model = NULL,
-                    models = '[]'::jsonb,
-                    models_loaded_at = NULL
-                """);
+        AiTaskTestSupport.resetAiConfig(jdbcTemplate);
     }
 
     @Test

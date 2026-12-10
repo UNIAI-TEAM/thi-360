@@ -50,6 +50,24 @@ enum HostedViewInspector {
         window.layoutIfNeeded()
     }
 
+    @discardableResult
+    static func waitUntil(
+        timeout: TimeInterval = 5.0,
+        pollInterval: TimeInterval = 0.02,
+        condition: @MainActor () -> Bool
+    ) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() {
+                return true
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(min(pollInterval, 0.01)))
+            let sleepNs = UInt64(max(pollInterval, 0.005) * 1_000_000_000)
+            try? await Task.sleep(nanoseconds: sleepNs)
+        }
+        return condition()
+    }
+
     static func collectNodes(in root: UIView, window: UIWindow) -> [Node] {
         var results: [Node] = []
         var visited = Set<ObjectIdentifier>()

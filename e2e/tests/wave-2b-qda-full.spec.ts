@@ -183,11 +183,8 @@ test("QDA toàn bài: tạo, thiết lập sáu môn, kiểm tra toàn bài, sin
         (value) => value !== "" && value !== "0",
       );
       expect(shown.sort(), `môn ${name}: chỉ tiêu theo độ khó`).toEqual(difficultyValues);
-      // QDA dùng luồng quy tắc MAPID giống HSA (UNI-1731); Sử/Địa có khối Mạch kiến thức.
+      // QDA dùng luồng quy tắc MAPID giống HSA (UNI-1731).
       await expect(page.getByRole("radio", { name: /Theo ma trận MAPID/ }), `môn ${name}`).toBeVisible();
-      if (code === "SU" || code === "DIA") {
-        await expect(page.getByTestId("hsa-strand-section"), `môn ${name}`).toBeVisible();
-      }
     } else {
       // Tiếng Anh (FTM DS): Danh sách dòng lấy câu 10 dòng khớp mẫu + Phân bổ đối chiếu ẩn khối lớp giống HSA (UNI-1731).
       await expect(page.locator('[data-subject-form="ROWS"]'), `môn ${name}: biểu mẫu DS`).toBeVisible();

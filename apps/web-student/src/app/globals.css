@@ -12,6 +12,12 @@ html {
   scroll-padding-top: 5rem;
 }
 
+/* Màn làm bài (AttemptPlayer) dùng header riêng và tự tính scroll-margin-top theo --attempt-sticky-top;
+   không cộng dồn scroll-padding-top của trang thường để scrollIntoView khớp ngưỡng updateActiveOnScroll. */
+html:has([data-attempt-unit]) {
+  scroll-padding-top: 0;
+}
+
 /*
  * Khung bề rộng nội dung thống nhất của web học viên (khớp `studentContainer` trong `lib/styles.ts` và DESIGN.md mục 4):
  * tối đa 1440px, đệm ngang 1rem (16px) dưới 40rem (640px) và 1.5rem (24px) từ 40rem → nội dung tối đa 1392px ở cỡ chữ 16px,

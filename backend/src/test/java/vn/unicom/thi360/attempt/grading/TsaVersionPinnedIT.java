@@ -354,10 +354,18 @@ class TsaVersionPinnedIT extends AbstractIntegrationTest {
                         .with(AttemptTestFixtures.asExamUser(student, "learner")))
                 .andReturn();
         assertThat(secondReview.getResponse().getStatus()).isEqualTo(200);
-        // D-16: a finished attempt's review always shows solutions, so the answer-leak guard does not apply here.
-        JsonNode secondReviewJson = objectMapper.readTree(secondReview.getResponse().getContentAsString());
-        assertThat(secondReviewJson.path("items").isEmpty()).isFalse();
-        assertThat(secondReviewJson.has("resultView")).isFalse();
+        JsonNode secondReviewNode = objectMapper.readTree(secondReview.getResponse().getContentAsString());
+        ForbiddenKeysAssert.assertNoForbiddenKeys(
+                secondReviewNode,
+                java.util.Set.of("gradingGuide", "rubric", "sampleAnswer", "commonMistakes", "exactFraction"),
+                "review-scored");
+        assertThat(secondReviewNode.has("resultView")).isFalse();
+        JsonNode secondMatchRev = findReviewItem(secondReviewNode, scoreItems.get(set.matchChildId()).getId());
+        assertThat(secondMatchRev.path("content").asText()).contains("Ghép đôi phiên bản A");
+        assertThat(secondMatchRev.path("solution").asText()).contains("Lời giải phiên bản A");
+        assertThat(secondMatchRev.path("outcome").asText()).isEqualTo("CORRECT");
+        assertThat(secondMatchRev.path("earnedPoints").decimalValue()).isEqualByComparingTo("1.00");
+        assertMatchingKeys(secondMatchRev, Map.of("l1", "r1", "l2", "r2", "l3", "r3"));
     }
 
     private record SetIds(UUID parentId, UUID tfChildId, UUID matchChildId, UUID scChildId) {}

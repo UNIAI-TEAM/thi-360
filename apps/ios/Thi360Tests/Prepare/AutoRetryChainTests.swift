@@ -23,6 +23,8 @@ final class AutoRetryChainTests: XCTestCase {
             for _ in 0..<3 {
                 XCTAssertTrue(chain.scheduleRestart(after: "GENERATION_BUSY", clock: clock) { restarts += 1 })
                 XCTAssertTrue(chain.isDelaying)
+                let registered = await clock.waitUntil { clock.activeSleeperCount == 1 }
+                XCTAssertTrue(registered)
                 await clock.advance(by: 10)
                 XCTAssertFalse(chain.isDelaying)
             }

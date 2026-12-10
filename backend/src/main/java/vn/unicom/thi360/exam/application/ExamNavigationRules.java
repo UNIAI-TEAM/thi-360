@@ -1,5 +1,7 @@
 package vn.unicom.thi360.exam.application;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -35,6 +37,32 @@ public final class ExamNavigationRules {
             return FREE;
         }
         return SEQUENTIAL;
+    }
+
+    /**
+     * Chuẩn hóa {@code config} snapshot phiên bản cũ (trước UNI-3146, chưa có khóa {@code navigationMode}) bằng chế độ
+     * mặc định tương đương hành vi khi đó, để bài chưa đổi không bị báo sai là có thay đổi nhưng vẫn bắt được thay đổi thật.
+     */
+    public static JsonNode withEffectiveNavigationMode(JsonNode config, JsonNode parts, String fallbackKindCode) {
+        if (config == null || !config.isObject() || config.hasNonNull("navigationMode")) {
+            return config;
+        }
+        String kindCode = config.hasNonNull("kindCode") ? config.path("kindCode").asText() : fallbackKindCode;
+        String timing = config.hasNonNull("timing") ? config.path("timing").asText() : null;
+        int partCount = parts != null && parts.path("parts").isArray() ? parts.path("parts").size() : 0;
+        ObjectNode normalized = ((ObjectNode) config).deepCopy();
+        normalized.put("navigationMode", defaultNavigationMode(kindCode, timing, partCount));
+        return normalized;
+    }
+
+    /** Biểu thức SQL tương đương {@link #withEffectiveNavigationMode}; cần 1 tham số {@code kindCode} dự phòng. */
+    public static String withEffectiveNavigationModeSql(String configExpr, String partsExpr) {
+        return "(CASE WHEN jsonb_typeof((" + configExpr + ")->'navigationMode') = 'string' THEN (" + configExpr + ") "
+                + "ELSE jsonb_set((" + configExpr + "), '{navigationMode}', "
+                + "CASE WHEN UPPER(COALESCE((" + configExpr + ")->>'kindCode', CAST(? AS text), '')) = 'THPTQG' "
+                + "AND (((" + configExpr + ")->>'timing') = 'SHARED' "
+                + "OR COALESCE(jsonb_array_length((" + partsExpr + ")->'parts'), 0) <= 1) "
+                + "THEN '\"FREE\"'::jsonb ELSE '\"SEQUENTIAL\"'::jsonb END) END)";
     }
 
     /**

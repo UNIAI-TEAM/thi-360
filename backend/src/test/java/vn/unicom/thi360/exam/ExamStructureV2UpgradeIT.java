@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import vn.unicom.thi360.ApplicationFlyway;
 
 class ExamStructureV2UpgradeIT {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -82,8 +83,7 @@ class ExamStructureV2UpgradeIT {
 
     private static Flyway flyway(PostgreSQLContainer<?> postgres, String target) {
         var config = Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-                .schemas("shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam",
-                        "commerce", "attempt", "support", "reporting")
+                .schemas(ApplicationFlyway.schemas())
                 .defaultSchema("shared").locations("classpath:db/migration")
                 .placeholders(Map.of("auditAppRole", postgres.getUsername()));
         if (target != null) config.target(target);

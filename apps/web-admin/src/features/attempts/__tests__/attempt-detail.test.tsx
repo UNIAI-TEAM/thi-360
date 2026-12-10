@@ -1,9 +1,10 @@
 import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactElement } from "react";
+import { useEffect, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GRADING_QUERY_KEYS } from "@/features/grading/keys";
+import { SESSION_QUERY_KEY } from "@/features/session/api";
 import { SessionProvider } from "@/features/session/session-provider";
 import viMessages from "@/messages/vi.json";
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
@@ -58,6 +59,46 @@ it.each(["same", "another actor", "another attempt", "permission removed"] as co
     }
   },
 );
+
+it("clears a stale #essay-* hash injected after mount when no essay return is pending", async () => {
+  const id = crypto.randomUUID(), ticket = crypto.randomUUID();
+  const session = makeAttemptSession({ permissions: ["ATTEMPT.VIEW", "GRADING.VIEW", "SUPPORT.VIEW"] });
+  const essay = makeAttemptItem({
+    itemId: id, displayNo: 1, questionType: "ESSAY", inScope: true, outcome: "PENDING_REVIEW",
+  });
+  const detail = makeAttemptDetail({ state: "PENDING_REVIEW", items: [essay] });
+  fakeApi.get("/api/v1/admin/attempts/{id}", ok(detail));
+  const search = `?supportTicket=${ticket}&queue=${encodeURIComponent(`code=${ticket}`)}`;
+  const path = `/attempts/${ATTEMPT_1_ID}${search}`;
+  history.replaceState(null, "", path);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData(SESSION_QUERY_KEY, session);
+  queryClient.setQueryData(ATTEMPTS_QUERY_KEYS.detail(ATTEMPT_1_ID), detail);
+  // Mirror Next.js AppRouter: child mounts from cache while hash is empty, then parent effect pushes stale cached hash.
+  function RouterPushWrapper({ children }: { children: ReactElement }) {
+    useEffect(() => {
+      history.replaceState(null, "", `${path}#essay-${id}`);
+    }, []);
+    return children;
+  }
+  try {
+    renderWithProviders(
+      <SessionProvider loadSession={async () => session}>
+        <RouterPushWrapper>
+          <AttemptDetailView attemptId={ATTEMPT_1_ID} />
+        </RouterPushWrapper>
+      </SessionProvider>,
+      { client: queryClient },
+    );
+    expect(location.hash).toBe(`#essay-${id}`);
+    await waitFor(() => expect(location.hash).toBe(""));
+    expect(location.pathname + location.search).toBe(path);
+    expect(document.activeElement?.getAttribute("data-essay-item")).not.toBe(id);
+  } finally {
+    sessionStorage.removeItem("attempts:essay-return");
+    history.replaceState(null, "", "/");
+  }
+});
 
 it.each([
   {state:"PENDING_REVIEW",read:true,shown:true},

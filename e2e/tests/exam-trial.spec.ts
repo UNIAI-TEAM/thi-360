@@ -485,7 +485,7 @@ test.describe("FA-4 Làm thử đề xem trước (Preview Trial)", () => {
     const fixedScTexts = ["SC Co dinh 1", "SC Co dinh 2", "SC Co dinh 3", "SC Co dinh 4"];
     const shuffledScTexts = ["SC Dao 1", "SC Dao 2", "SC Dao 3", "SC Dao 4"];
     const fixedChildScTexts = ["Con1 Co dinh 1", "Con1 Co dinh 2", "Con1 Co dinh 3", "Con1 Co dinh 4"];
-    const fixedChildMcTexts = ["Con2 Co dinh 1", "Con2 Co dinh 2", "Con2 Co dinh 3", "Con2 Co dinh 4"];
+    const fixedChildSc2Texts = ["Con2 Co dinh 1", "Con2 Co dinh 2", "Con2 Co dinh 3", "Con2 Co dinh 4"];
 
     const drafts: QuestionDraft[] = [
       {
@@ -542,15 +542,15 @@ test.describe("FA-4 Làm thử đề xem trước (Preview Trial)", () => {
               },
             },
             {
-              type: "MULTIPLE_CHOICE",
+              type: "SINGLE_CHOICE",
               content: `<p>FA4 Con 2 khong dao ${RUN_ID}</p>`,
               knowledgeItemIds: [tree.leafId],
               body: {
-                type: "MULTIPLE_CHOICE",
-                options: fixedChildMcTexts.map((txt, idx) => ({
+                type: "SINGLE_CHOICE",
+                options: fixedChildSc2Texts.map((txt, idx) => ({
                   id: randomUUID(),
                   content: `<p>${txt}</p>`,
-                  correct: idx < 2,
+                  correct: idx === 0,
                 })),
                 shuffleOptions: false,
               },
@@ -689,7 +689,7 @@ test.describe("FA-4 Làm thử đề xem trước (Preview Trial)", () => {
       const qsSet1 = allItems1.find((it) => it.kind === "SET")!.set!;
       const qsChildren1 = qsSet1.children;
       const qs1ChildSc = qsChildren1[0]!;
-      const qs1ChildMc = qsChildren1[1]!;
+      const qs1ChildSc2 = qsChildren1[1]!;
       const mt1 = allItems1.find((it) => it.kind === "QUESTION" && it.question?.type === "MATCHING")!.question!;
 
       const scDomTexts1 = await first.trialPage
@@ -713,12 +713,12 @@ test.describe("FA-4 Làm thử đề xem trước (Preview Trial)", () => {
         .allInnerTexts();
       expect(childScDomTexts1.map((t) => t.trim())).toEqual(fixedChildScTexts);
 
-      const childMcDomTexts1 = await first.trialPage
+      const childSc2DomTexts1 = await first.trialPage
         .locator(
-          `#trial-question-${qsSet1.questionId} [aria-labelledby="${qs1ChildMc.questionId}-title"] [data-question-options] [data-exam-content]`,
+          `#trial-question-${qsSet1.questionId} [aria-labelledby="${qs1ChildSc2.questionId}-title"] [data-question-options] [data-exam-content]`,
         )
         .allInnerTexts();
-      expect(childMcDomTexts1.map((t) => t.trim())).toEqual(fixedChildMcTexts);
+      expect(childSc2DomTexts1.map((t) => t.trim())).toEqual(fixedChildSc2Texts);
 
       // Kiểm tra cột phải MATCHING theo optionOrder thực tế trong DOM & tương tác chọn ghép đôi hoạt động
       expect(mt1.optionOrder?.length).toBe(4);
@@ -757,7 +757,7 @@ test.describe("FA-4 Làm thử đề xem trước (Preview Trial)", () => {
         .allInnerTexts();
       expect(shufDomTexts2.map((t) => t.trim())).toEqual(expectedShufOrder1);
       expect(qsChildren2[0]!.optionOrder).toEqual(qs1ChildSc.optionOrder);
-      expect(qsChildren2[1]!.optionOrder).toEqual(qs1ChildMc.optionOrder);
+      expect(qsChildren2[1]!.optionOrder).toEqual(qs1ChildSc2.optionOrder);
       expect(mt2.optionOrder).toEqual(mt1.optionOrder);
       await second.trialPage.close();
     } finally {

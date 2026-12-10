@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import vn.unicom.thi360.ApplicationFlyway;
 import vn.unicom.thi360.commerce.ledgerfeed.JdbcCommerceLedgerFeed;
 import vn.unicom.thi360.commerce.spi.CashMovementDisplaySource;
 import vn.unicom.thi360.reporting.ledger.LedgerMovement.Kind;
@@ -40,8 +41,7 @@ class CashDisplaySourceIT extends LedgerPostgresFixture {
 
     private org.flywaydb.core.api.configuration.FluentConfiguration migrations() {
         return Flyway.configure().dataSource(source).defaultSchema("shared")
-                .schemas("shared","identity","catalog","audit","classroom","questionbank","exam","commerce",
-                        "attempt","support","reporting").placeholders(Map.of("auditAppRole", DB.getUsername()));
+                .schemas(ApplicationFlyway.schemas()).placeholders(Map.of("auditAppRole", DB.getUsername()));
     }
 
     private void exercise(boolean historical) {

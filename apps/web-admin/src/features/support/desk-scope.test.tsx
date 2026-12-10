@@ -1,6 +1,7 @@
 import {afterEach,expect,it,vi} from "vitest";
 import {fireEvent,screen,within,waitFor,act} from "@testing-library/react";
 import * as api from "@thi360/api-client";
+import {clearReturnSource,useReturnPath} from "@/features/audit/return-link";
 import {renderWithProviders} from "@/test/render";
 import {Detail} from "./detail";
 import {listHref,queueQuery} from "./filters";
@@ -9,7 +10,12 @@ const user={id:"staff",realm:"APP",username:"desk-staff",homeUrl:"/",permissions
 vi.mock("@/features/session/session-provider",()=>({useSession:()=>({status:"ready",session:user})}));
 vi.mock("next/navigation",()=>({useSearchParams:()=>new URLSearchParams()}));
 const id="8e012faf-b142-4eeb-bc41-d3a440da894d";
-afterEach(()=>vi.restoreAllMocks());
+afterEach(()=>{
+ vi.restoreAllMocks();
+ clearReturnSource();
+ history.replaceState(null,"","/");
+ sessionStorage.clear();
+});
 function fixture(){
  const row={version:4,queueId:"team",ownerId:"student",ticket:{ticketId:id,state:"IN_PROGRESS" as const,category:"OTHER" as const,receivedAt:"2026-12-01T00:12:00Z"}};
  const ticket=vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue(row);
@@ -71,6 +77,23 @@ it("restores queue context without adding unrecognized fields to a return link",
  const p=new URLSearchParams("from=2027-01-08&until=2027-01-08&unassigned=1&cursor=page2&draft=private");
  expect(queueQuery(p)).toMatchObject({from:"2027-01-07T17:00:00.000Z",until:"2027-01-08T17:00:00.000Z",unassigned:true});
  expect(listHref(p.toString(),id)).toBe("/support?from=2027-01-08&until=2027-01-08&unassigned=1&cursor=page2#ticket-"+id);
+});
+it("records the ticket return source when clicking Tra nhật ký của phiếu via Link",async()=>{
+ const ref=vi.spyOn(document,"referrer","get").mockReturnValue("");
+ function Probe({path}:{path:string}){
+  const verified=useReturnPath(path,"staff-scope");
+  return verified?<a href={verified}>Quay lại</a>:null;
+ }
+ try {
+  const view=fixture();
+  const auditLink=await screen.findByRole("link",{name:"Tra nhật ký của phiếu"});
+  const returnTo=new URL(auditLink.getAttribute("href")!,location.origin).searchParams.get("returnTo")!;
+  expect(returnTo).toBe("/support/"+id);
+  fireEvent.click(auditLink);
+  view.unmount();
+  renderWithProviders(<Probe path={returnTo}/>);
+  expect(screen.getByRole("link",{name:"Quay lại"})).toHaveAttribute("href","/support/"+id);
+ } finally {ref.mockRestore();}
 });
 it("renders learner, staff, and conclusion messages in the shared chat thread and submits with Ctrl+Enter",async()=>{
  const reply=vi.spyOn(api,"replyToSupportTicket").mockImplementation(async(_c,tid,d)=>({ticketId:tid,messageKey:d.messageKey,result:"RECORDED",messageId:"r1",fileIds:[]}));

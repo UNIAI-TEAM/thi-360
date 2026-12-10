@@ -1,3 +1,4 @@
+import { expectStudentMenuFor } from "./helpers/student-menu";
 import { expect, test } from "@playwright/test";
 import {
   expectUrlWithCallback,
@@ -133,6 +134,6 @@ test.describe("Đăng ký 2 bước OTP, xác minh email và các đường tài
     await page.getByRole("button", { name: "Xác minh", exact: true }).click();
 
     await expect(page).toHaveURL(`${WEB_URL}/home`);
-    await expect(page.getByRole("button", { name: "Menu tài khoản" })).toContainText(account.username);
+    await expectStudentMenuFor(page, account.username);
   });
 });

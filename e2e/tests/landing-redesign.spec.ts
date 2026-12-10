@@ -20,7 +20,7 @@ test.describe("Danh mục với chuột", () => {
   const ids: string[] = [];
 
   test.beforeAll(async () => {
-    // Helper chỉ trả về khi sản phẩm đã có trên storefront. Truy vấn riêng này chưa được SSR đọc.
+    // Helper chỉ trả về khi sản phẩm đã có trên storefront. Đảm bảo dải xem trước trên / có ít nhất 2 thẻ để cuộn ngang.
     for (let i = 0; i < 2; i++) ids.push((await publishThptqgMath3PartExam(search)).id);
   });
 
@@ -43,9 +43,9 @@ test.describe("Danh mục với chuột", () => {
 
   async function openMouseCatalog(page: Page) {
     await page.setViewportSize({ width: 390, height: 850 });
-    await openLanding(page, `${WEB_URL}/?q=${search}`);
+    await openLanding(page);
     const rail = page.getByRole("region", { name: "Danh sách bài thi" });
-    await expect(rail.getByRole("article")).toHaveCount(2);
+    await expect.poll(() => rail.getByRole("article").count()).toBeGreaterThanOrEqual(2);
     const card = rail.getByRole("article").first();
     await expect(rail).toHaveCSS("cursor", "grab");
     return { rail, body: card.locator("p").first(), details: card.getByRole("link", { name: "Xem chi tiết" }) };

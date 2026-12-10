@@ -44,7 +44,9 @@ public class FulfillmentRetryWorker {
         this.clock = Objects.requireNonNull(clock);
     }
 
-    @Scheduled(fixedDelayString = "${thi360.commerce.fulfillment-retry.interval:PT1M}")
+    @Scheduled(
+            fixedDelayString = "${thi360.commerce.fulfillment-retry.interval:PT1M}",
+            initialDelayString = "${thi360.commerce.fulfillment-retry.interval:PT1M}")
     public void retryPendingFulfillments() {
         Instant cutoff = clock.instant().minus(RETRY_WINDOW);
         Set<UUID> visited = new HashSet<>();

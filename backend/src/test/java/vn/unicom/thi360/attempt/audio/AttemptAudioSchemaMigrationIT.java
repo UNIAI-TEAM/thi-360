@@ -31,6 +31,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.ApplicationFlyway;
 import vn.unicom.thi360.attempt.AttemptTestFixtures;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.StartAttemptRequest;
@@ -58,19 +59,6 @@ import vn.unicom.thi360.support.PublishedExamSetSupport;
 class AttemptAudioSchemaMigrationIT extends AbstractIntegrationTest {
 
     private static final String AUDIO_MIGRATION_VERSION = "202611210500";
-    private static final List<String> SCHEMAS =
-            List.of(
-                    "shared",
-                    "identity",
-                    "catalog",
-                    "audit",
-                    "classroom",
-                    "questionbank",
-                    "exam",
-                    "commerce",
-                    "attempt",
-                    "support",
-                    "reporting");
 
     @DynamicPropertySource
     static void dsDatabase(DynamicPropertyRegistry registry) {
@@ -486,7 +474,7 @@ class AttemptAudioSchemaMigrationIT extends AbstractIntegrationTest {
                 Flyway.configure()
                         .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
                         .defaultSchema("shared")
-                        .schemas(SCHEMAS.toArray(String[]::new))
+                        .schemas(ApplicationFlyway.schemas())
                         .table("flyway_schema_history")
                         .locations("classpath:db/migration")
                         .outOfOrder(true)

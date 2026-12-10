@@ -13,6 +13,8 @@ import java.util.stream.StreamSupport;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.unicom.thi360.catalog.spi.CatalogItemView;
+import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.api.ExamErrorCodes;
 import vn.unicom.thi360.exam.api.ExamVersionDetail;
 import vn.unicom.thi360.exam.api.ExamVersionPath;
@@ -26,11 +28,13 @@ public class ExamVersionDetailService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final UserDirectory users;
+    private final CatalogLookup catalog;
 
-    public ExamVersionDetailService(JdbcTemplate jdbc, ObjectMapper mapper, UserDirectory users) {
+    public ExamVersionDetailService(JdbcTemplate jdbc, ObjectMapper mapper, UserDirectory users, CatalogLookup catalog) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.users = users;
+        this.catalog = catalog;
     }
 
     @Transactional(readOnly = true)
@@ -49,7 +53,13 @@ public class ExamVersionDetailService {
                 current.note(), paths(current.published(), current.parts(), current.config()),
                 paths(current.serving(), current.parts(), current.config()));
         var changes = previous.isEmpty() ? List.<vn.unicom.thi360.exam.api.ExamVersionChange>of()
-                : ExamVersionChanges.between(previous.getFirst().config(), previous.getFirst().parts(), current.config(), current.parts());
+                : ExamVersionChanges.between(
+                        ExamNavigationRules.withEffectiveNavigationMode(
+                                previous.getFirst().config(), previous.getFirst().parts(), kindCodeOf(previous.getFirst().config())),
+                        previous.getFirst().parts(),
+                        ExamNavigationRules.withEffectiveNavigationMode(
+                                current.config(), current.parts(), kindCodeOf(current.config())),
+                        current.parts());
         List<JsonNode> parts = StreamSupport.stream(current.parts().path("parts").spliterator(), false).toList();
         return new ExamVersionDetail(examId, row, current.config(), parts, changes);
     }
@@ -80,6 +90,13 @@ public class ExamVersionDetailService {
             paths.add(new ExamVersionPath(id, List.copyOf(choices)));
         }
         return List.copyOf(paths);
+    }
+
+    private String kindCodeOf(JsonNode config) {
+        if (config.hasNonNull("kindCode")) return config.path("kindCode").asText();
+        if (!config.hasNonNull("kindItemId")) return null;
+        return catalog.findItem(UUID.fromString(config.path("kindItemId").asText()))
+                .map(CatalogItemView::code).orElse(null);
     }
 
     private JsonNode json(String value) {

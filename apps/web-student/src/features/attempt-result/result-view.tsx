@@ -1002,7 +1002,11 @@ function LoadedResultContent({
 
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-5">
             {canOpenReview && (
-              <Button asChild size="lg" className="h-auto min-h-12 px-4 py-2.5 whitespace-normal text-center">
+              <Button
+                asChild
+                size="lg"
+                className="h-auto min-h-12 max-w-full px-4 py-2.5 text-center whitespace-normal"
+              >
                 <Link href={reviewHref}>
                   <Eye aria-hidden />
                   {result.state === "PENDING_REVIEW" ? t("actions.reviewAutoGraded") : t("actions.reviewFull")}
@@ -1010,7 +1014,11 @@ function LoadedResultContent({
               </Button>
             )}
             {analysisLink && (
-              <Button asChild variant="secondary" className="h-11">
+              <Button
+                asChild
+                variant="secondary"
+                className="h-auto min-h-11 max-w-full min-w-0 py-2.5 text-left whitespace-normal wrap-break-word"
+              >
                 <Link href={analysisLink.href}>
                   <BarChart3 aria-hidden />
                   {analysisLink.label}

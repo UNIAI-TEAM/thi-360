@@ -565,7 +565,7 @@ public class ExamService {
         }
 
         Integer partDurationSum = ExamNavigationRules.sumPartDurations(doc);
-        if ("SHARED".equals(timing)) {
+        if ("SHARED".equals(timing) && !"SHARED".equals(baseTiming)) {
             doc = ExamNavigationRules.clearPartDurations(doc);
         }
 
@@ -798,7 +798,7 @@ public class ExamService {
                         request.timing(), request.navigationMode(), messages);
                 String timing = navResolved.timing();
                 Integer partDurationSum = ExamNavigationRules.sumPartDurations(doc);
-                if ("SHARED".equals(timing)) {
+                if ("SHARED".equals(timing) && !"SHARED".equals(baseTiming)) {
                     doc = ExamNavigationRules.clearPartDurations(doc);
                 }
                 Integer duration = "PER_PART".equals(timing) && "SHARED".equals(baseTiming) ? null

@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.catalog.spi.CatalogCombinationView;
+import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.api.ExamVersionChange;
 import vn.unicom.thi360.exam.api.ExamVersionList;
@@ -52,23 +53,30 @@ public class ExamVersionQueryService {
             JsonNode parts = json(jdbc.queryForObject(
                     "select parts::text from exam.exam_structure where exam_id = ?", String.class, examId));
             JsonNode config = currentConfig(examId);
+            UUID kind = config.hasNonNull("kindItemId") ? UUID.fromString(config.path("kindItemId").asText()) : null;
+            String kindCode = kind == null ? null : catalog.findItem(kind).map(CatalogItemView::code).orElse(null);
             Set<String> alreadyPublished = new LinkedHashSet<>();
             for (Row row : rows) {
-                JsonNode oldConfig = json(row.config());
+                JsonNode rawOldConfig = json(row.config());
+                JsonNode oldParts = json(row.parts());
+                JsonNode oldConfig = ExamNavigationRules.withEffectiveNavigationMode(
+                        rawOldConfig, oldParts, kindCodeOf(rawOldConfig, kind, kindCode));
                 if ("SERVING".equals(row.state())
-                        && ExamVersionChanges.between(oldConfig, json(row.parts()),
-                                comparisonConfig(examId, oldConfig, config, parts, row.servingPaths()), parts).isEmpty()) {
+                        && ExamVersionChanges.between(oldConfig, oldParts,
+                                comparisonConfig(examId, rawOldConfig, config, parts, row.servingPaths()), parts).isEmpty()) {
                     alreadyPublished.addAll(row.servingPaths());
                 }
             }
             if (!rows.isEmpty()) {
                 Row base = rows.stream().filter(r -> java.util.Objects.equals(r.version(), exam.servingVersion()))
                         .findFirst().orElse(rows.getFirst());
-                JsonNode oldConfig = json(base.config());
-                changes = ExamVersionChanges.between(oldConfig, json(base.parts()),
-                        comparisonConfig(examId, oldConfig, config, parts, base.servingPaths()), parts);
+                JsonNode rawOldConfig = json(base.config());
+                JsonNode baseParts = json(base.parts());
+                JsonNode oldConfig = ExamNavigationRules.withEffectiveNavigationMode(
+                        rawOldConfig, baseParts, kindCodeOf(rawOldConfig, kind, kindCode));
+                changes = ExamVersionChanges.between(oldConfig, baseParts,
+                        comparisonConfig(examId, rawOldConfig, config, parts, base.servingPaths()), parts);
             }
-            UUID kind = config.hasNonNull("kindItemId") ? UUID.fromString(config.path("kindItemId").asText()) : null;
             List<ExamVersionPath> unpublished = enumerate(parts.path("parts"), kind).stream()
                     .filter(path -> !alreadyPublished.contains(path.pathId())).toList();
             working = new ExamVersionList.WorkingCopy(exam.updatedBy(), exam.updatedAt(),
@@ -168,7 +176,7 @@ public class ExamVersionQueryService {
                 'instructions', e.instructions, 'kindItemId', e.kind_item_id, 'scope', e.scope,
                 'partCode', e.part_code, 'subjectItemId', e.subject_item_id, 'templateCode', e.template_code,
                 'structureYear', e.structure_year, 'matrixYear', e.matrix_year, 'yearsConfirmed', e.years_confirmed,
-                'timing', e.timing, 'durationMinutes', e.duration_minutes, 'maxScore', e.max_score,
+                'timing', e.timing, 'navigationMode', e.navigation_mode, 'durationMinutes', e.duration_minutes, 'maxScore', e.max_score,
                 'referenceMax', e.reference_max, 'practiceScoring', e.practice_scoring, 'coverAssetId', e.cover_asset_id,
                 'kindProfile', jsonb_build_object('scopes', p.scopes, 'templateBy', p.template_by, 'timing', p.timing,
                 'maxScore', p.max_score, 'referenceMax', p.reference_max, 'practiceScoring', p.practice_scoring,
@@ -182,6 +190,20 @@ public class ExamVersionQueryService {
                 left join exam.exam_kind_profile p on p.exam_item_id=e.kind_item_id where e.id=?
                 """.formatted(ExamListingSnapshot.WORKING_JSON_SQL, ExamPartCodes.configSql("e")), String.class, examId);
         return json(config);
+    }
+
+    private String kindCodeOf(JsonNode config, UUID currentKindId, String currentKindCode) {
+        if (config.hasNonNull("kindCode")) {
+            return config.path("kindCode").asText();
+        }
+        if (!config.hasNonNull("kindItemId")) {
+            return null;
+        }
+        UUID id = UUID.fromString(config.path("kindItemId").asText());
+        if (id.equals(currentKindId)) {
+            return currentKindCode;
+        }
+        return catalog.findItem(id).map(CatalogItemView::code).orElse(null);
     }
 
     private JsonNode json(String value) {

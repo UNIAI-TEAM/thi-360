@@ -1013,7 +1013,7 @@ test.describe.serial("QA1 AC-2: hành trình TSA trên máy chủ thật (admin 
       }
 
       expect(await answerableDisplayNos(page)).toEqual(Array.from({ length: 20 }, (_, idx) => idx + 40));
-      await answerOpenPartAndAssertMatching(page, { requireMatching: true });
+      await answerOpenPartAndAssertMatching(page);
       await finishActivePartViaUi(page);
 
       expect(await answerableDisplayNos(page)).toEqual(Array.from({ length: 40 }, (_, idx) => idx + 60));

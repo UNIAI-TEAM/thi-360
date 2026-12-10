@@ -5,5 +5,6 @@
   "realm": "APP",
   "access": "EXAM",
   "permissions": [],
-  "homeUrl": "http://localhost:3000/home"
+  "homeUrl": "http://localhost:3000/home",
+  "avatarUrl": null
 }

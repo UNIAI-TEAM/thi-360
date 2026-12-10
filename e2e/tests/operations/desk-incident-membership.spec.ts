@@ -24,35 +24,48 @@ if (process.env.DESK_BROWSER_CASE) test("group two learners' tickets, then remov
       expect((await (await session.request.get("/api/v1/me")).json()).id).toBe(who.id);
     }
     const page=await context.newPage(), dialog=page.getByRole("dialog");
-    const action=async(ticket:string, label:string, reason:string, incident:string, prefilled=false) => {
+    const action=async(ticket:string, label:"Liên kết sự cố"|"Gỡ liên kết sự cố", reason:string, incident:string, prefilled=false) => {
       if (!prefilled) {
+        const incidentsReady = label === "Liên kết sự cố"
+          ? page.waitForResponse(r => new URL(r.url()).pathname === api+"/incidents" && r.request().method() === "GET" && r.status() === 200)
+          : null;
         await page.goto("/support/"+ticket);
-        await page.getByRole("button",{name:label,exact:true}).click();
-        await dialog.getByLabel("Mã sự cố").fill(incident);
+        await incidentsReady;
+        await page.getByRole("button",{name:"Thêm",exact:true}).click();
+        await page.getByRole("menuitem",{name:label,exact:true}).click();
+        if (label === "Liên kết sự cố") {
+          await dialog.getByRole("combobox",{name:"Chọn sự cố",exact:true}).click();
+          await page.getByRole("option",{name:title}).click();
+        }
       }
-      await expect(dialog.getByLabel("Mã sự cố")).toHaveValue(incident);
+      await expect(dialog.getByRole("combobox",{name:"Chọn sự cố",exact:true})).toContainText(title);
       const confirm=dialog.getByRole("button",{name:"Xác nhận",exact:true});
       await expect(confirm).toBeDisabled();
       await dialog.getByLabel("Lý do").fill(reason);
       const [response] = await Promise.all([changed(page,"/tickets/"+ticket+"/incident-links"),confirm.click()]);
       expect(response.status()).toBe(200);
+      expect(response.request().postDataJSON()?.incidentId).toBe(incident);
       const {transitionId}=await response.json(); expect(transitionId).toMatch(/^[0-9a-f-]{36}$/i);
       await expect(dialog).toHaveCount(0);
       return transitionId as string;
     };
     await page.goto("/support/"+first);
-    await page.getByRole("button",{name:"Tạo sự cố",exact:true}).click();
+    await page.getByRole("button",{name:"Thêm",exact:true}).click();
+    await page.getByRole("menuitem",{name:"Tạo sự cố",exact:true}).click();
     await dialog.getByLabel("Tên sự cố").fill(title);
-    const [created]=await Promise.all([changed(page,"/incidents"),dialog.getByRole("button",{name:"Xác nhận"}).click()]);
+    const [created]=await Promise.all([changed(page,"/incidents"),dialog.getByRole("button",{name:"Xác nhận",exact:true}).click()]);
     expect(created.status()).toBe(200);
     const {incidentId}=await created.json(); expect(incidentId).toMatch(/^[0-9a-f-]{36}$/i);
     const firstLink=await action(first,"Liên kết sự cố",reasons[0]!,incidentId,true);
     const secondLink=await action(second,"Liên kết sự cố",reasons[1]!,incidentId);
-    await page.getByRole("link",{name:"Sự cố",exact:true}).first().click();
     const path="/support/incidents/"+incidentId;
+    const incidentLink=page.locator(`a[href="${path}"]`).first();
+    await expect(incidentLink).toContainText(title);
+    await incidentLink.click();
     await expect(page).toHaveURL(origin+path);
     await expect(page.getByRole("heading",{name:title})).toBeVisible();
-    for (const id of [first,second]) await expect(page.getByRole("link",{name:id,exact:true})).toHaveAttribute("href","/support/"+id);
+    const linkedList=page.getByRole("list",{name:"Phiếu liên kết"});
+    for (const id of [first,second]) await expect(linkedList.locator(`a[href="/support/${id}"]`)).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     await page.screenshot({path:info.outputPath("incident-320.png")});
     const foreign=await other.newPage(); await foreign.goto(path);
@@ -61,9 +74,8 @@ if (process.env.DESK_BROWSER_CASE) test("group two learners' tickets, then remov
     for (const secret of [first,second,title]) await expect(foreign.locator("main")).not.toContainText(secret);
     const removed=await action(second,"Gỡ liên kết sự cố",reasons[2]!,incidentId);
     await page.goto(path); await expect(page.locator('header[data-slot="detail-header"]').getByRole("heading",{name:title})).toBeVisible();
-    await expect(page.getByRole("list",{name:"Hồ sơ hỗ trợ"}).getByRole("link",{name:first,exact:true})).toBeVisible();
-    await expect(page.getByRole("link",{name:first,exact:true})).toBeVisible();
-    await expect(page.getByRole("link",{name:second,exact:true})).toHaveCount(0);
+    await expect(linkedList.locator(`a[href="/support/${first}"]`)).toBeVisible();
+    await expect(page.locator(`a[href="/support/${second}"]`)).toHaveCount(0);
     const history=async(ticket:string)=>{
       const r=await context.request.get(api+"/tickets/"+ticket+"/history");expect(r.status()).toBe(200);
       return (await r.json()).items as {transitionId:string;reason?:string;incidentId?:string}[];

@@ -1152,6 +1152,26 @@ function AttemptAnswersSection({
     return () => cancelAnimationFrame(frame);
   }, [returnItem, position]);
 
+  // Next.js 16's optimistic route cache can copy a previously seen #essay-* hash from an earlier
+  // browser-back hydration onto later <Link> navigations to /attempts/[id]?... after mount.
+  useEffect(() => {
+    if (returnItem) return;
+    const frame = requestAnimationFrame(() => {
+      if (!/^#essay-([\da-f-]{36})$/i.test(location.hash)) return;
+      try {
+        if (sessionStorage.getItem("attempts:essay-return")) {
+          const next = readReturn();
+          if (next) {
+            setPosition(next);
+            return;
+          }
+        }
+      } catch { /* fall through */ }
+      history.replaceState(history.state, "", location.pathname + location.search);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [readReturn, returnItem]);
+
   const essayLink = useCallback((item: AdminAttemptItemView) => {
     if (!gradingAttempt || !item.itemId || item.questionType !== "ESSAY" || !item.inScope ||
         !item.outcome || item.outcome === "BLANK") return null;

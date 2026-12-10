@@ -20,7 +20,7 @@ export async function verifyLastIncidentRemoval(f:{
     await open.goto(route);
     expect((await (await before).json()).ticketIds).toEqual([f.first]);
     await expect(open.getByRole("heading",{name:f.title})).toBeVisible();
-    await expect(open.getByRole("link",{name:f.first,exact:true})).toBeVisible();
+    await expect(open.getByRole("list",{name:"Linked tickets"}).locator(`a[href="/support/${f.first}"]`)).toBeVisible();
     const after=open.waitForResponse(r=>r.url()===url && r.status()===404,{timeout:30000});
     const [unlinked,denied]=await Promise.all([f.remove().then(async id=>{await open.bringToFront();return id;}),after]);
     const main=open.getByRole("main");

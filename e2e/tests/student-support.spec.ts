@@ -81,7 +81,10 @@ test("@open order submission recovers one receipt in two sessions; other learner
     const ticket = WEB_URL + "/api/v1/me/support/tickets/";
     const metadata = await context.request.get(ticket + id);
     expect(metadata.status()).toBe(200);
-    expect((await metadata.json()).source).toEqual({ kind: "ORDER", id: sourceId });
+    const meta = await metadata.json() as { source: unknown; code?: string };
+    expect(meta.source).toEqual({ kind: "ORDER", id: sourceId });
+    // UNI-3178: biên nhận ghi mã ngắn HT… khi phiếu có mã, chưa có mã thì 8 ký tự đầu của id.
+    const shownCode = meta.code?.trim() || id.slice(0, 8);
     await page.getByLabel("Nội dung bổ sung").fill(text + "-file");
     for (const [i, name] of ["sample.pdf","sample.png"].entries()) {
       await page.getByLabel("Minh chứng").setInputFiles(sample(name));
@@ -115,8 +118,13 @@ test("@open order submission recovers one receipt in two sessions; other learner
       await submitLoginForm(other, first.username, first.password);
       await other.waitForURL(/\/home/);
       await other.goto(WEB_URL + "/account/support?view=receipts");
-      await expect(other.getByRole("link", { name: id, exact: true })).toHaveCount(1);
-      await other.getByRole("link", { name: id, exact: true }).click();
+      const receiptLink = other.locator("#request-" + id).getByRole("link", {
+        name: "Biên nhận #" + shownCode,
+        exact: true,
+      });
+      await expect(receiptLink).toHaveCount(1);
+      await expect(receiptLink).toHaveAttribute("href", new RegExp("^/account/support/" + id + "\\?"));
+      await receiptLink.click();
       await expect(other.getByText(text + "-file", { exact: true })).toBeVisible();
       expect((await (await secondSession.request.get(WEB_URL + "/api/v1/me/support/receipts/" + requestKeys[0])).json()).ticketId).toBe(id);
     } finally { await secondSession.close(); }

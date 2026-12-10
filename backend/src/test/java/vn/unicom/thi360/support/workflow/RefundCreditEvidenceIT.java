@@ -92,8 +92,26 @@ abstract class RefundCreditFixture extends SupportHttpFixture {
         var s =
                 new Source(
                         UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        boolean hasResultView =
+                Boolean.TRUE.equals(
+                        jdbc.queryForObject(
+                                """
+SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='commerce' AND table_name='purchase_order' AND column_name='result_view'
+)
+""",
+                                Boolean.class));
         jdbc.update(
-                """
+                hasResultView
+                        ? """
+INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,
+    exam_id,exam_version_no,product_code,product_name,list_price_vnd,discount_applied,
+    amount_due_vnd,attempts_granted,result_view,payment_method,state,created_at,updated_at)
+VALUES(?,?,?,'fixture','Fixture',?,1,'fixture','Fixture',50000,'NONE',50000,1,
+    'FULL_SOLUTION','VNPAY','PAID',now(),now())
+"""
+                        : """
 INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,
     exam_id,exam_version_no,product_code,product_name,list_price_vnd,discount_applied,
     amount_due_vnd,attempts_granted,payment_method,state,created_at,updated_at)

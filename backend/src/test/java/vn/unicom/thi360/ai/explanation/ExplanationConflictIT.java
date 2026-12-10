@@ -68,7 +68,6 @@ class ExplanationConflictIT extends AbstractIntegrationTest {
 
     private ExplanationTestSupport fixtures;
     private FakeAiProvider fakeProvider;
-    private UUID createdQuestionId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -95,18 +94,6 @@ class ExplanationConflictIT extends AbstractIntegrationTest {
         if (fakeProvider != null) {
             fakeProvider.close();
         }
-        if (createdQuestionId != null) {
-            List<UUID> ticketIds = jdbcTemplate.queryForList(
-                    "SELECT ticket_id FROM support.question_conflict WHERE question_id = ?",
-                    UUID.class,
-                    createdQuestionId);
-            for (UUID ticketId : ticketIds) {
-                jdbcTemplate.update("DELETE FROM support.question_conflict_report WHERE ticket_id = ?", ticketId);
-                jdbcTemplate.update("DELETE FROM support.question_conflict WHERE ticket_id = ?", ticketId);
-                jdbcTemplate.update("DELETE FROM support.ticket WHERE id = ?", ticketId);
-            }
-            createdQuestionId = null;
-        }
         fixtures.cleanup();
         AiTaskTestSupport.cleanAiRuntimeTables(jdbcTemplate);
     }
@@ -131,7 +118,6 @@ class ExplanationConflictIT extends AbstractIntegrationTest {
                                 Map.of("id", "o1", "content", "<p>10</p>", "correct", false),
                                 Map.of("id", "o2", "content", "<p>15</p>", "correct", true)),
                         List.of()));
-        this.createdQuestionId = qId;
 
         var attA = fixtures.createAttempt(studentA, true, "SCORED");
         UUID itemA = fixtures.insertAttemptItem(

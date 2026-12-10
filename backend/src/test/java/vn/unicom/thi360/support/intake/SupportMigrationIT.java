@@ -10,6 +10,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.*;
 
+import vn.unicom.thi360.ApplicationFlyway;
 import vn.unicom.thi360.support.PublishedExamSetSupport;
 
 import java.util.Map;
@@ -33,19 +34,7 @@ class SupportMigrationIT {
                         .dataSource(ds)
                         .outOfOrder(false)
                         .defaultSchema("shared")
-                        .schemas(
-                                "shared",
-                                "identity",
-                                "catalog",
-                                "audit",
-                                "classroom",
-                                "questionbank",
-                                "exam",
-                                "commerce",
-                                "attempt",
-                                "support",
-                                "reporting",
-                                "ai")
+                        .schemas(ApplicationFlyway.schemas())
                         .placeholders(Map.of("auditAppRole", PG.getUsername()));
         var jdbc = new JdbcTemplate(ds);
         if (upgrade) {

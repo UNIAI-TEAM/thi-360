@@ -89,4 +89,43 @@ class ExamLegacyListingIT extends AbstractExamPublishIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM shared.outbox_event WHERE topic = 'exam.published' "
                 + "AND payload->>'examId' = ? AND payload->>'versionNo' = '2'", Long.class, exam.toString())).isEqualTo(1L);
     }
+
+    /**
+     * UNI-3146: frozen versions published before navigationMode existed (no key in config) compare equal to their
+     * default mode without triggering false republish, while a real navigationMode toggle is still detected.
+     */
+    @Test
+    void legacyVersionWithoutNavigationModeMatchesDefaultAndDetectsRealChange() throws Exception {
+        UUID exam = newExam("HSA", PLAIN);
+        String base = "/api/v1/admin/exams/" + exam;
+        saveCheck(exam, paths("default=VALID"));
+        publish(exam, "default").andExpect(status().isOk());
+        jdbc.update("UPDATE exam.exam_version SET config = config - 'navigationMode' WHERE exam_id = ? AND version_no = 1", exam);
+        jdbc.update("UPDATE exam.exam SET has_unpublished_changes = true WHERE id = ?", exam);
+        entityManager.clear();
+
+        mockMvc.perform(get(base + "/versions").with(asUser(Permissions.EXAM_VIEW))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes").isEmpty())
+                .andExpect(jsonPath("$.workingCopy.unpublishedPaths").isEmpty());
+        publish(exam, "default").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NOTHING_TO_PUBLISH"));
+
+        // An unrelated edit from the legacy snapshot publishes v2 without a spurious config/navigationMode diff.
+        jdbc.update("UPDATE exam.exam SET name = 'Legacy nav v2' WHERE id = ?", exam);
+        entityManager.clear();
+        publish(exam, "default").andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        JsonNode v2 = mapper.readTree(mockMvc.perform(get(base + "/versions/2").with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(v2.path("changes").findValuesAsText("where"))
+                .contains("config/name")
+                .doesNotContain("config/navigationMode");
+
+        // Changing navigationMode away from the legacy default IS a real change and publishes cleanly.
+        jdbc.update("UPDATE exam.exam SET navigation_mode = 'FREE', has_unpublished_changes = true WHERE id = ?", exam);
+        entityManager.clear();
+        mockMvc.perform(get(base + "/versions").with(asUser(Permissions.EXAM_VIEW))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes[?(@.where=='config/navigationMode')].before").value("SEQUENTIAL"))
+                .andExpect(jsonPath("$.changes[?(@.where=='config/navigationMode')].after").value("FREE"))
+                .andExpect(jsonPath("$.workingCopy.unpublishedPaths[0].pathId").value("default"));
+        publish(exam, "default").andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+    }
 }

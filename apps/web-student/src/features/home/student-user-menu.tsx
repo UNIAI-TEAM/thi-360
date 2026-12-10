@@ -27,7 +27,7 @@ export { initialsOf };
  * cùng không xuống hàng hay xê dịch khi phiên tải xong (CLS).
  */
 export function StudentUserMenuPlaceholder() {
-  return <Skeleton data-testid="user-menu-placeholder" className="h-11 w-12.5 rounded-full sm:w-37" />;
+  return <Skeleton data-testid="user-menu-placeholder" className="h-11 w-12.5 rounded-full sm:w-18" />;
 }
 
 export function StudentUserMenu({
@@ -58,7 +58,7 @@ export function StudentUserMenu({
       <DropdownMenuTrigger
         aria-label={t("trigger")}
         className={cn(
-          "group flex h-11 min-w-12.5 items-center gap-2 rounded-full border border-border bg-surface py-0 pr-2.5 pl-1.5 text-label font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:border-border-strong motion-reduce:transition-none",
+          "group flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-border bg-surface p-1 text-label font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:border-border-strong motion-reduce:transition-none sm:pr-2.5 sm:pl-1.5",
           focusRing,
         )}
       >
@@ -67,8 +67,7 @@ export function StudentUserMenu({
           initials={initialsOf(session.fullName, session.username)}
           className="size-8 bg-primary-50 text-caption font-semibold text-primary-text"
         />
-        {/* Dưới `sm` chỉ còn avatar để thanh trên cùng vừa một hàng; tên đầy đủ có trong menu và nút đã có `aria-label`. */}
-        <span className="hidden sm:inline">{session.username}</span>
+        {/* Chỉ hiện avatar + mũi tên trên thanh điều hướng để không cắt cụt tên đăng nhập dài ở 1025–1280px; họ tên đầy đủ nằm ở đầu menu. */}
         <ChevronDown
           aria-hidden
           className="hidden size-4 text-text-muted transition-transform duration-(--duration-fast) ease-(--ease-out) group-data-[state=open]:rotate-180 motion-reduce:transition-none sm:block"

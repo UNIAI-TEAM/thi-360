@@ -331,7 +331,7 @@ class TsaSourceFilterIT extends AbstractIntegrationTest {
                 QuestionType.SINGLE_CHOICE,
                 QuestionType.TRUE_FALSE,
                 QuestionType.SINGLE_CHOICE,
-                QuestionType.MATCHING);
+                QuestionType.SHORT_ANSWER);
         for (int i = 0; i < types.size(); i++) {
             int position = i + 1;
             QuestionType type = types.get(i);
@@ -346,8 +346,6 @@ class TsaSourceFilterIT extends AbstractIntegrationTest {
                     c.options(4);
                 } else if (type == QuestionType.TRUE_FALSE) {
                     c.statements(position == 3 ? pos3Statements : 4);
-                } else if (type == QuestionType.MATCHING) {
-                    c.matching(3, 3);
                 }
             });
         }

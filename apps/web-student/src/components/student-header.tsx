@@ -80,7 +80,10 @@ export function StudentHeader({
         )}
       >
         <Link href="/" className={cn("inline-flex items-center rounded-sm pointer-coarse:min-h-11", focusRing, !marketing && "workspace-brand")}>
-          <BrandWordmark alt={common("appName")} className={marketing ? "h-auto w-21 min-[370px]:w-25 md:w-35" : "h-9"} />
+          <BrandWordmark
+            alt={common("appName")}
+            className={marketing ? "h-auto w-21 min-[370px]:w-25 md:w-35" : "h-auto w-21 min-[370px]:w-25 sm:h-9 sm:w-auto"}
+          />
         </Link>
 
         {/* Điều hướng là các trang của học viên: tài khoản quản trị chỉ có menu tài khoản, không có mục dẫn tới trang bị chặn. */}
@@ -133,18 +136,25 @@ export function StudentHeader({
               </Link>
             </Button>
           )}
-          <div className={cn("flex items-center", marketing ? "gap-0.5 sm:gap-2" : "gap-2")}>
+          <div className={cn("flex items-center", marketing || account.kind === "guest" ? "gap-0.5 sm:gap-2" : "gap-2")}>
             <ThemeToggle className={marketing ? "border-transparent bg-transparent" : undefined} />
             <LocaleSwitcher className={marketing ? "border-transparent bg-transparent" : undefined} />
           </div>
           {account.kind === "loading" && <StudentUserMenuPlaceholder />}
           {account.kind === "user" && <StudentUserMenu session={account.session} supportHref={supportHref} />}
           {account.kind === "guest" && (
-            <div className={cn("flex items-center", marketing ? "gap-0.5 sm:gap-2" : "gap-2")}>
-              <Button asChild variant={marketing ? "link" : "secondary"} className={cn("h-11", marketing && "rounded-none border-l border-border px-1.5 text-field-label text-text sm:px-4 sm:text-label")}>
+            <div className="flex items-center gap-0.5 sm:gap-2">
+              <Button
+                asChild
+                variant={marketing ? "link" : "secondary"}
+                className={cn(
+                  "h-11 px-1.5 text-field-label sm:px-4 sm:text-label",
+                  marketing && "rounded-none border-l border-border text-text",
+                )}
+              >
                 <Link href={withCallbackUrl("/login", here)}>{t("login")}</Link>
               </Button>
-              <Button asChild className={cn("h-11", marketing && "px-2 text-field-label sm:px-4 sm:text-label")}>
+              <Button asChild className="h-11 px-2 text-field-label sm:px-4 sm:text-label">
                 <Link href={withCallbackUrl("/register", here)}>{t("register")}</Link>
               </Button>
             </div>

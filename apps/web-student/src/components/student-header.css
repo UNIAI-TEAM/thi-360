@@ -1,14 +1,13 @@
 /* Thanh đầu trang chung của mọi màn học viên (student-header.tsx, UNI-3169). Dưới 64rem điều hướng thành thanh dưới đáy. */
 .workspace-head { position: sticky; top: 0; z-index: 30; box-shadow: var(--shadow-xs); }
 .workspace-head-inner { display: flex; align-items: center; gap: clamp(.75rem, 1.5vw, 2rem); min-height: 4.5rem; }
-.workspace-brand { border-inline-end: 1px solid var(--color-border); padding-inline-end: clamp(.75rem, 1.5vw, 2rem); }
+.workspace-head:has(.workspace-nav) .workspace-brand { border-inline-end: 1px solid var(--color-border); padding-inline-end: clamp(.75rem, 1.5vw, 2rem); }
 .workspace-nav { flex: 1 0 max-content; }
 .workspace-nav ul { display: flex; gap: .25rem; }
 .workspace-nav a { white-space: nowrap; }
 .workspace-nav [aria-current="page"]::after { content: ""; position: absolute; inset: auto .75rem 0; height: 2px; background: currentColor; }
 .workspace-head .workspace-tools { margin-inline-start: auto; min-width: 0; white-space: nowrap; }
 .workspace-brand, .workspace-tools button > [aria-hidden] { flex-shrink: 0; }
-.workspace-head .workspace-tools button[aria-haspopup] span:not([aria-hidden]) { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (64rem < width < 80rem) { .workspace-nav a svg { display: none; } }
 @media (max-width: 64rem) {
   html:has(.workspace-nav) { --workspace-nav-clearance: calc(4rem + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: var(--workspace-nav-clearance); }
@@ -26,6 +25,6 @@
   .workspace-nav [aria-current="page"]::after { inset: 0 0 auto; width: 1.75rem; height: 3px; margin-inline: auto; }
 }
 @media (max-width: 42rem) {
+  .workspace-head-inner { flex-wrap: wrap; gap: .25rem; padding-block: .25rem; }
   .workspace-head .workspace-tools { gap: .25rem; }
-  .workspace-head .workspace-brand img { height: 1.65rem; }
 }

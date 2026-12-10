@@ -1,3 +1,4 @@
+import { expectStudentMenuFor } from "./helpers/student-menu";
 import { expect, type Page, test } from "@playwright/test";
 
 const WEB_URL = (process.env.THI360_WEB_URL ?? "http://localhost:3000").replace(/\/+$/, "");
@@ -27,7 +28,7 @@ test.describe("Đăng nhập một nơi (SSO) và điều hướng theo vai trò
 
     await expect(page).toHaveURL(`${WEB_URL}/home`);
     await expect(page.getByRole("heading", { name: "Bài thi của tôi" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Menu tài khoản" })).toContainText("student01");
+    await expectStudentMenuFor(page, "student01");
   });
 
   test("mở thẳng /users trên web-admin khi chưa đăng nhập sẽ quay lại đúng /users sau khi đăng nhập", async ({

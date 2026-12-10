@@ -7,7 +7,10 @@ final class GenerationPanelTests: XCTestCase {
     func testGeneratingBusyNoticeTransitionToOpenAndFailedRetryWithRefusalError() async throws {
         let genHarness = try PlayerTestHarness(initialStateVariant: "generating")
         defer { genHarness.dispose() }
-        await genHarness.settle(advance: .zero)
+        let pollScheduled = await genHarness.settle(advance: .zero) {
+            genHarness.clock.recordedSleepCount(for: .milliseconds(1500)) >= 1
+        }
+        XCTAssertTrue(pollScheduled)
 
         let genUI = PlayerUI.make(state: genHarness.engine.state, layout: .compact, local: PlayerLocalUI())
         let genPanel = try XCTUnwrap(genUI.generationPanel)
@@ -18,19 +21,29 @@ final class GenerationPanelTests: XCTestCase {
             settleSeconds: 0.04
         )
         defer { genWin.isHidden = true }
-        try? await Task.sleep(for: .milliseconds(100))
-        genWin.layoutIfNeeded()
+        let busyNoticeAppeared = await genHarness.clock.waitUntil(timeoutSeconds: 5.0) {
+            genWin.layoutIfNeeded()
+            return PlayerViewTestHost.findNode(id: "player.generation.busyNotice", in: genVC.view, window: genWin) != nil
+        }
         XCTAssertEqual(
             PlayerViewTestHost.findNode(id: "player.generation.title", in: genVC.view, window: genWin)?.label,
             PlayerStrings.text("attempt.partChoice.generatingTitle", locale: .vi)
         )
-        XCTAssertNotNil(
-            PlayerViewTestHost.findNode(id: "player.generation.busyNotice", in: genVC.view, window: genWin),
+        XCTAssertTrue(
+            busyNoticeAppeared,
             "A-87 busyNotice must appear after threshold while still GENERATING"
         )
 
         try genHarness.server.setState(variant: "in-progress-per-part")
-        await genHarness.settle(advance: .seconds(4))
+        let transitionedToOpen = await genHarness.settle(advance: .seconds(4)) {
+            PlayerUI.make(
+                state: genHarness.engine.state,
+                layout: .compact,
+                local: PlayerLocalUI(),
+                bodies: genHarness.bodyStore.bodies(for: genHarness.attemptId)
+            ).generationPanel == nil
+        }
+        XCTAssertTrue(transitionedToOpen, "Generating poll must refresh state and dismiss generationPanel")
         let openUI = PlayerUI.make(
             state: genHarness.engine.state,
             layout: .compact,

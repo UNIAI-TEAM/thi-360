@@ -87,7 +87,7 @@ class RouteOpenersTest {
                 "my_exams/my-exams",
                 "my_exams/prepare/{entitlementId}",
                 "my_exams/result/{attemptId}",
-                "my_exams/review/{attemptId}",
+                "my_exams/review/{attemptId}?itemId={itemId}",
             ),
             controller.leafStack(),
         )
@@ -214,7 +214,7 @@ class RouteOpenersTest {
         )
 
         composeRule.runOnIdle { nav.openReview("att-acc-1") }
-        assertEquals("account/review/{attemptId}", controller.currentDestination?.route)
+        assertEquals("account/review/{attemptId}?itemId={itemId}", controller.currentDestination?.route)
     }
 
     @Test

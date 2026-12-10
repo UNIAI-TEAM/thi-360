@@ -1,11 +1,12 @@
 import { render as renderDOM, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "@/messages/en.json";
+import viMessages from "@/messages/vi.json";
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, it, expect, vi } from "vitest";
 import { Search } from "./search";
-import { useReturnPath } from "./return-link";
+import { clearReturnSource, rememberReturnSource, useReturnPath } from "./return-link";
 import { Back, clearAuditNavigationHistory, recordAuditNavigation } from "./shared";
 import { SESSION_QUERY_KEY } from "@/features/session/api";
 import { act, fireEvent } from "@testing-library/react";
@@ -34,14 +35,19 @@ afterEach(() => {
   mocks.replace.mockReset();
   mocks.back.mockReset();
   clearAuditNavigationHistory();
+  clearReturnSource();
   history.replaceState(null, "", "/");
   sessionStorage.clear();
 });
 
-function render(view: ReactElement) {
+function render(view: ReactElement, locale: "en" | "vi" = "en") {
   return renderDOM(view, {
     wrapper: ({ children }) => (
-      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Asia/Ho_Chi_Minh">
+      <NextIntlClientProvider
+        locale={locale}
+        messages={locale === "vi" ? viMessages : enMessages}
+        timeZone="Asia/Ho_Chi_Minh"
+      >
         {children}
       </NextIntlClientProvider>
     ),
@@ -221,6 +227,174 @@ it("leaves Escape to an open menu, dialog or form field instead of navigating ba
 
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(mocks.back).toHaveBeenCalledTimes(1);
+  } finally {
+    ref.mockRestore();
+  }
+});
+
+it.each([
+  ["vi", "Quay lại", "Trang tiếp"],
+  ["en", "Back", "Next page"],
+] as const)(
+  "shows %s return link after client-side Link navigation without document.referrer and keeps it across client pagination",
+  async (locale, backLabel, nextLabel) => {
+    const ticketId = "a2345678-1234-4567-8901-112233445566";
+    const source = `/support/${ticketId}?code=${ticketId}`;
+    const search = new URLSearchParams({
+      targetType: "TICKET",
+      targetId: ticketId,
+      returnTo: source,
+    });
+    const ref = vi.spyOn(document, "referrer", "get").mockReturnValue("");
+    mocks.session.mockResolvedValue({
+      id: "viewer-a",
+      permissions: ["AUDIT.VIEW"],
+    });
+    mocks.list.mockResolvedValue({
+      items: [],
+      totalItems: 45,
+      size: 20,
+      page: 0,
+    });
+    try {
+      // Direct open without a recorded client navigation or referrer must not show the Back link.
+      const direct = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Search search={search.toString()} />
+        </QueryClientProvider>,
+        locale,
+      );
+      await screen.findByRole("link", { name: nextLabel });
+      expect(screen.queryByRole("link", { name: backLabel })).toBeNull();
+      direct.unmount();
+
+      // Client-side navigation via Next <Link> records the return source before navigating.
+      rememberReturnSource(source);
+      history.replaceState(null, "", `/audit?${search}`);
+      const first = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Search search={search.toString()} />
+        </QueryClientProvider>,
+        locale,
+      );
+      expect(await screen.findByRole("link", { name: backLabel })).toHaveAttribute("href", source);
+
+      // Clicking Next page via <Link> preserves the verified source even with a fresh history.state and empty referrer.
+      const nextLink = await screen.findByRole("link", { name: nextLabel });
+      const nextUrl = new URL(nextLink.getAttribute("href")!, location.origin);
+      expect(nextUrl.searchParams.get("returnTo")).toBe(source);
+      fireEvent.click(nextLink);
+      first.unmount();
+
+      history.replaceState(null, "", nextUrl.pathname + nextUrl.search);
+      const second = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Search search={nextUrl.searchParams.toString()} />
+        </QueryClientProvider>,
+        locale,
+      );
+      expect(await screen.findByRole("link", { name: backLabel })).toHaveAttribute("href", source);
+
+      // Submitting the search form via client router.push also preserves the return link without referrer.
+      mocks.push.mockClear();
+      fireEvent.submit(second.container.querySelector("form")!);
+      expect(mocks.push).toHaveBeenCalledTimes(1);
+      const pushed = new URL(mocks.push.mock.calls[0]![0] as string, location.origin);
+      expect(pushed.searchParams.get("returnTo")).toBe(source);
+      second.unmount();
+
+      history.replaceState(null, "", pushed.pathname + pushed.search);
+      const third = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Search search={pushed.searchParams.toString()} />
+        </QueryClientProvider>,
+        locale,
+      );
+      expect(await screen.findByRole("link", { name: backLabel })).toHaveAttribute("href", source);
+      third.unmount();
+
+      // A different viewer on the same history entry must not inherit the Back link.
+      mocks.session.mockResolvedValue({
+        id: "viewer-b",
+        permissions: ["AUDIT.VIEW"],
+      });
+      const otherViewer = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Search search={pushed.searchParams.toString()} />
+        </QueryClientProvider>,
+        locale,
+      );
+      await screen.findByRole("link", { name: nextLabel });
+      expect(screen.queryByRole("link", { name: backLabel })).toBeNull();
+      otherViewer.unmount();
+    } finally {
+      ref.mockRestore();
+    }
+  },
+);
+
+it("preserves filtered order and attempt return sources across Link clicks, intermediate re-renders, and pagination without referrer", async () => {
+  const ticketId = "a2345678-1234-4567-8901-112233445566";
+  const context = new URLSearchParams({ supportTicket: ticketId, queue: `code=${ticketId}` });
+  const ref = vi.spyOn(document, "referrer", "get").mockReturnValue("");
+  mocks.session.mockResolvedValue({
+    id: "viewer-a",
+    permissions: ["AUDIT.VIEW"],
+  });
+  mocks.list.mockResolvedValue({
+    items: [],
+    totalItems: 45,
+    size: 20,
+    page: 0,
+  });
+  try {
+    for (const { source, query } of [
+      {
+        source: `/orders/DH-42?${context}`,
+        query: new URLSearchParams({ orderCode: "DH-42", returnTo: `/orders/DH-42?${context}` }),
+      },
+      {
+        source: `/attempts/attempt-71?${context}`,
+        query: new URLSearchParams({
+          targetType: "ATTEMPT",
+          targetId: "attempt-71",
+          returnTo: `/attempts/attempt-71?${context}`,
+        }),
+      },
+    ]) {
+      clearReturnSource();
+      history.replaceState(null, "", `/audit?${query}`);
+      sessionStorage.clear();
+      rememberReturnSource(source);
+
+      const client = new QueryClient();
+      const first = render(
+        <QueryClientProvider client={client}>
+          <Search search={query.toString()} />
+        </QueryClientProvider>,
+        "vi",
+      );
+      expect(await screen.findByRole("link", { name: "Quay lại" })).toHaveAttribute("href", source);
+
+      // Arm pendingSource via Next page click, then trigger a re-render before the new history entry commits.
+      const nextLink = await screen.findByRole("link", { name: "Trang tiếp" });
+      const nextUrl = new URL(nextLink.getAttribute("href")!, location.origin);
+      expect(nextUrl.searchParams.get("returnTo")).toBe(source);
+      fireEvent.click(nextLink);
+      fireEvent.click(screen.getByRole("button", { name: "Bộ lọc khác" }));
+      first.unmount();
+
+      // New history entry after client-side navigation must still show the exact filtered return link.
+      history.replaceState(null, "", nextUrl.pathname + nextUrl.search);
+      const second = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Search search={nextUrl.searchParams.toString()} />
+        </QueryClientProvider>,
+        "vi",
+      );
+      expect(await screen.findByRole("link", { name: "Quay lại" })).toHaveAttribute("href", source);
+      second.unmount();
+    }
   } finally {
     ref.mockRestore();
   }

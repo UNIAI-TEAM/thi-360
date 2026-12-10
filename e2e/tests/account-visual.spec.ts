@@ -258,7 +258,7 @@ for (const cell of matrixCells()) {
           });
         });
         await page.goto(`${WEB_URL}/account/profile`, { waitUntil: "commit" });
-        await expect(page.locator("[role=status][aria-label]")).toBeVisible();
+        await expect(page.locator("[role=status][aria-label]:not([aria-busy])")).toBeVisible();
         await expectMatrixClean(page, "profile-loading", cell);
         openEmptyProfileGate();
 

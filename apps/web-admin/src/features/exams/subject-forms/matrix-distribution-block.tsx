@@ -7,6 +7,7 @@ import { useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { ratePercent } from "../allocation";
 import { formatNumberText, parseNumberText, parsePercentText } from "../components/block-number-input";
 import { LOCKED_FIELD } from "../components/locked-field";
+import { ScrollableTable } from "../components/scrollable-table";
 import { StructureSectionCard } from "../components/structure-section-card";
 import { apportionByPercent, sum as sumNumbers } from "../matrix";
 import type { QuotaEnforcement } from "../types";
@@ -228,7 +229,7 @@ function MatrixDimension({
         </>
       }
     >
-      <div className="overflow-x-auto">
+      <ScrollableTable label={dimension === "grade" ? t("gradeTable") : t("difficultyTable")}>
         <table className="w-full border-collapse text-body">
           <thead>
             <tr className="border-b border-border bg-subtle/25 text-left text-caption font-semibold text-text-secondary">
@@ -299,7 +300,7 @@ function MatrixDimension({
             </tr>
           </tfoot>
         </table>
-      </div>
+      </ScrollableTable>
     </StructureSectionCard>
   );
 }

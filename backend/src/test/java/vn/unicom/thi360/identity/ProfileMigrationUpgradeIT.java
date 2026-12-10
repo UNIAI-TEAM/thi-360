@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.ApplicationFlyway;
 
 /**
  * Nâng cấp dữ liệu đợt 2 lên schema đặt lại mật khẩu và ảnh đại diện (plan ID-2, ca rủi ro): dựng DB riêng, chạy
@@ -23,8 +24,6 @@ import vn.unicom.thi360.AbstractIntegrationTest;
 class ProfileMigrationUpgradeIT extends AbstractIntegrationTest {
 
     private static final String LANE_MIGRATION_DESCRIPTION = "password reset and avatar";
-    private static final List<String> SCHEMAS = List.of(
-            "shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam", "commerce", "attempt", "support", "reporting");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -110,7 +109,7 @@ class ProfileMigrationUpgradeIT extends AbstractIntegrationTest {
         var config = Flyway.configure()
                 .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
                 .defaultSchema("shared")
-                .schemas(SCHEMAS.toArray(String[]::new))
+                .schemas(ApplicationFlyway.schemas())
                 .table("flyway_schema_history")
                 .locations("classpath:db/migration")
                 .placeholders(Map.of("auditAppRole", POSTGRES.getUsername()));

@@ -49,7 +49,7 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
     @Test
     void readingSetRejectedWhenPositionTwoDifficultyMismatchesThenAcceptedWhenFixed() {
         UUID vanNode = fixture.knowledgeRoot("VAN_AC18", "Đọc hiểu AC-18");
-        var set = insertReadingSet(vanNode, vanNode, "TH", QuestionType.MATCHING, null);
+        var set = insertReadingSet(vanNode, vanNode, "TH", QuestionType.SHORT_ANSWER, null);
 
         ExamSection section = TsaStructureFixtures.readingSection("tsa-van", 10, MapidMode.MATRIX,
                 List.of(new MapidRule("src-van", MapidRuleType.SOURCE, null, List.of(vanNode), null, null, null)),
@@ -78,8 +78,8 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
         UUID outsideNode = fixture.knowledgeRoot("VAN_OUTSIDE_AC80", "Ngoài nhánh");
 
         // Chỉ đặt điều kiện answerType để tách biệt kiểm chứng nguồn chùm (xanh trước trên khung 70267e1d).
-        var p = insertReadingSet(vanSci, vanSci, "NB", QuestionType.MATCHING, null);
-        var q = insertReadingSet(vanSci, null, "NB", QuestionType.MATCHING, null);
+        var p = insertReadingSet(vanSci, vanSci, "NB", QuestionType.SHORT_ANSWER, null);
+        var q = insertReadingSet(vanSci, null, "NB", QuestionType.SHORT_ANSWER, null);
         var r = insertReadingSetWithOneChildMissingKnowledge(vanSci);
 
         ExamStructureDocument singleRootDoc = readingTypeOnlyDoc(List.of(vanRoot));
@@ -113,9 +113,9 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
         UUID vanRoot = fixture.knowledgeRoot("VAN12-13282_AC17", "ĐGTD Bách Khoa");
         UUID vanNode = fixture.knowledgeChild(vanRoot, "VAN12-13283_AC17", "Văn bản khoa học – kỹ thuật");
 
-        var setA = insertReadingSet(vanNode, vanNode, "NB", QuestionType.MATCHING,
+        var setA = insertReadingSet(vanNode, vanNode, "NB", QuestionType.SHORT_ANSWER,
                 "<p>Tóm tắt đoạn văn theo yêu cầu</p>");
-        var setB = insertReadingSet(vanNode, vanNode, "NB", QuestionType.MATCHING,
+        var setB = insertReadingSet(vanNode, vanNode, "NB", QuestionType.SHORT_ANSWER,
                 "<p>Câu hỏi nội dung khác hẳn nhãn kỹ năng tóm tắt</p>");
         var setC = insertReadingSet(vanNode, vanNode, "NB", QuestionType.SINGLE_CHOICE,
                 "<p>Chùm C vị trí 10 là Một lựa chọn</p>");
@@ -160,7 +160,7 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
 
         assertThat(rejections).filteredOn(r -> r.code().equals(setC.code()))
                 .containsExactly(new SetRejection(
-                        setC.code(), 10, RejectionDimension.ANSWER_TYPE, "MATCHING", "SINGLE_CHOICE"));
+                        setC.code(), 10, RejectionDimension.ANSWER_TYPE, "SHORT_ANSWER", "SINGLE_CHOICE"));
         assertThat(rejections).filteredOn(r -> r.code().equals(setA.code())).isEmpty();
         assertThat(rejections).filteredOn(r -> r.code().equals(setB.code())).isEmpty();
 
@@ -219,7 +219,7 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
 
     private TsaSourceFixture.InsertedSet insertReadingSetWithOneChildMissingKnowledge(UUID node) {
         TsaSourceFixture.SetBuilder set = fixture.set("VAN").knowledge(node);
-        List<QuestionType> types = readingTenTypes(QuestionType.MATCHING);
+        List<QuestionType> types = readingTenTypes(QuestionType.SHORT_ANSWER);
         for (int i = 0; i < types.size(); i++) {
             int pos = i + 1;
             QuestionType type = types.get(i);
@@ -236,7 +236,7 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
 
     private TsaSourceFixture.InsertedSet insertSplitSourceReadingSet(UUID firstFiveNode, UUID lastFiveNode) {
         TsaSourceFixture.SetBuilder set = fixture.set("VAN").knowledge(firstFiveNode);
-        List<QuestionType> types = readingTenTypes(QuestionType.MATCHING);
+        List<QuestionType> types = readingTenTypes(QuestionType.SHORT_ANSWER);
         for (int i = 0; i < types.size(); i++) {
             int pos = i + 1;
             QuestionType type = types.get(i);
@@ -277,8 +277,6 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
             c.options(4);
         } else if (type == QuestionType.TRUE_FALSE) {
             c.statements(4);
-        } else if (type == QuestionType.MATCHING) {
-            c.matching(3, 3);
         }
     }
 

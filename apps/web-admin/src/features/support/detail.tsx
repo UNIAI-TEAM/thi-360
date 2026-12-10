@@ -55,6 +55,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EventTime, formatEventTime } from "@/features/audit/event-time";
+import { rememberReturnSourceOnClick } from "@/features/audit/return-link";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { useListBackHref } from "@/lib/list-return";
 import { AiSourceDrawer } from "./ai-source-drawer";
@@ -389,6 +390,7 @@ function CaseFile({
   const search = useSearchParams();
   const sourceContext = new URLSearchParams({ supportTicket: id });
   const queue = cleanFilter(new URLSearchParams(search.toString())).toString();
+  const auditReturnTo = "/support/" + id + (queue ? "?" + queue : "");
   if (queue) sourceContext.set("queue", queue);
 
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -1501,9 +1503,10 @@ function CaseFile({
                       new URLSearchParams({
                         targetType: "TICKET",
                         targetId: id,
-                        returnTo: "/support/" + id + (queue ? "?" + queue : ""),
+                        returnTo: auditReturnTo,
                       })
                     }
+                    onClick={(e) => rememberReturnSourceOnClick(e, auditReturnTo)}
                   >
                     {t("audit")}
                     <ExternalLink aria-hidden className="size-3.5" />

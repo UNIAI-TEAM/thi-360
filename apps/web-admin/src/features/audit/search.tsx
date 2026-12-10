@@ -35,7 +35,7 @@ import {
 } from "@/lib/audit-labels";
 import { apiQuery, fields, readFilters, listParams } from "./query";
 import { Gate, Notice, auditOptions, recordAuditNavigation } from "./shared";
-import { useReturnPath } from "./return-link";
+import { rememberReturnSource, rememberReturnSourceOnClick, useReturnPath } from "./return-link";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { rememberListUrl } from "@/lib/list-return";
 import { EventTime } from "./event-time";
@@ -366,7 +366,10 @@ function Results({ scope, search }: { scope: string; search: string }) {
             const next = new URLSearchParams(params);
             next.delete("page");
             next.delete("returnTo");
-            if (source) next.set("returnTo", source);
+            if (source) {
+              next.set("returnTo", source);
+              rememberReturnSource(source, scope);
+            }
             if (value) next.set("outcome", value);
             else next.delete("outcome");
             router.push("/audit?" + next, { scroll: false });
@@ -378,6 +381,7 @@ function Results({ scope, search }: { scope: string; search: string }) {
           className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault();
+            if (source) rememberReturnSource(source, scope);
             router.push("/audit?" + formQuery(event.currentTarget), { scroll: false });
           }}
         >
@@ -421,7 +425,15 @@ function Results({ scope, search }: { scope: string; search: string }) {
                 <CollapsibleChevron open={moreOpen} />
               </Button>
               <Button asChild variant="secondary">
-                <Link href={reset} scroll={false}>{t("clearFilters")}</Link>
+                <Link
+                  href={reset}
+                  scroll={false}
+                  onClick={(e) => {
+                    if (source) rememberReturnSourceOnClick(e, source, scope);
+                  }}
+                >
+                  {t("clearFilters")}
+                </Link>
               </Button>
             </div>
           </div>
@@ -479,12 +491,28 @@ function Results({ scope, search }: { scope: string; search: string }) {
               <nav aria-label={t("title")} className="flex items-center gap-2">
                 {hasPrev && (
                   <Button asChild variant="secondary" size="sm">
-                    <Link href={pageHref(result.data.page - 1)} scroll={false}>{t("prev")}</Link>
+                    <Link
+                      href={pageHref(result.data.page - 1)}
+                      scroll={false}
+                      onClick={(e) => {
+                        if (source) rememberReturnSourceOnClick(e, source, scope);
+                      }}
+                    >
+                      {t("prev")}
+                    </Link>
                   </Button>
                 )}
                 {hasNext && (
                   <Button asChild variant="secondary" size="sm">
-                    <Link href={pageHref(result.data.page + 1)} scroll={false}>{t("next")}</Link>
+                    <Link
+                      href={pageHref(result.data.page + 1)}
+                      scroll={false}
+                      onClick={(e) => {
+                        if (source) rememberReturnSourceOnClick(e, source, scope);
+                      }}
+                    >
+                      {t("next")}
+                    </Link>
                   </Button>
                 )}
               </nav>

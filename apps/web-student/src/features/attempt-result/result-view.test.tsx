@@ -1086,6 +1086,8 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
 
     const fullLink = await screen.findByRole("link", { name: "Xem phân tích ĐGNL HSA" });
     expect(fullLink).toHaveAttribute("href", "/history/analysis?kind=HSA&range=D90");
+    expect(fullLink).toHaveClass("h-auto", "min-h-11", "max-w-full", "min-w-0", "whitespace-normal", "wrap-break-word");
+    expect(fullLink).not.toHaveClass("whitespace-nowrap");
     fullView.unmount();
 
     const enSubjectView = renderWithProviders(
@@ -1111,6 +1113,8 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
       "href",
       "/history/analysis?kind=HSA&subject=s-toan&range=D90",
     );
+    expect(enSubjectLink).toHaveClass("h-auto", "min-h-11", "max-w-full", "min-w-0", "whitespace-normal", "wrap-break-word");
+    expect(enSubjectLink).not.toHaveClass("whitespace-nowrap");
     enSubjectView.unmount();
   });
 

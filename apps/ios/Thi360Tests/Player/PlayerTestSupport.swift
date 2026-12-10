@@ -126,14 +126,19 @@ final class PlayerTestHarness {
         )
     }
 
-    func settle(advance: Duration = .milliseconds(50)) async {
+    @discardableResult
+    func settle(
+        advance: Duration = .milliseconds(50),
+        timeoutSeconds: TimeInterval = 10.0,
+        until condition: (@MainActor () -> Bool)? = nil
+    ) async -> Bool {
         for _ in 0..<4 {
             await Task.yield()
         }
         if advance > .zero {
             await clock.advance(by: advance)
         }
-        _ = await clock.waitUntil {
+        let settled = await clock.waitUntil(timeoutSeconds: timeoutSeconds) {
             if case .loading = self.engine.state.load {
                 return false
             }
@@ -142,6 +147,9 @@ final class PlayerTestHarness {
                     return false
                 }
             }
+            if let condition, !condition() {
+                return false
+            }
             return true
         }
         await engine.waitForIdleForTesting()
@@ -149,6 +157,7 @@ final class PlayerTestHarness {
             await Task.yield()
         }
         await engine.waitForIdleForTesting()
+        return settled
     }
 
     func dispose() {

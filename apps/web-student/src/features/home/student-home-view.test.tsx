@@ -74,7 +74,7 @@ describe("StudentHomeView", () => {
     expect(localeButton.compareDocumentPosition(menuButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(themeButton.compareDocumentPosition(menuButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(menuButton).toHaveTextContent("HV");
-    expect(menuButton).toHaveClass("h-11", "min-w-12.5");
+    expect(menuButton).toHaveClass("h-11", "min-w-11");
     expect(screen.queryByTestId("user-menu-placeholder")).toBeNull();
     expect(menuButton).toHaveClass("focus-visible:ring-primary-text");
     expect(menuButton.className).not.toContain("ring-primary-600/30");

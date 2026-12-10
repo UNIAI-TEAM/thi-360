@@ -168,6 +168,7 @@ final class VirtualPrepareClock: PrepareClock, @unchecked Sendable {
     private var currentSeconds: TimeInterval = 0
     private var sleepers: [Sleeper] = []
     private var recordedSleeps: [TimeInterval] = []
+    private var resumingSleeperIds: Set<UUID> = []
 
     var nowSeconds: TimeInterval {
         lock.lock()
@@ -187,12 +188,23 @@ final class VirtualPrepareClock: PrepareClock, @unchecked Sendable {
         return sleepers.count
     }
 
+    @MainActor
     func sleep(seconds: TimeInterval) async throws {
         let clamped = max(0, seconds)
         let entryId = UUID()
+        defer {
+            lock.withLock {
+                _ = resumingSleeperIds.remove(entryId)
+            }
+        }
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 lock.lock()
+                if Task.isCancelled {
+                    lock.unlock()
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
                 recordedSleeps.append(clamped)
                 if clamped == 0 {
                     lock.unlock()
@@ -243,6 +255,9 @@ final class VirtualPrepareClock: PrepareClock, @unchecked Sendable {
                     currentSeconds = max(currentSeconds, nextDeadline)
                     let matching = sleepers.filter { $0.deadline <= currentSeconds + 1e-9 }
                     sleepers.removeAll { $0.deadline <= currentSeconds + 1e-9 }
+                    for sleeper in matching {
+                        resumingSleeperIds.insert(sleeper.id)
+                    }
                     return matching
                 }
                 currentSeconds = max(currentSeconds, targetSeconds)
@@ -256,8 +271,23 @@ final class VirtualPrepareClock: PrepareClock, @unchecked Sendable {
             for sleeper in due {
                 sleeper.continuation.resume()
             }
+            await waitForResumedSleepers()
             await settleAsync()
         }
+    }
+
+    private func waitForResumedSleepers(timeoutSeconds: TimeInterval = 5.0) async {
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        while Date() < deadline {
+            let remaining = lock.withLock { resumingSleeperIds.count }
+            if remaining == 0 {
+                break
+            }
+            await MainActor.run {}
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        await MainActor.run {}
     }
 
     func settle(iterations: Int = 16) async {
@@ -267,9 +297,12 @@ final class VirtualPrepareClock: PrepareClock, @unchecked Sendable {
     }
 
     func settleAsync() async {
+        await MainActor.run {}
         await settle(iterations: 16)
+        await MainActor.run {}
         try? await Task.sleep(nanoseconds: 3_000_000)
         await settle(iterations: 12)
+        await MainActor.run {}
     }
 
     /// Waits on wall-clock time, not a yield count: the work under test (file-backed

@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.ApplicationFlyway;
 
 class OperationsEventMigrationIT extends AbstractIntegrationTest {
     @Autowired JdbcTemplate admin;
@@ -25,8 +26,7 @@ class OperationsEventMigrationIT extends AbstractIntegrationTest {
                 POSTGRES.getUsername(), POSTGRES.getPassword());
         var jdbc = new JdbcTemplate(source);
         var settings = Flyway.configure().dataSource(source).defaultSchema("shared")
-                .schemas("shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam",
-                        "commerce", "attempt", "support", "reporting")
+                .schemas(ApplicationFlyway.schemas())
                 .locations("classpath:db/migration").placeholders(Map.of("auditAppRole", POSTGRES.getUsername()))
                 .outOfOrder(false);
         UUID legacy = UUID.randomUUID();

@@ -295,4 +295,36 @@ describe("StudentHeader", () => {
     renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} skipTo="#student-work" />);
     expect(screen.getByRole("banner").querySelector('a[href="#student-work"]')).not.toBeNull();
   });
+
+  it.each(["/account/orders", "/account/support"])(
+    "wordmark đầu trang (%s) co gọn dưới sm để vừa 320px, giữ h-9 từ sm trở lên",
+    (pathname) => {
+      nav.pathname = pathname;
+      renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} />);
+
+      const wordmark = within(screen.getByRole("banner")).getByRole("img", { name: "Thi360" });
+      expect(wordmark).toHaveClass("h-auto", "w-21", "min-[370px]:w-25", "sm:h-9", "sm:w-auto");
+    },
+  );
+
+  it("khách ở trang công khai (default) co gọn đệm và cỡ chữ nút dưới sm để không tràn ở 390px", () => {
+    nav.pathname = "/dieu-khoan-giao-dich-chung";
+    renderWithProviders(<StudentHeader account={{ kind: "guest" }} />);
+
+    const banner = screen.getByRole("banner");
+    expect(within(banner).getByRole("link", { name: "Đăng nhập" })).toHaveClass(
+      "h-11",
+      "px-1.5",
+      "text-field-label",
+      "sm:px-4",
+      "sm:text-label",
+    );
+    expect(within(banner).getByRole("link", { name: "Đăng ký" })).toHaveClass(
+      "h-11",
+      "px-2",
+      "text-field-label",
+      "sm:px-4",
+      "sm:text-label",
+    );
+  });
 });

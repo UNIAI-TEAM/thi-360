@@ -25,6 +25,7 @@ import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
+import vn.unicom.thi360.ApplicationFlyway;
 import vn.unicom.thi360.audit.application.AuditOutboxHandler;
 import vn.unicom.thi360.audit.infrastructure.AuditPartitionManager;
 import vn.unicom.thi360.audit.infrastructure.AuditStoreRepository;
@@ -46,9 +47,7 @@ class OperationsDeliveryRoleIT extends AbstractIntegrationTest {
         admin.execute("CREATE ROLE " + app + " LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '" + password + "'");
         String url = PublishedExamSetSupport.createDatabase(POSTGRES, "event_roles_" + suffix);
         var migrator = new SimpleDriverDataSource(new org.postgresql.Driver(), url, POSTGRES.getUsername(), POSTGRES.getPassword());
-        Flyway.configure().dataSource(migrator).defaultSchema("shared").schemas(
-                "shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam",
-                "commerce", "attempt", "support", "reporting")
+        Flyway.configure().dataSource(migrator).defaultSchema("shared").schemas(ApplicationFlyway.schemas())
                 .locations("classpath:db/migration").placeholders(Map.of("auditAppRole", app)).outOfOrder(false)
                 .load().migrate();
         var seed = new JdbcTemplate(migrator);

@@ -113,34 +113,35 @@ final class ReviewAiTests: XCTestCase {
         )
         defer { window.isHidden = true }
 
+        let createPath = "/api/v1/me/attempts/\(attemptId)/ai-explanations/\(itemId)"
+        let viewPath = "/api/v1/me/ai-outputs/\(outputId)/view"
+        let buttonReady = await HostedViewInspector.waitUntil {
+            window.layoutIfNeeded()
+            return sink.nodes["review.ai.button.\(itemId)"] != nil
+        }
+        XCTAssertTrue(buttonReady, "Ready AI explanation button must appear")
         XCTAssertNotNil(sink.nodes["review.ai.button.\(itemId)"])
-        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/ai-outputs/\(outputId)/view"), 0)
+        XCTAssertEqual(transport.callCount(method: .post, path: viewPath), 0)
 
         vm.toggleAiExplanation(for: itemId)
-        try await Task.sleep(for: .milliseconds(80))
+        let viewRecorded = await HostedViewInspector.waitUntil {
+            transport.callCount(method: .post, path: viewPath) == 1
+        }
+        XCTAssertTrue(viewRecorded, "Opening a ready explanation must record POST /view")
 
         XCTAssertTrue(vm.isAiExpanded(for: itemId))
-        XCTAssertEqual(
-            transport.callCount(method: .post, path: "/api/v1/me/attempts/\(attemptId)/ai-explanations/\(itemId)"),
-            0
-        )
-        XCTAssertEqual(
-            transport.callCount(method: .post, path: "/api/v1/me/ai-outputs/\(outputId)/view"),
-            1
-        )
+        XCTAssertEqual(transport.callCount(method: .post, path: createPath), 0)
+        XCTAssertEqual(transport.callCount(method: .post, path: viewPath), 1)
 
         // Collapse and re-open: no duplicate view or create calls.
         vm.toggleAiExplanation(for: itemId)
         vm.toggleAiExplanation(for: itemId)
+        for _ in 0..<4 {
+            await Task.yield()
+        }
         try await Task.sleep(for: .milliseconds(50))
-        XCTAssertEqual(
-            transport.callCount(method: .post, path: "/api/v1/me/ai-outputs/\(outputId)/view"),
-            1
-        )
-        XCTAssertEqual(
-            transport.callCount(method: .post, path: "/api/v1/me/attempts/\(attemptId)/ai-explanations/\(itemId)"),
-            0
-        )
+        XCTAssertEqual(transport.callCount(method: .post, path: viewPath), 1)
+        XCTAssertEqual(transport.callCount(method: .post, path: createPath), 0)
     }
 
     func testNoBenefitHidesButtonAndDirectPost403ShowsNoBenefitWithoutRetry() async throws {
@@ -275,17 +276,21 @@ final class ReviewAiTests: XCTestCase {
         vm.toggleAiExplanation(for: itemId)
         vm.toggleAiExplanation(for: itemId)
 
-        for _ in 0..<40 {
-            if case .ready = vm.aiState(for: itemId) { break }
-            try await Task.sleep(for: .milliseconds(25))
+        let becameReady = await HostedViewInspector.waitUntil {
+            if case .ready = vm.aiState(for: itemId) { return true }
+            return false
         }
+        XCTAssertTrue(becameReady, "Expected polling to recover after transient error and reach .ready")
 
         XCTAssertEqual(transport.callCount(method: .post, path: postPath), 1)
         guard case let .ready(output) = vm.aiState(for: itemId) else {
             return XCTFail("Expected polling to recover after transient error and reach .ready")
         }
         XCTAssertEqual(output.id, outputId)
-        try await Task.sleep(for: .milliseconds(50))
+        let viewRecorded = await HostedViewInspector.waitUntil {
+            transport.callCount(method: .post, path: viewPath) == 1
+        }
+        XCTAssertTrue(viewRecorded, "Transitioning to .ready while expanded must record POST /view")
         XCTAssertEqual(transport.callCount(method: .post, path: viewPath), 1)
     }
 

@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import vn.unicom.thi360.ApplicationFlyway;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.application.AttemptGradingService;
 import vn.unicom.thi360.support.LegacyShapeDatabase;
@@ -124,8 +125,7 @@ class ExamSupportReferenceIT extends AbstractAttemptDsIT {
             Flyway.configure()
                     .dataSource(ds)
                     .defaultSchema("shared")
-                    .schemas("shared", "identity", "catalog", "audit", "classroom", "questionbank",
-                            "exam", "commerce", "attempt", "support", "reporting", "ai")
+                    .schemas(ApplicationFlyway.schemas())
                     .table("flyway_schema_history")
                     .locations("classpath:db/migration")
                     .placeholders(Map.of("auditAppRole", POSTGRES.getUsername()))

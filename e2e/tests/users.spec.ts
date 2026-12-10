@@ -71,7 +71,9 @@ test.describe("Quản lý tài khoản (UNI-2546)", () => {
       await guestPage.goto(`${WEB_URL}/login`);
       await submitLoginForm(guestPage, username, initialPassword);
       await expect(guestPage).toHaveURL(new RegExp(`^${WEB_URL}/login`));
-      await expect(guestPage.getByRole("alert")).toBeVisible();
+      await expect(
+        guestPage.getByRole("alert").filter({ hasText: /Tên đăng nhập hoặc mật khẩu|Tài khoản đã ngừng hoạt động/ }),
+      ).toBeVisible();
     } finally {
       await guestContext.close();
     }

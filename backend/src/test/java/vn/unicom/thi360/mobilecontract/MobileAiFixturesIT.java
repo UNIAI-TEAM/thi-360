@@ -177,9 +177,6 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
         if (expSupport != null) {
             expSupport.cleanup();
         }
-        jdbc.update("DELETE FROM support.question_conflict_report");
-        jdbc.update("DELETE FROM support.question_conflict");
-        jdbc.update("DELETE FROM support.ticket WHERE category = 'QUESTION' AND channel = 'SYSTEM'");
         AiTaskTestSupport.cleanAiRuntimeTables(jdbc);
         mutableClock.reset();
     }

@@ -41,8 +41,8 @@ export async function adminCases({browser,repo,eb,smoke,result,spoken,settled,ha
  try {
    await page.bringToFront();result.phase='deskReturn';
    await page.goto(origin+'/support/'+ticket+'?state=NEW');
-   const back=link('Về hàng chờ'),out=link('Mở đơn hàng liên quan'),ticketLink=link('Hồ sơ hỗ trợ');
-   await back.focus();await focus('Tab',out,'Mở đơn hàng liên quan','Hồ sơ hỗ trợ','VH-04: order destination');
+   const back=link('Về hàng chờ'),copyCode=button('Sao chép Mã phiếu').last(),out=link('Mở đơn hàng liên quan'),ticketLink=link('Hồ sơ hỗ trợ');
+   await back.waitFor();await copyCode.focus();await focus('Tab',out,'Mở đơn hàng liên quan','Hồ sơ hỗ trợ','VH-04: order destination');
    await page.keyboard.press('Enter');await ticketLink.waitFor();assert.equal(new URL(page.url()).pathname,'/orders/'+order);
    await focus('Tab',ticketLink,'Hồ sơ hỗ trợ','Mở đơn hàng liên quan','VH-04: link back to originating ticket');
    await page.keyboard.press('Enter');await back.waitFor();assert.equal(page.url(),origin+'/support/'+ticket+'?state=NEW');

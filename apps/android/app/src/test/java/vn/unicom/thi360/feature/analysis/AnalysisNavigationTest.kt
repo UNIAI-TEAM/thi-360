@@ -20,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
@@ -164,6 +165,7 @@ class AnalysisNavigationTest {
 
         composeRule.onNodeWithText("Tổng hợp từ 4 lượt có môn Toán học", substring = true).assertExists()
         composeRule.waitUntil(5_000L) {
+            ShadowLooper.idleMainLooper()
             server.requestCount("POST", "/api/v1/me/ai-outputs/$commentaryOutputId/view") == 1
         }
         assertEquals(1, server.requestCount("POST", "/api/v1/me/ai-outputs/$commentaryOutputId/view"))

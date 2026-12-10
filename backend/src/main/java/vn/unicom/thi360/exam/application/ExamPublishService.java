@@ -169,10 +169,12 @@ public class ExamPublishService {
         String configSql = "(jsonb_build_object('code', e.code, 'name', e.name, 'description', e.description, 'instructions', e.instructions, 'kindItemId', e.kind_item_id, 'scope', e.scope, 'partCode', e.part_code, 'subjectItemId', e.subject_item_id, 'templateCode', e.template_code, 'structureYear', e.structure_year, 'matrixYear', e.matrix_year, 'yearsConfirmed', e.years_confirmed, 'timing', e.timing, 'navigationMode', e.navigation_mode, 'durationMinutes', e.duration_minutes, 'maxScore', e.max_score, 'referenceMax', e.reference_max, 'practiceScoring', e.practice_scoring, 'coverAssetId', e.cover_asset_id, 'kindProfile', jsonb_build_object('scopes', p.scopes, 'templateBy', p.template_by, 'timing', p.timing, 'maxScore', p.max_score, 'referenceMax', p.reference_max, 'practiceScoring', p.practice_scoring, 'trueFalseScoring', p.tf_scoring, 'multipleChoiceRule', p.mc_rule), "
                 + "'listing', " + ExamListingSnapshot.WORKING_JSON_SQL + ", 'resolvedQuotas', ?::jsonb) || "
                 + ExamPartCodes.configSql("e") + ")";
+        String effectiveKindCode = kindCode == null ? "" : kindCode;
         Set<Integer> matchingVersions = new LinkedHashSet<>(jdbc.queryForList(
                 "SELECT v.version_no FROM exam.exam_version v JOIN exam.exam e ON e.id = v.exam_id "
                 + "JOIN exam.exam_structure s ON s.exam_id = e.id LEFT JOIN exam.exam_kind_profile p ON p.exam_item_id = e.kind_item_id "
-                + "WHERE (" + ExamListingSnapshot.comparable("v.config") + " - 'resolvedQuotas' - 'combinations') = "
+                + "WHERE (" + ExamListingSnapshot.comparable(ExamNavigationRules.withEffectiveNavigationModeSql("v.config", "v.parts"))
+                + " - 'resolvedQuotas' - 'combinations') = "
                 + "(" + ExamListingSnapshot.comparable("(" + configSql + " || ?::jsonb)") + " - 'resolvedQuotas' - 'combinations') "
                 + "AND jsonb_set(v.parts, '{parts}', COALESCE((SELECT jsonb_agg(p.value - 'paths' ORDER BY p.ordinality) "
                 + "FROM jsonb_array_elements(v.parts->'parts') WITH ORDINALITY p(value, ordinality)), '[]'::jsonb)) = s.parts "
@@ -180,7 +182,7 @@ public class ExamPublishService {
                 + "WHERE EXISTS (SELECT 1 FROM unnest(v.serving_path_ids) path "
                 + "WHERE ((c->>'partId') || ':' || (c->>'code')) = ANY(string_to_array(path, '+'))) "
                 + "AND NOT (COALESCE(v.config->'combinations','[]'::jsonb) @> jsonb_build_array(c))) AND e.id = ?",
-                Integer.class, quotas, extraConfig, extraConfig, examId));
+                Integer.class, effectiveKindCode, quotas, extraConfig, extraConfig, examId));
         Set<String> alreadyServing = new LinkedHashSet<>();
         for (VersionPaths old : versions) {
             if (matchingVersions.contains(old.version())) alreadyServing.addAll(old.paths());
@@ -230,7 +232,9 @@ public class ExamPublishService {
         Set<String> published = new LinkedHashSet<>(jdbc.queryForList(
                 "SELECT DISTINCT unnest(old.serving_path_ids) FROM exam.exam_version old "
                 + "JOIN exam.exam_version current ON current.exam_id = old.exam_id AND current.version_no = ? "
-                + "WHERE old.exam_id = ? AND (" + ExamListingSnapshot.comparable("old.config") + " - 'resolvedQuotas' - 'combinations') = "
+                + "WHERE old.exam_id = ? AND ("
+                + ExamListingSnapshot.comparable(ExamNavigationRules.withEffectiveNavigationModeSql("old.config", "old.parts"))
+                + " - 'resolvedQuotas' - 'combinations') = "
                 + "(" + ExamListingSnapshot.comparable("current.config") + " - 'resolvedQuotas' - 'combinations') "
                 + "AND jsonb_set(old.parts, '{parts}', COALESCE((SELECT jsonb_agg(p.value - 'paths' ORDER BY p.ordinality) "
                 + "FROM jsonb_array_elements(old.parts->'parts') WITH ORDINALITY p(value, ordinality)), '[]'::jsonb)) = "
@@ -240,7 +244,7 @@ public class ExamPublishService {
                 + "WHERE EXISTS (SELECT 1 FROM unnest(old.serving_path_ids) path "
                 + "WHERE ((c->>'partId') || ':' || (c->>'code')) = ANY(string_to_array(path, '+'))) "
                 + "AND NOT (?::jsonb->'combinations' @> jsonb_build_array(c)))",
-                String.class, version, examId, allCombinationsJson));
+                String.class, version, examId, effectiveKindCode, allCombinationsJson));
         jdbc.update("UPDATE exam.exam SET status = 'PUBLISHED', serving_version = ?, has_unpublished_changes = ?, updated_at = ?, updated_by = ?, revision = revision + 1 WHERE id = ?",
                 version, !published.containsAll(allPaths), java.sql.Timestamp.from(now), actor, examId);
         // In this transaction, so a rollback takes the event with it and a replayed key (stored response) writes none.

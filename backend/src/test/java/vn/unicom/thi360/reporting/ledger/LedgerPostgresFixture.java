@@ -17,6 +17,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import vn.unicom.thi360.ApplicationFlyway;
 import vn.unicom.thi360.commerce.ledgerfeed.JdbcCommerceLedgerFeed;
 import vn.unicom.thi360.commerce.spi.CashMovementDisplaySource.Binding;
 
@@ -46,8 +47,7 @@ abstract class LedgerPostgresFixture {
     @BeforeAll
     static void migrate() {
         Flyway.configure().dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword()).defaultSchema("shared")
-                .schemas("shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam",
-                        "commerce", "attempt", "ai", "support", "reporting")
+                .schemas(ApplicationFlyway.schemas())
                 .placeholders(Map.of("auditAppRole", DB.getUsername())).load().migrate();
     }
 
@@ -67,7 +67,21 @@ abstract class LedgerPostgresFixture {
     }
     protected UUID order(boolean free, String creationChannel) {
         UUID id = UUID.randomUUID();
-        db.update("""
+        boolean hasResultView = Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema='commerce' AND table_name='purchase_order' AND column_name='result_view'
+                )
+                """, Boolean.class));
+        db.update(hasResultView
+                ? """
+                INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
+                    exam_id,exam_version_no,product_code,product_name,list_price_vnd,discount_applied,amount_due_vnd,
+                    attempts_granted,result_view,payment_method,state,paid_at,created_at,updated_at,creation_channel)
+                VALUES (?,?,?,'ledger','Ledger','EXAM',?,1,?,'Example',120000,'NONE',?,1,
+                    'FULL_SOLUTION',?,?,?,?,?,?)
+                """
+                : """
                 INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
                     exam_id,exam_version_no,product_code,product_name,list_price_vnd,discount_applied,amount_due_vnd,
                     attempts_granted,payment_method,state,paid_at,created_at,updated_at,creation_channel)
