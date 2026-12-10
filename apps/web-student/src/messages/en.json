@@ -681,7 +681,10 @@
     "product": {
       "attemptsGranted": "{count, plural, one {# attempt} other {# attempts}}",
       "sectionTitle": "Exam summary",
-      "version": "Version v{version}"
+      "updatingVersion": "Loading benefits and details for version v{version}...",
+      "version": "Version v{version}",
+      "versionLoadErrorDescription": "Please retry to review the updated benefits and details before confirming your purchase.",
+      "versionLoadErrorTitle": "Unable to load details for version v{version}"
     },
     "refund": {
       "body": "Exam access is granted immediately after completion and cannot be refunded once activated.",
@@ -1272,6 +1275,7 @@
       "createNew": "Create new order",
       "goMyExams": "Go to My exams",
       "toCatalog": "Back to the exam catalog",
+      "viewPaymentStatus": "View payment status",
       "viewReplacement": "View replacement order {code}"
     },
     "adminNotice": {
@@ -1407,6 +1411,8 @@
     "paidChecking": "Payment received for order {code}. The exam is being granted to your account.",
     "paidCheckingSupport": "If it takes too long, contact support via {contact} and include order code {code}.",
     "paidCheckingSupportPending": "If it takes too long, contact support and include order code {code}. {pending}",
+    "pendingChecking": "A payment attempt for order {code} is still being verified.",
+    "pendingCheckingDescription": "A previous payment attempt has not reached a final result yet and may still settle. Only pay again if you are sure you were not charged.",
     "pendingHoldUntil": "Price held until {time}",
     "replacedBy": "Replaced by order {code}",
     "staleDescription": "Could not refresh data; showing the version loaded at {time}.",

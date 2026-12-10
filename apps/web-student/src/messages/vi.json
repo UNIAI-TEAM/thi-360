@@ -681,7 +681,10 @@
     "product": {
       "attemptsGranted": "{count, plural, other {# lượt thi}}",
       "sectionTitle": "Thông tin bài thi",
-      "version": "Phiên bản v{version}"
+      "updatingVersion": "Đang tải quyền lợi và nội dung của phiên bản v{version}...",
+      "version": "Phiên bản v{version}",
+      "versionLoadErrorDescription": "Vui lòng thử lại để xem đúng quyền lợi và nội dung trước khi xác nhận mua.",
+      "versionLoadErrorTitle": "Chưa tải được thông tin phiên bản v{version}"
     },
     "refund": {
       "body": "Bài thi được cấp ngay sau khi giao dịch hoàn tất và không hỗ trợ hoàn tiền sau khi đã kích hoạt lượt thi.",
@@ -1272,6 +1275,7 @@
       "createNew": "Tạo đơn mới",
       "goMyExams": "Vào Bài thi của tôi",
       "toCatalog": "Về danh mục bài thi",
+      "viewPaymentStatus": "Xem trạng thái thanh toán",
       "viewReplacement": "Xem đơn thay thế {code}"
     },
     "adminNotice": {
@@ -1407,6 +1411,8 @@
     "paidChecking": "Đã nhận thanh toán cho đơn {code}. Bài thi đang được cấp cho tài khoản của bạn.",
     "paidCheckingSupport": "Nếu chờ quá lâu, liên hệ hỗ trợ qua {contact} và gửi kèm mã đơn {code}.",
     "paidCheckingSupportPending": "Nếu chờ quá lâu, hãy liên hệ hỗ trợ kèm mã đơn {code}. {pending}",
+    "pendingChecking": "Đang kiểm tra giao dịch thanh toán cho đơn {code}.",
+    "pendingCheckingDescription": "Một lần thanh toán trước đó chưa có kết quả cuối cùng và vẫn có thể về tiền. Chỉ thanh toán lại nếu bạn chắc chắn chưa bị trừ tiền.",
     "pendingHoldUntil": "Giữ giá tới {time}",
     "replacedBy": "Thay bằng đơn {code}",
     "staleDescription": "Không tải lại được dữ liệu; đang hiện bản đã tải lúc {time}.",

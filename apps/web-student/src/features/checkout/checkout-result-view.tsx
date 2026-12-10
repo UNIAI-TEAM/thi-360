@@ -18,6 +18,7 @@ import {
   payMyOrder,
 } from "@/features/orders/api";
 import {
+  canRetryOrderPayment,
   formatDateTime,
   formatOrderSupportSummary,
   mapOrderActionError,
@@ -157,12 +158,15 @@ export function CheckoutResultView({
     orderQuery.error instanceof ApiStatusError &&
     (orderQuery.error.status === 404 || orderQuery.error.code === "ORDER_NOT_FOUND");
 
-  const verifiedFailed =
-    hasVnpParams &&
-    verifyQuery.data?.paymentState === "FAILED" &&
-    (!latestPayment || latestPayment.txnRef === vnpParams.vnp_TxnRef);
+  const verifiedFailedTxnRef =
+    hasVnpParams && verifyQuery.data?.paymentState === "FAILED"
+      ? vnpParams.vnp_TxnRef?.trim() || undefined
+      : undefined;
+  const hasVerifiedFailedReturn = hasVnpParams && verifyQuery.data?.paymentState === "FAILED";
   const isFailedAttempt = Boolean(
-    order && order.state === "PENDING_PAYMENT" && (latestPayment?.state === "FAILED" || verifiedFailed),
+    order &&
+      canRetryOrderPayment(order, verifiedFailedTxnRef) &&
+      (order.payments.length > 0 || hasVerifiedFailedReturn),
   );
 
   const shouldPoll =
