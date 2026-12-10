@@ -13,7 +13,7 @@ public final class ReportDictionary {
     public static final String VERSION = "v5";
     public static String versionFor(MetricGroup group) {
         return switch (group) {
-            case COMMERCE -> "v7";
+            case COMMERCE -> "v8";
             case AI -> "v6";
             default -> VERSION;
         };
@@ -32,7 +32,12 @@ public final class ReportDictionary {
                     key.equals("people") ? "buyerId" : "orderId",date,"distinct:" + key,
                     "excessDoesNotCreatePurchase",SELLING,null,VERSION));
         }
-        for (var key : List.of("primary","excess","gross","refund","net")) {
+        for (var key : List.of("primary","excess","gross","voucherDiscount","refund","net")) {
+            if (key.equals("voucherDiscount")) {
+                out.add(new Definition(key, COMMERCE,"MONEY","VND","orderId","paidAtOrFreeConfirmedAt",
+                        "sum:voucherDiscount","excludeAutoPromotionAndUnpaidOrders",SELLING,null,versionFor(COMMERCE)));
+                continue;
+            }
             String formula = switch(key) {
                 case "gross" -> "primary+excess"; case "refund" -> "refundPrimary+refundExcess";
                 case "net" -> "gross-effectiveRefund"; default -> "sum:" + key; };

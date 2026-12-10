@@ -43,6 +43,7 @@ export function columns(group: Group, mode: Mode) {
       "primary",
       "excess",
       "gross",
+      "voucherDiscount",
       "refund",
       "net",
     ],

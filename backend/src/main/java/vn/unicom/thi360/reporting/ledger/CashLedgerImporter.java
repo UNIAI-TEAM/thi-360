@@ -113,11 +113,11 @@ public class CashLedgerImporter {
         var o = input.order();
         db.update("""
                 INSERT INTO reporting.cash_order_history(history_id,observed,order_id,buyer_id,product_type,product_id,
-                    voucher_id,channel,bucket,created_at,effective_at,paid_at,free_confirmed_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    voucher_id,voucher_discount_vnd,channel,bucket,created_at,effective_at,paid_at,free_confirmed_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """, input.cursor().historyId(), watermark, o.orderId(), o.buyerId(), o.product().type().name(),
-                o.product().id(), o.voucherId(), o.channel().name(), o.bucket().name(), ts(o.createdAt()),
-                ts(o.effectiveAt()), ts(o.paidAt()), ts(o.freeConfirmedAt()));
+                o.product().id(), o.voucherId(), o.voucherDiscountVnd(), o.channel().name(), o.bucket().name(),
+                ts(o.createdAt()), ts(o.effectiveAt()), ts(o.paidAt()), ts(o.freeConfirmedAt()));
     }
 
     private static Timestamp ts(Instant time) { return time == null ? null : Timestamp.from(time); }

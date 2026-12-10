@@ -47,16 +47,22 @@ public final class LedgerProjection {
      * purchase instant after fulfillment/refund. FREE uses its own confirmation history; a paidAt
      * on a zero-due order never confers a purchase. Product is the sold product, never a bundle child.
      */
-    public record OrderVersion(UUID orderId, UUID buyerId, Product product, UUID voucherId, Channel channel,
-            OrderBucket bucket, Instant createdAt, Instant effectiveAt, Instant paidAt, Instant freeConfirmedAt) {
+    public record OrderVersion(UUID orderId, UUID buyerId, Product product, UUID voucherId, long voucherDiscountVnd,
+            Channel channel, OrderBucket bucket, Instant createdAt, Instant effectiveAt, Instant paidAt,
+            Instant freeConfirmedAt) {
         public OrderVersion {
             Objects.requireNonNull(orderId);
             Objects.requireNonNull(buyerId);
             Objects.requireNonNull(product);
+            if (voucherDiscountVnd < 0) throw new IllegalArgumentException("Negative voucher discount");
             Objects.requireNonNull(bucket);
             Objects.requireNonNull(createdAt);
             Objects.requireNonNull(effectiveAt);
             if (channel == null) channel = Channel.UNKNOWN;
+        }
+        public OrderVersion(UUID orderId, UUID buyerId, Product product, UUID voucherId, Channel channel,
+                OrderBucket bucket, Instant createdAt, Instant effectiveAt, Instant paidAt, Instant freeConfirmedAt) {
+            this(orderId, buyerId, product, voucherId, 0, channel, bucket, createdAt, effectiveAt, paidAt, freeConfirmedAt);
         }
     }
 
@@ -88,7 +94,10 @@ public final class LedgerProjection {
         }
     }
 
-    public record Totals(long primary, long excess, long refund, long reversed) {
+    public record Totals(long primary, long excess, long refund, long reversed, long voucherDiscount) {
+        public Totals(long primary, long excess, long refund, long reversed) {
+            this(primary, excess, refund, reversed, 0);
+        }
         public long gross() { return addExact(primary, excess); }
         public long netRefund() { return subtractExact(refund, reversed); }
         public long net() { return subtractExact(gross(), netRefund()); }
@@ -156,12 +165,14 @@ public final class LedgerProjection {
         var paid = new HashSet<UUID>();
         var free = new HashSet<UUID>();
         var pending = new HashSet<UUID>();
+        long voucherDiscount = 0;
         for (var version : orders.values()) {
             var order = version.fact;
             if (!window.matches(order)) continue;
             if (order.bucket == OrderBucket.FREE) {
                 if (window.includes(order.freeConfirmedAt) && !order.freeConfirmedAt.isAfter(cut.asOf)) {
                     free.add(order.orderId);
+                    voucherDiscount = addExact(voucherDiscount, order.voucherDiscountVnd);
                 }
             } else if (order.bucket == OrderBucket.PENDING) {
                 if (window.includes(order.createdAt)) pending.add(order.orderId);
@@ -169,10 +180,11 @@ public final class LedgerProjection {
                     && !order.paidAt.isAfter(cut.asOf)) {
                 buyers.add(order.buyerId);
                 paid.add(order.orderId);
+                voucherDiscount = addExact(voucherDiscount, order.voucherDiscountVnd);
             }
         }
         return new Result(Set.copyOf(buyers), Set.copyOf(paid), Set.copyOf(free), Set.copyOf(pending),
-                List.copyOf(details), new Totals(primary, excess, refund, reversed));
+                List.copyOf(details), new Totals(primary, excess, refund, reversed, voucherDiscount));
     }
 
     private static Observation<OrderVersion> latest(Observation<OrderVersion> a, Observation<OrderVersion> b) {

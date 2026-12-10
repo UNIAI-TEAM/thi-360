@@ -141,20 +141,25 @@ class LedgerReplayTest {
         var b = new Buyer(id("other buyer"), a.name());
         var voucher = id("voucher");
         var otherOrder = id("second order");
-        var discounted = new OrderVersion(otherOrder, b.id(), product, voucher, null, OrderBucket.OTHER, t, t, t, null);
-        var zero = new OrderVersion(id("FREE"), a.id(), product, voucher, null, OrderBucket.FREE, t, t, t, t);
+        var discounted = new OrderVersion(otherOrder, b.id(), product, voucher, 40000, null, OrderBucket.OTHER, t, t, t, null);
+        var zero = new OrderVersion(id("FREE"), a.id(), product, voucher, 120000, null, OrderBucket.FREE, t, t, t, t);
+        var pendingVoucher = new OrderVersion(id("PENDING"), a.id(), product, voucher, 50000, null, OrderBucket.PENDING, t, t, null, null);
         var second = new LedgerMovement(otherOrder, id("second attempt"), null, null, Kind.PRIMARY, 80000, t);
-        var history = List.of(obs(1, paid), obs(2, discounted), obs(3, zero));
+        var history = List.of(obs(1, paid), obs(2, discounted), obs(3, zero), obs(4, pendingVoucher));
         var cash = List.of(obs(4, primary), obs(5, second));
         var result = LedgerProjection.read(end, both, history, cash);
         assertEquals(Set.of(a.id(), b.id()), result.buyerIds());
         assertEquals(Set.of(order, otherOrder), result.paidOrderIds());
         assertEquals(Set.of(zero.orderId()), result.freeOrderIds());
+        assertEquals(160000, result.totals().voucherDiscount());
         var subset = LedgerProjection.read(end, new Window(day, day, Channel.UNKNOWN, null, voucher), history, cash);
         assertEquals(Set.of(b.id()), subset.buyerIds());
         assertEquals(80000, subset.totals().net());
+        assertEquals(160000, subset.totals().voucherDiscount());
         assertEquals(Set.of(zero.orderId()), subset.freeOrderIds());
-        assertEquals(0, LedgerProjection.read(end, new Window(day, day, Channel.APP, null, null), history, cash).totals().net());
+        var appOnly = LedgerProjection.read(end, new Window(day, day, Channel.APP, null, null), history, cash);
+        assertEquals(0, appOnly.totals().net());
+        assertEquals(0, appOnly.totals().voucherDiscount());
     }
 
     private OrderVersion version(OrderBucket bucket, Instant effectiveAt, Instant paidAt) {

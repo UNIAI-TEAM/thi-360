@@ -28,7 +28,12 @@ public interface CommerceLedgerFeed {
         }
     }
     record OrderRow(HistoryCursor cursor, UUID buyerId, String productType, UUID productId, UUID voucherId,
-            String toState, String method, String creationChannel, Instant createdAt, Instant paidAt, Instant freeConfirmedAt) {}
+            long voucherDiscountVnd, String toState, String method, String creationChannel, Instant createdAt,
+            Instant paidAt, Instant freeConfirmedAt) {
+        public OrderRow {
+            if (voucherDiscountVnd < 0) throw new IllegalArgumentException("Negative voucher discount");
+        }
+    }
 
     /**
      * Reconcile history in one repeatable-read snapshot, starting with null. A later reconciliation must
