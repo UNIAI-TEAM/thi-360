@@ -150,7 +150,6 @@ export function SupportThread({
     () => messages.data?.pages.flatMap((p) => p.items).slice().reverse(),
     [messages.data],
   );
-  const [downloadError, setDownloadError] = useState<ReturnType<typeof supportError> | null>(null);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -159,30 +158,26 @@ export function SupportThread({
     };
   }, []);
 
-  const downloadRef = useRef<(file: { id: string; name: string }) => Promise<void>>(async () => {});
-  async function download(file: { id: string; name: string }) {
-    setDownloadError(null);
+  const loadFileRef = useRef<(fileId: string) => Promise<Blob>>(async () => {
+    throw new Error("Loader not ready");
+  });
+  async function loadSupportFile(fileId: string): Promise<Blob> {
     try {
       await verify();
-      await api.headMySupportFile(file.id);
-      const blob = await api.getMySupportFile(file.id);
+      await api.headMySupportFile(fileId);
+      const blob = await api.getMySupportFile(fileId);
       await verify();
-      if (!mounted.current) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = file.name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      if (!mounted.current) throw new Error("Unmounted");
+      return blob;
     } catch (e) {
       if (mounted.current && !isSessionDenial(e)) {
-        setDownloadError(supportError(e));
         void messages.refetch();
       }
+      throw e;
     }
   }
   useEffect(() => {
-    downloadRef.current = download;
+    loadFileRef.current = loadSupportFile;
   });
 
   const chatMessages = useMemo<SupportChatMessage[]>(
@@ -196,7 +191,7 @@ export function SupportThread({
         attachments: row.files.map((f) => ({
           id: f.id,
           name: f.name,
-          onDownload: () => void downloadRef.current(f),
+          load: () => loadFileRef.current(f.id),
         })),
       })),
     [rows, t],
@@ -294,15 +289,6 @@ export function SupportThread({
             {t("refresh")}
           </Button>
         </div>
-
-        {downloadError && (
-          <p
-            role="alert"
-            className="border-b border-danger/25 bg-danger-bg px-4 py-2.5 text-caption text-danger sm:px-5"
-          >
-            {t(downloadError)}
-          </p>
-        )}
 
         {messages.isError ? (
           <div className="p-4 sm:p-5">

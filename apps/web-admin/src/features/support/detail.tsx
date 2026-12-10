@@ -407,7 +407,9 @@ function CaseFile({
 
   const lock = useRef(false);
   const keys = useRef({ reply: "", note: "" });
-  const downloadFileRef = useRef<(fid: string, name: string) => Promise<void>>(async () => {});
+  const loadSupportFileRef = useRef<(fid: string) => Promise<Blob>>(async () => {
+    throw new Error("Loader not ready");
+  });
   const replyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const replyInputId = useId();
   const replyHintId = useId();
@@ -803,9 +805,21 @@ function CaseFile({
     }
   }
 
+  async function loadSupportFile(fid: string): Promise<Blob> {
+    try {
+      return await api.getDeskSupportFile(client(), fid);
+    } catch (e) {
+      if (denied(e)) onLost(e);
+      throw e;
+    }
+  }
+  useEffect(() => {
+    loadSupportFileRef.current = loadSupportFile;
+  });
+
   async function downloadFile(fid: string, name: string) {
     try {
-      const blob = await api.getDeskSupportFile(client(), fid);
+      const blob = await loadSupportFile(fid);
       const url = URL.createObjectURL(blob);
       try {
         const a = document.createElement("a");
@@ -816,13 +830,9 @@ function CaseFile({
         setTimeout(() => URL.revokeObjectURL(url), 0);
       }
     } catch (e) {
-      if (denied(e)) onLost(e);
-      else setStatus("uncertain");
+      if (!denied(e)) setStatus("uncertain");
     }
   }
-  useEffect(() => {
-    downloadFileRef.current = downloadFile;
-  });
 
   const orderedPublicMessages = useMemo(
     () => [...messages.publicMessages].reverse(),
@@ -844,7 +854,7 @@ function CaseFile({
             .map((f) => ({
               id: f.id,
               name: f.name,
-              onDownload: () => void downloadFileRef.current(f.id, f.name),
+              load: () => loadSupportFileRef.current(f.id),
             })),
         };
       }),

@@ -7,18 +7,37 @@ import {
   FileText,
   MessageSquare,
   Paperclip,
+  ZoomIn,
 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { cn } from "../lib/cn";
 import { focusRing } from "../lib/styles";
 import { UI_STRINGS_BY_LOCALE, type UiLocale } from "../messages/ui-strings";
+import {
+  AttachmentPreviewDialog,
+  formatAttachmentSize,
+  inferAttachmentMimeType,
+  isImageAttachment,
+  isPdfAttachment,
+  type AttachmentPreviewItem,
+} from "./attachment-preview-dialog";
 import { EmptyState } from "./empty-state";
+import { Skeleton } from "./skeleton";
 import { Tooltip } from "./tooltip";
 import { useUiLocale, useUiStrings } from "./ui-strings";
 import { UserAvatar } from "./user-avatar";
 
 const DEFAULT_TIME_ZONE = "Asia/Ho_Chi_Minh";
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
+const MAX_VISIBLE_IMAGE_TILES = 4;
 
 export type SupportChatSide = "self" | "other";
 export type SupportChatTone = "default" | "conclusion";
@@ -26,6 +45,13 @@ export type SupportChatTone = "default" | "conclusion";
 export interface SupportChatAttachment {
   id: string;
   name: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  /** Async Blob loader for authenticated preview & download. */
+  load?: () => Promise<Blob>;
+  /** Set to false for attachments that are not yet ready to preview (e.g. pending/rejected). */
+  previewable?: boolean;
+  /** Legacy/direct download handler when `load` is not provided. */
   onDownload?: () => void;
   href?: string;
 }
@@ -57,6 +83,12 @@ export interface ChatBubbleProps {
   shortTime?: string | null;
   fullTime?: string | null;
   conclusionBadge: string;
+  locale?: UiLocale;
+  onPreviewAttachment?: (
+    attachments: readonly SupportChatAttachment[],
+    targetId: string,
+    cachedBlobs: ReadonlyMap<string, Blob>,
+  ) => void;
 }
 
 export interface SupportChatThreadProps {
@@ -152,21 +184,262 @@ function formatDateDivider(
   }).format(date);
 }
 
-function getAttachmentIcon(fileName: string) {
-  if (/\.(png|jpe?g|gif|webp|svg|bmp|heic|avif)$/i.test(fileName)) return FileImage;
-  if (/\.(pdf|docx?|txt|rtf|md|csv|xlsx?)$/i.test(fileName)) return FileText;
-  return Paperclip;
+function isPreviewableAttachment(file: SupportChatAttachment): boolean {
+  if (file.previewable === false) return false;
+  return Boolean(file.load);
+}
+
+function ImageThumbnailTile({
+  file,
+  isGrid,
+  overflowCount,
+  moreLabel,
+  onLoadedBlob,
+  onClick,
+}: {
+  file: SupportChatAttachment;
+  isGrid: boolean;
+  overflowCount: number;
+  moreLabel?: string;
+  onLoadedBlob: (id: string, blob: Blob) => void;
+  onClick: () => void;
+}) {
+  const tileRef = useRef<HTMLButtonElement | null>(null);
+  const [visible, setVisible] = useState(
+    () => typeof IntersectionObserver === "undefined",
+  );
+  const [loaded, setLoaded] = useState<{
+    fileId: string;
+    url: string | null;
+    failed: boolean;
+  } | null>(null);
+  const onLoadedBlobRef = useRef(onLoadedBlob);
+  useEffect(() => {
+    onLoadedBlobRef.current = onLoadedBlob;
+  });
+
+  useEffect(() => {
+    if (visible || !file.load) return;
+    const node = tileRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "120px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [visible, file.load]);
+
+  useEffect(() => {
+    if (!visible || !file.load) return;
+    let cancelled = false;
+    let createdUrl: string | null = null;
+
+    void file
+      .load()
+      .then((blob) => {
+        if (cancelled) return;
+        onLoadedBlobRef.current(file.id, blob);
+        createdUrl = URL.createObjectURL(blob);
+        setLoaded({ fileId: file.id, url: createdUrl, failed: false });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setLoaded({ fileId: file.id, url: null, failed: true });
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [visible, file]);
+
+  const currentLoaded = loaded && loaded.fileId === file.id ? loaded : null;
+  const loadState: "loading" | "ready" | "error" = !file.load
+    ? "error"
+    : !currentLoaded
+      ? "loading"
+      : currentLoaded.failed || !currentLoaded.url
+        ? "error"
+        : "ready";
+  const thumbUrl = currentLoaded?.url ?? null;
+  const disabled = file.previewable === false;
+
+  return (
+    <button
+      ref={tileRef}
+      type="button"
+      disabled={disabled}
+      aria-label={file.name}
+      title={file.name}
+      onClick={onClick}
+      className={cn(
+        "group relative block overflow-hidden rounded-md border border-border/80 bg-surface text-left transition-shadow duration-(--duration-fast) ease-(--ease-out) hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none",
+        isGrid
+          ? "aspect-[4/3] w-full max-h-[160px]"
+          : "h-[160px] w-[220px] max-w-full",
+        focusRing,
+      )}
+    >
+      {loadState === "ready" && thumbUrl ? (
+        <img
+          src={thumbUrl}
+          alt={file.name}
+          className="size-full object-cover transition-transform duration-(--duration-base) ease-(--ease-out) group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+        />
+      ) : loadState === "loading" ? (
+        <Skeleton className="size-full rounded-none" />
+      ) : (
+        <div className="flex size-full flex-col items-center justify-center gap-1.5 bg-subtle px-2 text-center">
+          <FileImage aria-hidden className="size-6 text-primary-text" />
+          <span className="max-w-full truncate text-caption text-text-secondary">
+            {file.name}
+          </span>
+        </div>
+      )}
+
+      {overflowCount > 0 && moreLabel ? (
+        <span
+          aria-hidden
+          className="absolute inset-0 flex items-center justify-center bg-black/60 text-h3 font-bold text-lightbox-fg"
+        >
+          {moreLabel}
+        </span>
+      ) : (
+        !disabled && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-(--duration-fast) group-hover:bg-black/35 group-hover:opacity-100 group-focus-visible:bg-black/35 group-focus-visible:opacity-100 motion-reduce:transition-none"
+          >
+            <span className="grid size-9 place-items-center rounded-full bg-black/55 text-lightbox-fg">
+              <ZoomIn className="size-4.5" />
+            </span>
+          </span>
+        )
+      )}
+    </button>
+  );
+}
+
+function PdfAttachmentCard({
+  file,
+  locale,
+  pdfLabel,
+  selfStyle,
+  onClick,
+}: {
+  file: SupportChatAttachment;
+  locale: UiLocale;
+  pdfLabel: string;
+  selfStyle: boolean;
+  onClick: () => void;
+}) {
+  const disabled = file.previewable === false;
+  const formattedSize =
+    file.sizeBytes != null && file.sizeBytes > 0
+      ? formatAttachmentSize(file.sizeBytes, locale)
+      : null;
+  const subline = formattedSize ? `${pdfLabel} · ${formattedSize}` : pdfLabel;
+
+  const cardClass = cn(
+    "group flex w-full max-w-[260px] min-h-11 items-center gap-2.5 rounded-md border px-3 py-2 text-left transition-all duration-(--duration-fast) ease-(--ease-out) hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none",
+    selfStyle
+      ? "border-primary-200 bg-surface text-text hover:border-primary-600/40"
+      : "border-border bg-surface text-text hover:border-border-strong",
+    focusRing,
+  );
+
+  const inner = (
+    <>
+      <span
+        aria-hidden
+        className="grid size-9 shrink-0 place-items-center rounded-sm bg-danger-bg text-danger"
+      >
+        <FileText className="size-4.5" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-caption font-semibold text-text">{file.name}</span>
+        <span aria-hidden className="truncate text-caption text-text-muted tabular-nums">
+          {subline}
+        </span>
+      </span>
+    </>
+  );
+
+  if (file.href && !file.load && !file.onDownload) {
+    return (
+      <a
+        href={file.href}
+        download={file.name}
+        aria-label={file.name}
+        title={file.name}
+        className={cardClass}
+      >
+        {inner}
+      </a>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={file.name}
+      title={file.name}
+      onClick={onClick}
+      className={cardClass}
+    >
+      {inner}
+    </button>
+  );
 }
 
 function AttachmentList({
   attachments,
   selfStyle,
+  locale,
+  onPreviewAttachment,
 }: {
   attachments: readonly SupportChatAttachment[];
   selfStyle: boolean;
+  locale: UiLocale;
+  onPreviewAttachment?: (
+    attachments: readonly SupportChatAttachment[],
+    targetId: string,
+    cachedBlobs: ReadonlyMap<string, Blob>,
+  ) => void;
 }) {
+  const strings = useUiStrings();
+  const previewStrings = UI_STRINGS_BY_LOCALE[locale]?.attachmentPreview ?? strings.attachmentPreview;
+  const cachedBlobsRef = useRef<Map<string, Blob>>(new Map());
+
+  const handleLoadedBlob = useCallback((id: string, blob: Blob) => {
+    cachedBlobsRef.current.set(id, blob);
+  }, []);
+
   if (attachments.length === 0) return null;
-  const chipClass = cn(
+
+  const images = attachments.filter((f) => isImageAttachment(f.name, f.mimeType));
+  const nonImages = attachments.filter((f) => !isImageAttachment(f.name, f.mimeType));
+  const visibleImages = images.slice(0, MAX_VISIBLE_IMAGE_TILES);
+  const overflowCount = Math.max(0, images.length - MAX_VISIBLE_IMAGE_TILES);
+  const useGrid = images.length >= 2;
+
+  function handleActivate(file: SupportChatAttachment) {
+    if (file.previewable === false) return;
+    if (isPreviewableAttachment(file) && onPreviewAttachment) {
+      onPreviewAttachment(attachments, file.id, cachedBlobsRef.current);
+      return;
+    }
+    file.onDownload?.();
+  }
+
+  const genericChipClass = cn(
     "inline-flex max-w-full min-h-8 pointer-coarse:min-h-11 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-caption font-medium transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
     selfStyle
       ? "border-primary-200 bg-surface text-text hover:bg-primary-50"
@@ -175,41 +448,87 @@ function AttachmentList({
   );
 
   return (
-    <div className="mt-2.5 flex flex-wrap gap-1.5">
-      {attachments.map((file) => {
-        const Icon = getAttachmentIcon(file.name);
-        const content = (
-          <>
-            <Icon aria-hidden className="size-3.5 shrink-0 text-primary-text" />
-            <span className="max-w-44 truncate sm:max-w-56">{file.name}</span>
-            <Download aria-hidden className="size-3.5 shrink-0 text-text-muted" />
-          </>
-        );
-        if (file.href && !file.onDownload) {
-          return (
-            <a
-              key={file.id}
-              href={file.href}
-              download={file.name}
-              title={file.name}
-              className={chipClass}
-            >
-              {content}
-            </a>
-          );
-        }
-        return (
-          <button
-            key={file.id}
-            type="button"
-            title={file.name}
-            onClick={file.onDownload}
-            className={chipClass}
-          >
-            {content}
-          </button>
-        );
-      })}
+    <div className="mt-2.5 flex flex-col gap-2">
+      {visibleImages.length > 0 && (
+        <div
+          data-slot="chat-image-grid"
+          className={cn(
+            useGrid ? "grid w-full max-w-[320px] grid-cols-2 gap-1.5" : "flex",
+          )}
+        >
+          {visibleImages.map((file, idx) => {
+            const isLastOverflow =
+              overflowCount > 0 && idx === visibleImages.length - 1;
+            return (
+              <ImageThumbnailTile
+                key={file.id}
+                file={file}
+                isGrid={useGrid}
+                overflowCount={isLastOverflow ? overflowCount : 0}
+                moreLabel={
+                  isLastOverflow
+                    ? previewStrings.moreImages(overflowCount)
+                    : undefined
+                }
+                onLoadedBlob={handleLoadedBlob}
+                onClick={() => handleActivate(file)}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      {nonImages.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {nonImages.map((file) => {
+            if (isPdfAttachment(file.name, file.mimeType)) {
+              return (
+                <PdfAttachmentCard
+                  key={file.id}
+                  file={file}
+                  locale={locale}
+                  pdfLabel={previewStrings.pdfLabel}
+                  selfStyle={selfStyle}
+                  onClick={() => handleActivate(file)}
+                />
+              );
+            }
+
+            const content = (
+              <>
+                <Paperclip aria-hidden className="size-3.5 shrink-0 text-primary-text" />
+                <span className="max-w-44 truncate sm:max-w-56">{file.name}</span>
+                <Download aria-hidden className="size-3.5 shrink-0 text-text-muted" />
+              </>
+            );
+            if (file.href && !file.load && !file.onDownload) {
+              return (
+                <a
+                  key={file.id}
+                  href={file.href}
+                  download={file.name}
+                  title={file.name}
+                  className={genericChipClass}
+                >
+                  {content}
+                </a>
+              );
+            }
+            return (
+              <button
+                key={file.id}
+                type="button"
+                disabled={file.previewable === false}
+                title={file.name}
+                onClick={() => handleActivate(file)}
+                className={genericChipClass}
+              >
+                {content}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -249,7 +568,11 @@ export function ChatBubble({
   shortTime,
   fullTime,
   conclusionBadge,
+  locale: localeProp,
+  onPreviewAttachment,
 }: ChatBubbleProps) {
+  const contextLocale = useUiLocale();
+  const locale = localeProp ?? contextLocale;
   const tone = message.tone ?? "default";
   const attachments = message.attachments ?? [];
 
@@ -289,7 +612,12 @@ export function ChatBubble({
           <p className="whitespace-pre-wrap text-body break-words wrap-anywhere text-text">
             {message.text}
           </p>
-          <AttachmentList attachments={attachments} selfStyle={false} />
+          <AttachmentList
+            attachments={attachments}
+            selfStyle={false}
+            locale={locale}
+            onPreviewAttachment={onPreviewAttachment}
+          />
         </article>
       </div>
     );
@@ -369,7 +697,12 @@ export function ChatBubble({
             )}
           >
             <p className="whitespace-pre-wrap break-words wrap-anywhere">{message.text}</p>
-            <AttachmentList attachments={attachments} selfStyle={isSelf} />
+            <AttachmentList
+              attachments={attachments}
+              selfStyle={isSelf}
+              locale={locale}
+              onPreviewAttachment={onPreviewAttachment}
+            />
           </div>
         </div>
 
@@ -490,7 +823,46 @@ export function SupportChatThread({
         isLastInGroup: !nextGrouped || nextShowsDivider,
       };
     });
-  }, [messages, locale, timeZone, todayKey, yesterdayKey, resolvedLabels.today, resolvedLabels.yesterday]);
+  }, [
+    messages,
+    locale,
+    timeZone,
+    todayKey,
+    yesterdayKey,
+    resolvedLabels.today,
+    resolvedLabels.yesterday,
+  ]);
+
+  const [previewState, setPreviewState] = useState<{
+    items: AttachmentPreviewItem[];
+    index: number;
+  } | null>(null);
+
+  const handleOpenPreview = useCallback(
+    (
+      attachments: readonly SupportChatAttachment[],
+      targetId: string,
+      cachedBlobs: ReadonlyMap<string, Blob>,
+    ) => {
+      const previewItems: AttachmentPreviewItem[] = attachments
+        .filter(isPreviewableAttachment)
+        .map((file) => ({
+          id: file.id,
+          name: file.name,
+          mimeType: inferAttachmentMimeType(file.name, file.mimeType),
+          sizeBytes: file.sizeBytes,
+          load: file.load!,
+          cachedBlob: cachedBlobs.get(file.id),
+        }));
+      if (previewItems.length === 0) return;
+      const idx = Math.max(
+        0,
+        previewItems.findIndex((item) => item.id === targetId),
+      );
+      setPreviewState({ items: previewItems, index: idx });
+    },
+    [],
+  );
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const lastMessageId = messages.length > 0 ? messages[messages.length - 1]!.id : null;
@@ -565,6 +937,8 @@ export function SupportChatThread({
                     shortTime={item.shortTime}
                     fullTime={item.fullTime}
                     conclusionBadge={resolvedLabels.conclusionBadge}
+                    locale={locale}
+                    onPreviewAttachment={handleOpenPreview}
                   />
                 </li>
               </Fragment>
@@ -581,6 +955,19 @@ export function SupportChatThread({
           {composer}
         </div>
       )}
+
+      <AttachmentPreviewDialog
+        open={previewState !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setPreviewState(null);
+        }}
+        items={previewState?.items ?? []}
+        index={previewState?.index ?? 0}
+        onIndexChange={(nextIndex) =>
+          setPreviewState((prev) => (prev ? { ...prev, index: nextIndex } : null))
+        }
+        locale={locale}
+      />
     </div>
   );
 }

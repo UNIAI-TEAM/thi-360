@@ -31,6 +31,16 @@ export { randomUuid } from "./lib/random-uuid";
 
 export { Badge } from "./components/badge";
 export {
+  AttachmentPreviewDialog,
+  formatAttachmentSize,
+  inferAttachmentMimeType,
+  isImageAttachment,
+  isPdfAttachment,
+  type AttachmentPreviewDialogProps,
+  type AttachmentPreviewItem,
+  type AttachmentPreviewLabels,
+} from "./components/attachment-preview-dialog";
+export {
   BrandLogo,
   BrandWordmark,
   type BrandLogoProps,

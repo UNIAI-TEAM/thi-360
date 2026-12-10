@@ -105,3 +105,26 @@ it("renders learner, staff, and conclusion messages in the shared chat thread an
  await waitFor(()=>expect(reply).toHaveBeenCalledTimes(1));
  expect(reply.mock.calls[0]?.[2]).toMatchObject({publicText:"Gửi nhanh bằng phím tắt",expectedVersion:4});
 });
+it("opens the attachment preview lightbox in admin chat using the shared authenticated Blob loader",async()=>{
+ const createUrl=vi.spyOn(URL,"createObjectURL").mockReturnValue("blob:admin-pdf");
+ const revokeUrl=vi.spyOn(URL,"revokeObjectURL").mockImplementation(()=>{});
+ const getFile=vi.spyOn(api,"getDeskSupportFile").mockResolvedValue(new Blob(["%PDF"],{type:"application/pdf"}));
+ const row={version:4,queueId:"team",ownerId:"student",ownerName:"Nguyễn Văn An",ticket:{ticketId:id,code:"HT261210FILE01",state:"IN_PROGRESS" as const,category:"ORDER" as const,receivedAt:"2026-12-10T02:00:00Z"}};
+ vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue(row);
+ vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({
+  publicMessages:[
+   {kind:"INITIAL",messageId:"m1",receivedAt:"2026-12-10T02:00:00Z",text:"Đính kèm biên lai.",files:[{id:"f-pdf-1",name:"bien-lai.pdf"}]},
+  ],
+  internalNotes:[],
+  nextCursor:undefined,
+ });
+ vi.spyOn(api,"getSupportTicketHistory").mockResolvedValue({items:[]});
+ renderWithProviders(<Detail id={id}/>);
+ fireEvent.click(await screen.findByRole("button",{name:"bien-lai.pdf"}));
+ expect(await screen.findByRole("dialog",{name:"bien-lai.pdf"})).toBeVisible();
+ await waitFor(()=>expect(getFile).toHaveBeenCalledWith(expect.anything(),"f-pdf-1"));
+ await waitFor(()=>expect(document.querySelector('iframe[title="bien-lai.pdf"]')).toHaveAttribute("src","blob:admin-pdf"));
+ fireEvent.click(screen.getByRole("button",{name:"Đóng"}));
+ await waitFor(()=>expect(revokeUrl).toHaveBeenCalledWith("blob:admin-pdf"));
+ expect(createUrl).toHaveBeenCalledTimes(1);
+});

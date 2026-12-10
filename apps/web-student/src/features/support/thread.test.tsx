@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
 import { supportApi } from "./submission";
@@ -79,4 +79,49 @@ it("renders the conversation using the shared chat thread with self/other sides 
   expect(selfBubble).toHaveTextContent("Em đã thanh toán xong.");
   expect(otherBubble).toHaveTextContent("Bộ phận hỗ trợ");
   expect(otherBubble).toHaveTextContent("Đội ngũ đang kiểm tra giúp bạn.");
+});
+
+it("opens the attachment preview lightbox in student chat via the verified Blob loader", async () => {
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:student-pdf");
+  const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const api = supportApi(null), id = crypto.randomUUID();
+  vi.spyOn(api, "getMySupportTicket").mockResolvedValue({
+    ticketId: id,
+    code: "HT261210PDF001",
+    receivedAt: "2026-12-10T02:00:00Z",
+    category: "ORDER",
+    state: "IN_PROGRESS",
+    relatedTicketId: null,
+    source: null,
+  });
+  vi.spyOn(api, "listMySupportMessages").mockResolvedValue({
+    items: [
+      {
+        messageId: "m1",
+        receivedAt: "2026-12-10T02:00:00Z",
+        author: "LEARNER",
+        text: "Gửi minh chứng.",
+        files: [{ id: "file-1", name: "minh-chung.pdf" }],
+      },
+    ],
+    nextCursor: null,
+  });
+  const head = vi.spyOn(api, "headMySupportFile").mockResolvedValue({ mime: "application/pdf", contentLength: 4 });
+  const get = vi.spyOn(api, "getMySupportFile").mockResolvedValue(new Blob(["%PDF"], { type: "application/pdf" }));
+  const verify = vi.fn(async () => {});
+
+  renderWithProviders(
+    <SupportThread owner="a" id={id} api={api} from="/account/support" verify={verify} supplement={() => null} />,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "minh-chung.pdf" }));
+  expect(await screen.findByRole("dialog", { name: "minh-chung.pdf" })).toBeVisible();
+  await waitFor(() => expect(document.querySelector('iframe[title="minh-chung.pdf"]')).toHaveAttribute("src", "blob:student-pdf"));
+  expect(head).toHaveBeenCalledWith("file-1");
+  expect(get).toHaveBeenCalledWith("file-1");
+  expect(verify).toHaveBeenCalledTimes(2);
+
+  fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+  await waitFor(() => expect(revokeUrl).toHaveBeenCalledWith("blob:student-pdf"));
+  vi.restoreAllMocks();
 });

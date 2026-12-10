@@ -54,6 +54,9 @@
   --color-border-strong: #d4d4d8;
   --color-border-primary: #deeaf2;
   --color-overlay: rgb(17 24 28 / 0.5);
+  /* Nền tối và chữ trắng của lightbox xem tệp đính kèm: giống nhau ở cả sáng và tối (UNI-3185). */
+  --color-lightbox-backdrop: rgb(0 0 0 / 0.85);
+  --color-lightbox-fg: #ffffff;
   /* Bóng báo "còn nội dung để cuộn" ở mép vùng cuộn (lớp `scroll-shadows-y` trong utilities.css). */
   --color-scroll-shadow: rgb(17 24 28 / 0.14);
 
@@ -141,6 +144,10 @@
   --animate-content-in: fade-in var(--duration-fast) var(--ease-out);
   --animate-dialog-in: dialog-in var(--duration-spring-smooth) var(--ease-spring-smooth);
   --animate-dialog-out: dialog-out var(--duration-fast) var(--ease-in) forwards;
+  --animate-lightbox-backdrop-in: fade-in var(--duration-fast) var(--ease-out);
+  --animate-lightbox-backdrop-out: fade-out var(--duration-fast) var(--ease-in) forwards;
+  --animate-lightbox-content-in: lightbox-in var(--duration-base) var(--ease-out);
+  --animate-lightbox-content-out: lightbox-out var(--duration-fast) var(--ease-in) forwards;
   --animate-drawer-in: drawer-in var(--duration-spring-smooth) var(--ease-spring-smooth);
   --animate-drawer-out: drawer-out var(--duration-base) var(--ease-in) forwards;
   --animate-drawer-in-left: drawer-in-left var(--duration-spring-smooth) var(--ease-spring-smooth);
@@ -184,6 +191,18 @@
     to {
       opacity: 0;
       scale: 0.98;
+    }
+  }
+  @keyframes lightbox-in {
+    from {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+  @keyframes lightbox-out {
+    to {
+      opacity: 0;
+      scale: 0.96;
     }
   }
   @keyframes drawer-in {

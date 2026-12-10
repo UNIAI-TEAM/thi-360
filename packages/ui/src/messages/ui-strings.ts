@@ -51,6 +51,26 @@ export interface UiStrings {
     yesterday: string;
     conclusionBadge: string;
   };
+  attachmentPreview: {
+    loading: string;
+    errorTitle: string;
+    retry: string;
+    download: string;
+    openInNewTab: string;
+    close: string;
+    zoomIn: string;
+    zoomOut: string;
+    resetZoom: string;
+    rotate: string;
+    previous: string;
+    next: string;
+    moreActions: string;
+    pdfFallbackHint: string;
+    thumbnailListLabel: string;
+    counter: (current: number, total: number) => string;
+    moreImages: (count: number) => string;
+    pdfLabel: string;
+  };
   question: {
     /** Tên hiển thị của từng dạng câu trên chip của khung câu hỏi. */
     typeLabels: Record<QuestionType, string>;
@@ -246,6 +266,26 @@ export const UI_STRINGS_VI: UiStrings = {
     today: "Hôm nay",
     yesterday: "Hôm qua",
     conclusionBadge: "Kết luận",
+  },
+  attachmentPreview: {
+    loading: "Đang tải tệp…",
+    errorTitle: "Không mở được tệp này.",
+    retry: "Thử lại",
+    download: "Tải về",
+    openInNewTab: "Mở tab mới",
+    close: "Đóng",
+    zoomIn: "Phóng to",
+    zoomOut: "Thu nhỏ",
+    resetZoom: "Về vừa khung",
+    rotate: "Xoay 90°",
+    previous: "Tệp trước",
+    next: "Tệp tiếp theo",
+    moreActions: "Thao tác khác",
+    pdfFallbackHint: "Trình duyệt trên thiết bị này không hỗ trợ xem PDF trực tiếp.",
+    thumbnailListLabel: "Danh sách tệp đính kèm",
+    counter: (current, total) => `${NUMBER_FORMATTERS.vi.format(current)} / ${NUMBER_FORMATTERS.vi.format(total)}`,
+    moreImages: (count) => `+${NUMBER_FORMATTERS.vi.format(count)}`,
+    pdfLabel: "PDF",
   },
   question: {
     typeLabels: {
@@ -483,6 +523,26 @@ export const UI_STRINGS_EN: UiStrings = {
     today: "Today",
     yesterday: "Yesterday",
     conclusionBadge: "Conclusion",
+  },
+  attachmentPreview: {
+    loading: "Loading file…",
+    errorTitle: "Could not open this file.",
+    retry: "Try again",
+    download: "Download",
+    openInNewTab: "Open in new tab",
+    close: "Close",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    resetZoom: "Fit to screen",
+    rotate: "Rotate 90°",
+    previous: "Previous file",
+    next: "Next file",
+    moreActions: "More actions",
+    pdfFallbackHint: "This browser does not support inline PDF viewing.",
+    thumbnailListLabel: "Attachment list",
+    counter: (current, total) => `${NUMBER_FORMATTERS.en.format(current)} / ${NUMBER_FORMATTERS.en.format(total)}`,
+    moreImages: (count) => `+${NUMBER_FORMATTERS.en.format(count)}`,
+    pdfLabel: "PDF",
   },
   question: {
     typeLabels: {

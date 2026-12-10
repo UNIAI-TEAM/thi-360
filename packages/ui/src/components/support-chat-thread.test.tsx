@@ -1,10 +1,14 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SupportChatThread, type SupportChatMessage } from "./support-chat-thread";
 import { UiStringsProvider } from "./ui-strings";
 
 const FIXED_NOW = new Date("2026-12-10T10:00:00Z"); // 17:00 ICT on 10/12/2026
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("SupportChatThread", () => {
   it("căn trái/phải theo side và chỉ hiện avatar cho phía other", () => {
@@ -226,5 +230,55 @@ describe("SupportChatThread", () => {
 
     const results = await axe.run(container);
     expect(results.violations).toEqual([]);
+  });
+
+  it("hiện lưới ảnh 2 cột với +N khi quá 4 ảnh, thẻ PDF, và mở lightbox khi bấm tệp", async () => {
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:thumb");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const imgLoad = vi.fn().mockResolvedValue(new Blob(["img"], { type: "image/png" }));
+    const pdfLoad = vi.fn().mockResolvedValue(new Blob(["%PDF"], { type: "application/pdf" }));
+
+    const messages: SupportChatMessage[] = [
+      {
+        id: "gallery-1",
+        side: "other",
+        authorLabel: "Học viên",
+        sentAt: "2026-12-10T03:00:00Z",
+        text: "Gửi 5 ảnh và 1 PDF.",
+        attachments: [
+          { id: "i1", name: "a1.png", load: imgLoad },
+          { id: "i2", name: "a2.png", load: imgLoad },
+          { id: "i3", name: "a3.png", load: imgLoad },
+          { id: "i4", name: "a4.png", load: imgLoad },
+          { id: "i5", name: "a5.png", load: imgLoad },
+          { id: "p1", name: "bien-lai.pdf", sizeBytes: 1_258_291, load: pdfLoad },
+          { id: "pending-1", name: "dang-quet.pdf", previewable: false, load: pdfLoad },
+        ],
+      },
+    ];
+
+    const { container } = render(
+      <SupportChatThread messages={messages} now={FIXED_NOW} />,
+    );
+
+    const grid = container.querySelector('[data-slot="chat-image-grid"]')!;
+    expect(grid).toHaveClass("grid-cols-2");
+    expect(grid).toHaveTextContent("+1");
+    expect(screen.queryByRole("button", { name: "a5.png" })).toBeNull();
+
+    // PDF card shows formatted size and opens lightbox on click
+    const pdfBtn = screen.getByRole("button", { name: "bien-lai.pdf" });
+    expect(pdfBtn).toHaveTextContent("PDF");
+    expect(pdfBtn).toHaveTextContent("1,2 MB");
+
+    // Not-ready attachment is disabled and does not open preview
+    expect(screen.getByRole("button", { name: "dang-quet.pdf" })).toBeDisabled();
+
+    fireEvent.click(pdfBtn);
+    await waitFor(() => {
+      expect(screen.getByRole("dialog", { name: "bien-lai.pdf" })).toBeInTheDocument();
+    });
+    expect(pdfLoad).toHaveBeenCalledTimes(1);
   });
 });
