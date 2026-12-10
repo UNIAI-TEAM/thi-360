@@ -625,4 +625,58 @@ describe("RefundDialog (AC-11, AC-12, AC-13, AC-14, AC-16)", () => {
       expect(capturedKeys[0]).toBe(capturedKeys[1]);
     });
   });
+
+  it("hiển thị số đang giữ 30.000 và khả dụng 0 khi đã duyệt quyết định chưa gửi lệnh nhưng vẫn cho gửi lệnh cho quyết định đó", async () => {
+    const user = userEvent.setup();
+    const claim30k = { id: "claim-30k", sourceCaseId: "source-30k", ceilingVnd: 30000 };
+    const claim20k = { id: "claim-20k", sourceCaseId: "source-20k", ceilingVnd: 20000 };
+    const decision30k = { id: "decision-30k", verifiedClaimId: claim30k.id, amountVnd: 30000 };
+    let createdPayload: Record<string, unknown> | undefined;
+
+    fakeApi.get(decisionPath, () =>
+      ok({
+        paymentId: makePayment().id,
+        collectedAmountVnd: 120000,
+        refundedAmountVnd: 0,
+        heldAmountVnd: 30000,
+        availableAmountVnd: 0,
+        requiresReconciliation: false,
+        claims: [claim30k, claim20k],
+        decisions: [decision30k],
+      }),
+    );
+    fakeApi.post(decisionPath, () => ok(decision30k));
+    fakeApi.post("/api/v1/admin/orders/{code}/payments/{paymentId}/refunds", (call) => {
+      createdPayload = call.options?.body as Record<string, unknown>;
+      return ok(makeRefund({ amountVnd: 30000, decisionId: decision30k.id }));
+    });
+
+    const payment = makePayment({
+      amountVnd: 120000,
+      refundedAmountVnd: 0,
+      refundableAmountVnd: 120000,
+    });
+    renderOrdersUi(
+      <RefundDialog open onOpenChange={vi.fn()} order={makeOrderDetail({ payments: [payment] })} payment={payment} />,
+    );
+
+    expect(await screen.findByText(/Đang giữ:\s*30\.000/)).toBeInTheDocument();
+    expect(screen.getByText("Còn có thể hoàn").nextElementSibling).toHaveTextContent(/0\s*đ/);
+
+    // Chọn đúng căn cứ đã duyệt 30.000 -> vẫn cho qua bước 2 và gửi lệnh hoàn cho quyết định đã duyệt.
+    await user.click(screen.getByLabelText("Căn cứ đã đối chiếu"));
+    await user.click(await screen.findByRole("option", { name: /source-30k/ }));
+    expect(screen.getByLabelText(/Số tiền hoàn/)).toHaveValue("30000");
+    await user.type(screen.getByLabelText(/Lý do hoàn tiền/), "Gui lenh cho quyet dinh da duyet");
+    await user.click(screen.getByRole("button", { name: "Kiểm tra quyết định" }));
+    await user.click(await screen.findByRole("button", { name: "Gửi yêu cầu hoàn tiền" }));
+
+    await waitFor(() => {
+      expect(createdPayload).toMatchObject({
+        amountVnd: 30000,
+        kind: "API",
+        decisionId: decision30k.id,
+      });
+    });
+  });
 });

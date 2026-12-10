@@ -100,6 +100,14 @@ describe("order audit action labels (AC-23)", () => {
       localized: "VNPAY QueryDR status requires review (02 · DH01)",
       rawText: null,
     });
+    expect(formatStructuredOrderReason("VNPAY_IPN_RESPONSE_07:DH01", translateVi)).toEqual({
+      localized: "VNPAY IPN báo mã cần rà soát (07 · DH01)",
+      rawText: null,
+    });
+    expect(formatStructuredOrderReason("VNPAY_IPN_RESPONSE_99", translateEn)).toEqual({
+      localized: "VNPAY IPN reported a code requiring review (99)",
+      rawText: null,
+    });
     expect(formatStructuredOrderReason("Custom admin note", translateEn)).toEqual({
       localized: null,
       rawText: "Custom admin note",

@@ -2517,6 +2517,7 @@
       "REFUND_SUCCEEDED_QUERY_MISMATCH": "{hasDetail, select, yes {VNPAY query surfaced refund status mismatch ({detail})} other {VNPAY query surfaced refund status mismatch}}",
       "REPLACED_BY": "{hasDetail, select, yes {Superseded by new order ({detail})} other {Superseded by new order}}",
       "REUSE_PENDING_PAYMENT": "{hasDetail, select, yes {Created retry payment attempt on pending order ({detail})} other {Created retry payment attempt on pending order}}",
+      "VNPAY_IPN_RESPONSE": "{hasDetail, select, yes {VNPAY IPN reported a code requiring review ({detail})} other {VNPAY IPN reported a code requiring review}}",
       "VNPAY_QUERYDR_AMOUNT_MISMATCH": "{hasDetail, select, yes {VNPAY QueryDR amount mismatch ({detail})} other {VNPAY QueryDR amount mismatch}}",
       "VNPAY_QUERYDR_STATUS": "{hasDetail, select, yes {VNPAY QueryDR status requires review ({detail})} other {VNPAY QueryDR status requires review}}",
       "VNPAY_QUERYDR_TXN_REF_MISMATCH": "{hasDetail, select, yes {VNPAY QueryDR txn ref mismatch ({detail})} other {VNPAY QueryDR txn ref mismatch}}"
@@ -2583,7 +2584,7 @@
       "UNKNOWN": "Unknown"
     },
     "reconciliation": {
-      "matched": "matched, no discrepancies",
+      "matched": "no internal exceptions (not bank-statement reconciliation)",
       "notRunYet": "Daily reconciliation has not run yet",
       "offlineError": "You are offline; could not load the latest reconciliation report.",
       "paidUnfulfilled": "Paid unfulfilled",

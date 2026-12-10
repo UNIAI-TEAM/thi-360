@@ -96,7 +96,12 @@ public class RefundDecisions {
                 """).param(id).query(Decision.class).list();
         long received = p.getState() == PaymentState.SUCCEEDED ? p.getAmountVnd() : 0;
         long refunded = refunds.sumSucceededAmountByPaymentId(id);
-        long held = refunds.sumActiveAmountByPaymentId(id);
+        long activeRefunds = refunds.sumActiveAmountByPaymentId(id);
+        long uncommandedDecisions = db.sql("""
+                SELECT COALESCE(SUM(d.amount_vnd), 0) FROM commerce.refund_decision d
+                WHERE d.payment_id=? AND NOT EXISTS (SELECT 1 FROM commerce.refund r WHERE r.decision_id=d.id)
+                """).param(id).query(Long.class).single();
+        long held = activeRefunds + uncommandedDecisions;
         boolean review = refunds.requiresReconciliation(id) || needsSourceReview(id);
         long available = review || held > 0 ? 0 : Math.max(0L, received - refunded);
         return new Summary(id, received, refunded, held, available, review, claims, decisions);

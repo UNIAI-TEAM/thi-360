@@ -43,6 +43,7 @@ import vn.unicom.thi360.commerce.payment.gateway.VnpayProperties;
 import vn.unicom.thi360.commerce.payment.gateway.VnpaySigner;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.identity.spi.Permissions;
 
 /**
  * AC-19..AC-29: xác thực chữ ký, {@code txn_ref}, số tiền, mã lỗi VNPAY ({@code FAILED} vs {@code UNKNOWN}),
@@ -192,6 +193,87 @@ class VnpayIpnIT extends AbstractIntegrationTest {
 
         assertThat(jdbc.queryForObject("SELECT state FROM commerce.purchase_order WHERE id = ?", String.class, order.id()))
                 .isEqualTo("PENDING_PAYMENT");
+    }
+
+    @Test
+    void ipn07And99MarkUnknownAndFlagOrderForImmediateAttentionWithoutWaiting24h() throws Exception {
+        var buyer07 = fixtures.createLearner();
+        var buyer99 = fixtures.createLearner();
+        var buyer88 = fixtures.createLearner();
+        var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 2);
+
+        var order07 = fixtures.insertStubOrder(
+                buyer07, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                200_000L, Instant.now().plusSeconds(900), null);
+        var p07 = fixtures.insertStubPayment(order07, 1, 200_000L, PaymentState.CREATED);
+
+        var order99 = fixtures.insertStubOrder(
+                buyer99, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                200_000L, Instant.now().plusSeconds(900), null);
+        var p99 = fixtures.insertStubPayment(order99, 1, 200_000L, PaymentState.CREATED);
+
+        var order88 = fixtures.insertStubOrder(
+                buyer88, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                200_000L, Instant.now().plusSeconds(900), null);
+        var p88 = fixtures.insertStubPayment(order88, 1, 200_000L, PaymentState.CREATED);
+
+        // IPN 07 (giao dịch nghi ngờ) và 99 -> UNKNOWN + đặt needs_review=true ngay, lặp lại không nhân bản lịch sử.
+        sendIpn(mockMvc, signedParams(p07.txnRef(), 200_000L, "07", "07", "95070001"), "198.51.100.1")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.RspCode").value("00"))
+                .andExpect(jsonPath("$.Message").value("Confirm Success"));
+        sendIpn(mockMvc, signedParams(p07.txnRef(), 200_000L, "07", "07", "95070001"), "198.51.100.1")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.RspCode").value("00"));
+
+        sendIpn(mockMvc, signedParams(p99.txnRef(), 200_000L, "99", "02", "0"), "198.51.100.1")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.RspCode").value("00"))
+                .andExpect(jsonPath("$.Message").value("Confirm Success"));
+
+        // Mã lạ 88 (không nằm trong bảng lỗi, không phải 07/99) -> chỉ UNKNOWN, không gắn needs_review ngay.
+        sendIpn(mockMvc, signedParams(p88.txnRef(), 200_000L, "88", "02", "0"), "198.51.100.1")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.RspCode").value("00"));
+
+        assertThat(jdbc.queryForObject("SELECT state FROM commerce.payment WHERE id = ?", String.class, p07.id()))
+                .isEqualTo("UNKNOWN");
+        assertThat(jdbc.queryForObject("SELECT state FROM commerce.payment WHERE id = ?", String.class, p99.id()))
+                .isEqualTo("UNKNOWN");
+        assertThat(jdbc.queryForObject("SELECT state FROM commerce.payment WHERE id = ?", String.class, p88.id()))
+                .isEqualTo("UNKNOWN");
+
+        Map<String, Object> row07 = jdbc.queryForMap(
+                "SELECT needs_review, review_reason FROM commerce.purchase_order WHERE id = ?", order07.id());
+        assertThat(row07.get("needs_review")).isEqualTo(true);
+        assertThat(row07.get("review_reason")).isEqualTo("VNPAY_IPN_RESPONSE_07");
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM commerce.order_history WHERE order_id = ? AND actor = 'VNPAY_IPN' AND reason = ?",
+                Integer.class, order07.id(), "VNPAY_IPN_RESPONSE_07:" + p07.txnRef())).isEqualTo(1);
+
+        Map<String, Object> row99 = jdbc.queryForMap(
+                "SELECT needs_review, review_reason FROM commerce.purchase_order WHERE id = ?", order99.id());
+        assertThat(row99.get("needs_review")).isEqualTo(true);
+        assertThat(row99.get("review_reason")).isEqualTo("VNPAY_IPN_RESPONSE_99");
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM commerce.order_history WHERE order_id = ? AND actor = 'VNPAY_IPN' AND reason = ?",
+                Integer.class, order99.id(), "VNPAY_IPN_RESPONSE_99:" + p99.txnRef())).isEqualTo(1);
+
+        assertThat(jdbc.queryForObject(
+                "SELECT needs_review FROM commerce.purchase_order WHERE id = ?", Boolean.class, order88.id()))
+                .isFalse();
+
+        // Vào ngay hàng đợi vận hành (nhóm NEEDS_REVIEW) mà không phải chờ mốc quá 24 giờ.
+        UUID viewerId = UUID.randomUUID();
+        String listRaw = mockMvc.perform(get("/api/v1/admin/orders")
+                        .with(asUser(viewerId, "ops-viewer", Permissions.ORDER_VIEW))
+                        .param("attention", "NEEDS_REVIEW"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode items = mapper.readTree(listRaw).path("items");
+        List<String> codes = new java.util.ArrayList<>();
+        items.forEach(item -> codes.add(item.path("code").asText()));
+        assertThat(codes).contains(order07.code(), order99.code()).doesNotContain(order88.code());
     }
 
     @Test
