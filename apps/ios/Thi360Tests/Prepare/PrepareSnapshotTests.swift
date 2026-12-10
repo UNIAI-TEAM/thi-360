@@ -28,11 +28,6 @@ final class PrepareSnapshotTests: XCTestCase {
         let freeResp = try PrepareTestFixtures.loadPrepareResponse(variant: "free-navigation")
         let perPartResp = try PrepareTestFixtures.loadPrepareResponse(variant: "per-part")
         let sharedResp = try PrepareTestFixtures.loadPrepareResponse(variant: "shared")
-        let (_, preChoiceResp) = try PrepareTestFixtures.makeSubjectChoicePrepareData(
-            preselectedCode: "SCIENCE",
-            chooseSubjects: 2,
-            includeSecondFixedOption: true
-        )
         let (_, exhaustedResp) = try PrepareTestFixtures.makeExhaustedPrepareData(
             source: "PURCHASE",
             servingStatus: "PUBLISHED"
@@ -44,8 +39,7 @@ final class PrepareSnapshotTests: XCTestCase {
                 "prepare-free",
                 PrepareScreenState(
                     load: .loaded(value: freeResp, stale: false),
-                    selection: .empty,
-                    gate: StartGate.resolve(response: freeResp, selection: .empty)
+                    gate: StartGate.resolve(response: freeResp)
                 ),
                 { vm, view in
                     XCTAssertNotNil(vm.loadedResponse)
@@ -58,8 +52,7 @@ final class PrepareSnapshotTests: XCTestCase {
                 "prepare-per-part",
                 PrepareScreenState(
                     load: .loaded(value: perPartResp, stale: false),
-                    selection: .empty,
-                    gate: StartGate.resolve(response: perPartResp, selection: .empty)
+                    gate: StartGate.resolve(response: perPartResp)
                 ),
                 { vm, view in
                     XCTAssertNotNil(vm.loadedResponse)
@@ -72,8 +65,7 @@ final class PrepareSnapshotTests: XCTestCase {
                 "prepare-shared",
                 PrepareScreenState(
                     load: .loaded(value: sharedResp, stale: false),
-                    selection: .empty,
-                    gate: StartGate.resolve(response: sharedResp, selection: .empty)
+                    gate: StartGate.resolve(response: sharedResp)
                 ),
                 { vm, view in
                     XCTAssertNotNil(vm.loadedResponse)
@@ -83,30 +75,10 @@ final class PrepareSnapshotTests: XCTestCase {
                 }
             ),
             (
-                "prepare-pre-choice",
-                PrepareScreenState(
-                    load: .loaded(value: preChoiceResp, stale: false),
-                    selection: PreChoiceSelection(optionCode: "SCIENCE", subjectCodes: ["LY"]),
-                    gate: StartGate.resolve(
-                        response: preChoiceResp,
-                        selection: PreChoiceSelection(optionCode: "SCIENCE", subjectCodes: ["LY"])
-                    )
-                ),
-                { vm, view in
-                    XCTAssertNotNil(vm.loadedResponse)
-                    XCTAssertNil(view.renderedError)
-                    XCTAssertTrue(view.showsPreChoice)
-                    XCTAssertEqual(vm.state.selection.optionCode, "SCIENCE")
-                    XCTAssertEqual(view.renderedPreChoice?.subjectProgress, "Đã chọn 1/2")
-                    XCTAssertEqual(vm.state.gate, .needSubjects(count: 2))
-                }
-            ),
-            (
                 "prepare-exhausted",
                 PrepareScreenState(
                     load: .loaded(value: exhaustedResp, stale: false),
-                    selection: .empty,
-                    gate: StartGate.resolve(response: exhaustedResp, selection: .empty)
+                    gate: StartGate.resolve(response: exhaustedResp)
                 ),
                 { vm, view in
                     XCTAssertNotNil(vm.loadedResponse)
@@ -119,13 +91,12 @@ final class PrepareSnapshotTests: XCTestCase {
                 "prepare-open-in-progress",
                 PrepareScreenState(
                     load: .loaded(value: openInProgressResp, stale: false),
-                    selection: .empty,
-                    gate: StartGate.resolve(response: openInProgressResp, selection: .empty)
+                    gate: StartGate.resolve(response: openInProgressResp)
                 ),
                 { vm, view in
                     XCTAssertNotNil(vm.loadedResponse)
                     XCTAssertNil(view.renderedError)
-                    XCTAssertFalse(view.showsPreChoice)
+                    XCTAssertFalse(view.showsNoServingOption)
                     XCTAssertNotNil(view.renderedAction?.inProgressBanner)
                     XCTAssertEqual(view.renderedAction?.continueTitle, "Tiếp tục")
                 }
@@ -198,7 +169,6 @@ final class PrepareSnapshotTests: XCTestCase {
 
         let waitingContext = StartContext(
             entitlementId: "ent-snap",
-            preChoice: nil,
             examTitle: "HSA đầy đủ (thu nhỏ)",
             examKindLabel: "HSA",
             firstPartName: "Toán học và xử lí số liệu",
@@ -264,24 +234,17 @@ final class PrepareSnapshotTests: XCTestCase {
         let stack = try PrepareTestStackFactory.makeStack()
         defer { PrepareTestStackFactory.cleanup(stack) }
 
-        let (_, preChoiceResp) = try PrepareTestFixtures.makeSubjectChoicePrepareData(
-            preselectedCode: "SCIENCE",
-            chooseSubjects: 2,
-            includeSecondFixedOption: true
-        )
-        let selection = PreChoiceSelection(optionCode: "SCIENCE", subjectCodes: ["LY", "HOA"])
+        let perPartResp = try PrepareTestFixtures.loadPrepareResponse(variant: "per-part")
         let vm = PrepareViewModel(
             entitlementId: "ent-dt",
             api: stack.api,
             initialState: PrepareScreenState(
-                load: .loaded(value: preChoiceResp, stale: false),
-                selection: selection,
-                gate: StartGate.resolve(response: preChoiceResp, selection: selection)
+                load: .loaded(value: perPartResp, stale: false),
+                gate: StartGate.resolve(response: perPartResp)
             )
         )
         let waitingContext = StartContext(
             entitlementId: "ent-dt",
-            preChoice: nil,
             examTitle: "HSA đầy đủ (thu nhỏ)",
             examKindLabel: "HSA",
             firstPartName: "Toán học và xử lí số liệu",
@@ -314,7 +277,7 @@ final class PrepareSnapshotTests: XCTestCase {
                 verifyAfterHost: {
                     XCTAssertNotNil(vm.loadedResponse)
                     XCTAssertNil(makePrepareDT().renderedError)
-                    XCTAssertTrue(makePrepareDT().showsPreChoice)
+                    XCTAssertTrue(makePrepareDT().showsStartButton)
                 },
                 content: makePrepareDT
             )

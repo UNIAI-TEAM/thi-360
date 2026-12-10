@@ -96,14 +96,14 @@ final class StartCommandTests: XCTestCase {
         let firstTask = Task {
             await command.start(
                 entitlementId: "ent-1",
-                preChoice: PreparePreChoiceInput(optionCode: "SCIENCE", subjectCodes: ["LY", "HOA"])
+                preparationToken: "tok-1"
             )
         }
         await gate.waitUntilEntered()
 
         let concurrentSecond = await command.start(
             entitlementId: "ent-1",
-            preChoice: PreparePreChoiceInput(optionCode: "SCIENCE", subjectCodes: ["LY", "HOA"])
+            preparationToken: "tok-1"
         )
         XCTAssertNil(concurrentSecond, "Second tap while start is in flight must be ignored (single-flight)")
         XCTAssertEqual(callCounter.value, 1, "Single-flight must NOT send a second HTTP call")
@@ -112,46 +112,28 @@ final class StartCommandTests: XCTestCase {
         let firstOutcome = await firstTask.value
         XCTAssertEqual(firstOutcome, .refused(.generic))
 
-        let timeoutOutcome = await command.start(
-            entitlementId: "ent-1",
-            preChoice: PreparePreChoiceInput(optionCode: "SCIENCE", subjectCodes: ["LY", "HOA"])
-        )
+        let timeoutOutcome = await command.start(entitlementId: "ent-1", preparationToken: "tok-1")
         XCTAssertEqual(timeoutOutcome, .refused(.generic))
 
-        let r408Outcome = await command.start(
-            entitlementId: "ent-1",
-            preChoice: PreparePreChoiceInput(optionCode: "SCIENCE", subjectCodes: ["LY", "HOA"])
-        )
+        let r408Outcome = await command.start(entitlementId: "ent-1", preparationToken: "tok-1")
         XCTAssertEqual(r408Outcome, .refused(.generic))
 
-        let r429Outcome = await command.start(
-            entitlementId: "ent-1",
-            preChoice: PreparePreChoiceInput(optionCode: "SCIENCE", subjectCodes: ["LY", "HOA"])
-        )
+        let r429Outcome = await command.start(entitlementId: "ent-1", preparationToken: "tok-1")
         XCTAssertEqual(r429Outcome, .refused(.rateLimited))
 
-        let r500Outcome = await command.start(
-            entitlementId: "ent-1",
-            preChoice: PreparePreChoiceInput(optionCode: "SCIENCE", subjectCodes: ["LY", "HOA"])
-        )
+        let r500Outcome = await command.start(entitlementId: "ent-1", preparationToken: "tok-1")
         XCTAssertEqual(r500Outcome, .refused(.generic))
 
-        let successOutcome = await command.start(
-            entitlementId: "ent-1",
-            preChoice: PreparePreChoiceInput(optionCode: "SCIENCE", subjectCodes: ["LY", "HOA"])
-        )
+        let successOutcome = await command.start(entitlementId: "ent-1", preparationToken: "tok-1")
         XCTAssertEqual(
             successOutcome,
             .opened(attemptId: "00000000-0000-7000-8000-000000000001", .starting)
         )
 
-        let conflictOutcome = await command.start(
-            entitlementId: "ent-1",
-            preChoice: PreparePreChoiceInput(optionCode: "ANH", subjectCodes: nil)
-        )
+        let conflictOutcome = await command.start(entitlementId: "ent-1")
         XCTAssertEqual(conflictOutcome, .refused(.noAttemptsLeft))
 
-        let afterConflictOutcome = await command.start(entitlementId: "ent-1", preChoice: nil)
+        let afterConflictOutcome = await command.start(entitlementId: "ent-1")
         XCTAssertEqual(
             afterConflictOutcome,
             .opened(attemptId: "00000000-0000-7000-8000-000000000001", .starting)
@@ -174,27 +156,17 @@ final class StartCommandTests: XCTestCase {
         XCTAssertNotEqual(keys[7], keys[6], "Call after 409 (other 4xx) must generate a fresh UUID Idempotency-Key")
         XCTAssertNotNil(UUID(uuidString: keys[7]))
 
-        let bodyWithSubjects = try XCTUnwrap(
+        let firstBody = try XCTUnwrap(
             JSONSerialization.jsonObject(with: XCTUnwrap(startRequests[0].bodyData)) as? [String: Any]
         )
-        XCTAssertEqual(bodyWithSubjects["entitlementId"] as? String, "ent-1")
-        let preWithSubjects = try XCTUnwrap(bodyWithSubjects["preChoice"] as? [String: Any])
-        XCTAssertEqual(preWithSubjects["optionCode"] as? String, "SCIENCE")
-        XCTAssertEqual(preWithSubjects["subjectCodes"] as? [String], ["LY", "HOA"])
+        XCTAssertEqual(firstBody["entitlementId"] as? String, "ent-1")
+        XCTAssertEqual(firstBody["preparationToken"] as? String, "tok-1")
 
-        let bodyWithoutSubjects = try XCTUnwrap(
-            JSONSerialization.jsonObject(with: XCTUnwrap(startRequests[6].bodyData)) as? [String: Any]
-        )
-        XCTAssertEqual(bodyWithoutSubjects["entitlementId"] as? String, "ent-1")
-        let preWithoutSubjects = try XCTUnwrap(bodyWithoutSubjects["preChoice"] as? [String: Any])
-        XCTAssertEqual(preWithoutSubjects["optionCode"] as? String, "ANH")
-        XCTAssertNil(preWithoutSubjects["subjectCodes"], "Fixed option body must omit subjectCodes")
-
-        let bodyWithoutPreChoice = try XCTUnwrap(
+        let finalBody = try XCTUnwrap(
             JSONSerialization.jsonObject(with: XCTUnwrap(startRequests[7].bodyData)) as? [String: Any]
         )
-        XCTAssertEqual(bodyWithoutPreChoice["entitlementId"] as? String, "ent-1")
-        XCTAssertNil(bodyWithoutPreChoice["preChoice"], "Body without preChoice must omit preChoice")
+        XCTAssertEqual(finalBody["entitlementId"] as? String, "ent-1")
+        XCTAssertNil(finalBody["preparationToken"])
     }
 }
 

@@ -73,15 +73,6 @@
     <string name="prepare_sidebar_maxPoints">Max points</string>
     <string name="prepare_sidebar_startNote">Clicking Start prepares your exam in a few seconds. The timer starts only when the paper is ready. If preparation fails, your attempt credit is returned.</string>
 
-    <string name="prepare_preChoice_title">Choose before starting</string>
-    <string name="prepare_preChoice_legend">Pre-start selection</string>
-    <string name="prepare_preChoice_chooseSubjectsCount" tools:ignore="PluralsCandidate">Choose %1$d of %2$d subjects</string>
-    <string name="prepare_preChoice_subjectLegend">Select subjects</string>
-    <string name="prepare_preChoice_chooseSubjectsProgress">Selected %1$d/%2$d</string>
-    <string name="prepare_preChoice_selectedPathSummary">Path %1$s</string>
-    <string name="prepare_preChoice_hintSelectOption">Please select an option before starting.</string>
-    <string name="prepare_preChoice_hintSelectSubjects" tools:ignore="PluralsCandidate">Please choose %1$d subjects before starting.</string>
-
     <string name="prepare_noServingOption_title">None of your purchased options are currently served.</string>
     <string name="prepare_noServingOption_descriptionWithContact">Please contact support via %1$s for a refund or compensation.</string>
     <string name="prepare_noServingOption_contactPending">Support contact details are being updated.</string>
@@ -94,9 +85,7 @@
 
     <string name="prepare_startCta">Start exam</string>
     <string name="prepare_startErrors_NO_ATTEMPTS_LEFT">You have no attempts left for this exam.</string>
-    <string name="prepare_startErrors_CHOICE_NOT_ALLOWED">The selected option is not valid or not included in your purchase.</string>
     <string name="prepare_startErrors_NO_SERVING_OPTION">None of your purchased options are currently available.</string>
-    <string name="prepare_startErrors_SUBJECTS_INVALID">The selected subjects are incomplete or invalid.</string>
     <string name="prepare_startErrors_RATE_LIMITED">Too many requests. Please wait a moment and try again.</string>
     <string name="prepare_startErrors_generic">Unable to start the exam right now. Please try again.</string>
 

@@ -100,41 +100,6 @@ enum PrepareTestFixtures {
         )
     }
 
-    // Plan A6 derivation: mutates only `preChoice` on certified `prepare` 200 `pre-choice` fixture to test 2 options, SUBJECT_CHOICE with chooseSubjects=N, or 0 options.
-    static func makeSubjectChoicePrepareData(
-        preselectedCode: String? = nil,
-        chooseSubjects: Int = 2,
-        includeSecondFixedOption: Bool = true
-    ) throws -> (Data, AttemptPrepareResponse) {
-        let perPartJSON = try loadJSONObject(operationId: Operations.prepare.id, status: 200, variant: "per-part")
-        let afterChoices = (perPartJSON["afterStartChoices"] as? [[String: Any]]) ?? []
-        let templateOptions = (afterChoices.first?["options"] as? [[String: Any]]) ?? []
-        guard var scienceOpt = templateOptions.first else {
-            throw NSError(domain: "PrepareTestFixtures", code: 3)
-        }
-        scienceOpt["chooseSubjects"] = chooseSubjects
-        scienceOpt["questionCount"] = 60
-        scienceOpt["durationMinutes"] = 75
-        scienceOpt["maxPoints"] = 60.5
-
-        var options: [[String: Any]] = [scienceOpt]
-        if includeSecondFixedOption, templateOptions.count > 1 {
-            var englishOpt = templateOptions[1]
-            englishOpt["questionCount"] = 50
-            englishOpt["durationMinutes"] = 60
-            englishOpt["maxPoints"] = 50.0
-            options.append(englishOpt)
-        }
-
-        return try mutatePrepare(variant: "pre-choice") { root in
-            var preChoice = (root["preChoice"] as? [String: Any]) ?? [:]
-            preChoice["kind"] = "SUBJECT_CHOICE"
-            preChoice["preselectedCode"] = preselectedCode ?? NSNull()
-            preChoice["options"] = options
-            root["preChoice"] = preChoice
-        }
-    }
-
     // Plan A6 derivation: mutates only `grantSource` (copied from certified `class` fixture) and/or `servingStatus` on certified `exhausted-*` fixture because backend sets grantSource=null when attemptsLeft=0.
     static func makeExhaustedPrepareData(
         source: String,

@@ -3,7 +3,6 @@ package vn.unicom.thi360.feature.prepare
 import java.math.BigDecimal
 import java.math.RoundingMode
 import vn.unicom.thi360.core.network.generated.model.AttemptPrepareResponse
-import vn.unicom.thi360.core.network.generated.model.ChoiceOptionView
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.feature.result.ResultFormat
 
@@ -15,19 +14,7 @@ data class SelectedPathMetrics(
 )
 
 object PrepareMetrics {
-    fun of(
-        response: AttemptPrepareResponse,
-        selection: PreChoiceSelection,
-    ): SelectedPathMetrics {
-        val selectedOption = response.preChoice?.options
-            ?.firstOrNull { !it.code.isNullOrBlank() && it.code == selection.optionCode }
-        return of(response, selectedOption)
-    }
-
-    fun of(
-        response: AttemptPrepareResponse,
-        selectedOption: ChoiceOptionView? = null,
-    ): SelectedPathMetrics {
+    fun of(response: AttemptPrepareResponse): SelectedPathMetrics {
         val partCount = response.parts.size
         var questionSum = 0
         var hasQuestionCount = false
@@ -51,15 +38,11 @@ object PrepareMetrics {
             }
         }
 
-        val fallbackQuestions = if (hasQuestionCount) questionSum else null
-        val fallbackPoints = if (hasMaxPoints) normalizePoints(pointsSum) else null
-        val fallbackDuration = response.durationMinutes ?: if (hasPartDuration) durationSum else null
-
         return SelectedPathMetrics(
             partCount = partCount,
-            questionCount = selectedOption?.questionCount ?: fallbackQuestions,
-            durationMinutes = selectedOption?.durationMinutes ?: fallbackDuration,
-            maxPoints = selectedOption?.maxPoints?.let(::normalizePoints) ?: fallbackPoints,
+            questionCount = if (hasQuestionCount) questionSum else null,
+            durationMinutes = response.durationMinutes ?: if (hasPartDuration) durationSum else null,
+            maxPoints = if (hasMaxPoints) normalizePoints(pointsSum) else null,
         )
     }
 

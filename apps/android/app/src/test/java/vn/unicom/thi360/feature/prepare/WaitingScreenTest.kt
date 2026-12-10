@@ -200,7 +200,6 @@ class WaitingScreenTest {
             val missingAttemptId = UUID.fromString("00000000-0000-7000-8000-000000000403")
             val ctx = StartContext(
                 entitlementId = entitlementId,
-                preChoice = null,
                 examTitle = "HSA đầy đủ",
                 examKindLabel = "HSA",
                 firstPartName = "Phần 1",
@@ -220,7 +219,7 @@ class WaitingScreenTest {
                 ): ApiResult<StartAttemptResponse> {
                     callIdx++
                     return if (callIdx == 1) {
-                        ApiResult.HttpFailure(422, ApiError("CHOICE_NOT_ALLOWED", "choice"))
+                        ApiResult.HttpFailure(409, ApiError("PREPARATION_STALE", "stale"))
                     } else {
                         ApiResult.Success(
                             PrepareTestFixtures.loadStart(202, "starting").copy(attemptId = newAttemptId),

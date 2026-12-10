@@ -142,8 +142,8 @@ struct PrepareView: View {
     }
 
     private func loadedLayout(response: AttemptPrepareResponse) -> some View {
-        let metrics = PrepareMetrics.of(response, selection: viewModel.state.selection)
-        let showsPreChoice = response.preChoice != nil && !isOpenInProgress(viewModel.state.gate)
+        let metrics = PrepareMetrics.of(response)
+        let showsNoServingOption = viewModel.state.gate == .noServingOption
 
         return GeometryReader { proxy in
             let useTwoColumn = (shellWidth == .twoColumn) && proxy.size.width >= 740 && !dynamicTypeSize.isAccessibilitySize
@@ -154,7 +154,7 @@ struct PrepareView: View {
                         PrepareHeaderSection(response: response, metrics: metrics, locale: locale)
 
                         HStack(alignment: .top, spacing: 20) {
-                            leftDetailColumn(response: response, metrics: metrics, showsPreChoice: showsPreChoice)
+                            leftDetailColumn(response: response, showsNoServingOption: showsNoServingOption)
                                 .frame(maxWidth: .infinity, alignment: .topLeading)
 
                             PrepareReadySection(
@@ -183,15 +183,10 @@ struct PrepareView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         PrepareHeaderSection(response: response, metrics: metrics, locale: locale)
 
-                        if showsPreChoice, let preChoice = response.preChoice {
-                            PreparePreChoiceSection(
-                                preChoice: preChoice,
-                                selection: viewModel.state.selection,
-                                metrics: metrics,
+                        if showsNoServingOption {
+                            PrepareNoServingOptionBanner(
                                 locale: locale,
-                                supportContact: supportContact,
-                                onSelectOption: { viewModel.selectOption($0) },
-                                onToggleSubject: { viewModel.toggleSubject($0) }
+                                supportContact: supportContact
                             )
                         }
 
@@ -256,19 +251,13 @@ struct PrepareView: View {
 
     private func leftDetailColumn(
         response: AttemptPrepareResponse,
-        metrics: SelectedPathMetrics,
-        showsPreChoice: Bool
+        showsNoServingOption: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            if showsPreChoice, let preChoice = response.preChoice {
-                PreparePreChoiceSection(
-                    preChoice: preChoice,
-                    selection: viewModel.state.selection,
-                    metrics: metrics,
+            if showsNoServingOption {
+                PrepareNoServingOptionBanner(
                     locale: locale,
-                    supportContact: supportContact,
-                    onSelectOption: { viewModel.selectOption($0) },
-                    onToggleSubject: { viewModel.toggleSubject($0) }
+                    supportContact: supportContact
                 )
             }
 
@@ -286,11 +275,6 @@ struct PrepareView: View {
                 locale: locale
             )
         }
-    }
-
-    private func isOpenInProgress(_ gate: StartGate) -> Bool {
-        if case .inProgress = gate { return true }
-        return false
     }
 
     struct RenderedError: Equatable {
@@ -323,9 +307,9 @@ struct PrepareView: View {
         ).rendered.showsStartButton
     }
 
-    var showsPreChoice: Bool {
-        guard !isShowingWaiting, let response = viewModel.loadedResponse else { return false }
-        return response.preChoice != nil && !isOpenInProgress(viewModel.state.gate)
+    var showsNoServingOption: Bool {
+        guard !isShowingWaiting, viewModel.loadedResponse != nil else { return false }
+        return viewModel.state.gate == .noServingOption
     }
 
     var renderedAction: PrepareActionPresentation? {
@@ -341,18 +325,13 @@ struct PrepareView: View {
         ).rendered
     }
 
-    var renderedPreChoice: PreparePreChoicePresentation? {
-        guard showsPreChoice, let response = viewModel.loadedResponse, let preChoice = response.preChoice else {
+    var renderedNoServingOption: PrepareNoServingOptionPresentation? {
+        guard showsNoServingOption else {
             return nil
         }
-        return PreparePreChoiceSection(
-            preChoice: preChoice,
-            selection: viewModel.state.selection,
-            metrics: PrepareMetrics.of(response, selection: viewModel.state.selection),
+        return PrepareNoServingOptionBanner(
             locale: locale,
-            supportContact: supportContact,
-            onSelectOption: { _ in },
-            onToggleSubject: { _ in }
+            supportContact: supportContact
         ).rendered
     }
 

@@ -37,48 +37,6 @@ final class PrepareMetricsTests: XCTestCase {
         XCTAssertNil(PrepareMetrics.of(noDurationsAnywhere).durationMinutes)
     }
 
-    func testSelectedOptionOverridesMetricsAndFallsBackPerFieldWhenNil() throws {
-        let (_, response) = try PrepareTestFixtures.makeSubjectChoicePrepareData(
-            preselectedCode: nil,
-            chooseSubjects: 2,
-            includeSecondFixedOption: true
-        )
-
-        let unselected = PrepareMetrics.of(response, selection: .empty)
-        XCTAssertEqual(unselected.partCount, 2)
-        XCTAssertEqual(unselected.questionCount, 3)
-        XCTAssertEqual(unselected.durationMinutes, 0)
-        XCTAssertEqual(unselected.maxPoints, Decimal(string: "2.25"))
-
-        let scienceSelected = PrepareMetrics.of(response, selection: PreChoiceSelection(optionCode: "SCIENCE"))
-        XCTAssertEqual(scienceSelected.questionCount, 60)
-        XCTAssertEqual(scienceSelected.durationMinutes, 75)
-        XCTAssertEqual(scienceSelected.maxPoints, Decimal(string: "60.5"))
-
-        let englishSelected = PrepareMetrics.of(response, selection: PreChoiceSelection(optionCode: "ANH"))
-        XCTAssertEqual(englishSelected.questionCount, 50)
-        XCTAssertEqual(englishSelected.durationMinutes, 60)
-        XCTAssertEqual(englishSelected.maxPoints, Decimal(50))
-
-        // Plan A6 derivation: clears `durationMinutes` and `maxPoints` on one option of certified `pre-choice` fixture to test partial fallback.
-        let (_, partialOptionResp) = try PrepareTestFixtures.mutatePrepare(variant: "pre-choice") { root in
-            root["durationMinutes"] = 45
-            var pre = (root["preChoice"] as? [String: Any]) ?? [:]
-            var opts = (pre["options"] as? [[String: Any]]) ?? []
-            if !opts.isEmpty {
-                opts[0]["questionCount"] = 99
-                opts[0]["durationMinutes"] = NSNull()
-                opts[0]["maxPoints"] = NSNull()
-            }
-            pre["options"] = opts
-            root["preChoice"] = pre
-        }
-        let partialMetrics = PrepareMetrics.of(partialOptionResp, selection: PreChoiceSelection(optionCode: "CS"))
-        XCTAssertEqual(partialMetrics.questionCount, 99)
-        XCTAssertEqual(partialMetrics.durationMinutes, 45)
-        XCTAssertEqual(partialMetrics.maxPoints, Decimal(string: "2.25"))
-    }
-
     func testFloatingPointRoundingToFourDecimalsAndFormatting() throws {
         // Plan A6 derivation: sets `parts[*].maxPoints` on certified `shared` fixture to floating-point values (0.1 + 0.2 + 0.3336) matching web metrics.ts rounding tests.
         let (_, resp) = try PrepareTestFixtures.mutatePrepare(variant: "shared") { root in

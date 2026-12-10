@@ -107,14 +107,6 @@ final class PartChoiceOptionsLoader: Sendable {
         do {
             let response = try await api.prepare(entitlementId: entitlementId)
             var subjects: [String: Components.Schemas.ChoiceSubjectView] = [:]
-            for opt in response.preChoice?.options ?? [] {
-                for subj in opt.subjects ?? [] {
-                    if let code = subj.code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty {
-                        subjects[code] = subj
-                        subjects[code.uppercased()] = subj
-                    }
-                }
-            }
             for choice in response.afterStartChoices {
                 for opt in choice.options ?? [] {
                     for subj in opt.subjects ?? [] {

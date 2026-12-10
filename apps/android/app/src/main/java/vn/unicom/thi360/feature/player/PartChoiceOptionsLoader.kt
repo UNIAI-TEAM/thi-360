@@ -81,15 +81,6 @@ class PartChoiceOptionsLoader(
             is ApiResult.Success -> {
                 val data = prepareResult.data
                 val subjects = LinkedHashMap<String, ChoiceSubjectView>()
-                data.preChoice?.options.orEmpty().forEach { opt ->
-                    opt.subjects.orEmpty().forEach { subj ->
-                        val code = subj.code?.trim()
-                        if (!code.isNullOrEmpty()) {
-                            subjects[code] = subj
-                            subjects[code.uppercase()] = subj
-                        }
-                    }
-                }
                 data.afterStartChoices.orEmpty().forEach { choice ->
                     choice.options.orEmpty().forEach { opt ->
                         opt.subjects.orEmpty().forEach { subj ->

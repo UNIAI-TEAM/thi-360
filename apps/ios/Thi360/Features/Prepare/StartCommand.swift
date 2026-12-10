@@ -20,12 +20,8 @@ enum StartErrorMessage {
             switch payload.code {
             case "NO_ATTEMPTS_LEFT":
                 return .noAttemptsLeft
-            case "CHOICE_NOT_ALLOWED":
-                return .choiceNotAllowed
             case "NO_SERVING_OPTION":
                 return .noServingOption
-            case "SUBJECTS_INVALID":
-                return .subjectsInvalid
             default:
                 return .generic
             }
@@ -41,9 +37,7 @@ enum StartErrorMessage {
         let key: String
         switch refusal {
         case .noAttemptsLeft: key = "prepare.startErrors.NO_ATTEMPTS_LEFT"
-        case .choiceNotAllowed: key = "prepare.startErrors.CHOICE_NOT_ALLOWED"
         case .noServingOption: key = "prepare.startErrors.NO_SERVING_OPTION"
-        case .subjectsInvalid: key = "prepare.startErrors.SUBJECTS_INVALID"
         case .rateLimited: key = "prepare.startErrors.RATE_LIMITED"
         case .generic: key = "prepare.startErrors.generic"
         }
@@ -106,14 +100,12 @@ final class StartCommand: Sendable {
 
     func start(
         entitlementId: String,
-        preChoice: PreparePreChoiceInput? = nil,
         preparationToken: String? = nil
     ) async -> StartOutcome? {
         do {
             guard let response = try await operation.run({ key in
                 try await self.api.startAttempt(
                     entitlementId: entitlementId,
-                    preChoice: preChoice,
                     preparationToken: preparationToken,
                     idempotencyKey: key
                 )

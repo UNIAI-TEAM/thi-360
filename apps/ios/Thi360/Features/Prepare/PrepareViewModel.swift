@@ -120,40 +120,6 @@ final class PrepareViewModel {
         }
     }
 
-    func selectOption(_ optionCode: String) {
-        guard let response = loadedResponse else { return }
-        guard state.selection.optionCode != optionCode else { return }
-        let nextSelection = state.selection.selectingOption(optionCode)
-        state.selection = nextSelection
-        state.gate = StartGate.resolve(response: response, selection: nextSelection)
-        if case .refused = state.start {
-            state.start = .idle
-        }
-        Task { [startCommand] in
-            await startCommand.resetKey()
-        }
-    }
-
-    func toggleSubject(_ subjectCode: String) {
-        guard let response = loadedResponse,
-              let selectedOption = state.selection.selectedOption(in: response.preChoice)
-        else {
-            return
-        }
-        let required = PreChoiceSelection.requiredSubjectCount(for: selectedOption)
-        guard required > 0 else { return }
-        let nextSelection = state.selection.togglingSubject(subjectCode, maxSelect: required)
-        guard nextSelection != state.selection else { return }
-        state.selection = nextSelection
-        state.gate = StartGate.resolve(response: response, selection: nextSelection)
-        if case .refused = state.start {
-            state.start = .idle
-        }
-        Task { [startCommand] in
-            await startCommand.resetKey()
-        }
-    }
-
     func startAttempt() {
         guard startTask == nil else { return }
         guard let response = loadedResponse, state.gate == .open, state.start != .sending else {
@@ -302,13 +268,7 @@ final class PrepareViewModel {
     }
 
     private func applyLoadedResponse(_ response: AttemptPrepareResponse) async {
-        let selection: PreChoiceSelection
-        if state.selection.optionCode != nil || !state.selection.subjectCodes.isEmpty {
-            selection = state.selection
-        } else {
-            selection = PreChoiceSelection.initial(from: response.preChoice)
-        }
-        let gate = StartGate.resolve(response: response, selection: selection)
+        let gate = StartGate.resolve(response: response)
 
         let openStartingId: String?
         if state.waiting == nil,
@@ -323,20 +283,14 @@ final class PrepareViewModel {
         }
 
         state.load = .loaded(value: response, stale: false)
-        state.selection = selection
         state.gate = gate
 
         if let openStartingId {
             let savedContext = await startContextStore.read(attemptId: openStartingId)
-            let resolvedContext = savedContext ?? buildStartContext(
-                response: response,
-                selection: selection,
-                preChoiceInput: nil
-            )
+            let resolvedContext = savedContext ?? buildStartContext(response: response)
             startWaitingPoller(
                 attemptId: openStartingId,
                 context: resolvedContext,
-                inMemoryPreChoice: nil,
                 initialElapsedSeconds: 0
             )
         }
@@ -347,18 +301,12 @@ final class PrepareViewModel {
         if await startCommand.isInFlight { return }
         beginAutoRetryChain()
 
-        let preChoiceInput = state.selection.toPreChoiceInput(for: response)
-        let startContext = buildStartContext(
-            response: response,
-            selection: state.selection,
-            preChoiceInput: preChoiceInput
-        )
+        let startContext = buildStartContext(response: response)
 
         state.start = .sending
 
         guard let outcome = await startCommand.start(
             entitlementId: response.entitlementId,
-            preChoice: preChoiceInput,
             preparationToken: response.preparationToken
         ) else {
             return
@@ -371,14 +319,12 @@ final class PrepareViewModel {
             handleOpenedAttempt(
                 attemptId: attemptId,
                 openedState: openedState,
-                context: startContext,
-                inMemoryPreChoice: preChoiceInput
+                context: startContext
             )
 
         case .reloadPreparation:
             endAutoRetryChain()
             await startCommand.resetKey()
-            state.selection = .empty
             state.start = .idle
             await retryLoad()
         case let .refused(refusal):
@@ -402,15 +348,10 @@ final class PrepareViewModel {
             origin: .prepare,
             entitlementId: response?.entitlementId ?? entitlementId,
             prepareResponse: response,
-            inMemoryPreChoice: state.waitingInMemoryPreChoice,
             inMemoryContext: state.waitingContext,
-            fallbackContextBuilder: { [weak self] payload in
+            fallbackContextBuilder: { [weak self] in
                 guard let self, let response else { return nil }
-                return self.buildStartContext(
-                    response: response,
-                    selection: self.state.selection,
-                    preChoiceInput: payload
-                )
+                return self.buildStartContext(response: response)
             }
         )
 
@@ -418,13 +359,12 @@ final class PrepareViewModel {
         case .alreadyInFlight:
             break
 
-        case let .restarted(newAttemptId, openedState, preChoice, context):
+        case let .restarted(newAttemptId, openedState, context):
             stopPoller()
             handleOpenedAttempt(
                 attemptId: newAttemptId,
                 openedState: openedState,
-                context: context ?? state.waitingContext,
-                inMemoryPreChoice: preChoice
+                context: context ?? state.waitingContext
             )
 
         case let .refused(refusal):
@@ -434,12 +374,10 @@ final class PrepareViewModel {
         case .reloadPrepare, .openPrepare, .goToMyExams:
             stopWaiting()
             await startCommand.resetKey()
-            state.selection = .empty
             state.start = .idle
             state.waiting = nil
             state.waitingAttemptId = nil
             state.waitingContext = nil
-            state.waitingInMemoryPreChoice = nil
             state.waitingAbortReason = nil
             await performLoad(maxAutoRetries: 0)
         }
@@ -448,8 +386,7 @@ final class PrepareViewModel {
     private func handleOpenedAttempt(
         attemptId: String,
         openedState: AttemptOpenState,
-        context: StartContext?,
-        inMemoryPreChoice: PreparePreChoiceInput?
+        context: StartContext?
     ) {
         switch openedState {
         case .inProgress, .closed:
@@ -462,7 +399,6 @@ final class PrepareViewModel {
             startWaitingPoller(
                 attemptId: attemptId,
                 context: context,
-                inMemoryPreChoice: inMemoryPreChoice,
                 initialElapsedSeconds: 0
             )
 
@@ -470,7 +406,6 @@ final class PrepareViewModel {
             stopPoller()
             state.waitingAttemptId = attemptId
             state.waitingContext = context
-            state.waitingInMemoryPreChoice = inMemoryPreChoice
             state.waitingAbortReason = abortReason
             state.waiting = scheduleAutoRetry(abortReason: abortReason) ?? .failed(abortReason: abortReason)
         }
@@ -479,7 +414,6 @@ final class PrepareViewModel {
     private func startWaitingPoller(
         attemptId: String,
         context: StartContext?,
-        inMemoryPreChoice: PreparePreChoiceInput?,
         initialElapsedSeconds: TimeInterval
     ) {
         stopPoller()
@@ -489,7 +423,6 @@ final class PrepareViewModel {
         state.waiting = initialPhase
         state.waitingAttemptId = attemptId
         state.waitingContext = context
-        state.waitingInMemoryPreChoice = inMemoryPreChoice
         state.waitingAbortReason = nil
 
         let poller = WaitingPoller(
@@ -530,14 +463,10 @@ final class PrepareViewModel {
         }
     }
 
-    private func buildStartContext(
-        response: AttemptPrepareResponse,
-        selection: PreChoiceSelection,
-        preChoiceInput: PreparePreChoiceInput?
-    ) -> StartContext {
+    private func buildStartContext(response: AttemptPrepareResponse) -> StartContext {
         let orderedParts = response.parts.sorted { ($0.ord ?? 0) < ($1.ord ?? 0) }
         let firstPart = orderedParts.first
-        let metrics = PrepareMetrics.of(response, selection: selection)
+        let metrics = PrepareMetrics.of(response)
         let firstPartMinutes: Int?
         if response.timing == .SHARED {
             firstPartMinutes = metrics.durationMinutes
@@ -552,7 +481,6 @@ final class PrepareViewModel {
         )
         return StartContext(
             entitlementId: response.entitlementId,
-            preChoice: preChoiceInput,
             examTitle: response.examName,
             examKindLabel: examKindLabel,
             firstPartName: firstPart?.name,

@@ -3,7 +3,6 @@ import Foundation
 struct StartContext: Codable, Equatable, Sendable {
     let entitlementId: String
     let preparationToken: String?
-    let preChoice: PreparePreChoiceInput?
     let examTitle: String
     let examKindLabel: String
     let firstPartName: String?
@@ -12,7 +11,6 @@ struct StartContext: Codable, Equatable, Sendable {
 
     init(
         entitlementId: String,
-        preChoice: PreparePreChoiceInput? = nil,
         examTitle: String,
         examKindLabel: String,
         firstPartName: String? = nil,
@@ -22,7 +20,6 @@ struct StartContext: Codable, Equatable, Sendable {
     ) {
         self.entitlementId = entitlementId
         self.preparationToken = preparationToken
-        self.preChoice = preChoice
         self.examTitle = examTitle
         self.examKindLabel = examKindLabel
         self.firstPartName = firstPartName
@@ -30,10 +27,9 @@ struct StartContext: Codable, Equatable, Sendable {
         self.timing = timing
     }
 
-    func with(preChoice: PreparePreChoiceInput?, preparationToken: String?) -> StartContext {
+    func with(preparationToken: String?) -> StartContext {
         StartContext(
             entitlementId: entitlementId,
-            preChoice: preChoice,
             examTitle: examTitle,
             examKindLabel: examKindLabel,
             firstPartName: firstPartName,

@@ -17,11 +17,7 @@ object PrepareTestTags {
     const val HEADER_TITLE = "prepare_header_title"
     const val HEADER_SUMMARY = "prepare_header_summary"
 
-    const val PRE_CHOICE_SECTION = "prepare_pre_choice_section"
     const val NO_SERVING_OPTION_ALERT = "prepare_no_serving_option_alert"
-    const val SUBJECT_SECTION = "prepare_subject_section"
-    const val SUBJECT_PROGRESS = "prepare_subject_progress"
-    const val SELECTED_PATH_SUMMARY = "prepare_selected_path_summary"
 
     const val READY_SECTION = "prepare_ready_section"
     const val READY_ATTEMPTS_LEFT = "prepare_ready_attempts_left"
@@ -36,7 +32,6 @@ object PrepareTestTags {
     const val EXHAUSTED_BANNER = "prepare_exhausted_banner"
     const val START_ERROR_BANNER = "prepare_start_error_banner"
     const val START_BUTTON = "prepare_start_button"
-    const val START_HINT = "prepare_start_hint"
 
     const val STRUCTURE_SECTION = "prepare_structure_section"
     const val TIMING_BANNER = "prepare_timing_banner"
@@ -73,7 +68,5 @@ object PrepareTestTags {
     const val WAITING_RETRY_BUTTON = "attempt_waiting_retry_button"
     const val WAITING_RETRY_ERROR = "attempt_waiting_retry_error"
 
-    fun preChoiceOption(code: String): String = "prepare_pre_choice_option_$code"
-    fun subjectCheckbox(code: String): String = "prepare_subject_checkbox_$code"
     fun partRow(index: Int): String = "prepare_part_row_$index"
 }

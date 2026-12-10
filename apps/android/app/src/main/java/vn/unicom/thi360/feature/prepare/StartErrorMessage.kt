@@ -17,9 +17,7 @@ object StartErrorMessage {
         }
         return when (errorCode) {
             CODE_NO_ATTEMPTS_LEFT -> StartRefusal.NoAttemptsLeft
-            CODE_CHOICE_NOT_ALLOWED -> StartRefusal.ChoiceNotAllowed
             CODE_NO_SERVING_OPTION -> StartRefusal.NoServingOption
-            CODE_SUBJECTS_INVALID -> StartRefusal.SubjectsInvalid
             else -> StartRefusal.Generic
         }
     }
@@ -27,9 +25,7 @@ object StartErrorMessage {
     @StringRes
     fun messageRes(refusal: StartRefusal): Int = when (refusal) {
         StartRefusal.NoAttemptsLeft -> R.string.prepare_startErrors_NO_ATTEMPTS_LEFT
-        StartRefusal.ChoiceNotAllowed -> R.string.prepare_startErrors_CHOICE_NOT_ALLOWED
         StartRefusal.NoServingOption -> R.string.prepare_startErrors_NO_SERVING_OPTION
-        StartRefusal.SubjectsInvalid -> R.string.prepare_startErrors_SUBJECTS_INVALID
         StartRefusal.RateLimited -> R.string.prepare_startErrors_RATE_LIMITED
         StartRefusal.Generic -> R.string.prepare_startErrors_generic
     }
@@ -39,9 +35,7 @@ object StartErrorMessage {
 
     private const val HTTP_TOO_MANY_REQUESTS = 429
     private const val CODE_NO_ATTEMPTS_LEFT = "NO_ATTEMPTS_LEFT"
-    private const val CODE_CHOICE_NOT_ALLOWED = "CHOICE_NOT_ALLOWED"
     private const val CODE_NO_SERVING_OPTION = "NO_SERVING_OPTION"
-    private const val CODE_SUBJECTS_INVALID = "SUBJECTS_INVALID"
     private const val CODE_RATE_LIMITED = "RATE_LIMITED"
 }
 
