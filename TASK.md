@@ -452,6 +452,22 @@ Việc theo dõi sau (chưa tạo issue, ngoài phạm vi đặc tả chịu t�
 | `UNI-2938`: lỗi 502 hiếm của proxy `web-student` | 0–6 request mỗi lượt N = 1000, không tới API; một lần rơi vào request bắt đầu lượt. `perf/reports/2026-11-final.md` mục 8.2 |
 | Pool cơ sở dữ liệu khi đóng bài trùng chọn phần | Cả đợt 4 / 8 lượt chọn phần dồn có request chờ kết nối trong cửa sổ đóng bài (`PERF-5` đỉnh 3–8; lần đo cuối một lượt 10 chờ, 20 / 20 đang dùng), 0 timeout. `perf/reports/2026-11-final.md` mục 3 |
 
+## AI cho học viên — CR-1 phân tích luyện thi (`UNI-3148`, thuộc `UNI-3087`)
+
+| Task | Issue | Việc | Trạng thái |
+|---|---|---|---|
+| CR1-T0 | UNI-3152 | Hợp đồng dữ liệu CR-1: DTO, SPI, OpenAPI, JSON mẫu | merge PR #483 |
+| CR1-T1 | UNI-3153 | Backend phân tích: mức, dạng câu, độ khó, kỳ thi, ổn định, xu hướng, luyện tiếp | merge PR #483 |
+| CR1-T2 | UNI-3154 | Backend: khối Đánh giá lượt này | merge PR #483 |
+| CR1-T3 | UNI-3155 | Nhận xét AI v2 | merge PR #483 |
+| CR1-T4 | UNI-3156 | Web học viên: mức, khối mới, đánh giá lượt | merge PR #483 |
+| CR1-T5 | UNI-3157 | Android: mức, khối mới, đánh giá lượt | merge PR #483 |
+| CR1-T6 | UNI-3158 | iOS: mức, khối mới, đánh giá lượt | merge PR #483 |
+| CR1-T7 | UNI-3173 | Web: trình bày gọn Chưa đủ dữ liệu (R-23) | merge PR #483 |
+| CR1-T8 | UNI-3174 | Android: trình bày gọn Chưa đủ dữ liệu (R-23) | merge PR #483 |
+| CR1-T9 | UNI-3175 | iOS: trình bày gọn Chưa đủ dữ liệu (R-23) | merge PR #483 |
+| QA-CR1 | UNI-3159 | Nghiệm thu, PR, deploy (CI đầy đủ: người dùng chạy sau) | merge PR #483, deploy demo |
+
 ## Backlog
 
 | Issue | Việc | Ghi chú |
