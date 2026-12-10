@@ -43,13 +43,16 @@ it.each([false, true])("renders only public ticket times on list and detail (dea
   const {ticket} = fixture(false, hasDeadline ? "2026-01-04T00:00:00Z" : null);
   for (const view of ["list", "detail"] as const) {
     const page = renderWithProviders(<SupportWorkspace screen={view === "detail" ? {view, id:ticket.ticketId} : {view}}/>, options);
-    await screen.findByText(ticket.ticketId, {exact:false});
+    await (view === "detail"
+      ? screen.findByText(ticket.ticketId, {exact:false})
+      : screen.findByText("#" + ticket.ticketId.slice(0, 8)));
     await screen.findByText(en.supportFlow.closed);
     expect(page.container.querySelectorAll("time")).toHaveLength(hasDeadline ? 3 : 2);
     expect(page.container.querySelector('time[datetime="' + ticket.latestVisibleAt + '"]')).toBeVisible();
     expect(page.container.querySelector('time[datetime="' + ticket.internalDeadlineAt + '"]')).toBeNull();
     if (hasDeadline) expect(page.container.querySelector('time[datetime="' + ticket.publicDeadlineAt + '"]')).toBeVisible();
-    else expect(screen.getByText(en.supportFlow.deadlineUnavailable)).toBeVisible();
+    else if (view === "detail") expect(screen.getByText(en.supportFlow.deadlineUnavailable)).toBeVisible();
+    else expect(screen.queryByText(en.supportFlow.deadlineUnavailable)).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("link",{name:en.supportFlow.submit})).toBeNull();
     page.unmount();

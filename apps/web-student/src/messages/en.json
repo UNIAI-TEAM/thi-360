@@ -2089,7 +2089,20 @@
     "expired": "Cannot continue with the current session.",
     "deadlineUnavailable": "There is no published response deadline for this request.",
     "latest": "Latest public activity",
-    "pickFile": "Choose a file or drop it here"
+    "pickFile": "Choose a file or drop it here",
+    "listSubtitle": "Track the status of your support requests and recorded submission receipts.",
+    "receiptsSubtitle": "Submissions recorded by the system under your account.",
+    "tabsLabel": "Support views",
+    "errorTitle": "Couldn’t load the list",
+    "emptyDescription": "If you run into an issue with an order, exam attempt, or AI content, send a request here.",
+    "noMatchDescription": "Try another status or clear the filter to view all requests.",
+    "noReceiptsDescription": "Receipts appear here once your support submissions are recorded.",
+    "ticketFallbackTitle": "Request #{code}",
+    "receiptTitle": "Receipt #{code}",
+    "recorded": "Recorded",
+    "copyCode": "Copy request code {code}",
+    "copiedCode": "Request code copied",
+    "copyFailed": "Couldn’t copy request code"
   },
   "ai": {
     "status": {

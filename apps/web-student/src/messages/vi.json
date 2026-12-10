@@ -2089,7 +2089,20 @@
     "expired": "Không thể tiếp tục với phiên hiện tại.",
     "deadlineUnavailable": "Hiện chưa có hạn phản hồi riêng cho yêu cầu này.",
     "latest": "Trao đổi gần nhất",
-    "pickFile": "Chọn tệp hoặc kéo thả vào đây"
+    "pickFile": "Chọn tệp hoặc kéo thả vào đây",
+    "listSubtitle": "Theo dõi tiến độ xử lý các yêu cầu hỗ trợ và biên nhận đã gửi.",
+    "receiptsSubtitle": "Danh sách các lần gửi đã được hệ thống ghi nhận trong tài khoản của bạn.",
+    "tabsLabel": "Mục hỗ trợ",
+    "errorTitle": "Không tải được danh sách",
+    "emptyDescription": "Khi gặp vấn đề về đơn hàng, lượt thi hoặc nội dung AI, bạn có thể gửi yêu cầu tại đây.",
+    "noMatchDescription": "Thử chuyển sang trạng thái khác hoặc xóa bộ lọc để xem toàn bộ yêu cầu.",
+    "noReceiptsDescription": "Biên nhận sẽ xuất hiện sau khi yêu cầu hỗ trợ của bạn được hệ thống ghi nhận.",
+    "ticketFallbackTitle": "Yêu cầu #{code}",
+    "receiptTitle": "Biên nhận #{code}",
+    "recorded": "Đã ghi nhận",
+    "copyCode": "Sao chép mã phiếu {code}",
+    "copiedCode": "Đã sao chép mã phiếu",
+    "copyFailed": "Không sao chép được mã phiếu"
   },
   "ai": {
     "status": {
