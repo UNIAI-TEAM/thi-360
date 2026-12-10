@@ -46,4 +46,8 @@ public final class ExamErrorCodes {
     public static final String LISTING_COVER_MISSING = "LISTING_COVER_MISSING";
     /** 422 — bài có lựa chọn sau khi bắt đầu phải công bố mọi đường (E24, BS 8). */
     public static final String PUBLISH_ALL_PATHS_REQUIRED = "PUBLISH_ALL_PATHS_REQUIRED";
+    /** 422 — thiết lập tính giờ hoặc điều hướng (timing / navigationMode) không hợp lệ (UNI-3146). */
+    public static final String NAVIGATION_INVALID = "EXAM_NAVIGATION_INVALID";
+    /** 422 — bài có phần tự chọn mở sau khi bắt đầu nên không thể gộp thành một bài (UNI-3146). */
+    public static final String MERGE_NOT_ALLOWED = "EXAM_MERGE_NOT_ALLOWED";
 }

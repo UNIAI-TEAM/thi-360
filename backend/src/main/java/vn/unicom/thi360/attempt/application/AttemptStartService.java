@@ -448,7 +448,10 @@ public class AttemptStartService {
                         version.subjectItemId(),
                         timing,
                         navigationPolicy.resolve(
-                                version.kindCode(), timing, plan.plannedParts().size()),
+                                version.navigationMode(),
+                                version.kindCode(),
+                                timing,
+                                plan.plannedParts().size()),
                         plan.choices(),
                         seed,
                         generationToken,

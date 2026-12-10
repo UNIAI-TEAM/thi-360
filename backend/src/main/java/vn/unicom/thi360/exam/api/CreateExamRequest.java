@@ -52,13 +52,27 @@ public record CreateExamRequest(
         @Schema(description = "Các phần của bài Theo phần (một hoặc nhiều, UNI-3060); bắt buộc ít nhất một khi "
                 + "scope = PART. Máy chủ xếp theo thứ tự cấu trúc; thời lượng và thang điểm cộng theo các phần")
         @Size(max = 20)
-        List<@Size(max = 30) String> partCodes
+        List<@Size(max = 30) String> partCodes,
+        @Schema(description = "PER_PART | SHARED; bỏ trống để lấy mặc định theo mẫu/hồ sơ kỳ thi (UNI-3146)",
+                allowableValues = {"PER_PART", "SHARED"})
+        String timing,
+        @Schema(description = "SEQUENTIAL (chia nhiều phần) | FREE (gộp một bài); bỏ trống để giữ mặc định theo kỳ thi (UNI-3146)",
+                allowableValues = {"SEQUENTIAL", "FREE"})
+        String navigationMode
 ) {
+    /** Callers that omit explicit timing and navigationMode (defaults from template/profile). */
+    public CreateExamRequest(String kind, String scope, String partCode, String subjectCode, String code, String name,
+            Integer durationMinutes, BigDecimal maxScore, String description, String instructions, String buildMode,
+            List<ExamOverviewRequest.Row> overview, List<String> partCodes) {
+        this(kind, scope, partCode, subjectCode, code, name, durationMinutes, maxScore, description, instructions,
+                buildMode, overview, partCodes, null, null);
+    }
+
     /** Callers that name one part only (devdata builders, older tests). */
     public CreateExamRequest(String kind, String scope, String partCode, String subjectCode, String code, String name,
             Integer durationMinutes, BigDecimal maxScore, String description, String instructions, String buildMode,
             List<ExamOverviewRequest.Row> overview) {
         this(kind, scope, partCode, subjectCode, code, name, durationMinutes, maxScore, description, instructions,
-                buildMode, overview, null);
+                buildMode, overview, null, null, null);
     }
 }

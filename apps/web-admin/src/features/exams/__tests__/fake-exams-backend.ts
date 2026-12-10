@@ -3,7 +3,9 @@ import referenceFixture from "@/test/fixtures/content-reference.json";
 import type { ContentReference, ExamKindOption } from "@/features/content/types";
 import {
   combinationsForKind,
+  defaultNavigationMode,
   findTemplate,
+  hasAfterStartChoiceParts,
   latestTemplate as latestScopeTemplate,
   yearsDiffer,
 } from "../create-exam-schema";
@@ -13,6 +15,7 @@ import type {
   ExamBuildMode,
   ExamDetail,
   ExamKind,
+  ExamNavigationMode,
   ExamPart,
   ExamPartOption,
   ExamScope,
@@ -64,7 +67,9 @@ const AUTHOR = { id: "u-test", name: "Test Author" };
 export function examFixture(id: string): ExamDetail {
   const exam = data.exams.find((item) => item.id === id);
   if (!exam) throw new Error(`khong co bai mau ${id}`);
-  return structuredClone(exam);
+  const copy = structuredClone(exam);
+  copy.navigationMode ??= defaultNavigationMode(copy.kind, copy.timing, copy.parts.length);
+  return copy;
 }
 
 
@@ -102,6 +107,7 @@ export function toWireExam(exam: ExamDetail): WireDetail {
     partCodes: exam.partCodes ?? (exam.partCode ? [exam.partCode] : []),
     subjectCode: exam.subjectCode ?? undefined,
     timing: exam.timing,
+    navigationMode: exam.navigationMode ?? defaultNavigationMode(exam.kind, exam.timing, exam.parts.length),
     maxScore: exam.maxScore ?? undefined,
     referenceMax: exam.referenceMax ?? undefined,
     practiceScoring: exam.practiceScoring,
@@ -744,14 +750,21 @@ export class ExamsBackend {
     if (this.codeTaken(code)) return err(409, "EXAM_CODE_TAKEN");
     const template = this.latestTemplate(request);
     const kind = kindOption(request.kind);
-    const timing: ExamTiming = template?.timing ?? kind?.timing ?? "PER_PART";
+    const baseTiming: ExamTiming = template?.timing ?? kind?.timing ?? "PER_PART";
+    const timing: ExamTiming = (body.timing as ExamTiming | undefined) ?? baseTiming;
+    const parts = this.buildParts(request, template, timing);
+    const navigationMode: ExamNavigationMode =
+      (body.navigationMode as ExamNavigationMode | undefined) ?? defaultNavigationMode(request.kind, timing, parts.length);
+    if (parts.length > 1 && timing === "PER_PART" && navigationMode === "FREE") return err(422, "EXAM_NAVIGATION_INVALID");
+    if (navigationMode === "FREE" && hasAfterStartChoiceParts(request.kind, request.scope, parts)) {
+      return err(422, "EXAM_MERGE_NOT_ALLOWED");
+    }
     const shared = timing === "SHARED" ? ((body.durationMinutes as number | undefined) ?? template?.durationMinutes ?? null) : null;
     if (timing === "SHARED" && (shared === null || !Number.isInteger(shared) || shared <= 0)) return err(422, "EXAM_STRUCTURE_INVALID");
     const bodyScore = body.maxScore as number | undefined;
     if (bodyScore !== undefined && bodyScore !== null && (!Number.isFinite(bodyScore) || bodyScore <= 0)) return err(422, "EXAM_MAX_SCORE_INVALID");
     const maxScore = bodyScore ?? template?.maxScore ?? kind?.maxScore ?? null;
     if (maxScore === null) return err(422, "EXAM_MAX_SCORE_INVALID");
-    const parts = this.buildParts(request, template, timing);
     const detail: WireDetail = {
       id: this.nextId("ex"),
       code,
@@ -775,6 +788,7 @@ export class ExamsBackend {
       partCodes: request.partCodes ?? [],
       subjectCode: request.subjectCode ?? undefined,
       timing,
+      navigationMode,
       maxScore,
       referenceMax: kind?.referenceMax ?? undefined,
       practiceScoring: kind?.practiceScoring ?? "RAW",
@@ -876,14 +890,32 @@ export class ExamsBackend {
       if (this.edits.has(exam.id) && body.confirmReplace !== true) return err(409, "EXAM_STRUCTURE_REPLACE_CONFIRM");
     }
     const template = scopeChanged ? this.latestTemplate(request) : undefined;
-    const timing: ExamTiming = scopeChanged ? (template?.timing ?? kindOption(request.kind)?.timing ?? "PER_PART") : (exam.timing as ExamTiming);
-    const shared = timing === "SHARED" ? ((body.durationMinutes as number | undefined) ?? (scopeChanged ? (template?.durationMinutes ?? null) : (exam.durationMinutes ?? null))) : null;
+    const baseTiming: ExamTiming = scopeChanged ? (template?.timing ?? kindOption(request.kind)?.timing ?? "PER_PART") : (exam.timing as ExamTiming);
+    const timing: ExamTiming = (body.timing as ExamTiming | undefined) ?? baseTiming;
+    const rawParts = scopeChanged ? regenerateIds(this.buildParts(request, template, timing), slug(exam.id)) : mapExamDetail(exam).parts;
+    const normalizedParts = timing === "SHARED" ? rawParts.map((part) => ({ ...part, durationMinutes: null })) : rawParts;
+    const navigationMode: ExamNavigationMode =
+      (body.navigationMode as ExamNavigationMode | undefined) ??
+      (scopeChanged || body.timing !== undefined
+        ? defaultNavigationMode(request.kind, timing, normalizedParts.length)
+        : ((exam.navigationMode as ExamNavigationMode | undefined) ?? defaultNavigationMode(request.kind, timing, normalizedParts.length)));
+    if (normalizedParts.length > 1 && timing === "PER_PART" && navigationMode === "FREE") return err(422, "EXAM_NAVIGATION_INVALID");
+    if (navigationMode === "FREE" && hasAfterStartChoiceParts(request.kind, request.scope, normalizedParts)) {
+      return err(422, "EXAM_MERGE_NOT_ALLOWED");
+    }
+    const partDurationSum = rawParts.reduce((total, part) => total + (part.durationMinutes ?? 0), 0);
+    const shared =
+      timing === "SHARED"
+        ? ((body.durationMinutes as number | undefined) ??
+          (scopeChanged
+            ? (template?.durationMinutes ?? null)
+            : (exam.durationMinutes ?? (partDurationSum > 0 ? partDurationSum : null))))
+        : null;
     if (timing === "SHARED" && (shared === null || !Number.isInteger(shared) || shared <= 0)) return err(422, "EXAM_STRUCTURE_INVALID");
     const bodyScore = body.maxScore as number | undefined;
     if (bodyScore !== undefined && bodyScore !== null && (!Number.isFinite(bodyScore) || bodyScore <= 0)) return err(422, "EXAM_MAX_SCORE_INVALID");
-    const appParts = scopeChanged ? regenerateIds(this.buildParts(request, template, timing), slug(exam.id)) : undefined;
-    const parts = appParts ? (toApiParts(appParts) as WirePart[]) : exam.parts;
-    const summary = summaryFromParts(appParts ?? mapExamDetail(exam).parts, shared);
+    const parts = scopeChanged || timing === "SHARED" ? (toApiParts(normalizedParts) as WirePart[]) : exam.parts;
+    const summary = summaryFromParts(normalizedParts, shared);
     this.edits.delete(exam.id);
     this.touch(exam, {
       code,
@@ -898,6 +930,7 @@ export class ExamsBackend {
       partCodes: request.scope === "PART" ? (request.partCodes ?? []) : [],
       subjectCode: request.subjectCode ?? undefined,
       timing,
+      navigationMode,
       maxScore: bodyScore ?? (scopeChanged ? (template?.maxScore ?? kindOption(request.kind)?.maxScore ?? null) : exam.maxScore) ?? undefined,
       referenceMax: scopeChanged ? (kindOption(request.kind)?.referenceMax ?? undefined) : exam.referenceMax,
       practiceScoring: scopeChanged ? (kindOption(request.kind)?.practiceScoring ?? "RAW") : exam.practiceScoring,
@@ -961,6 +994,7 @@ export class ExamsBackend {
     this.touch(exam, {
       templateCode: template.code,
       timing: template.timing,
+      navigationMode: defaultNavigationMode(exam.kind as ExamKind, template.timing, parts.length),
       maxScore: template.maxScore ?? exam.maxScore,
       structureYear: template.structureYear ?? undefined,
       matrixYear: template.matrixYear ?? undefined,

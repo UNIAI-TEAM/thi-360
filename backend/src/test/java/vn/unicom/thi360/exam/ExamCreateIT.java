@@ -1078,6 +1078,86 @@ class ExamCreateIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    // ------------------------------------------------------------------ UNI-3146: chia nhiều phần / gộp một bài
+
+    @Test
+    void navigationModeDefaultsTransitionsAndAfterStartMergeLock() throws Exception {
+        // 1. TSA FULL mặc định: PER_PART + SEQUENTIAL
+        String tsaDefaultCode = "TSA-DEF-" + UUID.randomUUID().toString().substring(0, 8);
+        var tsaDefault = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"TSA\",\"scope\":\"FULL\",\"name\":\"TSA default\",\"code\":\""
+                                + tsaDefaultCode + "\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        assertThat(tsaDefault.path("timing").asText()).isEqualTo("PER_PART");
+        assertThat(tsaDefault.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+
+        // 2. PATCH TSA FULL sang gộp (FREE) → SHARED + tổng 150 phút + xóa duration từng phần
+        var tsaMerged = patchExam(tsaDefault.path("id").asText(),
+                "{\"navigationMode\":\"FREE\",\"expectedRevision\":" + tsaDefault.path("revision").asLong() + "}");
+        assertThat(tsaMerged.path("timing").asText()).isEqualTo("SHARED");
+        assertThat(tsaMerged.path("navigationMode").asText()).isEqualTo("FREE");
+        assertThat(tsaMerged.path("durationMinutes").asInt()).isEqualTo(150);
+        for (var part : tsaMerged.path("parts")) {
+            assertThat(part.hasNonNull("durationMinutes")).isFalse();
+        }
+
+        // 3. Tạo THPTQG Toán mặc định → SHARED + FREE; PATCH sang SEQUENTIAL + PER_PART
+        String thptCode = "THPT-NAV-" + UUID.randomUUID().toString().substring(0, 8);
+        var thpt = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"THPTQG\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\","
+                                + "\"name\":\"THPTQG nav\",\"code\":\"" + thptCode + "\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        assertThat(thpt.path("timing").asText()).isEqualTo("SHARED");
+        assertThat(thpt.path("navigationMode").asText()).isEqualTo("FREE");
+        assertThat(thpt.path("durationMinutes").asInt()).isEqualTo(90);
+
+        var thptSplit = patchExam(thpt.path("id").asText(),
+                "{\"timing\":\"PER_PART\",\"navigationMode\":\"SEQUENTIAL\",\"expectedRevision\":"
+                        + thpt.path("revision").asLong() + "}");
+        assertThat(thptSplit.path("timing").asText()).isEqualTo("PER_PART");
+        assertThat(thptSplit.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(thptSplit.hasNonNull("durationMinutes")).isFalse();
+
+        // 4. HSA FULL & QDA FULL (có phần tự chọn mở sau khi bắt đầu) bị chặn gộp (422 EXAM_MERGE_NOT_ALLOWED)
+        String hsaCode = "HSA-MRG-" + UUID.randomUUID().toString().substring(0, 8);
+        mockMvc.perform(post("/api/v1/admin/exams").with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"HSA\",\"scope\":\"FULL\",\"navigationMode\":\"FREE\","
+                                + "\"name\":\"HSA merge blocked\",\"code\":\"" + hsaCode + "\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EXAM_MERGE_NOT_ALLOWED"));
+
+        String qdaCode = "QDA-MRG-" + UUID.randomUUID().toString().substring(0, 8);
+        mockMvc.perform(post("/api/v1/admin/exams").with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"QDA\",\"scope\":\"FULL\",\"navigationMode\":\"FREE\","
+                                + "\"name\":\"QDA merge blocked\",\"code\":\"" + qdaCode + "\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EXAM_MERGE_NOT_ALLOWED"));
+
+        // 5. HSA PART (2 phần Toán + Văn, không có after-start choice) gộp được
+        String hsaPartCode = "HSAP-MRG-" + UUID.randomUUID().toString().substring(0, 8);
+        var hsaPartMerged = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"HSA\",\"scope\":\"PART\",\"partCodes\":[\"TOAN\",\"VAN\"],"
+                                + "\"navigationMode\":\"FREE\",\"name\":\"HSA part merged\",\"code\":\""
+                                + hsaPartCode + "\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        assertThat(hsaPartMerged.path("timing").asText()).isEqualTo("SHARED");
+        assertThat(hsaPartMerged.path("navigationMode").asText()).isEqualTo("FREE");
+        assertThat(hsaPartMerged.path("durationMinutes").asInt()).isEqualTo(135);
+    }
+
     private com.fasterxml.jackson.databind.JsonNode reloadMath(String id, String policy) throws Exception {
         return mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams/{id}/structure/template", id)
                         .with(asUser(Permissions.EXAM_MODIFY)).contentType(MediaType.APPLICATION_JSON)

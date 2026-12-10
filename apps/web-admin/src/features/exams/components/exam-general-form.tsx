@@ -13,6 +13,7 @@ import {
   notify,
   Skeleton,
   StatusChip,
+  Switch,
   Textarea,
 } from "@thi360/ui";
 import { ArrowRight, Info, Lock, Save, TriangleAlert } from "lucide-react";
@@ -44,10 +45,12 @@ import { overviewRowsFromParts } from "../create-exam-overview-structure";
 import { overviewRowLabel } from "../create-exam-row-label";
 import { type PendingInfoSave, useExamInfoSave } from "../create-exam-save";
 import {
+  defaultNavigationMode,
   EXAM_CODE_MAX,
   EXAM_DESCRIPTION_MAX,
   EXAM_NAME_MAX,
   type ExamInfoFormValues,
+  hasAfterStartChoiceParts,
   kindOptionFor,
   partNeedsSubject,
   resolveScope,
@@ -71,7 +74,7 @@ import { CreateExamScopeFields } from "./create-exam-scope-fields";
 import { type CreateExamIssue, CreateExamSummaryPanel, focusField } from "./create-exam-summary";
 import { ExamDraftLeaveDialog } from "./exam-draft-leave-dialog";
 import { ExamOverviewTable } from "./exam-overview-table";
-import { ExamName, reviewHref, richNodes } from "./exam-review-shared";
+import { reviewHref } from "./exam-review-shared";
 import { UnsavedChangesDialog, useUnsavedChangesGuard } from "@/features/shell/unsaved-changes-guard";
 import { ReloadStructureDialog } from "./reload-structure-dialog";
 import { EditorStepToolbar } from "./editor-step-toolbar";
@@ -278,6 +281,7 @@ function ExamGeneralFormBody({
   const permissions = usePermissions();
   const canModify = !permissions.isLoading && permissions.can("EXAM.MODIFY");
   const formId = useId();
+  const splitPartsId = useId();
   const lookup = useReferenceLookup(reference);
   const subjectName = lookup.subject;
   const kindLabel = useKindLabel();
@@ -313,6 +317,8 @@ function ExamGeneralFormBody({
   const [confirmReplace, setConfirmReplace] = useState<PendingInfoSave | null>(null);
   const [confirmReplaceIntent, setConfirmReplaceIntent] = useState<"continue" | "review" | "exit" | "leave">("continue");
   const [cellEdits, setCellEdits] = useState<CellEdits>({});
+  const cachedPartDurationsRef = useRef<Record<string, string>>({});
+  const cachedSharedDurationRef = useRef<number>(0);
   const [scopeTouched, setScopeTouched] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [fromReview] = useState(() => (typeof window !== "undefined" ? isFromReview(window.location.search) : false));
@@ -374,6 +380,7 @@ function ExamGeneralFormBody({
       subjectCode: initial.selection.subjectCode,
       buildMode: initial.selection.buildMode,
       timing: initialDefaults.timing,
+      navigationMode: initialDefaults.navigationMode,
       sharedDuration: initialDefaults.sharedDuration,
       maxScore: initialDefaults.maxScore,
       yearsConfirmed: false,
@@ -412,6 +419,22 @@ function ExamGeneralFormBody({
     : defaults.pointsByPart;
   const vact = selection.kind === "VACT";
   const reviewLayout = selection.scope === "SUBJECT" && selection.buildMode === "REVIEW";
+  const partRowCount = useMemo(() => rows.filter((row) => row.kind === "part").length, [rows]);
+  const mergeLocked = useMemo(
+    () => hasAfterStartChoiceParts(selection.kind, selection.scope, editingSaved ? (structure?.parts ?? exam?.parts ?? []) : (template?.parts ?? [])),
+    [selection.kind, selection.scope, editingSaved, structure, exam, template],
+  );
+  const showSplitToggle =
+    !reviewLayout &&
+    templatesStatus !== "loading" &&
+    !(editingSaved && structureLoading && !structure) &&
+    partRowCount >= 2;
+  const isSplitParts = values.navigationMode !== "FREE";
+  const splitDescription = mergeLocked
+    ? tOverview("splitParts.lockedAfterStart")
+    : isSplitParts
+      ? tOverview(values.timing === "SHARED" ? "splitParts.onShared" : "splitParts.onPerPart")
+      : tOverview("splitParts.off");
   // V-ACT nhiều phần hiện tỷ lệ trong phần; từ uniworkos 1765 bài Toàn bài không còn khóa số câu nhưng vẫn giữ cột này.
   const showPartPercent = vact && ((editingSaved ? (structure?.parts ?? exam?.parts) : template?.parts)?.length ?? 0) > 1;
   const showPercents =
@@ -539,6 +562,8 @@ function ExamGeneralFormBody({
       setConfirmReplace(null);
       setLiveMessage(message);
       setCellEdits({});
+    cachedPartDurationsRef.current = {};
+    cachedSharedDurationRef.current = 0;
       setScopeTouched(false);
       setTakenCodes(new Set());
       const latest = savedDetail ?? exam;
@@ -582,6 +607,8 @@ function ExamGeneralFormBody({
     const nextValues = backToSaved && baseValues ? baseValues : { ...nextDefaults, yearsConfirmed: false };
     const dirty = markDirty ? ({ shouldDirty: true } as const) : {};
     if (markDirty) setScopeTouched(true);
+    cachedPartDurationsRef.current = {};
+    cachedSharedDurationRef.current = 0;
     setSelection(next);
     if (!backToSaved) setDraftRows(loaded.rows);
     setSharedText(formatShared(nextValues.sharedDuration));
@@ -592,6 +619,7 @@ function ExamGeneralFormBody({
     setValue("partCodes", next.partCodes, { ...dirty, shouldValidate: isSubmitted });
     setValue("subjectCode", next.subjectCode, { ...dirty, shouldValidate: isSubmitted });
     setValue("timing", nextValues.timing, dirty);
+    setValue("navigationMode", nextValues.navigationMode, dirty);
     setValue("sharedDuration", nextValues.sharedDuration, dirty);
     setValue("maxScore", nextValues.maxScore, dirty);
     setValue("yearsConfirmed", nextValues.yearsConfirmed, dirty);
@@ -638,9 +666,96 @@ function ExamGeneralFormBody({
     reloadForTemplates();
   }, [templatesStatus]);
 
+  const handleSplitPartsChange = (checked: boolean) => {
+    if (lockForm || previewOnly || mergeLocked) return;
+    if (!checked) {
+      const partRows = rows.filter((row) => row.kind === "part");
+      const snapshot: Record<string, string> = {};
+      let sumMinutes = 0;
+      for (const row of partRows) {
+        if (row.durationMinutes.trim() !== "") {
+          snapshot[row.key] = row.durationMinutes;
+        }
+        const parsed = parseNumber(row.durationMinutes);
+        if (Number.isInteger(parsed) && parsed > 0) sumMinutes += parsed;
+      }
+      if (Object.keys(snapshot).length > 0) {
+        cachedPartDurationsRef.current = snapshot;
+      }
+      const nextShared =
+        values.timing === "SHARED"
+          ? values.sharedDuration
+          : sumMinutes > 0
+            ? sumMinutes
+            : cachedSharedDurationRef.current > 0
+              ? cachedSharedDurationRef.current
+              : defaults.sharedDuration;
+      setValue("navigationMode", "FREE", { shouldDirty: true });
+      setValue("timing", "SHARED", { shouldDirty: true });
+      setSharedText(formatShared(nextShared));
+      setValue("sharedDuration", nextShared, { shouldDirty: true, shouldValidate: isSubmitted });
+      if (editingSaved) {
+        setCellEdits((current) => {
+          const next: CellEdits = {};
+          for (const [key, entry] of Object.entries(current)) {
+            const rest = { ...entry };
+            delete rest.durationMinutes;
+            if (Object.keys(rest).length > 0) next[key] = rest;
+          }
+          return next;
+        });
+      }
+      return;
+    }
+
+    if (values.sharedDuration > 0) {
+      cachedSharedDurationRef.current = values.sharedDuration;
+    }
+    const naturalTiming = template?.timing ?? kindOptionFor(kinds, selection.kind)?.timing ?? "PER_PART";
+    const naturalNav = defaultNavigationMode(selection.kind, naturalTiming, partRowCount);
+    const nextTiming = naturalTiming === "SHARED" && naturalNav === "SEQUENTIAL" ? "SHARED" : "PER_PART";
+    setValue("navigationMode", "SEQUENTIAL", { shouldDirty: true });
+    setValue("timing", nextTiming, { shouldDirty: true, shouldValidate: isSubmitted });
+    if (nextTiming === "PER_PART") {
+      const cached = cachedPartDurationsRef.current;
+      const partRows = rows.filter((row) => row.kind === "part");
+      const allBlank = partRows.every((row) => row.durationMinutes.trim() === "");
+      if (editingSaved) {
+        if (Object.keys(cached).length > 0) {
+          setCellEdits((current) => {
+            const next = { ...current };
+            for (const row of partRows) {
+              const restored = cached[row.key];
+              if (restored !== undefined) next[row.key] = { ...next[row.key], durationMinutes: restored };
+            }
+            return next;
+          });
+        } else if (allBlank && appliedTemplate && appliedTemplate.parts.length === partRows.length) {
+          setCellEdits((current) => {
+            const next = { ...current };
+            for (const row of partRows) {
+              const tplDuration = row.partIndex !== undefined ? appliedTemplate.parts[row.partIndex]?.durationMinutes : null;
+              if (tplDuration != null && tplDuration > 0) {
+                next[row.key] = { ...next[row.key], durationMinutes: String(tplDuration) };
+              }
+            }
+            return next;
+          });
+        }
+      } else if (Object.keys(cached).length > 0) {
+        setDraftRows((current) =>
+          current.map((row) => (cached[row.key] !== undefined ? { ...row, durationMinutes: cached[row.key]! } : row)),
+        );
+      }
+    }
+  };
+
   // Bài ôn theo môn không gửi bảng tổng quan (uniworkos 1771): bảng ẩn nên các dòng của mẫu không chặn lưu.
   const suppressOverviewIssues = previewOnly || lockForm || reviewLayout;
-  const overviewIssues = useMemo(() => (suppressOverviewIssues ? [] : validateOverview(rows)), [suppressOverviewIssues, rows]);
+  const overviewIssues = useMemo(
+    () => (suppressOverviewIssues ? [] : validateOverview(rows, values.timing)),
+    [suppressOverviewIssues, rows, values.timing],
+  );
   const cellIssues = useMemo(() => {
     if (suppressOverviewIssues) return NO_CELL_ISSUES;
     const map = new Map<string, { questionCount?: string; durationMinutes?: string; maxPoints?: string }>();
@@ -683,6 +798,8 @@ function ExamGeneralFormBody({
     setSharedText(formatShared(savedValues.sharedDuration));
     setMaxScoreText(formatScore(savedValues.maxScore));
     setCellEdits({});
+    cachedPartDurationsRef.current = {};
+    cachedSharedDurationRef.current = 0;
     setTakenCodes(new Set());
     setSubmitError(null);
     setHeld(false);
@@ -783,9 +900,10 @@ function ExamGeneralFormBody({
           description: submitted.description,
           instructions: submitted.instructions,
           timing: submitted.timing,
+          navigationMode: submitted.navigationMode,
           sharedDuration: submitted.timing === "SHARED" ? submitted.sharedDuration : null,
           maxScore: showPoints ? (totals.maxPoints ?? submitted.maxScore) : submitted.maxScore,
-          overview: overviewDiff(rows),
+          overview: overviewDiff(rows, submitted.timing),
         });
 
         try {
@@ -1047,24 +1165,33 @@ function ExamGeneralFormBody({
               </div>
             </FormSection>
 
-            <FormSection
-              mode={mode}
-              step={3}
-              title={tOverview("title")}
-              description={
-                templatesStatus === "loading"
-                  ? undefined
-                  : reviewLayout
-                    ? tOverview("descriptionReview")
-                    : previewOnly
-                      ? tGeneral("overview.pendingDescription")
-                      : templateName(template)
-                        ? richNodes(tOverview, "description", { template: <ExamName>{templateName(template) ?? ""}</ExamName> })
-                        : mode === "edit"
-                          ? tGeneral("overview.description")
-                          : tOverview("descriptionNoTemplate")
-              }
-            >
+            <FormSection mode={mode} step={3} title={tOverview("title")}>
+              {templatesStatus !== "loading" && reviewLayout && (
+                <p className="text-body text-text-muted">{tOverview("descriptionReview")}</p>
+              )}
+              {templatesStatus !== "loading" && !reviewLayout && previewOnly && (
+                <p className="text-body text-text-muted">{tGeneral("overview.pendingDescription")}</p>
+              )}
+              {showSplitToggle && (
+                <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-subtle/50 px-4 py-3">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span id={`${splitPartsId}-label`} className="text-body font-medium text-text">
+                      {tOverview("splitParts.label")}
+                    </span>
+                    <span id={`${splitPartsId}-description`} className="text-caption text-text-muted">
+                      {splitDescription}
+                    </span>
+                  </div>
+                  <Switch
+                    checked={isSplitParts}
+                    disabled={lockForm || previewOnly || mergeLocked}
+                    onCheckedChange={handleSplitPartsChange}
+                    aria-labelledby={`${splitPartsId}-label`}
+                    aria-describedby={`${splitPartsId}-description`}
+                    data-testid="overview-split-parts-switch"
+                  />
+                </div>
+              )}
               <div data-field="yearsConfirmed">
                 <Controller
                   control={control}

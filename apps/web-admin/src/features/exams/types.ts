@@ -17,6 +17,7 @@ type Schema = components["schemas"];
 
 export type ExamKind = string;
 export const EXAM_KINDS = ["HSA", "QDA", "BCA", "VACT", "SPT", "SP2E", "THPTQG", "HSCA", "VSAT", "TSA"] as const;
+export type ExamNavigationMode = "SEQUENTIAL" | "FREE";
 export type ExamStatus = "DRAFT" | "PUBLISHED" | "DISCONTINUED";
 export type ExamCheckStatus = "UNCHECKED" | "VALID" | "INVALID" | "NEEDS_RECHECK";
 export type ExamDeleteBlockReason =
@@ -289,6 +290,7 @@ export interface ExamVersion {
 }
 
 export interface ExamDetail extends Omit<ExamSummary, "deletable" | "deleteBlockReason"> {
+  navigationMode?: ExamNavigationMode;
   description: string | null;
   instructions: string | null;
   templateCode: string | null;
@@ -420,6 +422,8 @@ export interface CreateExamRequest {
   partCodes?: string[] | null;
   subjectCode?: string | null;
   buildMode?: ExamBuildMode | null;
+  timing?: ExamTiming | null;
+  navigationMode?: ExamNavigationMode | null;
   description: string | null;
   instructions?: string | null;
   durationMinutes?: number | null;
@@ -435,6 +439,8 @@ export interface UpdateExamInfoRequest {
   partCodes?: string[] | null;
   subjectCode?: string | null;
   buildMode?: ExamBuildMode | null;
+  timing?: ExamTiming | null;
+  navigationMode?: ExamNavigationMode | null;
   description?: string | null;
   instructions?: string | null;
   durationMinutes?: number | null;

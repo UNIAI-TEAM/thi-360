@@ -46,6 +46,8 @@ public class Exam {
     private boolean yearsConfirmed;
     @Column(nullable = false)
     private String timing;
+    @Column(name = "navigation_mode", nullable = false)
+    private String navigationMode = "SEQUENTIAL";
     @Column(name = "duration_minutes")
     private Integer durationMinutes;
     @Column(name = "max_score", precision = 10, scale = 4)
@@ -138,6 +140,7 @@ public class Exam {
     public Integer getMatrixYear() { return matrixYear; }
     public boolean isYearsConfirmed() { return yearsConfirmed; }
     public String getTiming() { return timing; }
+    public String getNavigationMode() { return navigationMode; }
     public Integer getDurationMinutes() { return durationMinutes; }
     public BigDecimal getMaxScore() { return maxScore; }
     public BigDecimal getReferenceMax() { return referenceMax; }
@@ -173,6 +176,18 @@ public class Exam {
         this.durationMinutes = durationMinutes;
         this.maxScore = maxScore;
         touch(actorId, now);
+    }
+
+    public void applyTimingAndNavigation(String timing, String navigationMode, Integer durationMinutes,
+            UUID actorId, Instant now) {
+        this.timing = timing;
+        this.navigationMode = navigationMode;
+        this.durationMinutes = durationMinutes;
+        touch(actorId, now);
+    }
+
+    public void setNavigationMode(String navigationMode) {
+        this.navigationMode = navigationMode;
     }
 
     public void applyScoringProfile(BigDecimal referenceMax, String practiceScoring) {
@@ -232,6 +247,7 @@ public class Exam {
         this.matrixYear = source.matrixYear;
         this.yearsConfirmed = source.yearsConfirmed;
         this.timing = source.timing;
+        this.navigationMode = source.navigationMode;
         this.durationMinutes = source.durationMinutes;
         this.maxScore = source.maxScore;
         this.referenceMax = source.referenceMax;

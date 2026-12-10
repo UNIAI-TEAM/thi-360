@@ -5118,7 +5118,6 @@
         "essayValue": "Has essay questions, graded by hand"
       },
       "overview": {
-        "description": "Numbers come from the exam's saved structure; edit them on the row, then press Save. Changing a number here does not change the question groups or the matrix: if a part's count no longer matches its allocation, the Structure step flags the mismatch for you to redistribute.",
         "pendingDescription": "You picked another scope: the table shows the latest template's numbers, read-only. They load when you confirm reloading the structure.",
         "pendingEmpty": "The new scope has no template yet: after reloading, the structure is empty.",
         "empty": "The exam has no parts yet. Add parts in the Structure step.",
@@ -7341,6 +7340,8 @@
           "EXAM_INSTRUCTIONS_UNSAFE": "The exam instructions contain content that is not allowed. Fix it and try again.",
           "EXAM_KIND_UNKNOWN": "The exam type is not valid. Choose the exam type again.",
           "EXAM_MAX_SCORE_INVALID": "The maximum score must be greater than 0.",
+          "EXAM_MERGE_NOT_ALLOWED": "This exam has an elective section unlocked after finishing the previous section, so parts cannot be merged.",
+          "EXAM_NAVIGATION_INVALID": "Timing or section navigation setting is invalid.",
           "EXAM_PART_OR_SUBJECT_REQUIRED": "Choose the part or subject of the exam.",
           "EXAM_SCOPE_NOT_ALLOWED": "This exam type does not allow the chosen scope. Choose another scope.",
           "EXAM_STRUCTURE_INVALID": "The overview structure is not valid. Check the question counts, durations and points in the table, then try again.",
@@ -7425,11 +7426,16 @@
       },
       "overview": {
         "title": "Overview structure",
-        "description": "Numbers come from the default template “{template}”; edit them right on the row. Changing a number here does not reload the template.",
         "descriptionReview": "A review exam has no structure to declare here. Question count, duration, score scale and the subject matrix are set in step 2.",
         "reviewTemplate": "{kind} review template",
-        "descriptionNoTemplate": "No default template: enter the question counts, durations and points of the parts right on the row.",
         "noTemplate": "There is no default template for this choice. You can still create the exam: its structure holds only the parts in the table, with no groups yet.",
+        "splitParts": {
+          "label": "Split exam into sections",
+          "onPerPart": "Learners finish each section before moving to the next, with a separate timer per section.",
+          "onShared": "Learners finish each section before moving to the next, under one shared timer.",
+          "off": "Merged into one test: all sections open together under one shared timer with free switching.",
+          "lockedAfterStart": "This exam has an elective section unlocked after finishing the previous section, so it always stays split."
+        },
         "regionLabel": "Exam structure overview table",
         "loading": "Loading the overview table",
         "loadError": {

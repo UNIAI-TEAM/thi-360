@@ -203,6 +203,7 @@ export function examDetailWire(overrides: Partial<ExamDetailWire> = {}): ExamDet
     hasEnglishOption: false,
     combinationCount: 0,
     timing: "PER_PART",
+    navigationMode: "SEQUENTIAL",
     practiceScoring: "RAW",
     hasEssay: false,
     attemptCount: 0,

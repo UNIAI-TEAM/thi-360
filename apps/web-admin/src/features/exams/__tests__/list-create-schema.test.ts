@@ -59,6 +59,7 @@ function toRequest(input: ExamInfoFormValues, overview: ExamOverviewRow[] = []) 
     description: input.description,
     instructions: input.instructions,
     timing: input.timing,
+    navigationMode: input.navigationMode,
     sharedDuration: input.timing === "SHARED" ? input.sharedDuration : null,
     maxScore: input.maxScore,
     overview,
@@ -74,6 +75,7 @@ function values(overrides: Partial<ExamInfoFormValues> = {}): ExamInfoFormValues
     partCodes: [],
     subjectCode: "",
     timing: "PER_PART",
+    navigationMode: "SEQUENTIAL",
     sharedDuration: 0,
     maxScore: 150,
     yearsConfirmed: false,
@@ -144,7 +146,7 @@ describe("bảy kỳ thi: mẫu nạp vào trang Tạo bài thi và Thông tin c
   it("BCA: thời lượng chung 180 phút, điểm 25/60/15, bảng tổng quan khớp mẫu", () => {
     const bcaTemplate = template("BCA_FULL");
     const defaults = scopeDefaults(bcaTemplate, kindOption("BCA"), "FULL");
-    expect(defaults).toEqual({ timing: "SHARED", sharedDuration: 180, maxScore: 100, pointsByPart: true });
+    expect(defaults).toEqual({ timing: "SHARED", navigationMode: "SEQUENTIAL", sharedDuration: 180, maxScore: 100, pointsByPart: true });
     const rows = overviewRowsFromTemplate(bcaTemplate, "FULL");
     expect(rows.filter((row) => row.kind === "part").map((row) => [row.questionCount, row.maxPoints])).toEqual([
       ["1", "25"],
@@ -291,6 +293,7 @@ describe("bảy kỳ thi: mẫu nạp vào trang Tạo bài thi và Thông tin c
   it("môn chưa có mẫu: thang điểm mặc định theo kỳ thi", () => {
     expect(scopeDefaults(undefined, kindOption("SPT"), "SUBJECT")).toEqual({
       timing: "PER_PART",
+      navigationMode: "SEQUENTIAL",
       sharedDuration: 0,
       maxScore: 10,
       pointsByPart: false,

@@ -6,11 +6,15 @@ import vn.unicom.thi360.attempt.domain.AttemptTiming;
 import vn.unicom.thi360.attempt.domain.NavigationMode;
 
 /**
- * Policy governing per-exam-kind attempt navigation rules (BS §4, LT L7/F7/F19, AT-8).
+ * Policy governing attempt navigation rules (BS §4, LT L7/F7/F19, AT-8, UNI-3146).
  *
- * <p>THPTQG attempts run in {@link NavigationMode#FREE}: all required parts open on start with a
- * shared deadline, manual part finishing is rejected ({@code 409 PART_FINISH_NOT_ALLOWED}), and
- * submission is permitted from any part. All other exam kinds stay {@link NavigationMode#SEQUENTIAL}.
+ * <p>{@link NavigationMode#FREE}: all non-after-start parts open on start with a shared deadline,
+ * manual part finishing is rejected ({@code 409 PART_FINISH_NOT_ALLOWED}), and submission is
+ * permitted from any part. {@link NavigationMode#SEQUENTIAL}: parts run sequentially.
+ *
+ * <p>Prefers the exam-level {@code navigationMode} snapshotted into {@code exam_version.config}
+ * (UNI-3146), falling back to the legacy exam-kind default ({@code THPTQG} = {@code FREE}, others =
+ * {@code SEQUENTIAL}) only for versions published before {@code navigationMode} existed.
  */
 @Component
 public class AttemptNavigationPolicy {
@@ -23,7 +27,7 @@ public class AttemptNavigationPolicy {
         return DEFAULT;
     }
 
-    /** Static convenience helper resolving the navigation mode for an exam kind code. */
+    /** Legacy fallback resolving the default navigation mode from an exam kind code. */
     public static NavigationMode resolveModeForExamKind(String examKindCode) {
         if (examKindCode == null) {
             return NavigationMode.SEQUENTIAL;
@@ -34,24 +38,50 @@ public class AttemptNavigationPolicy {
                 : NavigationMode.SEQUENTIAL;
     }
 
-    /** Resolves the snapshotted {@link NavigationMode} for an exam kind code at attempt start. */
+    /** Legacy fallback resolving the default navigation mode from an exam kind code. */
     public NavigationMode resolveForExamKind(String examKindCode) {
         return resolveModeForExamKind(examKindCode);
     }
 
     /**
-     * Resolves the snapshotted {@link NavigationMode} for an exam kind, timing mode, and part count
-     * at prepare/start time (BS §4, R1-4). Multi-part {@link AttemptTiming#PER_PART} attempts stay
-     * {@link NavigationMode#SEQUENTIAL} so independent per-part timers never run concurrently, while
-     * single-part {@code THPTQG} {@code PER_PART} exams and all {@code SHARED} {@code THPTQG} exams
-     * resolve to {@link NavigationMode#FREE}.
+     * Resolves the snapshotted {@link NavigationMode} from the published version's configured
+     * {@code examNavigationMode} (falling back to {@code examKindCode} when absent), combined with
+     * timing mode and part count (BS §4, R1-4, UNI-3146). Multi-part {@link AttemptTiming#PER_PART}
+     * attempts always stay {@link NavigationMode#SEQUENTIAL} so independent per-part timers never
+     * run concurrently.
      */
-    public NavigationMode resolve(String examKindCode, AttemptTiming timing, int partCount) {
-        if (resolveForExamKind(examKindCode) == NavigationMode.FREE
+    public NavigationMode resolve(
+            String examNavigationMode,
+            String examKindCode,
+            AttemptTiming timing,
+            int partCount) {
+        NavigationMode configured = parseConfiguredMode(examNavigationMode);
+        NavigationMode preferred =
+                configured != null ? configured : resolveForExamKind(examKindCode);
+        if (preferred == NavigationMode.FREE
                 && (timing == AttemptTiming.SHARED || partCount <= 1)) {
             return NavigationMode.FREE;
         }
         return NavigationMode.SEQUENTIAL;
+    }
+
+    /** Legacy 3-arg overload for callers/versions without an exam-level {@code navigationMode}. */
+    public NavigationMode resolve(String examKindCode, AttemptTiming timing, int partCount) {
+        return resolve(null, examKindCode, timing, partCount);
+    }
+
+    private static NavigationMode parseConfiguredMode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().toUpperCase(Locale.ROOT);
+        if ("FREE".equals(normalized)) {
+            return NavigationMode.FREE;
+        }
+        if ("SEQUENTIAL".equals(normalized)) {
+            return NavigationMode.SEQUENTIAL;
+        }
+        return null;
     }
 
     /** Returns {@code true} when all non-after-start parts should open immediately on start. */

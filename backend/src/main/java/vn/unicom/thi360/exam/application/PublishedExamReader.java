@@ -412,7 +412,7 @@ public class PublishedExamReader implements PublishedExamPort {
                 decimal(config, "referenceMax"), text(config, "practiceScoring"), listing(config),
                 List.copyOf(mappedParts), List.copyOf(combinations), List.copyOf(omitted),
                 List.copyOf(row.publishedPaths()), List.copyOf(row.servingPaths()), text(config, "instructions"),
-                ExamPartCodes.fromConfig(config));
+                ExamPartCodes.fromConfig(config), text(config, "navigationMode"));
     }
 
     private Listing listing(JsonNode config) {

@@ -229,7 +229,7 @@ export function rowsDifferFromTemplate(rows: readonly OverviewRow[]): boolean {
 }
 
 /** Dòng `overview` của `POST /exams`: chỉ dòng có ô khác mẫu, chỉ ô khác. */
-export function overviewDiff(rows: readonly OverviewRow[]): ExamOverviewRow[] {
+export function overviewDiff(rows: readonly OverviewRow[], timing?: ExamTiming): ExamOverviewRow[] {
   const diff: ExamOverviewRow[] = [];
   for (const row of rows) {
     if (row.kind === "block") continue;
@@ -240,8 +240,10 @@ export function overviewDiff(rows: readonly OverviewRow[]): ExamOverviewRow[] {
     if (row.subjectCode && row.kind === "section") out.subjectCode = row.subjectCode;
     const count = row.group || row.kind === "omitted" ? null : numberOrNull(row.questionCount);
     if (count !== null && count !== row.base.questionCount) out.questionCount = count;
-    const duration = numberOrNull(row.durationMinutes);
-    if (duration !== null && duration !== row.base.durationMinutes) out.durationMinutes = duration;
+    if (timing !== "SHARED") {
+      const duration = numberOrNull(row.durationMinutes);
+      if (duration !== null && duration !== row.base.durationMinutes) out.durationMinutes = duration;
+    }
     const points = numberOrNull(row.maxPoints);
     if (points !== null && points !== row.base.maxPoints) out.maxPoints = points;
     if (out.questionCount !== undefined || out.durationMinutes !== undefined || out.maxPoints !== undefined) diff.push(out);
@@ -257,7 +259,7 @@ export interface OverviewIssue {
   code: OverviewIssueCode;
 }
 
-export function validateOverview(rows: readonly OverviewRow[]): OverviewIssue[] {
+export function validateOverview(rows: readonly OverviewRow[], timing?: ExamTiming): OverviewIssue[] {
   const issues: OverviewIssue[] = [];
   const integer = (text: string) => {
     const value = numberOrNull(text);
@@ -265,7 +267,9 @@ export function validateOverview(rows: readonly OverviewRow[]): OverviewIssue[] 
   };
   for (const row of rows) {
     if (!integer(row.questionCount)) issues.push({ rowKey: row.key, field: "questionCount", code: "countInvalid" });
-    if (!integer(row.durationMinutes)) issues.push({ rowKey: row.key, field: "durationMinutes", code: "durationInvalid" });
+    if (timing !== "SHARED" && !integer(row.durationMinutes)) {
+      issues.push({ rowKey: row.key, field: "durationMinutes", code: "durationInvalid" });
+    }
     const points = numberOrNull(row.maxPoints);
     if (row.maxPoints.trim() !== "" && (points === null || points <= 0)) {
       issues.push({ rowKey: row.key, field: "maxPoints", code: "pointsInvalid" });

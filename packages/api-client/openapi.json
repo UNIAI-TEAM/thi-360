@@ -7030,6 +7030,11 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "navigationMode" : {
+            "description" : "SEQUENTIAL (chia nhiều phần) | FREE (gộp một bài); bỏ trống để giữ mặc định theo kỳ thi (UNI-3146)",
+            "enum" : [ "SEQUENTIAL", "FREE" ],
+            "type" : "string"
+          },
           "overview" : {
             "description" : "Cấu trúc tổng quan",
             "items" : {
@@ -7063,6 +7068,11 @@
             "description" : "Mã môn; bắt buộc khi kỳ thi mẫu theo môn (templateBy = SUBJECT)",
             "maxLength" : 30,
             "minLength" : 0,
+            "type" : "string"
+          },
+          "timing" : {
+            "description" : "PER_PART | SHARED; bỏ trống để lấy mặc định theo mẫu/hồ sơ kỳ thi (UNI-3146)",
+            "enum" : [ "PER_PART", "SHARED" ],
             "type" : "string"
           }
         },
@@ -9167,6 +9177,11 @@
           "name" : {
             "type" : "string"
           },
+          "navigationMode" : {
+            "description" : "SEQUENTIAL (chia nhiều phần) | FREE (gộp một bài)",
+            "enum" : [ "SEQUENTIAL", "FREE" ],
+            "type" : "string"
+          },
           "partCode" : {
             "description" : "Phần đầu tiên khi scope = PART (giữ cho nơi đọc một mã); dùng partCodes",
             "type" : "string"
@@ -9252,7 +9267,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "attemptCount", "check", "code", "combinationCount", "hasEnglishOption", "hasEssay", "hasUnpublishedChanges", "id", "kind", "name", "partCodes", "parts", "practiceScoring", "questionCount", "revision", "scope", "status", "timing", "updatedAt", "versions", "yearsConfirmed" ],
+        "required" : [ "attemptCount", "check", "code", "combinationCount", "hasEnglishOption", "hasEssay", "hasUnpublishedChanges", "id", "kind", "name", "navigationMode", "partCodes", "parts", "practiceScoring", "questionCount", "revision", "scope", "status", "timing", "updatedAt", "versions", "yearsConfirmed" ],
         "type" : "object"
       },
       "ExamDiscontinueRequest" : {
@@ -22248,6 +22263,11 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "navigationMode" : {
+            "description" : "SEQUENTIAL (chia nhiều phần) | FREE (gộp một bài); null = giữ nguyên (UNI-3146)",
+            "enum" : [ "SEQUENTIAL", "FREE" ],
+            "type" : "string"
+          },
           "partCode" : {
             "deprecated" : true,
             "description" : "Mã một phần (cách gửi cũ); dùng partCodes. Bỏ qua khi partCodes có giá trị",
@@ -22290,6 +22310,11 @@
             "description" : "Mã môn",
             "maxLength" : 30,
             "minLength" : 0,
+            "type" : "string"
+          },
+          "timing" : {
+            "description" : "PER_PART | SHARED; null = giữ nguyên (hoặc theo mẫu khi đổi phạm vi, UNI-3146)",
+            "enum" : [ "PER_PART", "SHARED" ],
             "type" : "string"
           },
           "yearsConfirmed" : {

@@ -1812,7 +1812,56 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
         }
     }
 
+    @Test
+    void examNavigationModeOverridesKindDefaultForBothSequentialThptqgAndFreeNonThptqg() throws Exception {
+        // 1. THPTQG configured as SEQUENTIAL (shared clock) runs sequentially instead of hardcoded FREE (UNI-3146).
+        PublishedExam seqThptqg = publishThptqgMath2025Exam("SHARED", "SEQUENTIAL");
+        UUID seqUser = createStudent("uni3146-seq-thptqg");
+        GrantOrderResult.Line seqGrant = grant(seqUser, seqThptqg.examId(), seqThptqg.versionNo(), 2, List.of());
+
+        AttemptPrepareResponse seqPrepare = getPrepare(seqUser, seqGrant.entitlementId());
+        assertThat(seqPrepare.navigationMode()).isEqualTo(NavigationMode.SEQUENTIAL);
+
+        UUID seqAttemptId = startAndAwaitInProgress(seqUser, seqGrant.entitlementId(), "uni3146-seq-start", null);
+        Attempt seqAttempt = attemptRepository.findById(seqAttemptId).orElseThrow();
+        List<AttemptPart> seqParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(seqAttemptId);
+        assertThat(seqAttempt.getNavigationMode()).isEqualTo(NavigationMode.SEQUENTIAL);
+        assertThat(seqParts).hasSize(3);
+        assertThat(seqParts.get(0).getState()).isEqualTo(PartState.OPEN);
+        assertThat(seqParts.get(1).getState()).isEqualTo(PartState.PENDING);
+        assertThat(seqParts.get(2).getState()).isEqualTo(PartState.PENDING);
+
+        // 2. Non-THPTQG (VACT FULL) configured as FREE + SHARED runs in FREE mode (all parts open, no finish-part).
+        PublishedExam freeVact = publishVactFullFreeExam();
+        UUID freeUser = createStudent("uni3146-free-vact");
+        GrantOrderResult.Line freeGrant = grant(freeUser, freeVact.examId(), freeVact.versionNo(), 2, List.of());
+
+        AttemptPrepareResponse freePrepare = getPrepare(freeUser, freeGrant.entitlementId());
+        assertThat(freePrepare.navigationMode()).isEqualTo(NavigationMode.FREE);
+
+        UUID freeAttemptId = startAndAwaitInProgress(freeUser, freeGrant.entitlementId(), "uni3146-free-start", null);
+        Attempt freeAttempt = attemptRepository.findById(freeAttemptId).orElseThrow();
+        List<AttemptPart> freeParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(freeAttemptId);
+        assertThat(freeAttempt.getExamKindCode()).isEqualTo("VACT");
+        assertThat(freeAttempt.getTiming()).isEqualTo(AttemptTiming.SHARED);
+        assertThat(freeAttempt.getNavigationMode()).isEqualTo(NavigationMode.FREE);
+        assertThat(freeParts).hasSizeGreaterThanOrEqualTo(2);
+        assertThat(freeParts).extracting(AttemptPart::getState).containsOnly(PartState.OPEN);
+
+        UUID sessionId = claimSession(freeUser, freeAttemptId, UUID.randomUUID(), false);
+        MvcResult finishRes = postFinishPart(
+                freeUser, freeAttemptId, freeParts.getFirst().getId(), sessionId,
+                new FinishPartRequest(List.of()), "vi");
+        assertThat(finishRes.getResponse().getStatus()).isEqualTo(409);
+        assertThat(objectMapper.readTree(finishRes.getResponse().getContentAsString()).path("code").asText())
+                .isEqualTo("PART_FINISH_NOT_ALLOWED");
+    }
+
     private PublishedExam publishThptqgMath2025Exam() {
+        return publishThptqgMath2025Exam(null, null);
+    }
+
+    private PublishedExam publishThptqgMath2025Exam(String timing, String navigationMode) {
         UserDirectory.UserSummary actor = userDirectory.findActiveByUsername("sys.admin").orElseThrow();
         SecurityContext prev = SecurityContextHolder.getContext();
         String code = "THPTQG-FN-" + CODE_SEQ.getAndIncrement();
@@ -1833,7 +1882,10 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
                                     "THPTQG Math 2025 IT",
                                     null,
                                     "STANDARD",
-                                    null));
+                                    null,
+                                    null,
+                                    timing,
+                                    navigationMode));
             createdExamIds.add(created.id());
             if (!"THPTQG_MATH_2025".equals(created.templateCode())) {
                 examService.loadTemplate(
@@ -1884,6 +1936,79 @@ class AttemptFreeNavigationIT extends AbstractIntegrationTest {
                             created.id(),
                             "pub-" + code,
                             new ExamPublishRequest(validPathIds, "AT-8 free nav", revForPublish));
+            return new PublishedExam(created.id(), published.version());
+        } finally {
+            SecurityContextHolder.setContext(prev);
+        }
+    }
+
+    private PublishedExam publishVactFullFreeExam() {
+        UserDirectory.UserSummary actor = userDirectory.findActiveByUsername("sys.admin").orElseThrow();
+        SecurityContext prev = SecurityContextHolder.getContext();
+        String code = "VACT-FREE-" + CODE_SEQ.getAndIncrement();
+        try {
+            setAdminSecurityContext(actor);
+            ExamDetailResponse created =
+                    examService.createExam(
+                            "create-" + code,
+                            new CreateExamRequest(
+                                    "VACT",
+                                    "FULL",
+                                    null,
+                                    null,
+                                    code,
+                                    "VACT Full Free Nav IT",
+                                    150,
+                                    null,
+                                    "VACT Full Free Nav IT",
+                                    null,
+                                    "STANDARD",
+                                    null,
+                                    null,
+                                    "SHARED",
+                                    "FREE"));
+            createdExamIds.add(created.id());
+            Long revForListing =
+                    jdbc.queryForObject(
+                            "SELECT revision FROM exam.exam WHERE id = ?", Long.class, created.id());
+            examListingService.update(
+                    created.id(),
+                    new UpdateExamListingRequest(
+                            "Summary",
+                            "Objectives",
+                            "Students",
+                            50000L,
+                            3,
+                            true,
+                            true,
+                            null,
+                            "Description",
+                            null,
+                            revForListing));
+            var checkResult =
+                    examCheckOrchestrator.check(
+                            created.id(),
+                            ExamCheckScope.from(null, null, null),
+                            new ExamCheckCompletion.Actor(actor.id(), actor.username(), AuditActorType.USER),
+                            null);
+            List<String> validPathIds = new ArrayList<>();
+            checkResult
+                    .path("paths")
+                    .forEach(
+                            p -> {
+                                if ("VALID".equals(p.path("result").asText())) {
+                                    validPathIds.add(p.path("pathId").asText());
+                                }
+                            });
+            assertThat(validPathIds).isNotEmpty();
+            Long revForPublish =
+                    jdbc.queryForObject(
+                            "SELECT revision FROM exam.exam WHERE id = ?", Long.class, created.id());
+            ExamPublishResponse published =
+                    examPublishService.publish(
+                            created.id(),
+                            "pub-" + code,
+                            new ExamPublishRequest(validPathIds, "UNI-3146 VACT free nav", revForPublish));
             return new PublishedExam(created.id(), published.version());
         } finally {
             SecurityContextHolder.setContext(prev);

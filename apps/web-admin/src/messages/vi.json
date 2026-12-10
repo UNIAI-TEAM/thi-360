@@ -5118,7 +5118,6 @@
         "essayValue": "Có câu tự luận, chấm tay"
       },
       "overview": {
-        "description": "Số lấy từ cấu trúc đã lưu của bài, sửa ngay trên dòng rồi bấm Lưu thông tin. Đổi số ở đây không đổi nhóm lấy câu và ma trận: số câu của phần lệch với phân bổ thì bước Cấu trúc báo lệch để bạn tự chia lại.",
         "pendingDescription": "Đang chọn phạm vi khác: bảng là số của mẫu mới nhất, chỉ đọc. Số này được nạp khi bạn xác nhận nạp lại cấu trúc.",
         "pendingEmpty": "Phạm vi mới chưa có mẫu: sau khi nạp lại, cấu trúc để trống.",
         "empty": "Bài chưa có phần nào. Thêm phần ở bước Cấu trúc.",
@@ -7341,6 +7340,8 @@
           "EXAM_INSTRUCTIONS_UNSAFE": "Hướng dẫn làm bài có nội dung không được phép. Sửa lại rồi thử lại.",
           "EXAM_KIND_UNKNOWN": "Kỳ thi không hợp lệ. Chọn lại kỳ thi.",
           "EXAM_MAX_SCORE_INVALID": "Thang điểm phải lớn hơn 0.",
+          "EXAM_MERGE_NOT_ALLOWED": "Bài thi có phần tự chọn mở sau khi hoàn thành phần trước nên không thể gộp thành một bài.",
+          "EXAM_NAVIGATION_INVALID": "Thiết lập tính giờ hoặc chế độ chia phần không hợp lệ.",
           "EXAM_PART_OR_SUBJECT_REQUIRED": "Chọn phần hoặc môn của bài thi.",
           "EXAM_SCOPE_NOT_ALLOWED": "Kỳ thi này không cho phạm vi đã chọn. Chọn phạm vi khác.",
           "EXAM_STRUCTURE_INVALID": "Cấu trúc tổng quan chưa hợp lệ. Kiểm tra số câu, thời lượng và điểm trên bảng rồi thử lại.",
@@ -7425,11 +7426,16 @@
       },
       "overview": {
         "title": "Cấu trúc tổng quan",
-        "description": "Số lấy từ mẫu mặc định “{template}”, sửa ngay trên dòng. Đổi số ở đây không nạp lại mẫu.",
         "descriptionReview": "Bài ôn không khai cấu trúc ở bước này. Số câu, thời lượng, thang điểm và ma trận của môn đặt ở bước 2.",
         "reviewTemplate": "mẫu Bài ôn {kind}",
-        "descriptionNoTemplate": "Chưa có mẫu mặc định: nhập số câu, thời lượng và điểm của các phần ngay trên dòng.",
         "noTemplate": "Không có mẫu mặc định cho lựa chọn này. Bài vẫn tạo được: cấu trúc chỉ gồm các phần trong bảng, chưa có nhóm.",
+        "splitParts": {
+          "label": "Chia đề thành nhiều phần",
+          "onPerPart": "Học viên làm xong phần này mới sang phần sau, mỗi phần có thời gian riêng.",
+          "onShared": "Học viên làm xong phần này mới sang phần sau, dùng chung một đồng hồ.",
+          "off": "Gộp thành một bài: mọi phần mở cùng lúc, một đồng hồ chung, chuyển qua lại tự do.",
+          "lockedAfterStart": "Bài thi có phần tự chọn mở sau khi hoàn thành phần trước nên luôn chia thành nhiều phần."
+        },
         "regionLabel": "Bảng cấu trúc tổng quan của bài thi",
         "loading": "Đang tải bảng tổng quan",
         "loadError": {

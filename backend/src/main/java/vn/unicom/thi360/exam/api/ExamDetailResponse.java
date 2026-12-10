@@ -45,6 +45,9 @@ public record ExamDetailResponse(
         int combinationCount,
         @Schema(description = "PER_PART | SHARED", requiredMode = Schema.RequiredMode.REQUIRED)
         String timing,
+        @Schema(description = "SEQUENTIAL (chia nhiều phần) | FREE (gộp một bài)",
+                allowableValues = {"SEQUENTIAL", "FREE"}, requiredMode = Schema.RequiredMode.REQUIRED)
+        String navigationMode,
         @Schema(description = "Thời lượng chung khi timing = SHARED")
         Integer durationMinutes,
         @Schema(description = "Thang điểm")

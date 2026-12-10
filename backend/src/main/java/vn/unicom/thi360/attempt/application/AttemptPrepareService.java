@@ -152,6 +152,7 @@ public class AttemptPrepareService {
                         .orElseGet(
                                 () ->
                                         navigationPolicy.resolve(
+                                                version.navigationMode(),
                                                 version.kindCode(),
                                                 timing,
                                                 structure.parts().size()));

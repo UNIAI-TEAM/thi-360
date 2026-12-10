@@ -534,8 +534,13 @@ public class ExamService {
         } else {
             doc = emptyOverviewStructure(request.overview(), scopeChoice.subjectCode());
         }
-        String timing = template != null && template.getTiming() != null
+        String baseTiming = template != null && template.getTiming() != null
                 ? template.getTiming() : profile != null ? profile.getTiming() : "PER_PART";
+        ExamNavigationRules.Resolved navResolved = ExamNavigationRules.resolve(
+                kindItem.code(), scopeChoice.scope(), doc, baseTiming, null,
+                request.timing(), request.navigationMode(), messages);
+        String timing = navResolved.timing();
+        String navigationMode = navResolved.navigationMode();
         Integer overviewDuration = null;
         if (template != null && request.overview() != null) {
             List<ExamOverviewRequest.Row> rows = request.overview();
@@ -559,8 +564,15 @@ public class ExamService {
             validateStructureReferences(doc);
         }
 
-        Integer duration = request.durationMinutes() != null ? request.durationMinutes()
+        Integer partDurationSum = ExamNavigationRules.sumPartDurations(doc);
+        if ("SHARED".equals(timing)) {
+            doc = ExamNavigationRules.clearPartDurations(doc);
+        }
+
+        Integer duration = "PER_PART".equals(timing) && "SHARED".equals(baseTiming) ? null
+                : request.durationMinutes() != null ? request.durationMinutes()
                 : overviewDuration != null ? overviewDuration
+                : "SHARED".equals(timing) && !"SHARED".equals(baseTiming) && partDurationSum != null ? partDurationSum
                 : subjectPart ? loaded.partDuration()
                 : template != null ? loaded.templateDuration() : null;
         boolean review = "REVIEW".equals(buildMode);
@@ -586,6 +598,7 @@ public class ExamService {
                 scopeChoice.scope(), timing, duration, maxScore,
                 review ? "LINEAR" : profile != null ? profile.getPracticeScoring() : "RAW", now, actor);
         exam.setBuildMode(buildMode);
+        exam.setNavigationMode(navigationMode);
         exam.applyScoringProfile(review ? maxScore : subjectPart ? null
                         : scopedReferenceMax(profile, scopeChoice.scope(), maxScore),
                 review ? "LINEAR" : subjectPart ? "RAW" : profile.getPracticeScoring());
@@ -595,6 +608,7 @@ public class ExamService {
         exam.changeScope(kindItem.id(), scopeChoice.scope(), scopeChoice.partCodes(),
                 scopeChoice.subjectItemId(), structureYear, matrixYear, yearsConfirmed,
                 templateCode, timing, duration, maxScore, actor, now);
+        exam.setNavigationMode(navigationMode);
         exam.markStructureChanged(actor, now);
         try {
             exam = examRepository.saveAndFlush(exam);
@@ -778,9 +792,19 @@ public class ExamService {
                 ExamTemplate template = loaded.template();
                 ExamStructureDocument doc = template != null ? loaded.doc() : new ExamStructureDocument(List.of());
                 ExamStructureValidator.validate(doc, structureProperties.maxTopicQuotas(), rulesOf(profile));
-                String timing = template != null && template.getTiming() != null
+                String baseTiming = template != null && template.getTiming() != null
                         ? template.getTiming() : profile.getTiming();
-                Integer duration = request.durationMinutes() != null ? request.durationMinutes()
+                ExamNavigationRules.Resolved navResolved = ExamNavigationRules.resolve(
+                        kindItem.code(), choice.scope(), doc, baseTiming, null,
+                        request.timing(), request.navigationMode(), messages);
+                String timing = navResolved.timing();
+                Integer partDurationSum = ExamNavigationRules.sumPartDurations(doc);
+                if ("SHARED".equals(timing)) {
+                    doc = ExamNavigationRules.clearPartDurations(doc);
+                }
+                Integer duration = "PER_PART".equals(timing) && "SHARED".equals(baseTiming) ? null
+                        : request.durationMinutes() != null ? request.durationMinutes()
+                        : "SHARED".equals(timing) && !"SHARED".equals(baseTiming) && partDurationSum != null ? partDurationSum
                         : subjectPart ? loaded.partDuration()
                         : template != null ? loaded.templateDuration() : null;
                 boolean review = "REVIEW".equals(mode);
@@ -805,16 +829,50 @@ public class ExamService {
                         template != null ? template.getCode() : null,
                         timing, duration, maxScore,
                         actor, now);
+                exam.setNavigationMode(navResolved.navigationMode());
                 writeStructure(exam, doc, false, actor, now, ExamScoringStore.Change.TEMPLATE);
                 // A check still running for the old setup must not finish into the new flow (uniworkos 1772).
                 checkJobs.abandonRunning(examId, now);
             }
         }
+        boolean navUpdated = false;
+        Integer updatedDuration = null;
         if (!scopeChanged) {
             if (!"RAW".equals(exam.getPracticeScoring())) {
                 rejectRawReview(request.practiceScoring(), exam.getBuildMode());
             }
             requireScoringConfirmation(request, exam.getPracticeScoring());
+            if (request.timing() != null || request.navigationMode() != null) {
+                ExamStructureDocument currentDoc = workingDocument(examId);
+                String kindCode = kindCodeOf(exam);
+                ExamNavigationRules.Resolved navResolved = ExamNavigationRules.resolve(
+                        kindCode, exam.getScope(), currentDoc, exam.getTiming(), exam.getNavigationMode(),
+                        request.timing(), request.navigationMode(), messages);
+                boolean timingChanged = !Objects.equals(navResolved.timing(), exam.getTiming());
+                boolean modeChangedNav = !Objects.equals(navResolved.navigationMode(), exam.getNavigationMode());
+                if (timingChanged || modeChangedNav) {
+                    if ("SHARED".equals(navResolved.timing())) {
+                        updatedDuration = request.durationMinutes() != null ? request.durationMinutes()
+                                : "SHARED".equals(exam.getTiming()) && exam.getDurationMinutes() != null
+                                        ? exam.getDurationMinutes()
+                                        : ExamNavigationRules.sumPartDurations(currentDoc);
+                        if (!"REVIEW".equals(exam.getBuildMode())) {
+                            requireSharedDuration(navResolved.timing(), updatedDuration);
+                        }
+                        ExamStructureDocument cleared = ExamNavigationRules.clearPartDurations(currentDoc);
+                        if (cleared != currentDoc) {
+                            ExamStructure stored = structureRepository.findById(examId).orElse(null);
+                            writeStructure(exam, cleared, stored != null && stored.isEdited(), actor, now,
+                                    ExamScoringStore.Change.EDIT);
+                        }
+                    } else {
+                        updatedDuration = null;
+                    }
+                    exam.applyTimingAndNavigation(navResolved.timing(), navResolved.navigationMode(),
+                            updatedDuration, actor, now);
+                    navUpdated = true;
+                }
+            }
         }
 
         String code = exam.getCode();
@@ -826,12 +884,14 @@ public class ExamService {
         }
         BigDecimal scaleBefore = exam.getMaxScore();
         BigDecimal referenceBefore = exam.getReferenceMax();
+        Integer effectiveDuration = navUpdated ? updatedDuration
+                : (request.durationMinutes() != null ? request.durationMinutes() : exam.getDurationMinutes());
         exam.updateInfo(code,
                 request.name() != null && !request.name().isBlank() ? request.name().trim() : exam.getName(),
                 request.description() != null ? blankToNull(request.description()) : exam.getDescription(),
                 request.instructions() != null ? instructionsPolicy.check(request.instructions())
                         : exam.getInstructions(),
-                request.durationMinutes() != null ? request.durationMinutes() : exam.getDurationMinutes(),
+                effectiveDuration,
                 request.maxScore() != null ? request.maxScore() : exam.getMaxScore(),
                 actor, now);
         if (request.maxScore() != null && request.maxScore().signum() <= 0) {
@@ -1023,6 +1083,13 @@ public class ExamService {
                 : subjectPart ? partPoints(doc) : templatePoints(partTemplates);
         exam.applyTemplate(template.getCode(), template.getStructureYear(), template.getMatrixYear(),
                 template.getTiming(), loadDuration, loadScale, actor, now);
+        if (ExamNavigationRules.hasAfterStartChoice(kindCode, exam.getScope(), doc)
+                || (ExamNavigationRules.FREE.equals(exam.getNavigationMode())
+                        && ExamNavigationRules.PER_PART.equals(exam.getTiming())
+                        && doc.parts().size() > 1)) {
+            exam.setNavigationMode(ExamNavigationRules.defaultNavigationMode(
+                    kindCode, exam.getTiming(), doc.parts().size()));
+        }
         if (loadScale == null && !modeChanged && scaleChange.signum() != 0) {
             exam.shiftScale(scaleChange);
         }
@@ -1704,6 +1771,7 @@ public class ExamService {
         values.put("matrixYear", exam.getMatrixYear());
         values.put("yearsConfirmed", exam.isYearsConfirmed());
         values.put("timing", exam.getTiming());
+        values.put("navigationMode", exam.getNavigationMode());
         values.put("durationMinutes", exam.getDurationMinutes());
         values.put("maxScore", exam.getMaxScore());
         values.put("referenceMax", exam.getReferenceMax());
@@ -1879,6 +1947,7 @@ public class ExamService {
                 exam.isHasEnglishOption(),
                 exam.getCombinationCount(),
                 exam.getTiming(),
+                exam.getNavigationMode(),
                 "SHARED".equals(exam.getTiming()) ? exam.getDurationMinutes() : null,
                 exam.getMaxScore(),
                 exam.getReferenceMax(),

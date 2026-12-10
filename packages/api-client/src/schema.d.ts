@@ -8156,6 +8156,11 @@ export interface components {
             maxScore?: number;
             /** @description Tên bài thi */
             name: string;
+            /**
+             * @description SEQUENTIAL (chia nhiều phần) | FREE (gộp một bài); bỏ trống để giữ mặc định theo kỳ thi (UNI-3146)
+             * @enum {string}
+             */
+            navigationMode?: "SEQUENTIAL" | "FREE";
             /** @description Cấu trúc tổng quan */
             overview?: components["schemas"]["ExamOverviewRow"][];
             /**
@@ -8169,6 +8174,11 @@ export interface components {
             scope: string;
             /** @description Mã môn; bắt buộc khi kỳ thi mẫu theo môn (templateBy = SUBJECT) */
             subjectCode?: string;
+            /**
+             * @description PER_PART | SHARED; bỏ trống để lấy mặc định theo mẫu/hồ sơ kỳ thi (UNI-3146)
+             * @enum {string}
+             */
+            timing?: "PER_PART" | "SHARED";
         };
         CreateOrderRequest: {
             code: string;
@@ -9049,6 +9059,11 @@ export interface components {
             /** @description Thang điểm */
             maxScore?: number;
             name: string;
+            /**
+             * @description SEQUENTIAL (chia nhiều phần) | FREE (gộp một bài)
+             * @enum {string}
+             */
+            navigationMode: "SEQUENTIAL" | "FREE";
             /** @description Phần đầu tiên khi scope = PART (giữ cho nơi đọc một mã); dùng partCodes */
             partCode?: string;
             /** @description Các phần khi scope = PART theo thứ tự cấu trúc (UNI-3060); rỗng với phạm vi khác */
@@ -15043,6 +15058,11 @@ export interface components {
             /** @description Tên bài thi */
             name?: string;
             /**
+             * @description SEQUENTIAL (chia nhiều phần) | FREE (gộp một bài); null = giữ nguyên (UNI-3146)
+             * @enum {string}
+             */
+            navigationMode?: "SEQUENTIAL" | "FREE";
+            /**
              * @deprecated
              * @description Mã một phần (cách gửi cũ); dùng partCodes. Bỏ qua khi partCodes có giá trị
              */
@@ -15065,6 +15085,11 @@ export interface components {
             structureYear?: number;
             /** @description Mã môn */
             subjectCode?: string;
+            /**
+             * @description PER_PART | SHARED; null = giữ nguyên (hoặc theo mẫu khi đổi phạm vi, UNI-3146)
+             * @enum {string}
+             */
+            timing?: "PER_PART" | "SHARED";
             /** @description Người dùng xác nhận năm cấu trúc ≠ năm ma trận */
             yearsConfirmed?: boolean;
         };

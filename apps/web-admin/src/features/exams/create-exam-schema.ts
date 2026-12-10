@@ -6,6 +6,7 @@ import type {
   CreateExamRequest,
   ExamBuildMode,
   ExamKind,
+  ExamNavigationMode,
   ExamOverviewRow,
   ExamScope as ApiExamScope,
   ExamTemplate,
@@ -364,8 +365,33 @@ export function resolveScope(
   return { kind, scope, partCodes, subjectCode, buildMode };
 }
 
+/** Mặc định chế độ điều hướng theo kỳ thi (UNI-3146): THPTQG dùng FREE khi SHARED hoặc ≤ 1 phần; kỳ khác SEQUENTIAL. */
+export function defaultNavigationMode(kind: ExamKind, timing: ExamTiming, partCount: number): ExamNavigationMode {
+  return kind === "THPTQG" && (timing === "SHARED" || partCount <= 1) ? "FREE" : "SEQUENTIAL";
+}
+
+interface PartChoiceLike {
+  mode?: string;
+  participation?: { mode?: string } | null;
+  options?: readonly unknown[] | null;
+  codeSource?: unknown;
+}
+
+/** HSA/QDA Toàn bài có phần tự chọn mở sau khi hoàn thành phần trước (after-start choice) → khóa không gộp (UNI-3146). */
+export function hasAfterStartChoiceParts(kind: ExamKind, scope: ApiExamScope, parts: readonly PartChoiceLike[]): boolean {
+  if (scope !== "FULL" || (kind !== "HSA" && kind !== "QDA")) return false;
+  return parts.some(
+    (part) =>
+      part.mode === "CHOICE" ||
+      part.participation?.mode === "CHOICE" ||
+      (part.options?.length ?? 0) > 0 ||
+      Boolean(part.codeSource),
+  );
+}
+
 interface ScopeDefaults {
   timing: ExamTiming;
+  navigationMode: ExamNavigationMode;
   sharedDuration: number;
   maxScore: number | null;
   pointsByPart: boolean;
@@ -379,8 +405,11 @@ export function scopeDefaults(
 ): ScopeDefaults {
   const timing = template?.timing ?? kind?.timing ?? "PER_PART";
   const review = scope === "SUBJECT" && buildMode === "REVIEW";
+  const kindCode = kind?.code ?? template?.kind ?? "";
+  const partCount = template?.parts.length ?? 0;
   return {
     timing,
+    navigationMode: defaultNavigationMode(kindCode, timing, partCount),
     sharedDuration: timing === "SHARED" ? (template?.durationMinutes ?? 0) : 0,
     maxScore: review
       ? (template?.maxScore ?? null)
@@ -406,6 +435,7 @@ export interface ExamInfoFormValues {
   partCodes: string[];
   subjectCode: string;
   timing: ExamTiming;
+  navigationMode: ExamNavigationMode;
   sharedDuration: number;
   maxScore: number | null;
   buildMode?: ExamBuildMode;
@@ -447,6 +477,7 @@ const infoShape = (messages: ExamInfoSchemaMessages, takenCodes: TakenCodes) => 
   partCodes: z.array(z.string()),
   subjectCode: z.string(),
   timing: z.enum(["PER_PART", "SHARED"]),
+  navigationMode: z.enum(["SEQUENTIAL", "FREE"]),
   sharedDuration: z.number(),
   maxScore: z.number().nullable(),
   buildMode: z.enum(["STANDARD", "REVIEW"]).optional(),
@@ -502,6 +533,7 @@ interface Step1RequestInput {
   description: string;
   instructions: string;
   timing: ExamTiming;
+  navigationMode?: ExamNavigationMode;
   sharedDuration: number | null;
   maxScore: number | null;
   overview: ExamOverviewRow[];
@@ -519,6 +551,8 @@ export function toCreateExamRequest(input: Step1RequestInput): CreateExamRequest
     partCodes: selection.scope === "PART" ? selection.partCodes : null,
     subjectCode: selection.subjectCode || null,
     buildMode: selection.scope === "SUBJECT" ? (selection.buildMode ?? "STANDARD") : null,
+    timing: review ? null : input.timing,
+    navigationMode: review ? null : (input.navigationMode ?? null),
     durationMinutes: input.timing === "SHARED" && !review ? input.sharedDuration : null,
     maxScore: review ? null : input.maxScore,
     description: input.description.trim() || null,

@@ -160,6 +160,8 @@ export async function createExam(request: CreateExamRequest): Promise<ExamDetail
       partCodes: request.partCodes?.length ? request.partCodes : undefined,
       subjectCode: request.subjectCode ?? undefined,
       buildMode: request.buildMode ?? undefined,
+      timing: request.timing ?? undefined,
+      navigationMode: request.navigationMode ?? undefined,
       description: request.description ?? undefined,
       instructions: request.instructions ?? undefined,
       durationMinutes: request.durationMinutes ?? undefined,
@@ -185,6 +187,8 @@ export async function updateExamInfo(id: string, request: UpdateExamInfoRequest)
       partCodes: request.partCodes?.length ? request.partCodes : undefined,
       subjectCode: request.subjectCode ?? undefined,
       buildMode: request.buildMode ?? undefined,
+      timing: request.timing ?? undefined,
+      navigationMode: request.navigationMode ?? undefined,
       // Chuỗi trống hoặc `null` xóa mô tả và hướng dẫn; `undefined` giữ nguyên giá trị đang lưu.
       description: request.description === undefined ? undefined : (request.description ?? ""),
       instructions: request.instructions === undefined ? undefined : (request.instructions ?? ""),

@@ -137,7 +137,7 @@ public interface PublishedExamPort {
                             BigDecimal maxScore, BigDecimal referenceMax, String practiceScoring, Listing listing,
                             List<Part> parts, List<Combination> combinations, List<OmittedGroup> omittedGroups,
                             List<String> publishedPathIds, List<String> servingPathIds, String instructions,
-                            List<String> partCodes) {
+                            List<String> partCodes, String navigationMode) {
         public PublishedVersion {
             partCodes = partCodes == null || partCodes.isEmpty()
                     ? partCode == null ? List.of() : List.of(partCode) : List.copyOf(partCodes);
@@ -148,10 +148,22 @@ public interface PublishedExamPort {
                                 UUID subjectItemId, String buildMode, String timing, Integer durationMinutes,
                                 BigDecimal maxScore, BigDecimal referenceMax, String practiceScoring, Listing listing,
                                 List<Part> parts, List<Combination> combinations, List<OmittedGroup> omittedGroups,
+                                List<String> publishedPathIds, List<String> servingPathIds, String instructions,
+                                List<String> partCodes) {
+            this(examId, versionNo, state, status, publishedAt, code, name, kindItemId, kindCode, scope, partCode,
+                    subjectItemId, buildMode, timing, durationMinutes, maxScore, referenceMax, practiceScoring, listing,
+                    parts, combinations, omittedGroups, publishedPathIds, servingPathIds, instructions, partCodes, null);
+        }
+
+        public PublishedVersion(UUID examId, int versionNo, String state, String status, Instant publishedAt,
+                                String code, String name, UUID kindItemId, String kindCode, String scope, String partCode,
+                                UUID subjectItemId, String buildMode, String timing, Integer durationMinutes,
+                                BigDecimal maxScore, BigDecimal referenceMax, String practiceScoring, Listing listing,
+                                List<Part> parts, List<Combination> combinations, List<OmittedGroup> omittedGroups,
                                 List<String> publishedPathIds, List<String> servingPathIds, String instructions) {
             this(examId, versionNo, state, status, publishedAt, code, name, kindItemId, kindCode, scope, partCode,
                     subjectItemId, buildMode, timing, durationMinutes, maxScore, referenceMax, practiceScoring, listing,
-                    parts, combinations, omittedGroups, publishedPathIds, servingPathIds, instructions, null);
+                    parts, combinations, omittedGroups, publishedPathIds, servingPathIds, instructions, null, null);
         }
 
         public PublishedVersion(UUID examId, int versionNo, String state, String status, Instant publishedAt,
@@ -162,7 +174,7 @@ public interface PublishedExamPort {
                                 List<String> publishedPathIds, List<String> servingPathIds) {
             this(examId, versionNo, state, status, publishedAt, code, name, kindItemId, kindCode, scope, partCode,
                     subjectItemId, buildMode, timing, durationMinutes, maxScore, referenceMax, practiceScoring, listing,
-                    parts, combinations, omittedGroups, publishedPathIds, servingPathIds, null);
+                    parts, combinations, omittedGroups, publishedPathIds, servingPathIds, null, null, null);
         }
     }
 

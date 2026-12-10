@@ -2,6 +2,7 @@ import { questionHtmlText } from "@thi360/ui/rich-text";
 import type { CombinationOption, ExamKindOption } from "@/features/content/types";
 import type { ReloadPartRow } from "./components/reload-structure-dialog";
 import {
+  defaultNavigationMode,
   type ExamInfoFormValues,
   kindOptionFor,
   partNeedsSubject,
@@ -20,6 +21,7 @@ export function examToFormValues(exam: ExamDetail): ExamInfoFormValues {
     partCodes: exam.scope === "PART" ? exam.partCodes : [],
     subjectCode: exam.subjectCode ?? "",
     timing: exam.timing,
+    navigationMode: exam.navigationMode ?? defaultNavigationMode(exam.kind, exam.timing, exam.parts.length),
     sharedDuration: exam.timing === "SHARED" ? exam.durationMinutes : 0,
     maxScore: exam.maxScore,
     buildMode: exam.scope === "SUBJECT" ? exam.buildMode : undefined,
@@ -67,6 +69,8 @@ export function buildUpdateInfoRequest({
         ? submitted.subjectCode || null
         : null,
     buildMode: submitted.scope === "SUBJECT" ? (submitted.buildMode ?? "STANDARD") : "STANDARD",
+    timing: submitted.scope === "SUBJECT" && submitted.buildMode === "REVIEW" ? null : submitted.timing,
+    navigationMode: submitted.scope === "SUBJECT" && submitted.buildMode === "REVIEW" ? null : submitted.navigationMode,
     // Bài ôn đặt thời lượng ở bước 2: `null` giữ giá trị đang lưu (uniworkos 1771).
     durationMinutes: submitted.timing === "SHARED" && !(submitted.scope === "SUBJECT" && submitted.buildMode === "REVIEW") ? submitted.sharedDuration : null,
     maxScore,

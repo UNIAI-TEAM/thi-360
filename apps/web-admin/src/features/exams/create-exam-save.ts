@@ -95,6 +95,13 @@ export function useExamInfoSave({
           }
         }
         queryClient.setQueryData(EXAMS_QUERY_KEYS.detail(exam.id), finalDetail);
+        if (structure) {
+          queryClient.setQueryData(EXAMS_QUERY_KEYS.structure(exam.id), {
+            ...structure,
+            revision: finalDetail.revision,
+            parts: finalDetail.parts,
+          });
+        }
         onHold?.(false);
         done(structureSaved && checkStatus !== "UNCHECKED", finalDetail);
         callbacks?.onSuccess?.(finalDetail);
@@ -120,7 +127,7 @@ export function useExamInfoSave({
             return field ? [{ field, code: item.code }] : [];
           });
           if (fields.length === 0) {
-            message = t("saveInvalid");
+            message = code && tExams.has(`create.errors.codes.${code}`) ? tExams(`create.errors.codes.${code}`) : t("saveInvalid");
             setSubmitError(message);
           } else {
             message = t("saveInvalid");
@@ -159,8 +166,11 @@ export function useExamInfoSave({
     onHold?.(true);
     let saved: ExamDetail;
     try {
+      const updatedParts = applyOverviewToParts(structure.parts, rows);
+      const partsToSave =
+        pending.request.timing === "SHARED" ? updatedParts.map((part) => ({ ...part, durationMinutes: null })) : updatedParts;
       saved = await structureUpdate.mutateAsync({
-        parts: applyOverviewToParts(structure.parts, rows),
+        parts: partsToSave,
         examQuotas: structure.examQuotas ?? [],
         expectedRevision: structure.revision,
       });

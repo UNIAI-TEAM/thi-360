@@ -9,6 +9,7 @@ import type {
   ExamCheckStatus,
   ExamDeleteBlockReason,
   ExamDetail,
+  ExamNavigationMode,
   ExamPart,
   ExamQuota,
   ExamPartOption,
@@ -469,6 +470,7 @@ export function mapExamDetail(response: Schemas["ExamDetailResponse"]): ExamDeta
   const sum = sumDurations(parts);
   return {
     ...mapExamCore(response),
+    navigationMode: (response.navigationMode ?? undefined) as ExamNavigationMode | undefined,
     // `timing = SHARED` dùng thời lượng chung của bài; `PER_PART` luôn cộng thời lượng từng phần để khớp xem trước & kiểm tra.
     durationMinutes: response.timing === "SHARED" ? (response.durationMinutes ?? sum) : sum,
     branchCount: branchCountOf(parts),

@@ -67,8 +67,25 @@ public record UpdateExamInfoRequest(
         Long expectedRevision,
         @Schema(description = "Các phần khi scope = PART (một hoặc nhiều, UNI-3060); null = giữ nguyên")
         @Size(max = 20)
-        List<@Size(max = 30) String> partCodes
+        List<@Size(max = 30) String> partCodes,
+        @Schema(description = "PER_PART | SHARED; null = giữ nguyên (hoặc theo mẫu khi đổi phạm vi, UNI-3146)",
+                allowableValues = {"PER_PART", "SHARED"})
+        String timing,
+        @Schema(description = "SEQUENTIAL (chia nhiều phần) | FREE (gộp một bài); null = giữ nguyên (UNI-3146)",
+                allowableValues = {"SEQUENTIAL", "FREE"})
+        String navigationMode
 ) {
+    /** Callers that omit explicit timing and navigationMode. */
+    public UpdateExamInfoRequest(String code, String name, String kind, String scope, String partCode,
+            String subjectCode, Integer structureYear, Integer matrixYear, Boolean yearsConfirmed,
+            Boolean confirmReplace, String buildMode, Integer durationMinutes, BigDecimal maxScore,
+            String practiceScoring, BigDecimal referenceMax, Boolean confirmScoring, String description,
+            String instructions, Long expectedRevision, List<String> partCodes) {
+        this(code, name, kind, scope, partCode, subjectCode, structureYear, matrixYear, yearsConfirmed,
+                confirmReplace, buildMode, durationMinutes, maxScore, practiceScoring, referenceMax,
+                confirmScoring, description, instructions, expectedRevision, partCodes, null, null);
+    }
+
     /** Callers that name one part only. */
     public UpdateExamInfoRequest(String code, String name, String kind, String scope, String partCode,
             String subjectCode, Integer structureYear, Integer matrixYear, Boolean yearsConfirmed,
@@ -77,7 +94,7 @@ public record UpdateExamInfoRequest(
             String instructions, Long expectedRevision) {
         this(code, name, kind, scope, partCode, subjectCode, structureYear, matrixYear, yearsConfirmed,
                 confirmReplace, buildMode, durationMinutes, maxScore, practiceScoring, referenceMax,
-                confirmScoring, description, instructions, expectedRevision, null);
+                confirmScoring, description, instructions, expectedRevision, null, null, null);
     }
 
     /** Callers that only patch info/scoring and never the build mode (devdata builders) use this arity. */
@@ -88,6 +105,6 @@ public record UpdateExamInfoRequest(
             Long expectedRevision) {
         this(code, name, kind, scope, partCode, subjectCode, structureYear, matrixYear, yearsConfirmed,
                 confirmReplace, null, durationMinutes, maxScore, practiceScoring, referenceMax,
-                confirmScoring, description, instructions, expectedRevision);
+                confirmScoring, description, instructions, expectedRevision, null, null, null);
     }
 }

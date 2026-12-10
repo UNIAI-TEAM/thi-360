@@ -66,6 +66,33 @@ class AttemptNavigationPolicyTest {
     }
 
     @Test
+    void resolvePrefersConfiguredExamNavigationModeOverExamKind() {
+        // Non-THPTQG exam configured as FREE + SHARED runs in FREE mode (UNI-3146).
+        assertThat(policy.resolve("FREE", "TSA", AttemptTiming.SHARED, 3))
+                .isEqualTo(NavigationMode.FREE);
+        assertThat(policy.resolve("free", "VACT", AttemptTiming.SHARED, 3))
+                .isEqualTo(NavigationMode.FREE);
+        assertThat(policy.resolve("FREE", "HSCA", AttemptTiming.SHARED, 2))
+                .isEqualTo(NavigationMode.FREE);
+
+        // THPTQG exam explicitly configured as SEQUENTIAL runs in SEQUENTIAL mode.
+        assertThat(policy.resolve("SEQUENTIAL", "THPTQG", AttemptTiming.SHARED, 3))
+                .isEqualTo(NavigationMode.SEQUENTIAL);
+        assertThat(policy.resolve("SEQUENTIAL", "THPTQG", AttemptTiming.PER_PART, 3))
+                .isEqualTo(NavigationMode.SEQUENTIAL);
+
+        // Safety guard: multi-part PER_PART never runs in FREE even if configured FREE.
+        assertThat(policy.resolve("FREE", "TSA", AttemptTiming.PER_PART, 3))
+                .isEqualTo(NavigationMode.SEQUENTIAL);
+
+        // Legacy version without navigationMode falls back to exam kind default.
+        assertThat(policy.resolve(null, "THPTQG", AttemptTiming.SHARED, 3))
+                .isEqualTo(NavigationMode.FREE);
+        assertThat(policy.resolve(" ", "TSA", AttemptTiming.SHARED, 3))
+                .isEqualTo(NavigationMode.SEQUENTIAL);
+    }
+
+    @Test
     void modeCapabilitiesMatchFreeAndSequentialContracts() {
         assertThat(policy.opensAllPartsOnStart(NavigationMode.FREE)).isTrue();
         assertThat(policy.opensAllPartsOnStart(NavigationMode.SEQUENTIAL)).isFalse();
