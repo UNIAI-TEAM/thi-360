@@ -39,7 +39,5 @@ public interface OfficialGradeSource {
     Optional<Revision> revision(UUID revisionId);
 
     /** Returns the latest official revision as of {@code asOf} for each attempt whose effective time lies in {@code [from, until)}. */
-    default List<Revision> latestOfficialInPeriod(PeriodFilter filter) {
-        return List.of();
-    }
+    List<Revision> latestOfficialInPeriod(PeriodFilter filter);
 }

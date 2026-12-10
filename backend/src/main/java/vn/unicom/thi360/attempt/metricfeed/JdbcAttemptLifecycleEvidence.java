@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import vn.unicom.thi360.attempt.infrastructure.OfficialGradeSourceReader;
 import vn.unicom.thi360.attempt.metricfeed.spi.AttemptLifecycleEvidence;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 
@@ -77,7 +78,7 @@ class JdbcAttemptLifecycleEvidence implements AttemptLifecycleEvidence {
             dimSql.append("\n  AND a.exam_version_no = :versionNo");
             dimParams.put("versionNo", versionNo);
         }
-        String scope = mapFormToScope(filter.form());
+        String scope = OfficialGradeSourceReader.scopeOfForm(filter.form());
         if (scope != null) {
             dimSql.append("\n  AND a.scope = :scope");
             dimParams.put("scope", scope);
@@ -157,18 +158,5 @@ class JdbcAttemptLifecycleEvidence implements AttemptLifecycleEvidence {
             bound = bound.param(e.getKey(), e.getValue());
         }
         return bound;
-    }
-
-    private static String mapFormToScope(String form) {
-        if (form == null) {
-            return null;
-        }
-        return switch (form) {
-            case "FULL" -> "FULL";
-            case "SECTION" -> "PART";
-            case "SUBJECT" -> "SUBJECT";
-            case "TOPIC" -> "TOPIC";
-            default -> form;
-        };
     }
 }

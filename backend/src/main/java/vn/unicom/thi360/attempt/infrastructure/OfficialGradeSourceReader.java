@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,11 +22,6 @@ public class OfficialGradeSourceReader implements OfficialGradeSource {
     private final JdbcTemplate db;
     private final PublishedExamPort publishedExams;
 
-    public OfficialGradeSourceReader(JdbcTemplate db) {
-        this(db, null);
-    }
-
-    @Autowired
     public OfficialGradeSourceReader(JdbcTemplate db, PublishedExamPort publishedExams) {
         this.db = db;
         this.publishedExams = publishedExams;
@@ -44,9 +38,6 @@ public class OfficialGradeSourceReader implements OfficialGradeSource {
         UUID examId = filter.examId();
         Integer versionNo = null;
         if (filter.productVersionId() != null) {
-            if (publishedExams == null) {
-                return List.of();
-            }
             var key = publishedExams.findVersionKeyById(filter.productVersionId()).orElse(null);
             if (key == null || (examId != null && !examId.equals(key.examId()))) {
                 return List.of();
@@ -54,7 +45,7 @@ public class OfficialGradeSourceReader implements OfficialGradeSource {
             examId = key.examId();
             versionNo = key.versionNo();
         }
-        String scope = mapFormToScope(filter.form());
+        String scope = scopeOfForm(filter.form());
         var sql = new StringBuilder("""
                 SELECT * FROM (
                     SELECT DISTINCT ON (r.attempt_id) r.*
@@ -94,7 +85,8 @@ public class OfficialGradeSourceReader implements OfficialGradeSource {
         return read(sql.toString(), params.toArray());
     }
 
-    private static String mapFormToScope(String form) {
+    /** Report form filter (FULL/SECTION/SUBJECT/TOPIC) to the attempt scope stored on attempts and grade revisions. */
+    public static String scopeOfForm(String form) {
         if (form == null) {
             return null;
         }
