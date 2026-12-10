@@ -2063,6 +2063,8 @@
     "none": "No related item",
     "description": "Description (required)",
     "text": "Message (required)",
+    "replyPlaceholder": "Write a message to the support team…",
+    "replyShortcutHint": "Ctrl+Enter to send",
     "invalid": "Complete this required field. Text must be at most 8,000 characters.",
     "files": "Evidence (optional)",
     "filesFull": "3 files added",

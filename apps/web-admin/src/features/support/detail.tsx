@@ -25,12 +25,14 @@ import {
   Select,
   Skeleton,
   StatusChip,
+  SupportChatThread,
   Textarea,
   Tooltip,
   UserAvatar,
   cn,
   toast,
   type SelectOption,
+  type SupportChatMessage,
 } from "@thi360/ui";
 import {
   AlertTriangle,
@@ -48,7 +50,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EventTime, formatEventTime } from "@/features/audit/event-time";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { AiSourceDrawer } from "./ai-source-drawer";
@@ -405,6 +407,26 @@ function CaseFile({
 
   const lock = useRef(false);
   const keys = useRef({ reply: "", note: "" });
+  const loadSupportFileRef = useRef<(fid: string) => Promise<Blob>>(async () => {
+    throw new Error("Loader not ready");
+  });
+  const replyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const replyInputId = useId();
+  const replyHintId = useId();
+
+  useEffect(() => {
+    const el = replyTextareaRef.current;
+    if (!el) return;
+    if (
+      typeof CSS !== "undefined" &&
+      typeof CSS.supports === "function" &&
+      CSS.supports("field-sizing", "content")
+    ) {
+      return;
+    }
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [reply]);
 
   const readonly = record.ticket.state === "RESOLVED" || !editable;
   const changed = cmd !== null && version !== record.version;
@@ -783,9 +805,21 @@ function CaseFile({
     }
   }
 
+  async function loadSupportFile(fid: string): Promise<Blob> {
+    try {
+      return await api.getDeskSupportFile(client(), fid);
+    } catch (e) {
+      if (denied(e)) onLost(e);
+      throw e;
+    }
+  }
+  useEffect(() => {
+    loadSupportFileRef.current = loadSupportFile;
+  });
+
   async function downloadFile(fid: string, name: string) {
     try {
-      const blob = await api.getDeskSupportFile(client(), fid);
+      const blob = await loadSupportFile(fid);
       const url = URL.createObjectURL(blob);
       try {
         const a = document.createElement("a");
@@ -796,14 +830,35 @@ function CaseFile({
         setTimeout(() => URL.revokeObjectURL(url), 0);
       }
     } catch (e) {
-      if (denied(e)) onLost(e);
-      else setStatus("uncertain");
+      if (!denied(e)) setStatus("uncertain");
     }
   }
 
   const orderedPublicMessages = useMemo(
     () => [...messages.publicMessages].reverse(),
     [messages.publicMessages],
+  );
+  const chatMessages = useMemo<SupportChatMessage[]>(
+    () =>
+      orderedPublicMessages.map((m, index) => {
+        const isStaff = m.kind === "REPLY" || m.kind === "CONCLUSION";
+        return {
+          id: m.messageId ?? `msg-${index}`,
+          side: isStaff ? "self" : "other",
+          authorLabel: isStaff ? t("authorStaff") : senderPrimary,
+          sentAt: m.receivedAt,
+          text: m.text ?? "",
+          tone: m.kind === "CONCLUSION" ? "conclusion" : "default",
+          attachments: (m.files ?? [])
+            .filter((f): f is { id: string; name: string } => Boolean(f.id && f.name))
+            .map((f) => ({
+              id: f.id,
+              name: f.name,
+              load: () => loadSupportFileRef.current(f.id),
+            })),
+        };
+      }),
+    [orderedPublicMessages, senderPrimary, t],
   );
   const orderedInternalNotes = useMemo(
     () => [...messages.internalNotes].reverse(),
@@ -1000,113 +1055,90 @@ function CaseFile({
             />
           )}
 
-          <Card padding="md" className="space-y-4">
-            <SectionTitle
-              title={t("conversation")}
-              count={
-                orderedPublicMessages.length > 0 ? String(orderedPublicMessages.length) : undefined
+          <Card padding="none" className="overflow-hidden">
+            <div className="border-b border-border px-4 py-3.5 sm:px-5">
+              <SectionTitle
+                title={t("conversation")}
+                count={
+                  orderedPublicMessages.length > 0
+                    ? String(orderedPublicMessages.length)
+                    : undefined
+                }
+              />
+            </div>
+
+            <SupportChatThread
+              messages={chatMessages}
+              className="rounded-none border-0"
+              labels={{
+                logLabel: t("conversation"),
+                emptyTitle: t("emptyConversation"),
+                emptyDescription: undefined,
+                conclusionBadge: t("conclusion"),
+              }}
+              composer={
+                !readonly ? (
+                  <div className="space-y-2.5">
+                    <label htmlFor={replyInputId} className="sr-only">
+                      {t("reply")}
+                    </label>
+                    <div className="flex items-end gap-2.5">
+                      <textarea
+                        ref={replyTextareaRef}
+                        id={replyInputId}
+                        rows={1}
+                        maxLength={8000}
+                        aria-describedby={replyHintId}
+                        placeholder={t("replyPlaceholder")}
+                        value={reply}
+                        onChange={(e) => {
+                          if (reply !== e.target.value) keys.current.reply = "";
+                          setReply(e.target.value);
+                        }}
+                        onKeyDown={(e) => {
+                          if (
+                            (e.ctrlKey || e.metaKey) &&
+                            e.key === "Enter" &&
+                            !e.nativeEvent.isComposing &&
+                            e.keyCode !== 229
+                          ) {
+                            e.preventDefault();
+                            if (reply.trim() && !pending && !blocked) {
+                              void sendInlineMessage("reply");
+                            }
+                          }
+                        }}
+                        className={cn(
+                          "h-auto min-h-10 max-h-40 w-full flex-1 resize-none overflow-y-auto rounded-lg border border-border bg-surface px-3.5 py-2 text-body text-text placeholder:text-text-placeholder [field-sizing:content]",
+                          "transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
+                          "hover:border-border-strong focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20",
+                          "disabled:cursor-not-allowed disabled:bg-subtle disabled:text-text-muted",
+                        )}
+                      />
+                      <Button
+                        type="button"
+                        className="shrink-0"
+                        disabled={!reply.trim() || pending || blocked}
+                        loading={pending && activeAction === "reply"}
+                        onClick={() => void sendInlineMessage("reply")}
+                      >
+                        <Send aria-hidden className="size-4" />
+                        {t("sendReply")}
+                      </Button>
+                    </div>
+                    <div
+                      id={replyHintId}
+                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-caption text-text-muted"
+                    >
+                      <span>{t("replyVisibilityHint")}</span>
+                      <span>{t("replyShortcutHint")}</span>
+                    </div>
+                  </div>
+                ) : record.ticket.state === "RESOLVED" ? (
+                  <p className="text-caption text-text-muted">{t("resolvedReadonlyHint")}</p>
+                ) : undefined
               }
             />
-
-            {orderedPublicMessages.length > 0 ? (
-              <ol role="list" className="flex flex-col gap-3">
-                {orderedPublicMessages.map((m) => {
-                  const isStaff = m.kind === "REPLY" || m.kind === "CONCLUSION";
-                  const authorRole =
-                    m.kind === "CONCLUSION"
-                      ? t("authorConclusion")
-                      : isStaff
-                        ? t("authorStaff")
-                        : t("authorLearner");
-                  return (
-                    <li
-                      key={m.messageId}
-                      className={cn(
-                        "flex flex-col gap-2 rounded-xl border p-3.5",
-                        isStaff
-                          ? "border-primary-200 bg-primary-50/70"
-                          : "border-border bg-subtle/60",
-                      )}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
-                        <span
-                          className={cn(
-                            "font-semibold",
-                            isStaff ? "text-primary-text" : "text-text-secondary",
-                          )}
-                        >
-                          {authorRole}
-                        </span>
-                        {m.receivedAt && (
-                          <span className="text-text-muted">
-                            <EventTime value={m.receivedAt} />
-                          </span>
-                        )}
-                      </div>
-                      <p className="whitespace-pre-wrap text-body wrap-break-word text-text">
-                        {m.text}
-                      </p>
-                      {m.files && m.files.length > 0 && (
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {m.files.map((f) => (
-                            <Button
-                              key={f.id}
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => void downloadFile(f.id, f.name)}
-                            >
-                              <Paperclip aria-hidden className="size-3.5" />
-                              <span className="max-w-52 truncate">{f.name}</span>
-                            </Button>
-                          ))}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            ) : (
-              <p className="text-body text-text-muted">{t("emptyConversation")}</p>
-            )}
-
-            {!readonly ? (
-              <div className="space-y-3 border-t border-border pt-4">
-                <FormField label={t("reply")}>
-                  {(f) => (
-                    <Textarea
-                      {...f}
-                      rows={3}
-                      maxLength={8000}
-                      placeholder={t("replyPlaceholder")}
-                      value={reply}
-                      onChange={(e) => {
-                        if (reply !== e.target.value) keys.current.reply = "";
-                        setReply(e.target.value);
-                      }}
-                    />
-                  )}
-                </FormField>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-caption text-text-muted">{t("replyVisibilityHint")}</p>
-                  <Button
-                    type="button"
-                    disabled={!reply.trim() || pending || blocked}
-                    loading={pending && activeAction === "reply"}
-                    onClick={() => void sendInlineMessage("reply")}
-                  >
-                    <Send aria-hidden className="size-4" />
-                    {t("sendReply")}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              record.ticket.state === "RESOLVED" && (
-                <p className="border-t border-border pt-3 text-caption text-text-muted">
-                  {t("resolvedReadonlyHint")}
-                </p>
-              )
-            )}
           </Card>
         </div>
 

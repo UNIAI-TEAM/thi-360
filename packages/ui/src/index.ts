@@ -31,6 +31,16 @@ export { randomUuid } from "./lib/random-uuid";
 
 export { Badge } from "./components/badge";
 export {
+  AttachmentPreviewDialog,
+  formatAttachmentSize,
+  inferAttachmentMimeType,
+  isImageAttachment,
+  isPdfAttachment,
+  type AttachmentPreviewDialogProps,
+  type AttachmentPreviewItem,
+  type AttachmentPreviewLabels,
+} from "./components/attachment-preview-dialog";
+export {
   BrandLogo,
   BrandWordmark,
   type BrandLogoProps,
@@ -134,6 +144,17 @@ export {
   type StatusTone,
 } from "./components/status-chip";
 export { StatusPage, type StatusPageProps } from "./components/status-page";
+export {
+  ChatBubble,
+  SupportChatThread,
+  type ChatBubbleProps,
+  type SupportChatAttachment,
+  type SupportChatMessage,
+  type SupportChatSide,
+  type SupportChatThreadLabels,
+  type SupportChatThreadProps,
+  type SupportChatTone,
+} from "./components/support-chat-thread";
 export { Switch, type SwitchProps } from "./components/switch";
 export {
   Tabs,

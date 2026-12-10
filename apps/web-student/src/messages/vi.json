@@ -2063,6 +2063,8 @@
     "none": "Không liên kết",
     "description": "Mô tả (bắt buộc)",
     "text": "Nội dung bổ sung (bắt buộc)",
+    "replyPlaceholder": "Nhập nội dung trao đổi với bộ phận hỗ trợ…",
+    "replyShortcutHint": "Ctrl+Enter để gửi",
     "invalid": "Điền trường bắt buộc. Nội dung tối đa 8.000 ký tự.",
     "files": "Minh chứng (không bắt buộc)",
     "filesFull": "Đã đủ 3 tệp",

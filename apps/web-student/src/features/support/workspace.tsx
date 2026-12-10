@@ -135,7 +135,7 @@ function Views({ identity: { session, marker }, screen, revoke }: {
   if (screen.view === "list") return <><SupportList owner={owner} api={api} intake={open}/>{!open && gateNotice}</>;
   function editor(ticketId?: string, refresh?: () => void) {
     if (!open || !marker) return gateNotice;
-    return <Editor owner={owner} marker={marker} api={api} ticketId={ticketId} authorize={authorize} denied={err => {
+    return <Editor owner={owner} marker={marker} api={api} ticketId={ticketId} embedded={Boolean(ticketId)} authorize={authorize} denied={err => {
       if (err instanceof SupportHttpError && err.status === 403) void admission.refetch();
     }} from={from} related={params.get("related") ?? undefined} initialKind={initialKind} initialSource={params.get("source") ?? undefined}
       cancel={() => ticketId ? refresh?.() : router.replace(from)} onSent={id => {

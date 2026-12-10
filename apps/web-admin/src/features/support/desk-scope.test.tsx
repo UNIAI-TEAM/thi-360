@@ -72,3 +72,59 @@ it("restores queue context without adding unrecognized fields to a return link",
  expect(queueQuery(p)).toMatchObject({from:"2027-01-07T17:00:00.000Z",until:"2027-01-08T17:00:00.000Z",unassigned:true});
  expect(listHref(p.toString(),id)).toBe("/support?from=2027-01-08&until=2027-01-08&unassigned=1&cursor=page2#ticket-"+id);
 });
+it("renders learner, staff, and conclusion messages in the shared chat thread and submits with Ctrl+Enter",async()=>{
+ const reply=vi.spyOn(api,"replyToSupportTicket").mockImplementation(async(_c,tid,d)=>({ticketId:tid,messageKey:d.messageKey,result:"RECORDED",messageId:"r1",fileIds:[]}));
+ const row={version:4,queueId:"team",ownerId:"student",ownerName:"Nguyễn Văn An",ticket:{ticketId:id,code:"HT261210CHAT01",state:"IN_PROGRESS" as const,category:"ORDER" as const,receivedAt:"2026-12-10T02:00:00Z"}};
+ vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue(row);
+ vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({
+  publicMessages:[
+   {kind:"CONCLUSION",messageId:"m3",receivedAt:"2026-12-10T02:10:00Z",text:"Đã mở bài thi cho học viên."},
+   {kind:"REPLY",messageId:"m2",receivedAt:"2026-12-10T02:05:00Z",text:"Đang kiểm tra đơn hàng."},
+   {kind:"INITIAL",messageId:"m1",receivedAt:"2026-12-10T02:00:00Z",text:"Em chưa thấy bài thi."},
+  ],
+  internalNotes:[],
+  nextCursor:undefined,
+ });
+ vi.spyOn(api,"getSupportTicketHistory").mockResolvedValue({items:[]});
+ const {container}=renderWithProviders(<Detail id={id}/>);
+ const log=await screen.findByRole("log",{name:"Trao đổi với học viên"});
+ expect(log).toHaveAttribute("aria-live","polite");
+ const other=container.querySelector('[data-side="other"]');
+ const self=container.querySelector('[data-side="self"][data-tone="default"]');
+ const conclusion=container.querySelector('[data-tone="conclusion"]');
+ expect(other).toHaveTextContent("Nguyễn Văn An");
+ expect(other).toHaveTextContent("Em chưa thấy bài thi.");
+ expect(self).toHaveTextContent("Nhân viên hỗ trợ");
+ expect(self).toHaveTextContent("Đang kiểm tra đơn hàng.");
+ expect(conclusion).toHaveTextContent("Kết luận");
+ expect(conclusion).toHaveTextContent("Đã mở bài thi cho học viên.");
+
+ const box=screen.getByLabelText("Phản hồi công khai");
+ fireEvent.change(box,{target:{value:"Gửi nhanh bằng phím tắt"}});
+ fireEvent.keyDown(box,{key:"Enter",ctrlKey:true});
+ await waitFor(()=>expect(reply).toHaveBeenCalledTimes(1));
+ expect(reply.mock.calls[0]?.[2]).toMatchObject({publicText:"Gửi nhanh bằng phím tắt",expectedVersion:4});
+});
+it("opens the attachment preview lightbox in admin chat using the shared authenticated Blob loader",async()=>{
+ const createUrl=vi.spyOn(URL,"createObjectURL").mockReturnValue("blob:admin-pdf");
+ const revokeUrl=vi.spyOn(URL,"revokeObjectURL").mockImplementation(()=>{});
+ const getFile=vi.spyOn(api,"getDeskSupportFile").mockResolvedValue(new Blob(["%PDF"],{type:"application/pdf"}));
+ const row={version:4,queueId:"team",ownerId:"student",ownerName:"Nguyễn Văn An",ticket:{ticketId:id,code:"HT261210FILE01",state:"IN_PROGRESS" as const,category:"ORDER" as const,receivedAt:"2026-12-10T02:00:00Z"}};
+ vi.spyOn(api,"getSupportDeskTicket").mockResolvedValue(row);
+ vi.spyOn(api,"listSupportDeskMessages").mockResolvedValue({
+  publicMessages:[
+   {kind:"INITIAL",messageId:"m1",receivedAt:"2026-12-10T02:00:00Z",text:"Đính kèm biên lai.",files:[{id:"f-pdf-1",name:"bien-lai.pdf"}]},
+  ],
+  internalNotes:[],
+  nextCursor:undefined,
+ });
+ vi.spyOn(api,"getSupportTicketHistory").mockResolvedValue({items:[]});
+ renderWithProviders(<Detail id={id}/>);
+ fireEvent.click(await screen.findByRole("button",{name:"bien-lai.pdf"}));
+ expect(await screen.findByRole("dialog",{name:"bien-lai.pdf"})).toBeVisible();
+ await waitFor(()=>expect(getFile).toHaveBeenCalledWith(expect.anything(),"f-pdf-1"));
+ await waitFor(()=>expect(document.querySelector('iframe[title="bien-lai.pdf"]')).toHaveAttribute("src","blob:admin-pdf"));
+ fireEvent.click(screen.getByRole("button",{name:"Đóng"}));
+ await waitFor(()=>expect(revokeUrl).toHaveBeenCalledWith("blob:admin-pdf"));
+ expect(createUrl).toHaveBeenCalledTimes(1);
+});
