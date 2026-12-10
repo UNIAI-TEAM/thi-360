@@ -7,6 +7,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 
 import { OrderListView } from "../components/order-list-view";
+import { readRememberedListHref } from "@/lib/list-return";
 import {
   makeAttentionSummary,
   makeOrderListResponse,
@@ -465,5 +466,20 @@ describe("OrderListView (AC-1, AC-2, AC-18, AC-19)", () => {
           q.to === "2026-12-31T17:00:00.000Z",
       ),
     ).toBe(true);
+  });
+
+  it("đồng bộ bộ lọc đơn hàng lên URL và ghi nhớ URL danh sách", async () => {
+    fakeApi.get("/api/v1/admin/orders", () => ok(makeOrderListResponse([makeOrderSummary()])));
+    fakeApi.get("/api/v1/admin/exams", () => ok({ items: [] }));
+
+    const user = userEvent.setup();
+    renderOrdersUi(<OrderListView />);
+    await screen.findByText("DH-261121-0001");
+
+    await user.type(screen.getByRole("searchbox", { name: "Tìm đơn hàng" }), "an.nguyen");
+    await waitFor(() => {
+      expect(window.location.search).toBe("?q=an.nguyen");
+    });
+    expect(readRememberedListHref("/orders")).toBe("/orders?q=an.nguyen");
   });
 });

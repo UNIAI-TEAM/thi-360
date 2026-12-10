@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fail, fakeApi } from "@/test/fake-api";
 import { QuestionDetailContent } from "../components/question-detail-content";
 import { QuestionDetailLayout, questionTabFromPathname } from "../components/question-detail-layout";
+import { rememberListUrl } from "@/lib/list-return";
 import { QuestionUsageView } from "../components/question-usage-view";
 import { QuestionVersionsView } from "../components/question-versions-view";
 import { fakeQuestions, renderEn } from "./editor-test-kit";
@@ -37,6 +38,17 @@ describe("chi tiết câu hỏi", () => {
     expect(questionTabFromPathname("/questions/q-1")).toBe("content");
     expect(questionTabFromPathname("/questions/q-1/usage")).toBe("usage");
     expect(questionTabFromPathname("/questions/q-1/versions")).toBe("versions");
+  });
+
+  it("lối quay lại Ngân hàng câu hỏi dùng URL có bộ lọc đã ghi nhớ", async () => {
+    rememberListUrl("/questions", "/questions?status=READY&subject=MATH");
+    renderEn(
+      <QuestionDetailLayout questionId="q-0003">
+        <QuestionDetailContent questionId="q-0003" />
+      </QuestionDetailLayout>,
+    );
+    const back = await screen.findByRole("link", { name: "Question bank" });
+    expect(back).toHaveAttribute("href", "/questions?status=READY&subject=MATH");
   });
 
   it("hiện tiêu đề, trạng thái theo phiên bản, thao tác và tab đang mở", async () => {

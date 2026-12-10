@@ -44,6 +44,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
+import { useDebouncedSearch, useListUrlState } from "@/lib/list-url-state";
 import { Can } from "@/features/session/can";
 import { ForbiddenView } from "@/features/session/forbidden-view";
 import { usePermissions, useSession } from "@/features/session/session-provider";
@@ -72,6 +73,78 @@ const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
 type StatusFilter = "ALL" | ClassStatus;
+
+const VALID_CLASS_STATUSES: readonly StatusFilter[] = ["ALL", "ACTIVE", "INACTIVE"];
+const SORTABLE_CLASS_FIELDS = ["code", "name", "memberCount", "status", "createdAt"] as const;
+const CLASSES_FILTER_PARAMS = ["q", "status", "page", "size", "sort"] as const;
+
+interface ClassesListFilters {
+  q: string;
+  status: StatusFilter;
+  page: number;
+  size: number;
+  sort: string | null;
+}
+
+const DEFAULT_CLASSES_FILTERS: ClassesListFilters = {
+  q: "",
+  status: ALL_VALUE,
+  page: 1,
+  size: DEFAULT_PAGE_SIZE,
+  sort: null,
+};
+
+function parseClassesFilters(search: string): ClassesListFilters {
+  const params = new URLSearchParams(search);
+  const rawStatus = params.get("status");
+  const status: StatusFilter =
+    rawStatus && (VALID_CLASS_STATUSES as readonly string[]).includes(rawStatus)
+      ? (rawStatus as StatusFilter)
+      : ALL_VALUE;
+  const page = Number.parseInt(params.get("page") ?? "", 10);
+  const size = Number.parseInt(params.get("size") ?? "", 10);
+  const rawSort = params.get("sort");
+  const [sortField, sortDir] = rawSort?.split(",") ?? [];
+  const validSort =
+    sortField !== undefined &&
+    (SORTABLE_CLASS_FIELDS as readonly string[]).includes(sortField) &&
+    (sortDir === "asc" || sortDir === "desc");
+
+  return {
+    q: params.get("q")?.trim() ?? "",
+    status,
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    size: PAGE_SIZE_OPTIONS.includes(size) ? size : DEFAULT_PAGE_SIZE,
+    sort: validSort ? `${sortField},${sortDir}` : null,
+  };
+}
+
+function serializeClassesFilters(filters: ClassesListFilters, baseSearch = ""): string {
+  const params = new URLSearchParams(baseSearch);
+  for (const key of CLASSES_FILTER_PARAMS) params.delete(key);
+  if (filters.q.trim()) params.set("q", filters.q.trim());
+  if (filters.status !== ALL_VALUE) params.set("status", filters.status);
+  if (filters.page > 1) params.set("page", String(filters.page));
+  if (filters.size !== DEFAULT_PAGE_SIZE) params.set("size", String(filters.size));
+  if (filters.sort) params.set("sort", filters.sort);
+  return params.toString();
+}
+
+function applyClassesFiltersPatch(
+  current: ClassesListFilters,
+  patch: Partial<ClassesListFilters>,
+): ClassesListFilters {
+  const next = { ...current, ...patch };
+  if (patch.page === undefined) next.page = 1;
+  return next;
+}
+
+function sortStringToState(sort: string | null): SortingState {
+  if (!sort) return [];
+  const [id, dir] = sort.split(",");
+  if (!id || (dir !== "asc" && dir !== "desc")) return [];
+  return [{ id, desc: dir === "desc" }];
+}
 
 /**
  * Cột ưu tiên thấp tự ẩn theo bề rộng của khung chứa bảng (container query, cùng cách với danh sách tài khoản):
@@ -135,12 +208,22 @@ function ClassesListContent({
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [status, setStatus] = useState<StatusFilter>(ALL_VALUE);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const {
+    state: filters,
+    update: updateFilters,
+    replace: replaceFilters,
+  } = useListUrlState<ClassesListFilters>({
+    listPath: "/classes",
+    parse: parseClassesFilters,
+    serialize: serializeClassesFilters,
+    applyPatch: applyClassesFiltersPatch,
+  });
+
+  const { q: debouncedSearch, status, page, size: pageSize, sort: sortFilter } = filters;
+  const commitSearch = useCallback((q: string) => updateFilters({ q }), [updateFilters]);
+  const searchField = useDebouncedSearch(debouncedSearch, commitSearch);
+  const sorting = useMemo<SortingState>(() => sortStringToState(sortFilter), [sortFilter]);
+
   const [formOpen, setFormOpen] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassEditableFields | null>(null);
 
@@ -150,16 +233,6 @@ function ClassesListContent({
       void queryClient.invalidateQueries({ queryKey: CLASSES_QUERY_KEYS.all });
     },
   });
-
-  useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed === debouncedSearch) return;
-    const timer = setTimeout(() => {
-      setDebouncedSearch(trimmed);
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchInput, debouncedSearch]);
 
   const sortParam = useMemo(() => {
     const first = sorting[0];
@@ -184,28 +257,27 @@ function ClassesListContent({
     placeholderData: keepPreviousWhileSameScope(CLASSES_QUERY_KEYS.list(queryParams)),
   });
 
-  // Dieu chinh trang trong render (thay cho effect): khi dang o trang >1 ma trang do
-  // rong (vd sau khi xoa phan tu cuoi hoac trang vuot qua totalPages), lui ve trang
-  // cuoi hop le ngay lap tuc thay vi cho effect.
   const classesData = classesQuery.data;
   const effectivePage =
     page > 1 &&
     classesData &&
+    !classesQuery.isPlaceholderData &&
     classesData.items.length === 0 &&
     classesData.totalItems > 0
       ? Math.max(1, classesData.totalPages)
       : page;
-  if (effectivePage !== page) {
-    setPage(effectivePage);
-  }
+
+  useEffect(() => {
+    if (effectivePage !== page) {
+      updateFilters({ page: effectivePage });
+    }
+  }, [effectivePage, page, updateFilters]);
 
   const hasActiveFilters = Boolean(debouncedSearch || status !== ALL_VALUE);
 
   function resetFilters() {
-    setSearchInput("");
-    setDebouncedSearch("");
-    setStatus(ALL_VALUE);
-    setPage(1);
+    searchField.reset();
+    replaceFilters({ ...DEFAULT_CLASSES_FILTERS, size: pageSize, sort: sortFilter });
   }
 
   const statusOptions = useMemo(
@@ -374,8 +446,7 @@ function ClassesListContent({
             options={statusOptions}
             value={status}
             onChange={(value) => {
-              setStatus(value as StatusFilter);
-              setPage(1);
+              updateFilters({ status: value as StatusFilter, q: searchField.flush() });
             }}
           />
           <div className={FILTER_FORM}>
@@ -385,8 +456,8 @@ function ClassesListContent({
                   {...controlProps}
                   type="search"
                   leadingIcon={<Search />}
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
+                  value={searchField.value}
+                  onChange={(event) => searchField.onChange(event.target.value)}
                   placeholder={t("filters.searchPlaceholder")}
                 />
               )}
@@ -428,8 +499,9 @@ function ClassesListContent({
             state: sorting,
             manual: true,
             onChange: (updater) => {
-              setSorting(updater);
-              setPage(1);
+              const next = typeof updater === "function" ? updater(sorting) : updater;
+              const first = next[0];
+              updateFilters({ sort: first ? `${first.id},${first.desc ? "desc" : "asc"}` : null });
             },
           }}
           cards={cards}
@@ -489,12 +561,9 @@ function ClassesListContent({
               page={effectivePage}
               pageSize={pageSize}
               total={totalItems}
-              onPageChange={setPage}
+              onPageChange={(nextPage) => updateFilters({ page: nextPage })}
               pageSizeOptions={PAGE_SIZE_OPTIONS}
-              onPageSizeChange={(nextSize) => {
-                setPageSize(nextSize);
-                setPage(1);
-              }}
+              onPageSizeChange={(nextSize) => updateFilters({ size: nextSize })}
               labels={{
                 nav: t("list.paginationNav"),
                 previous: t("list.paginationPrevious"),

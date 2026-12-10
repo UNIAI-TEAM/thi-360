@@ -25,6 +25,7 @@ import { useEffect, useMemo, useState } from "react";
 import { formatEventTime } from "@/features/audit/event-time";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
+import { useRememberListUrl } from "@/lib/list-return";
 import {
   CopyIdButton,
   denied,
@@ -287,6 +288,7 @@ export function Incidents() {
   const cursor = searchParams.get("cursor")?.trim() || undefined;
 
   useSetBreadcrumbLeaf(t("tabIncidents"));
+  useRememberListUrl("/support/incidents");
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {

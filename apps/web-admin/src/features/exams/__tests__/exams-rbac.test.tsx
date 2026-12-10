@@ -21,6 +21,7 @@ const routerMock = vi.hoisted(() => ({ push: vi.fn(), redirect: vi.fn((href: str
 vi.mock("next/navigation", () => ({
   useRouter: () => routerMock,
   usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
   redirect: routerMock.redirect,
 }));
 

@@ -23,7 +23,7 @@ import {
 import { Plus, Search, Tag, WifiOff, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useDebouncedSearch, useListUrlState } from "@/lib/list-url-state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
@@ -80,6 +80,51 @@ function parseInitialPage(raw: string | null): number {
   return Number.isSafeInteger(num) && num >= 1 ? num : 1;
 }
 
+const PROMOTION_FILTER_PARAMS = ["kind", "state", "q", "page"] as const;
+
+interface PromotionListFilters {
+  kind: PromotionKindFilter;
+  state: PromotionStateFilter;
+  q: string;
+  page: number;
+}
+
+const DEFAULT_PROMOTION_FILTERS: PromotionListFilters = {
+  kind: "ALL",
+  state: "ALL",
+  q: "",
+  page: 1,
+};
+
+function parsePromotionFilters(search: string): PromotionListFilters {
+  const sp = new URLSearchParams(search);
+  return {
+    kind: parseInitialKind(sp.get("kind")),
+    state: parseInitialStateFilter(sp.get("state")),
+    q: sp.get("q")?.trim() ?? "",
+    page: parseInitialPage(sp.get("page")),
+  };
+}
+
+function serializePromotionFilters(filters: PromotionListFilters, baseSearch = ""): string {
+  const next = new URLSearchParams(baseSearch);
+  for (const key of PROMOTION_FILTER_PARAMS) next.delete(key);
+  if (filters.kind !== "ALL") next.set("kind", filters.kind);
+  if (filters.state !== "ALL") next.set("state", filters.state);
+  if (filters.q.trim()) next.set("q", filters.q.trim());
+  if (filters.page > 1) next.set("page", String(filters.page));
+  return next.toString();
+}
+
+function applyPromotionFiltersPatch(
+  current: PromotionListFilters,
+  patch: Partial<PromotionListFilters>,
+): PromotionListFilters {
+  const next = { ...current, ...patch };
+  if (patch.page === undefined) next.page = 1;
+  return next;
+}
+
 export function PromotionListView() {
   const t = useTranslations("promotions");
   const tErrors = useTranslations("promotions.errors");
@@ -87,63 +132,25 @@ export function PromotionListView() {
   const { can } = usePermissions();
   const canModify = can("PROMOTION.MODIFY");
 
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const {
+    state: filters,
+    update: updateFilters,
+    replace: replaceFilters,
+  } = useListUrlState<PromotionListFilters>({
+    listPath: "/promotions",
+    parse: parsePromotionFilters,
+    serialize: serializePromotionFilters,
+    applyPatch: applyPromotionFiltersPatch,
+  });
 
-  const searchParamsKey = searchParams.toString();
-  const [prevSearchKey, setPrevSearchKey] = useState(searchParamsKey);
+  const { kind, state: stateFilter, q: debouncedQ, page } = filters;
+  const commitSearch = useCallback((q: string) => updateFilters({ q }), [updateFilters]);
+  const searchField = useDebouncedSearch(debouncedQ, commitSearch);
+  const searchInput = searchField.value;
 
-  const [kind, setKind] = useState<PromotionKindFilter>(() => parseInitialKind(searchParams.get("kind")));
-  const [stateFilter, setStateFilter] = useState<PromotionStateFilter>(() =>
-    parseInitialStateFilter(searchParams.get("state")),
-  );
-  const [searchInput, setSearchInput] = useState<string>(() => searchParams.get("q") ?? "");
-  const [debouncedQ, setDebouncedQ] = useState<string>(() => searchParams.get("q") ?? "");
-  const [page, setPage] = useState<number>(() => parseInitialPage(searchParams.get("page")));
   const [liveMessage, setLiveMessage] = useState<string>("");
   const [deleteFocusSeq, setDeleteFocusSeq] = useState(0);
-  const searchTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-
-  if (searchParamsKey !== prevSearchKey) {
-    setPrevSearchKey(searchParamsKey);
-    const nextKind = parseInitialKind(searchParams.get("kind"));
-    const nextState = parseInitialStateFilter(searchParams.get("state"));
-    const nextQ = searchParams.get("q") ?? "";
-    const nextPage = parseInitialPage(searchParams.get("page"));
-    setKind(nextKind);
-    setStateFilter(nextState);
-    setSearchInput(nextQ);
-    setDebouncedQ(nextQ);
-    setPage(nextPage);
-    setLiveMessage("");
-  }
-
-  const cancelPendingSearch = useCallback(() => {
-    if (searchTimerRef.current !== null) {
-      window.clearTimeout(searchTimerRef.current);
-      searchTimerRef.current = null;
-    }
-  }, []);
-
-  const syncUrl = useCallback(
-    (nextKind: PromotionKindFilter, nextState: PromotionStateFilter, nextQ: string, nextPage: number) => {
-      const next = new URLSearchParams();
-      if (nextKind !== "ALL") next.set("kind", nextKind);
-      if (nextState !== "ALL") next.set("state", nextState);
-      if (nextQ.trim()) next.set("q", nextQ.trim());
-      if (nextPage > 1) next.set("page", String(nextPage));
-      const qs = next.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-    },
-    [pathname, router],
-  );
-
-  useEffect(() => {
-    cancelPendingSearch();
-    return cancelPendingSearch;
-  }, [cancelPendingSearch, searchParamsKey]);
 
   useEffect(() => {
     if (deleteFocusSeq > 0) {
@@ -152,21 +159,8 @@ export function PromotionListView() {
   }, [deleteFocusSeq]);
 
   const handleSearchChange = (nextValue: string) => {
-    cancelPendingSearch();
     setLiveMessage("");
-    setSearchInput(nextValue);
-    if (nextValue === "") {
-      setDebouncedQ("");
-      setPage(1);
-      syncUrl(kind, stateFilter, "", 1);
-      return;
-    }
-    searchTimerRef.current = window.setTimeout(() => {
-      setDebouncedQ(nextValue);
-      setPage(1);
-      syncUrl(kind, stateFilter, nextValue, 1);
-      searchTimerRef.current = null;
-    }, 300);
+    searchField.onChange(nextValue);
   };
 
   const listQuery = usePromotionsListQuery({
@@ -185,52 +179,31 @@ export function PromotionListView() {
       ? Math.max(1, Math.ceil(listQuery.data.totalItems / PAGE_SIZE))
       : null;
 
-  if (maxPage !== null && page > maxPage) {
-    setPage(maxPage);
-  }
-
-  const prevPageRef = useRef(page);
   useEffect(() => {
-    if (maxPage !== null && prevPageRef.current > maxPage && page <= maxPage) {
-      syncUrl(kind, stateFilter, debouncedQ, page);
+    if (maxPage !== null && page > maxPage) {
+      updateFilters({ page: maxPage });
     }
-    prevPageRef.current = page;
-  }, [debouncedQ, kind, maxPage, page, stateFilter, syncUrl]);
+  }, [maxPage, page, updateFilters]);
 
   const handleKindFilterChange = (nextKind: PromotionKindFilter) => {
-    cancelPendingSearch();
     setLiveMessage("");
-    setKind(nextKind);
-    setDebouncedQ(searchInput);
-    setPage(1);
-    syncUrl(nextKind, stateFilter, searchInput, 1);
+    updateFilters({ kind: nextKind, q: searchField.flush() });
   };
 
   const handleStateFilterChange = (nextState: PromotionStateFilter) => {
-    cancelPendingSearch();
     setLiveMessage("");
-    setStateFilter(nextState);
-    setDebouncedQ(searchInput);
-    setPage(1);
-    syncUrl(kind, nextState, searchInput, 1);
+    updateFilters({ state: nextState, q: searchField.flush() });
   };
 
   const handleClearFilters = () => {
-    cancelPendingSearch();
     setLiveMessage("");
-    setKind("ALL");
-    setStateFilter("ALL");
-    setSearchInput("");
-    setDebouncedQ("");
-    setPage(1);
-    syncUrl("ALL", "ALL", "", 1);
+    searchField.reset();
+    replaceFilters(DEFAULT_PROMOTION_FILTERS);
   };
 
   const handlePageChange = (nextPage: number) => {
-    cancelPendingSearch();
     setLiveMessage("");
-    setPage(nextPage);
-    syncUrl(kind, stateFilter, debouncedQ, nextPage);
+    updateFilters({ page: nextPage });
   };
 
   const handleMutationConflict = useCallback(() => {

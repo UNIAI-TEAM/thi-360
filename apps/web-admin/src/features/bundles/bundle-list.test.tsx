@@ -7,7 +7,6 @@ import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-wid
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 
 import {
-  bundleMockReplace,
   currentBundleMockSearch,
   EXAM_KIND_OPTIONS,
   KIND_SPT_ID,
@@ -17,6 +16,7 @@ import {
   resetBundleNavigation,
 } from "./test/bundle-fixtures";
 import { BundleListView } from "./components/bundle-list-view";
+import { readRememberedListHref } from "@/lib/list-return";
 
 vi.mock("@/lib/api/client", async () => {
   const fake = await import("@/test/fake-api");
@@ -334,8 +334,6 @@ describe("BundleListView (AC-5)", () => {
 
   it("R1-30, R1-47, R1-49, R2-1/2/3: ẩn chip thay đổi chưa công bố khi DISCONTINUED, dùng icon Xem + Link trong menu, và kẹp page vượt quá totalPages kèm xóa page khỏi URL", async () => {
     resetBundleNavigation("/bundles", "page=99");
-    const replacedUrls: string[] = [];
-    bundleMockReplace.fn = (href) => replacedUrls.push(href);
     const requestedPages: unknown[] = [];
     fakeApi.get("/api/v1/admin/bundles", (call) => {
       const q = (call.options?.params as { query?: { page?: number } } | undefined)?.query;
@@ -375,7 +373,8 @@ describe("BundleListView (AC-5)", () => {
     await waitFor(() => {
       expect(currentBundleMockSearch()).toBe("");
     });
-    expect(replacedUrls).toContain("/bundles");
+    expect(window.location.pathname + window.location.search).toBe("/bundles");
+    expect(readRememberedListHref("/bundles")).toBe("/bundles");
 
     // R1-30: DISCONTINUED bundle does not render "Có thay đổi chưa công bố"
     expect(screen.queryByText("Có thay đổi chưa công bố")).toBeNull();
@@ -393,8 +392,6 @@ describe("BundleListView (AC-5)", () => {
 
   it("R2-14/15: điều hướng trực tiếp ?page=3 khi danh sách rỗng (totalItems=0, totalPages=0) kẹp về trang 1, xóa page=3 khỏi URL và không dựng Pagination", async () => {
     resetBundleNavigation("/bundles", "page=3");
-    const replacedUrls: string[] = [];
-    bundleMockReplace.fn = (href) => replacedUrls.push(href);
     const requestedPages: unknown[] = [];
     fakeApi.get("/api/v1/admin/bundles", (call) => {
       const q = (call.options?.params as { query?: { page?: number } } | undefined)?.query;
@@ -415,7 +412,21 @@ describe("BundleListView (AC-5)", () => {
       expect(requestedPages).toContain(0);
       expect(currentBundleMockSearch()).toBe("");
     });
-    expect(replacedUrls).toContain("/bundles");
+    expect(window.location.pathname + window.location.search).toBe("/bundles");
     expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  it("lọc trạng thái bộ đề đồng bộ URL và ghi nhớ URL danh sách", async () => {
+    fakeApi.get(
+      "/api/v1/admin/bundles",
+      ok(makeBundleListPage([makeBundleSummary({ status: "PUBLISHED" })], { totalItems: 1, totalPages: 1 })),
+    );
+    const user = userEvent.setup();
+    renderBundlesUi(<BundleListView />);
+    await screen.findByText("Bộ đề SP2E khối A00");
+
+    await user.click(screen.getByRole("radio", { name: "Đang bán" }));
+    expect(window.location.search).toBe("?status=PUBLISHED");
+    expect(readRememberedListHref("/bundles")).toBe("/bundles?status=PUBLISHED");
   });
 });

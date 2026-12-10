@@ -1,7 +1,7 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
+import { useListUrlState } from "@/lib/list-url-state";
 import { isValidCalendarDate } from "../format";
 import { ATTEMPT_STATES, type AttemptState, type ListAdminAttemptsQuery } from "../types";
 
@@ -117,38 +117,11 @@ export function useAttemptFiltersUrlState(): [
   AttemptFilters,
   (patch: Partial<AttemptFilters>) => void,
 ] {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const searchKey = searchParams.toString();
-  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
-  const [filters, setFilters] = useState(() => parseAttemptFilters(searchKey));
-  const filtersRef = useRef(filters);
-
-  if (searchKey !== prevSearchKey) {
-    setPrevSearchKey(searchKey);
-    setFilters(parseAttemptFilters(searchKey));
-  }
-
-  useEffect(() => {
-    filtersRef.current = filters;
-  }, [filters]);
-
-  const update = useCallback(
-    (patch: Partial<AttemptFilters>) => {
-      const next = applyAttemptFiltersPatch(filtersRef.current, patch);
-      filtersRef.current = next;
-      const query =
-        typeof window !== "undefined"
-          ? serializeAttemptFilters(next, window.location.search)
-          : serializeAttemptFilters(next);
-      setPrevSearchKey(query);
-      setFilters(next);
-      if (typeof window !== "undefined") {
-        window.history.replaceState(null, "", query ? `${pathname}?${query}` : pathname);
-      }
-    },
-    [pathname],
-  );
-
-  return useMemo(() => [filters, update], [filters, update]);
+  const { state, update } = useListUrlState<AttemptFilters>({
+    listPath: "/attempts",
+    parse: parseAttemptFilters,
+    serialize: serializeAttemptFilters,
+    applyPatch: applyAttemptFiltersPatch,
+  });
+  return useMemo(() => [state, update], [state, update]);
 }

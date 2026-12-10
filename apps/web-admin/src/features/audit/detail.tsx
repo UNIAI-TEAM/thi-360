@@ -7,6 +7,7 @@ import { Check, Copy, GitBranch } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
+import { useListBackHref } from "@/lib/list-return";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import {
   resolveAuditActionLabel,
@@ -60,6 +61,7 @@ function Receipt({
   });
 
   const row = req.data;
+  const rememberedBackHref = useListBackHref("/audit");
   const actionLabel = row?.action
     ? resolveAuditActionLabel(row.action, actionLabels)
     : t("detail");
@@ -93,8 +95,14 @@ function Receipt({
     );
   }
 
+  const hasSearchFilters = search.trim().length > 0;
   const params = listParams(readFilters(new URLSearchParams(search)) ?? {});
-  const back = "/audit?" + params + "#event-" + encodeURIComponent(id);
+  const baseBack = hasSearchFilters
+    ? "/audit?" + params
+    : rememberedBackHref.includes("?")
+      ? rememberedBackHref
+      : "/audit?" + params;
+  const back = baseBack + "#event-" + encodeURIComponent(id);
   params.set("eventId", id);
   const traceHref = "/audit/trace?" + params;
 

@@ -6,6 +6,7 @@ import OrdersLayout from "@/app/(shell)/orders/layout";
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 
 import { OrderDetailView } from "../components/order-detail-view";
+import { rememberListUrl } from "@/lib/list-return";
 import {
   OrderPaymentStatusChip,
   OrderRefundStatusChip,
@@ -803,5 +804,14 @@ describe("Đầu trang chi tiết đơn hàng (UNI-2825)", () => {
 
     const heading = await screen.findByRole("heading", { level: 1, name: "Đơn hàng DH-261121-0001" });
     expectBackLinkAboveTitle(heading);
+  });
+
+  it("lối Danh sách đơn hàng dùng URL có bộ lọc đã ghi nhớ", async () => {
+    rememberListUrl("/orders", "/orders?q=an.nguyen&paymentStatus=SUCCEEDED");
+    fakeApi.get("/api/v1/admin/orders/{code}", () => ok(makeOrderDetail()));
+    renderOrdersUi(<OrderDetailView code="DH-261121-0001" />);
+
+    const back = await screen.findByRole("link", { name: "Danh sách đơn hàng" });
+    expect(back).toHaveAttribute("href", "/orders?q=an.nguyen&paymentStatus=SUCCEEDED");
   });
 });

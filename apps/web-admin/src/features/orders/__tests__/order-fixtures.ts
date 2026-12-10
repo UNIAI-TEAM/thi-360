@@ -278,6 +278,13 @@ const mockNavListeners = new Set<() => void>();
 export function resetMockNavigation(pathname = "/orders", search = "") {
   mockNavPathname = pathname;
   mockNavSearch = search.startsWith("?") ? search.slice(1) : search;
+  if (typeof window !== "undefined") {
+    window.history.replaceState(
+      null,
+      "",
+      mockNavSearch ? `${mockNavPathname}?${mockNavSearch}` : mockNavPathname,
+    );
+  }
   for (const listener of mockNavListeners) listener();
 }
 
@@ -285,6 +292,9 @@ function navigateMock(href: string) {
   const qIndex = href.indexOf("?");
   mockNavPathname = qIndex === -1 ? href : href.slice(0, qIndex);
   mockNavSearch = qIndex === -1 ? "" : href.slice(qIndex + 1);
+  if (typeof window !== "undefined") {
+    window.history.replaceState(null, "", href);
+  }
   for (const listener of mockNavListeners) listener();
 }
 
