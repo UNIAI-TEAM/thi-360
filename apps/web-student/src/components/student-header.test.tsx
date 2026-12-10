@@ -75,6 +75,13 @@ describe("StudentHeader", () => {
     expect(within(banner).getByRole("button", { name: "Chọn ngôn ngữ" })).toBeInTheDocument();
   });
 
+  it.each(["default", "workspace"] as const)("mục điều hướng có icon ở header %s (UNI-3166)", (variant) => {
+    renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} variant={variant} />);
+    for (const name of ["Bài thi của tôi", "Lịch sử", "Phân tích luyện thi", "Đơn của tôi"]) {
+      expect(screen.getByRole("link", { name }).querySelector("svg")).not.toBeNull();
+    }
+  });
+
   it("đánh dấu Lịch sử đang chọn khi ở trang /history", () => {
     nav.pathname = "/history";
     renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} />);

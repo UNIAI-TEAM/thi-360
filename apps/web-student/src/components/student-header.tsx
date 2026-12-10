@@ -96,14 +96,14 @@ export function StudentHeader({
                       className={cn(
                         workspace
                           ? "relative flex min-h-11 items-center justify-center gap-2 px-3 text-label transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none"
-                          : "flex min-h-11 items-center rounded-md border-b-2 px-3 text-label font-medium transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
+                          : "flex min-h-11 items-center gap-2 rounded-md border-b-2 px-3 text-label font-medium transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
                         workspace ? (active ? "font-semibold text-primary-text" : "font-medium text-text-secondary hover:text-text") : active
                           ? "border-primary-text text-primary-text"
                           : "border-transparent text-text-secondary hover:text-text",
                         focusRing,
                       )}
                     >
-                      {workspace && <item.icon aria-hidden className="size-4" />}
+                      <item.icon aria-hidden className="size-4" />
                       {t(`nav.${item.key}`)}
                     </Link>
                   </li>
