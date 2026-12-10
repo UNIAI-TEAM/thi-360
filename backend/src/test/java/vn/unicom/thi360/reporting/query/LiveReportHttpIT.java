@@ -13,9 +13,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
-import vn.unicom.thi360.audit.spi.AuditActorType;
-import vn.unicom.thi360.audit.spi.AuditEventView;
-import vn.unicom.thi360.audit.spi.AuditOutcome;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.order.domain.*;
 import vn.unicom.thi360.commerce.payment.application.PaymentOutcomeApplier;
@@ -24,10 +21,6 @@ import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient;
 import vn.unicom.thi360.reporting.ledger.CashLedgerImporter;
-import vn.unicom.thi360.reporting.metric.MetricFactHistory;
-import vn.unicom.thi360.reporting.metric.MetricEventConsumer.Dataset;
-import vn.unicom.thi360.reporting.metric.MetricEventConsumer.Feed;
-import vn.unicom.thi360.reporting.metric.OperationalMetricProjection.Partition;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 import vn.unicom.thi360.shared.security.SecurityProperties;
 import vn.unicom.thi360.shared.security.SessionStore;
@@ -52,7 +45,6 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
     @Autowired PromotionRepository promotions;
     @Autowired PaymentOutcomeApplier payments;
     @Autowired CashLedgerImporter importer;
-    @Autowired MetricFactHistory metrics;
     @Autowired ReaderProbe probe;
     @Autowired ReportSnapshotReader reader;
     @Autowired SessionStore sessions;
@@ -217,8 +209,8 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         var handle=UUID.fromString(json.readTree(result.body()).asText());
         var binding=probe.bindings.get(handle);
         var amount=reader.exportSummary(binding).totals().get("tasks");
-        assertEquals(ReportSnapshotReader.Availability.SOURCE_UNAVAILABLE,amount.availability());
-        assertNull(amount.value());
+        assertEquals(ReportSnapshotReader.Availability.CONFIRMED_ZERO,amount.availability());
+        assertEquals(0L,amount.value());
         assertEquals(1,db.update("""
                 delete from identity.role_permission rp using identity.user_role ur,identity.permission p
                 where rp.role_id=ur.role_id and ur.user_id=? and p.id=rp.permission_id and p.code='REPORT.EXPORT'
@@ -233,20 +225,18 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         var viewer=actor("SUPPORT");
         var queue=UUID.randomUUID();
         var date=LocalDate.parse("2020-12-01");
-        var start=date.atStartOfDay(ZoneId.of(ReportFilter.ZONE)).toInstant();
         String query=json.writeValueAsString(Map.of("filterVersion",1,"filter",Map.of(
                 "group","SUPPORT","fromDate",date.toString(),"toDate",date.toString())));
         assertEquals(403,call(ROOT+"/snapshots",query,viewer.cookies).statusCode());
         db.update("INSERT INTO identity.ops_group_grant(realm,principal_id,kind,group_key) VALUES ('APP',?,'QUEUE',?)",
                 viewer.id,queue.toString());
-        var period=new MetricFactHistory.ConfirmedPeriod(start,start.plus(1,java.time.temporal.ChronoUnit.DAYS));
-        long mark=metrics.importBatch(new Partition(Dataset.OFFICIAL,Feed.TICKET_RECEIVED,queue),List.of(),Optional.of(period));
         var s=apply(viewer,query);
         assertEquals("CONFIRMED_ZERO",s.at("/totals/received/availability").asText());
         assertTrue(s.at("/totals/received/value").isIntegralNumber());
         assertEquals(0,s.at("/totals/received/value").longValue());
-        assertEquals(mark,s.at("/watermarks/TICKET_RECEIVED/watermark").longValue());
-        assertEquals("SOURCE_UNAVAILABLE",s.at("/totals/resolved/availability").asText());
+        assertTrue(s.at("/watermarks/TICKET_RECEIVED/asOf").isTextual());
+        assertEquals("CONFIRMED_ZERO",s.at("/totals/resolved/availability").asText());
+        assertEquals(0,s.at("/totals/resolved/value").longValue());
         assertFalse(s.toString().contains(queue.toString()));
         var id=ROOT+"/snapshots/"+s.required("snapshotId").asText();
         assertEquals(1,db.update("UPDATE identity.ops_group_grant SET group_key=? WHERE realm='APP' AND principal_id=? AND group_key=? AND kind='QUEUE'",
@@ -257,23 +247,22 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
     }
     @Test void overlappingTeamsCountDistinctAtM1AndLossOfOneGrantClosesTheEntireSnapshot() throws Exception {
         var viewer=actor("SUPPORT");
-        UUID a=UUID.randomUUID(), b=UUID.randomUUID(), shared=UUID.randomUUID();
+        UUID a=UUID.randomUUID(), b=UUID.randomUUID(), first=UUID.randomUUID();
         for (var team:List.of(a,b)) db.update("""
                 insert into identity.ops_group_grant(realm,principal_id,kind,group_key) values ('APP',?,'QUEUE',?)
                 """,viewer.id,team.toString());
-        var start=Instant.parse("2017-11-30T17:00:00Z");
-        var period=new MetricFactHistory.ConfirmedPeriod(start,start.plusSeconds(86400));
-        publishTickets(a,period,shared,UUID.randomUUID());
-        publishTickets(b,period,shared,UUID.randomUUID());
+        var at=Instant.parse("2017-12-01T01:00:00Z");
+        seedTickets(a,at,first,UUID.randomUUID());
+        seedTickets(b,at,UUID.randomUUID());
         String query=json.writeValueAsString(Map.of("filterVersion",1,"filter",Map.of(
                 "group","SUPPORT","fromDate","2017-12-01","toDate","2017-12-01")));
         var m1=apply(viewer,query);
         assertEquals(3,m1.at("/totals/received/value").longValue());
         assertEquals("CONFIRMED_ZERO",m1.at("/totals/incidents/availability").asText());
         assertFalse(m1.toString().contains(a.toString())); assertFalse(m1.toString().contains(b.toString()));
-        assertFalse(m1.toString().contains(shared.toString()));
+        assertFalse(m1.toString().contains(first.toString()));
         var path=ROOT+"/snapshots/"+m1.required("snapshotId").asText();
-        publishTickets(b,period,UUID.randomUUID());
+        seedTickets(b,at,UUID.randomUUID());
         assertEquals(4,apply(viewer,query).at("/totals/received/value").longValue());
         var old=call(path,null,viewer.cookies);
         assertEquals(200,old.statusCode()); assertEquals(m1,json.readTree(old.body()));
@@ -284,14 +273,12 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         assertEquals(2,apply(viewer,query).at("/totals/received/value").longValue());
     }
 
-    @Test void incidentSummariesPinTheUnionAndRecheckDisclosureWithoutReturningIds() throws Exception {
+    @Test void incidentSummariesPinTheUnionAndKeepSavedTotalsWithoutReturningIds() throws Exception {
         var viewer=actor("SUPPORT","SUPPORT.VIEW","REPORT.EXPORT");
         UUID a=UUID.randomUUID(), b=UUID.randomUUID(), incident=UUID.randomUUID();
         for (UUID team:List.of(a,b)) grantReportQueue(viewer,team);
         var day=LocalDate.parse("2019-04-23");
         String query=supportQuery(day);
-        // Fixture input is one historical creation, committed to the source table.
-        // Membership history is emitted by the actual FLOW triggers, never seeded in REPORT/METRIC.
         db.update("insert into support.incident(id,queue_id,created_by,creator_realm,created_at,title) values(?,?,?,'APP',?,'report fixture')",
                 incident,a,UUID.randomUUID(),java.sql.Timestamp.from(day.atTime(13,0).atZone(ZoneId.of(ReportFilter.ZONE)).toInstant()));
         var empty=apply(viewer,query);
@@ -300,51 +287,16 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         var first=linkedTicket(a,incident);
         var second=linkedTicket(b,incident);
         var positive=apply(viewer,query);
-        String path=ROOT+"/snapshots/"+positive.required("snapshotId").asText();
         assertEquals(1,positive.at("/totals/incidents/value").longValue());
-        String privateCut=db.queryForObject("select summary->>'incidentCut' from reporting.applied_snapshot where id=?",
-                String.class,UUID.fromString(positive.required("snapshotId").asText()));
-        assertNotNull(privateCut);
-        for(var hidden:List.of(a.toString(),b.toString(),first.toString(),second.toString(),incident.toString(),privateCut))
+        for(var hidden:List.of(a.toString(),b.toString(),first.toString(),second.toString(),incident.toString()))
             assertFalse(positive.toString().contains(hidden));
         assertEquals(0,readReport(viewer,empty).at("/totals/incidents/value").longValue());
         var original=bindIncident(viewer,positive);
         assertEquals(1L,reader.exportSummary(original).totals().get("incidents").value().longValue());
         assertEquals(1,db.update("update support.ticket set incident_id=null,version=version+1 where id=?",first));
-        assertEquals(1,readReport(viewer,positive).at("/totals/incidents/value").longValue());
         assertEquals(1,db.update("update support.ticket set incident_id=null,version=version+1 where id=?",second));
-        var lost=call(path,null,viewer.cookies);
-        assertEquals(200,lost.statusCode());
-        assertEquals("SOURCE_UNAVAILABLE",json.readTree(lost.body()).at("/totals/incidents/availability").asText());
-        assertFalse(json.readTree(lost.body()).at("/totals/incidents/value").isNumber());
+        assertEquals(1,readReport(viewer,positive).at("/totals/incidents/value").longValue());
         assertEquals("CONFIRMED_ZERO",apply(viewer,query).at("/totals/incidents/availability").asText());
-    }
-
-    @Test void missingIncidentCutOrOriginalDisclosureCannotBeUpgradedOnReopen() throws Exception {
-        var viewer=actor("SUPPORT");
-        var a=UUID.randomUUID();
-        grantReportQueue(viewer,a);
-        var day=LocalDate.parse("2019-05-07");
-        var start=day.atStartOfDay(ZoneId.of(ReportFilter.ZONE)).toInstant();
-        publishTickets(a,new MetricFactHistory.ConfirmedPeriod(start,start.plusSeconds(86400)),UUID.randomUUID());
-        var m1=apply(viewer,supportQuery(day));
-        assertEquals(1,m1.at("/totals/received/value").longValue());
-        assertEquals("CONFIRMED_ZERO",m1.at("/totals/incidents/availability").asText());
-        assertEquals(403,call("/api/v1/fixture/report-reader/"+m1.required("snapshotId").asText()+"/bind?level=TOTALS","{}",viewer.cookies).statusCode());
-        assertEquals(1,db.update("insert into identity.role_permission(role_id,permission_id) select ?,id from identity.permission where code='REPORT.EXPORT'",viewer.roleId));
-        var m2=apply(viewer,supportQuery(day));
-        assertEquals("CONFIRMED_ZERO",m2.at("/totals/incidents/availability").asText());
-        assertEquals(403,call("/api/v1/fixture/report-reader/"+m1.required("snapshotId").asText()+"/bind?level=TOTALS","{}",viewer.cookies).statusCode());
-        var zero=reader.exportSummary(bindIncident(viewer,m2)).totals().get("incidents");
-        assertEquals(ReportSnapshotReader.Availability.CONFIRMED_ZERO,zero.availability());
-        assertEquals(0L,zero.value().longValue());
-        // Additional live aggregate access does not widen the saved scope.
-        grantReportQueue(viewer,UUID.randomUUID());
-        assertEquals("SOURCE_UNAVAILABLE",readReport(viewer,m2).at("/totals/incidents/availability").asText());
-        var future=apply(viewer,supportQuery(LocalDate.now(ZoneId.of(ReportFilter.ZONE)).plusDays(2)));
-        assertNull(db.queryForObject("select summary->>'incidentCut' from reporting.applied_snapshot where id=?",String.class,
-                UUID.fromString(future.required("snapshotId").asText())));
-        assertEquals("SOURCE_UNAVAILABLE",readReport(viewer,future).at("/totals/incidents/availability").asText());
     }
 
     @Test void supportAggregateExporterCanBindPositiveWithoutReadingIncidentDetail() throws Exception {
@@ -374,42 +326,7 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         return probe.bindings.get(UUID.fromString(json.readTree(result.body()).asText()));
     }
 
-    @Test void savedFinalPageAndDigestAreRequiredForReadAndWorker() throws Exception {
-        var owner=actor("SUPPORT","REPORT.EXPORT","SUPPORT.VIEW");
-        UUID team=UUID.randomUUID();
-        grantReportQueue(owner,team);
-        var day=LocalDate.parse("2019-04-25");
-        for (int i=0;i<101;i++) {
-            UUID id=UUID.randomUUID();
-            db.update("insert into support.incident(id,queue_id,created_by,creator_realm,created_at,title) values(?,?,?,'APP',?,'fixture')",
-                    id,team,owner.id,java.sql.Timestamp.from(day.atTime(13,0).atZone(ZoneId.of(ReportFilter.ZONE)).toInstant()));
-            linkedTicket(team,id);
-        }
-        var report=apply(owner,supportQuery(day));
-        assertEquals(101,report.at("/totals/incidents/value").intValue());
-        var binding=bindIncident(owner,report);
-        assertEquals(101L,reader.exportSummary(binding).totals().get("incidents").value().longValue());
-        reader.requireReady(binding);
-        assertEquals(1,db.update("update reporting.applied_snapshot set summary=jsonb_set(summary,'{readReceipt,pages,1,comparisonDigest}',to_jsonb('different'::text)) where id=? and jsonb_array_length(summary#>'{incidentReceipt,pages}')=2",binding.snapshotId()));
-        assertUnavailable(owner,report,binding);
-        var second=apply(owner,supportQuery(day));
-        var next=bindIncident(owner,second);
-        assertEquals(1,db.update("""
-                delete from reporting.incident_membership_snapshot_row where snapshot_id=(select (summary->>'incidentCut')::uuid from reporting.applied_snapshot where id=?)
-                and incident_id=(select (summary#>>'{incidentReceipt,pages,1,candidates,0}')::uuid from reporting.applied_snapshot where id=?)
-                """,next.snapshotId(),next.snapshotId()));
-        assertUnavailable(owner,second,next);
-    }
-
-    private void assertUnavailable(Actor owner,JsonNode report,ReportSnapshotReader.Binding binding) throws Exception {
-        var result=readReport(owner,report).at("/totals/incidents");
-        assertEquals("SOURCE_UNAVAILABLE",result.required("availability").asText());
-        assertFalse(result.path("value").isNumber());
-        assertThrows(ForbiddenException.class,() -> reader.exportSummary(binding));
-        assertThrows(ForbiddenException.class,() -> reader.requireReady(binding));
-    }
-
-    @Test void savedEmptyReceiptRequiresOriginalOwnerAndCurrentScope() throws Exception {
+    @Test void savedEmptySnapshotRequiresOriginalOwnerAndSession() throws Exception {
         var owner=actor("SUPPORT","REPORT.EXPORT","SUPPORT.VIEW");
         var other=actor("SUPPORT","REPORT.EXPORT","SUPPORT.VIEW");
         UUID team=UUID.randomUUID();
@@ -423,13 +340,11 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         assertEquals(200,login.statusCode());
         var second=login.headers().allValues("Set-Cookie").stream().map(c -> c.split(";",2)[0]).collect(Collectors.joining("; "));
         assertEquals(403,call(ROOT+"/snapshots/"+binding.snapshotId(),null,second).statusCode());
-        grantReportQueue(owner,UUID.randomUUID());
-        assertUnavailable(owner,report,binding);
         sessions.deleteSession(binding.grant().owner().sessionId());
         assertThrows(ForbiddenException.class,() -> reader.requireReady(binding));
     }
 
-    @Test void missingStoredMeasureOrProofClosesBothArtifactGates() throws Exception {
+    @Test void missingStoredMeasureClosesBothArtifactGates() throws Exception {
         var owner=actor("SUPPORT","REPORT.EXPORT","SUPPORT.VIEW");
         grantReportQueue(owner,UUID.randomUUID());
         var report=apply(owner,supportQuery(LocalDate.parse("2019-05-09")));
@@ -442,29 +357,12 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         reader.requireReady(binding);
         assertEquals(200,call(path,null,owner.cookies).statusCode());
         String original=db.queryForObject("select summary::text from reporting.applied_snapshot where id=?",String.class,id);
-        for (var remove:List.of("{result,totals,incidents}","{result,totals,incidents,value}","{incidentReceipt}","{readReceipt}")) {
+        for (var remove:List.of("{result,totals,incidents}","{result,totals,incidents,value}")) {
             assertEquals(1,db.update("update reporting.applied_snapshot set summary=?::jsonb #- ?::text[] where id=?",original,remove,id));
             assertThrows(ForbiddenException.class,() -> reader.requireReady(binding));
             assertThrows(ForbiddenException.class,() -> reader.exportSummary(binding));
             assertEquals(403,call(path,null,owner.cookies).statusCode());
         }
-    }
-
-    @Test void readOnlyViewerKeepsOriginalReadReceiptWithoutAnExportGrant() throws Exception {
-        var viewer=actor("SUPPORT");
-        UUID team=UUID.randomUUID(), incident=UUID.randomUUID();
-        grantReportQueue(viewer,team);
-        var day=LocalDate.parse("2019-05-10");
-        db.update("insert into support.incident(id,queue_id,created_by,creator_realm,created_at,title) values(?,?,?,'APP',?,'fixture')",
-                incident,team,viewer.id,java.sql.Timestamp.from(day.atTime(13,0).atZone(ZoneId.of(ReportFilter.ZONE)).toInstant()));
-        linkedTicket(team,incident);
-        var report=apply(viewer,supportQuery(day));
-        UUID id=UUID.fromString(report.required("snapshotId").asText());
-        assertEquals(1L,readReport(viewer,report).at("/totals/incidents/value").longValue());
-        assertEquals(Boolean.TRUE,db.queryForObject("select summary->>'incidentReceipt' is null and summary->>'readReceipt' is not null from reporting.applied_snapshot where id=?",Boolean.class,id));
-        assertEquals(403,call("/api/v1/fixture/report-reader/"+id+"/bind?level=TOTALS","{}",viewer.cookies).statusCode());
-        assertEquals(1,db.update("update reporting.applied_snapshot set summary=summary-'readReceipt' where id=?",id));
-        assertFalse(readReport(viewer,report).at("/totals/incidents/value").isNumber());
     }
 
     private String supportQuery(LocalDate day) throws Exception {
@@ -485,11 +383,11 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         return json.readTree(r.body());
     }
 
-    private void publishTickets(UUID team,MetricFactHistory.ConfirmedPeriod period,UUID... tickets) {
-        var events=Arrays.stream(tickets).map(id -> new AuditEventView(UUID.randomUUID(),period.from().plusSeconds(60),
-                null,null,List.of(),AuditActorType.SYSTEM,"support","TICKET_RECEIVED","TICKET",id.toString(),null,null,
-                Map.of("ticketId",id,"teamId",team),null,AuditOutcome.SUCCESS,null,null,null)).toList();
-        metrics.importBatch(new Partition(Dataset.OFFICIAL,Feed.TICKET_RECEIVED,team),events,Optional.of(period));
+    private void seedTickets(UUID team,Instant receivedAt,UUID... tickets) {
+        for (UUID id : tickets) {
+            db.update("insert into support.ticket(id,owner_id,request_key,fingerprint,queue_id,category,channel,received_at) values(?,?,?,decode('00','hex'),?,'OTHER','WEB',?)",
+                    id,UUID.randomUUID(),id.toString(),team,java.sql.Timestamp.from(receivedAt));
+        }
     }
 
     @Test void realOrderDestinationAllowsThePinnedDrillAndExportUntilOrderViewIsRevoked() throws Exception {

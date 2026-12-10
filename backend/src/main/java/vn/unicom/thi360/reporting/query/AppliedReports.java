@@ -12,9 +12,7 @@ import java.sql.Timestamp;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,10 +29,9 @@ import vn.unicom.thi360.identity.spi.OperationsAccess.ReportDetail;
 import vn.unicom.thi360.identity.spi.OperationsAccess.Session;
 import vn.unicom.thi360.identity.spi.Permission;
 import vn.unicom.thi360.identity.spi.SupportReportScope;
-import vn.unicom.thi360.reporting.metric.IncidentExportEvidence.Receipt;
-import vn.unicom.thi360.reporting.metric.IncidentReportEvidence.ReadReceipt;
 import vn.unicom.thi360.reporting.metric.LearningCohortSelector;
 import vn.unicom.thi360.shared.api.ForbiddenException;
+import vn.unicom.thi360.shared.security.Realm;
 
 /** Snapshot ownership is bound to realm + principal, not to a browser-provided scope/version. */
 @Service
@@ -65,32 +62,46 @@ public class AppliedReports implements ReportSnapshotReader {
 
     private void requireScope(Session owner, ReportFilter f) {
         if (!access.reportGroups(owner).contains(f.group())) throw new ForbiddenException();
-        // Never accept an internal queue key from a client or a historical filter.
-        if (f.teamId() != null) throw new ForbiddenException();
+        if (f.teamId() != null) {
+            if (f.group() != MetricGroup.SUPPORT) throw new ForbiddenException();
+            if (owner.realm() != Realm.MASTER) {
+                supportScope.requireAggregateQueue(owner, f.teamId());
+            }
+        }
     }
 
     public Summary apply(ReportFilter filter) {
         if (filter == null) throw ReportFilter.invalid();
         var owner = access.currentSession();
         requireScope(owner, filter);
+        boolean allSupportQueues = false;
         Set<UUID> aggregateQueues = Set.of();
         if (filter.group() == MetricGroup.SUPPORT) {
-            aggregateQueues = Set.copyOf(supportScope.currentAggregateQueueIds());
-            // The platform admin passes every scope gate: with no queue yet it gets an empty support report,
-            // never a refusal. Other accounts still need a granted queue.
-            if (aggregateQueues.isEmpty() && owner.realm() != vn.unicom.thi360.shared.security.Realm.MASTER) {
-                throw new ForbiddenException();
+            if (owner.realm() == Realm.MASTER) {
+                if (filter.teamId() != null) {
+                    aggregateQueues = Set.of(filter.teamId());
+                } else {
+                    allSupportQueues = true;
+                }
+            } else {
+                var granted = Set.copyOf(supportScope.currentAggregateQueueIds());
+                if (granted.isEmpty()) throw new ForbiddenException();
+                if (filter.teamId() != null) {
+                    if (!granted.contains(filter.teamId())) throw new ForbiddenException();
+                    aggregateQueues = Set.of(filter.teamId());
+                } else {
+                    aggregateQueues = granted;
+                }
             }
         }
         long version = access.scopeVersion(owner);
         var dictionary = ReportDictionary.forGroups(Set.of(filter.group()));
         var id = UUID.randomUUID();
-        var source = sources.capture(id, filter, dictionary, aggregateQueues, owner);
         var asOf = db.queryForObject("select transaction_timestamp()", Timestamp.class).toInstant();
+        var source = sources.capture(id, filter, dictionary, allSupportQueues, aggregateQueues, asOf, owner);
         var result = new Summary(id, filter, 1, ReportDictionary.versionFor(filter.group()), version, asOf,
                 Map.copyOf(source.cuts()), dictionary, Map.copyOf(source.measures()));
-        var payload = new Payload(result, aggregateQueues, source.metricCuts(), source.incidentCut(),
-                source.incidentReceipt(), source.readReceipt(), owner.sessionId(), source.learning());
+        var payload = new Payload(result, aggregateQueues, owner.sessionId(), source.learning());
         db.update("""
                 INSERT INTO reporting.applied_snapshot(id,principal_id,realm,metric_group,summary)
                 VALUES (?,?,?,?,?::jsonb)
@@ -105,14 +116,14 @@ public class AppliedReports implements ReportSnapshotReader {
     }
 
     private void requireQueues(Session owner, Set<UUID> queues) {
-        if (queues.isEmpty()) return;
+        if (queues.isEmpty() || owner.realm() == Realm.MASTER) return;
         long before = access.scopeVersion(owner);
         for (UUID queue : queues) supportScope.requireAggregateQueue(owner, queue);
         if (before != access.scopeVersion(owner)) throw new ForbiddenException();
     }
 
     private record StoredSummary(MetricGroup group, String json, boolean expired, Set<UUID> aggregateQueues,
-            UUID incidentCut, String receipt, String readReceipt, String learning) {}
+            String learning) {}
 
     /** Check principal before revealing even expiry or existence. Do not return source references in errors. */
     private StoredSummary stored(Session owner, UUID id) {
@@ -121,12 +132,11 @@ public class AppliedReports implements ReportSnapshotReader {
                        ARRAY(SELECT jsonb_array_elements_text(COALESCE(summary->'aggregateQueues',
                            CASE WHEN summary->>'aggregateQueue' IS NULL THEN '[]'::jsonb
                                 ELSE jsonb_build_array(summary->>'aggregateQueue') END))::uuid),
-                       (summary->>'incidentCut')::uuid,summary->>'incidentReceipt',summary->>'readReceipt',summary->>'learning'
+                       summary->>'learning'
                 FROM reporting.applied_snapshot
                 WHERE id=? AND principal_id=? AND realm=? AND summary->>'ownerSession'=?
                 """, (rs, n) -> new StoredSummary(MetricGroup.valueOf(rs.getString(1)), rs.getString(2),
-                        rs.getBoolean(3), queueIds(rs.getArray(4)), rs.getObject(5, UUID.class),
-                        rs.getString(6), rs.getString(7), rs.getString(8)),
+                        rs.getBoolean(3), queueIds(rs.getArray(4)), rs.getString(5)),
                 id, owner.principalId(), owner.realm().name(), owner.sessionId())
                 .stream().findFirst().orElseThrow(ForbiddenException::new);
     }
@@ -145,25 +155,8 @@ public class AppliedReports implements ReportSnapshotReader {
         if (s.expired() || !ReportDictionary.versionFor(s.group()).equals(summary.definitionVersion()))
             throw new ReportSnapshotExpiredException();
         learning.verify(owner, summary, s.learning(), json, forExport);
-        if (s.group() != MetricGroup.SUPPORT) return summary;
-        var incident = summary.totals().get("incidents");
-        boolean disclosed = incident != null && incident.value() != null;
-        if (!disclosed) {
-            if (forExport) throw new ForbiddenException();
-            return summary;
-        }
-        var read = privateProof(s.readReceipt(), ReadReceipt.class);
-        if (heldGrant != null) {
-            requireFinalIncidents(s, summary, incident, read, heldGrant);
-            requireQueues(owner, s.aggregateQueues());
-            return summary;
-        }
-        var checked = forExport
-                ? exportIncidents(owner, s, summary, read)
-                : sources.readIncident(summary.filter(), s.aggregateQueues(), s.incidentCut(), read);
-        if (!incident.equals(checked)) {
-            if (forExport) throw new ForbiddenException();
-            summary = withoutIncidents(summary);
+        if (forExport && (s.group() == MetricGroup.AI || s.group() == MetricGroup.SUPPORT)) {
+            requireExportableMeasures(summary);
         }
         requireQueues(owner, s.aggregateQueues());
         return summary;
@@ -171,45 +164,20 @@ public class AppliedReports implements ReportSnapshotReader {
 
     private static boolean heldBy(ExportGrant grant, UUID id, MetricGroup group, Summary summary) {
         return id.equals(summary.snapshotId()) && summary.filter() != null
-                && summary.filter().group() == group && grant.groups().equals(Set.of(group));
+                && summary.filter().group() == group && grant.groups().equals(Set.of(group))
+                && summary.scopeVersion() == grant.scopeVersion();
     }
 
-    private void requireFinalIncidents(StoredSummary s, Summary summary, Measure incident, ReadReceipt read,
-            ExportGrant grant) {
-        var receipt = privateProof(s.receipt(), Receipt.class);
-        var expected = incident.value() == 0 ? Availability.CONFIRMED_ZERO : Availability.DATA;
-        if (summary.scopeVersion() != grant.scopeVersion() || incident.value() < 0
-                || incident.availability() != expected || !"AT_INCIDENT_MEMBERSHIP_CUT".equals(incident.reason()))
-            throw new ForbiddenException();
-        sources.requireFinalIncidents(grant, summary.filter(), s.aggregateQueues(), s.incidentCut(), read, receipt,
-                incident.value());
-    }
-
-    private Measure exportIncidents(Session owner, StoredSummary s, Summary summary, ReadReceipt read) {
-        var receipt = privateProof(s.receipt(), Receipt.class);
-        if (!boundToSnapshot(owner, s, summary, read, receipt)) throw new ForbiddenException();
-        return sources.readIncidents(owner, s.aggregateQueues(), s.incidentCut(), receipt);
-    }
-
-    /** The foreground read receipt and the export receipt must belong to this owner, scope and selection. */
-    private static boolean boundToSnapshot(Session owner, StoredSummary s, Summary summary, ReadReceipt read,
-            Receipt receipt) {
-        if (read == null || read.format() != 1 || read.binding() == null || read.binding().cut() == null) return false;
-        if (receipt == null || receipt.binding() == null || receipt.binding().grant() == null) return false;
-        var selection = ReportSources.selection(summary.filter(), s.aggregateQueues(), s.incidentCut());
-        return read.binding().scopeVersion() == summary.scopeVersion()
-                && receipt.binding().grant().scopeVersion() == summary.scopeVersion()
-                && owner.equals(read.binding().owner())
-                && selection.equals(read.binding().selection())
-                && Objects.equals(read.binding().cut().epoch(), receipt.epoch())
-                && read.pages().equals(receipt.pages());
-    }
-
-    private static Summary withoutIncidents(Summary summary) {
-        var totals = new TreeMap<>(summary.totals());
-        totals.put("incidents", ReportSources.incidentUnavailable());
-        return new Summary(summary.snapshotId(), summary.filter(), summary.filterVersion(), summary.definitionVersion(),
-                summary.scopeVersion(), summary.asOf(), summary.watermarks(), summary.dictionary(), Map.copyOf(totals));
+    private static void requireExportableMeasures(Summary summary) {
+        if (summary.totals() == null || summary.dictionary() == null) throw new ForbiddenException();
+        for (var def : summary.dictionary()) {
+            var m = summary.totals().get(def.key());
+            if (m == null) throw new ForbiddenException();
+            if ((m.availability() == Availability.DATA || m.availability() == Availability.CONFIRMED_ZERO)
+                    && (m.value() == null || m.value() < 0)) {
+                throw new ForbiddenException();
+            }
+        }
     }
 
     public Summary summary(UUID id) {
@@ -294,8 +262,7 @@ public class AppliedReports implements ReportSnapshotReader {
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
     private @interface FreshExportRead {}
 
-    private record Payload(Summary result, Set<UUID> aggregateQueues, List<ReportSources.PartitionCut> metricCuts,
-            UUID incidentCut, Receipt incidentReceipt, ReadReceipt readReceipt, String ownerSession,
+    private record Payload(Summary result, Set<UUID> aggregateQueues, String ownerSession,
             Map<String, LearningCohortSelector.Receipt> learning) {}
 
     private String encode(Payload payload) {
@@ -303,15 +270,6 @@ public class AppliedReports implements ReportSnapshotReader {
             return json.writeValueAsString(payload);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Invalid report encoding", e);
-        }
-    }
-
-    private <T> T privateProof(String raw, Class<T> type) {
-        if (raw == null) return null;
-        try {
-            return json.readValue(raw, type);
-        } catch (JsonProcessingException invalid) {
-            return null;
         }
     }
 

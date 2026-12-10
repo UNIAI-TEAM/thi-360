@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import vn.unicom.thi360.identity.spi.OperationsAccess.Session;
+import vn.unicom.thi360.shared.security.Realm;
 
 /** Internal, server-stored proof for one bounded set of original ticket detail references.
  * This grants neither report/export permission nor access to messages, attachments or storage.
@@ -21,8 +22,10 @@ public interface TicketDetailDisclosure {
         public Receipt {
             teams = Set.copyOf(teams);
             rows = Map.copyOf(rows);
-            if (owner == null || authorityVersion < 0 || teams.isEmpty() || teams.size() > MAX_TEAMS
-                    || rows.size() > MAX_TICKETS || !teams.containsAll(rows.values().stream().map(Row::team).toList()))
+            boolean masterAllQueues = owner != null && owner.realm() == Realm.MASTER && teams.isEmpty();
+            if (owner == null || authorityVersion < 0 || (!masterAllQueues && teams.isEmpty()) || teams.size() > MAX_TEAMS
+                    || rows.size() > MAX_TICKETS
+                    || (!masterAllQueues && !teams.containsAll(rows.values().stream().map(Row::team).toList())))
                 throw new IllegalArgumentException("Invalid ticket detail proof");
         }
     }

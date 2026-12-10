@@ -14,6 +14,7 @@ import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
 import vn.unicom.thi360.identity.spi.OperationsAccess.Session;
 import vn.unicom.thi360.shared.api.ForbiddenException;
+import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.support.workflow.spi.TicketDetailDisclosure;
 
 @Service
@@ -29,17 +30,20 @@ class TicketDetailDisclosureReader implements TicketDetailDisclosure {
     @Override public Receipt capture(Session owner, long authorityVersion, Set<UUID> selectedTeams, Set<UUID> exactTicketIds) {
         var teams = Set.copyOf(selectedTeams);
         var ids = Set.copyOf(exactTicketIds);
-        if (owner == null || authorityVersion < 0 || teams.isEmpty() || teams.size() > MAX_TEAMS || ids.size() > MAX_TICKETS)
+        boolean master = owner != null && owner.realm() == Realm.MASTER;
+        if (owner == null || authorityVersion < 0 || (!master && teams.isEmpty()) || teams.size() > MAX_TEAMS || ids.size() > MAX_TICKETS)
             throw new IllegalArgumentException("Invalid ticket detail selection");
-        if (access.scopeVersion(owner) != authorityVersion || !access.queues(owner, QueueAction.VIEW).containsAll(teams))
+        if (access.scopeVersion(owner) != authorityVersion || (!master && !access.queues(owner, QueueAction.VIEW).containsAll(teams)))
             throw new ForbiddenException();
         Map<UUID, Row> rows = new HashMap<>();
         if (!ids.isEmpty()) {
+            boolean allQueues = master && teams.isEmpty();
             db.sql("""
                     SELECT id,queue_id,scope_version FROM support.ticket
-                    WHERE id=ANY(:ids) AND queue_id=ANY(:teams)
+                    WHERE id=ANY(:ids) AND (:allQueues OR queue_id=ANY(:teams))
                     """)
                     .param("ids", new SqlArrayValue("uuid", ids.toArray()))
+                    .param("allQueues", allQueues)
                     .param("teams", new SqlArrayValue("uuid", teams.toArray()))
                     .query(rs -> {
                         while (rs.next()) rows.put(rs.getObject(1, UUID.class),
