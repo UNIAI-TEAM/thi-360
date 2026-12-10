@@ -178,7 +178,7 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
                 if (!frozen) void form.handleSubmit(submit)();
               }
             }}
-            className="min-h-10 max-h-[40vh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-2 text-body text-text [field-sizing:content] placeholder:text-text-placeholder focus:outline-none"
+            className="min-h-10 max-h-[40vh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-2 text-body text-text [field-sizing:content] placeholder:text-text-placeholder focus:outline-hidden"
           />
           <button type="submit" disabled={frozen} aria-label={t("send")} title={t("send")}
             className={cn("inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-primary-text transition-colors duration-(--duration-fast) hover:bg-primary-50 disabled:pointer-events-none disabled:text-text-muted disabled:opacity-50 motion-reduce:transition-none", focusRing)}>

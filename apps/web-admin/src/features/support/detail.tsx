@@ -1137,7 +1137,7 @@ function CaseFile({
                             }
                           }
                         }}
-                        className="h-auto min-h-10 max-h-40 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2 text-body text-text placeholder:text-text-placeholder [field-sizing:content] focus:outline-none disabled:cursor-not-allowed disabled:text-text-muted"
+                        className="h-auto min-h-10 max-h-40 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2 text-body text-text placeholder:text-text-placeholder [field-sizing:content] focus:outline-hidden disabled:cursor-not-allowed disabled:text-text-muted"
                       />
                       <button
                         type="button"
