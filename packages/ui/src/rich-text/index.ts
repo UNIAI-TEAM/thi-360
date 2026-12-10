@@ -5,6 +5,15 @@
  */
 
 export { resolveBlankNumber, RichTextView, type RichTextViewProps } from "./rich-text-view";
+export {
+  analyzeImageData,
+  analyzeImageElement,
+  annotateContentImages,
+  annotateImageElement,
+  applyImageInk,
+  clearImageInkCache,
+  type ImageInk,
+} from "../lib/image-ink";
 export { hasUnbalancedMath, questionHtmlText, sanitizeQuestionHtml } from "./sanitize";
 export type { SanitizeResult, SanitizeViolation } from "./sanitize";
 export { deferUntilMhchem, markChargeSigns, normalizeLatex, renderMath } from "./math-render";

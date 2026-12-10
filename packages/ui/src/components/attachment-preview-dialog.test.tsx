@@ -86,6 +86,39 @@ describe("AttachmentPreviewDialog", () => {
     expect(createUrlSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("gắn data-ink và lớp nền bg-image-plate cho ảnh PNG mực tối trong suốt trên nền lightbox tối", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: vi.fn(
+        () =>
+          ({
+            data: new Uint8ClampedArray([0, 0, 0, 0, 5, 5, 5, 255]),
+          }) as unknown as ImageData,
+      ),
+    } as unknown as CanvasRenderingContext2D);
+
+    const blob = new Blob(["transparent-dark"], { type: "image/png" });
+    render(
+      <AttachmentPreviewDialog
+        open
+        onOpenChange={() => {}}
+        name="cong-thuc.png"
+        mimeType="image/png"
+        load={vi.fn().mockResolvedValue(blob)}
+      />,
+    );
+
+    const img = (await screen.findByRole("img", { name: "cong-thuc.png" })) as HTMLImageElement;
+    Object.defineProperty(img, "complete", { value: true, configurable: true });
+    Object.defineProperty(img, "naturalWidth", { value: 40, configurable: true });
+    Object.defineProperty(img, "naturalHeight", { value: 20, configurable: true });
+    fireEvent.load(img);
+
+    expect(img).toHaveAttribute("data-ink", "dark");
+    expect(img.className).toContain("data-[ink=dark]:bg-image-plate");
+    expect(img.className).toContain("data-[ink=mixed]:bg-image-plate");
+  });
+
   it("mở xem PDF bằng iframe từ blob URL, hỗ trợ mở tab mới và thu hồi URL khi đóng", async () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
     const pdfBlob = new Blob(["%PDF-1.4"], { type: "application/pdf" });

@@ -34,7 +34,8 @@ Màu chủ đạo và màu nhấn đổi theo bộ phối màu đang áp dụng 
 | `on-primary` | `#FFFFFF` (`#11181C`) | Chữ và icon trên `primary-fill` (nút chính, chip lọc đang chọn, ô logo, dấu tích, nút tròn của switch đang bật) |
 | `on-danger` | `#FFFFFF` | Chữ trên nút nguy hiểm `danger-solid`, ở cả hai chế độ |
 | `switch-thumb` | `#FFFFFF` | Nút tròn của switch khi tắt, ở cả hai chế độ |
-| `image-plate` | `#FFFFFF` | Nền sau ảnh nằm giữa dòng chữ của nội dung câu (ảnh công thức nét đen, nền trong suốt) ở chế độ tối; hình trong `figure` không có nền này (UNI-3065) |
+| `image-plate` | `#FFFFFF` | Nền trắng sau ảnh nội dung có nền trong suốt (mực tối `≥ 85%` hoặc mực trộn; và ảnh ngoài `figure` khi chưa phân tích) ở chế độ tối, cũng như trên lightbox tối (UNI-3065, UNI-3198) |
+| `image-plate-dark` | `#1F2328` | Nền tối sau ảnh nội dung có nền trong suốt mực sáng (`≤ 15%` điểm tối) ở chế độ sáng; chế độ tối và ảnh đục giữ nguyên không lót nền (UNI-3198) |
 
 ### 2.2 Màu nhấn
 

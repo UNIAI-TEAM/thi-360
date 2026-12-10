@@ -23,8 +23,9 @@
    */
   --color-on-danger: #ffffff;
   --color-switch-thumb: #ffffff;
-  /* Nền sau ảnh nằm giữa dòng chữ của nội dung câu (ảnh công thức nét đen, nền trong suốt): trắng ở cả hai chế độ (UNI-3065). */
+  /* Nền tương phản sau ảnh nội dung có nền trong suốt: trắng cho mực tối/trộn ở chế độ tối, tối cho mực sáng ở chế độ sáng (UNI-3065, UNI-3198). */
   --color-image-plate: #ffffff;
+  --color-image-plate-dark: #1f2328;
   /* Chữ màu chính trên nền trắng và trên nền nhạt primary-50/100/200 (link, tab/mục đang chọn, nút nhạt): >= 4.5:1. */
   --color-primary-text: #1f506b;
   /* Nền nút chính, chip lọc đang chọn, ô logo, checkbox/switch bật: đi với on-primary (trắng). hover/pressed đậm dần một bậc. */

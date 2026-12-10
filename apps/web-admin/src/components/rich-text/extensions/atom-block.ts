@@ -1,6 +1,6 @@
 import type { Attribute } from "@tiptap/core";
 import type { DOMOutputSpec } from "@tiptap/pm/model";
-import { renderMath } from "@thi360/ui/rich-text";
+import { annotateContentImages, renderMath } from "@thi360/ui/rich-text";
 
 /**
  * Thuộc tính `html`: toàn bộ innerHTML của khối (bảng, hình, đoạn trích). Node là atom nên
@@ -31,7 +31,8 @@ export function renderAtomDom(
  * Đổ innerHTML của khối atom vào node view rồi dựng công thức (KaTeX + mhchem) như `RichTextView`. Chỉ đổi DOM của node
  * view: thuộc tính `html` và chuỗi `renderHTML` phát ra giữ nguyên chữ LaTeX gốc.
  */
-export function fillAtomView(dom: HTMLElement, innerHtml: string): void {
+export function fillAtomView(dom: HTMLElement, innerHtml: string): () => void {
   dom.innerHTML = innerHtml;
   renderMath(dom);
+  return annotateContentImages(dom);
 }
