@@ -29,6 +29,15 @@ describe("Bộ câu hỏi (AC-14)", () => {
     expect(container.querySelectorAll("fieldset,input[type=text],input:not([type])").length).toBeGreaterThan(0);
   });
 
+  it("đề bài chỉ là bản sao ngữ liệu (content = passage) thì không in lại lần hai", () => {
+    const dup = { ...questionSet, stem: "<p>Ngữ liệu chung của bộ câu hỏi.</p>\n" };
+    render(<Live question={dup} children={[setChildA, setChildB]} />);
+    expect(screen.getAllByText("Ngữ liệu chung của bộ câu hỏi.")).toHaveLength(1);
+    const own = { ...questionSet, stem: "<p>Đọc đoạn văn rồi trả lời.</p>" };
+    render(<Live question={own} children={[setChildA, setChildB]} />);
+    expect(screen.getByText("Đọc đoạn văn rồi trả lời.")).toBeInTheDocument();
+  });
+
   it("đáp án các câu con gom trong {children: {id: answer}}", async () => {
     const user = userEvent.setup();
     const onValue = vi.fn();
