@@ -62,7 +62,7 @@ export function StudentHeader({
   const activeKey = activeNavKey(pathname);
   const exploreActive = pathname === "/";
   return (
-    <header className={cn("border-b border-border bg-surface", workspace && "workspace-head")}>
+    <header className={cn("border-b border-border bg-surface", workspace ? "workspace-head" : "sticky top-0 z-30")}>
       {(workspace || isLanding) && <a href={workspace ? "#student-work" : "#landing-main"} className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:p-3">{ws("skip")}</a>}
       <div
         className={cn(

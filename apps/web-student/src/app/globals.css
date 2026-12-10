@@ -8,6 +8,8 @@
 /* Luôn giữ chỗ cho thanh cuộn dọc: số dòng của một danh sách đổi làm thanh cuộn hiện/ẩn thì trang không lệch ngang. */
 html {
   scrollbar-gutter: stable;
+  /* Thanh đầu trang luôn dính trên cùng (UNI-3162): nhảy tới neo (#exams, #faq) không bị header che. */
+  scroll-padding-top: 5rem;
 }
 
 /*
