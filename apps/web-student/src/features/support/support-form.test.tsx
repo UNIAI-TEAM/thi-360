@@ -1,12 +1,22 @@
 import { expect, it, vi } from "vitest";
 import Link from "next/link";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { SupportHttpError } from "@thi360/api-client";
 import * as sourceReads from "./entry-source";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { openJournal, supportApi } from "./submission";
 import { SupportForm } from "./support-form";
+
+const router = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/account/support/new" }));
+
+/** Hộp xác nhận bỏ nội dung của app (thay window.confirm). */
+async function answerLeave(choice: "Bỏ nội dung" | "Tiếp tục soạn") {
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: choice }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
 
 async function mount(ticketId?: string, context: Pick<Parameters<typeof SupportForm>[0], "from" | "initialKind" | "initialSource"> = {}) {
   sessionStorage.clear();
@@ -87,34 +97,35 @@ it("keeps the saved draft on skip, modified, and cancelled navigation", async ()
   await userEvent.type(screen.getByRole("textbox"), "unsent");
   await waitFor(async () => expect((await journal.draft.read())?.text).toBe("unsent"));
   const clear = vi.spyOn(journal.draft, "clear");
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  router.push.mockClear();
   const leave = screen.getByText("Leave");
   function cancelBrowser(event: Event) { event.preventDefault(); }
   document.addEventListener("click", cancelBrowser);
   try {
     fireEvent.click(screen.getByText("Skip")); fireEvent.click(leave, { ctrlKey: true }); fireEvent.click(leave, { metaKey: true });
     leave.setAttribute("target", "_blank"); fireEvent.click(leave); leave.removeAttribute("target");
-    expect(confirm).not.toHaveBeenCalled();
-    fireEvent.click(leave); expect(confirm).toHaveBeenCalledTimes(1); expect(clear).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true); fireEvent.click(leave); expect(clear).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(leave); await answerLeave("Tiếp tục soạn");
+    expect(clear).not.toHaveBeenCalled(); expect(router.push).not.toHaveBeenCalled();
+    fireEvent.click(leave); await answerLeave("Bỏ nội dung");
+    expect(router.push).toHaveBeenCalledWith("/account/support"); expect(clear).not.toHaveBeenCalled();
     window.dispatchEvent(new Event("pagehide")); expect(clear).toHaveBeenCalledOnce();
-  } finally { document.removeEventListener("click", cancelBrowser); confirm.mockRestore(); }
+  } finally { document.removeEventListener("click", cancelBrowser); }
 });
 
 it("preserves a newer edit when a confirmed link did not leave the document", async () => {
   const { journal } = await mount();
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   const keepTestDocument = (event: Event) => event.preventDefault();
   document.addEventListener("click", keepTestDocument);
   try {
     const field = screen.getByRole("textbox");
     await userEvent.type(field, "draft");
-    fireEvent.click(screen.getByText("Leave"));
+    fireEvent.click(screen.getByText("Leave")); await answerLeave("Bỏ nội dung");
     await userEvent.type(field, " kept");
     await waitFor(async () => expect((await journal.draft.read())?.text).toBe("draft kept"));
     window.dispatchEvent(new Event("pagehide"));
     expect((await journal.draft.read())?.text).toBe("draft kept");
-  } finally { document.removeEventListener("click", keepTestDocument); confirm.mockRestore(); }
+  } finally { document.removeEventListener("click", keepTestDocument); }
 });
 
 it.each(["delayed", "parent-first"] as const)("discards once after confirmed full navigation (%s)", async order => {
@@ -124,13 +135,14 @@ it.each(["delayed", "parent-first"] as const)("discards once after confirmed ful
   const { journal, view } = await mount();
   unmount = view.unmount;
   const clear = vi.spyOn(journal.draft, "clear");
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  router.push.mockClear();
   const keepTestDocument = (event: Event) => event.preventDefault();
   document.addEventListener("click", keepTestDocument);
   try {
     await userEvent.type(screen.getByRole("textbox"), "discard me");
     await waitFor(async () => expect((await journal.draft.read())?.text).toBe("discard me"));
-    fireEvent.click(screen.getByText("Leave")); expect(confirm).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByText("Leave")); await answerLeave("Bỏ nội dung");
+    expect(router.push).toHaveBeenCalledOnce();
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(clear).not.toHaveBeenCalled();
     window.dispatchEvent(new Event("pagehide")); window.dispatchEvent(new Event("pagehide"));
@@ -139,7 +151,7 @@ it.each(["delayed", "parent-first"] as const)("discards once after confirmed ful
     expect(await reopened.draft.read()).toBeNull();
   } finally {
     document.removeEventListener("click", keepTestDocument);
-    window.removeEventListener("pagehide", hideWorkspace); confirm.mockRestore();
+    window.removeEventListener("pagehide", hideWorkspace);
   }
 });
 
@@ -165,4 +177,25 @@ it.each([true, false])("does not drop an entry missing from the suggestion page 
       expect(post.mock.calls[0]![0]).not.toHaveProperty("source");
     }
   } finally { read.mockRestore(); }
+});
+
+it("asks with the app dialog before discarding a dirty draft and keeps it on Keep editing", async () => {
+  const cancel = vi.fn();
+  sessionStorage.clear();
+  document.cookie = "thi360_xsrf=form-session; path=/";
+  const journal = await openJournal("owner", "form-session", "new");
+  const api = supportApi("form-session");
+  vi.spyOn(api, "listMySupportSources").mockResolvedValue([]);
+  const confirm = vi.spyOn(window, "confirm");
+  renderWithProviders(<SupportForm owner="owner" api={api} journal={journal} authorize={async () => {}} denied={() => {}} cancel={cancel} onSent={() => {}}/>);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Gửi yêu cầu" })).toBeEnabled());
+  await userEvent.type(screen.getByRole("textbox"), "nháp");
+  fireEvent.click(screen.getByRole("button", { name: "Bỏ nháp" }));
+  await answerLeave("Tiếp tục soạn");
+  expect(cancel).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Bỏ nháp" }));
+  await answerLeave("Bỏ nội dung");
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(confirm).not.toHaveBeenCalled();
+  confirm.mockRestore();
 });

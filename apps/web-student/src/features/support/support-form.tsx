@@ -2,12 +2,13 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
-import { Button, FormField } from "@thi360/ui";
+import { Button, ConfirmDialog, FormField } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Attachments, type Attachment } from "./attachments";
+import { useAppNavigate } from "@/lib/use-app-navigate";
 import { readEntrySource } from "./entry-source";
 import { confirmDraftDeparture } from "./draft-departure";
 import { IntakeDenied, deliver, supportError, type Category, type Intent, type Journal, type SupportApi } from "./submission";
@@ -61,6 +62,9 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
       .catch(err => setError(supportError(err)));
   }, [ready, pending, dirty, journal, category, text, source, key, files]);
   const leaving = useRef(false);
+  // Hỏi bỏ nội dung bằng hộp thoại của app (không dùng window.confirm): rời bằng link hoặc bấm "Bỏ nháp".
+  const [leave, setLeave] = useState<{ kind: "link"; url: URL } | { kind: "discard" } | null>(null);
+  const navigate = useAppNavigate();
   const departure = useRef<ReturnType<typeof confirmDraftDeparture> | null>(null);
   useEffect(() => () => { departure.current?.editorUnmounted(); }, [journal]);
   useEffect(() => {
@@ -76,16 +80,14 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
       const next = new URL(link.href);
       if (!["http:", "https:"].includes(next.protocol) ||
           (next.origin === location.origin && next.pathname === location.pathname && next.search === location.search)) return;
-      if (!window.confirm(t("confirm"))) { event.preventDefault(); event.stopPropagation(); }
-      else {
-        departure.current?.cancel();
-        departure.current = confirmDraftDeparture(next, () => journal.draft.clear());
-      }
+      event.preventDefault(); event.stopPropagation();
+      setLeave({ kind: "link", url: next });
     }
     window.addEventListener("beforeunload", warn);
     document.addEventListener("click", link, true);
     return () => { window.removeEventListener("beforeunload", warn); document.removeEventListener("click", link, true); };
   }, [dirty, journal, t]);
+  function discard() { journal.draft.clear(); leaving.current = true; cancel(); }
   async function send(intent: Intent, mode: "submit" | "resume") {
     if (!ready || gate.current || fileBusy) return;
     gate.current = true; setBusy(true); setError(null);
@@ -167,9 +169,19 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
       </FormField>
       <Attachments api={api} intentKey={key} files={files} update={setFiles} disabled={frozen} authorize={authorize} onBusy={setFileBusy} denied={denied}/>
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4"><Button type="submit" disabled={frozen}>{t(ticketId ? "send" : "submit")}</Button>
-        <Button type="button" variant="secondary" disabled={frozen} onClick={() => { if (!dirty || window.confirm(t("confirm"))) { journal.draft.clear(); leaving.current = true; cancel(); } }}>{t("cancel")}</Button>
+        <Button type="button" variant="secondary" disabled={frozen} onClick={() => { if (dirty) setLeave({ kind: "discard" }); else discard(); }}>{t("cancel")}</Button>
         <p role="status" className="text-caption text-text-secondary">{frozen ? t("busy") : null}</p>
       </div>
     </form>}
+    <ConfirmDialog open={leave !== null} onOpenChange={open => { if (!open) setLeave(null); }} tone="danger"
+      title={t("confirm")} description={t("discardDescription")} confirmLabel={t("discardConfirm")} cancelLabel={t("keepEditing")}
+      onConfirm={() => {
+        const target = leave; setLeave(null);
+        if (target?.kind === "link") {
+          departure.current?.cancel();
+          departure.current = confirmDraftDeparture(target.url, () => journal.draft.clear());
+          navigate(target.url.href);
+        } else if (target) discard();
+      }}/>
   </section>;
 }
