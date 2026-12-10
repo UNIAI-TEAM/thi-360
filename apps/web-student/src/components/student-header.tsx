@@ -3,7 +3,7 @@
 import { BrandWordmark, Button, cn, focusRing, LocaleSwitcher, ThemeToggle } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { BookOpen, ChartLine, Compass, History, Receipt } from "lucide-react";
+import { ChartLine, Compass, History, NotebookPen, Receipt } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { withCallbackUrl } from "@/features/account/account-links";
 import { StudentUserMenu, StudentUserMenuPlaceholder } from "@/features/home/student-user-menu";
@@ -24,7 +24,7 @@ export type HeaderAccount =
 
 /** Mục điều hướng của học viên. Hồ sơ nằm trong menu tài khoản (UNI-3149). */
 const NAV_ITEMS = [
-  { key: "myExams", href: "/home", icon: BookOpen },
+  { key: "myExams", href: "/home", icon: NotebookPen },
   { key: "history", href: "/history", icon: History },
   { key: "analysis", href: "/history/analysis", icon: ChartLine },
   { key: "orders", href: "/account/orders", icon: Receipt },
