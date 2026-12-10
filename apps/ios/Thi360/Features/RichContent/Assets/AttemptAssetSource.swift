@@ -393,6 +393,7 @@ final class AttemptAssetSource: @unchecked Sendable {
         for source in liveSources {
             source.purgeAll()
         }
+        ImageInkToneCache.shared.removeAll()
         removeTempDirectory(at: defaultTempDirectoryURL(cachesDirectoryURL: cachesDirectoryURL))
     }
 
