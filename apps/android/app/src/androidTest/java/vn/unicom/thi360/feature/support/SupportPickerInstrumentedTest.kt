@@ -108,22 +108,27 @@ class SupportPickerInstrumentedTest {
         ui.waitUntil(20_000) { ui.onAllNodesWithText(ready).fetchSemanticsNodes().isNotEmpty() ||
             ui.onAllNodesWithText(label(R.string.support_scanning)).fetchSemanticsNodes().isNotEmpty() }
         if (ui.onAllNodesWithText(ready).fetchSemanticsNodes().isEmpty()) {
-            click(R.string.common_retry)
+            click(R.string.support_file_check)
             ui.waitUntil(12_000) { ui.onAllNodesWithText(ready).fetchSemanticsNodes().isNotEmpty() }
         }
-        click(R.string.support_remove)
+        ui.onNodeWithContentDescription(label(R.string.support_remove)).performClick()
         ui.waitUntil(15_000) { ui.onAllNodesWithText(name).fetchSemanticsNodes().isEmpty() }
         node(R.string.support_send).assertIsEnabled()
+        // Leaving immediately keeps the draft without prompting.
         Espresso.pressBack()
+        ui.onNodeWithText(label(R.string.support_discard_title)).assertDoesNotExist()
+        click(R.string.support_new)
+        ui.waitUntil(15_000) { ui.onAllNodes(hasSetTextAction() and hasText(marker, substring = true)).fetchSemanticsNodes().size == 1 }
+        field.assertTextContains(marker, substring = true)
+        // Discard draft opens confirmation; Keep editing keeps text, Discard clears it.
+        click(R.string.support_discard)
+        node(R.string.support_discard_title).assertIsDisplayed()
         click(R.string.support_stay)
         field.assertTextContains(marker, substring = true)
-        Espresso.pressBack()
-        val leaveDraft = hasText(label(R.string.support_back)) and hasAnyAncestor(isDialog())
-        ui.waitUntil(8_000) { ui.onAllNodes(leaveDraft).fetchSemanticsNodes().size == 1 }
-        ui.onNode(leaveDraft).performClick()
-        click(R.string.support_new)
-        ui.waitUntil(15_000) { ui.onAllNodes(hasSetTextAction() and hasText(marker,substring=true)).fetchSemanticsNodes().size == 1 }
-        field.assertTextContains(marker, substring = true)
+        click(R.string.support_discard)
+        click(R.string.support_discard_confirm)
+        ui.waitUntil(10_000) { ui.onAllNodesWithText(marker, substring = true).fetchSemanticsNodes().isEmpty() }
+        field.performScrollTo().performClick().performTextReplacement(marker)
         click(R.string.support_send)
         // Re-opened text draft was sent without the removed file; its public message is now visible.
         ui.waitUntil(20_000) { ui.onAllNodesWithText(marker).fetchSemanticsNodes().isNotEmpty() &&

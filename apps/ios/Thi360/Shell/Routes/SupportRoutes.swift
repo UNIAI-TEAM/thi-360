@@ -15,6 +15,22 @@ enum SupportScreen: Hashable, Sendable {
     }
 }
 
+enum SupportChannelAdmission: Equatable, Sendable {
+    case pending
+    case allowed
+    case closed
+
+    /// Background re-checks only flip the view when the server reports an actual change.
+    /// A transient check error keeps the current decision (and opens the inbox before any decision).
+    static func next(current: Self, allowed: Bool?) -> Self {
+        switch allowed {
+        case true?: return .allowed
+        case false?: return .closed
+        case nil: return current == .pending ? .allowed : current
+        }
+    }
+}
+
 struct SupportServices {
     let owner: String
     let store: AccountScopedStore
@@ -42,13 +58,18 @@ struct SupportRouteView: View {
     let locale: AppLocale
     @Environment(\.sessionStore) private var session
     @Environment(\.scenePhase) private var scene
-    @State private var services: SupportServices?
-    @State private var checked = false
+    @State private var boundServices: SupportServices?
+    @State private var admission: SupportChannelAdmission = .pending
+
+    private var isOpen: Bool {
+        guard let session, session.state == .active, let boundServices,
+              boundServices.owner == session.currentAccountId else { return false }
+        return admission == .allowed
+    }
 
     var body: some View {
         Group {
-            if let session, session.state == .active, let services,
-               services.owner == session.currentAccountId {
+            if isOpen, let services = boundServices {
                 Group {
                     switch screen {
                     case .list:
@@ -60,29 +81,39 @@ struct SupportRouteView: View {
                         SupportConversation(id: id, services: services, locale: locale, open: router.openSupport)
                     }
                 }.id(services.owner)
-            } else if !checked && session?.state == .active {
+            } else if admission == .pending && session?.state == .active {
                 ProgressView()
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(SupportStrings.text("support.contact", locale)).font(.headline)
                     let c = AppEnvironment.current.supportContact
                     if c.isEmpty { Text(c.pendingMessage(locale: locale)) }
-                    else { ForEach([c.email,c.phone,c.hours].filter { !$0.isEmpty }, id: \.self) { Text(verbatim: $0) } }
-                }.padding().accessibilityElement(children:.contain).accessibilityIdentifier("support.contact")
+                    else { ForEach([c.email, c.phone, c.hours].filter { !$0.isEmpty }, id: \.self) { Text(verbatim: $0) } }
+                }.padding().accessibilityElement(children: .contain).accessibilityIdentifier("support.contact")
             }
         }
         .navigationTitle(SupportStrings.text("support.title", locale))
         .task(id: [session?.currentAccountId ?? "", session?.state == .active ? "active" : "closed", scene == .active ? "visible" : "hidden"]) {
-            guard let session, let candidate = session.currentSupportServices() else { services = nil; checked = true; return }
-            if services?.outbox !== candidate.outbox { services = nil; checked = false }
-            // Leaving the foreground only pauses the check; the open editor keeps its unsaved text.
+            guard let session, let candidate = session.currentSupportServices() else {
+                if boundServices != nil { boundServices = nil }
+                if admission != .closed { admission = .closed }
+                return
+            }
+            // Only reset to initial loading when the account/session binding actually changed.
+            // Foreground return and periodic 15s checks run silently without flashing ProgressView or tearing down the editor.
+            if boundServices?.outbox !== candidate.outbox {
+                boundServices = candidate
+                admission = .pending
+            }
             guard scene == .active else { return }
             repeat {
                 let allowed: Bool?
                 do { allowed = try await candidate.gateway.intakeAllowed() } catch { allowed = nil }
                 guard !Task.isCancelled, session.state == .active, session.currentAccountId == candidate.owner else { return }
-                services = Self.admitted(current: services, candidate: candidate, allowed: allowed, decided: checked)
-                checked = true
+                let next = SupportChannelAdmission.next(current: admission, allowed: allowed)
+                if next != admission {
+                    admission = next
+                }
                 do { try await Task.sleep(for: .seconds(15)) } catch { return }
             } while !Task.isCancelled
         }

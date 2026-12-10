@@ -164,6 +164,40 @@ final class SupportReceiptTests: XCTestCase {
         XCTAssertEqual(SupportRouteView.admitted(current: nil, candidate: "next", allowed: true, decided: true), "next")
     }
 
+    func testChannelAdmissionDoesNotFlashPendingOnRecheckOrTransientError() {
+        XCTAssertEqual(SupportChannelAdmission.next(current: .pending, allowed: true), .allowed)
+        XCTAssertEqual(SupportChannelAdmission.next(current: .pending, allowed: false), .closed)
+        XCTAssertEqual(SupportChannelAdmission.next(current: .pending, allowed: nil), .allowed)
+        XCTAssertEqual(SupportChannelAdmission.next(current: .allowed, allowed: true), .allowed)
+        XCTAssertEqual(SupportChannelAdmission.next(current: .allowed, allowed: nil), .allowed)
+        XCTAssertEqual(SupportChannelAdmission.next(current: .allowed, allowed: false), .closed)
+        XCTAssertEqual(SupportChannelAdmission.next(current: .closed, allowed: nil), .closed)
+        XCTAssertEqual(SupportChannelAdmission.next(current: .closed, allowed: true), .allowed)
+    }
+
+    func testUpdateAttachmentPreservesConcurrentTextEdits() async throws {
+        let store = MemoryStore(), rail = Rail()
+        let box = SupportOutbox(owner: "A", storage: store, service: rail)
+        var initial = intent
+        initial.text = "Initial text"
+        initial.attachments = [.init(id: "file-1", suffix: "pdf", fileID: nil, state: "PENDING", name: "proof.pdf")]
+        let saved = try await box.edit(.ticket, intent: initial)
+
+        var typed = initial
+        typed.text = "Typed while polling"
+        _ = try await box.edit(.ticket, intent: typed)
+
+        let readyId = UUID()
+        let updated = try await box.updateAttachment(
+            .ticket,
+            key: saved.key,
+            file: .init(id: "file-1", suffix: "pdf", fileID: readyId, state: "READY", name: "proof.pdf")
+        )
+        XCTAssertEqual(updated?.intent.text, "Typed while polling")
+        XCTAssertEqual(updated?.intent.attachments.first?.state, "READY")
+        XCTAssertEqual(updated?.intent.attachments.first?.fileID, readyId)
+    }
+
     func testLostAcknowledgementSurvivesRelaunchAndNeverReposts() async throws {
         let storage = MemoryStore(), rail = Rail(.afterCommit)
         let target = SupportTarget.message(UUID())

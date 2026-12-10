@@ -58,7 +58,7 @@ class SupportReceiptInstrumentedTest {
         })
     }
 
-    @Test fun freshOwnerReadsLearnerReceipt() = runBlocking { ReceiptJourney.read() }
+    @Test fun freshOwnerReadsLearnerReceipt() = runBlocking { ReceiptJourney.read(); Unit }
     @Test fun secondOwnerCannotReadLearnerReceipt() = runBlocking {
         ReceiptJourney.refused()
         val store = checkNotNull(ReceiptJourney.app.accountScopedStoreProvider.current())

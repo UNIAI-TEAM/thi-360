@@ -114,4 +114,58 @@ class SupportReceiptTest {
             assertTrue(listOf(401, 408, 429, 500, 502, 503).none(SupportRepository::refuses))
         } finally { server.shutdown() }
     }
+
+    @Test fun ticketShortCodeSurvivesOfflineCacheAndPollUpdatesPendingWithoutClobberingText() = runTest {
+        val server = ContractFakeServer(false).start()
+        try {
+            val id = UUID.randomUUID()
+            val fileId = UUID.randomUUID()
+            val code = "HT261210ABC123"
+            val store = AccountScopedStore(folder.root, "learner")
+            val repo = syntheticRepo(server, store) { true }
+            val path = "/api/v1/me/support/tickets"
+            server.respondJson("GET", path, 200, """{"items":[{"ticketId":"$id","code":"$code","category":"OTHER","state":"NEW","receivedAt":"2026-12-10T01:00:00Z"}],"nextCursor":null}""")
+            val (live, stale) = repo.ticketSummary()
+            assertFalse(stale)
+            assertEquals(code, live.items.single().code)
+            assertEquals(code, repo.cachedCode(id))
+
+            server.respond("GET", path) { MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST) }
+            val (cached, offline) = repo.ticketSummary()
+            assertTrue(offline)
+            assertEquals(code, cached.items.single().code)
+
+            // Polling a PENDING upload merges READY state without erasing text typed concurrently.
+            val fileKey = UUID.randomUUID().toString()
+            val draft = repo.restore(
+                "slot",
+                SupportDraft(
+                    text = "Initial",
+                    files = listOf(
+                        DraftFile(
+                            key = fileKey,
+                            name = "proof.pdf",
+                            fileId = fileId.toString(),
+                            state = vn.unicom.thi360.core.network.generated.model.SupportUploadStatus.State.PENDING,
+                            attempted = true,
+                        ),
+                    ),
+                ),
+            )
+            val uploadPath = "/api/v1/me/support/uploads/${draft.key}/$fileKey"
+
+            repo.edit("slot", draft.key) { it.copy(text = "Typed while polling") }
+            server.respondJson("GET", uploadPath, 200, """{"fileId":"$fileId","state":"READY"}""")
+            val polled = checkNotNull(repo.pollFileStatus("slot", draft.key, fileKey))
+            assertEquals("Typed while polling", polled.text)
+            assertEquals(vn.unicom.thi360.core.network.generated.model.SupportUploadStatus.State.READY, polled.files.single().state)
+
+            // Discarding deletes uploaded server file and replaces draft with a new key.
+            server.respondEmpty("DELETE", uploadPath, 204)
+            val fresh = repo.discard("slot", draft.key, SupportDraft())
+            assertNotEquals(draft.key, fresh.key)
+            assertTrue(fresh.text.isEmpty() && fresh.files.isEmpty())
+            assertEquals(1, server.requestCount("DELETE", uploadPath))
+        } finally { server.shutdown() }
+    }
 }

@@ -4,6 +4,63 @@ enum SupportCategory: String, Codable, CaseIterable, Sendable {
     case order = "ORDER", attempt = "ATTEMPT", result = "RESULT", ai = "AI", other = "OTHER"
 }
 
+enum SupportStatusTone: Equatable, Sendable {
+    case success, info, neutral, danger
+}
+
+enum SupportFormatting {
+    static let pendingPollDelaysSeconds: [Double] = [1.5, 3.0, 5.0, 8.0]
+
+    /// Returns a trimmed short ticket code (e.g. `HT261210...`), or `nil` when absent. Never falls back to a UUID.
+    static func normalizedTicketCode(_ code: String?) -> String? {
+        guard let trimmed = code?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+
+    static func attachmentTone(for state: String) -> SupportStatusTone {
+        switch state.uppercased() {
+        case "READY": return .success
+        case "PENDING": return .info
+        case "REJECTED", "QUARANTINED", "REVOKED": return .danger
+        case "UNKNOWN": return .neutral
+        default: return .neutral
+        }
+    }
+
+    static func attachmentStateKey(for state: String) -> String {
+        switch state.uppercased() {
+        case "READY": return "support.READY"
+        case "PENDING": return "support.PENDING"
+        case "REJECTED": return "support.REJECTED"
+        case "QUARANTINED": return "support.QUARANTINED"
+        case "REVOKED": return "support.REVOKED"
+        default: return "support.UNKNOWN"
+        }
+    }
+
+    static func ticketStateTone(for state: String) -> SupportStatusTone {
+        switch state.uppercased() {
+        case "NEW": return .neutral
+        case "IN_PROGRESS": return .info
+        case "RESOLVED": return .success
+        default: return .neutral
+        }
+    }
+
+    static func fileErrorKey(for error: Error) -> String {
+        switch error as? SupportFailure {
+        case .invalidFile?, .invalidIntent?:
+            return "support.invalidFile"
+        case .channelClosed?:
+            return "support.closed"
+        default:
+            return "support.uploadFailed"
+        }
+    }
+}
+
 struct SupportSource: Codable, Hashable, Sendable {
     let kind: SupportCategory
     let id: UUID
@@ -27,7 +84,7 @@ enum SupportTarget: Codable, Hashable, Sendable {
         switch self {
         case .ticket: return "new-ticket"
         case let .contextualTicket(source, related):
-            return ["new-ticket",source?.kind.rawValue ?? "",source?.id.uuidString.lowercased() ?? "",
+            return ["new-ticket", source?.kind.rawValue ?? "", source?.id.uuidString.lowercased() ?? "",
                     related?.uuidString.lowercased() ?? ""].joined(separator: ".")
         case let .message(id): return "message-" + id.uuidString.lowercased()
         }
@@ -39,6 +96,16 @@ struct SupportAttachment: Codable, Equatable, Identifiable, Sendable {
     let suffix: String
     var fileID: UUID?
     var state: String
+    var name: String? = nil
+
+    var displayName: String {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? suffix.uppercased() : trimmed
+    }
+
+    var isPDF: Bool {
+        suffix.lowercased() == "pdf" || displayName.lowercased().hasSuffix(".pdf")
+    }
 }
 
 struct SupportIntent: Codable, Equatable, Sendable {
@@ -52,9 +119,12 @@ struct SupportIntent: Codable, Equatable, Sendable {
     func validate() throws {
         guard category != .ai || source != nil else { throw SupportFailure.missingSource }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf16.count <= 8_000,
-              attachments.count <= 3, attachments.allSatisfy({ $0.state == "READY" }),
-              fileIDs.count == attachments.count, Set(fileIDs).count == fileIDs.count,
+              attachments.count <= SupportMedia.maximumFiles,
               source == nil || source?.kind == category else { throw SupportFailure.invalidIntent }
+        guard attachments.allSatisfy({ $0.state == "READY" }),
+              fileIDs.count == attachments.count, Set(fileIDs).count == fileIDs.count else {
+            throw SupportFailure.filesNotReady
+        }
     }
 }
 
@@ -63,6 +133,15 @@ struct SupportConfirmation: Codable, Equatable, Sendable {
     let ticketID: UUID
     let messageID: UUID?
     let fileIDs: [UUID]
+    let code: String?
+
+    init(key: String, ticketID: UUID, messageID: UUID?, fileIDs: [UUID], code: String? = nil) {
+        self.key = key
+        self.ticketID = ticketID
+        self.messageID = messageID
+        self.fileIDs = fileIDs
+        self.code = code
+    }
 }
 
 enum SupportPhase: String, Codable, Sendable {
@@ -79,7 +158,8 @@ struct SupportDraft: Codable, Equatable, Sendable {
 }
 
 enum SupportFailure: Error, Equatable {
-    case inactiveAccount, channelClosed, invalidIntent, missingSource, lockedIntent, busy, missingDraft, inconsistentReceipt, service
+    case inactiveAccount, channelClosed, invalidIntent, invalidFile, filesNotReady, uploadFailed
+    case missingSource, lockedIntent, busy, missingDraft, inconsistentReceipt, service
     /// Not attempted because the device is offline.
     case offline
     /// The server definitely refused this payload (a 4xx answer other than auth or rate limiting).
@@ -130,6 +210,17 @@ actor SupportOutbox {
         return item
     }
 
+    /// Updates a single attachment's status on the latest unsent draft without clobbering concurrent text edits.
+    func updateAttachment(_ target: SupportTarget, key: String, file: SupportAttachment) async throws -> SupportDraft? {
+        guard busy.insert(target).inserted else { return nil }
+        defer { busy.remove(target) }
+        guard var item = try await draft(target), item.key == key, item.phase == .unsent else { return nil }
+        guard let idx = item.intent.attachments.firstIndex(where: { $0.id == file.id }) else { return item }
+        item.intent.attachments[idx] = file
+        try await storage.save(item)
+        return item
+    }
+
     /// A confirmation displayed for an older draft must never erase its replacement.
     func discardUnsent(_ target: SupportTarget, key: String) async throws {
         guard busy.insert(target).inserted else { throw SupportFailure.busy }
@@ -160,8 +251,8 @@ actor SupportOutbox {
         if item.phase == .unsent { try item.intent.validate() }
         guard try await service.intakeAllowed() else { throw SupportFailure.channelClosed }
         if item.phase == .checking { return try await reconcile(&item) }
-        if item.phase == .retryable, let late = try await service.receipt(for:item) {
-            try confirm(late,in:&item)
+        if item.phase == .retryable, let late = try await service.receipt(for: item) {
+            try confirm(late, in: &item)
             try await storage.save(item)
             return item
         }

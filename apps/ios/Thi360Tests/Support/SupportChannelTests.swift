@@ -67,6 +67,87 @@ final class SupportChannelTests: XCTestCase {
         msg.attachments.removeAll()
         XCTAssertNoThrow(try msg.validate())
         msg.attachments = [.init(id: "pending", suffix: "png", fileID: UUID(), state: "PENDING")]
-        XCTAssertThrowsError(try msg.validate())
+        XCTAssertThrowsError(try msg.validate()) { XCTAssertEqual($0 as? SupportFailure, .filesNotReady) }
+        msg.attachments = [.init(id: "unknown", suffix: "png", fileID: nil, state: "UNKNOWN")]
+        XCTAssertThrowsError(try msg.validate()) { XCTAssertEqual($0 as? SupportFailure, .filesNotReady) }
+    }
+
+    func testTicketAndReceiptDecodeOptionalShortCodeWithoutFallingBackToUUID() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let id = UUID()
+        let withCodeJSON = """
+        {"ticketId":"\(id.uuidString)","code":"HT261210WZX5C8","category":"ORDER","state":"NEW","receivedAt":"2026-12-10T01:00:00Z"}
+        """
+        let ticketWithCode = try decoder.decode(SupportTicket.self, from: Data(withCodeJSON.utf8))
+        XCTAssertEqual(ticketWithCode.displayCode, "HT261210WZX5C8")
+
+        let withoutCodeJSON = """
+        {"ticketId":"\(id.uuidString)","category":"OTHER","state":"RESOLVED","receivedAt":"2026-12-10T01:00:00Z"}
+        """
+        let ticketWithoutCode = try decoder.decode(SupportTicket.self, from: Data(withoutCodeJSON.utf8))
+        XCTAssertNil(ticketWithoutCode.displayCode)
+
+        let receiptJSON = """
+        {"requestKey":"req-1","result":"RECORDED","ticketId":"\(id.uuidString)","receivedAt":"2026-12-10T01:00:00Z","code":"  HT261210A1B2C3  "}
+        """
+        let receipt = try decoder.decode(SupportReceipt.self, from: Data(receiptJSON.utf8))
+        XCTAssertEqual(receipt.displayCode, "HT261210A1B2C3")
+
+        let missingReceiptJSON = """
+        {"requestKey":"absent","result":"NOT_RECORDED","ticketId":null,"receivedAt":null}
+        """
+        let missingReceipt = try decoder.decode(SupportReceipt.self, from: Data(missingReceiptJSON.utf8))
+        XCTAssertNil(missingReceipt.displayCode)
+        XCTAssertNil(SupportFormatting.normalizedTicketCode("   "))
+    }
+
+    func testAttachmentStatusTonesFileErrorClassificationAndLocalizationKeys() {
+        XCTAssertEqual(SupportFormatting.attachmentTone(for: "READY"), .success)
+        XCTAssertEqual(SupportFormatting.attachmentTone(for: "PENDING"), .info)
+        XCTAssertEqual(SupportFormatting.attachmentTone(for: "UNKNOWN"), .neutral)
+        XCTAssertEqual(SupportFormatting.attachmentTone(for: "REJECTED"), .danger)
+        XCTAssertEqual(SupportFormatting.attachmentTone(for: "QUARANTINED"), .danger)
+        XCTAssertEqual(SupportFormatting.attachmentTone(for: "REVOKED"), .danger)
+        XCTAssertEqual(SupportFormatting.attachmentStateKey(for: "UNKNOWN"), "support.UNKNOWN")
+
+        XCTAssertEqual(SupportFormatting.ticketStateTone(for: "NEW"), .neutral)
+        XCTAssertEqual(SupportFormatting.ticketStateTone(for: "IN_PROGRESS"), .info)
+        XCTAssertEqual(SupportFormatting.ticketStateTone(for: "RESOLVED"), .success)
+
+        XCTAssertEqual(SupportFormatting.fileErrorKey(for: SupportFailure.invalidFile), "support.invalidFile")
+        XCTAssertEqual(SupportFormatting.fileErrorKey(for: SupportFailure.invalidIntent), "support.invalidFile")
+        XCTAssertEqual(SupportFormatting.fileErrorKey(for: SupportFailure.channelClosed), "support.closed")
+        XCTAssertEqual(SupportFormatting.fileErrorKey(for: SupportFailure.uploadFailed), "support.uploadFailed")
+        XCTAssertEqual(SupportFormatting.fileErrorKey(for: SupportFailure.service), "support.uploadFailed")
+        XCTAssertEqual(SupportFormatting.fileErrorKey(for: URLError(.notConnectedToInternet)), "support.uploadFailed")
+
+        let namedPdf = SupportAttachment(id: "1", suffix: "pdf", fileID: nil, state: "UNKNOWN", name: "receipt.pdf")
+        XCTAssertEqual(namedPdf.displayName, "receipt.pdf")
+        XCTAssertTrue(namedPdf.isPDF)
+        let fallbackImage = SupportAttachment(id: "2", suffix: "png", fileID: nil, state: "READY")
+        XCTAssertEqual(fallbackImage.displayName, "PNG")
+        XCTAssertFalse(fallbackImage.isPDF)
+
+        let requiredKeys = [
+            "support.UNKNOWN",
+            "support.files",
+            "support.filesFull",
+            "support.fileHint",
+            "support.uploadFailed",
+            "support.notReady",
+            "support.busy",
+            "support.discard",
+            "support.discardTitle",
+            "support.discardDescription",
+            "support.discardConfirm",
+            "support.keep",
+            "support.copyCode",
+            "support.copiedCode",
+        ]
+        for key in requiredKeys {
+            XCTAssertNotEqual(SupportStrings.text(key, .vi), key, "Missing vi localization for \(key)")
+            XCTAssertNotEqual(SupportStrings.text(key, .en), key, "Missing en localization for \(key)")
+        }
     }
 }
