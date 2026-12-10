@@ -67,6 +67,12 @@ class Cr2StrandAndLevelRulesTest {
         assertThat(res.strandsBySubject().get(TOAN))
                 .extracting(Strand::name)
                 .containsExactlyInAnyOrder("Giải tích", "Hình học");
+        assertThat(res.strandsBySubject().get(TOAN)).allSatisfy(s -> {
+            assertThat(s.source()).isEqualTo(Strand.Source.CHAPTER);
+            assertThat(s.sampleCount()).isEqualTo(16);
+            assertThat(s.isCovered()).isTrue();
+        });
+        assertThat(res.subjectRows().getFirst().coverageUnknown()).isFalse();
         assertThat(res.scopeLabel()).isInstanceOf(Label.Strength.class);
     }
 
