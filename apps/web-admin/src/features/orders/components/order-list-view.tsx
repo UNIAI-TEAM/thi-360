@@ -68,7 +68,7 @@ import {
   OrderRefundStatusChip,
   OrderStateChip,
 } from "./order-status-chips";
-import { ReconciliationReportCard } from "./reconciliation-report-card";
+import { ReconciliationStatus } from "./reconciliation-status";
 import { useExamOptionContentMarker } from "./use-exam-option-content-marker";
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -552,14 +552,13 @@ export function OrderListView() {
         }
       />
 
-      <ReconciliationReportCard />
-
       <OrderAttentionStrip
         summary={listQuery.data?.attention ?? attentionQuery.data}
         isLoading={listQuery.isPending && attentionQuery.isPending}
         isError={listQuery.isError && attentionQuery.isError}
         activeAttention={params.attention}
         onSelectAttention={(next) => updateUrlParams({ attention: next, page: 0 })}
+        reconciliation={<ReconciliationStatus />}
       />
 
       <Card className="@container p-4">

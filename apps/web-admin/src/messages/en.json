@@ -2585,15 +2585,13 @@
       "UNKNOWN": "Unknown"
     },
     "reconciliation": {
-      "generatedAt": "Generated at {time}",
-      "latestDate": "Latest reconciliation date: {date}",
+      "matched": "matched, no discrepancies",
       "notRunYet": "Daily reconciliation has not run yet",
       "offlineError": "You are offline; could not load the latest reconciliation report.",
       "paidUnfulfilled": "Paid unfulfilled",
       "pendingLateSuccess": "Pending late success",
       "retry": "Retry",
-      "title": "Daily payment reconciliation",
-      "triggerHint": "Reports are generated automatically by the end-of-day reconciliation job.",
+      "summary": "Reconciliation for {date}, generated {time}",
       "unavailableError": "Could not load the latest reconciliation report.",
       "unknownPayment": "Unknown payment over 24h",
       "unrefundedExcess": "Unrefunded excess payment"

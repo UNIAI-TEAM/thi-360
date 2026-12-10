@@ -2585,15 +2585,13 @@
       "UNKNOWN": "Chưa rõ"
     },
     "reconciliation": {
-      "generatedAt": "Tạo báo cáo lúc {time}",
-      "latestDate": "Ngày đối soát gần nhất: {date}",
+      "matched": "khớp, không có chênh lệch",
       "notRunYet": "Chưa chạy đối soát ngày",
       "offlineError": "Thiết bị đang ngoại tuyến, chưa tải được báo cáo đối soát.",
       "paidUnfulfilled": "Đã thu tiền chưa cấp quyền",
       "pendingLateSuccess": "Tiền về muộn chờ xử lý",
       "retry": "Thử tải lại",
-      "title": "Đối soát thanh toán hằng ngày",
-      "triggerHint": "Báo cáo được tạo tự động bởi tác vụ đối soát cuối ngày.",
+      "summary": "Đối soát ngày {date}, tạo lúc {time}",
       "unavailableError": "Không tải được báo cáo đối soát gần nhất.",
       "unknownPayment": "Giao dịch treo quá hạn",
       "unrefundedExcess": "Khoản thu thừa chưa hoàn"

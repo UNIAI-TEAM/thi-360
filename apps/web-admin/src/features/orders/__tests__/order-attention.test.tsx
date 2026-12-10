@@ -90,4 +90,23 @@ describe("OrderAttentionStrip (AC-3)", () => {
       screen.getByText("Không có đơn cần xử lý. Hệ thống thanh toán và cấp quyền đang ổn định."),
     ).toBeInTheDocument();
   });
+
+  it("chỉ hiện nhóm có đơn hoặc đang lọc, kèm dòng đối soát ở góc tiêu đề (UNI-3161)", () => {
+    renderOrdersUi(
+      <OrderAttentionStrip
+        summary={makeAttentionSummary({ paymentUnknownOver24h: 2, totalAttentionOrders: 2 })}
+        isLoading={false}
+        isError={false}
+        activeAttention="NEEDS_REVIEW"
+        onSelectAttention={vi.fn()}
+        reconciliation={<span>dòng đối soát</span>}
+      />,
+    );
+
+    expect(screen.getByText("dòng đối soát")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Giao dịch treo quá 24 giờ/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Đơn cần rà soát/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: /Tiền về muộn chờ xử lý/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Hoàn tiền chưa rõ kết quả/ })).not.toBeInTheDocument();
+  });
 });

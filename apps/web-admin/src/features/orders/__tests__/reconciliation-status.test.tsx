@@ -6,7 +6,7 @@ import { onlineManager } from "@tanstack/react-query";
 
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 
-import { ReconciliationReportCard } from "../components/reconciliation-report-card";
+import { ReconciliationStatus } from "../components/reconciliation-status";
 import { makeReconciliationLatest, renderOrdersUi } from "./order-fixtures";
 
 vi.mock("@/lib/api/client", async () => {
@@ -15,7 +15,7 @@ vi.mock("@/lib/api/client", async () => {
 });
 withRealApi();
 
-describe("ReconciliationReportCard (AC-22)", () => {
+describe("ReconciliationStatus (AC-22, UNI-3161)", () => {
   beforeEach(() => {
     fakeApi.reset();
     onlineManager.setOnline(true);
@@ -25,33 +25,24 @@ describe("ReconciliationReportCard (AC-22)", () => {
     onlineManager.setOnline(true);
   });
 
-  it("hiện đủ 4 số đếm và ngày giờ tạo báo cáo khi available = true", async () => {
+  it("gọn một dòng: ngày đối soát, giờ tạo và chỉ các mục lệch", async () => {
     fakeApi.get("/api/v1/admin/reconciliation-reports/latest", () =>
       ok(makeReconciliationLatest()),
     );
 
-    renderOrdersUi(<ReconciliationReportCard />);
+    renderOrdersUi(<ReconciliationStatus />);
 
-    expect(await screen.findByText(/Đối soát thanh toán hằng ngày/)).toBeInTheDocument();
-    expect(screen.getByText(/20\/11\/2026/)).toBeInTheDocument();
-    expect(screen.getByText("Đã thu tiền chưa cấp quyền")).toBeInTheDocument();
-    expect(screen.getByText("1")).toBeInTheDocument();
-    expect(screen.getByText("Giao dịch treo quá hạn")).toBeInTheDocument();
-    expect(screen.getByText("2")).toBeInTheDocument();
-    expect(screen.getByText("Khoản thu thừa chưa hoàn")).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
-    expect(screen.getByText("Tiền về muộn chờ xử lý")).toBeInTheDocument();
-    expect(screen.getByText("4")).toBeInTheDocument();
-    // uniworkos UNI-1717: bỏ dòng ghi chú dưới thẻ khi đã có báo cáo.
+    const line = await screen.findByText(/Đối soát ngày 20\/11\/2026/);
+    expect(line).toBeInTheDocument();
+    const mismatches = screen.getByText(/Đã thu tiền chưa cấp quyền: 1/);
+    expect(mismatches).toHaveTextContent(
+      "Đã thu tiền chưa cấp quyền: 1 · Giao dịch treo quá hạn: 2 · Khoản thu thừa chưa hoàn: 3 · Tiền về muộn chờ xử lý: 4",
+    );
+    expect(mismatches.className).toContain("text-warning");
     expect(screen.queryByText("Báo cáo được tạo tự động bởi tác vụ đối soát cuối ngày.")).not.toBeInTheDocument();
-
-    const firstCounterTile = screen.getByText("Đã thu tiền chưa cấp quyền").closest("div");
-    expect(firstCounterTile?.className).toContain("bg-warning-bg");
-    expect(firstCounterTile?.className).not.toContain("bg-subtle");
-    expect(screen.getByText("1").className).toContain("text-warning");
   });
 
-  it("dùng nền trung tính bg-subtle khi số đếm bằng 0", async () => {
+  it("bỏ mục bằng 0 và báo khớp khi mọi số đếm bằng 0", async () => {
     const zeroLatest = makeReconciliationLatest();
     if (zeroLatest.available && zeroLatest.report) {
       zeroLatest.report.paidUnfulfilledCount = 0;
@@ -61,10 +52,10 @@ describe("ReconciliationReportCard (AC-22)", () => {
     }
     fakeApi.get("/api/v1/admin/reconciliation-reports/latest", () => ok(zeroLatest));
 
-    renderOrdersUi(<ReconciliationReportCard />);
+    renderOrdersUi(<ReconciliationStatus />);
 
-    const zeroLabel = await screen.findByText("Đã thu tiền chưa cấp quyền");
-    expect(zeroLabel.closest("div")?.className).toContain("bg-subtle");
+    expect(await screen.findByText("khớp, không có chênh lệch")).toBeInTheDocument();
+    expect(screen.queryByText(/Đã thu tiền chưa cấp quyền/)).not.toBeInTheDocument();
   });
 
   it("hiện trạng thái bình tĩnh khi chưa có báo cáo (available = false)", async () => {
@@ -72,7 +63,7 @@ describe("ReconciliationReportCard (AC-22)", () => {
       ok({ available: false }),
     );
 
-    renderOrdersUi(<ReconciliationReportCard />);
+    renderOrdersUi(<ReconciliationStatus />);
 
     expect(await screen.findByText("Chưa chạy đối soát ngày")).toBeInTheDocument();
   });
@@ -88,7 +79,7 @@ describe("ReconciliationReportCard (AC-22)", () => {
       return ok(makeReconciliationLatest());
     });
 
-    renderOrdersUi(<ReconciliationReportCard />);
+    renderOrdersUi(<ReconciliationStatus />);
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Không tải được báo cáo đối soát gần nhất.");
@@ -112,7 +103,7 @@ describe("ReconciliationReportCard (AC-22)", () => {
         onlineManager.setOnline(false);
       });
 
-      renderOrdersUi(<ReconciliationReportCard />);
+      renderOrdersUi(<ReconciliationStatus />);
 
       const alert = await screen.findByRole("alert");
       expect(alert).toHaveTextContent("Thiết bị đang ngoại tuyến, chưa tải được báo cáo đối soát.");
