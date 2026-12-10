@@ -151,21 +151,35 @@ function AssigneeCell({ row, t }: { row: Row; t: Desk["t"] }) {
   if (!row.assignee) {
     return <span className="text-text-muted">{t("unassigned")}</span>;
   }
-  const name = row.assigneeName?.trim() || row.assigneeUsername?.trim() || t("assignedFallback");
+  const displayName = row.assigneeName?.trim() || "";
+  const username = row.assigneeUsername?.trim() || "";
+  const name = displayName || username || t("assignedFallback");
+  const secondary = [
+    displayName && username && username !== displayName ? username : null,
+    row.assignee.realm === "MASTER" ? t("MASTER") : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div className="flex min-w-28 max-w-44 flex-col gap-0.5">
       <span className="line-clamp-1 font-medium text-text">{name}</span>
-      {row.assignee.realm === "MASTER" && (
-        <span className="text-caption text-text-muted">{t("MASTER")}</span>
-      )}
+      {secondary && <span className="line-clamp-1 text-caption text-text-muted">{secondary}</span>}
     </div>
   );
 }
 
 function assigneeMetaText(row: Row, t: Desk["t"]): string {
   if (!row.assignee) return t("unassigned");
-  const name = row.assigneeName?.trim() || row.assigneeUsername?.trim() || t("assignedFallback");
-  return row.assignee.realm === "MASTER" ? `${name} (${t("MASTER")})` : name;
+  const displayName = row.assigneeName?.trim() || "";
+  const username = row.assigneeUsername?.trim() || "";
+  const name = displayName || username || t("assignedFallback");
+  const extra = [
+    displayName && username && username !== displayName ? username : null,
+    row.assignee.realm === "MASTER" ? t("MASTER") : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return extra ? `${name} (${extra})` : name;
 }
 
 function DeadlineIndicator({

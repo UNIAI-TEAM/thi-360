@@ -455,6 +455,12 @@ function CaseFile({
       record.assignee.username?.trim() ||
       t("assignedFallback")
     : t("unassigned");
+  const assigneeSecondary =
+    record.assignee?.displayName?.trim() &&
+    record.assignee?.username?.trim() &&
+    record.assignee.username.trim() !== record.assignee.displayName.trim()
+      ? record.assignee.username.trim()
+      : null;
   const headerTitle =
     record.summary?.trim() ||
     t("fallbackTitle", {
@@ -1133,12 +1139,19 @@ function CaseFile({
 
               <div className="flex flex-col gap-0.5">
                 <dt className="text-caption text-text-muted">{t("assigneeColumn")}</dt>
-                <dd className="flex flex-wrap items-center gap-1.5">
-                  <span className={record.assignee ? "font-medium text-text" : "text-text-muted"}>
-                    {assigneeDisplay}
-                  </span>
-                  {record.assignee?.realm === "MASTER" && (
-                    <Badge className="px-1.5 py-0">{t("platformAdminBadge")}</Badge>
+                <dd className="flex flex-col gap-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={record.assignee ? "font-medium text-text" : "text-text-muted"}
+                    >
+                      {assigneeDisplay}
+                    </span>
+                    {record.assignee?.realm === "MASTER" && (
+                      <Badge className="px-1.5 py-0">{t("platformAdminBadge")}</Badge>
+                    )}
+                  </div>
+                  {assigneeSecondary && (
+                    <span className="text-caption text-text-muted">{assigneeSecondary}</span>
                   )}
                 </dd>
               </div>

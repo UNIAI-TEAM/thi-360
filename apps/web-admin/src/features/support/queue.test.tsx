@@ -105,6 +105,7 @@ it.each([320, 1100])(
           summary: "Đã chuyển khoản nhưng chưa thấy mở bài thi thử HSA",
           assignee: { realm: "MASTER", id: staffId },
           assigneeName: "Trần Thị Hỗ Trợ",
+          assigneeUsername: "support.admin",
           receivedAt: "2026-12-10T05:00:00Z",
           lastActivityAt: "2026-12-10T05:30:00Z",
         },
@@ -138,6 +139,7 @@ it.each([320, 1100])(
     expect(row).toHaveTextContent("DH20261210-01");
     expect(row).toHaveTextContent("WEB");
     expect(row).toHaveTextContent("Trần Thị Hỗ Trợ");
+    expect(row).toHaveTextContent("support.admin");
     expect(row).toHaveTextContent("Nền tảng");
     // Raw UUIDs must NOT be shown in visible row text.
     expect(row).not.toHaveTextContent(id);
@@ -329,6 +331,7 @@ it("shows short code, student and assignee names in Detail without raw UUIDs and
   ).toBeVisible();
   expect(screen.getByText("Nguyễn Văn An (an.nv · an***@gmail.com)")).toBeVisible();
   expect(screen.getByText("Trần Thị Hỗ Trợ")).toBeVisible();
+  expect(screen.getByText("support01")).toBeVisible();
   expect(screen.getByText("Nhóm tiếp nhận mặc định")).toBeVisible();
   expect(screen.getAllByText(shortCode).length).toBeGreaterThanOrEqual(1);
 
