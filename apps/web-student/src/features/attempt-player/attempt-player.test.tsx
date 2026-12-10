@@ -792,7 +792,14 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
 
     // Type in Q2 then immediately switch tab to Phần 2 -> flushes Q2 AND persists Phần 2 position!
     await user.type(part1Inputs[1]!, "99");
+    const scrolled: string[] = [];
+    const scrollSpy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this.id);
+    });
     await user.click(screen.getByRole("tab", { name: /Phần 2/ }));
+    // Sang phần mới thì về câu đầu của phần, không giữ độ cuộn của phần trước.
+    await waitFor(() => expect(scrolled).toContain("attempt-unit-0"));
+    scrollSpy.mockRestore();
 
     await waitFor(() =>
       expect(saveAnswersFn).toHaveBeenCalledWith(

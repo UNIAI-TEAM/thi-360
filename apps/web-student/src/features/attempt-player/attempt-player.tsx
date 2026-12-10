@@ -847,6 +847,22 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
   const activePartId = activePart?.partId;
 
+  // Sang phần khác (chọn ở thanh phần, hoàn thành phần, chuyển tiếp tự động) thì về câu đầu của phần mới;
+  // không giữ độ cuộn của phần trước. Lần đầu mở bài giữ vị trí khôi phục từ lastPosition.
+  const previousPartIdRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const previous = previousPartIdRef.current;
+    previousPartIdRef.current = activePartId;
+    if (!previous || !activePartId || previous === activePartId) return;
+    programmaticScrollUntilRef.current = Date.now() + 450;
+    const frame = window.requestAnimationFrame(() => {
+      const first = document.getElementById("attempt-unit-0");
+      if (first && typeof first.scrollIntoView === "function") first.scrollIntoView({ block: "start", behavior: "auto" });
+      else window.scrollTo({ top: 0, behavior: "auto" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activePartId]);
+
   const handleReconcileFinishPart = useCallback(async () => {
     setFinishDialogStatus("reconciling");
     try {
