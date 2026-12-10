@@ -22,6 +22,7 @@ import {
   FormField,
   ListCardTag,
   SectionTitle,
+  focusRing,
   Select,
   Skeleton,
   StatusChip,
@@ -41,6 +42,7 @@ import {
   ClipboardCheck,
   ExternalLink,
   Link2,
+  Loader2,
   Paperclip,
   PlusCircle,
   Send,
@@ -1055,15 +1057,16 @@ function CaseFile({
           )}
 
           <Card padding="none" className="overflow-hidden">
-            <div className="border-b border-border px-4 py-3.5 sm:px-5">
-              <SectionTitle
-                title={t("conversation")}
-                count={
-                  orderedPublicMessages.length > 0
-                    ? String(orderedPublicMessages.length)
-                    : undefined
-                }
-              />
+            {/* Thanh đầu khung chat gọn như bên học viên (UNI-3185). */}
+            <div className="border-b border-border px-4 py-2.5 sm:px-5">
+              <h2 className="text-label font-semibold text-text">
+                {t("conversation")}
+                {orderedPublicMessages.length > 0 && (
+                  <span className="ms-1.5 font-normal text-text-muted tabular-nums">
+                    {orderedPublicMessages.length}
+                  </span>
+                )}
+              </h2>
             </div>
 
             <SupportChatThread
@@ -1077,11 +1080,12 @@ function CaseFile({
               }}
               composer={
                 !readonly ? (
-                  <div className="space-y-2.5">
+                  <div>
                     <label htmlFor={replyInputId} className="sr-only">
                       {t("reply")}
                     </label>
-                    <div className="flex items-end gap-2.5">
+                    {/* Một hàng như ứng dụng nhắn tin: ô nhập tự giãn + nút gửi chỉ có biểu tượng (UNI-3185). */}
+                    <div className="flex min-w-0 items-end gap-1 rounded-xl border border-border bg-surface p-1 ps-3 transition-colors duration-(--duration-fast) ease-(--ease-out) focus-within:border-primary-600 motion-reduce:transition-none">
                       <textarea
                         ref={replyTextareaRef}
                         id={replyInputId}
@@ -1106,23 +1110,26 @@ function CaseFile({
                             }
                           }
                         }}
-                        className={cn(
-                          "h-auto min-h-10 max-h-40 w-full flex-1 resize-none overflow-y-auto rounded-lg border border-border bg-surface px-3.5 py-2 text-body text-text placeholder:text-text-placeholder [field-sizing:content]",
-                          "transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
-                          "hover:border-border-strong focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20",
-                          "disabled:cursor-not-allowed disabled:bg-subtle disabled:text-text-muted",
-                        )}
+                        className="h-auto min-h-10 max-h-40 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2 text-body text-text placeholder:text-text-placeholder [field-sizing:content] focus:outline-none disabled:cursor-not-allowed disabled:text-text-muted"
                       />
-                      <Button
+                      <button
                         type="button"
-                        className="shrink-0"
+                        aria-label={t("sendReply")}
+                        title={t("sendReply")}
                         disabled={!reply.trim() || pending || blocked}
-                        loading={pending && activeAction === "reply"}
+                        aria-busy={pending && activeAction === "reply"}
                         onClick={() => void sendInlineMessage("reply")}
+                        className={cn(
+                          "inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-primary-text transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-primary-50 disabled:pointer-events-none disabled:text-text-muted disabled:opacity-50 motion-reduce:transition-none",
+                          focusRing,
+                        )}
                       >
-                        <Send aria-hidden className="size-4" />
-                        {t("sendReply")}
-                      </Button>
+                        {pending && activeAction === "reply" ? (
+                          <Loader2 aria-hidden className="size-5 animate-spin motion-reduce:animate-none" />
+                        ) : (
+                          <Send aria-hidden className="size-5" />
+                        )}
+                      </button>
                     </div>
                   </div>
                 ) : record.ticket.state === "RESOLVED" ? (
