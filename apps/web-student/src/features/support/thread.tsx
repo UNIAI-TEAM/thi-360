@@ -21,6 +21,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { isSessionDenial, supportError, type SupportApi } from "./submission";
 
+/** Tự tải lại trao đổi khi tab đang mở để thấy trả lời mới không cần bấm (UNI-3185); admin dùng 4 giây. */
+const LIVE_POLL_MS = 5000;
+
 type TicketState = Awaited<ReturnType<SupportApi["getMySupportTicket"]>>["state"];
 
 const TICKET_STATE_TONE: Record<TicketState, StatusTone> = {
@@ -130,6 +133,8 @@ export function SupportThread({
     queryKey: ["support", owner, "ticket", id],
     queryFn: () => api.getMySupportTicket(id),
     retry: false,
+    refetchInterval: LIVE_POLL_MS,
+    refetchIntervalInBackground: false,
   });
   const revisionId = detail.data?.source?.kind === "RESULT" ? detail.data.source.id : undefined;
   const revision = useQuery({
@@ -146,6 +151,8 @@ export function SupportThread({
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     retry: false,
+    refetchInterval: LIVE_POLL_MS,
+    refetchIntervalInBackground: false,
   });
   const rows = useMemo(
     () => messages.data?.pages.flatMap((p) => p.items).slice().reverse(),
