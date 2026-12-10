@@ -52,16 +52,16 @@ class AttemptNavigationPolicyTest {
 
     @Test
     void resolveAccountsForTimingAndPartCount() {
-        assertThat(policy.resolve("THPTQG", AttemptTiming.SHARED, 3)).isEqualTo(NavigationMode.FREE);
-        assertThat(policy.resolve("thptqg", AttemptTiming.SHARED, 1)).isEqualTo(NavigationMode.FREE);
-        assertThat(policy.resolve("THPTQG", AttemptTiming.PER_PART, 1)).isEqualTo(NavigationMode.FREE);
-        assertThat(policy.resolve("THPTQG", AttemptTiming.PER_PART, 2))
+        assertThat(policy.resolve(null, "THPTQG", AttemptTiming.SHARED, 3)).isEqualTo(NavigationMode.FREE);
+        assertThat(policy.resolve(null, "thptqg", AttemptTiming.SHARED, 1)).isEqualTo(NavigationMode.FREE);
+        assertThat(policy.resolve(null, "THPTQG", AttemptTiming.PER_PART, 1)).isEqualTo(NavigationMode.FREE);
+        assertThat(policy.resolve(null, "THPTQG", AttemptTiming.PER_PART, 2))
                 .isEqualTo(NavigationMode.SEQUENTIAL);
-        assertThat(policy.resolve("HSA", AttemptTiming.SHARED, 3))
+        assertThat(policy.resolve(null, "HSA", AttemptTiming.SHARED, 3))
                 .isEqualTo(NavigationMode.SEQUENTIAL);
-        assertThat(policy.resolve("HSA", AttemptTiming.PER_PART, 1))
+        assertThat(policy.resolve(null, "HSA", AttemptTiming.PER_PART, 1))
                 .isEqualTo(NavigationMode.SEQUENTIAL);
-        assertThat(policy.resolve(null, AttemptTiming.SHARED, 3))
+        assertThat(policy.resolve(null, null, AttemptTiming.SHARED, 3))
                 .isEqualTo(NavigationMode.SEQUENTIAL);
     }
 

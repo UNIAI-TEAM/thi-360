@@ -65,11 +65,6 @@ public class AttemptNavigationPolicy {
         return NavigationMode.SEQUENTIAL;
     }
 
-    /** Legacy 3-arg overload for callers/versions without an exam-level {@code navigationMode}. */
-    public NavigationMode resolve(String examKindCode, AttemptTiming timing, int partCount) {
-        return resolve(null, examKindCode, timing, partCount);
-    }
-
     private static NavigationMode parseConfiguredMode(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;

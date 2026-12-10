@@ -598,7 +598,6 @@ public class ExamService {
                 scopeChoice.scope(), timing, duration, maxScore,
                 review ? "LINEAR" : profile != null ? profile.getPracticeScoring() : "RAW", now, actor);
         exam.setBuildMode(buildMode);
-        exam.setNavigationMode(navigationMode);
         exam.applyScoringProfile(review ? maxScore : subjectPart ? null
                         : scopedReferenceMax(profile, scopeChoice.scope(), maxScore),
                 review ? "LINEAR" : subjectPart ? "RAW" : profile.getPracticeScoring());
