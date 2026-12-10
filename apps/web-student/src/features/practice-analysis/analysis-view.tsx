@@ -34,6 +34,7 @@ import { formatScoreValue } from "@/features/attempt-result/format";
 import { useInlineOverflow } from "@/features/attempt-result/use-inline-overflow";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
 import { adminUrl } from "@/lib/env";
+import { useRecordListReturn } from "@/lib/list-return";
 import {
   ANALYSIS_RANGES,
   buildAnalysisHref,
@@ -1148,6 +1149,7 @@ export function PracticeAnalysisView({
     subject: effectiveSubjectId || undefined,
     range: effectiveRange,
   });
+  useRecordListReturn("/history/analysis", currentHref);
 
   const notices = data?.notices ?? [];
   const partialNotice = notices.find((n) => n.code === "PARTIAL_SUBJECTS_PRACTICED");

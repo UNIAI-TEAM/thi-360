@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
+import { readListReturnUrl } from "@/lib/list-return";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
 import type {
   CommentaryResponse,
@@ -680,5 +681,23 @@ describe("PracticeAnalysisView · CR1-T4 (AC-1..AC-5, AC-8)", () => {
       svg.remove();
     }
     expect(nonChartClone.textContent).not.toContain("0%");
+  });
+
+  it("UNI-3209: ghi lại URL Phân tích luyện thi đã lọc vào cơ chế quay lại chung", async () => {
+    window.sessionStorage.clear();
+    navMocks.setSearch("kind=HSA&range=D30");
+    const legacyFixture = loadCr1Fixture<PracticeAnalysisResponse>("legacy-without-cr1-fields.json");
+
+    renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => legacyFixture}
+        loadCommentary={async () => ({ fingerprint: "fp-return", locale: "vi", state: { kind: "NoBenefit" } })}
+      />,
+    );
+
+    await screen.findByText("Tổng hợp từ 4 lượt có môn Toán học");
+    expect(readListReturnUrl("/history/analysis")).toContain("/history/analysis?kind=HSA");
+    expect(readListReturnUrl("/history/analysis")).toContain("range=D30");
   });
 });

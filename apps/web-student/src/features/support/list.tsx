@@ -23,6 +23,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StudentStateFilter } from "@/components/student-state-filter";
+import { useRecordListReturn } from "@/lib/list-return";
 import { coarseTextHitArea } from "@/lib/styles";
 import { supportError, type SupportApi } from "./submission";
 
@@ -147,6 +148,7 @@ export function SupportList({
 
   const rows = query.data?.pages.flatMap<Ticket | ReceiptRow>((p) => p.items);
   const here = "/account/support" + (params.size ? "?" + params.toString() : "");
+  useRecordListReturn("/account/support", here);
   const { isSuccess, isFetching, hasNextPage, fetchNextPage } = query;
 
   const [copiedId, setCopiedId] = useState<string | null>(null);

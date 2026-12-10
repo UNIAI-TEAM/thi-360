@@ -8,7 +8,11 @@ import { renderWithProviders } from "@/test/render";
 import { StudentWorkspaceShell, StudentWorkspaceSkeleton } from "./student-workspace-shell";
 
 const nav = vi.hoisted(() => ({ pathname: "/home" }));
-vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 const STUDENT = {
   id: "u-stu",

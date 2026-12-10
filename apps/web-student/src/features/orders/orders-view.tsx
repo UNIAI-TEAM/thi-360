@@ -25,9 +25,11 @@ import {
 import { Receipt, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
 import { adminUrl } from "@/lib/env";
+import { useRecordListReturn } from "@/lib/list-return";
 import { coarseTextHitArea } from "@/lib/styles";
 import {
   cancelMyOrder,
@@ -51,6 +53,14 @@ import {
   type OrderErrorKey,
   shouldResetIdempotencyKey,
 } from "./format";
+
+import {
+  buildOrdersHref,
+  type OrderFilterStateValue,
+  ORDERS_PATH,
+  type OrdersFilterState,
+  parseOrdersSearchParams,
+} from "./orders-query";
 
 const ORDERS_CARD_BREAKPOINT = 768;
 
@@ -138,11 +148,27 @@ export function OrdersView({
   const storefront = useTranslations("storefront");
   const support = useTranslations("landing.support");
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
-  const [state, setState] = useState<OrderSummary["state"] | "ALL">("ALL");
+  const searchParamsKey = searchParams.toString();
+  const filter = useMemo(
+    () => parseOrdersSearchParams(new URLSearchParams(searchParamsKey)),
+    [searchParamsKey],
+  );
+  const state = filter.state;
   const statusFilter = state === "ALL" ? undefined : state;
   const workspace = useTranslations("workspace.orders");
-  const [page, setPage] = useState(0);
+  const page = filter.page - 1;
+
+  const updateFilter = useCallback(
+    (next: OrdersFilterState, options?: { scroll?: boolean }) => {
+      router.replace(buildOrdersHref(next), { scroll: options?.scroll ?? false });
+    },
+    [router],
+  );
+
+  useRecordListReturn(ORDERS_PATH, buildOrdersHref(filter));
   const [payingCode, setPayingCode] = useState<string | null>(null);
   const [actionError, setActionError] = useState<{ code: OrderErrorKey; productCode: string } | null>(null);
   const [cancelTarget, setCancelTarget] = useState<OrderSummary | null>(null);
@@ -375,7 +401,7 @@ export function OrdersView({
             {(hasOrders || statusFilter) && (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-h2 font-bold">{workspace("ledger")}</h2>
-                <div className="w-56 max-w-full"><Select aria-label={workspace("filter")} value={state} onValueChange={(v) => { setState(v as typeof state); setPage(0); }}
+                <div className="w-56 max-w-full"><Select aria-label={workspace("filter")} value={state} onValueChange={(v) => updateFilter({ state: v as OrderFilterStateValue, page: 1 })}
                   options={[{value:"ALL", label:workspace("all")}, ...Object.keys(ORDER_STATE_TONE).map(value => ({value, label:t(`states.${value as OrderSummary["state"]}`)}))]} /></div>
               </div>
             )}
@@ -455,7 +481,7 @@ export function OrdersView({
             )}
 
             {ordersQuery.data && ordersQuery.data.items.length === 0 && statusFilter && (
-              <EmptyState icon={<Receipt />} title={workspace("noMatch")} action={<Button variant="secondary" onClick={() => {setState("ALL"); setPage(0);}}>{workspace("all")}</Button>} />
+              <EmptyState icon={<Receipt />} title={workspace("noMatch")} action={<Button variant="secondary" onClick={() => updateFilter({ state: "ALL", page: 1 })}>{workspace("all")}</Button>} />
             )}
             {ordersQuery.data && ordersQuery.data.items.length === 0 && !statusFilter && (
               <div className="rounded-xl border border-border bg-surface">
@@ -639,7 +665,7 @@ export function OrdersView({
                     page={page + 1}
                     pageSize={ORDERS_PAGE_SIZE}
                     total={ordersQuery.data.totalItems}
-                    onPageChange={(nextPage) => setPage(nextPage - 1)}
+                    onPageChange={(nextPage) => updateFilter({ state, page: nextPage }, { scroll: true })}
                   />
                 )}
               </div>

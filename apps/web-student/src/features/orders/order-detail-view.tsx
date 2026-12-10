@@ -23,6 +23,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { SupportEntry } from "@/features/support/entry-link";
 import { useEffect, useRef, useState } from "react";
+import { ListReturnLink } from "@/components/list-return-link";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { withCallbackUrl } from "@/features/account/account-links";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
@@ -259,7 +260,7 @@ export function OrderDetailView({
     if (error === "PRODUCT_DISCONTINUED" || error === "PRODUCT_NOT_FOUND") {
       return (
         <Button asChild variant="secondary" size="sm" className={coarseTextHitArea}>
-          <Link href="/exams">{t("actions.toCatalog")}</Link>
+          <ListReturnLink listPath="/exams">{t("actions.toCatalog")}</ListReturnLink>
         </Button>
       );
     }
@@ -271,8 +272,8 @@ export function OrderDetailView({
       <StudentHeader account={account} />
 
       <main className={cn(studentContainer, "flex flex-col gap-6 py-10")}>
-        <Link
-          href="/account/orders"
+        <ListReturnLink
+          listPath="/account/orders"
           className={cn(
             "inline-flex min-h-11 items-center gap-1.5 self-start rounded-sm font-medium text-primary-text hover:underline",
             focusRing,
@@ -280,7 +281,7 @@ export function OrderDetailView({
         >
           <ArrowLeft aria-hidden className="size-4" />
           {t("backToList")}
-        </Link>
+        </ListReturnLink>
 
         {sessionQuery.isLoading && (
           <div role="status" aria-busy="true" aria-label={common("loading")} className="flex flex-col gap-4">
@@ -348,7 +349,7 @@ export function OrderDetailView({
                 </Link>
               </Button>
               <Button asChild>
-                <Link href="/account/orders">{t("notFound.backToOrders")}</Link>
+                <ListReturnLink listPath="/account/orders">{t("notFound.backToOrders")}</ListReturnLink>
               </Button>
             </div>
           </div>

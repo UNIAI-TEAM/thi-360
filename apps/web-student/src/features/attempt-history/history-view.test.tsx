@@ -4,7 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogOptionResponse } from "@/features/attempt-result/api";
+import { AttemptResultView } from "@/features/attempt-result/result-view";
 import { SESSION_QUERY_KEY } from "@/features/session/api";
+import { readListReturnUrl } from "@/lib/list-return";
 import enMessages from "@/messages/en.json";
 import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-width";
 import { renderWithProviders } from "@/test/render";
@@ -758,5 +760,37 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     const supportExamName = cardView.container.querySelector("details a [data-exam-content]");
     expect(supportExamName).toHaveTextContent(partExamName);
     cardView.unmount();
+  });
+
+  it("UNI-3209: ghi lại URL lịch sử đã lọc để màn kết quả bài thi quay lại đúng URL", async () => {
+    window.sessionStorage.clear();
+    navMocks.setSearch("kind=HSA&q=tong&page=2");
+
+    const listView = renderWithProviders(
+      <AttemptHistoryView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadHistory={async () => ({ items: [makeItem()], page: 1, size: 20, totalItems: 25, totalPages: 2 })}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+    await screen.findByText("Đề HSA tổng hợp số 1");
+    expect(readListReturnUrl("/history")).toBe("/history?kind=HSA&q=tong&page=2");
+    listView.unmount();
+
+    renderWithProviders(
+      <AttemptResultView
+        attemptId="11111111-1111-1111-1111-111111111111"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={() => new Promise(() => {})}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+    const main = screen.getByRole("main");
+    expect(within(main).getByRole("link", { name: "Lịch sử luyện thi" })).toHaveAttribute(
+      "href",
+      "/history?kind=HSA&q=tong&page=2",
+    );
   });
 });

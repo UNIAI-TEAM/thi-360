@@ -1,10 +1,49 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { useSyncExternalStore } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PrepareView } from "@/features/attempt-prepare/prepare-view";
+import type { AttemptPrepareResponse } from "@/features/attempt-prepare/api";
 import { MY_EXAMS_QUERY_KEY, type MyExamsResponse } from "@/features/my-exams/api";
+import { readListReturnUrl } from "@/lib/list-return";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
 import { MyExamsView } from "./my-exams-view";
+
+const navMocks = vi.hoisted(() => ({
+  search: "",
+  listeners: new Set<() => void>(),
+  setSearch(next: string) {
+    this.search = next;
+    for (const listener of this.listeners) listener();
+  },
+  replace: vi.fn((url: string) => {
+    const idx = url.indexOf("?");
+    navMocks.setSearch(idx >= 0 ? url.slice(idx + 1) : "");
+  }),
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/home",
+  useRouter: () => ({ replace: navMocks.replace, push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => {
+    const search = useSyncExternalStore(
+      (cb) => {
+        navMocks.listeners.add(cb);
+        return () => navMocks.listeners.delete(cb);
+      },
+      () => navMocks.search,
+      () => navMocks.search,
+    );
+    return new URLSearchParams(search);
+  },
+}));
+
+beforeEach(() => {
+  navMocks.setSearch("");
+  navMocks.replace.mockClear();
+  window.sessionStorage.clear();
+});
 
 const CHECKING_CARD: MyExamsResponse["items"][number] = {
   entitlementId: null,
@@ -200,4 +239,81 @@ it("UNI-1791: tìm kiếm khớp cả tên lớp phụ trong thẻ gộp Đã mu
 
   await user.type(screen.getByRole("searchbox", { name: "Tìm bài thi" }), "chuyen ly");
   expect(screen.getByRole("heading", { name: "Đề thi thử ĐGNL HSA số 3" })).toBeInTheDocument();
+});
+
+it("UNI-3209: đồng bộ bộ lọc Bài của tôi lên URL, khôi phục khi mở URL và giữ URL khi quay lại từ PrepareView", async () => {
+  const user = userEvent.setup();
+  const exhaustedCard = {
+    ...OWNED_CARD,
+    entitlementId: "ent-exh-1",
+    code: "HSA-EXH-01",
+    name: "Đề thi đã hết lượt",
+    state: "EXHAUSTED" as const,
+    attemptsLeft: 0,
+  };
+  const first = renderWithProviders(
+    <MyExamsView
+      session={STUDENT_SESSION}
+      loadExams={async () => ({ items: [OWNED_CARD, exhaustedCard] })}
+    />,
+  );
+  await screen.findByRole("heading", { name: "Đề thi thử ĐGNL HSA số 3" });
+
+  await user.click(screen.getByRole("button", { name: /Có thể bắt đầu/ }));
+  expect(navMocks.replace).toHaveBeenCalledWith("/home?state=CAN_START", { scroll: false });
+
+  await user.type(screen.getByRole("searchbox", { name: "Tìm bài thi" }), "hsa");
+  await waitFor(() =>
+    expect(navMocks.replace).toHaveBeenCalledWith("/home?state=CAN_START&q=hsa", { scroll: false }),
+  );
+  expect(readListReturnUrl("/home")).toBe("/home?state=CAN_START&q=hsa");
+  first.unmount();
+
+  // Mở lại URL có sẵn bộ lọc -> khôi phục đúng trạng thái và ô tìm kiếm
+  const reopened = renderWithProviders(
+    <MyExamsView
+      session={STUDENT_SESSION}
+      loadExams={async () => ({ items: [OWNED_CARD, exhaustedCard] })}
+    />,
+  );
+  expect(await screen.findByRole("heading", { name: "Đề thi thử ĐGNL HSA số 3" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Đề thi đã hết lượt" })).toBeNull();
+  expect(screen.getByRole("searchbox", { name: "Tìm bài thi" })).toHaveValue("hsa");
+  reopened.unmount();
+
+  // Vào màn chi tiết chuẩn bị thi -> breadcrumb và nút quay lại dẫn về đúng URL đã lọc
+  const prepareData: AttemptPrepareResponse = {
+    entitlementId: "ent-owned-1",
+    examId: "11111111-1111-1111-1111-111111111111",
+    examCode: "HSA-FULL-03",
+    examName: "Đề thi thử ĐGNL HSA số 3",
+    examKind: { code: "HSA", nameVi: "HSA", nameEn: "HSA" },
+    scope: "FULL",
+    buildMode: "STANDARD",
+    servingStatus: "PUBLISHED",
+    timing: "SHARED",
+    navigationMode: "FREE",
+    attemptsLeft: 2,
+    parts: [],
+    afterStartChoices: [],
+    answerFormats: [],
+    omittedGroups: [],
+  };
+  renderWithProviders(
+    <PrepareView
+      entitlementId="ent-owned-1"
+      loadCurrentSession={async () => STUDENT_SESSION}
+      loadPrepare={async () => prepareData}
+    />,
+  );
+
+  const main = screen.getByRole("main");
+  expect(await within(main).findByRole("link", { name: "Về Bài thi của tôi" })).toHaveAttribute(
+    "href",
+    "/home?state=CAN_START&q=hsa",
+  );
+  expect(within(main).getByRole("link", { name: "Bài thi của tôi" })).toHaveAttribute(
+    "href",
+    "/home?state=CAN_START&q=hsa",
+  );
 });

@@ -13,6 +13,7 @@ import { StudentWorkspaceMain } from "@/components/student-workspace";
 import { loadOptionalSession } from "@/features/session/api";
 import { useOptionalSession } from "@/features/session/use-optional-session";
 import { loadMyExams } from "@/features/my-exams/api";
+import { useListReturnHref } from "@/lib/list-return";
 import { returnPath } from "./context";
 import { SupportList } from "./list";
 import { SupportForm } from "./support-form";
@@ -119,7 +120,9 @@ function Views({ identity: { session, marker }, screen, revoke }: {
   const gateNotice = !marker ? <><p role="status">{t("sessionChanged")}</p><Contact/></> : admission.data === "unavailable" || admission.isError
     ? <><QueryNotice error={null} retry={admission.refetch}/><Contact/></>
     : admission.isPending ? <p role="status">{t("loading")}</p> : <Closed/>;
-  const from = returnPath(params.get("from"));
+  const savedSupportReturn = useListReturnHref("/account/support");
+  const rawFrom = params.get("from");
+  const from = rawFrom ? returnPath(rawFrom) : savedSupportReturn;
   const verify = useCallback(async () => {
     try { await verifyOwner(owner, marker); }
     catch (error) { if (isSessionDenial(error)) revoke(); throw error; }

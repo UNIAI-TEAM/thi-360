@@ -25,6 +25,7 @@ import { REVIEW_BUILD_MODE } from "@/features/storefront/format";
 import { readSupportContact } from "@/features/storefront/support";
 import { ApiStatusError } from "@/lib/api/client";
 import { adminUrl } from "@/lib/env";
+import { useListReturnHref } from "@/lib/list-return";
 import { studentContainer } from "@/lib/styles";
 import {
   ATTEMPT_PREPARE_QUERY_KEY,
@@ -137,6 +138,7 @@ export function PrepareView({
   const t = useTranslations("prepare");
   const common = useTranslations("common");
   const locale = useLocale();
+  const homeHref = useListReturnHref("/home");
 
   const go = navigate ?? ((url: string) => router.push(url));
 
@@ -397,7 +399,7 @@ export function PrepareView({
               description={t("notFound.description")}
               action={
                 <Button asChild className="h-11">
-                  <Link href="/home">{t("backToMyExams")}</Link>
+                  <Link href={homeHref}>{t("backToMyExams")}</Link>
                 </Button>
               }
             />
@@ -414,7 +416,7 @@ export function PrepareView({
               action={
                 <div className="flex flex-wrap justify-center gap-3">
                   <Button asChild variant="secondary" className="h-11">
-                    <Link href="/home">{t("backToMyExams")}</Link>
+                    <Link href={homeHref}>{t("backToMyExams")}</Link>
                   </Button>
                   <Button type="button" className="h-11" onClick={() => void prepareQuery.refetch()}>
                     {common("retry")}
@@ -471,6 +473,7 @@ function PopulatedPrepareContent({
   const t = useTranslations("prepare");
   const tsa = useTranslations("attempt.tsa.prepare");
   const common = useTranslations("common");
+  const homeHref = useListReturnHref("/home");
   const supportSummary = formatSupportSummary();
   const examKindName = pickName(prepare.examKind, locale) || prepare.examKind.code || "";
   const scopeLabel = resolveScopeLabel(prepare);
@@ -519,7 +522,7 @@ function PopulatedPrepareContent({
       <Breadcrumb
         aria-label={t("breadcrumbLabel")}
         linkComponent={Link}
-        items={[{ label: t("breadcrumbMyExams"), href: "/home" }, { label: t("pageTitle") }]}
+        items={[{ label: t("breadcrumbMyExams"), href: homeHref }, { label: t("pageTitle") }]}
       />
 
       <div className="flex flex-col gap-2.5">
@@ -900,7 +903,7 @@ function PopulatedPrepareContent({
           )}
 
           <Link
-            href="/home"
+            href={homeHref}
             className={cn(
               "inline-flex min-h-11 items-center gap-1.5 self-start rounded-md font-semibold text-primary-text hover:underline",
               focusRing,

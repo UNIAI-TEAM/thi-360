@@ -1,16 +1,19 @@
 "use client";
 
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button, cn, EmptyState, focusRing, Input, Select, type SelectOption, Skeleton } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
 import { FileText, Search, SearchX, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
+import { clearListScrollPosition, useListScrollRestore, useRecordListReturn } from "@/lib/list-return";
 import { studentContainer, touchFieldText } from "@/lib/styles";
 import { AccessAction, AccessStatus, isOwnedAccess } from "./access-action";
 import {
   CATALOG_FORMATS,
+  CATALOG_PATH,
   CATALOG_SORTS,
   type CatalogQuery,
   catalogHref,
@@ -109,6 +112,9 @@ function CatalogGridSkeleton({ label }: { label: string }) {
   );
 }
 
+export const CATALOG_INFINITE_QUERY_KEY = (queryKey: string, initialPage: number) =>
+  ["storefront", "catalog", queryKey, initialPage] as const;
+
 function CatalogGrid({
   page,
   query,
@@ -120,99 +126,106 @@ function CatalogGrid({
 }) {
   const t = useTranslations("storefront.catalog");
   const queryKey = catalogSearch(query);
-  const [items, setItems] = useState(page.items);
-  const [nextPage, setNextPage] = useState(page.page + 2);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [loadError, setLoadError] = useState(false);
-  const loadingRef = useRef(false);
-  const nextPageRef = useRef(nextPage);
-  const hasMore = nextPage <= page.totalPages;
-  const access = useExamAccess(items.map((item) => item.code));
+  const currentHref = catalogHref(query);
+  const initialPage = page.page + 1;
 
-  // Điều kiện lọc đổi thì máy chủ trả trang mới: bỏ các trang đã nối.
-  const [shownPage, setShownPage] = useState(page);
-  if (shownPage !== page) {
-    setShownPage(page);
-    setItems(page.items);
-    setNextPage(page.page + 2);
-    setLoadError(false);
-  }
-  useEffect(() => {
-    nextPageRef.current = page.page + 2;
-  }, [page]);
+  const infiniteQuery = useInfiniteQuery({
+    queryKey: CATALOG_INFINITE_QUERY_KEY(queryKey, initialPage),
+    queryFn: ({ pageParam }) => loadPage(query, pageParam),
+    initialPageParam: initialPage,
+    getNextPageParam: (lastPage) => {
+      const next = lastPage.page + 2;
+      return next <= lastPage.totalPages ? next : undefined;
+    },
+    initialData: {
+      pages: [page],
+      pageParams: [initialPage],
+    },
+    initialDataUpdatedAt: () => Date.now(),
+    staleTime: 60_000,
+    gcTime: 10 * 60_000,
+    refetchOnMount: false,
+    retry: false,
+  });
 
-  // Quay lại từ trang chi tiết sau khi đã bấm "Xem thêm": nạp lại đủ số trang đã xem để giữ vị trí cuộn.
-  useEffect(() => {
-    const initialPage = page.page + 1;
-    const savedUpTo = readSavedProgress(queryKey);
-    if (!savedUpTo || savedUpTo <= initialPage) return;
-    const targetPage = Math.min(savedUpTo, page.totalPages);
-    if (targetPage <= initialPage) return;
-
-    let cancelled = false;
-    async function restorePages() {
-      await Promise.resolve();
-      if (cancelled) return;
-      loadingRef.current = true;
-      setLoadingMore(true);
-      setLoadError(false);
-      try {
-        for (let p = initialPage + 1; p <= targetPage; p++) {
-          const next = await loadPage(query, p);
-          if (cancelled) return;
-          setItems((current) => {
-            const seen = new Set(current.map((item) => item.code));
-            return [...current, ...next.items.filter((item) => !seen.has(item.code))];
-          });
-          nextPageRef.current = p + 1;
-          setNextPage(p + 1);
-        }
-      } catch {
-        if (!cancelled) setLoadError(true);
-      } finally {
-        if (!cancelled) {
-          loadingRef.current = false;
-          setLoadingMore(false);
+  const pages = infiniteQuery.data.pages;
+  const items = useMemo(() => {
+    const seen = new Set<string>();
+    const merged: ProductPage["items"] = [];
+    for (const entry of pages) {
+      for (const item of entry.items) {
+        if (!seen.has(item.code)) {
+          seen.add(item.code);
+          merged.push(item);
         }
       }
     }
-    void restorePages();
+    return merged;
+  }, [pages]);
 
+  const lastPage = pages[pages.length - 1] ?? page;
+  const lastLoadedPage = lastPage.page + 1;
+  const totalPages = lastPage.totalPages;
+  const totalItems = lastPage.totalItems;
+  const hasMore = Boolean(infiniteQuery.hasNextPage);
+  const loadingMore = infiniteQuery.isFetchingNextPage;
+  const loadError = infiniteQuery.isFetchNextPageError;
+  const access = useExamAccess(items.map((item) => item.code));
+  const restoringRef = useRef(false);
+
+  // Dự phòng khi tải lại toàn trang (cache React Query trống): nạp lại đủ số trang đã mở từ sessionStorage.
+  useEffect(() => {
+    const savedUpTo = readSavedProgress(queryKey);
+    if (!savedUpTo) return;
+    const targetPage = Math.min(savedUpTo, totalPages);
+    if (targetPage <= lastLoadedPage || restoringRef.current) return;
+    restoringRef.current = true;
+    let cancelled = false;
+    async function restorePages() {
+      try {
+        let currentLoaded = lastLoadedPage;
+        while (!cancelled && currentLoaded < targetPage) {
+          const result = await infiniteQuery.fetchNextPage();
+          if (cancelled || result.isError) break;
+          const nextPages = result.data?.pages ?? [];
+          const newest = nextPages[nextPages.length - 1];
+          const nextLoaded = newest ? newest.page + 1 : currentLoaded + 1;
+          if (nextLoaded <= currentLoaded) break;
+          currentLoaded = nextLoaded;
+        }
+      } finally {
+        restoringRef.current = false;
+      }
+    }
+    void restorePages();
     return () => {
       cancelled = true;
-      loadingRef.current = false;
     };
-  }, [loadPage, page, query, queryKey]);
+    // Chỉ phục hồi một lần cho mỗi `CatalogGrid` (khóa theo `queryKey`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryKey]);
+
+  const savedTarget = Math.min(readSavedProgress(queryKey) ?? initialPage, totalPages);
+  useListScrollRestore(CATALOG_PATH, currentHref, !loadingMore && lastLoadedPage >= savedTarget);
 
   const loadMore = useCallback(async () => {
-    const pageToLoad = nextPageRef.current;
-    if (loadingRef.current || pageToLoad > page.totalPages) return;
-    loadingRef.current = true;
-    setLoadingMore(true);
-    setLoadError(false);
-    try {
-      const next = await loadPage(query, pageToLoad);
-      setItems((current) => {
-        const seen = new Set(current.map((item) => item.code));
-        return [...current, ...next.items.filter((item) => !seen.has(item.code))];
-      });
-      nextPageRef.current = pageToLoad + 1;
-      setNextPage(pageToLoad + 1);
-      writeSavedProgress(queryKey, pageToLoad);
-    } catch {
-      setLoadError(true);
-    } finally {
-      loadingRef.current = false;
-      setLoadingMore(false);
+    if (infiniteQuery.isFetchingNextPage || !infiniteQuery.hasNextPage) return;
+    const result = await infiniteQuery.fetchNextPage();
+    if (!result.isError) {
+      const nextPages = result.data?.pages ?? [];
+      const newest = nextPages[nextPages.length - 1];
+      if (newest) {
+        writeSavedProgress(queryKey, newest.page + 1);
+      }
     }
-  }, [loadPage, page.totalPages, query, queryKey]);
+  }, [infiniteQuery, queryKey]);
 
   const firstItem = page.page * page.size + 1;
 
   return (
     <div className={cn(styles.results, "motion-safe:animate-content-in")}>
       <p role="status" className={styles.resultsHead}>
-        {t("showing", { from: firstItem, to: firstItem + items.length - 1, total: page.totalItems })}
+        {t("showing", { from: firstItem, to: firstItem + items.length - 1, total: totalItems })}
       </p>
 
       <div aria-busy={loadingMore || undefined} className={styles.grid}>
@@ -364,8 +377,12 @@ export function CatalogPageView({
     latestQuery.current = query;
   });
 
+  const currentHref = catalogHref(query);
+  useRecordListReturn(CATALOG_PATH, currentHref);
+
   function go(next: CatalogQuery) {
     clearSavedProgress();
+    clearListScrollPosition(CATALOG_PATH);
     const url = catalogHref(next);
     startTransition(() => {
       router.replace(url, { scroll: false });

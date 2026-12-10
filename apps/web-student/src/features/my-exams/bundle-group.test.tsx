@@ -1,11 +1,17 @@
 import { fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { MyExamCardData } from "@/features/my-exams/api";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
 import { groupMyExams } from "./group-my-exams";
 import { MyExamsView } from "./my-exams-view";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/home",
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 function makeCard(overrides: Partial<MyExamCardData> = {}): MyExamCardData {
   return {
