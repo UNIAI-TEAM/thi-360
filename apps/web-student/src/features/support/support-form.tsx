@@ -184,7 +184,7 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
           } : undefined}
           className={cn(
             control,
-            ticketId && "h-auto min-h-12 max-h-40 resize-none overflow-y-auto [field-sizing:content] placeholder:text-text-placeholder focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20",
+            ticketId && "h-auto min-h-12 max-h-[60vh] resize-y overflow-y-auto [field-sizing:content] placeholder:text-text-placeholder focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/20",
           )}
         />}
       </FormField>
