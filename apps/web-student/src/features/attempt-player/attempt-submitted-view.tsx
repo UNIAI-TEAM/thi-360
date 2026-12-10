@@ -380,12 +380,12 @@ export function AttemptSubmittedView({
 
   return (
     <div className="student-workspace min-h-dvh bg-page text-text">
-      <StudentHeader account={account} variant="workspace" />
+      <StudentHeader account={account} skipTo="#student-work" />
 
       <main
         id="student-work"
         tabIndex={-1}
-        className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6 outline-hidden sm:px-6 sm:py-8 max-lg:pb-[calc(var(--workspace-nav-clearance,4rem)+1.5rem)]"
+        className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6 outline-hidden sm:px-6 sm:py-8"
       >
         <Link
           href="/home"

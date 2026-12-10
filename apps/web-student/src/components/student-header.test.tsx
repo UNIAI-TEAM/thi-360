@@ -75,7 +75,7 @@ describe("StudentHeader", () => {
     expect(within(banner).getByRole("button", { name: "Chọn ngôn ngữ" })).toBeInTheDocument();
   });
 
-  it.each(["default", "workspace"] as const)("mục điều hướng có icon ở header %s (UNI-3166)", (variant) => {
+  it.each(["default", "landing"] as const)("mục điều hướng có icon ở header %s (UNI-3166)", (variant) => {
     renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} variant={variant} />);
     for (const name of ["Bài thi của tôi", "Lịch sử", "Phân tích luyện thi", "Đơn của tôi"]) {
       expect(screen.getByRole("link", { name }).querySelector("svg")).not.toBeNull();
@@ -201,10 +201,10 @@ describe("StudentHeader", () => {
     } finally { vi.restoreAllMocks(); nav.pathname = "/"; }
   });
 
-  it.each(["default", "landing", "workspace"] as const)(
+  it.each(["default", "landing"] as const)(
     "khung nội dung thanh đầu trang (%s) dùng chung chuẩn studentContainer (max-w 1440px, px-4 sm:px-6)",
     (variant) => {
-      nav.pathname = variant === "workspace" ? "/home" : "/";
+      nav.pathname = "/";
       renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} variant={variant} />);
 
       const banner = screen.getByRole("banner");
@@ -225,9 +225,9 @@ describe("StudentHeader", () => {
     expect(main).toHaveClass(...studentContainer.split(" "));
   });
 
-  it("chế độ workspace và default: nút Khám phá trỏ tới /exams, hiện cả trên màn hẹp và đánh dấu đang chọn khi ở /exams", () => {
+  it("nút Khám phá trỏ tới /exams, hiện cả trên màn hẹp và đánh dấu đang chọn khi ở /exams", () => {
     nav.pathname = "/home";
-    const view = renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} variant="workspace" />);
+    const view = renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} />);
 
     const banner = screen.getByRole("banner");
     const exploreLink = within(banner).getByRole("link", { name: "Khám phá" });
@@ -245,24 +245,16 @@ describe("StudentHeader", () => {
 
     nav.pathname = "/exams";
     const activeView = renderWithProviders(
-      <StudentHeader account={{ kind: "user", session: STUDENT }} variant="workspace" />,
+      <StudentHeader account={{ kind: "user", session: STUDENT }} />,
     );
     const activeExplore = within(screen.getByRole("banner")).getByRole("link", { name: "Khám phá" });
     expect(activeExplore).toHaveAttribute("aria-current", "page");
     expect(activeExplore).toHaveClass("ring-2", "ring-primary-text", "underline");
     activeView.unmount();
 
-    const defaultOnExams = renderWithProviders(
-      <StudentHeader account={{ kind: "user", session: STUDENT }} variant="default" />,
-    );
-    const defaultExplore = within(screen.getByRole("banner")).getByRole("link", { name: "Khám phá" });
-    expect(defaultExplore).toHaveAttribute("href", "/exams");
-    expect(defaultExplore).toHaveAttribute("aria-current", "page");
-    defaultOnExams.unmount();
-
     nav.pathname = "/home";
     const enView = renderWithProviders(
-      <StudentHeader account={{ kind: "user", session: STUDENT }} variant="workspace" />,
+      <StudentHeader account={{ kind: "user", session: STUDENT }} />,
       { locale: "en", messages: enMessages },
     );
     expect(within(screen.getByRole("banner")).getByRole("link", { name: "Explore" })).toHaveAttribute("href", "/exams");
@@ -277,9 +269,30 @@ describe("StudentHeader", () => {
     renderWithProviders(
       <StudentHeader
         account={{ kind: "user", session: { ...STUDENT, access: "MANAGE", permissions: ["USER.VIEW"] } }}
-        variant="workspace"
       />,
     );
     expect(within(screen.getByRole("banner")).queryByRole("link", { name: "Khám phá" })).toBeNull();
+  });
+
+  it("học viên thấy cùng một header ở mọi màn, kể cả landing; bản tiếp thị chỉ cho khách ở landing (UNI-3169)", () => {
+    nav.pathname = "/";
+    for (const variant of ["default", "landing"] as const) {
+      const view = renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} variant={variant} />);
+      const banner = screen.getByRole("banner");
+      expect(banner).toHaveClass("workspace-head");
+      expect(within(banner).getByRole("navigation")).toHaveClass("workspace-nav");
+      view.unmount();
+    }
+    const guest = renderWithProviders(<StudentHeader account={{ kind: "guest" }} variant="landing" />);
+    expect(screen.getByRole("banner")).not.toHaveClass("workspace-head");
+    guest.unmount();
+  });
+
+  it("liên kết bỏ qua tới nội dung chỉ có khi trang truyền đích skipTo", () => {
+    const plain = renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} />);
+    expect(within(screen.getByRole("banner")).queryByRole("link", { name: "Đến nội dung" })).toBeNull();
+    plain.unmount();
+    renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} skipTo="#student-work" />);
+    expect(screen.getByRole("banner").querySelector('a[href="#student-work"]')).not.toBeNull();
   });
 });

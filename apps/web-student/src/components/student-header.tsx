@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { ChartLine, Compass, History, NotebookPen, Receipt } from "lucide-react";
 import { usePathname } from "next/navigation";
+import "./student-header.css";
 import { withCallbackUrl } from "@/features/account/account-links";
 import { StudentUserMenu, StudentUserMenuPlaceholder } from "@/features/home/student-user-menu";
 import { useSupportHref } from "@/features/support/entry-link";
@@ -37,12 +38,18 @@ function activeNavKey(pathname: string | null) {
   return matches.sort((left, right) => right.href.length - left.href.length)[0]?.key ?? null;
 }
 
+/**
+ * Một thanh đầu trang cho mọi màn học viên (UNI-3169). `landing`: bản tiếp thị cho khách ở trang chủ công khai; học viên
+ * đã đăng nhập luôn thấy cùng một bản ứng dụng. `skipTo`: đích của liên kết "Bỏ qua tới nội dung" khi trang có vùng đó.
+ */
 export function StudentHeader({
   account,
   variant = "default",
+  skipTo,
 }: {
   account: HeaderAccount;
-  variant?: "default" | "landing" | "workspace";
+  variant?: "default" | "landing";
+  skipTo?: string;
 }) {
   const common = useTranslations("common");
   const ws = useTranslations("workspace");
@@ -52,9 +59,9 @@ export function StudentHeader({
   // Khách mở Đăng nhập, Đăng ký từ trang con (chi tiết bài thi) thì quay lại đúng trang đó; ở `/` về trang chủ theo vai trò.
   const here = pathname && pathname !== "/" ? pathname : null;
   const isLanding = variant === "landing";
-
-  const workspace = variant === "workspace";
   const studentNav = account.kind === "user" && account.session.access === "EXAM";
+  const marketing = isLanding && !studentNav;
+  const skipHref = isLanding ? "#landing-main" : skipTo;
   // Trên trang hỗ trợ, trang đã tự đọc quyền gửi phiếu; menu trỏ về chính trang này, không đọc lại.
   const onSupport = pathname?.startsWith("/account/support") ?? false;
   const intakeHref = useSupportHref(studentNav && !onSupport ? account.session.id : null);
@@ -62,30 +69,30 @@ export function StudentHeader({
   const activeKey = activeNavKey(pathname);
   const exploreActive = pathname === "/exams";
   return (
-    <header className={cn("border-b border-border bg-surface", workspace ? "workspace-head" : "sticky top-0 z-30")}>
-      {(workspace || isLanding) && <a href={workspace ? "#student-work" : "#landing-main"} className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:p-3">{ws("skip")}</a>}
+    <header className={cn("border-b border-border bg-surface", marketing ? "sticky top-0 z-30" : "workspace-head")}>
+      {skipHref && <a href={skipHref} className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:p-3">{ws("skip")}</a>}
       <div
         className={cn(
           studentContainer,
-          workspace ? "workspace-head-inner" : "flex flex-wrap items-center gap-y-1",
-          isLanding && "min-h-15 gap-x-1 py-2 sm:gap-x-6 md:min-h-19 lg:gap-x-11",
-          variant === "default" && "gap-x-6 py-3",
+          marketing
+            ? "flex min-h-15 flex-wrap items-center gap-x-1 gap-y-1 py-2 sm:gap-x-6 md:min-h-19 lg:gap-x-11"
+            : "workspace-head-inner",
         )}
       >
-        <Link href="/" className={cn("inline-flex items-center rounded-sm pointer-coarse:min-h-11", focusRing, workspace && "workspace-brand")}>
-          <BrandWordmark alt={common("appName")} className={isLanding ? "h-auto w-21 min-[370px]:w-25 md:w-35" : "h-9"} />
+        <Link href="/" className={cn("inline-flex items-center rounded-sm pointer-coarse:min-h-11", focusRing, !marketing && "workspace-brand")}>
+          <BrandWordmark alt={common("appName")} className={marketing ? "h-auto w-21 min-[370px]:w-25 md:w-35" : "h-9"} />
         </Link>
 
         {/* Điều hướng là các trang của học viên: tài khoản quản trị chỉ có menu tài khoản, không có mục dẫn tới trang bị chặn. */}
-        {isLanding && !studentNav && (
+        {marketing && (
           <nav aria-label={t("nav.label")} className="hidden items-center gap-6 text-label font-semibold text-text-secondary md:flex">
             <Link href="/exams" className={cn("inline-flex min-h-11 items-center hover:text-primary-text hover:underline", focusRing)}>{catalog("title")}</Link>
             <Link href="#faq" className={cn("inline-flex min-h-11 items-center hover:text-primary-text hover:underline", focusRing)}>{t("faq")}</Link>
           </nav>
         )}
         {studentNav && (
-          <nav aria-label={t("nav.label")} className={workspace ? "workspace-nav" : "order-last basis-full md:order-none md:basis-auto md:flex-1"}>
-            <ul className={workspace ? undefined : "flex flex-wrap gap-1"}>
+          <nav aria-label={t("nav.label")} className="workspace-nav">
+            <ul>
               {NAV_ITEMS.map((item) => {
                 const active = item.key === activeKey;
                 return (
@@ -94,11 +101,8 @@ export function StudentHeader({
                       href={item.href}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "relative flex min-h-11 items-center gap-2 px-3 text-label transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
-                        workspace && "justify-center",
+                        "relative flex min-h-11 items-center justify-center gap-2 px-3 text-label transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
                         active ? "font-semibold text-primary-text" : "font-medium text-text-secondary hover:text-text",
-                        // Gạch chân thẳng như header workspace (student-workspace.css), không bo theo góc ô.
-                        active && !workspace && "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-current",
                         focusRing,
                       )}
                     >
@@ -112,8 +116,8 @@ export function StudentHeader({
           </nav>
         )}
 
-        <div className={cn("ml-auto flex items-center", isLanding ? "gap-1 sm:gap-3" : "gap-2 sm:gap-3", workspace && "workspace-tools")}>
-          {(workspace || variant === "default") && studentNav && (
+        <div className={cn("ml-auto flex items-center", marketing ? "gap-1 sm:gap-3" : "gap-2 sm:gap-3", !marketing && "workspace-tools")}>
+          {studentNav && (
             <Button
               asChild
               variant="primary"
@@ -129,18 +133,18 @@ export function StudentHeader({
               </Link>
             </Button>
           )}
-          <div className={cn("flex items-center", isLanding ? "gap-0.5 sm:gap-2" : "gap-2")}>
-            <ThemeToggle className={isLanding ? "border-transparent bg-transparent" : undefined} />
-            <LocaleSwitcher className={isLanding ? "border-transparent bg-transparent" : undefined} />
+          <div className={cn("flex items-center", marketing ? "gap-0.5 sm:gap-2" : "gap-2")}>
+            <ThemeToggle className={marketing ? "border-transparent bg-transparent" : undefined} />
+            <LocaleSwitcher className={marketing ? "border-transparent bg-transparent" : undefined} />
           </div>
           {account.kind === "loading" && <StudentUserMenuPlaceholder />}
           {account.kind === "user" && <StudentUserMenu session={account.session} supportHref={supportHref} />}
           {account.kind === "guest" && (
-            <div className={cn("flex items-center", isLanding ? "gap-0.5 sm:gap-2" : "gap-2")}>
-              <Button asChild variant={isLanding ? "link" : "secondary"} className={cn("h-11", isLanding && "rounded-none border-l border-border px-1.5 text-field-label text-text sm:px-4 sm:text-label")}>
+            <div className={cn("flex items-center", marketing ? "gap-0.5 sm:gap-2" : "gap-2")}>
+              <Button asChild variant={marketing ? "link" : "secondary"} className={cn("h-11", marketing && "rounded-none border-l border-border px-1.5 text-field-label text-text sm:px-4 sm:text-label")}>
                 <Link href={withCallbackUrl("/login", here)}>{t("login")}</Link>
               </Button>
-              <Button asChild className={cn("h-11", isLanding && "px-2 text-field-label sm:px-4 sm:text-label")}>
+              <Button asChild className={cn("h-11", marketing && "px-2 text-field-label sm:px-4 sm:text-label")}>
                 <Link href={withCallbackUrl("/register", here)}>{t("register")}</Link>
               </Button>
             </div>

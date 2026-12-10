@@ -51,7 +51,7 @@ export function StudentWorkspaceShell({
 
   return (
     <div className="student-workspace min-h-screen bg-page text-text">
-      <StudentHeader account={account} variant="workspace" />
+      <StudentHeader account={account} skipTo="#student-work" />
       <StudentWorkspaceMain>{children}</StudentWorkspaceMain>
     </div>
   );

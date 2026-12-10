@@ -66,7 +66,7 @@ export function SupportWorkspace({ screen }: { screen: Screen }) {
     document.addEventListener("visibilitychange", visible); window.addEventListener("pagehide", hide); window.addEventListener("pageshow", restored);
     return () => { revision++; cookies?.removeEventListener("change", changed); document.removeEventListener("visibilitychange", visible); window.removeEventListener("pagehide", hide); window.removeEventListener("pageshow", restored); };
   }, [epoch]);
-  return <div className="student-workspace min-h-screen bg-page text-text"><StudentHeader variant="workspace" account={access.kind === "user" ?
+  return <div className="student-workspace min-h-screen bg-page text-text"><StudentHeader skipTo="#student-work" account={access.kind === "user" ?
     { kind: "user", session: access.value.session } : { kind: access.kind === "loading" ? "loading" : "guest" }}/>
     <StudentWorkspaceMain>{access.kind === "user" ? <Owned key={JSON.stringify([access.value.session.id, access.value.marker])} identity={access.value} screen={screen}
       revoke={() => flushSync(() => setAccess(current => current.kind === "user" &&
