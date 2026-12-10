@@ -5,21 +5,11 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+/** Hỏi bằng ConfirmDialog khi bấm liên kết rời trang lúc còn thay đổi chưa lưu; không dùng popup beforeunload của trình duyệt. */
 export function useUnsavedChangesGuard(hasUnsavedChanges: boolean) {
   const router = useRouter();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const bypass = useRef(false);
-
-  useEffect(() => {
-    if (!hasUnsavedChanges) return;
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (bypass.current) return;
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasUnsavedChanges]);
 
   useEffect(() => {
     if (!hasUnsavedChanges) return;

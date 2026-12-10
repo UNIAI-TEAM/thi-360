@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.PricedProduct;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteCalculation;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteRequest;
@@ -27,21 +28,31 @@ public class PriceQuoteService {
     private final StorefrontProductRepository storefrontProductRepository;
     private final PriceCalculator priceCalculator;
     private final PendingPaymentOrderLookup pendingPaymentOrderLookup;
+    private final VoucherQuoteRateLimiter voucherQuoteRateLimiter;
 
     public PriceQuoteService(
             StorefrontProductRepository storefrontProductRepository,
             PriceCalculator priceCalculator) {
-        this(storefrontProductRepository, priceCalculator, (userId, code) -> Optional.empty());
+        this(storefrontProductRepository, priceCalculator, (userId, code) -> Optional.empty(), null);
+    }
+
+    public PriceQuoteService(
+            StorefrontProductRepository storefrontProductRepository,
+            PriceCalculator priceCalculator,
+            PendingPaymentOrderLookup pendingPaymentOrderLookup) {
+        this(storefrontProductRepository, priceCalculator, pendingPaymentOrderLookup, null);
     }
 
     @Autowired
     public PriceQuoteService(
             StorefrontProductRepository storefrontProductRepository,
             PriceCalculator priceCalculator,
-            PendingPaymentOrderLookup pendingPaymentOrderLookup) {
+            PendingPaymentOrderLookup pendingPaymentOrderLookup,
+            VoucherQuoteRateLimiter voucherQuoteRateLimiter) {
         this.storefrontProductRepository = Objects.requireNonNull(storefrontProductRepository);
         this.priceCalculator = Objects.requireNonNull(priceCalculator);
         this.pendingPaymentOrderLookup = Objects.requireNonNull(pendingPaymentOrderLookup);
+        this.voucherQuoteRateLimiter = voucherQuoteRateLimiter;
     }
 
     /** Resolves an on-sale product by code, throwing 404 for unknown/unavailable and 410 for discontinued (AC-35). */
@@ -65,6 +76,10 @@ public class PriceQuoteService {
         Objects.requireNonNull(userId, "userId must not be null");
         Objects.requireNonNull(stored, "stored must not be null");
         Objects.requireNonNull(request, "request must not be null");
+
+        if (StringUtils.hasText(request.voucherCode()) && voucherQuoteRateLimiter != null) {
+            voucherQuoteRateLimiter.checkAndConsume(userId);
+        }
 
         PricedProduct product = new PricedProduct(
                 stored.examId(), stored.bundleId(), stored.examKindItemId(), stored.listPriceVnd());

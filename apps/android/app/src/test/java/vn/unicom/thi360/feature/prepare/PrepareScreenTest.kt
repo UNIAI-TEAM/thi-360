@@ -4,7 +4,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -258,7 +257,6 @@ class PrepareScreenTest {
                     maxPoints = BigDecimal("10"),
                 ),
             ),
-            preChoice = null,
         )
         server.respondJson("GET", preparePath, 200, PrepareTestFixtures.encodePrepare(reviewSubject))
 
@@ -266,9 +264,9 @@ class PrepareScreenTest {
         waitForTag(PrepareTestTags.HEADER_TITLE)
 
         composeRule.onNodeWithTag(PrepareTestTags.HEADER_KIND_CHIP)
-            .assertTextContains("Đánh giá năng lực ĐH Sư phạm Hà Nội (SPT)")
+            .assertTextContains("Tốt nghiệp THPT (THPTQG)")
         composeRule.onNodeWithTag(PrepareTestTags.HEADER_SCOPE_CHIP)
-            .assertTextContains("Bài thi theo môn · Tin học")
+            .assertTextContains("Bài thi theo môn · Toán học")
         composeRule.onNodeWithTag(PrepareTestTags.HEADER_REVIEW_CHIP)
             .assertTextContains("Bài ôn")
         composeRule.onNodeWithTag(PrepareTestTags.HEADER_TITLE)
@@ -513,77 +511,11 @@ class PrepareScreenTest {
     }
 
     @Test
-    fun subjectPicking() {
-        val response = PrepareTestFixtures.prepareWithSubjectChoice(entitlementId = entitlementId)
-        server.respondJson("GET", preparePath, 200, PrepareTestFixtures.encodePrepare(response))
-        server.respondJson(
-            "POST",
-            "/api/v1/me/attempts",
-            422,
-            PrepareTestFixtures.readStartRaw(422, "choice-not-allowed"),
-        )
+    fun startBlockedNoServingOption() {
+        val zeroOptions = PrepareTestFixtures.prepareWithZeroServingOptions(entitlementId = entitlementId)
+        server.respondJson("GET", preparePath, 200, PrepareTestFixtures.encodePrepare(zeroOptions))
 
         mountPrepareRoute()
-        waitForTag(PrepareTestTags.preChoiceOption("SCIENCE"))
-
-        composeRule.onNodeWithTag(PrepareTestTags.preChoiceOption("SCIENCE")).performClick()
-        scrollToTag(PrepareTestTags.SUBJECT_PROGRESS)
-        composeRule.onNodeWithTag(PrepareTestTags.SUBJECT_PROGRESS).assertTextContains("Đã chọn 0/3")
-
-        composeRule.onNodeWithTag(PrepareTestTags.subjectCheckbox("LY")).performClick()
-        composeRule.onNodeWithTag(PrepareTestTags.subjectCheckbox("HOA")).performClick()
-        composeRule.onNodeWithTag(PrepareTestTags.subjectCheckbox("SINH")).performClick()
-        composeRule.onNodeWithTag(PrepareTestTags.SUBJECT_PROGRESS).assertTextContains("Đã chọn 3/3")
-        composeRule.onNodeWithTag(PrepareTestTags.subjectCheckbox("SU")).assertIsNotEnabled()
-        composeRule.onNodeWithTag(PrepareTestTags.subjectCheckbox("DIA")).assertIsNotEnabled()
-
-        composeRule.onNodeWithTag(PrepareTestTags.subjectCheckbox("HOA")).performClick()
-        composeRule.onNodeWithTag(PrepareTestTags.SUBJECT_PROGRESS).assertTextContains("Đã chọn 2/3")
-        composeRule.onNodeWithTag(PrepareTestTags.subjectCheckbox("SU")).assertIsEnabled()
-
-        scrollToTag(PrepareTestTags.preChoiceOption("ANH"))
-        composeRule.onNodeWithTag(PrepareTestTags.preChoiceOption("ANH")).performClick()
-        scrollToTag(PrepareTestTags.START_BUTTON)
-        composeRule.onNodeWithTag(PrepareTestTags.START_BUTTON).performClick()
-        waitForTag(PrepareTestTags.START_ERROR_BANNER)
-
-        scrollToTag(PrepareTestTags.preChoiceOption("SCIENCE"))
-        composeRule.onNodeWithTag(PrepareTestTags.preChoiceOption("SCIENCE")).performClick()
-        scrollToTag(PrepareTestTags.SUBJECT_PROGRESS)
-        composeRule.onNodeWithTag(PrepareTestTags.SUBJECT_PROGRESS).assertTextContains("Đã chọn 0/3")
-        composeRule.onNodeWithTag(PrepareTestTags.START_ERROR_BANNER).assertDoesNotExist()
-    }
-
-    @Test
-    fun startBlockedHints() {
-        val multi = PrepareTestFixtures.prepareWithSubjectChoice(entitlementId = entitlementId)
-        val entZero = UUID.fromString("00000000-0000-7000-8000-000000000090")
-        val zeroOptions = PrepareTestFixtures.prepareWithZeroPreChoiceOptions(entitlementId = entZero)
-
-        server.respondJson("GET", preparePath, 200, PrepareTestFixtures.encodePrepare(multi))
-        server.respondJson(
-            "GET",
-            "/api/v1/me/entitlements/$entZero/prepare",
-            200,
-            PrepareTestFixtures.encodePrepare(zeroOptions),
-        )
-
-        val navigator = mountPrepareRoute()
-        waitForTag(PrepareTestTags.PRE_CHOICE_SECTION)
-
-        scrollToTag(PrepareTestTags.START_BUTTON)
-        composeRule.onNodeWithTag(PrepareTestTags.START_BUTTON).assertIsNotEnabled()
-        composeRule.onNodeWithTag(PrepareTestTags.START_HINT)
-            .assertTextContains("Vui lòng chọn một phương án trước khi bắt đầu.")
-
-        scrollToTag(PrepareTestTags.preChoiceOption("SCIENCE"))
-        composeRule.onNodeWithTag(PrepareTestTags.preChoiceOption("SCIENCE")).performClick()
-        scrollToTag(PrepareTestTags.START_HINT)
-        composeRule.onNodeWithTag(PrepareTestTags.START_BUTTON).assertIsNotEnabled()
-        composeRule.onNodeWithTag(PrepareTestTags.START_HINT)
-            .assertTextContains("Vui lòng chọn đủ 3 môn trước khi bắt đầu.")
-
-        composeRule.runOnIdle { navigator.openPrepare(entZero.toString()) }
         waitForTag(PrepareTestTags.NO_SERVING_OPTION_ALERT)
         composeRule.onNodeWithTag(PrepareTestTags.NO_SERVING_OPTION_ALERT)
             .assertTextContains("Các mã bạn đã mua hiện không còn được phục vụ.", substring = true)
@@ -595,7 +527,7 @@ class PrepareScreenTest {
 
     @Test
     fun startBlockedNoServingOptionWithoutSupportContact() {
-        val zeroOptions = PrepareTestFixtures.prepareWithZeroPreChoiceOptions(entitlementId = entitlementId)
+        val zeroOptions = PrepareTestFixtures.prepareWithZeroServingOptions(entitlementId = entitlementId)
         server.respondJson("GET", preparePath, 200, PrepareTestFixtures.encodePrepare(zeroOptions))
 
         mountPrepareRoute(supportContact = SupportContact())
@@ -609,9 +541,7 @@ class PrepareScreenTest {
 
     @Test
     fun openAttemptStates() {
-        val openInProgress = PrepareTestFixtures.loadPrepare("open-in-progress").copy(
-            preChoice = PrepareTestFixtures.loadPrepare("pre-choice").preChoice,
-        )
+        val openInProgress = PrepareTestFixtures.loadPrepare("open-in-progress")
         val inProgressAttemptId = openInProgress.openAttempt!!.attemptId!!
         val entStarting = UUID.fromString("00000000-0000-7000-8000-000000000088")
         val openStarting = PrepareTestFixtures.loadPrepare("open-starting").copy(entitlementId = entStarting)
@@ -634,7 +564,6 @@ class PrepareScreenTest {
         val navigator = mountPrepareRoute()
         waitForTag(PrepareTestTags.IN_PROGRESS_BANNER)
 
-        composeRule.onNodeWithTag(PrepareTestTags.PRE_CHOICE_SECTION).assertDoesNotExist()
         composeRule.onNodeWithTag(PrepareTestTags.CONTINUE_BUTTON).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             navigator.navController.currentDestination?.route == AppRoute.ATTEMPT_PATTERN
@@ -697,27 +626,23 @@ class PrepareScreenTest {
 
     @Test
     fun startRefused() {
-        val response = PrepareTestFixtures.loadPrepare("pre-choice")
+        val response = PrepareTestFixtures.loadPrepare("per-part")
         server.respondJson("GET", preparePath, 200, PrepareTestFixtures.encodePrepare(response))
         server.respondSequence(
             "POST",
             "/api/v1/me/attempts",
             { ContractFakeServer.jsonResponse(409, PrepareTestFixtures.readStartRaw(409, "no-attempts-left")) },
-            { ContractFakeServer.jsonResponse(422, PrepareTestFixtures.readStartRaw(422, "choice-not-allowed")) },
             { ContractFakeServer.jsonResponse(409, PrepareTestFixtures.readStartRaw(409, "no-serving-option")) },
-            { ContractFakeServer.jsonResponse(422, PrepareTestFixtures.readStartRaw(422, "subjects-invalid")) },
             { ContractFakeServer.jsonResponse(429, PrepareTestFixtures.readRateLimitedRaw()) },
             { ContractFakeServer.jsonResponse(500, """{"code":"INTERNAL_ERROR","message":"fail"}""") },
         )
 
         mountPrepareRoute()
-        waitForTag(PrepareTestTags.preChoiceOption("CS"))
+        waitForTag(PrepareTestTags.HEADER_TITLE)
 
         val expectedErrors = listOf(
             "Bạn đã dùng hết lượt của bài thi này.",
-            "Lựa chọn hiện tại không hợp lệ hoặc không thuộc phạm vi bạn đã mua.",
             "1900 1234",
-            "Danh sách môn đã chọn chưa đúng số lượng hoặc không hợp lệ.",
             "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
             "Không thể bắt đầu bài thi lúc này. Vui lòng thử lại.",
         )
@@ -733,8 +658,6 @@ class PrepareScreenTest {
                 }.getOrDefault(false)
             }
             composeRule.onNodeWithTag(PrepareTestTags.START_BUTTON).assertIsEnabled()
-            scrollToTag(PrepareTestTags.preChoiceOption("CS"))
-            composeRule.onNodeWithTag(PrepareTestTags.preChoiceOption("CS")).assertIsSelected()
         }
     }
 }

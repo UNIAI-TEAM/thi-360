@@ -27,8 +27,15 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import vn.unicom.thi360.attempt.analysis.domain.AttemptEvaluation;
+import vn.unicom.thi360.attempt.analysis.domain.AttemptEvaluation.EvaluationItem;
+import vn.unicom.thi360.attempt.analysis.domain.LevelView;
 import vn.unicom.thi360.attempt.api.AttemptChoiceSummary;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse;
+import vn.unicom.thi360.attempt.api.AttemptResultResponse.AttemptDifficultyStatView;
+import vn.unicom.thi360.attempt.api.AttemptResultResponse.AttemptEvaluationView;
+import vn.unicom.thi360.attempt.api.AttemptResultResponse.AttemptLevelView;
+import vn.unicom.thi360.attempt.api.AttemptResultResponse.AttemptQuestionTypeStatView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.PartResultView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.SegmentResultView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.SubjectResultView;
@@ -81,6 +88,8 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PublishedVersion;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort.Attachment;
+import vn.unicom.thi360.questionbank.spi.QuestionLevelLookup;
+import vn.unicom.thi360.questionbank.spi.QuestionLevelLookup.LevelRef;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
@@ -107,6 +116,7 @@ public class AttemptResultService {
     private final AttemptEventRepository attemptEventRepository;
     private final QuestionSourcePort questionSourcePort;
     private final QuestionAttachmentPort questionAttachmentPort;
+    private final QuestionLevelLookup questionLevelLookup;
     private final PublishedExamPort publishedExamPort;
     private final CatalogLookup catalogLookup;
     private final AttemptQuestionSanitizer sanitizer;
@@ -127,6 +137,7 @@ public class AttemptResultService {
             AttemptEventRepository attemptEventRepository,
             QuestionSourcePort questionSourcePort,
             QuestionAttachmentPort questionAttachmentPort,
+            QuestionLevelLookup questionLevelLookup,
             PublishedExamPort publishedExamPort,
             CatalogLookup catalogLookup,
             AttemptQuestionSanitizer sanitizer,
@@ -141,6 +152,7 @@ public class AttemptResultService {
         this.attemptEventRepository = Objects.requireNonNull(attemptEventRepository);
         this.questionSourcePort = Objects.requireNonNull(questionSourcePort);
         this.questionAttachmentPort = Objects.requireNonNull(questionAttachmentPort);
+        this.questionLevelLookup = Objects.requireNonNull(questionLevelLookup);
         this.publishedExamPort = Objects.requireNonNull(publishedExamPort);
         this.catalogLookup = Objects.requireNonNull(catalogLookup);
         this.sanitizer = Objects.requireNonNull(sanitizer);
@@ -228,7 +240,8 @@ public class AttemptResultService {
                     List.of(),
                     null,
                     null,
-                    scoringPresentation);
+                    scoringPresentation,
+                    null);
         }
 
         List<AttemptItem> items = loadItemsInPaperOrder(attemptId, parts);
@@ -298,6 +311,7 @@ public class AttemptResultService {
                 && attempt.getGradedAt() != null && attempt.getVersion() != null
                 ? attempts.displayedRevision(attemptId, attempt.getGrantId(), attempt.getGradedAt(), attempt.getVersion()).orElse(null)
                 : null;
+        AttemptEvaluationView evaluation = buildEvaluation(attempt, items);
         return new AttemptResultResponse(
                 attempt.getId(),
                 revisionId,
@@ -337,7 +351,113 @@ public class AttemptResultService {
                 subjectViews,
                 vactViews,
                 segmentViews,
-                scoringPresentation);
+                scoringPresentation,
+                evaluation);
+    }
+
+    private AttemptEvaluationView buildEvaluation(Attempt attempt, List<AttemptItem> items) {
+        if (attempt.getFaultFlag() != null && !attempt.getFaultFlag().isBlank()) {
+            return null;
+        }
+        if (items == null || items.isEmpty()) {
+            return null;
+        }
+
+        Map<UUID, Boolean> inScopeById = new HashMap<>(items.size() * 2);
+        Set<UUID> parentIdsWithChildren = new HashSet<>();
+        for (AttemptItem item : items) {
+            inScopeById.put(item.getId(), item.isInScope());
+            if (item.getParentItemId() != null) {
+                parentIdsWithChildren.add(item.getParentItemId());
+            }
+        }
+
+        List<AttemptItem> countableItems = new ArrayList<>(items.size());
+        Set<UUID> gradedQuestionIds = new LinkedHashSet<>();
+        for (AttemptItem item : items) {
+            if (!item.isInScope()) {
+                continue;
+            }
+            if (item.getParentItemId() != null && Boolean.FALSE.equals(inScopeById.get(item.getParentItemId()))) {
+                continue;
+            }
+            if (item.getQuestionType() == QuestionType.QUESTION_SET || parentIdsWithChildren.contains(item.getId())) {
+                continue;
+            }
+            if (item.getOutcome() == null) {
+                continue;
+            }
+            countableItems.add(item);
+            if (item.getOutcome() != ItemOutcome.PENDING_REVIEW) {
+                gradedQuestionIds.add(item.getQuestionId());
+            }
+        }
+
+        if (gradedQuestionIds.isEmpty()) {
+            return null;
+        }
+
+        Map<UUID, LevelRef> rawLevels = questionLevelLookup.levels(gradedQuestionIds);
+        Map<UUID, LevelRef> levelsByQuestion = rawLevels == null ? Map.of() : rawLevels;
+
+        List<EvaluationItem> evalItems = new ArrayList<>(countableItems.size());
+        for (AttemptItem item : countableItems) {
+            LevelRef ref = item.getOutcome() == ItemOutcome.PENDING_REVIEW
+                    ? null
+                    : levelsByQuestion.get(item.getQuestionId());
+            evalItems.add(new EvaluationItem(
+                    item.getQuestionType().name(),
+                    item.getOutcome().name(),
+                    ref != null ? ref.code() : null,
+                    ref != null ? ref.itemId() : null,
+                    ref != null ? ref.nameVi() : null,
+                    ref != null ? ref.nameEn() : null));
+        }
+
+        return toEvaluationView(AttemptEvaluation.compute(evalItems));
+    }
+
+    private static AttemptEvaluationView toEvaluationView(AttemptEvaluation evaluation) {
+        if (evaluation == null) {
+            return null;
+        }
+        return new AttemptEvaluationView(
+                toAttemptLevelView(evaluation.level()),
+                evaluation.rate(),
+                evaluation.correct(),
+                evaluation.partial(),
+                evaluation.wrong(),
+                evaluation.blank(),
+                evaluation.pendingReview(),
+                evaluation.questionTypeStats().stream()
+                        .map(row -> new AttemptQuestionTypeStatView(
+                                row.questionType(),
+                                row.total(),
+                                row.correct(),
+                                row.partial(),
+                                row.wrong(),
+                                row.blank(),
+                                row.rate(),
+                                toAttemptLevelView(row.level())))
+                        .toList(),
+                evaluation.difficultyStats().stream()
+                        .map(row -> new AttemptDifficultyStatView(
+                                row.levelCode(),
+                                row.levelItemId(),
+                                row.nameVi(),
+                                row.nameEn(),
+                                row.total(),
+                                row.correct(),
+                                row.partial(),
+                                row.wrong(),
+                                row.blank(),
+                                row.rate(),
+                                toAttemptLevelView(row.level())))
+                        .toList());
+    }
+
+    private static AttemptLevelView toAttemptLevelView(LevelView level) {
+        return level == null ? null : new AttemptLevelView(level.code(), level.rate());
     }
 
     public AttemptReviewResponse getReview(UUID attemptId, String partFilter) {

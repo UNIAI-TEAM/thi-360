@@ -6,9 +6,7 @@ final class StartErrorMessageTests: XCTestCase {
     func testErrorClassificationCoversAllRefusalCodes429AndGenericFallbacks() {
         let cases: [(MobileApiError, StartRefusal)] = [
             (.api(statusCode: 409, error: ApiError(code: "NO_ATTEMPTS_LEFT", message: "")), .noAttemptsLeft),
-            (.api(statusCode: 422, error: ApiError(code: "CHOICE_NOT_ALLOWED", message: "")), .choiceNotAllowed),
             (.api(statusCode: 409, error: ApiError(code: "NO_SERVING_OPTION", message: "")), .noServingOption),
-            (.api(statusCode: 422, error: ApiError(code: "SUBJECTS_INVALID", message: "")), .subjectsInvalid),
             (.api(statusCode: 429, error: ApiError(code: "RATE_LIMITED", message: "")), .rateLimited),
             (.api(statusCode: 429, error: ApiError(code: "TOO_MANY", message: "")), .rateLimited),
             (.api(statusCode: 400, error: ApiError(code: "RATE_LIMITED", message: "")), .rateLimited),
@@ -30,14 +28,6 @@ final class StartErrorMessageTests: XCTestCase {
         XCTAssertEqual(
             StartErrorMessage.display(for: .noAttemptsLeft, locale: .vi),
             StartErrorDisplay(primary: "Bạn đã dùng hết lượt của bài thi này.", supportLine: nil)
-        )
-        XCTAssertEqual(
-            StartErrorMessage.display(for: .choiceNotAllowed, locale: .vi),
-            StartErrorDisplay(primary: "Lựa chọn hiện tại không hợp lệ hoặc không thuộc phạm vi bạn đã mua.", supportLine: nil)
-        )
-        XCTAssertEqual(
-            StartErrorMessage.display(for: .subjectsInvalid, locale: .vi),
-            StartErrorDisplay(primary: "Danh sách môn đã chọn chưa đúng số lượng hoặc không hợp lệ.", supportLine: nil)
         )
         XCTAssertEqual(
             StartErrorMessage.display(for: .rateLimited, locale: .vi),

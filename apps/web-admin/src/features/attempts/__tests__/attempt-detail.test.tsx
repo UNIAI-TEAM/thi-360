@@ -11,6 +11,7 @@ import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 import { renderWithProviders } from "@/test/render";
 import { ATTEMPTS_QUERY_KEYS } from "../keys";
 import { AttemptDetailView } from "../components/attempt-detail-view";
+import { rememberListUrl } from "@/lib/list-return";
 import {
   ATTEMPT_1_ID,
   ATTEMPT_EXAM_KIND_FIXTURES,
@@ -778,5 +779,14 @@ describe("AttemptDetailView", () => {
     expect(
       container.querySelector('[aria-busy="true"][aria-label="Đang tải chi tiết lượt thi"]'),
     ).not.toBeNull();
+  });
+
+  it("lối quay lại Danh sách lượt thi dùng URL có bộ lọc đã ghi nhớ", async () => {
+    rememberListUrl("/attempts", "/attempts?state=SCORED&user=an");
+    fakeApi.get("/api/v1/admin/attempts/{id}", ok(makeAttemptDetail({ state: "SCORED" })));
+
+    renderAttemptsUi(<AttemptDetailView attemptId={ATTEMPT_1_ID} />);
+    const back = await screen.findByRole("link", { name: "Danh sách lượt thi" });
+    expect(back).toHaveAttribute("href", "/attempts?state=SCORED&user=an");
   });
 });

@@ -12,7 +12,7 @@ import java.util.Set;
 record ExportDocument(byte[] csv, int rows, Summary summary) {
     static final int LIMIT = 10_000;
     private static final List<String> MONEY = List.of("people","paidOrders","primary","excess","gross",
-            "refund","net");
+            "voucherDiscount","refund","net");
 
     // A destination-order grant does not authorize the historical cash tuple.
     static void requireTotals(Binding b) {
@@ -24,7 +24,7 @@ record ExportDocument(byte[] csv, int rows, Summary summary) {
         return switch (s.filter().group()) {
             case COMMERCE -> MONEY;
             case EXAM_LEARNING -> List.of("started","completed","technicalFailure","awaitingGrade","scoreDistribution","knowledgeRate");
-            case AI -> List.of("tasks","processing","succeeded","failed");
+            case AI -> List.of("tasks","processing","succeeded","failed","aiUsers","chargedUnits");
             case SUPPORT -> List.of("received","resolved","incidents","firstResponseOverdue");
         };
     }

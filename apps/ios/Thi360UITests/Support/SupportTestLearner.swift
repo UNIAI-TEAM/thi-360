@@ -136,10 +136,16 @@ final class SupportTestLearner {
         XCTAssertEqual(m["result"] as? String,"RECORDED"); XCTAssertEqual(m["messageKey"] as? String,mk)
         return try Receipt(run:run,key:key,ticket:ticket,messageKey:mk,message:XCTUnwrapID(m,"messageId"),files:Set(files))
     }
-    func verify(_ r:Receipt) async throws -> [String:String] {
+    struct VerifiedReceipt {
+        let code: String
+        let files: [String: String]
+    }
+    func verify(_ r:Receipt) async throws -> VerifiedReceipt {
         let root=Self.root, path=root+"/tickets/"+r.ticket
         let t=try await object("GET",root+"/receipts/"+r.key)
         XCTAssertEqual(t["requestKey"] as? String,r.key); XCTAssertEqual(t["ticketId"] as? String,r.ticket); XCTAssertEqual(t["result"] as? String,"RECORDED")
+        let code=try XCTUnwrap((t["code"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines),"Missing short code on ticket receipt")
+        XCTAssertTrue(code.hasPrefix("HT"),"Expected HT short code, got: "+code)
         let m=try await object("GET",path+"/receipts/"+r.messageKey)
         XCTAssertEqual(m["result"] as? String,"RECORDED"); XCTAssertEqual(m["messageId"] as? String,r.message)
         XCTAssertEqual(m["messageKey"] as? String,r.messageKey); XCTAssertEqual(m["ticketId"] as? String,r.ticket)
@@ -163,7 +169,7 @@ final class SupportTestLearner {
             XCTAssertEqual(bytes,try SupportTestInput.sample(ext)); types[id]=ext
         }
         XCTAssertEqual(Set(types.keys),r.files); XCTAssertEqual(Set(types.values),["pdf","png"])
-        return types
+        return VerifiedReceipt(code: code, files: types)
     }
     func verifyDenied(_ r:Receipt) async throws {
         let path=Self.root+"/tickets/"+r.ticket

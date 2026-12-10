@@ -20,18 +20,25 @@ import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.identity.api.ProfileResponse;
 import vn.unicom.thi360.identity.api.ProfileUpdateRequest;
+import vn.unicom.thi360.identity.domain.PlatformAdmin;
+import vn.unicom.thi360.identity.domain.RoleStatus;
 import vn.unicom.thi360.identity.domain.UserAccount;
 import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient;
+import vn.unicom.thi360.identity.infrastructure.PlatformAdminRepository;
 import vn.unicom.thi360.identity.infrastructure.UserAccountRepository;
 import vn.unicom.thi360.identity.infrastructure.UserAvatarRepository;
+import vn.unicom.thi360.identity.infrastructure.UserRoleRepository;
 import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.api.ValidationException;
+import vn.unicom.thi360.shared.security.CurrentUser;
+import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.web.AppMessages;
 
 /**
- * Hồ sơ của chính tài khoản (TM 5.5): đọc và sửa họ tên, số điện thoại. Tên đăng nhập chỉ đọc; email đi qua
- * luồng xác minh và đổi email (ID-1), không sửa ở đây nên {@code email_verified_at} không bao giờ đổi.
+ * Hồ sơ của chính tài khoản (TM 5.5): đọc và sửa họ tên, số điện thoại cho cả tài khoản realm {@code APP}
+ * ({@code user_account}) và quản trị nền tảng realm {@code MASTER} ({@code platform_admin}). Tên đăng nhập chỉ đọc;
+ * email đi qua luồng xác minh và đổi email (ID-1), không sửa ở đây nên {@code email_verified_at} không bao giờ đổi.
  *
  * <p>Họ tên bắt buộc khi gửi, tối đa 200 ký tự. Số điện thoại Việt Nam 10 chữ số bắt đầu bằng 0; chuỗi rỗng xóa
  * số; không gửi {@code phone} thì giữ nguyên, kể cả số cũ do admin nhập theo quy tắc rộng hơn (tối đa 30 ký tự).
@@ -48,6 +55,8 @@ public class ProfileService {
     private static final String MODULE = "identity";
 
     private final UserAccountRepository userAccountRepository;
+    private final PlatformAdminRepository platformAdminRepository;
+    private final UserRoleRepository userRoleRepository;
     private final UserAvatarRepository avatarRepository;
     private final KeycloakIdentityClient keycloakClient;
     private final AuditRecorder auditRecorder;
@@ -58,6 +67,8 @@ public class ProfileService {
 
     public ProfileService(
             UserAccountRepository userAccountRepository,
+            PlatformAdminRepository platformAdminRepository,
+            UserRoleRepository userRoleRepository,
             UserAvatarRepository avatarRepository,
             KeycloakIdentityClient keycloakClient,
             AuditRecorder auditRecorder,
@@ -66,6 +77,8 @@ public class ProfileService {
             Clock clock,
             AppMessages messages) {
         this.userAccountRepository = Objects.requireNonNull(userAccountRepository);
+        this.platformAdminRepository = Objects.requireNonNull(platformAdminRepository);
+        this.userRoleRepository = Objects.requireNonNull(userRoleRepository);
         this.avatarRepository = Objects.requireNonNull(avatarRepository);
         this.keycloakClient = Objects.requireNonNull(keycloakClient);
         this.auditRecorder = Objects.requireNonNull(auditRecorder);
@@ -75,8 +88,13 @@ public class ProfileService {
         this.messages = Objects.requireNonNull(messages);
     }
 
-    public ProfileResponse get(UUID userId) {
-        UserAccount user = userAccountRepository.findById(userId)
+    public ProfileResponse get(CurrentUser currentUser) {
+        if (currentUser.realm() == Realm.MASTER) {
+            return platformAdminRepository.findById(currentUser.id())
+                    .map(this::toResponse)
+                    .orElseGet(() -> toMasterFallbackResponse(currentUser));
+        }
+        UserAccount user = userAccountRepository.findById(currentUser.id())
                 .filter(account -> !account.isDeleted())
                 .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
         return toResponse(user);
@@ -87,7 +105,7 @@ public class ProfileService {
         return avatarRepository.findById(userId).map(avatar -> AVATAR_URL_PREFIX + avatar.getAssetId()).orElse(null);
     }
 
-    public ProfileResponse update(UUID userId, ProfileUpdateRequest request) {
+    public ProfileResponse update(CurrentUser currentUser, ProfileUpdateRequest request) {
         String fullName = null;
         String phone = null;
         List<FieldError> errors = new ArrayList<>();
@@ -109,8 +127,13 @@ public class ProfileService {
             throw new ValidationException(errors);
         }
 
-        String newFullName = fullName;
-        String newPhone = phone;
+        if (currentUser.realm() == Realm.MASTER) {
+            return updatePlatformAdmin(currentUser, fullName, phone);
+        }
+        return updateAppUser(currentUser.id(), fullName, phone);
+    }
+
+    private ProfileResponse updateAppUser(UUID userId, String newFullName, String newPhone) {
         record Outcome(UserAccount user, boolean fullNameChanged) {
         }
         Outcome outcome = transactionTemplate.execute(status -> {
@@ -125,22 +148,15 @@ public class ProfileService {
             boolean changed = user.updateProfile(newFullName, null, newPhone, now, userId);
             if (changed) {
                 user = userAccountRepository.saveAndFlush(user);
-                Map<String, Object> before = new LinkedHashMap<>();
-                Map<String, Object> after = new LinkedHashMap<>();
-                if (!Objects.equals(oldFullName, user.getFullName())) {
-                    before.put("fullName", oldFullName);
-                    after.put("fullName", user.getFullName());
-                }
-                if (!Objects.equals(oldPhone, user.getPhone())) {
-                    before.put("phone", oldPhone);
-                    after.put("phone", user.getPhone());
-                }
-                auditRecorder.record(AuditEvent.builder(MODULE, "USER_PROFILE_UPDATED")
-                        .actor(userId, user.getUsername(), List.of(), AuditActorType.USER)
-                        .target("USER", userId.toString(), user.getUsername())
-                        .before(before)
-                        .after(after)
-                        .build());
+                recordProfileAudit(
+                        userId,
+                        user.getUsername(),
+                        AuditActorType.USER,
+                        "USER",
+                        oldFullName,
+                        user.getFullName(),
+                        oldPhone,
+                        user.getPhone());
             }
             return new Outcome(user, changed && !Objects.equals(oldFullName, user.getFullName()));
         });
@@ -149,6 +165,61 @@ public class ProfileService {
             syncKeycloakNames(userId, outcome.user().getFullName());
         }
         return toResponse(outcome.user());
+    }
+
+    private ProfileResponse updatePlatformAdmin(CurrentUser currentUser, String newFullName, String newPhone) {
+        UUID adminId = currentUser.id();
+        PlatformAdmin saved = transactionTemplate.execute(status -> {
+            Instant now = Instant.now(clock);
+            platformAdminRepository.insertIfAbsent(adminId, currentUser.username(), now);
+            jdbcTemplate.query("SELECT id FROM identity.platform_admin WHERE id = ? FOR UPDATE", rs -> {}, adminId);
+            PlatformAdmin admin = platformAdminRepository.findById(adminId)
+                    .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
+            String oldFullName = admin.displayName();
+            String oldPhone = admin.getPhone();
+            boolean changed = admin.updateProfile(newFullName, newPhone, now);
+            if (changed) {
+                admin = platformAdminRepository.saveAndFlush(admin);
+                recordProfileAudit(
+                        adminId,
+                        admin.getUsername(),
+                        AuditActorType.PLATFORM,
+                        "PLATFORM_ADMIN",
+                        oldFullName,
+                        admin.displayName(),
+                        oldPhone,
+                        admin.getPhone());
+            }
+            return admin;
+        });
+        return toResponse(saved);
+    }
+
+    private void recordProfileAudit(
+            UUID actorId,
+            String username,
+            AuditActorType actorType,
+            String targetType,
+            String oldFullName,
+            String newFullName,
+            String oldPhone,
+            String newPhone) {
+        Map<String, Object> before = new LinkedHashMap<>();
+        Map<String, Object> after = new LinkedHashMap<>();
+        if (!Objects.equals(oldFullName, newFullName)) {
+            before.put("fullName", oldFullName);
+            after.put("fullName", newFullName);
+        }
+        if (!Objects.equals(oldPhone, newPhone)) {
+            before.put("phone", oldPhone);
+            after.put("phone", newPhone);
+        }
+        auditRecorder.record(AuditEvent.builder(MODULE, "USER_PROFILE_UPDATED")
+                .actor(actorId, username, List.of(), actorType)
+                .target(targetType, actorId.toString(), username)
+                .before(before)
+                .after(after)
+                .build());
     }
 
     /**
@@ -171,6 +242,7 @@ public class ProfileService {
 
     private ProfileResponse toResponse(UserAccount user) {
         UUID avatarAssetId = avatarRepository.findById(user.getId()).map(avatar -> avatar.getAssetId()).orElse(null);
+        List<String> roles = userRoleRepository.findActiveRoleNamesByUserId(user.getId(), RoleStatus.ACTIVE);
         return new ProfileResponse(
                 user.getUsername(),
                 user.getFullName(),
@@ -179,6 +251,35 @@ public class ProfileService {
                 user.getPhone(),
                 avatarAssetId,
                 avatarAssetId == null ? null : AVATAR_URL_PREFIX + avatarAssetId,
-                user.getPendingEmail());
+                user.getPendingEmail(),
+                roles);
+    }
+
+    private ProfileResponse toResponse(PlatformAdmin admin) {
+        UUID avatarAssetId = avatarRepository.findById(admin.getId()).map(avatar -> avatar.getAssetId()).orElse(null);
+        return new ProfileResponse(
+                admin.getUsername(),
+                admin.displayName(),
+                null,
+                false,
+                admin.getPhone(),
+                avatarAssetId,
+                avatarAssetId == null ? null : AVATAR_URL_PREFIX + avatarAssetId,
+                null,
+                List.of());
+    }
+
+    private ProfileResponse toMasterFallbackResponse(CurrentUser currentUser) {
+        UUID avatarAssetId = avatarRepository.findById(currentUser.id()).map(avatar -> avatar.getAssetId()).orElse(null);
+        return new ProfileResponse(
+                currentUser.username(),
+                currentUser.username(),
+                null,
+                false,
+                null,
+                avatarAssetId,
+                avatarAssetId == null ? null : AVATAR_URL_PREFIX + avatarAssetId,
+                null,
+                List.of());
     }
 }

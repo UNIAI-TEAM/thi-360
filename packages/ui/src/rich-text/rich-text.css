@@ -60,11 +60,30 @@
   height: auto;
 }
 
-/* Chế độ tối: ảnh công thức nét đen nền trong suốt sẽ chìm vào nền tối, nên ảnh ngoài `figure` có nền trắng riêng. */
-[data-theme="dark"] .rich-text-body :not(figure) > img {
+/*
+ * Chế độ tối: ảnh mực tối/trộn nền trong suốt (và ảnh ngoài figure khi chưa phân tích) dùng nền trắng `--color-image-plate`.
+ * Khớp cả con trực tiếp `.rich-text-body > img` (phương án không bọc `<p>`) lẫn ảnh trong thẻ con; ảnh đục (`data-ink="none"`) giữ nguyên.
+ */
+[data-theme="dark"] .rich-text-body > img:not([data-ink]),
+[data-theme="dark"] .rich-text-body :not(figure) > img:not([data-ink]),
+[data-theme="dark"] .rich-text-body img[data-ink="dark"],
+[data-theme="dark"] .rich-text-body img[data-ink="mixed"] {
   background: var(--color-image-plate);
   border-radius: var(--radius-sm);
   padding: 0.125em 0.25em;
+}
+
+/* Chế độ sáng: ảnh mực sáng nền trong suốt dùng nền tối `--color-image-plate-dark`; chế độ tối bỏ nền này. */
+.rich-text-body img[data-ink="light"] {
+  background: var(--color-image-plate-dark);
+  border-radius: var(--radius-sm);
+  padding: 0.125em 0.25em;
+}
+
+[data-theme="dark"] .rich-text-body img[data-ink="light"] {
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
 }
 
 /* Figure (bảng số liệu, hình, sơ đồ lai). */

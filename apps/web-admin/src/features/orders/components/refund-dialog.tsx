@@ -350,7 +350,14 @@ function RefundDialogBody({
       amountRef.current?.focus();
       return null;
     }
-    if (parsedAmount > Math.min(payment.refundableAmountVnd, summary?.availableAmountVnd ?? payment.refundableAmountVnd, chosenClaim?.ceilingVnd ?? Infinity)) {
+    const maxAllowed = existing
+      ? Math.min(payment.refundableAmountVnd, chosenClaim?.ceilingVnd ?? Infinity)
+      : Math.min(
+          payment.refundableAmountVnd,
+          summary?.availableAmountVnd ?? payment.refundableAmountVnd,
+          chosenClaim?.ceilingVnd ?? Infinity,
+        );
+    if (parsedAmount > maxAllowed) {
       setAmountErrorKey("amountExceeded");
       amountRef.current?.focus();
       return null;
@@ -567,7 +574,13 @@ function RefundDialogBody({
           <div className="min-w-0">
             <dt className="text-text-secondary">{t("summaryRemaining")}</dt>
             <dd className="mt-0.5 font-semibold text-primary-text tabular-nums">
-              {formatVnd(payment.refundableAmountVnd, locale)}
+              {formatVnd(
+                Math.min(
+                  payment.refundableAmountVnd,
+                  summary?.availableAmountVnd ?? payment.refundableAmountVnd,
+                ),
+                locale,
+              )}
             </dd>
           </div>
         </dl>
@@ -883,7 +896,18 @@ function RefundDialogBody({
               label={t("amountLabel")}
               required
               hint={t("amountHint", {
-                remaining: formatVnd(payment.refundableAmountVnd, locale),
+                remaining: formatVnd(
+                  existing
+                    ? Math.min(
+                        payment.refundableAmountVnd,
+                        chosenClaim?.ceilingVnd ?? payment.refundableAmountVnd,
+                      )
+                    : Math.min(
+                        payment.refundableAmountVnd,
+                        summary?.availableAmountVnd ?? payment.refundableAmountVnd,
+                      ),
+                  locale,
+                ),
               })}
               error={amountError}
             >

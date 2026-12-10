@@ -28,6 +28,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePermissions } from "@/features/session/session-provider";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { ApiStatusError } from "@/lib/api/query-client";
+import { useListBackHref } from "@/lib/list-return";
 import { pickName } from "@thi360/web-kit/i18n";
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 
@@ -121,6 +122,7 @@ export function PromotionDetailView({ promotionId }: { promotionId: string }) {
   const detail =
     detailQuery.data ??
     (retainedDetail?.id === promotionId ? retainedDetail.data : undefined);
+  const backHref = useListBackHref("/promotions");
   useSetBreadcrumbLeaf(detail ? detail.name : t("detail.title"));
 
   const hasNullClassMetadata = Boolean(
@@ -189,7 +191,7 @@ export function PromotionDetailView({ promotionId }: { promotionId: string }) {
         action={
           notFound ? (
             <Button variant="secondary" asChild>
-              <Link href="/promotions">{t("actions.backToList")}</Link>
+              <Link href={backHref}>{t("actions.backToList")}</Link>
             </Button>
           ) : (
             <Button variant="secondary" onClick={() => void detailQuery.refetch()}>
@@ -270,7 +272,7 @@ export function PromotionDetailView({ promotionId }: { promotionId: string }) {
         onSuccess: () => {
           setDialog(null);
           notify.success(t("form.toast.deleted"));
-          router.push("/promotions");
+          router.push(backHref);
         },
         onError: (err) => {
           setDialogError(err);
@@ -351,7 +353,7 @@ export function PromotionDetailView({ promotionId }: { promotionId: string }) {
       <LiveStatus message={liveMessage} />
 
       <DetailHeader
-        back={{ href: "/promotions", label: tCommon("backTo.promotions") }}
+        back={{ href: backHref, label: tCommon("backTo.promotions") }}
         linkComponent={Link}
         title={detail.name}
         titleProps={{ "data-exam-content": "" }}

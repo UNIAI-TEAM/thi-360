@@ -9,6 +9,7 @@ import { renderWithProviders } from "@/test/render";
 import { RbacApiError, rbacKeys } from "../api";
 import { PermissionUsersTab } from "../components/permission-users-tab";
 import { PermissionsTab } from "../components/permissions-tab";
+import { readRememberedListHref } from "@/lib/list-return";
 import type {
   PageResponsePermissionUserResponse,
   PermissionResponse,
@@ -264,5 +265,21 @@ describe("PermissionsTab & PermissionUsersTab", () => {
     });
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ["rbac", "user"] });
     expect(await screen.findByText("Đã gỡ quyền trực tiếp của ops.admin.")).toBeInTheDocument();
+  });
+
+  it("lọc đối tượng ở PermissionsTab đồng bộ lên URL và ghi nhớ URL", async () => {
+    window.history.replaceState(null, "", "/rbac/permissions");
+    const user = userEvent.setup();
+    renderWithProviders(
+      <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
+        <PermissionsTab listPermissions={async () => PERMISSIONS_FIXTURE} />
+      </SessionProvider>,
+    );
+    await screen.findByText("USER.VIEW");
+
+    await user.click(screen.getByRole("combobox", { name: "Phạm vi" }));
+    await user.click(await screen.findByRole("option", { name: "Quản trị" }));
+    expect(window.location.search).toBe("?scope=MANAGE");
+    expect(readRememberedListHref("/rbac/permissions")).toBe("/rbac/permissions?scope=MANAGE");
   });
 });

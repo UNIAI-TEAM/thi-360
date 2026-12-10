@@ -142,17 +142,62 @@ final class ResultSnapshotTests: XCTestCase {
         }
     }
 
+    func testCr1ResultEvaluationSnapshotsLightDarkViAndEn() throws {
+        let examOptions = try ResultTestFixtures.decodeCatalogOptions(variant: "exam")
+        let subjectOptions = try ResultTestFixtures.decodeCatalogOptions(variant: "subject")
+        let cr1Dir = ContractFixtureLoader.repoRootURL.appendingPathComponent("contracts/fixtures/cr1", isDirectory: true)
+
+        func decodeCr1(_ filename: String) throws -> AttemptResult {
+            let data = try Data(contentsOf: cr1Dir.appendingPathComponent(filename))
+            let dto = try MobileAPIClient.makeJSONDecoder().decode(Components.Schemas.AttemptResultResponse.self, from: data)
+            return AttemptResult(dto: dto, fallbackAttemptId: dto.attemptId ?? "att-cr1")
+        }
+
+        let cases: [(name: String, result: AttemptResult)] = [
+            ("cr1-result-full", try decodeCr1("result-evaluation-full.json")),
+            ("cr1-result-pending", try decodeCr1("result-evaluation-pending.json")),
+            ("cr1-result-without-eval", try decodeCr1("result-without-evaluation.json"))
+        ]
+        let phoneTall = Viewport(name: "iphone-390x1500", size: CGSize(width: 390, height: 1500), sizeClass: .compact, shellWidth: .narrow)
+
+        for entry in cases {
+            let vm = try makeViewModel(result: entry.result, examOptions: examOptions, subjectOptions: subjectOptions)
+            for locale in [AppLocale.vi, AppLocale.en] {
+                let lightPNG = try captureSnapshot(
+                    name: "\(entry.name)-\(locale.rawValue)-light",
+                    viewport: phoneTall,
+                    style: .light,
+                    palette: .defaultLight,
+                    statusPalette: .light,
+                    viewModel: vm,
+                    locale: locale
+                )
+                let darkPNG = try captureSnapshot(
+                    name: "\(entry.name)-\(locale.rawValue)-dark",
+                    viewport: phoneTall,
+                    style: .dark,
+                    palette: .defaultDark,
+                    statusPalette: .dark,
+                    viewModel: vm,
+                    locale: locale
+                )
+                XCTAssertNotEqual(lightPNG, darkPNG)
+            }
+        }
+    }
+
     private func captureSnapshot(
         name: String,
         viewport: Viewport,
         style: UIUserInterfaceStyle,
         palette: BrandPalette,
         statusPalette: StatusPalette,
-        viewModel: ResultViewModel
+        viewModel: ResultViewModel,
+        locale: AppLocale = .vi
     ) throws -> Data {
         let content = ResultView(
             viewModel: viewModel,
-            locale: .vi,
+            locale: locale,
             onOpenReview: { _ in },
             onContinueAttempt: { _ in },
             onGoMyExams: {},

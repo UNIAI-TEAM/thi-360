@@ -7,11 +7,6 @@ export const ATTEMPT_META_STORE = "attemptMeta";
 
 export type AttemptAnswerValue = NonNullable<components["schemas"]["AnswerChange"]["answer"]>;
 
-export interface AttemptPreChoiceSnapshot {
-  optionCode: string;
-  subjectCodes?: string[];
-}
-
 export interface AttemptPositionSnapshot {
   partId?: string;
   itemId?: string;
@@ -37,7 +32,6 @@ export interface AttemptMetaRecord {
   attemptId: string;
   lastPosition?: AttemptPositionSnapshot;
   entitlementId?: string;
-  preChoice?: AttemptPreChoiceSnapshot;
   examName?: string;
   examKindLabel?: string;
   firstPartName?: string;

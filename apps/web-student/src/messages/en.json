@@ -47,6 +47,9 @@
     },
     "profile": {
       "avatar": {
+        "cancel": "Cancel",
+        "confirmRemoveDescription": "Your current picture will be removed and replaced with your initials.",
+        "confirmRemoveTitle": "Remove profile picture?",
         "current": "Current profile picture",
         "currentEmpty": "No profile picture, showing name initials",
         "errors": {
@@ -401,7 +404,7 @@
         "ATTEMPT_SESSION_REVOKED": "This edit session is no longer active because the attempt was opened elsewhere.",
         "CHOICE_LOCKED": "Another choice has already been locked for this section.",
         "CHOICE_NOT_ALLOWED": "This option is invalid or not included in your purchase.",
-        "CHOICE_WINDOW_CLOSED": "The selection window for Section 3 has closed.",
+        "CHOICE_WINDOW_CLOSED": "The selection window for the optional section has closed.",
         "PART_GENERATING": "This section is currently being generated. Please wait a moment.",
         "PART_NOT_AWAITING": "This section is not awaiting selection right now.",
         "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
@@ -681,7 +684,10 @@
     "product": {
       "attemptsGranted": "{count, plural, one {# attempt} other {# attempts}}",
       "sectionTitle": "Exam summary",
-      "version": "Version v{version}"
+      "updatingVersion": "Loading benefits and details for version v{version}...",
+      "version": "Version v{version}",
+      "versionLoadErrorDescription": "Please retry to review the updated benefits and details before confirming your purchase.",
+      "versionLoadErrorTitle": "Unable to load details for version v{version}"
     },
     "refund": {
       "body": "Exam access is granted immediately after completion and cannot be refunded once activated.",
@@ -1272,6 +1278,7 @@
       "createNew": "Create new order",
       "goMyExams": "Go to My exams",
       "toCatalog": "Back to the exam catalog",
+      "viewPaymentStatus": "View payment status",
       "viewReplacement": "View replacement order {code}"
     },
     "adminNotice": {
@@ -1407,6 +1414,8 @@
     "paidChecking": "Payment received for order {code}. The exam is being granted to your account.",
     "paidCheckingSupport": "If it takes too long, contact support via {contact} and include order code {code}.",
     "paidCheckingSupportPending": "If it takes too long, contact support and include order code {code}. {pending}",
+    "pendingChecking": "A payment attempt for order {code} is still being verified.",
+    "pendingCheckingDescription": "A previous payment attempt has not reached a final result yet and may still settle. Only pay again if you are sure you were not charged.",
     "pendingHoldUntil": "Price held until {time}",
     "replacedBy": "Replaced by order {code}",
     "staleDescription": "Could not refresh data; showing the version loaded at {time}.",
@@ -1450,7 +1459,7 @@
     },
     "afterStartChoices": {
       "chooseSubjects": "choose {count} of {total} subjects",
-      "deadlineNote": "Selection time limit: up to 15 minutes after the previous section closes. If not confirmed in time, the attempt ends and the optional section scores 0.",
+      "deadlineNote": "Selection time limit: up to 15 minutes once the selection step opens. If not confirmed in time, the attempt ends and the optional section scores 0.",
       "timerNote": "The optional section timer starts only once the question set is ready.",
       "title": "Choices during the exam"
     },
@@ -1503,16 +1512,6 @@
     "omittedGroupsLabel": "Essay groups temporarily omitted from automatic generation:",
     "optional": "Optional",
     "pageTitle": "Prepare for exam",
-    "preChoice": {
-      "chooseSubjectsCount": "Choose {count} of {total} subjects",
-      "chooseSubjectsProgress": "Selected {selected}/{total}",
-      "hintSelectOption": "Please select an option before starting.",
-      "hintSelectSubjects": "Please choose {count} subjects before starting.",
-      "legend": "Pre-start selection",
-      "selectedPathSummary": "Path {code}",
-      "subjectLegend": "Select subjects",
-      "title": "Choose before starting"
-    },
     "required": "Required",
     "reviewBadge": "Review exam",
     "scope": {
@@ -1531,12 +1530,10 @@
     },
     "startCta": "Start exam",
     "startErrors": {
-      "CHOICE_NOT_ALLOWED": "The selected option is not valid or not included in your purchase.",
       "NO_ATTEMPTS_LEFT": "You have no attempts left for this exam.",
       "PREPARATION_STALE": "Your exam access has changed. Reload the preparation page and review the options before starting.",
       "NO_SERVING_OPTION": "None of your purchased options are currently available.",
       "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
-      "SUBJECTS_INVALID": "The selected subjects are incomplete or invalid.",
       "generic": "Unable to start the exam right now. Please try again."
     },
     "structure": {
@@ -1594,6 +1591,23 @@
       "TIME_UP": "Time up"
     },
     "endReasonUnknown": "The attempt has ended",
+    "evaluation": {
+      "columns": {
+        "blank": "Blank",
+        "correct": "Correct",
+        "difficulty": "Difficulty",
+        "level": "Level",
+        "partial": "Partial",
+        "questionType": "Question type",
+        "rate": "Rate",
+        "total": "Questions",
+        "wrong": "Wrong"
+      },
+      "difficultyTitle": "By difficulty level",
+      "provisional": "Provisional, {count, plural, one {# question} other {# questions}} pending review",
+      "questionTypesTitle": "By question type",
+      "title": "This attempt evaluation"
+    },
     "errorDescription": "Check your network connection and try again.",
     "errorTitle": "Unable to load attempt result",
     "eyebrow": "Attempt result",
@@ -2016,7 +2030,6 @@
     "publicDeadline": "Published response deadline",
     "title": "Support requests",
     "newTitle": "Send a support request",
-    "reply": "Add a message",
     "contact": "View public contact options",
     "closed": "This channel is not accepting new messages or files. You can still read your previous requests.",
     "session": "Sign in to your learner account to see your requests.",
@@ -2046,6 +2059,7 @@
     "none": "No related item",
     "description": "Description (required)",
     "text": "Message (required)",
+    "replyPlaceholder": "Write a message to the support team…",
     "invalid": "Complete this required field. Text must be at most 8,000 characters.",
     "files": "Evidence (optional)",
     "filesFull": "3 files added",
@@ -2109,7 +2123,7 @@
   },
   "ai": {
     "status": {
-      "generating": "Generating…",
+      "generating": "AI is writing this, just a moment…",
       "updating": "Updating",
       "serviceError": "Service error",
       "updateFailed": "Could not update",
@@ -2203,11 +2217,19 @@
       "UNPRACTICED": "Not practiced"
     },
     "missing": {
-      "questionsOnly": "{sample}/{required} distinct questions across {attempts, plural, one {# attempt} other {# attempts}}; {missingQuestions} more new questions needed.",
-      "attemptsOnly": "{sample}/{required} distinct questions across {attempts, plural, one {# attempt} other {# attempts}}; {missingAttempts} more attempts with new questions needed.",
-      "questionsAndAttempts": "{sample}/{required} distinct questions across {attempts, plural, one {# attempt} other {# attempts}}; {missingQuestions} more new questions and {missingAttempts} more contributing attempts needed.",
-      "strand": "Insufficient coverage to evaluate the full subject: strand {name} has {actual}/{required} questions ({missing} more needed).",
-      "coverageUnknown": "Not enough data: coverage could not be determined."
+      "lead": "Complete more practice before the system can pick areas to review",
+      "subjectColumn": "Subject",
+      "haveColumn": "Have",
+      "needColumn": "Need",
+      "needPrefix": "Need",
+      "have": "{sample}/{required} {required, plural, one {question} other {questions}} · {attempts, plural, one {# attempt} other {# attempts}}",
+      "needQuestions": "{count, plural, one {# new question} other {# new questions}}",
+      "needAttempts": "{count, plural, one {# attempt} other {# attempts}}",
+      "needStrands": "{count, plural, one {# strand short} other {# strands short}}",
+      "needCoverageUnknown": "coverage not determined",
+      "showStrands": "Show {count, plural, one {# short strand} other {# short strands}}",
+      "hideStrands": "Hide {count, plural, one {# short strand} other {# short strands}}",
+      "strandItem": "{name}: {actual}/{required} {required, plural, one {question} other {questions}}, {missing} more"
     },
     "focus": {
       "title": "What should you review first?",
@@ -2229,8 +2251,10 @@
         "observation": "Observation",
         "whyPriority": "Priority",
         "nextAction": "Next action",
-        "selfCheck": "Self-check"
+        "selfCheck": "Self-check",
+        "practicePlan": "Next practice"
       },
+      "trendLabel": "Trend commentary (AI)",
       "strengthKeepUp": "Keep up",
       "notEnoughMissing": "What is missing",
       "notEnoughNextStep": "Recommended next step"
@@ -2289,6 +2313,7 @@
         "blank": "Blank",
         "partial": "Partial",
         "accuracy": "Accuracy",
+        "level": "Level",
         "label": "Label"
       },
       "topicColumns": {
@@ -2297,10 +2322,89 @@
         "correct": "Correct",
         "partial": "Partial",
         "blank": "Blank",
+        "level": "Level",
         "label": "Label",
         "basis": "Related"
       },
       "empty": "No detailed statistics available in this scope."
+    },
+    "levels": {
+      "EXCELLENT": "Excellent",
+      "GOOD": "Good",
+      "FAIR": "Fair",
+      "AVERAGE": "Average",
+      "WEAK": "Weak",
+      "VERY_WEAK": "Very weak",
+      "NOT_ENOUGH": "Not enough data",
+      "withRate": "{level} · {rate}",
+      "withRange": "{level} · {rate} (range {low}–{high}%)"
+    },
+    "examLevel": {
+      "label": "Exam level",
+      "notEnough": "Not enough data to evaluate exam",
+      "missingSubjects": "Missing: {subjects}"
+    },
+    "questionTypes": {
+      "SINGLE_CHOICE": "Single choice",
+      "MULTIPLE_CHOICE": "Multiple choice",
+      "TRUE_FALSE": "True/False",
+      "SHORT_ANSWER": "Short answer",
+      "CLOZE": "Fill in the blank",
+      "MATCHING": "Matching",
+      "ESSAY": "Essay"
+    },
+    "difficultyLevels": {
+      "NB": "Recognition",
+      "TH": "Comprehension",
+      "VD": "Application",
+      "VDC": "High Application",
+      "UNASSIGNED": "Unassigned"
+    },
+    "questionTypeStats": {
+      "title": "By question type",
+      "tableLabel": "Statistics by question type",
+      "needMore": "{count, plural, one {# more question needed} other {# more questions needed}}",
+      "columns": {
+        "questionType": "Question type",
+        "sample": "Sample",
+        "correct": "Correct",
+        "partial": "Partial",
+        "wrong": "Wrong",
+        "rate": "Rate",
+        "level": "Level",
+        "label": "Label"
+      }
+    },
+    "difficultyStats": {
+      "title": "By difficulty level",
+      "tableLabel": "Statistics by difficulty level",
+      "columns": {
+        "difficulty": "Difficulty",
+        "sample": "Sample",
+        "correct": "Correct",
+        "rate": "Rate",
+        "level": "Level"
+      }
+    },
+    "stability": {
+      "label": "Stability",
+      "STEADY": "Steady",
+      "VARIABLE": "Variable",
+      "ERRATIC": "Erratic",
+      "NOT_ENOUGH": "Not enough attempts",
+      "withPoints": "{status} · deviation {points} percentage points"
+    },
+    "trend": {
+      "label": "Trend",
+      "IMPROVING": "Improving",
+      "DECLINING": "Declining",
+      "FLAT": "Flat",
+      "NOT_ENOUGH": "Not enough attempts",
+      "withPoints": "{status} · {points} percentage points vs. first half"
+    },
+    "practicePlan": {
+      "label": "Next practice",
+      "questionCount": "{count, plural, one {# question} other {# questions}}"
     }
   }
 }

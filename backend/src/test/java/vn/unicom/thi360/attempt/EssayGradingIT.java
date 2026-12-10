@@ -29,7 +29,6 @@ import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.ReopenEssayRequest;
 import vn.unicom.thi360.attempt.api.SaveEssayDraftRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
@@ -1015,13 +1014,14 @@ class EssayGradingIT extends AbstractAttemptDsIT {
         UUID blankStudent = createStudent("essay-blank-claim");
         GrantOrderResult.Line blankGrant = grant(blankStudent, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt blankAttempt = startAndAwaitOpen(
-                blankStudent, UUID.randomUUID().toString(), blankGrant.entitlementId(), new PreChoiceInput("CA2", null));
+                blankStudent, UUID.randomUUID().toString(), blankGrant.entitlementId(), null);
         UUID blankSession = claimSession(blankStudent, blankAttempt.getId());
         List<AttemptPart> blankParts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(blankAttempt.getId());
         for (int idx = 0; idx < blankParts.size() - 1; idx++) {
             assertThat(performFinishPart(blankStudent, blankAttempt.getId(), blankParts.get(idx).getId(),
                     blankSession, new FinishPartRequest(List.of())).getResponse().getStatus()).isEqualTo(200);
         }
+        confirmChoiceAndAwaitOpen(blankStudent, blankAttempt.getId(), blankParts.getLast().getId(), blankSession, "CA2");
         assertThat(performSubmit(blankStudent, blankAttempt.getId(), UUID.randomUUID().toString(),
                 blankSession, new SubmitAttemptRequest(List.of())).getResponse().getStatus()).isEqualTo(200);
         drainAllOutbox();
@@ -1195,7 +1195,7 @@ class EssayGradingIT extends AbstractAttemptDsIT {
 
     private EssaySubmission submitSingleBcaEssay(UUID studentId, String html) throws Exception {
         GrantOrderResult.Line grant = grant(studentId, "DS-BCA-FULL-MINI", 2, List.of());
-        Attempt attempt = startAndAwaitOpen(studentId, UUID.randomUUID().toString(), grant.entitlementId(), new PreChoiceInput("CA2", null));
+        Attempt attempt = startAndAwaitOpen(studentId, UUID.randomUUID().toString(), grant.entitlementId(), null);
         UUID sessionId = claimSession(studentId, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
         AttemptItem essayItem = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId())
@@ -1213,6 +1213,7 @@ class EssayGradingIT extends AbstractAttemptDsIT {
             assertThat(fin.getResponse().getStatus()).isEqualTo(200);
         }
         AttemptPart lastPart = parts.getLast();
+        confirmChoiceAndAwaitOpen(studentId, attempt.getId(), lastPart.getId(), sessionId, "CA2");
         List<FinalAnswerChange> submitFinals = lastPart.getId().equals(essayItem.getPartId()) ? essayAnswer : List.of();
         MvcResult subRes = performSubmit(
                 studentId,

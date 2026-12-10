@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 import { StepTransition } from "@/components/motion/step-transition";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { getErrorStatus } from "@/lib/api/query-client";
+import { useListBackHref } from "@/lib/list-return";
 import { EXAM_EDITOR_TABS, type ExamEditorRoute, examTabFromPathname, examTabHref, examVersionsHref } from "../editor-tabs";
 import { useExam, useExamStructure } from "../queries";
 import { useExamCheck } from "../review-queries";
@@ -41,13 +42,14 @@ export function ExamEditorLayout({ examId, children }: { examId?: string; childr
 function ExamEditorCreateLayout({ children }: { children: ReactNode }) {
   const t = useTranslations("exams");
   const tCommon = useTranslations("common");
+  const backHref = useListBackHref("/exams");
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
 
   return (
     <div className="flex flex-col gap-5">
       <DetailHeader
         className={ACTIONS_SLOT_HIDE_EMPTY}
-        back={{ href: "/exams", label: tCommon("backTo.exams") }}
+        back={{ href: backHref, label: tCommon("backTo.exams") }}
         linkComponent={Link}
         title={t("create.title")}
         description={t("create.description")}
@@ -78,6 +80,7 @@ function ExamEditorExistingLayout({ examId, children }: { examId: string; childr
   const tForbidden = useTranslations("forbidden");
   const pathname = usePathname();
   const activeTab = examTabFromPathname(pathname);
+  const backHref = useListBackHref("/exams");
   const examQuery = useExam(examId);
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const [retriedError, setRetriedError] = useState<unknown>(null);
@@ -93,7 +96,7 @@ function ExamEditorExistingLayout({ examId, children }: { examId: string; childr
     return (
       <div className="flex flex-col gap-4">
         <Link
-          href="/exams"
+          href={backHref}
           className="inline-flex w-fit items-center gap-1.5 rounded-sm text-label font-medium text-text-secondary hover:text-text"
         >
           <ArrowLeft aria-hidden className="size-4" />
@@ -109,7 +112,7 @@ function ExamEditorExistingLayout({ examId, children }: { examId: string; childr
             action={
               forbidden || notFound ? (
                 <Button asChild variant="secondary">
-                  <Link href="/exams">{t("editor.backToList")}</Link>
+                  <Link href={backHref}>{t("editor.backToList")}</Link>
                 </Button>
               ) : (
                 <Button
@@ -177,6 +180,7 @@ function ExamEditorHeader({
 }) {
   const t = useTranslations("exams");
   const tCommon = useTranslations("common");
+  const backHref = useListBackHref("/exams");
   const format = useFormatter();
   const kindLabel = useKindLabel();
   useSetBreadcrumbLeaf(exam.code);
@@ -214,7 +218,7 @@ function ExamEditorHeader({
 
   return (
     <DetailHeader
-      back={{ href: "/exams", label: tCommon("backTo.exams") }}
+      back={{ href: backHref, label: tCommon("backTo.exams") }}
       linkComponent={Link}
       title={exam.name}
       titleProps={{ "data-exam-content": "" }}

@@ -970,142 +970,6 @@
         }
       }
     },
-    "prepare.preChoice.chooseSubjectsCount" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose {count} of {total} subjects"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chọn đúng {count} trong {total} môn"
-          }
-        }
-      }
-    },
-    "prepare.preChoice.chooseSubjectsProgress" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Selected {selected}/{total}"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đã chọn {selected}/{total}"
-          }
-        }
-      }
-    },
-    "prepare.preChoice.hintSelectOption" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Please select an option before starting."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vui lòng chọn một phương án trước khi bắt đầu."
-          }
-        }
-      }
-    },
-    "prepare.preChoice.hintSelectSubjects" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Please choose {count} subjects before starting."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vui lòng chọn đủ {count} môn trước khi bắt đầu."
-          }
-        }
-      }
-    },
-    "prepare.preChoice.legend" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pre-start selection"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Phương án trước khi bắt đầu"
-          }
-        }
-      }
-    },
-    "prepare.preChoice.selectedPathSummary" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Path {code}"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đường {code}"
-          }
-        }
-      }
-    },
-    "prepare.preChoice.subjectLegend" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select subjects"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chọn môn tự chọn"
-          }
-        }
-      }
-    },
-    "prepare.preChoice.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose before starting"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lựa chọn trước khi bắt đầu"
-          }
-        }
-      }
-    },
     "prepare.required" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1327,23 +1191,6 @@
         }
       }
     },
-    "prepare.startErrors.CHOICE_NOT_ALLOWED" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The selected option is not valid or not included in your purchase."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lựa chọn hiện tại không hợp lệ hoặc không thuộc phạm vi bạn đã mua."
-          }
-        }
-      }
-    },
     "prepare.startErrors.NO_ATTEMPTS_LEFT" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1391,23 +1238,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại."
-          }
-        }
-      }
-    },
-    "prepare.startErrors.SUBJECTS_INVALID" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The selected subjects are incomplete or invalid."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Danh sách môn đã chọn chưa đúng số lượng hoặc không hợp lệ."
           }
         }
       }

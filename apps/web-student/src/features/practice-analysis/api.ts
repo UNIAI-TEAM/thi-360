@@ -20,6 +20,15 @@ export type PracticeAnalysisFullScore = components["schemas"]["PracticeAnalysisF
 export type PracticeAnalysisSubjectRow = components["schemas"]["PracticeAnalysisSubjectRow"];
 export type PracticeAnalysisTopicRow = components["schemas"]["PracticeAnalysisTopicRow"];
 export type PracticeAnalysisNotice = components["schemas"]["PracticeAnalysisNotice"];
+export type PracticeAnalysisLevelView = components["schemas"]["PracticeAnalysisLevelView"];
+export type PracticeAnalysisExamLevel = components["schemas"]["PracticeAnalysisExamLevel"];
+export type PracticeAnalysisMissingSubject = components["schemas"]["PracticeAnalysisMissingSubject"];
+export type PracticeAnalysisQuestionTypeStat = components["schemas"]["PracticeAnalysisQuestionTypeStat"];
+export type PracticeAnalysisDifficultyStat = components["schemas"]["PracticeAnalysisDifficultyStat"];
+export type PracticeAnalysisStability = components["schemas"]["PracticeAnalysisStability"];
+export type PracticeAnalysisTrend = components["schemas"]["PracticeAnalysisTrend"];
+export type PracticeAnalysisPracticePlan = components["schemas"]["PracticeAnalysisPracticePlan"];
+export type PracticeAnalysisMissingStrandRef = components["schemas"]["PracticeAnalysisMissingStrandRef"];
 
 export type CommentaryResponse = components["schemas"]["CommentaryResponse"];
 export type CommentaryBlockStateDto = components["schemas"]["CommentaryBlockState"];

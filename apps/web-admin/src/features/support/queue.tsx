@@ -26,7 +26,6 @@ import {
 import { ArrowRight, Inbox, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { useLocale } from "next-intl";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { formatEventTime } from "@/features/audit/event-time";
@@ -37,6 +36,7 @@ import {
   FILTER_TOGGLES,
 } from "@/features/users/components/list-filters";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
+import { useListUrlState } from "@/lib/list-url-state";
 import { categories, cleanFilter, listHref, queueQuery, states } from "./filters";
 import {
   categoryLabel,
@@ -53,6 +53,7 @@ import {
   useDesk,
   type Desk,
 } from "./shared";
+import { SupportNavTabs } from "./support-nav-tabs";
 
 type QueueResponse = Awaited<ReturnType<typeof searchSupportQueue>>;
 type Item = NonNullable<QueueResponse["items"]>[number];
@@ -629,17 +630,24 @@ function QueueFilters({
   );
 }
 
+function parseSupportQueueSearch(search: string): string {
+  return cleanFilter(new URLSearchParams(search)).toString();
+}
+
+function serializeSupportQueueSearch(filters: string): string {
+  return cleanFilter(new URLSearchParams(filters)).toString();
+}
+
 export function Queue() {
   const desk = useDesk();
   const { t, client, user } = desk;
   const locale = useLocale();
-  const router = useRouter();
-  const searchParamsString = useSearchParams().toString();
-  const params = useMemo(
-    () => cleanFilter(new URLSearchParams(searchParamsString)),
-    [searchParamsString],
-  );
-  const filters = params.toString();
+  const { state: filters, replace: replaceFilters } = useListUrlState<string>({
+    listPath: "/support",
+    parse: parseSupportQueueSearch,
+    serialize: serializeSupportQueueSearch,
+  });
+  const params = useMemo(() => new URLSearchParams(filters), [filters]);
   const filtersRef = useRef(filters);
   useEffect(() => {
     filtersRef.current = filters;
@@ -673,9 +681,9 @@ export function Queue() {
       }
       const cleaned = cleanFilter(next).toString();
       filtersRef.current = cleaned;
-      router.replace(listHref(cleaned), { scroll: false });
+      replaceFilters(cleaned);
     },
-    [router],
+    [replaceFilters],
   );
 
   if (!user) return <Notice desk={desk} />;
@@ -699,6 +707,7 @@ export function Queue() {
   return (
     <section className="flex w-full min-w-0 flex-col gap-5 break-words">
       <PageHeader title={t("queue")} description={t("queueDescription")} />
+      <SupportNavTabs active="tickets" />
       <Card padding="md" className="@container space-y-3">
         <StatusFilterTabs
           legend={t("state")}

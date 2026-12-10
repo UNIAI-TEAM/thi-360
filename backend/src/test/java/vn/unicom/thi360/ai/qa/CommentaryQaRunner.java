@@ -36,13 +36,22 @@ import vn.unicom.thi360.ai.support.FakeAiProvider;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisBasis;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisScope;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.BasisItem;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.DifficultySummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.ExamLevelSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.FocusTarget;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LabelCode;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LabelSummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LevelSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingStrand;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingStrandRefSummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingSubjectSummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PracticePlanSummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.QuestionTypeSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.Range;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.StabilitySummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.StrengthTarget;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.TargetKind;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.TrendSummary;
 
 @Tag("ai-qa")
 class CommentaryQaRunner {
@@ -87,6 +96,128 @@ class CommentaryQaRunner {
         }
     }
 
+    record LevelSpec(String code, Double rate, Double wilsonLower, Double wilsonUpper) {
+        LevelSummary toLevelSummary() {
+            return new LevelSummary(code, rate, wilsonLower, wilsonUpper);
+        }
+    }
+
+    record MissingSubjectSpec(
+            UUID subjectItemId,
+            String code,
+            String nameVi,
+            String nameEn,
+            String reason) {
+        MissingSubjectSummary toMissingSubjectSummary() {
+            return new MissingSubjectSummary(subjectItemId, code, nameVi, nameEn, reason);
+        }
+    }
+
+    record ExamLevelSpec(LevelSpec level, List<MissingSubjectSpec> missingSubjects) {
+        ExamLevelSpec {
+            missingSubjects = missingSubjects == null ? List.of() : List.copyOf(missingSubjects);
+        }
+
+        ExamLevelSummary toExamLevelSummary() {
+            return new ExamLevelSummary(
+                    level == null ? null : level.toLevelSummary(),
+                    missingSubjects.stream().map(MissingSubjectSpec::toMissingSubjectSummary).toList());
+        }
+    }
+
+    record QuestionTypeSpec(
+            String questionType,
+            int sampleQuestions,
+            int correct,
+            int partial,
+            int wrong,
+            Double rate,
+            LevelSpec level,
+            LabelSpec label,
+            int missingQuestions) {
+        QuestionTypeSummary toQuestionTypeSummary() {
+            return new QuestionTypeSummary(
+                    questionType,
+                    sampleQuestions,
+                    correct,
+                    partial,
+                    wrong,
+                    rate,
+                    level == null ? null : level.toLevelSummary(),
+                    label == null ? null : label.toLabelSummary(),
+                    missingQuestions);
+        }
+    }
+
+    record DifficultySpec(
+            String levelCode,
+            UUID levelItemId,
+            String nameVi,
+            String nameEn,
+            int sampleQuestions,
+            int correct,
+            double rate,
+            LevelSpec level) {
+        DifficultySummary toDifficultySummary() {
+            return new DifficultySummary(
+                    levelCode,
+                    levelItemId,
+                    nameVi,
+                    nameEn,
+                    sampleQuestions,
+                    correct,
+                    rate,
+                    level == null ? null : level.toLevelSummary());
+        }
+    }
+
+    record StabilitySpec(String code, Double stdDevPoints, int attemptCount) {
+        StabilitySummary toStabilitySummary() {
+            return new StabilitySummary(code, stdDevPoints, attemptCount);
+        }
+    }
+
+    record TrendSpec(String code, Double deltaPoints, int attemptCount) {
+        TrendSummary toTrendSummary() {
+            return new TrendSummary(code, deltaPoints, attemptCount);
+        }
+    }
+
+    record MissingStrandRefSpec(String strandKey, String name, int missingCount) {
+        MissingStrandRefSummary toSummary() {
+            return new MissingStrandRefSummary(strandKey, name, missingCount);
+        }
+    }
+
+    record PracticePlanSpec(
+            String kind,
+            Integer questionCount,
+            String levelCode,
+            List<String> questionTypes,
+            Integer missingQuestions,
+            Integer missingAttempts,
+            List<MissingStrandRefSpec> missingStrands,
+            boolean coverageUnknown) {
+        PracticePlanSpec {
+            questionTypes = questionTypes == null ? null : List.copyOf(questionTypes);
+            missingStrands = missingStrands == null ? null : List.copyOf(missingStrands);
+        }
+
+        PracticePlanSummary toPracticePlanSummary() {
+            return new PracticePlanSummary(
+                    kind,
+                    questionCount,
+                    levelCode,
+                    questionTypes,
+                    missingQuestions,
+                    missingAttempts,
+                    missingStrands == null
+                            ? null
+                            : missingStrands.stream().map(MissingStrandRefSpec::toSummary).toList(),
+                    coverageUnknown);
+        }
+    }
+
     record BasisQuestionSpec(
             String outcome,
             List<String> leafNamesVi,
@@ -115,7 +246,9 @@ class CommentaryQaRunner {
             int partialCount,
             int wrongCount,
             double wilsonUpper,
-            List<BasisQuestionSpec> basisQuestions) {
+            List<BasisQuestionSpec> basisQuestions,
+            LevelSpec level,
+            PracticePlanSpec practicePlan) {
         FocusTargetSpec {
             basisQuestions = basisQuestions == null ? List.of() : List.copyOf(basisQuestions);
         }
@@ -139,7 +272,8 @@ class CommentaryQaRunner {
             int sampleQuestionCount,
             int sampleAttemptCount,
             int correctCount,
-            double wilsonLower) {
+            double wilsonLower,
+            LevelSpec level) {
         UUID targetId() {
             return kind == TargetKind.TOPIC && topicItemId != null ? topicItemId : subjectItemId;
         }
@@ -160,10 +294,19 @@ class CommentaryQaRunner {
             boolean crossSubjectPriorityEnabled,
             LabelSpec scopeLabel,
             List<FocusTargetSpec> focusTargets,
-            List<StrengthTargetSpec> strengthTargets) {
+            List<StrengthTargetSpec> strengthTargets,
+            LevelSpec scopeLevel,
+            ExamLevelSpec examLevel,
+            List<QuestionTypeSpec> questionTypeStats,
+            List<DifficultySpec> difficultyStats,
+            StabilitySpec stability,
+            TrendSpec trend,
+            PracticePlanSpec practicePlan) {
         ContextSpec {
             focusTargets = focusTargets == null ? List.of() : List.copyOf(focusTargets);
             strengthTargets = strengthTargets == null ? List.of() : List.copyOf(strengthTargets);
+            questionTypeStats = questionTypeStats == null ? null : List.copyOf(questionTypeStats);
+            difficultyStats = difficultyStats == null ? null : List.copyOf(difficultyStats);
         }
     }
 
@@ -231,7 +374,9 @@ class CommentaryQaRunner {
                         ft.partialCount(),
                         ft.wrongCount(),
                         ft.wilsonUpper(),
-                        targetItems);
+                        targetItems,
+                        ft.level() == null ? null : ft.level().toLevelSummary(),
+                        ft.practicePlan() == null ? null : ft.practicePlan().toPracticePlanSummary());
                 focusTargets.add(focusTarget);
                 focusContexts.add(new FocusTargetContext(focusTarget, selectedQuestions));
             }
@@ -251,7 +396,8 @@ class CommentaryQaRunner {
                             st.sampleQuestionCount(),
                             st.sampleAttemptCount(),
                             st.correctCount(),
-                            st.wilsonLower()))
+                            st.wilsonLower(),
+                            st.level() == null ? null : st.level().toLevelSummary()))
                     .toList();
 
             Double completionRate = context.countableCount() > 0
@@ -268,7 +414,7 @@ class CommentaryQaRunner {
 
             AnalysisBasis basis = new AnalysisBasis(
                     stableUuid("qa-run:" + id),
-                    1,
+                    2,
                     "qa-digest-" + id,
                     scope,
                     rangeFrom,
@@ -290,7 +436,18 @@ class CommentaryQaRunner {
                     focusTargets,
                     strengthTargets,
                     allBasisItems,
-                    Set.of(attemptId));
+                    Set.of(attemptId),
+                    context.scopeLevel() == null ? null : context.scopeLevel().toLevelSummary(),
+                    context.examLevel() == null ? null : context.examLevel().toExamLevelSummary(),
+                    context.questionTypeStats() == null
+                            ? null
+                            : context.questionTypeStats().stream().map(QuestionTypeSpec::toQuestionTypeSummary).toList(),
+                    context.difficultyStats() == null
+                            ? null
+                            : context.difficultyStats().stream().map(DifficultySpec::toDifficultySummary).toList(),
+                    context.stability() == null ? null : context.stability().toStabilitySummary(),
+                    context.trend() == null ? null : context.trend().toTrendSummary(),
+                    context.practicePlan() == null ? null : context.practicePlan().toPracticePlanSummary());
 
             String scopeKey = CommentaryContext.scopeKeyOf(ownerId, scope, locale);
             String fingerprint = "qa-fp-" + id;
@@ -351,9 +508,15 @@ class CommentaryQaRunner {
         for (CommentaryQaCase qaCase : cases) {
             assertThat(markdown).contains("| " + qaCase.id() + " |");
         }
-        assertThat(markdown).contains("CAUSE_SPECULATION_SYNONYM");
-        assertThat(markdown).contains("WRONG_TOPIC_METRIC");
-        assertThat(markdown).contains("INSUFFICIENT_SAMPLE_RECOMMENDATION");
+        assertThat(markdown)
+                .contains("CAUSE_SPECULATION_SYNONYM")
+                .contains("WRONG_TOPIC_METRIC")
+                .contains("INSUFFICIENT_SAMPLE_RECOMMENDATION")
+                .contains("TREND_DIRECTION_REVERSAL")
+                .contains("WRONG_PRACTICE_PLAN_METRIC")
+                .contains("LEVEL_STATED_FOR_NOT_ENOUGH")
+                .contains("TREND_NON_NOT_ENOUGH_CLAIM")
+                .contains("SUMMARY_LEVEL_MISMATCH");
         assertNoSecretLeaked(markdown, jsonReport, targets);
 
         if (fakeMode) {
@@ -429,7 +592,7 @@ class CommentaryQaRunner {
         }
 
         return new QaRunReport(
-                "Nhận xét phân tích luyện thi (R-10 / AC-61)",
+                "Nhận xét phân tích luyện thi (R-10, R-21 / AC-61, AC-100)",
                 Instant.now(),
                 targets.fakeMode(),
                 targets.mainTarget().model(),

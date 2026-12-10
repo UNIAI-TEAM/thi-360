@@ -215,14 +215,6 @@ enum PlayerTestFixtures {
 
     static func makeMetadata(from prepare: AttemptPrepareResponse, entitlementId: String = "ent-1") -> PartChoiceMetadata {
         var subjects: [String: Components.Schemas.ChoiceSubjectView] = [:]
-        for opt in prepare.preChoice?.options ?? [] {
-            for s in opt.subjects ?? [] {
-                if let c = s.code, !c.isEmpty {
-                    subjects[c] = s
-                    subjects[c.uppercased()] = s
-                }
-            }
-        }
         for choice in prepare.afterStartChoices {
             for opt in choice.options ?? [] {
                 for s in opt.subjects ?? [] {

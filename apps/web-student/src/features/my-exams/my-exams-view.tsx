@@ -6,9 +6,18 @@ import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import { Compass, FileText, Package, Search, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StudentStateFilter } from "@/components/student-state-filter";
-import { selectShelf, shelfStates, type ShelfState } from "./shelf-filter";
+import { useRecordListReturn } from "@/lib/list-return";
+import {
+  buildMyExamsHref,
+  MY_EXAMS_PATH,
+  parseShelfSearchParams,
+  selectShelf,
+  shelfStates,
+  type ShelfState,
+} from "./shelf-filter";
 import type { StudentSession } from "@/features/session/api";
 import { coarseTextHitArea } from "@/lib/styles";
 import { loadMyExams, MY_EXAMS_QUERY_KEY, type MyExamsLoader } from "./api";
@@ -58,6 +67,8 @@ function BundleGroupThumb({ coverUrl }: { coverUrl?: string | null }) {
   );
 }
 
+const SEARCH_DEBOUNCE_MS = 300;
+
 export function MyExamsView({
   session,
   loadExams = loadMyExams,
@@ -69,6 +80,57 @@ export function MyExamsView({
   const bundleT = useTranslations("bundle");
   const common = useTranslations("common");
   const locale = useLocale();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const searchParamsKey = searchParams.toString();
+  const urlFilter = useMemo(
+    () => parseShelfSearchParams(new URLSearchParams(searchParamsKey)),
+    [searchParamsKey],
+  );
+  const state = urlFilter.state;
+  const [term, setTerm] = useState(urlFilter.q);
+  const pushedQRef = useRef(urlFilter.q);
+  const latestStateRef = useRef(state);
+  useEffect(() => {
+    latestStateRef.current = state;
+  }, [state]);
+
+  const setState = useCallback(
+    (nextState: ShelfState) => {
+      latestStateRef.current = nextState;
+      const trimmed = term.trim();
+      pushedQRef.current = trimmed;
+      router.replace(buildMyExamsHref({ state: nextState, q: trimmed }), { scroll: false });
+    },
+    [router, term],
+  );
+
+  useEffect(() => {
+    const trimmed = term.trim();
+    if (trimmed === pushedQRef.current && trimmed === urlFilter.q) return;
+    const handle = window.setTimeout(() => {
+      pushedQRef.current = trimmed;
+      router.replace(buildMyExamsHref({ state: latestStateRef.current, q: trimmed }), { scroll: false });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(handle);
+  }, [router, term, urlFilter.q]);
+
+  useEffect(() => {
+    if (urlFilter.q !== pushedQRef.current) {
+      pushedQRef.current = urlFilter.q;
+      setTerm(urlFilter.q);
+    }
+  }, [urlFilter.q]);
+
+  const clearFilters = useCallback(() => {
+    pushedQRef.current = "";
+    latestStateRef.current = "ALL";
+    setTerm("");
+    router.replace(MY_EXAMS_PATH, { scroll: false });
+  }, [router]);
+
+  useRecordListReturn(MY_EXAMS_PATH, buildMyExamsHref({ state, q: term }));
 
   const examsQuery = useQuery({
     queryKey: MY_EXAMS_QUERY_KEY(session.id),
@@ -79,8 +141,6 @@ export function MyExamsView({
   const items = examsQuery.data?.items;
   const checkingCards = items?.filter((item) => item.state === "CHECKING") ?? [];
   const ownedCards = items?.filter((item) => item.state !== "CHECKING") ?? [];
-  const [state, setState] = useState<ShelfState>("ALL");
-  const [term, setTerm] = useState("");
   const matches = selectShelf(ownedCards, state, term);
   const { bundleGroups, standaloneCards } = groupMyExams(matches);
 
@@ -209,7 +269,7 @@ export function MyExamsView({
           )}
           {ownedCards.length > 0 && matches.length === 0 && (
             <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-5">
-              {t("filter.noMatch")}<Button variant="secondary" onClick={() => { setState("ALL"); setTerm(""); }}>{t("filter.clear")}</Button>
+              {t("filter.noMatch")}<Button variant="secondary" onClick={clearFilters}>{t("filter.clear")}</Button>
             </div>
           )}
           {checkingCards.length > 0 && (

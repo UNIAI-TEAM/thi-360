@@ -2,9 +2,10 @@
 
 import { AlertCircle, ArrowLeft, ExternalLink, RefreshCw, Users } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { type ComponentProps, useCallback, useEffect, useMemo, useRef } from "react";
+import { type ComponentProps, useCallback, useEffect, useMemo } from "react";
+import { useListBackHref } from "@/lib/list-return";
+import { useListUrlState } from "@/lib/list-url-state";
 
 import {
   Button,
@@ -44,27 +45,34 @@ const DEFAULT_PAGE_SIZE = 20;
 const DEFAULT_SORT = "lastPaidAt,desc";
 const BUYER_SORT_FIELDS = new Set(["lastPaidAt", "userId", "purchaseCount", "username"]);
 
-function parseParams(sp: ReturnType<typeof useSearchParams>): {
+const BUYER_FILTER_PARAMS = ["exam", "page", "size", "sort"] as const;
+
+interface OrderBuyersUrlState {
   examId: string;
-  query: ExamBuyersQueryParams;
-} {
+  page: number;
+  size: number;
+  sort: string;
+}
+
+function parseParams(search: string): OrderBuyersUrlState {
+  const sp = new URLSearchParams(search);
   const examId = sp.get("exam") ?? "";
   const rawPage = Number(sp.get("page") ?? "0");
   const page = Number.isInteger(rawPage) && rawPage >= 0 ? rawPage : 0;
   const rawSize = Number(sp.get("size") ?? String(DEFAULT_PAGE_SIZE));
   const size = Number.isInteger(rawSize) && rawSize >= 1 && rawSize <= 100 ? rawSize : DEFAULT_PAGE_SIZE;
   const sort = parseAllowedSort(sp.get("sort"), BUYER_SORT_FIELDS, DEFAULT_SORT);
-  return { examId, query: { page, size, sort } };
+  return { examId, page, size, sort };
 }
 
-function buildSearchString(examId: string, query: ExamBuyersQueryParams): string {
-  const next = new URLSearchParams();
-  if (examId) next.set("exam", examId);
-  if (query.page > 0) next.set("page", String(query.page));
-  if (query.size !== DEFAULT_PAGE_SIZE) next.set("size", String(query.size));
-  if (query.sort !== DEFAULT_SORT) next.set("sort", query.sort);
-  const str = next.toString();
-  return str ? `?${str}` : "";
+function buildSearchString(state: OrderBuyersUrlState, baseSearch = ""): string {
+  const next = new URLSearchParams(baseSearch);
+  for (const key of BUYER_FILTER_PARAMS) next.delete(key);
+  if (state.examId) next.set("exam", state.examId);
+  if (state.page > 0) next.set("page", String(state.page));
+  if (state.size !== DEFAULT_PAGE_SIZE) next.set("size", String(state.size));
+  if (state.sort !== DEFAULT_SORT) next.set("sort", state.sort);
+  return next.toString();
 }
 
 function sumBuyerPaidVnd(row: ExamBuyerRow): number {
@@ -75,16 +83,20 @@ export function OrderBuyersView() {
   const t = useTranslations("orders");
   const tErrors = useTranslations("orders.errors");
   const locale = useLocale();
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
   const permissions = usePermissions();
+  const ordersBackHref = useListBackHref("/orders");
 
-  const { examId, query: params } = useMemo(() => parseParams(searchParams), [searchParams]);
-  const stateRef = useRef({ examId, params });
-  useEffect(() => {
-    stateRef.current = { examId, params };
-  }, [examId, params]);
+  const { state: urlState, update: updateUrlState } = useListUrlState<OrderBuyersUrlState>({
+    listPath: "/orders/buyers",
+    parse: parseParams,
+    serialize: buildSearchString,
+  });
+
+  const examId = urlState.examId;
+  const params = useMemo<ExamBuyersQueryParams>(
+    () => ({ page: urlState.page, size: urlState.size, sort: urlState.sort }),
+    [urlState.page, urlState.size, urlState.sort],
+  );
 
   const canViewExams = !permissions.isLoading && permissions.can("EXAM.VIEW");
   const adminExamsQuery = useAdminExamsForFilterQuery(canViewExams);
@@ -97,11 +109,9 @@ export function OrderBuyersView() {
 
   const updateUrl = useCallback(
     (nextExamId: string, nextQuery: Partial<ExamBuyersQueryParams>) => {
-      const merged: ExamBuyersQueryParams = { ...stateRef.current.params, ...nextQuery };
-      stateRef.current = { examId: nextExamId, params: merged };
-      router.replace(`${pathname}${buildSearchString(nextExamId, merged)}`, { scroll: false });
+      updateUrlState({ examId: nextExamId, ...nextQuery });
     },
-    [pathname, router],
+    [updateUrlState],
   );
 
   const totalPages = buyersQuery.data?.totalPages ?? 0;
@@ -256,7 +266,7 @@ export function OrderBuyersView() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="secondary" size="sm">
-              <Link href="/orders">
+              <Link href={ordersBackHref}>
                 <ArrowLeft aria-hidden="true" />
                 <span>{t("nav.backToOrders")}</span>
               </Link>

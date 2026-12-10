@@ -24,8 +24,9 @@ import {
 import { Search, TriangleAlert, Users } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
+import { useDebouncedSearch, useListUrlState } from "@/lib/list-url-state";
 import {
   listAllRoles,
   listRoles as defaultListRoles,
@@ -59,6 +60,50 @@ export interface RoleUsersTabProps {
  * Tab "Người dùng theo vai trò" (UNI-2892): chọn một vai trò ở khung trái, khung phải liệt kê tài khoản đang giữ vai
  * trò đó. Bố cục hai khung giống tab "Người dùng theo quyền". Tên tài khoản dẫn tới trang chi tiết, tab Vai trò & quyền.
  */
+const ROLE_USERS_PAGE_SIZES = [10, 20, 50];
+const ROLE_USERS_FILTER_PARAMS = ["q", "status", "page", "size"] as const;
+
+interface RoleUsersTabFilters {
+  q: string;
+  status: "ALL" | UserStatus;
+  page: number;
+  size: number;
+}
+
+function parseRoleUsersFilters(search: string): RoleUsersTabFilters {
+  const sp = new URLSearchParams(search);
+  const rawStatus = sp.get("status");
+  const status: "ALL" | UserStatus =
+    rawStatus === "ACTIVE" || rawStatus === "INACTIVE" ? rawStatus : "ALL";
+  const page = Number.parseInt(sp.get("page") ?? "", 10);
+  const size = Number.parseInt(sp.get("size") ?? "", 10);
+  return {
+    q: sp.get("q")?.trim() ?? "",
+    status,
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    size: ROLE_USERS_PAGE_SIZES.includes(size) ? size : 20,
+  };
+}
+
+function serializeRoleUsersFilters(filters: RoleUsersTabFilters, baseSearch = ""): string {
+  const sp = new URLSearchParams(baseSearch);
+  for (const key of ROLE_USERS_FILTER_PARAMS) sp.delete(key);
+  if (filters.q.trim()) sp.set("q", filters.q.trim());
+  if (filters.status !== "ALL") sp.set("status", filters.status);
+  if (filters.page > 1) sp.set("page", String(filters.page));
+  if (filters.size !== 20) sp.set("size", String(filters.size));
+  return sp.toString();
+}
+
+function applyRoleUsersFiltersPatch(
+  current: RoleUsersTabFilters,
+  patch: Partial<RoleUsersTabFilters>,
+): RoleUsersTabFilters {
+  const next = { ...current, ...patch };
+  if (patch.page === undefined) next.page = 1;
+  return next;
+}
+
 export function RoleUsersTab({
   selectedRoleCode,
   onSelectRole,
@@ -71,10 +116,15 @@ export function RoleUsersTab({
   const rbacT: RbacTranslator = (key, values) => t(key, values);
 
   const [roleSearch, setRoleSearch] = useState("");
-  const [accountSearch, setAccountSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | UserStatus>("ALL");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const { state: filters, update: updateFilters } = useListUrlState<RoleUsersTabFilters>({
+    listPath: "/rbac/role-users",
+    parse: parseRoleUsersFilters,
+    serialize: serializeRoleUsersFilters,
+    applyPatch: applyRoleUsersFiltersPatch,
+  });
+  const { q: accountSearch, status: statusFilter, page, size: pageSize } = filters;
+  const commitAccountSearch = useCallback((q: string) => updateFilters({ q }), [updateFilters]);
+  const accountSearchField = useDebouncedSearch(accountSearch, commitAccountSearch);
 
   const rolesQuery = useQuery({
     queryKey: rbacKeys.allRoles(),
@@ -319,7 +369,7 @@ export function RoleUsersTab({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => {
-                      setPage(1);
+                      updateFilters({ page: 1 });
                       onSelectRole?.(role.code);
                     }}
                     className={cn(
@@ -372,13 +422,10 @@ export function RoleUsersTab({
             <span>{t("permissionUsers.filterSearchLabel")}</span>
             <Input
               type="search"
-              value={accountSearch}
+              value={accountSearchField.value}
               leadingIcon={<Search />}
               placeholder={t("permissionUsers.filterAccountPlaceholder")}
-              onChange={(event) => {
-                setAccountSearch(event.target.value);
-                setPage(1);
-              }}
+              onChange={(event) => accountSearchField.onChange(event.target.value)}
             />
           </label>
           <div className="flex min-w-0 flex-col gap-1.5 @xl:min-w-[150px] @xl:flex-[1_1_150px]">
@@ -388,8 +435,10 @@ export function RoleUsersTab({
               value={statusFilter}
               options={statusOptions}
               onValueChange={(next) => {
-                setStatusFilter(next as "ALL" | UserStatus);
-                setPage(1);
+                updateFilters({
+                  status: next as "ALL" | UserStatus,
+                  q: accountSearchField.flush(),
+                });
               }}
             />
           </div>
@@ -433,11 +482,8 @@ export function RoleUsersTab({
               page={page}
               pageSize={pageSize}
               total={totalUsers}
-              onPageChange={setPage}
-              onPageSizeChange={(nextSize) => {
-                setPageSize(nextSize);
-                setPage(1);
-              }}
+              onPageChange={(nextPage) => updateFilters({ page: nextPage })}
+              onPageSizeChange={(nextSize) => updateFilters({ size: nextSize })}
               labels={{
                 nav: t("rolesTab.pagination.nav"),
                 previous: t("rolesTab.pagination.previous"),

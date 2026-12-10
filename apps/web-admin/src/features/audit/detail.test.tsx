@@ -6,6 +6,7 @@ import en from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { Detail } from "./detail";
 import { clearAuditNavigationHistory, recordAuditNavigation } from "./shared";
+import { rememberListUrl } from "@/lib/list-return";
 
 const routerMocks = vi.hoisted(() => ({
   push: vi.fn(),
@@ -161,5 +162,24 @@ it("renders English labels and handles SYSTEM actor without leaking actor UUID",
   );
   expect(routerMocks.replace).toHaveBeenCalledWith(
     expect.stringContaining(`#event-${EVENT_ID}`),
+  );
+});
+
+it("falls back to remembered /audit URL when event detail is opened without query filters", async () => {
+  rememberListUrl("/audit", "/audit?module=commerce&outcome=FAILURE");
+  vi.spyOn(api, "getAuditTraceEventDetail").mockResolvedValue({
+    id: EVENT_ID,
+    occurredAt: "2026-12-08T01:02:03Z",
+    actorType: "SYSTEM",
+    module: "commerce",
+    action: "ORDER_FAILED",
+    outcome: "FAILURE",
+  });
+
+  renderWithProviders(<Detail id={EVENT_ID} search="" />, { locale: "en", messages: en });
+  const backLink = await screen.findByRole("link", { name: "Audit log" });
+  expect(backLink).toHaveAttribute(
+    "href",
+    `/audit?module=commerce&outcome=FAILURE#event-${EVENT_ID}`,
   );
 });

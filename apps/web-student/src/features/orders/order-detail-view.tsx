@@ -23,6 +23,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { SupportEntry } from "@/features/support/entry-link";
 import { useEffect, useRef, useState } from "react";
+import { ListReturnLink } from "@/components/list-return-link";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { withCallbackUrl } from "@/features/account/account-links";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
@@ -44,6 +45,7 @@ import {
   formatDateTime,
   formatOrderSupportSummary,
   formatTimeOnly,
+  hasUnsettledPayment,
   mapHistoryActorKey,
   mapOrderActionError,
   mapVnpayResponseCode,
@@ -147,6 +149,9 @@ export function OrderDetailView({
       : { kind: "none" };
 
   const order = orderQuery.data;
+  const hasUnsettledOrderPayment = Boolean(
+    order && order.state === "PENDING_PAYMENT" && hasUnsettledPayment(order),
+  );
   const isOrderNotFound =
     orderQuery.isError &&
     orderQuery.error instanceof ApiStatusError &&
@@ -255,7 +260,7 @@ export function OrderDetailView({
     if (error === "PRODUCT_DISCONTINUED" || error === "PRODUCT_NOT_FOUND") {
       return (
         <Button asChild variant="secondary" size="sm" className={coarseTextHitArea}>
-          <Link href="/exams">{t("actions.toCatalog")}</Link>
+          <ListReturnLink listPath="/exams">{t("actions.toCatalog")}</ListReturnLink>
         </Button>
       );
     }
@@ -267,8 +272,8 @@ export function OrderDetailView({
       <StudentHeader account={account} />
 
       <main className={cn(studentContainer, "flex flex-col gap-6 py-10")}>
-        <Link
-          href="/account/orders"
+        <ListReturnLink
+          listPath="/account/orders"
           className={cn(
             "inline-flex min-h-11 items-center gap-1.5 self-start rounded-sm font-medium text-primary-text hover:underline",
             focusRing,
@@ -276,7 +281,7 @@ export function OrderDetailView({
         >
           <ArrowLeft aria-hidden className="size-4" />
           {t("backToList")}
-        </Link>
+        </ListReturnLink>
 
         {sessionQuery.isLoading && (
           <div role="status" aria-busy="true" aria-label={common("loading")} className="flex flex-col gap-4">
@@ -344,7 +349,7 @@ export function OrderDetailView({
                 </Link>
               </Button>
               <Button asChild>
-                <Link href="/account/orders">{t("notFound.backToOrders")}</Link>
+                <ListReturnLink listPath="/account/orders">{t("notFound.backToOrders")}</ListReturnLink>
               </Button>
             </div>
           </div>
@@ -497,6 +502,28 @@ export function OrderDetailView({
                       : t("paidCheckingSupportPending", { code: order.code, pending: support("pending") })}
                   </span>
                 </div>
+              </div>
+            )}
+
+            {hasUnsettledOrderPayment && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning bg-warning-bg px-4 py-3.5 text-warning"
+              >
+                <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
+                  <Clock aria-hidden className="mt-0.5 size-4.5 shrink-0" />
+                  <div className="flex flex-col gap-1 text-body text-text-secondary">
+                    <strong className="font-semibold text-warning">
+                      {t("pendingChecking", { code: order.code })}
+                    </strong>
+                    <span>{t("pendingCheckingDescription")}</span>
+                  </div>
+                </div>
+                <Button asChild variant="secondary" size="sm" className="shrink-0">
+                  <Link href={`/checkout/result?order=${encodeURIComponent(order.code)}&state=checking`}>
+                    {t("actions.viewPaymentStatus")}
+                  </Link>
+                </Button>
               </div>
             )}
 

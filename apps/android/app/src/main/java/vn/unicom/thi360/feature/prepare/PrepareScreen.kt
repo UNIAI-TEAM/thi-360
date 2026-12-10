@@ -19,18 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import vn.unicom.thi360.core.ui.Thi360Button as Button
@@ -47,7 +42,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -60,7 +54,6 @@ import vn.unicom.thi360.R
 import vn.unicom.thi360.core.config.SupportContact
 import vn.unicom.thi360.core.network.generated.model.AfterStartChoiceView
 import vn.unicom.thi360.core.network.generated.model.AttemptPrepareResponse
-import vn.unicom.thi360.core.network.generated.model.ChoiceOptionView
 import vn.unicom.thi360.core.network.generated.model.ListeningPolicyView
 import vn.unicom.thi360.core.network.generated.model.OmittedGroupView
 import vn.unicom.thi360.core.network.generated.model.PreparePartView
@@ -87,8 +80,6 @@ fun PrepareScreen(
     onBack: () -> Unit,
     onMyExams: () -> Unit,
     onRetryLoad: () -> Unit,
-    onSelectOption: (String) -> Unit,
-    onToggleSubject: (String) -> Unit,
     onStartAttempt: () -> Unit,
     onContinueAttempt: (UUID) -> Unit,
     onRetryWaiting: () -> Unit,
@@ -106,7 +97,7 @@ fun PrepareScreen(
         val firstPartName = ctx?.firstPartName ?: orderedParts.firstOrNull()?.name
         val firstPartMinutes = ctx?.firstPartMinutes ?: loadedResponse?.let { resp ->
             if (resp.timing == AttemptPrepareResponse.Timing.SHARED) {
-                PrepareMetrics.of(resp, state.selection).durationMinutes
+                PrepareMetrics.of(resp).durationMinutes
             } else {
                 orderedParts.firstOrNull()?.durationMinutes
             }
@@ -157,13 +148,10 @@ fun PrepareScreen(
         ) { response ->
             PrepareLoadedBody(
                 response = response,
-                selection = state.selection,
                 gate = state.gate,
                 startState = state.start,
                 supportContact = supportContact,
                 onMyExams = onMyExams,
-                onSelectOption = onSelectOption,
-                onToggleSubject = onToggleSubject,
                 onStartAttempt = onStartAttempt,
                 onContinueAttempt = onContinueAttempt,
                 formulaEngine = formulaEngine,
@@ -340,13 +328,10 @@ private fun PrepareFailedView(
 @Composable
 private fun PrepareLoadedBody(
     response: AttemptPrepareResponse,
-    selection: PreChoiceSelection,
     gate: StartGate,
     startState: StartState,
     supportContact: SupportContact,
     onMyExams: () -> Unit,
-    onSelectOption: (String) -> Unit,
-    onToggleSubject: (String) -> Unit,
     onStartAttempt: () -> Unit,
     onContinueAttempt: (UUID) -> Unit,
     formulaEngine: FormulaEngine?,
@@ -361,10 +346,10 @@ private fun PrepareLoadedBody(
     val orderedParts = remember(response.parts) {
         response.parts.sortedBy { it.ord ?: 0 }
     }
-    val metrics = remember(response, selection) {
-        PrepareMetrics.of(response, selection)
+    val metrics = remember(response) {
+        PrepareMetrics.of(response)
     }
-    val showPreChoice = response.preChoice != null && gate !is StartGate.InProgress
+    val showNoServingOption = gate == StartGate.NoServingOption
 
     LazyColumn(
         modifier = Modifier
@@ -392,16 +377,8 @@ private fun PrepareLoadedBody(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            if (showPreChoice) {
-                                PreChoiceCard(
-                                    response = response,
-                                    selection = selection,
-                                    metrics = metrics,
-                                    supportContact = supportContact,
-                                    locale = locale,
-                                    onSelectOption = onSelectOption,
-                                    onToggleSubject = onToggleSubject,
-                                )
+                            if (showNoServingOption) {
+                                NoServingOptionBanner(supportContact = supportContact)
                             }
                             StructureCard(
                                 response = response,
@@ -436,17 +413,9 @@ private fun PrepareLoadedBody(
                 )
             }
         } else {
-            if (showPreChoice) {
-                item(key = "prepare_pre_choice") {
-                    PreChoiceCard(
-                        response = response,
-                        selection = selection,
-                        metrics = metrics,
-                        supportContact = supportContact,
-                        locale = locale,
-                        onSelectOption = onSelectOption,
-                        onToggleSubject = onToggleSubject,
-                    )
+            if (showNoServingOption) {
+                item(key = "prepare_no_serving_option") {
+                    NoServingOptionBanner(supportContact = supportContact)
                 }
             }
 
@@ -588,367 +557,55 @@ private fun PrepareHeaderBlock(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PreChoiceCard(
-    response: AttemptPrepareResponse,
-    selection: PreChoiceSelection,
-    metrics: SelectedPathMetrics,
-    supportContact: SupportContact,
-    locale: AppLocale,
-    onSelectOption: (String) -> Unit,
-    onToggleSubject: (String) -> Unit,
-) {
+private fun NoServingOptionBanner(supportContact: SupportContact) {
     val colors = Thi360Theme.colors
-    val statusColors = Thi360Theme.statusColors
-    val preChoice = response.preChoice ?: return
-    val options = preChoice.options.orEmpty()
-    val selectedOption = selection.selectedOption(preChoice)
-    val requiredSubjects = PreChoiceSelection.requiredSubjectCount(selectedOption)
-
-    PrepareSectionCard(
-        title = stringResource(R.string.prepare_preChoice_title),
-        modifier = Modifier.testTag(PrepareTestTags.PRE_CHOICE_SECTION),
-    ) {
-        if (options.isEmpty()) {
-            val contactSummary = supportContact.formattedSummary()
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = colors.dangerBg,
-                border = BorderStroke(1.dp, colors.dangerText),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                    .testTag(PrepareTestTags.NO_SERVING_OPTION_ALERT),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Icon(
-                        imageVector = PrepareIcons.AlertTriangle,
-                        contentDescription = null,
-                        tint = colors.dangerText,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .size(18.dp),
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.prepare_noServingOption_title),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.dangerText,
-                        )
-                        Text(
-                            text = if (contactSummary != null) {
-                                stringResource(
-                                    R.string.prepare_noServingOption_descriptionWithContact,
-                                    contactSummary,
-                                )
-                            } else {
-                                stringResource(R.string.prepare_noServingOption_contactPending)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary,
-                        )
-                    }
-                }
-            }
-        } else {
-            Text(
-                text = stringResource(R.string.prepare_preChoice_legend),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                color = colors.textSecondary,
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                options.forEach { option ->
-                    val code = option.code.orEmpty()
-                    val isSelected = selection.optionCode == code && code.isNotBlank()
-                    PreChoiceOptionItem(
-                        option = option,
-                        selected = isSelected,
-                        locale = locale,
-                        onSelect = { if (code.isNotBlank()) onSelectOption(code) },
-                    )
-                }
-            }
-
-            if (requiredSubjects > 0 && selectedOption != null) {
-                val subjects = selectedOption.subjects.orEmpty()
-                val pickedCount = selection.subjectCodes.size
-                val isComplete = pickedCount == requiredSubjects
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.bgPage,
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(PrepareTestTags.SUBJECT_SECTION),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.prepare_preChoice_subjectLegend),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.text,
-                            )
-                            PrepareChip(
-                                text = stringResource(
-                                    R.string.prepare_preChoice_chooseSubjectsProgress,
-                                    pickedCount,
-                                    requiredSubjects,
-                                ),
-                                containerColor = if (isComplete) statusColors.successBg else statusColors.warningBg,
-                                contentColor = if (isComplete) statusColors.success else statusColors.warning,
-                                modifier = Modifier.testTag(PrepareTestTags.SUBJECT_PROGRESS),
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            subjects.forEach { subject ->
-                                val subCode = subject.code.orEmpty()
-                                val checked = subCode in selection.subjectCodes
-                                val limitReached = !checked && pickedCount >= requiredSubjects
-                                val label = pickPrepareLocalizedName(
-                                    nameVi = subject.nameVi,
-                                    nameEn = subject.nameEn,
-                                    code = subCode,
-                                    locale = locale,
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (checked) colors.primaryContainer else colors.bgSurface,
-                                    border = BorderStroke(
-                                        width = 1.dp,
-                                        color = if (checked) colors.primaryFill else colors.border,
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .toggleable(
-                                            value = checked,
-                                            enabled = !limitReached,
-                                            role = Role.Checkbox,
-                                            onValueChange = { if (subCode.isNotBlank()) onToggleSubject(subCode) },
-                                        )
-                                        .testTag(PrepareTestTags.subjectCheckbox(subCode)),
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Checkbox(
-                                            checked = checked,
-                                            onCheckedChange = null,
-                                            enabled = !limitReached,
-                                        )
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
-                                            ),
-                                            color = if (limitReached) colors.textMuted else colors.text,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (selectedOption != null && !selectedOption.code.isNullOrBlank()) {
-                val pathSummaryParts = buildList {
-                    metrics.questionCount?.let {
-                        add(pluralStringResource(R.plurals.prepare_units_questions, it, it))
-                    }
-                    metrics.durationMinutes?.let {
-                        add(pluralStringResource(R.plurals.prepare_units_minutes, it, it))
-                    }
-                    metrics.maxPoints?.let {
-                        add(stringResource(R.string.prepare_units_points, formatPreparePoints(it, locale)))
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.bgPage,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(PrepareTestTags.SELECTED_PATH_SUMMARY),
-                ) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.prepare_preChoice_selectedPathSummary,
-                                selectedOption.code,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textMuted,
-                        )
-                        if (pathSummaryParts.isNotEmpty()) {
-                            Text(
-                                text = pathSummaryParts.joinToString(" · "),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.text,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PreChoiceOptionItem(
-    option: ChoiceOptionView,
-    selected: Boolean,
-    locale: AppLocale,
-    onSelect: () -> Unit,
-) {
-    val colors = Thi360Theme.colors
-    val code = option.code.orEmpty()
-    val subjects = option.subjects.orEmpty()
-    val requiredSubjects = PreChoiceSelection.requiredSubjectCount(option)
-    val optionMetrics = buildList {
-        option.questionCount?.let {
-            add(pluralStringResource(R.plurals.prepare_units_questions, it, it))
-        }
-        option.durationMinutes?.let {
-            add(pluralStringResource(R.plurals.prepare_units_minutes, it, it))
-        }
-        option.maxPoints?.let {
-            add(stringResource(R.string.prepare_units_points, formatPreparePoints(it, locale)))
-        }
-    }
-
+    val contactSummary = supportContact.formattedSummary()
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) colors.primaryContainer else colors.bgSurface,
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) colors.primaryFill else colors.border,
-        ),
+        color = colors.dangerBg,
+        border = BorderStroke(1.dp, colors.dangerText),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .selectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onSelect,
-            )
-            .testTag(PrepareTestTags.preChoiceOption(code)),
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .testTag(PrepareTestTags.NO_SERVING_OPTION_ALERT),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            RadioButton(
-                selected = selected,
-                onClick = null,
+            Icon(
+                imageVector = PrepareIcons.AlertTriangle,
+                contentDescription = null,
+                tint = colors.dangerText,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
             )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (code.isNotBlank()) {
-                        Text(
-                            text = code,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = colors.text,
+                Text(
+                    text = stringResource(R.string.prepare_noServingOption_title),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.dangerText,
+                )
+                Text(
+                    text = if (contactSummary != null) {
+                        stringResource(
+                            R.string.prepare_noServingOption_descriptionWithContact,
+                            contactSummary,
                         )
-                    }
-                    if (!option.name.isNullOrBlank()) {
-                        Text(
-                            text = option.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary,
-                        )
-                    }
-                    if (requiredSubjects > 0 && subjects.isNotEmpty()) {
-                        Text(
-                            text = "(${
-                                stringResource(
-                                    R.string.prepare_preChoice_chooseSubjectsCount,
-                                    requiredSubjects,
-                                    subjects.size,
-                                )
-                            })",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textMuted,
-                        )
-                    }
-                }
-
-                if (subjects.isNotEmpty() && option.kind != PREPARE_OPTION_KIND_SUBJECT_CHOICE) {
-                    val subjectLine = subjects
-                        .mapNotNull { sub ->
-                            pickPrepareLocalizedName(sub.nameVi, sub.nameEn, sub.code, locale)
-                                .takeIf { it.isNotBlank() }
-                        }
-                        .joinToString(" · ")
-                    if (subjectLine.isNotEmpty()) {
-                        Text(
-                            text = subjectLine,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textMuted,
-                        )
-                    }
-                }
-
-                if (optionMetrics.isNotEmpty()) {
-                    Text(
-                        text = optionMetrics.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                    )
-                }
+                    } else {
+                        stringResource(R.string.prepare_noServingOption_contactPending)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
             }
         }
     }
@@ -1210,24 +867,6 @@ private fun ReadyColumnCard(
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(text = stringResource(R.string.prepare_startCta))
-                }
-
-                val hintText = when (gate) {
-                    StartGate.NeedOption -> stringResource(R.string.prepare_preChoice_hintSelectOption)
-                    is StartGate.NeedSubjects -> stringResource(
-                        R.string.prepare_preChoice_hintSelectSubjects,
-                        gate.count,
-                    )
-
-                    else -> null
-                }
-                if (hintText != null) {
-                    Text(
-                        text = hintText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = statusColors.warning,
-                        modifier = Modifier.testTag(PrepareTestTags.START_HINT),
-                    )
                 }
 
                 Text(

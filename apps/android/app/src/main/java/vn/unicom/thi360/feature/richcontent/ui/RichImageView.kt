@@ -1,8 +1,8 @@
 package vn.unicom.thi360.feature.richcontent.ui
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,11 +10,13 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,9 +41,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -64,6 +64,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vn.unicom.thi360.R
+import vn.unicom.thi360.core.ui.ContrastAwareBitmapImage
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetSource
 import vn.unicom.thi360.feature.richcontent.model.AttemptAssetRef
 import vn.unicom.thi360.feature.richcontent.model.FigureWidth
@@ -93,7 +94,7 @@ internal fun clampImagePanOffset(
 
 private sealed interface RichImageLoadState {
     data object Loading : RichImageLoadState
-    data class Loaded(val bitmap: ImageBitmap) : RichImageLoadState
+    data class Loaded(val bitmap: Bitmap, val cacheKey: String) : RichImageLoadState
     data object Failed : RichImageLoadState
 }
 
@@ -125,14 +126,15 @@ internal fun RichImageView(
             return@LaunchedEffect
         }
         loadState = RichImageLoadState.Loading
+        val cacheKey = runCatching { assets.resolveUrl(image.ref) }.getOrElse { image.ref.toString() }
         val decoded = runCatching {
             val bytes = assets.load(image.ref)
             withContext(Dispatchers.Default) {
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             }
         }.getOrNull()
         loadState = if (decoded != null) {
-            RichImageLoadState.Loaded(decoded)
+            RichImageLoadState.Loaded(bitmap = decoded, cacheKey = cacheKey)
         } else {
             RichImageLoadState.Failed
         }
@@ -186,11 +188,11 @@ internal fun RichImageView(
                     } else {
                         null
                     }
-                    Image(
+                    ContrastAwareBitmapImage(
                         bitmap = state.bitmap,
+                        cacheKey = state.cacheKey,
                         contentDescription = image.alt.ifBlank { null },
                         contentScale = ContentScale.Fit,
-                        colorFilter = null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier),
@@ -214,6 +216,7 @@ internal fun RichImageView(
                 if (showZoomDialog && zoomable) {
                     RichImageZoomDialog(
                         bitmap = state.bitmap,
+                        cacheKey = state.cacheKey,
                         alt = image.alt,
                         captionText = captionText,
                         onDismiss = { showZoomDialog = false },
@@ -263,7 +266,8 @@ internal fun RichImageView(
 
 @Composable
 internal fun RichImageZoomDialog(
-    bitmap: ImageBitmap,
+    bitmap: Bitmap,
+    cacheKey: String,
     alt: String,
     captionText: String?,
     onDismiss: () -> Unit,
@@ -330,7 +334,7 @@ internal fun RichImageZoomDialog(
                     }
                 }
 
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -360,19 +364,37 @@ internal fun RichImageZoomDialog(
                         .testTag(RichContentTestTags.IMAGE_ZOOM_SURFACE),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Image(
+                    val imageAspect = if (bitmap.width > 0 && bitmap.height > 0) {
+                        bitmap.width.toFloat() / bitmap.height.toFloat()
+                    } else {
+                        null
+                    }
+                    val zoomImageModifier = if (imageAspect != null && maxWidth.value > 0f && maxHeight.value > 0f) {
+                        val containerAspect = maxWidth.value / maxHeight.value
+                        if (containerAspect > imageAspect) {
+                            Modifier
+                                .fillMaxHeight()
+                                .aspectRatio(imageAspect, matchHeightConstraintsFirst = true)
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(imageAspect, matchHeightConstraintsFirst = false)
+                        }
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+                    ContrastAwareBitmapImage(
                         bitmap = bitmap,
+                        cacheKey = cacheKey,
                         contentDescription = alt.ifBlank { null },
                         contentScale = ContentScale.Fit,
-                        colorFilter = null,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                translationX = offset.x
-                                translationY = offset.y
-                            },
+                        isDarkSurface = true,
+                        modifier = zoomImageModifier.graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        },
                     )
                 }
 

@@ -27,6 +27,7 @@ import {
   type SessionLoader,
   type StudentSession,
 } from "@/features/session/api";
+import { ListReturnLink } from "@/components/list-return-link";
 import { ApiStatusError } from "@/lib/api/client";
 import { webUrl } from "@/lib/env";
 import { useAppNavigate } from "@/lib/use-app-navigate";
@@ -56,7 +57,6 @@ import {
   RotateCw,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import Link from "next/link";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type AfterStartChoiceView,
@@ -177,9 +177,7 @@ const EMPTY_DEPS: AttemptPlayerDeps = {};
 
 const KNOWN_RETRY_START_ERRORS = new Set<string>([
   "NO_ATTEMPTS_LEFT",
-  "CHOICE_NOT_ALLOWED",
   "NO_SERVING_OPTION",
-  "SUBJECTS_INVALID",
   "RATE_LIMITED",
 ]);
 
@@ -402,6 +400,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
   const [loadPhase, setLoadPhase] = useState<"loading" | "ready" | "not_found" | "error">("loading");
   const [attemptState, setAttemptState] = useState<AttemptStateResponse | null>(null);
+  const attemptStateRef = useRef<AttemptStateResponse | null>(null);
   const [closedEndReason, setClosedEndReason] = useState<AttemptEndReason | null>(null);
   const [closedFinishedAt, setClosedFinishedAt] = useState<{ attemptId: string; finishedAt: string } | null>(null);
   const [afterStartChoices, setAfterStartChoices] = useState<AfterStartChoiceView[]>([]);
@@ -487,6 +486,8 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
   const applyFreshServerState = useCallback(
     (nextState: AttemptStateResponse, fallbackPos?: { partId?: string; itemId?: string } | null) => {
+      const prevState = attemptStateRef.current;
+      attemptStateRef.current = nextState;
       setAttemptState(nextState);
       setServerClock((prev) =>
         prev ? reanchorServerClock(prev, nextState.serverNow) : createServerClockAnchor(nextState.serverNow),
@@ -547,6 +548,19 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         const parts = [...(nextState.parts ?? [])].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
         if (currentOrd !== null) {
           const existing = parts.find((p) => p.ord === currentOrd);
+          const prevExisting = prevState?.parts?.find((p) => p.ord === currentOrd);
+          const firstPart = parts[0];
+          const freeInitialChoiceJustOpenedAll =
+            nextState.navigationMode === "FREE" &&
+            prevExisting != null &&
+            isChoiceOrGeneratingState(prevExisting.state) &&
+            existing?.state === "OPEN" &&
+            firstPart != null &&
+            firstPart.ord !== currentOrd &&
+            firstPart.state === "OPEN";
+          if (freeInitialChoiceJustOpenedAll) {
+            return firstPart.ord ?? 0;
+          }
           if (existing && (existing.state === "OPEN" || isChoiceOrGeneratingState(existing.state))) {
             return currentOrd;
           }
@@ -736,15 +750,8 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     const handleOffline = () => {
       saveQueue.handleOffline();
     };
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!redirectingForAuthRef.current && saveQueue.hasUnsavedChanges()) {
-        event.preventDefault();
-      }
-    };
-
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
-    window.addEventListener("beforeunload", handleBeforeUnload);
 
     async function bootstrap() {
       loadPhaseRef.current = "loading";
@@ -833,7 +840,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       cancelled = true;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
-      window.removeEventListener("beforeunload", handleBeforeUnload);
       saveQueue.destroy();
       editSession.destroy();
       tabLock.destroy();
@@ -854,6 +860,22 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   }, [parts, selectedPartOrd]);
 
   const activePartId = activePart?.partId;
+
+  // Sang phần khác (chọn ở thanh phần, hoàn thành phần, chuyển tiếp tự động) thì về câu đầu của phần mới;
+  // không giữ độ cuộn của phần trước. Lần đầu mở bài giữ vị trí khôi phục từ lastPosition.
+  const previousPartIdRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const previous = previousPartIdRef.current;
+    previousPartIdRef.current = activePartId;
+    if (!previous || !activePartId || previous === activePartId) return;
+    programmaticScrollUntilRef.current = Date.now() + 450;
+    const frame = window.requestAnimationFrame(() => {
+      const first = document.getElementById("attempt-unit-0");
+      if (first && typeof first.scrollIntoView === "function") first.scrollIntoView({ block: "start", behavior: "auto" });
+      else window.scrollTo({ top: 0, behavior: "auto" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activePartId]);
 
   const handleReconcileFinishPart = useCallback(async () => {
     setFinishDialogStatus("reconciling");
@@ -1542,15 +1564,15 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
                 <span>{t("errors.retry")}</span>
               </Button>
             ) : null}
-            <Link
-              href="/home"
+            <ListReturnLink
+              listPath="/home"
               className={cn(
                 "inline-flex h-10 items-center justify-center rounded-lg border border-border bg-surface px-4 text-label font-medium text-text-secondary hover:bg-subtle",
                 focusRing,
               )}
             >
               {t("errors.loadBackToMyExams")}
-            </Link>
+            </ListReturnLink>
           </div>
         </section>
       </main>
@@ -1572,7 +1594,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         const started = await resolvedDepsRef.current.startAttemptFn(
           {
             entitlementId: startCtx.entitlementId,
-            ...(startCtx.preChoice ? { preChoice: startCtx.preChoice } : {}),
           },
           randomUuid(),
         );
@@ -1593,19 +1614,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
           // The waiting screen stays mounted while the session refreshes, so it must fall back to the error view.
           void handleAttemptUnauthorized();
           return "failed";
-        }
-        if (
-          error instanceof ApiStatusError &&
-          (error.code === "CHOICE_NOT_ALLOWED" || error.code === "SUBJECTS_INVALID")
-        ) {
-          const ctx = await resolvedDepsRef.current
-            .loadAttemptStartContextFn(userId, attemptId)
-            .catch(() => null);
-          if (signal?.aborted) return "replaced";
-          if (ctx?.entitlementId) {
-            resolvedDepsRef.current.navigateFn(`/prepare/${encodeURIComponent(ctx.entitlementId)}`);
-            return "replaced";
-          }
         }
         const code =
           error instanceof ApiStatusError && error.status === 429
@@ -1766,7 +1774,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     activePart?.state === "OPEN" &&
     parts.some((p) => (p.ord ?? 0) > (activePart.ord ?? 0) && p.state !== "CLOSED" && p.state !== "SKIPPED");
   const canSubmitAttempt = isFreeMode
-    ? attemptState.state === "IN_PROGRESS"
+    ? attemptState.state === "IN_PROGRESS" && activePart?.state === "OPEN"
     : activePart?.state === "OPEN" && !canFinishPart;
 
   async function handleConfirmPartChoice(optionCode: string, selectedSubjects?: string[]) {
@@ -2608,15 +2616,15 @@ export function AttemptPlayerPageClient({
               <RotateCw className="size-4" aria-hidden="true" />
               <span>{t("errors.retry")}</span>
             </Button>
-            <Link
-              href="/home"
+            <ListReturnLink
+              listPath="/home"
               className={cn(
                 "inline-flex h-10 items-center justify-center rounded-lg border border-border bg-surface px-4 text-label font-medium text-text-secondary hover:bg-subtle",
                 focusRing,
               )}
             >
               {t("errors.loadBackToMyExams")}
-            </Link>
+            </ListReturnLink>
           </div>
         </section>
       </main>

@@ -31,12 +31,12 @@ public class MeProfileController {
     @GetMapping
     @Operation(operationId = "getMyProfile", summary = "Đọc hồ sơ của tài khoản đang đăng nhập")
     public ProfileResponse get() {
-        return profileService.get(ProfileOwner.requireAccountId(currentUserProvider));
+        return profileService.get(currentUserProvider.requireCurrentUser());
     }
 
     @PatchMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "updateMyProfile", summary = "Sửa họ tên, số điện thoại của tài khoản đang đăng nhập")
     public ProfileResponse update(@RequestBody ProfileUpdateRequest request) {
-        return profileService.update(ProfileOwner.requireAccountId(currentUserProvider), request);
+        return profileService.update(currentUserProvider.requireCurrentUser(), request);
     }
 }

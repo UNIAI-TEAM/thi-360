@@ -117,7 +117,7 @@ async function renderCreate() {
 }
 
 describe("UNI-3146: mục 3 Cấu trúc tổng quan — bỏ dòng phụ và công tắc Chia đề thành nhiều phần", () => {
-  it("không hiện dòng phụ chung ở bước 1; HSA FULL & QDA FULL khóa bật công tắc kèm lý do", async () => {
+  it("không hiện dòng phụ chung ở bước 1; HSA FULL, QDA FULL & BCA FULL khóa bật công tắc kèm lý do", async () => {
     const user = await renderCreate();
     expect(screen.queryByText(/Số lấy từ mẫu mặc định/)).toBeNull();
     expect(screen.queryByText(/Số lấy từ cấu trúc đã lưu/)).toBeNull();
@@ -131,6 +131,11 @@ describe("UNI-3146: mục 3 Cấu trúc tổng quan — bỏ dòng phụ và cô
     const qdaSwitch = await screen.findByTestId("overview-split-parts-switch");
     expect(qdaSwitch).toHaveAttribute("aria-checked", "true");
     expect(qdaSwitch).toBeDisabled();
+
+    await pickKind(user, "BCA");
+    const bcaSwitch = await screen.findByTestId("overview-split-parts-switch");
+    expect(bcaSwitch).toHaveAttribute("aria-checked", "true");
+    expect(bcaSwitch).toBeDisabled();
   }, 20_000);
 
   it("ẩn công tắc khi bài chỉ có 1 phần hoặc là bài ôn (vẫn giữ ghi chú bài ôn)", async () => {

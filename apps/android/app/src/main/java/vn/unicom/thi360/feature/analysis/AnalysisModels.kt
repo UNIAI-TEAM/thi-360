@@ -86,6 +86,157 @@ enum class AnalysisBasisOutcome {
     }
 }
 
+enum class AnalysisCompetencyLevelCode {
+    EXCELLENT,
+    GOOD,
+    FAIR,
+    AVERAGE,
+    WEAK,
+    VERY_WEAK,
+    NOT_ENOUGH,
+    ;
+
+    val isEvaluated: Boolean
+        get() = this != NOT_ENOUGH
+
+    companion object {
+        fun fromWire(raw: String?): AnalysisCompetencyLevelCode? =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+    }
+}
+
+enum class AnalysisMissingSubjectReason {
+    NOT_ENOUGH,
+    NOT_PRACTICED,
+    ;
+
+    companion object {
+        fun fromWire(raw: String?): AnalysisMissingSubjectReason =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: NOT_ENOUGH
+    }
+}
+
+enum class AnalysisStabilityCode {
+    STEADY,
+    VARIABLE,
+    ERRATIC,
+    NOT_ENOUGH,
+    ;
+
+    companion object {
+        fun fromWire(raw: String?): AnalysisStabilityCode? =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+    }
+}
+
+enum class AnalysisTrendCode {
+    IMPROVING,
+    DECLINING,
+    FLAT,
+    NOT_ENOUGH,
+    ;
+
+    companion object {
+        fun fromWire(raw: String?): AnalysisTrendCode? =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+    }
+}
+
+enum class AnalysisPracticePlanKind {
+    PRACTICE,
+    FILL_GAP,
+    ;
+
+    companion object {
+        fun fromWire(raw: String?): AnalysisPracticePlanKind? =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+    }
+}
+
+@Immutable
+data class AnalysisLevelViewModel(
+    val code: AnalysisCompetencyLevelCode,
+    val rate: Double? = null,
+    val wilsonLower: Double? = null,
+    val wilsonUpper: Double? = null,
+) {
+    val isEvaluated: Boolean
+        get() = code.isEvaluated && rate != null
+}
+
+@Immutable
+data class AnalysisMissingSubjectModel(
+    val subjectItemId: String,
+    val code: String,
+    val nameVi: String,
+    val nameEn: String,
+    val reason: AnalysisMissingSubjectReason,
+)
+
+@Immutable
+data class AnalysisExamLevelModel(
+    val level: AnalysisLevelViewModel,
+    val missingSubjects: List<AnalysisMissingSubjectModel> = emptyList(),
+)
+
+@Immutable
+data class AnalysisMissingStrandRefModel(
+    val strandKey: String,
+    val name: String,
+    val missingCount: Int,
+)
+
+@Immutable
+data class AnalysisPracticePlanModel(
+    val kind: AnalysisPracticePlanKind,
+    val questionCount: Int? = null,
+    val levelCode: String? = null,
+    val questionTypes: List<String> = emptyList(),
+    val missingQuestions: Int? = null,
+    val missingAttempts: Int? = null,
+    val missingStrands: List<AnalysisMissingStrandRefModel> = emptyList(),
+    val coverageUnknown: Boolean = false,
+)
+
+@Immutable
+data class AnalysisQuestionTypeStatModel(
+    val questionType: String,
+    val sampleQuestions: Int,
+    val correct: Int,
+    val partial: Int,
+    val wrong: Int,
+    val rate: Double? = null,
+    val level: AnalysisLevelViewModel? = null,
+    val label: AnalysisLabelModel? = null,
+    val missingQuestions: Int = 0,
+)
+
+@Immutable
+data class AnalysisDifficultyStatModel(
+    val levelCode: String,
+    val levelItemId: String? = null,
+    val nameVi: String,
+    val nameEn: String,
+    val sampleQuestions: Int,
+    val correct: Int,
+    val rate: Double? = null,
+    val level: AnalysisLevelViewModel? = null,
+)
+
+@Immutable
+data class AnalysisStabilityModel(
+    val code: AnalysisStabilityCode,
+    val stdDevPoints: Double? = null,
+    val attemptCount: Int = 0,
+)
+
+@Immutable
+data class AnalysisTrendModel(
+    val code: AnalysisTrendCode,
+    val deltaPoints: Double? = null,
+    val attemptCount: Int = 0,
+)
+
 @Immutable
 data class AnalysisFilter(
     val kindCode: String? = null,
@@ -197,6 +348,8 @@ data class AnalysisFocusItemModel(
     val wrongCount: Int,
     val basisItems: List<AnalysisBasisItemModel>,
     val suggestions: AnalysisSuggestionsModel,
+    val level: AnalysisLevelViewModel? = null,
+    val practicePlan: AnalysisPracticePlanModel? = null,
 ) {
     val stableKey: String
         get() = "${kind.name}:${subjectItemId.orEmpty()}:${topicItemId.orEmpty()}"
@@ -217,6 +370,7 @@ data class AnalysisStrengthItemModel(
     val sampleQuestionCount: Int,
     val sampleAttemptCount: Int,
     val correctCount: Int,
+    val level: AnalysisLevelViewModel? = null,
 ) {
     val stableKey: String
         get() = "${kind.name}:${subjectItemId.orEmpty()}:${topicItemId.orEmpty()}"
@@ -288,6 +442,8 @@ data class AnalysisSubjectRowModel(
     val sampleQuestionCount: Int,
     val sampleAttemptCount: Int,
     val label: AnalysisLabelModel,
+    val level: AnalysisLevelViewModel? = null,
+    val practicePlan: AnalysisPracticePlanModel? = null,
 )
 
 @Immutable
@@ -312,6 +468,8 @@ data class AnalysisTopicRowModel(
     val sampleAttemptCount: Int,
     val label: AnalysisLabelModel,
     val basisItems: List<AnalysisBasisItemModel>,
+    val level: AnalysisLevelViewModel? = null,
+    val practicePlan: AnalysisPracticePlanModel? = null,
 )
 
 @Immutable
@@ -351,6 +509,13 @@ data class AnalysisModel(
     val subjectStats: List<AnalysisSubjectRowModel>,
     val topicStats: List<AnalysisTopicRowModel>,
     val notices: List<AnalysisNoticeModel>,
+    val level: AnalysisLevelViewModel? = null,
+    val examLevel: AnalysisExamLevelModel? = null,
+    val questionTypeStats: List<AnalysisQuestionTypeStatModel> = emptyList(),
+    val difficultyStats: List<AnalysisDifficultyStatModel> = emptyList(),
+    val stability: AnalysisStabilityModel? = null,
+    val trend: AnalysisTrendModel? = null,
+    val practicePlan: AnalysisPracticePlanModel? = null,
 ) {
     val isExamScope: Boolean
         get() = selectedSubjectItemId == null

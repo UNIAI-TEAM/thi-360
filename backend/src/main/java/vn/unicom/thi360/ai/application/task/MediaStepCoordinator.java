@@ -30,10 +30,16 @@ import vn.unicom.thi360.questionbank.spi.QuestionAssetContentPort.AssetContent;
 @Component
 public class MediaStepCoordinator {
 
+    private static final int IMAGE_PREP_VERSION = 2;
     private static final String IMAGE_SYSTEM_PROMPT =
-            "Describe the educational question image accurately in concise plain text without HTML or URLs.";
+            "Transcribe and describe the educational question image accurately in concise plain text without HTML or URLs. "
+                    + "Copy visible text verbatim. Transcribe mathematical and chemical formulas as LaTeX inside $...$. "
+                    + "For figures, charts, or diagrams, describe their parts, labels, axes, and values. "
+                    + "State that the image is blank only when it truly contains no visible content.";
     private static final String IMAGE_USER_PROMPT =
-            "Describe all text, labels, numbers, axes, figures, and diagrams shown in this image.";
+            "Transcribe all visible text verbatim and all math or chemistry formulas as LaTeX inside $...$. "
+                    + "Describe any figures, charts, diagrams, labels, axes, and numbers shown in this image. "
+                    + "Only state that the image is blank if there is truly nothing visible.";
 
     public sealed interface Preparation
             permits Preparation.Ready, Preparation.NeedsSteps, Preparation.SourceUnavailable {
@@ -87,7 +93,7 @@ public class MediaStepCoordinator {
                 return new Preparation.SourceUnavailable("Asset missing or empty: " + ref.assetId());
             }
             AssetContent asset = loaded.get();
-            String digest = sha256Hex(asset.content());
+            String digest = mediaDigest(asset.content(), ref.kind());
             Optional<MediaTexts.Entry> existing = mediaTextRepository.find(ref.assetId(), digest, ref.kind());
             if (existing.isPresent()) {
                 resolved.put(ref, existing.get());
@@ -135,14 +141,15 @@ public class MediaStepCoordinator {
             return new MediaStepPayload.SourceUnavailable("Asset missing or unreadable: " + assetId);
         }
         AssetContent asset = loaded.get();
-        String digest = sha256Hex(asset.content());
+        String digest = mediaDigest(asset.content(), kind);
 
         if (kind == MediaKind.IMAGE_DESCRIPTION) {
+            VisionImagePreparer.PreparedImage prepared = VisionImagePreparer.prepare(asset.content(), asset.mime());
             ModelRequest request = new ModelRequest.ImagePrompt(
                     IMAGE_SYSTEM_PROMPT,
                     IMAGE_USER_PROMPT,
-                    asset.content(),
-                    asset.mime());
+                    prepared.bytes(),
+                    prepared.mime());
             return new MediaStepPayload.Ready(assetId, digest, kind, request, null);
         }
 
@@ -189,7 +196,17 @@ public class MediaStepCoordinator {
         return kind.name() + ":" + assetId + ":" + contentDigest;
     }
 
-    public static String sha256Hex(byte[] bytes) {
+    public static String mediaDigest(byte[] bytes, MediaKind kind) {
+        Objects.requireNonNull(bytes, "bytes must not be null");
+        Objects.requireNonNull(kind, "kind must not be null");
+        String rawDigest = sha256Hex(bytes);
+        if (kind == MediaKind.IMAGE_DESCRIPTION) {
+            return "v" + IMAGE_PREP_VERSION + ":" + rawDigest;
+        }
+        return rawDigest;
+    }
+
+    private static String sha256Hex(byte[] bytes) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(md.digest(bytes));

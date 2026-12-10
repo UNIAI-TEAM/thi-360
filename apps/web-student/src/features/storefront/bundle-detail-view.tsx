@@ -2,6 +2,7 @@ import { Badge, cn, focusRing } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
+import { ListReturnLink } from "@/components/list-return-link";
 import { coarseTextHitArea, studentContainer } from "@/lib/styles";
 import { BundleBuyPanel } from "./bundle-buy-panel";
 import { SectionHeading, SupportLine, YesNo } from "./exam-detail-view";
@@ -147,9 +148,9 @@ export function BundleDetailView({
           </li>
           <li aria-hidden>/</li>
           <li>
-            <Link href="/exams" className={cn("rounded-sm hover:underline", focusRing, coarseTextHitArea)}>
+            <ListReturnLink listPath="/exams" className={cn("rounded-sm hover:underline", focusRing, coarseTextHitArea)}>
               {detail("breadcrumbCatalog")}
-            </Link>
+            </ListReturnLink>
           </li>
           <li aria-hidden>/</li>
           <li aria-current="page" className="min-w-0 max-w-full wrap-break-word text-text" data-exam-content>

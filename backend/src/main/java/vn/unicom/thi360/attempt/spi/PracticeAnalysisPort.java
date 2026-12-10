@@ -80,6 +80,65 @@ public interface PracticeAnalysisPort {
         }
     }
 
+    record LevelSummary(String code, Double rate, Double wilsonLower, Double wilsonUpper) {}
+
+    record MissingSubjectSummary(
+            UUID subjectItemId,
+            String code,
+            String nameVi,
+            String nameEn,
+            String reason) {}
+
+    record ExamLevelSummary(
+            LevelSummary level,
+            List<MissingSubjectSummary> missingSubjects) {
+        public ExamLevelSummary {
+            missingSubjects = missingSubjects == null ? List.of() : List.copyOf(missingSubjects);
+        }
+    }
+
+    record QuestionTypeSummary(
+            String questionType,
+            int sampleQuestions,
+            int correct,
+            int partial,
+            int wrong,
+            Double rate,
+            LevelSummary level,
+            LabelSummary label,
+            int missingQuestions) {}
+
+    record DifficultySummary(
+            String levelCode,
+            UUID levelItemId,
+            String nameVi,
+            String nameEn,
+            int sampleQuestions,
+            int correct,
+            double rate,
+            LevelSummary level) {}
+
+    record StabilitySummary(String code, Double stdDevPoints, int attemptCount) {}
+
+    record TrendSummary(String code, Double deltaPoints, int attemptCount) {}
+
+    record MissingStrandRefSummary(String strandKey, String name, int missingCount) {}
+
+    record PracticePlanSummary(
+            String kind,
+            Integer questionCount,
+            String levelCode,
+            List<String> questionTypes,
+            Integer missingQuestions,
+            Integer missingAttempts,
+            List<MissingStrandRefSummary> missingStrands,
+            boolean coverageUnknown) {
+        public PracticePlanSummary {
+            questionTypes = questionTypes == null ? null : List.copyOf(questionTypes);
+            missingStrands = missingStrands == null ? null : List.copyOf(missingStrands);
+        }
+    }
+
     record FocusTarget(
             TargetKind kind,
             UUID subjectItemId,
@@ -97,7 +156,9 @@ public interface PracticeAnalysisPort {
             int partialCount,
             int wrongCount,
             double wilsonUpper,
-            List<BasisItem> basisItems) {
+            List<BasisItem> basisItems,
+            LevelSummary level,
+            PracticePlanSummary practicePlan) {
         public FocusTarget {
             basisItems = basisItems == null ? List.of() : List.copyOf(basisItems);
         }
@@ -117,7 +178,8 @@ public interface PracticeAnalysisPort {
             int sampleQuestionCount,
             int sampleAttemptCount,
             int correctCount,
-            double wilsonLower) {}
+            double wilsonLower,
+            LevelSummary level) {}
 
     record AnalysisBasis(
             UUID analysisRunId,
@@ -143,7 +205,14 @@ public interface PracticeAnalysisPort {
             List<FocusTarget> focusTargets,
             List<StrengthTarget> strengthTargets,
             List<BasisItem> validBasisItems,
-            Set<UUID> reviewableAttemptIds) {
+            Set<UUID> reviewableAttemptIds,
+            LevelSummary scopeLevel,
+            ExamLevelSummary examLevel,
+            List<QuestionTypeSummary> questionTypeStats,
+            List<DifficultySummary> difficultyStats,
+            StabilitySummary stability,
+            TrendSummary trend,
+            PracticePlanSummary practicePlan) {
         public AnalysisBasis {
             examVersions = examVersions == null ? List.of() : List.copyOf(examVersions);
             strands = strands == null ? List.of() : List.copyOf(strands);
@@ -151,6 +220,8 @@ public interface PracticeAnalysisPort {
             strengthTargets = strengthTargets == null ? List.of() : List.copyOf(strengthTargets);
             validBasisItems = validBasisItems == null ? List.of() : List.copyOf(validBasisItems);
             reviewableAttemptIds = reviewableAttemptIds == null ? Set.of() : Set.copyOf(reviewableAttemptIds);
+            questionTypeStats = questionTypeStats == null ? null : List.copyOf(questionTypeStats);
+            difficultyStats = difficultyStats == null ? null : List.copyOf(difficultyStats);
         }
     }
 }

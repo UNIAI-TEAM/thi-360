@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,8 +33,8 @@ class AttemptPrepareStartEligibleGrantIT extends AbstractAttemptDsIT {
                 .andReturn();
         assertThat(card.getResponse().getStatus()).isEqualTo(200);
         JsonNode prep = prepared(learner, second.entitlementId());
-        assertThat(prep.at("/preChoice/options")).hasSize(1);
-        String option = prep.at("/preChoice/options/0/code").asText();
+        assertThat(prep.at("/afterStartChoices/0/options")).hasSize(1);
+        String option = prep.at("/afterStartChoices/0/options/0/code").asText();
         assertThat(option).as("derived from the first still-valid source").isEqualTo("ICT");
         assertThat(json(card).at("/items/0/attemptsLeft").intValue()).isOne();
         assertThat(usageCount(second.entitlementId())).isOne();
@@ -78,7 +77,6 @@ class AttemptPrepareStartEligibleGrantIT extends AbstractAttemptDsIT {
 
     private MvcResult start(UUID user, UUID entitlement, JsonNode prep, String key) throws Exception {
         var payload = objectMapper.createObjectNode().put("entitlementId", entitlement.toString());
-        payload.set("preChoice", objectMapper.valueToTree(Map.of("optionCode", prep.at("/preChoice/options/0/code").textValue())));
         if (prep.hasNonNull("preparationToken")) {
             payload.set("preparationToken", prep.get("preparationToken"));
         }

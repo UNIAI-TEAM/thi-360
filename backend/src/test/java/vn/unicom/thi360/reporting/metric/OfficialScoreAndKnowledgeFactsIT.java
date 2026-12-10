@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import vn.unicom.thi360.attempt.api.*;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.spi.OfficialGradeSource;
 import vn.unicom.thi360.identity.spi.Permissions;
@@ -32,13 +31,16 @@ class OfficialScoreAndKnowledgeFactsIT extends AbstractAttemptDsIT {
     void savedZeroAndIssuedObservationsSurviveReopeningAndSecondOfficialDecision() throws Exception {
         UUID learner = createStudent("metric-grade"), first = createManager("metric-first"), second = createManager("metric-second");
         var grant = grant(learner,"DS-BCA-FULL-MINI",2,List.of());
-        UUID id = startAndAwaitOpen(learner,UUID.randomUUID().toString(),grant.entitlementId(),new PreChoiceInput("CA2",null)).getId();
+        UUID id = startAndAwaitOpen(learner,UUID.randomUUID().toString(),grant.entitlementId(),null).getId();
         var session = claimSession(learner,id);
         var parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(id);
         var essay = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(id).stream()
                 .filter(i -> i.getQuestionType() == QuestionType.ESSAY).findFirst().orElseThrow();
         var response = new FinalAnswerChange(essay.getId(),1L,new AnswerValue.Essay("<p>Metric fixture</p>",null));
         for (var part : parts) {
+            if (part.equals(parts.getLast())) {
+                confirmChoiceAndAwaitOpen(learner, id, part.getId(), session, "CA2");
+            }
             var changes = part.getId().equals(essay.getPartId()) ? List.of(response) : List.<FinalAnswerChange>of();
             var sent = part.equals(parts.getLast())
                     ? performSubmit(learner,id,UUID.randomUUID().toString(),session,new SubmitAttemptRequest(changes))

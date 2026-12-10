@@ -28,6 +28,18 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UserRoleId> 
             @Param("activeStatus") RoleStatus activeStatus,
             @Param("access") Access access);
 
+    @Query("""
+            SELECT r.name
+            FROM UserRole ur
+            JOIN Role r ON r.id = ur.id.roleId
+            WHERE ur.id.userId = :userId
+              AND r.status = :activeStatus
+            ORDER BY LOWER(r.name) ASC, r.code ASC
+            """)
+    List<String> findActiveRoleNamesByUserId(
+            @Param("userId") UUID userId,
+            @Param("activeStatus") RoleStatus activeStatus);
+
     List<UserRole> findAllByIdUserId(UUID userId);
 
     void deleteAllByIdUserId(UUID userId);

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BreadcrumbLeafProvider, useBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { rememberListUrl } from "@/lib/list-return";
 import { ExamEditorActions } from "../components/exam-editor-actions";
 import { ExamEditorLayout } from "../components/exam-editor-layout";
 import type { ExamDetail, ExamPart, QuestionBlock } from "../types";
@@ -96,6 +97,22 @@ describe("ExamEditorLayout & ExamEditorHeader (AC-01, AC-02)", () => {
       expect(tab).toHaveAttribute("aria-disabled", "true");
       expect(tab.closest("a")).toBeNull();
     }
+  });
+
+  it("lối quay lại Danh sách bài thi ở chế độ tạo mới dùng URL đã ghi nhớ", () => {
+    rememberListUrl("/exams", "/exams?kind=HSA&status=DRAFT");
+    window.history.replaceState(null, "", "/exams/new");
+    renderExamsUi(
+      <main>
+        <ExamEditorLayout>
+          <div>Nội dung tạo bài</div>
+        </ExamEditorLayout>
+      </main>,
+    );
+    expect(screen.getByRole("link", { name: "Danh sách bài thi" })).toHaveAttribute(
+      "href",
+      "/exams?kind=HSA&status=DRAFT",
+    );
   });
 
   it("UNI-2825: đầu trang chi tiết có lối quay lại trên tiêu đề, chip cạnh tiêu đề, nút trang con trong khung nút, dải tổng hợp trong đầu trang, tab ở ngoài và mục cuối breadcrumb là mã bài", async () => {

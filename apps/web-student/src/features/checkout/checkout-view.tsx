@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ListReturnLink } from "@/components/list-return-link";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { withCallbackUrl } from "@/features/account/account-links";
 import { formatOrderSupportSummary, shouldResetIdempotencyKey } from "@/features/orders/format";
@@ -204,9 +205,31 @@ export function CheckoutView({
       baseQuoteQuery.error.status === 409 &&
       baseQuoteQuery.error.code === "PRODUCT_UNAVAILABLE");
 
+  const activeQuote = overrideQuote ?? baseQuoteQuery.data;
+
+  const needsProductVersionSync = Boolean(
+    activeQuote &&
+      preQuoteProduct &&
+      activeQuote.versionNo !== preQuoteProduct.versionNo &&
+      !resolvedGoneProduct &&
+      !bundleUnavailable &&
+      !quoteUnavailable &&
+      preQuoteLookup?.status !== "unavailable",
+  );
+
+  const versionProductQuery = useQuery({
+    queryKey: [...CHECKOUT_PRODUCT_QUERY_KEY(code), "version", activeQuote?.versionNo ?? null],
+    queryFn: () => loadProduct(code),
+    enabled: needsProductVersionSync,
+    retry: false,
+    staleTime: 0,
+  });
+
   const effectiveLookup: ProductCheckoutLookup | undefined = resolvedGoneProduct
     ? { status: "gone", product: resolvedGoneProduct }
-    : (productQuery.data ?? initialProduct);
+    : needsProductVersionSync && versionProductQuery.data
+      ? versionProductQuery.data
+      : (productQuery.data ?? initialProduct);
   const product =
     effectiveLookup?.status === "ok" || effectiveLookup?.status === "unavailable"
       ? effectiveLookup.product
@@ -216,14 +239,31 @@ export function CheckoutView({
   const isBundle = product ? isBundleProduct(product) : false;
   const bundleItems: BundleDetailItem[] = isBundle ? (product?.items ?? []) : [];
 
+  const isProductVersionLoading = Boolean(
+    needsProductVersionSync && (versionProductQuery.isPending || versionProductQuery.isFetching),
+  );
+  const isProductVersionMismatch = Boolean(
+    needsProductVersionSync &&
+      !isProductVersionLoading &&
+      !versionProductQuery.isError &&
+      effectiveLookup?.status === "ok" &&
+      product &&
+      activeQuote &&
+      product.versionNo !== activeQuote.versionNo,
+  );
+  const isProductVersionError = Boolean(
+    needsProductVersionSync &&
+      !isProductVersionLoading &&
+      (versionProductQuery.isError || isProductVersionMismatch),
+  );
+  const isProductVersionPending = isProductVersionLoading || isProductVersionError;
+
   const accessQuery = useQuery({
     queryKey: ["checkout", "access", code, acknowledgedSession?.id ?? null],
     queryFn: () => loadAccess([code]),
     enabled: isStudent && Boolean(product),
     staleTime: 0,
   });
-
-  const activeQuote = overrideQuote ?? baseQuoteQuery.data;
 
   const hasBaselineMismatch = useMemo(() => {
     if (!activeQuote) return false;
@@ -299,6 +339,23 @@ export function CheckoutView({
     ]);
   }
 
+  function handleRetryProductVersion() {
+    if (
+      isProductVersionMismatch &&
+      product &&
+      activeQuote &&
+      product.versionNo > activeQuote.versionNo
+    ) {
+      setOverrideQuote(null);
+      setVoucherResetVersion((v) => v + 1);
+      idempotencyKeyRef.current = null;
+      void baseQuoteQuery.refetch();
+      void versionProductQuery.refetch();
+      return;
+    }
+    void versionProductQuery.refetch();
+  }
+
   async function handleCreateOrder() {
     if (
       inFlightSubmitRef.current ||
@@ -306,6 +363,7 @@ export function CheckoutView({
       accessUnavailable ||
       isBlockedByChecking ||
       isProductUnavailable ||
+      isProductVersionPending ||
       Boolean(accountChanged) ||
       !activeQuote ||
       !acknowledgedSession
@@ -682,7 +740,7 @@ export function CheckoutView({
             description={t("notFound.description")}
             action={
               <Button asChild variant="primary">
-                <Link href="/exams">{t("backToCatalog")}</Link>
+                <ListReturnLink listPath="/exams">{t("backToCatalog")}</ListReturnLink>
               </Button>
             }
           />
@@ -702,7 +760,7 @@ export function CheckoutView({
               })}
             </p>
             <Button asChild variant="primary">
-              <Link href="/exams">{t("backToCatalog")}</Link>
+              <ListReturnLink listPath="/exams">{t("backToCatalog")}</ListReturnLink>
             </Button>
           </div>
         ) : effectiveLookup?.status === "unavailable" && !product ? (
@@ -723,7 +781,7 @@ export function CheckoutView({
                 <Link href={`/exams/${encodeURIComponent(code)}`}>{bundleT("checkout.unavailableActionBack")}</Link>
               </Button>
               <Button asChild variant="primary">
-                <Link href="/exams">{t("backToCatalog")}</Link>
+                <ListReturnLink listPath="/exams">{t("backToCatalog")}</ListReturnLink>
               </Button>
             </div>
           </div>
@@ -886,142 +944,183 @@ export function CheckoutView({
                       {isBundle ? bundleT("checkout.sectionTitle") : t("product.sectionTitle")}
                     </span>
                     <h2 id="checkout-product-heading" data-exam-content className="text-h3 font-bold text-text">
-                      {product.name}
+                      {isProductVersionPending && activeQuote?.productName ? activeQuote.productName : product.name}
                     </h2>
                   </div>
 
-                  {isBundle ? (
-                    <div className="flex flex-col gap-3">
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-text-secondary">
-                        <span>
-                          {bundleT("detail.attemptsPerExam", {
-                            count: activeQuote?.attemptsGranted ?? product.attemptsGranted,
-                          })}
-                        </span>
-                        {rangeText(product.questionCount, locale) && (
-                          <span>
-                            {storefront("units.questions", {
-                              value: rangeText(product.questionCount, locale)!,
-                              count: product.questionCount?.max ?? 0,
+                  {isProductVersionLoading ? (
+                    <div
+                      aria-busy="true"
+                      aria-live="polite"
+                      className="flex flex-col gap-3 border-t border-border pt-3"
+                    >
+                      <p className="text-caption text-text-secondary">
+                        {t("product.updatingVersion", { version: activeQuote?.versionNo ?? product.versionNo })}
+                      </p>
+                      <Skeleton className="h-4 w-48" />
+                      <Skeleton className="h-4 w-64" />
+                      <Skeleton className="h-4 w-40" />
+                    </div>
+                  ) : isProductVersionError ? (
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger-bg p-4"
+                    >
+                      <div className="flex min-w-0 flex-1 basis-56 items-start gap-2.5">
+                        <TriangleAlert aria-hidden className="mt-0.5 size-4.5 shrink-0 text-danger" />
+                        <div className="flex flex-col gap-0.5">
+                          <p className="text-label font-semibold text-danger">
+                            {t("product.versionLoadErrorTitle", {
+                              version: activeQuote?.versionNo ?? product.versionNo,
                             })}
-                          </span>
-                        )}
-                        {rangeText(product.durationMinutes, locale) && (
-                          <span>
-                            {storefront("units.minutes", {
-                              value: rangeText(product.durationMinutes, locale)!,
-                              count: product.durationMinutes?.max ?? 0,
-                            })}
-                          </span>
-                        )}
+                          </p>
+                          <p className="text-caption text-text-secondary">
+                            {t("product.versionLoadErrorDescription")}
+                          </p>
+                        </div>
                       </div>
-
-                      {bundleItems.length > 0 && (
-                        <ul
-                          aria-label={bundleT("checkout.tableCaption")}
-                          className="m-0 flex list-none flex-col divide-y divide-border rounded-lg border border-border p-0"
-                        >
-                          {bundleItems.map((item) => {
-                            const subjectLabel = item.subjectName ? pickName(item.subjectName, locale) : "";
-                            const q = rangeText(item.questionCount, locale);
-                            const d = rangeText(item.durationMinutes, locale);
-                            const p = scoreRangeText(item.maxPoints, locale);
-                            const existing = accessByExamCode.get(item.code);
-
-                            return (
-                              <li key={item.examId || item.code} className="flex flex-col gap-1.5 px-3.5 py-3">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span data-exam-content className="font-semibold wrap-break-word text-text">
-                                    {item.name}
-                                  </span>
-                                  {item.buildMode === REVIEW_BUILD_MODE && (
-                                    <span className="inline-flex min-h-6 items-center rounded-full bg-info-bg px-2 py-0.5 text-caption font-semibold text-info">
-                                      {storefront("review")}
-                                    </span>
-                                  )}
-                                </div>
-                                {subjectLabel && (
-                                  <p className="text-caption text-text-muted">{subjectLabel}</p>
-                                )}
-                                <dl className="m-0 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-caption text-text-secondary tabular-nums">
-                                  {q !== null && (
-                                    <div className="flex items-baseline gap-1">
-                                      <dt className="sr-only">{detailCols("questions")}</dt>
-                                      <dd className="m-0">
-                                        {storefront("units.questions", {
-                                          value: q,
-                                          count: item.questionCount?.max ?? 0,
-                                        })}
-                                      </dd>
-                                    </div>
-                                  )}
-                                  {d !== null && (
-                                    <div className="flex items-baseline gap-1">
-                                      <dt className="sr-only">{detailCols("duration")}</dt>
-                                      <dd className="m-0">
-                                        {storefront("units.minutes", {
-                                          value: d,
-                                          count: item.durationMinutes?.max ?? 0,
-                                        })}
-                                      </dd>
-                                    </div>
-                                  )}
-                                  {p !== null && (
-                                    <div className="flex items-baseline gap-1">
-                                      <dt className="sr-only">{detailCols("maxPoints")}</dt>
-                                      <dd className="m-0">{detailHow("maxScore", { score: p })}</dd>
-                                    </div>
-                                  )}
-                                  <div className="flex items-baseline gap-1">
-                                    <dt className="sr-only">{detailRights("attempts")}</dt>
-                                    <dd className="m-0 font-medium text-text">
-                                      {storefront("units.attempts", {
-                                        count: activeQuote?.attemptsGranted ?? item.attemptsGranted,
-                                      })}
-                                    </dd>
-                                  </div>
-                                </dl>
-                                {existing && existing.attemptsLeft > 0 && (
-                                  <p className="text-caption font-medium text-primary-text">
-                                    {storefront("access.attemptsLeft", { count: existing.attemptsLeft })}
-                                  </p>
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-                      <p className="text-caption text-text-muted">{bundleT("checkout.existingNote")}</p>
+                      <Button type="button" variant="secondary" size="sm" onClick={handleRetryProductVersion}>
+                        {common("retry")}
+                      </Button>
                     </div>
                   ) : (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-text-secondary">
-                      <span>
-                        {t("product.attemptsGranted", { count: activeQuote?.attemptsGranted ?? product.attemptsGranted })}
-                      </span>
-                      {rangeText(product.questionCount, locale) && (
-                        <span>
-                          {storefront("units.questions", {
-                            value: rangeText(product.questionCount, locale)!,
-                            count: product.questionCount?.max ?? 0,
-                          })}
-                        </span>
-                      )}
-                      {rangeText(product.durationMinutes, locale) && (
-                        <span>
-                          {storefront("units.minutes", {
-                            value: rangeText(product.durationMinutes, locale)!,
-                            count: product.durationMinutes?.max ?? 0,
-                          })}
-                        </span>
-                      )}
-                    </div>
-                  )}
+                    <>
+                      {isBundle ? (
+                        <div className="flex flex-col gap-3">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-text-secondary">
+                            <span>
+                              {bundleT("detail.attemptsPerExam", {
+                                count: activeQuote?.attemptsGranted ?? product.attemptsGranted,
+                              })}
+                            </span>
+                            {rangeText(product.questionCount, locale) && (
+                              <span>
+                                {storefront("units.questions", {
+                                  value: rangeText(product.questionCount, locale)!,
+                                  count: product.questionCount?.max ?? 0,
+                                })}
+                              </span>
+                            )}
+                            {rangeText(product.durationMinutes, locale) && (
+                              <span>
+                                {storefront("units.minutes", {
+                                  value: rangeText(product.durationMinutes, locale)!,
+                                  count: product.durationMinutes?.max ?? 0,
+                                })}
+                              </span>
+                            )}
+                          </div>
 
-                  <BenefitList
-                    dense
-                    className="border-t border-border pt-3"
-                    benefits={product.benefits}
-                  />
+                          {bundleItems.length > 0 && (
+                            <ul
+                              aria-label={bundleT("checkout.tableCaption")}
+                              className="m-0 flex list-none flex-col divide-y divide-border rounded-lg border border-border p-0"
+                            >
+                              {bundleItems.map((item) => {
+                                const subjectLabel = item.subjectName ? pickName(item.subjectName, locale) : "";
+                                const q = rangeText(item.questionCount, locale);
+                                const d = rangeText(item.durationMinutes, locale);
+                                const p = scoreRangeText(item.maxPoints, locale);
+                                const existing = accessByExamCode.get(item.code);
+
+                                return (
+                                  <li key={item.examId || item.code} className="flex flex-col gap-1.5 px-3.5 py-3">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span data-exam-content className="font-semibold wrap-break-word text-text">
+                                        {item.name}
+                                      </span>
+                                      {item.buildMode === REVIEW_BUILD_MODE && (
+                                        <span className="inline-flex min-h-6 items-center rounded-full bg-info-bg px-2 py-0.5 text-caption font-semibold text-info">
+                                          {storefront("review")}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {subjectLabel && (
+                                      <p className="text-caption text-text-muted">{subjectLabel}</p>
+                                    )}
+                                    <dl className="m-0 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-caption text-text-secondary tabular-nums">
+                                      {q !== null && (
+                                        <div className="flex items-baseline gap-1">
+                                          <dt className="sr-only">{detailCols("questions")}</dt>
+                                          <dd className="m-0">
+                                            {storefront("units.questions", {
+                                              value: q,
+                                              count: item.questionCount?.max ?? 0,
+                                            })}
+                                          </dd>
+                                        </div>
+                                      )}
+                                      {d !== null && (
+                                        <div className="flex items-baseline gap-1">
+                                          <dt className="sr-only">{detailCols("duration")}</dt>
+                                          <dd className="m-0">
+                                            {storefront("units.minutes", {
+                                              value: d,
+                                              count: item.durationMinutes?.max ?? 0,
+                                            })}
+                                          </dd>
+                                        </div>
+                                      )}
+                                      {p !== null && (
+                                        <div className="flex items-baseline gap-1">
+                                          <dt className="sr-only">{detailCols("maxPoints")}</dt>
+                                          <dd className="m-0">{detailHow("maxScore", { score: p })}</dd>
+                                        </div>
+                                      )}
+                                      <div className="flex items-baseline gap-1">
+                                        <dt className="sr-only">{detailRights("attempts")}</dt>
+                                        <dd className="m-0 font-medium text-text">
+                                          {storefront("units.attempts", {
+                                            count: activeQuote?.attemptsGranted ?? item.attemptsGranted,
+                                          })}
+                                        </dd>
+                                      </div>
+                                    </dl>
+                                    {existing && existing.attemptsLeft > 0 && (
+                                      <p className="text-caption font-medium text-primary-text">
+                                        {storefront("access.attemptsLeft", { count: existing.attemptsLeft })}
+                                      </p>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                          <p className="text-caption text-text-muted">{bundleT("checkout.existingNote")}</p>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-text-secondary">
+                          <span>
+                            {t("product.attemptsGranted", {
+                              count: activeQuote?.attemptsGranted ?? product.attemptsGranted,
+                            })}
+                          </span>
+                          {rangeText(product.questionCount, locale) && (
+                            <span>
+                              {storefront("units.questions", {
+                                value: rangeText(product.questionCount, locale)!,
+                                count: product.questionCount?.max ?? 0,
+                              })}
+                            </span>
+                          )}
+                          {rangeText(product.durationMinutes, locale) && (
+                            <span>
+                              {storefront("units.minutes", {
+                                value: rangeText(product.durationMinutes, locale)!,
+                                count: product.durationMinutes?.max ?? 0,
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <BenefitList
+                        dense
+                        className="border-t border-border pt-3"
+                        benefits={product.benefits}
+                      />
+                    </>
+                  )}
                 </section>
 
                 <section
@@ -1173,11 +1272,12 @@ export function CheckoutView({
                         type="button"
                         variant={activeQuote.finalPrice === 0 ? "exam" : "primary"}
                         size="lg"
-                        loading={submitting || accessQuery.isLoading}
+                        loading={submitting || accessQuery.isLoading || isProductVersionLoading}
                         disabled={
                           accessUnavailable ||
                           isBlockedByChecking ||
                           isProductUnavailable ||
+                          isProductVersionPending ||
                           Boolean(accountChanged) ||
                           !acknowledgedSession
                         }

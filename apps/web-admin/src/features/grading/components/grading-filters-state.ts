@@ -1,7 +1,7 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
+import { useListUrlState } from "@/lib/list-url-state";
 import { isValidCalendarDate } from "../scoring";
 import {
   GRADING_QUEUE_STATES,
@@ -125,38 +125,11 @@ export function useGradingFiltersUrlState(): [
   GradingFilters,
   (patch: Partial<GradingFilters>) => void,
 ] {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const searchKey = searchParams.toString();
-  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
-  const [filters, setFilters] = useState(() => parseGradingFilters(searchKey));
-  const filtersRef = useRef(filters);
-
-  if (searchKey !== prevSearchKey) {
-    setPrevSearchKey(searchKey);
-    setFilters(parseGradingFilters(searchKey));
-  }
-
-  useEffect(() => {
-    filtersRef.current = filters;
-  }, [filters]);
-
-  const update = useCallback(
-    (patch: Partial<GradingFilters>) => {
-      const next = applyGradingFiltersPatch(filtersRef.current, patch);
-      filtersRef.current = next;
-      const query =
-        typeof window !== "undefined"
-          ? serializeGradingFilters(next, window.location.search)
-          : serializeGradingFilters(next);
-      setPrevSearchKey(query);
-      setFilters(next);
-      if (typeof window !== "undefined") {
-        window.history.replaceState(null, "", query ? `${pathname}?${query}` : pathname);
-      }
-    },
-    [pathname],
-  );
-
-  return useMemo(() => [filters, update], [filters, update]);
+  const { state, update } = useListUrlState<GradingFilters>({
+    listPath: "/grading",
+    parse: parseGradingFilters,
+    serialize: serializeGradingFilters,
+    applyPatch: applyGradingFiltersPatch,
+  });
+  return useMemo(() => [state, update], [state, update]);
 }

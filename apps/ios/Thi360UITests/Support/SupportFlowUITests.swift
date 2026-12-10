@@ -99,7 +99,8 @@ final class SupportFlowUITests: XCTestCase {
         XCTAssertEqual(owner,expectedOwner)
         if let expectedOther { XCTAssertEqual(other,expectedOther) }
         XCTAssertNotEqual(owner,other)
-        let types=try await a.verify(receipt)
+        let verified=try await a.verify(receipt)
+        let types=verified.files
         try await b.verifyDenied(receipt)
         let url=try SupportTestInput.url("THI360_SMOKE_API_URL")
         let phone=app(url,reset:true)
@@ -107,14 +108,13 @@ final class SupportFlowUITests: XCTestCase {
         let row=phone.buttons["support.ticket."+receipt.ticket]
         XCTAssertTrue(row.waitForExistence(timeout:timeout))
         XCTAssertEqual(phone.buttons.matching(identifier:"support.ticket."+receipt.ticket).count,1)
+        XCTAssertFalse(phone.staticTexts[receipt.ticket].exists, "Raw ticket UUID must not appear in inbox")
         tap(row,phone)
-        let id=phone.staticTexts["support.detail.id"]
-        XCTAssertTrue(id.waitForExistence(timeout:timeout)); XCTAssertEqual(id.label,receipt.ticket)
+        let code=phone.staticTexts["support.detail.code"]
+        XCTAssertTrue(code.waitForExistence(timeout:timeout)); XCTAssertEqual(code.label,verified.code)
+        XCTAssertFalse(phone.staticTexts[receipt.ticket].exists, "Raw ticket UUID must not appear in detail")
+        XCTAssertFalse(phone.staticTexts[receipt.key].exists, "Raw requestKey UUID must not appear in detail")
         let list = try SupportConversationList(in: phone)
-        try list.reveal(.button, id: "support.receipt.read").tap()
-        let nativeReceipt = phone.staticTexts["support.receipt.id"]
-        XCTAssertTrue(nativeReceipt.waitForExistence(timeout: timeout))
-        XCTAssertEqual(nativeReceipt.label, receipt.key)
         let msg = try list.reveal(.staticText, id: "support.message." + receipt.message)
         XCTAssertEqual(msg.label, "Reply " + receipt.run)
         for (file,ext) in types.sorted(by:{$0.key<$1.key}) {
@@ -132,7 +132,7 @@ final class SupportFlowUITests: XCTestCase {
         phone.terminate()
         let link=app(url,reset:false,route:"account/support/"+receipt.ticket)
         XCTAssertTrue(node("support.detail.unavailable",link).waitForExistence(timeout:timeout))
-        XCTAssertFalse(link.staticTexts["support.detail.id"].exists)
+        XCTAssertFalse(link.staticTexts["support.detail.code"].exists)
         XCTAssertFalse(link.staticTexts["support.message."+receipt.message].exists)
         for file in receipt.files { XCTAssertFalse(link.buttons["support.file."+file].exists) }
     }
@@ -146,7 +146,7 @@ final class SupportFlowUITests: XCTestCase {
         try login("A", phone)
         inbox(phone, username: try SupportTestInput.value("HT_A_USER"))
         tap(phone.buttons["support.ticket." + seeded.ticket], phone)
-        XCTAssertTrue(phone.staticTexts["support.detail.id"].waitForExistence(timeout: timeout))
+        XCTAssertTrue(phone.staticTexts["support.detail.code"].waitForExistence(timeout: timeout))
         XCTAssertTrue(phone.staticTexts["support.message." + seeded.message].waitForExistence(timeout: timeout))
         // The host enables the actual service only after login and initial history, on this simulator.
         let run = try SupportTestInput.uuid("HT_SPEECH_RUN")
@@ -223,13 +223,40 @@ final class SupportFlowUITests: XCTestCase {
         let editor=opened.textViews["support.editor.text"]
         let text = "Picker " + UUID().uuidString
         tap(editor, opened); editor.typeText(text)
+        // Leaving immediately keeps the draft without showing any confirmation alert.
+        backToSupportOrigin(opened)
+        XCTAssertFalse(opened.alerts.firstMatch.exists)
+        XCTAssertTrue(opened.buttons["support.new"].waitForExistence(timeout: timeout))
+        tap(opened.buttons["support.new"], opened)
+        XCTAssertTrue(editor.waitForExistence(timeout: timeout))
+        XCTAssertEqual(editor.value as? String, text)
+        // Discard draft opens confirmation alert; Keep editing preserves text, Discard clears it.
+        let discard = opened.buttons["support.editor.discard"]
+        tap(discard, opened)
+        let alert = opened.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: timeout))
+        let keepButton = alert.buttons.matching(NSPredicate(format: "label IN %@", ["Tiếp tục soạn", "Keep editing"])).firstMatch
+        XCTAssertTrue(keepButton.waitForExistence(timeout: timeout))
+        keepButton.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: timeout))
+        XCTAssertEqual(editor.value as? String, text)
+        tap(discard, opened)
+        XCTAssertTrue(alert.waitForExistence(timeout: timeout))
+        let confirmDiscard = alert.buttons.matching(NSPredicate(format: "label IN %@", ["Bỏ nội dung", "Discard"])).firstMatch
+        XCTAssertTrue(confirmDiscard.waitForExistence(timeout: timeout))
+        confirmDiscard.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: timeout))
+        XCTAssertTrue(discard.waitForNonExistence(timeout: timeout))
+        tap(editor, opened); editor.typeText(text)
         try SupportEditorSubmit.send(text, in: opened)
-        XCTAssertTrue(opened.staticTexts["support.detail.id"].waitForExistence(timeout:timeout))
+        let detailCode = opened.staticTexts["support.detail.code"]
+        XCTAssertTrue(detailCode.waitForExistence(timeout:timeout))
+        XCTAssertTrue(detailCode.label.hasPrefix("HT"))
     }
 
     private func backToSupportOrigin(_ app: XCUIApplication) {
         // On the Duo cover the navigation title and its system Back button live in different bars.
-        let supportBar = app.navigationBars.matching(NSPredicate(format: "identifier IN %@", ["Support", "Hỗ trợ"]))
+        let supportBar = app.navigationBars.matching(NSPredicate(format: "identifier IN %@", ["Support", "Hỗ trợ", "Support requests", "Yêu cầu hỗ trợ"]))
         let rail = app.toolbars.matching(identifier: "Toolbar").buttons.matching(identifier: "BackButton")
         if supportBar.count == 1, rail.count > 0 {
             let picker = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "DOC.browsingRoot Source: "))

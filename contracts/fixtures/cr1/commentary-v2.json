@@ -1,0 +1,26 @@
+{
+  "summary": "Trong 90 ngày qua, môn Toán học đạt mức Trung bình (63%). Chủ đề Giới hạn là thế mạnh, còn Cấp số cộng cần ưu tiên củng cố.",
+  "priorities": [
+    {
+      "targetKind": "TOPIC",
+      "targetId": "00000000-0000-7000-8300-000000000102",
+      "focus": "Cấp số cộng",
+      "evidence": "Đúng 7/25 câu qua 2 lượt làm trong 90 ngày gần đây",
+      "observation": "Thường nhầm công thức số hạng tổng quát \\(u_n = u_1 + (n - 1)d\\) ở câu trả lời ngắn.",
+      "whyPriority": "Chủ đề thuộc nhãn Cần củng cố với mức Rất yếu (28%).",
+      "nextAction": "Xem lại các câu sai trong danh sách căn cứ và làm thêm bài thi thử môn Toán.",
+      "selfCheck": "Tính lại \\(u_5\\) khi \\(u_1 = 2, d = 3\\) trước khi chốt kết quả.",
+      "practicePlan": "Luyện thêm 10 câu mới ở mức Thông hiểu, tập trung dạng Trả lời ngắn."
+    }
+  ],
+  "strengths": [
+    {
+      "targetKind": "TOPIC",
+      "targetId": "00000000-0000-7000-8300-000000000103",
+      "focus": "Giới hạn",
+      "evidence": "Đúng 22/25 câu qua 2 lượt làm",
+      "keepUpAction": "Duy trì làm đều một đề Toán mỗi tuần để giữ mức Tốt."
+    }
+  ],
+  "trend": "Qua 4 lượt làm, kết quả còn dao động (lệch 11,2 điểm %) nhưng xu hướng tiến bộ rõ với +20,0 điểm % so với nửa đầu."
+}

@@ -1834,6 +1834,9 @@
       },
       "AssigneeOption" : {
         "properties" : {
+          "avatarUrl" : {
+            "type" : "string"
+          },
           "displayName" : {
             "type" : "string"
           },
@@ -2032,6 +2035,154 @@
             "type" : "string"
           },
           "toPosition" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "AttemptEvaluation" : {
+        "description" : "Đánh giá năng lực cho riêng lượt thi này (R-17, R-18; không có nhãn Wilson hay cận Wilson)",
+        "properties" : {
+          "blank" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "correct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "difficultyStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AttemptEvaluationDifficultyStat"
+            },
+            "type" : "array"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/AttemptEvaluationLevel"
+          },
+          "partial" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pendingReview" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "questionTypeStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AttemptEvaluationQuestionTypeStat"
+            },
+            "type" : "array"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "wrong" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "AttemptEvaluationDifficultyStat" : {
+        "properties" : {
+          "blank" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "correct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/AttemptEvaluationLevel"
+          },
+          "levelCode" : {
+            "enum" : [ "NB", "TH", "VD", "VDC", "UNASSIGNED" ],
+            "type" : "string"
+          },
+          "levelItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "nameEn" : {
+            "type" : "string"
+          },
+          "nameVi" : {
+            "type" : "string"
+          },
+          "partial" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "total" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wrong" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "AttemptEvaluationLevel" : {
+        "properties" : {
+          "code" : {
+            "enum" : [ "EXCELLENT", "GOOD", "FAIR", "AVERAGE", "WEAK", "VERY_WEAK", "NOT_ENOUGH" ],
+            "type" : "string"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "AttemptEvaluationQuestionTypeStat" : {
+        "properties" : {
+          "blank" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "correct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/AttemptEvaluationLevel"
+          },
+          "partial" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "questionType" : {
+            "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "CLOZE", "MATCHING", "ESSAY" ],
+            "type" : "string"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "total" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wrong" : {
             "format" : "int32",
             "type" : "integer"
           }
@@ -2323,7 +2474,7 @@
         "description" : "Thông tin chuẩn bị trước khi bắt đầu lượt thi (LT §5.1)",
         "properties" : {
           "afterStartChoices" : {
-            "description" : "Lựa chọn sẽ gặp sau khi vào làm (phần mở muộn)",
+            "description" : "Lựa chọn sẽ gặp sau khi vào làm bài",
             "items" : {
               "$ref" : "#/components/schemas/AfterStartChoiceView"
             },
@@ -2410,10 +2561,6 @@
               "$ref" : "#/components/schemas/PreparePartView"
             },
             "type" : "array"
-          },
-          "preChoice" : {
-            "$ref" : "#/components/schemas/PreChoiceView",
-            "description" : "Lựa chọn cần quyết định trước khi bắt đầu; null nếu không cần"
           },
           "preparationToken" : {
             "description" : "Dấu chuẩn bị lượt thi do máy chủ cấp",
@@ -2525,6 +2672,10 @@
           "endReason" : {
             "enum" : [ "SUBMITTED", "TIME_UP", "CHOICE_TIMEOUT", "FAULT_CLOSED" ],
             "type" : "string"
+          },
+          "evaluation" : {
+            "$ref" : "#/components/schemas/AttemptEvaluation",
+            "description" : "Đánh giá năng lực cho riêng lượt thi này (R-17); vắng mặt khi lượt lỗi hoặc chưa có câu đã chấm"
           },
           "examId" : {
             "format" : "uuid",
@@ -6458,6 +6609,9 @@
             "type" : "array"
           },
           "summary" : {
+            "type" : "string"
+          },
+          "trend" : {
             "type" : "string"
           }
         },
@@ -13113,8 +13267,28 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "creatorName" : {
+            "type" : "string"
+          },
+          "creatorRealm" : {
+            "enum" : [ "APP", "MASTER" ],
+            "type" : "string"
+          },
+          "creatorUsername" : {
+            "type" : "string"
+          },
+          "defaultIntakeQueue" : {
+            "type" : "boolean"
+          },
           "incidentId" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "linkedTicketCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "queueCode" : {
             "type" : "string"
           },
           "title" : {
@@ -14802,6 +14976,57 @@
         "required" : [ "amountDueVnd", "attemptsGranted", "code", "createdAt", "discountApplied", "id", "listPriceVnd", "paymentMethod", "productCode", "productName", "productType", "promotionDiscountVnd", "state", "voucherDiscountVnd" ],
         "type" : "object"
       },
+      "OutageGrantOption" : {
+        "properties" : {
+          "alreadyApplied" : {
+            "type" : "boolean"
+          },
+          "attemptsRemaining" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attemptsTotal" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "currentDeadline" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "deadlineKind" : {
+            "enum" : [ "LIMITED", "UNBOUNDED", "UNVERIFIED" ],
+            "type" : "string"
+          },
+          "examCode" : {
+            "type" : "string"
+          },
+          "examName" : {
+            "type" : "string"
+          },
+          "grantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "grantedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "orderCode" : {
+            "type" : "string"
+          },
+          "revoked" : {
+            "type" : "boolean"
+          },
+          "sourceKind" : {
+            "enum" : [ "PURCHASE", "CLASS", "COMPENSATION" ],
+            "type" : "string"
+          },
+          "suggested" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
       "PageDeskMessage" : {
         "properties" : {
           "items" : {
@@ -16187,6 +16412,56 @@
         },
         "type" : "object"
       },
+      "PracticeAnalysisDifficultyStat" : {
+        "properties" : {
+          "correct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
+          "levelCode" : {
+            "enum" : [ "NB", "TH", "VD", "VDC", "UNASSIGNED" ],
+            "type" : "string"
+          },
+          "levelItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "nameEn" : {
+            "type" : "string"
+          },
+          "nameVi" : {
+            "type" : "string"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "sampleQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisExamLevel" : {
+        "properties" : {
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
+          "missingSubjects" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisMissingSubject"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "PracticeAnalysisFilters" : {
         "properties" : {
           "availableKinds" : {
@@ -16232,9 +16507,15 @@
           "label" : {
             "$ref" : "#/components/schemas/PracticeAnalysisLabel"
           },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
           "partialCount" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "practicePlan" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisPracticePlan"
           },
           "sampleAttemptCount" : {
             "format" : "int32",
@@ -16376,6 +16657,33 @@
         },
         "type" : "object"
       },
+      "PracticeAnalysisLevelView" : {
+        "properties" : {
+          "code" : {
+            "enum" : [ "EXCELLENT", "GOOD", "FAIR", "AVERAGE", "WEAK", "VERY_WEAK", "NOT_ENOUGH" ],
+            "type" : "string"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "wilsonLower" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "wilsonUpper" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
       "PracticeAnalysisMilestone" : {
         "properties" : {
           "fromLabel" : {
@@ -16426,6 +16734,43 @@
         },
         "type" : "object"
       },
+      "PracticeAnalysisMissingStrandRef" : {
+        "properties" : {
+          "missingCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "strandKey" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisMissingSubject" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "nameEn" : {
+            "type" : "string"
+          },
+          "nameVi" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "NOT_ENOUGH", "NOT_PRACTICED" ],
+            "type" : "string"
+          },
+          "subjectItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "PracticeAnalysisNotice" : {
         "properties" : {
           "code" : {
@@ -16436,6 +16781,47 @@
               "type" : "object"
             },
             "type" : "object"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisPracticePlan" : {
+        "properties" : {
+          "coverageUnknown" : {
+            "type" : "boolean"
+          },
+          "kind" : {
+            "enum" : [ "PRACTICE", "FILL_GAP" ],
+            "type" : "string"
+          },
+          "levelCode" : {
+            "enum" : [ "NB", "TH", "VD", "VDC" ],
+            "type" : "string"
+          },
+          "missingAttempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingStrands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisMissingStrandRef"
+            },
+            "type" : "array"
+          },
+          "questionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "questionTypes" : {
+            "items" : {
+              "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "CLOZE", "MATCHING", "ESSAY" ],
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         "type" : "object"
@@ -16516,6 +16902,47 @@
         },
         "type" : "object"
       },
+      "PracticeAnalysisQuestionTypeStat" : {
+        "properties" : {
+          "correct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "label" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
+          "missingQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "partial" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "questionType" : {
+            "enum" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "CLOZE", "MATCHING", "ESSAY" ],
+            "type" : "string"
+          },
+          "rate" : {
+            "format" : "double",
+            "maximum" : 1,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "sampleQuestions" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wrong" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PracticeAnalysisResponse" : {
         "description" : "Kết quả phân tích luyện thi của học viên theo kỳ thi, phạm vi và khoảng thời gian (R-8, R-9)",
         "properties" : {
@@ -16529,6 +16956,15 @@
           },
           "crossSubjectPriorityEnabled" : {
             "type" : "boolean"
+          },
+          "difficultyStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisDifficultyStat"
+            },
+            "type" : "array"
+          },
+          "examLevel" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisExamLevel"
           },
           "filters" : {
             "$ref" : "#/components/schemas/PracticeAnalysisFilters"
@@ -16545,15 +16981,27 @@
             },
             "type" : "array"
           },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
           "notices" : {
             "items" : {
               "$ref" : "#/components/schemas/PracticeAnalysisNotice"
             },
             "type" : "array"
           },
+          "practicePlan" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisPracticePlan"
+          },
           "progress" : {
             "items" : {
               "$ref" : "#/components/schemas/PracticeAnalysisProgressPoint"
+            },
+            "type" : "array"
+          },
+          "questionTypeStats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PracticeAnalysisQuestionTypeStat"
             },
             "type" : "array"
           },
@@ -16567,6 +17015,9 @@
           },
           "scopeLabel" : {
             "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "stability" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisStability"
           },
           "strengthItems" : {
             "items" : {
@@ -16588,6 +17039,28 @@
               "$ref" : "#/components/schemas/PracticeAnalysisTopicRow"
             },
             "type" : "array"
+          },
+          "trend" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisTrend"
+          }
+        },
+        "type" : "object"
+      },
+      "PracticeAnalysisStability" : {
+        "properties" : {
+          "attemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "code" : {
+            "enum" : [ "STEADY", "VARIABLE", "ERRATIC", "NOT_ENOUGH" ],
+            "type" : "string"
+          },
+          "stdDevPoints" : {
+            "format" : "double",
+            "maximum" : 50,
+            "minimum" : 0,
+            "type" : "number"
           }
         },
         "type" : "object"
@@ -16628,6 +17101,9 @@
           },
           "label" : {
             "$ref" : "#/components/schemas/PracticeAnalysisLabel"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
           },
           "sampleAttemptCount" : {
             "format" : "int32",
@@ -16717,12 +17193,18 @@
           "label" : {
             "$ref" : "#/components/schemas/PracticeAnalysisLabel"
           },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
           "mandatory" : {
             "type" : "boolean"
           },
           "partialCount" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "practicePlan" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisPracticePlan"
           },
           "practiceStatus" : {
             "type" : "string"
@@ -16901,9 +17383,15 @@
           "label" : {
             "$ref" : "#/components/schemas/PracticeAnalysisLabel"
           },
+          "level" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisLevelView"
+          },
           "partialCount" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "practicePlan" : {
+            "$ref" : "#/components/schemas/PracticeAnalysisPracticePlan"
           },
           "sampleAttemptCount" : {
             "format" : "int32",
@@ -16933,39 +17421,21 @@
         },
         "type" : "object"
       },
-      "PreChoiceInput" : {
+      "PracticeAnalysisTrend" : {
         "properties" : {
-          "optionCode" : {
-            "description" : "Mã phương án hoặc mã tổ hợp đã chọn",
+          "attemptCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "code" : {
+            "enum" : [ "IMPROVING", "DECLINING", "FLAT", "NOT_ENOUGH" ],
             "type" : "string"
           },
-          "subjectCodes" : {
-            "description" : "Danh sách mã môn nếu phương án yêu cầu chọn N trong M môn",
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        },
-        "required" : [ "optionCode" ],
-        "type" : "object"
-      },
-      "PreChoiceView" : {
-        "properties" : {
-          "kind" : {
-            "type" : "string"
-          },
-          "options" : {
-            "items" : {
-              "$ref" : "#/components/schemas/ChoiceOptionView"
-            },
-            "type" : "array"
-          },
-          "partCode" : {
-            "type" : "string"
-          },
-          "preselectedCode" : {
-            "type" : "string"
+          "deltaPoints" : {
+            "format" : "double",
+            "maximum" : 100,
+            "minimum" : -100,
+            "type" : "number"
           }
         },
         "type" : "object"
@@ -16973,7 +17443,7 @@
       "PreparePartView" : {
         "properties" : {
           "choiceTiming" : {
-            "enum" : [ "NONE", "PRE_START", "AFTER_START" ],
+            "enum" : [ "NONE", "AFTER_START" ],
             "type" : "string"
           },
           "durationMinutes" : {
@@ -17556,6 +18026,9 @@
           "observation" : {
             "type" : "string"
           },
+          "practicePlan" : {
+            "type" : "string"
+          },
           "selfCheck" : {
             "type" : "string"
           },
@@ -17858,6 +18331,13 @@
             "description" : "Số điện thoại; null khi chưa nhập",
             "example" : "0912345678",
             "type" : [ "string", "null" ]
+          },
+          "roles" : {
+            "description" : "Tên các vai trò đang hoạt động của tài khoản; bỏ qua khi không có vai trò",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "username" : {
             "description" : "Tên đăng nhập, chỉ đọc",
@@ -20990,10 +21470,6 @@
             "format" : "uuid",
             "type" : "string"
           },
-          "preChoice" : {
-            "$ref" : "#/components/schemas/PreChoiceInput",
-            "description" : "Lựa chọn trước khi bắt đầu (nếu bài có phần chọn trước)"
-          },
           "preparationToken" : {
             "maxLength" : 64,
             "minLength" : 0,
@@ -21700,6 +22176,39 @@
           },
           "status" : {
             "enum" : [ "APPLIED", "ALREADY_APPLIED", "UNCHANGED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TicketOutageGrantsResponse" : {
+        "properties" : {
+          "grants" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OutageGrantOption"
+            },
+            "type" : "array"
+          },
+          "incidentCode" : {
+            "type" : "string"
+          },
+          "incidentCreatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "incidentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "incidentLostAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "incidentRestoredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "incidentTitle" : {
             "type" : "string"
           }
         },
@@ -60010,6 +60519,153 @@
           }
         },
         "tags" : [ "evidence-report-controller" ]
+      }
+    },
+    "/api/v1/admin/support/tickets/{ticket}/outage-assessment/grants" : {
+      "get" : {
+        "operationId" : "listTicketOutageGrants",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ticket",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TicketOutageGrantsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "tags" : [ "ticket-outage-assessment" ]
       }
     },
     "/api/v1/admin/users" : {

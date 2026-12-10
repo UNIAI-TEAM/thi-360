@@ -196,6 +196,9 @@ export function resetBundleNavigation(pathname = "/bundles", search = "") {
   mockPathname = pathname;
   mockSearch = search.startsWith("?") ? search.slice(1) : search;
   bundleMockReplace.fn = undefined;
+  if (typeof window !== "undefined") {
+    window.history.replaceState(null, "", mockSearch ? `${mockPathname}?${mockSearch}` : mockPathname);
+  }
   for (const listener of mockNavListeners) listener();
 }
 
@@ -203,12 +206,18 @@ function navigate(href: string) {
   const qIndex = href.indexOf("?");
   mockPathname = qIndex === -1 ? href : href.slice(0, qIndex);
   mockSearch = qIndex === -1 ? "" : href.slice(qIndex + 1);
+  if (typeof window !== "undefined") {
+    window.history.replaceState(null, "", href);
+  }
   for (const listener of mockNavListeners) listener();
 }
 
 export const bundleMockPush = { fn: (href: string) => navigate(href) };
 export const bundleMockReplace: { fn?: (href: string) => void } = {};
 export function currentBundleMockSearch(): string {
+  if (typeof window !== "undefined") {
+    return window.location.search.replace(/^\?/, "");
+  }
   return mockSearch;
 }
 

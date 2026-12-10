@@ -15,6 +15,7 @@ import { FormProvider, useForm, useFormContext, useWatch, type Path } from "reac
 import type { ContentReference, QuestionType } from "@/features/content/types";
 import { apiErrorCode, apiFieldErrors, isRevisionConflict } from "@/features/content/api-error";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { useListBackHref } from "@/lib/list-return";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { applyServerFieldErrors, serverErrorKey } from "../editor-field-errors";
 import {
@@ -133,7 +134,8 @@ export function QuestionEditorForm(props: QuestionEditorFormProps) {
   const updateMutation = useUpdateQuestion(question?.id ?? "");
   const pending = createMutation.isPending || updateMutation.isPending;
 
-  const leaveHref = question ? `/questions/${encodeURIComponent(question.id)}` : "/questions";
+  const listBackHref = useListBackHref("/questions");
+  const leaveHref = question ? `/questions/${encodeURIComponent(question.id)}` : listBackHref;
 
   const focusFirstInvalid = () => {
     // Đợi câu con có lỗi mở ra rồi mới tìm ô sai đầu tiên theo thứ tự trên màn hình.
@@ -240,7 +242,7 @@ export function QuestionEditorForm(props: QuestionEditorFormProps) {
             back={
               question
                 ? { href: leaveHref, label: tCommon("backTo.questionDetail") }
-                : { href: "/questions", label: tCommon("backTo.questions") }
+                : { href: listBackHref, label: tCommon("backTo.questions") }
             }
             linkComponent={Link}
             // Đầu trang dính trên cùng khi cuộn biểu mẫu dài để Hủy / Lưu luôn trong tầm tay (UNI-2878). `top` âm bằng

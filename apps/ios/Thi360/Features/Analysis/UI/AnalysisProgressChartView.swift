@@ -6,6 +6,8 @@ struct AnalysisProgressChartView: View {
     let isWholeExamScope: Bool
     let topicStats: [AnalysisTopicRow]
     let selectedTopicId: String?
+    var stability: AnalysisStability? = nil
+    var trend: AnalysisTrend? = nil
     let locale: AppLocale
     let onSelectTopic: (String?) -> Void
 
@@ -63,6 +65,10 @@ struct AnalysisProgressChartView: View {
                     .foregroundStyle(palette.textColor)
                     .accessibilityAddTraits(.isHeader)
                     .resultProbe(id: "analysis.progress.heading", label: heading)
+            }
+
+            if stability != nil || trend != nil {
+                stabilityAndTrendCard
             }
 
             if !isWholeExamScope && !topicStats.isEmpty {
@@ -124,6 +130,41 @@ struct AnalysisProgressChartView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("analysis.progress.section")
+    }
+
+    private var stabilityAndTrendCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let stability {
+                let line = AnalysisFormat.formatStabilityLine(stability, locale: locale)
+                Text(line)
+                    .font(.footnote.weight(.medium).monospacedDigit())
+                    .foregroundStyle(palette.textColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("analysis.progress.stability")
+                    .resultProbe(id: "analysis.progress.stability", label: line, value: stability.code.rawValue)
+            }
+            if let trend {
+                let line = AnalysisFormat.formatTrendLine(trend, locale: locale)
+                Text(line)
+                    .font(.footnote.weight(.medium).monospacedDigit())
+                    .foregroundStyle(palette.textColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("analysis.progress.trend")
+                    .resultProbe(id: "analysis.progress.trend", label: line, value: trend.code.rawValue)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(palette.bgSubtleColor)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.borderColor, lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("analysis.progress.stabilityTrendCard")
     }
 
     private var topicMilestonePicker: some View {

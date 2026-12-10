@@ -43,6 +43,7 @@ export function columns(group: Group, mode: Mode) {
       "primary",
       "excess",
       "gross",
+      "voucherDiscount",
       "refund",
       "net",
     ],
@@ -54,7 +55,7 @@ export function columns(group: Group, mode: Mode) {
       "scoreDistribution",
       "knowledgeRate",
     ],
-    AI: ["tasks", "processing", "succeeded", "failed"],
+    AI: ["tasks", "processing", "succeeded", "failed", "aiUsers", "chargedUnits"],
     SUPPORT: ["received", "resolved", "incidents", "firstResponseOverdue"],
   }[group];
 }

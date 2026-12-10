@@ -20,6 +20,24 @@ struct AnalysisCommentaryContentView: View {
                 .resultProbe(id: "analysis.commentary.summary", label: content.summary)
             }
 
+            if let trend = content.trend?.trimmingCharacters(in: .whitespacesAndNewlines), !trend.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    labeledField(
+                        labelKey: "analysis.commentary.trendHeading",
+                        value: trend,
+                        probeId: "analysis.commentary.trend"
+                    )
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(palette.bgSubtleColor)
+                )
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("analysis.commentary.trendCard")
+            }
+
             if !content.priorities.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(content.priorities.enumerated()), id: \.element.id) { idx, item in
@@ -75,6 +93,13 @@ struct AnalysisCommentaryContentView: View {
             labeledField(labelKey: "analysis.commentary.field.whyPriority", value: item.whyPriority, probeId: "\(prefix).whyPriority")
             labeledField(labelKey: "analysis.commentary.field.nextAction", value: item.nextAction, probeId: "\(prefix).nextAction")
             labeledField(labelKey: "analysis.commentary.field.selfCheck", value: item.selfCheck, probeId: "\(prefix).selfCheck")
+            if let practicePlan = item.practicePlan?.trimmingCharacters(in: .whitespacesAndNewlines), !practicePlan.isEmpty {
+                labeledField(
+                    labelKey: "analysis.commentary.field.practicePlan",
+                    value: practicePlan,
+                    probeId: "\(prefix).practicePlan"
+                )
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

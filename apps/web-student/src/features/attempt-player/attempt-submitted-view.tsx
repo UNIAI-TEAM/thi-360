@@ -1,6 +1,7 @@
 "use client";
 
 import "@/components/student-workspace.css";
+import { ListReturnLink } from "@/components/list-return-link";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { loadAttemptResult, type AttemptResultLoader } from "@/features/attempt-result/api";
 import { AnimatedScore } from "@/features/attempt-result/animated-score";
@@ -387,8 +388,8 @@ export function AttemptSubmittedView({
         tabIndex={-1}
         className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6 outline-hidden sm:px-6 sm:py-8"
       >
-        <Link
-          href="/home"
+        <ListReturnLink
+          listPath="/home"
           className={cn(
             "inline-flex min-h-11 items-center gap-2 self-start rounded-sm text-label font-medium text-primary-text hover:underline",
             focusRing,
@@ -396,7 +397,7 @@ export function AttemptSubmittedView({
         >
           <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
           <span>{t("closed.backLink")}</span>
-        </Link>
+        </ListReturnLink>
 
         <section
           aria-labelledby="attempt-submitted-heading"
@@ -453,7 +454,7 @@ export function AttemptSubmittedView({
                   </Link>
                 </Button>
                 <Button asChild variant="secondary" size="lg" className="w-full sm:w-auto">
-                  <Link href="/home">{t("closed.backToMyExams")}</Link>
+                  <ListReturnLink listPath="/home">{t("closed.backToMyExams")}</ListReturnLink>
                 </Button>
                 {gradingTimedOut ? (
                   <Button

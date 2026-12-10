@@ -260,7 +260,7 @@ describe("Trang làm thử như học viên (/exams/[id]/preview/[previewId]/try
     expect(server.requests).toHaveLength(1);
   });
 
-  it("AC-20, AC-24, AC-25: chuyển phần tự do, rời trang cảnh báo beforeunload & ConfirmDialog, nộp đủ & giữ nguyên khi lỗi, AC-19 & AC-22 kết quả", async () => {
+  it("AC-20, AC-24, AC-25: chuyển phần tự do, rời trang cảnh báo bằng ConfirmDialog (không popup beforeunload), nộp đủ & giữ nguyên khi lỗi, AC-19 & AC-22 kết quả", async () => {
     const user = userEvent.setup();
     const server = new FakeServer()
       .on("GET", PAPER_PATH, { status: 200, body: buildTrialPaperFixture() })
@@ -294,10 +294,10 @@ describe("Trang làm thử như học viên (/exams/[id]/preview/[previewId]/try
     const submitBtn = screen.getByRole("button", { name: "Nộp bài & Chấm thử" });
     expect(submitBtn).toBeEnabled();
 
-    // AC-24: beforeunload đang bật trước khi nộp
+    // AC-24: đang làm bài cũng không bật popup beforeunload của trình duyệt
     const beforeUnloadEvent = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(beforeUnloadEvent);
-    expect(beforeUnloadEvent.defaultPrevented).toBe(true);
+    expect(beforeUnloadEvent.defaultPrevented).toBe(false);
 
     // ConfirmDialog khi bấm Về Xem trước trước khi nộp: bấm Ở lại giữ nguyên trang
     await user.click(screen.getByRole("button", { name: "Về Xem trước" }));
@@ -461,7 +461,7 @@ describe("Trang làm thử như học viên (/exams/[id]/preview/[previewId]/try
     expect(scrollSpy).toHaveBeenCalledWith({ behavior: "auto", block: "start" });
   });
 
-  it("R1-10: submit-time 410 PREVIEW_EXPIRED hiện cảnh báo hết hạn và gỡ beforeunload", async () => {
+  it("R1-10: submit-time 410 PREVIEW_EXPIRED hiện cảnh báo hết hạn, không popup beforeunload", async () => {
     const user = userEvent.setup();
     const server = new FakeServer()
       .on("GET", PAPER_PATH, { status: 200, body: buildTrialPaperFixture() })
@@ -841,7 +841,7 @@ describe("Trang làm thử như học viên (/exams/[id]/preview/[previewId]/try
       onlineManager.setOnline(true);
     }
 
-    // R3-15/R3-16: Bấm Bỏ trên ConfirmDialog -> đặt leaveBypassRef = true (beforeunload không chặn).
+    // R3-15/R3-16: Bấm Bỏ trên ConfirmDialog -> đặt leaveBypassRef = true (ConfirmDialog không hỏi lại).
     await user.click(screen.getByRole("button", { name: "Về Xem trước" }));
     const leaveDialog1 = await screen.findByRole("dialog");
     await user.click(within(leaveDialog1).getByRole("button", { name: "Bỏ" }));
@@ -850,7 +850,7 @@ describe("Trang làm thử như học viên (/exams/[id]/preview/[previewId]/try
     window.dispatchEvent(bypassedUnload);
     expect(bypassedUnload.defaultPrevented).toBe(false);
 
-    // Nộp thành công -> Làm lại đề này phải reset leaveBypassRef = false (re-arm cả beforeunload & ConfirmDialog).
+    // Nộp thành công -> Làm lại đề này phải reset leaveBypassRef = false (re-arm ConfirmDialog).
     await user.click(screen.getByRole("button", { name: "Nộp bài & Chấm thử" }));
     await screen.findByRole("heading", { level: 1, name: "Kết quả làm thử" });
     await user.click(screen.getByRole("button", { name: "Làm lại đề này" }));
@@ -858,7 +858,7 @@ describe("Trang làm thử như học viên (/exams/[id]/preview/[previewId]/try
 
     const rearmedUnload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(rearmedUnload);
-    expect(rearmedUnload.defaultPrevented).toBe(true);
+    expect(rearmedUnload.defaultPrevented).toBe(false);
 
     await user.click(screen.getByRole("link", { name: "Danh sách bài thi" }));
     const rearmedDialog = await screen.findByRole("dialog");
@@ -893,7 +893,7 @@ describe("Trang làm thử như học viên (/exams/[id]/preview/[previewId]/try
     await waitFor(() => {
       const ev = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(ev);
-      expect(ev.defaultPrevented).toBe(true);
+      expect(ev.defaultPrevented).toBe(false);
     });
     await user.click(screen.getByRole("link", { name: "Danh sách bài thi" }));
     const propRearmedDialog = await screen.findByRole("dialog");
@@ -911,7 +911,7 @@ describe("Trang làm thử như học viên (/exams/[id]/preview/[previewId]/try
     await screen.findByText("Thủ đô của Việt Nam là thành phố nào?");
     const preview2Unload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(preview2Unload);
-    expect(preview2Unload.defaultPrevented).toBe(true);
+    expect(preview2Unload.defaultPrevented).toBe(false);
     await user.click(screen.getByRole("link", { name: "Danh sách bài thi" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });

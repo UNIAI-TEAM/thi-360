@@ -4,6 +4,7 @@ import { Check, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ListReturnLink } from "@/components/list-return-link";
 import { formatScoreValue } from "@/features/attempt-result/format";
 import { studentContainer } from "@/lib/styles";
 import { BuyPanel } from "./buy-panel";
@@ -170,9 +171,9 @@ export function ExamDetailView({ product }: { product: ProductDetail }) {
           </li>
           <li aria-hidden>/</li>
           <li>
-            <Link href="/exams" className="hover:underline">
+            <ListReturnLink listPath="/exams" className="hover:underline">
               {t("breadcrumbCatalog")}
-            </Link>
+            </ListReturnLink>
           </li>
           <li aria-hidden>/</li>
           <li aria-current="page" className="text-text" data-exam-content>

@@ -74,10 +74,22 @@ describe("ảnh trong dòng chữ (công thức dạng ảnh, CH-001476 / CH-001
     expect(rule(".rich-text-body figure.image img")).toMatch(/display:\s*block;/);
   });
 
-  it("chế độ tối: ảnh ngoài figure có nền token trắng ở cả hai chế độ, không mã màu trực tiếp", () => {
-    const dark = rule('[data-theme="dark"] .rich-text-body :not(figure) > img');
-    expect(dark).toContain("var(--color-image-plate)");
+  it("nền tương phản theo data-ink dùng token plate sáng/tối, khớp cả ảnh con trực tiếp của .rich-text-body", () => {
+    const darkBlock = css.slice(css.indexOf('[data-theme="dark"] .rich-text-body > img:not([data-ink])'));
+    expect(darkBlock).toContain('[data-theme="dark"] .rich-text-body > img:not([data-ink])');
+    expect(darkBlock).toContain('[data-theme="dark"] .rich-text-body :not(figure) > img:not([data-ink])');
+    expect(darkBlock).toContain('[data-theme="dark"] .rich-text-body img[data-ink="dark"]');
+    expect(darkBlock).toContain('[data-theme="dark"] .rich-text-body img[data-ink="mixed"]');
+    expect(darkBlock.slice(0, darkBlock.indexOf("}"))).toContain("var(--color-image-plate)");
+
+    const lightInk = rule('.rich-text-body img[data-ink="light"]');
+    expect(lightInk).toContain("var(--color-image-plate-dark)");
+
+    const lightInkOnDark = rule('[data-theme="dark"] .rich-text-body img[data-ink="light"]');
+    expect(lightInkOnDark).toMatch(/background:\s*transparent;/);
+
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(tokensCss.match(/--color-image-plate:/g)).toHaveLength(1);
+    expect(tokensCss.match(/--color-image-plate-dark:/g)).toHaveLength(1);
   });
 });

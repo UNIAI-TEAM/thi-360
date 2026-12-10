@@ -33,6 +33,14 @@ object ResultTestTags {
     const val PENDING_TOTAL_BOX = "result_pending_total_box"
     const val REGRADING_NOTE = "result_regrading_note"
 
+    const val EVALUATION_CARD = "result_evaluation_card"
+    const val EVALUATION_LEVEL_CHIP = "result_evaluation_level_chip"
+    const val EVALUATION_PROVISIONAL_NOTE = "result_evaluation_provisional_note"
+    const val EVALUATION_QUESTION_TYPES = "result_evaluation_question_types"
+    const val EVALUATION_DIFFICULTIES = "result_evaluation_difficulties"
+    fun evaluationQuestionTypeRow(type: String): String = "result_evaluation_qt_$type"
+    fun evaluationDifficultyRow(code: String): String = "result_evaluation_diff_$code"
+
     const val STATS_CARD = "result_stats_card"
     const val STAT_CORRECT = "result_stat_correct"
     const val STAT_PARTIAL = "result_stat_partial"

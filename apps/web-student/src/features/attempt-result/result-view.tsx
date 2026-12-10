@@ -35,6 +35,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useMemo } from "react";
+import { ListReturnLink } from "@/components/list-return-link";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { buildAnalysisHref } from "@/features/practice-analysis/analysis-query";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
@@ -70,6 +71,7 @@ import {
   resolveResultStatusTone,
 } from "./format";
 import { AnimatedScore } from "./animated-score";
+import { AttemptEvaluationSection } from "./attempt-evaluation-section";
 import { SegmentBreakdownSection } from "./segment-breakdown-section";
 import { ThinkingSubsections } from "./thinking-subsections";
 import { useAttemptResultQuery } from "./use-attempt-result-query";
@@ -533,8 +535,8 @@ export function AttemptResultView({
       <StudentHeader account={account} />
 
       <main className={cn(studentContainer, "flex flex-col gap-6 py-8 sm:py-10")}>
-        <Link
-          href="/history"
+        <ListReturnLink
+          listPath="/history"
           className={cn(
             "inline-flex min-h-11 items-center gap-2 self-start rounded-sm font-medium text-primary-text hover:underline",
             focusRing,
@@ -542,7 +544,7 @@ export function AttemptResultView({
         >
           <ArrowLeft aria-hidden className="size-4" />
           {t("backToHistory")}
-        </Link>
+        </ListReturnLink>
 
         {sessionQuery.isLoading && !sessionQuery.isPaused && (
           <div role="status" aria-busy="true" aria-label={common("loading")} className="flex flex-col gap-4">
@@ -623,10 +625,10 @@ export function AttemptResultView({
             actions={
               <>
                 <Button asChild size="lg">
-                  <Link href="/history">{t("notFound.toHistory")}</Link>
+                  <ListReturnLink listPath="/history">{t("notFound.toHistory")}</ListReturnLink>
                 </Button>
                 <Button asChild variant="secondary" size="lg">
-                  <Link href="/home">{t("notFound.toHome")}</Link>
+                  <ListReturnLink listPath="/home">{t("notFound.toHome")}</ListReturnLink>
                 </Button>
               </>
             }
@@ -646,7 +648,7 @@ export function AttemptResultView({
                     <Link href={`/attempts/${encodeURIComponent(normalizedAttemptId)}`}>{t("notFinished.continueAttempt")}</Link>
                   </Button>
                   <Button asChild variant="secondary" size="lg">
-                    <Link href="/history">{t("notFinished.toHistory")}</Link>
+                    <ListReturnLink listPath="/history">{t("notFinished.toHistory")}</ListReturnLink>
                   </Button>
                 </div>
               }
@@ -878,7 +880,7 @@ function LoadedResultContent({
                   {t("grading.reload")}
                 </Button>
                 <Button asChild variant="outline" className="h-11">
-                  <Link href="/history">{t("backToHistory")}</Link>
+                  <ListReturnLink listPath="/history">{t("backToHistory")}</ListReturnLink>
                 </Button>
               </div>
             </div>
@@ -915,10 +917,10 @@ function LoadedResultContent({
           </div>
           <div className="flex flex-wrap gap-3">
             <Button asChild variant="secondary" className="h-11">
-              <Link href="/history">{t("backToHistory")}</Link>
+              <ListReturnLink listPath="/history">{t("backToHistory")}</ListReturnLink>
             </Button>
             <Button asChild variant="secondary" className="h-11">
-              <Link href="/home">{t("actions.myExams")}</Link>
+              <ListReturnLink listPath="/home">{t("actions.myExams")}</ListReturnLink>
             </Button>
           </div>
         </section>
@@ -1024,16 +1026,20 @@ function LoadedResultContent({
               </Button>
             )}
             <Button asChild variant="secondary" className="h-11">
-              <Link href="/home">{t("actions.myExams")}</Link>
+              <ListReturnLink listPath="/home">{t("actions.myExams")}</ListReturnLink>
             </Button>
             <Button asChild variant="secondary" className="h-11">
-              <Link href="/history">{t("backToHistory")}</Link>
+              <ListReturnLink listPath="/history">{t("backToHistory")}</ListReturnLink>
             </Button>
             {result.state === "PENDING_REVIEW" && result.reviewAvailable && (
               <span className="text-body text-text-muted">{t("actions.pendingReviewNote")}</span>
             )}
           </div>
         </section>
+      )}
+
+      {(result.state === "SCORED" || result.state === "PENDING_REVIEW") && result.evaluation && (
+        <AttemptEvaluationSection evaluation={result.evaluation} locale={locale} />
       )}
 
       {isVact && result.vactComponents && result.vactComponents.length > 0 && (

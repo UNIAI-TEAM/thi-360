@@ -7,7 +7,6 @@ export {
   type AttemptAnswerValue,
   type AttemptMetaRecord,
   type AttemptPositionSnapshot,
-  type AttemptPreChoiceSnapshot,
   type ItemDraftRecord,
 } from "./db";
 export {

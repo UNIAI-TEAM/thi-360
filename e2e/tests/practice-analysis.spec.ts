@@ -1,4 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser } from "@playwright/test";
 import { resetTestClock } from "./helpers/attempt-fixtures";
 import {
@@ -780,5 +783,306 @@ test.describe("Web học viên: Tab Phân tích luyện thi và liên kết từ
       await expect(page.getByText("Tổng hợp từ 4 lượt")).toBeVisible();
       await expect(page.getByRole("table", { name: "Bảng chi tiết thống kê theo chủ đề" })).toBeVisible();
     });
+  });
+});
+
+test.describe("Web học viên: CR1-T4 (UNI-3156) mức năng lực, khối mới, đánh giá lượt và AI v2", () => {
+  const CR1_FIXTURES_DIR = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../../contracts/fixtures/cr1",
+  );
+  const DEV_CTX_SECRET = process.env.THI360_CTX_SECRET ?? "ctx-dev-only-change-me-32-bytes!!";
+  const MOCK_USER_ID = "01a25f00-0000-7000-8000-000000000001";
+
+  function readCr1Fixture(name: string): string {
+    return readFileSync(path.join(CR1_FIXTURES_DIR, name), "utf8");
+  }
+
+  function signDevSessionCookie(): string {
+    const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+    const payload = `${MOCK_USER_ID}.APP.EXAM.1.${expiresAt}`;
+    const sig = createHmac("sha256", DEV_CTX_SECRET).update(payload).digest("base64url");
+    return `${payload}.${sig}`;
+  }
+
+  test("AC-1..AC-8: hiển thị đủ khối CR-1 từ JSON mẫu trên tab phân tích và màn kết quả lượt", async ({
+    context,
+    page,
+  }) => {
+    const subjectFixture = readCr1Fixture("subject-enough.json");
+    const commentaryV2 = JSON.parse(readCr1Fixture("commentary-v2.json")) as Record<string, unknown>;
+    const evalFullFixture = readCr1Fixture("result-evaluation-full.json");
+    const evalPendingFixture = readCr1Fixture("result-evaluation-pending.json");
+
+    await context.addCookies([
+      { name: "thi360_ctx", value: signDevSessionCookie(), url: WEB_URL },
+      { name: "thi360_locale", value: "vi", url: WEB_URL },
+    ]);
+
+    await page.route("**/api/v1/**", async (route) => {
+      const reqUrl = new URL(route.request().url());
+      const p = reqUrl.pathname;
+      if (p === "/api/v1/me") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            id: MOCK_USER_ID,
+            username: "cr1.learner",
+            fullName: "Học viên CR-1",
+            email: "cr1.learner@thi360.vn",
+            realm: "APP",
+            access: "EXAM",
+            permissions: [],
+          }),
+        });
+      }
+      if (p === "/api/v1/me/practice-analysis") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: subjectFixture });
+      }
+      if (p === "/api/v1/me/practice-analysis/commentary") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            fingerprint: "fp-cr1-e2e",
+            locale: "vi",
+            state: {
+              kind: "Ready",
+              output: {
+                id: "out-cr1-e2e",
+                createdAt: "2026-12-10T03:05:00Z",
+                underReview: false,
+                content: commentaryV2,
+              },
+            },
+          }),
+        });
+      }
+      if (p.includes("/api/v1/me/ai-outputs/") && p.endsWith("/view")) {
+        return route.fulfill({ status: 204, body: "" });
+      }
+      if (p === "/api/v1/me/attempts/01a25f00-0008-7000-8000-000000000001/result") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: evalFullFixture });
+      }
+      if (p === "/api/v1/me/attempts/01a25f00-0009-7000-8000-000000000001/result") {
+        return route.fulfill({ status: 200, contentType: "application/json", body: evalPendingFixture });
+      }
+      if (p === "/api/v1/catalog/options") {
+        const group = reqUrl.searchParams.get("group");
+        const options =
+          group === "EXAM"
+            ? [{ id: "ek-hsa", code: "HSA", nameVi: "HSA", nameEn: "HSA", displayOrder: 1, value: 1 }]
+            : [{ id: "00000000-0000-7000-8200-000000000201", code: "TOAN", nameVi: "Toán học", nameEn: "Mathematics", displayOrder: 1, value: 1 }];
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(options) });
+      }
+      return route.continue();
+    });
+
+    await page.goto(`${WEB_URL}/history/analysis?kind=HSA&subject=00000000-0000-7000-8200-000000000201&range=D90`);
+    await expect(page.getByText("Khá · 72% (khoảng 52–86%)")).toBeVisible();
+    await expect(page.getByRole("table", { name: "Bảng thống kê theo dạng câu" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Bảng thống kê theo mức độ khó" })).toBeVisible();
+    await expect(page.getByText("Dao động · lệch 11,2 điểm %")).toBeVisible();
+    await expect(page.getByText("Tiến bộ · +20 điểm % so với nửa đầu")).toBeVisible();
+    await expect(page.getByText("10 câu · Thông hiểu · Trả lời ngắn")).toBeVisible();
+    await expect(
+      page.getByText("Luyện thêm 10 câu mới ở mức Thông hiểu, tập trung dạng Trả lời ngắn."),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Qua 4 lượt làm, kết quả còn dao động (lệch 11,2 điểm %) nhưng xu hướng tiến bộ rõ với +20,0 điểm % so với nửa đầu."),
+    ).toBeVisible();
+
+    await page.goto(`${WEB_URL}/attempts/01a25f00-0008-7000-8000-000000000001/result`);
+    await expect(page.getByRole("region", { name: "Đánh giá lượt này" })).toBeVisible();
+    await expect(page.getByText("Rất yếu · 6%")).toBeVisible();
+
+    await page.goto(`${WEB_URL}/attempts/01a25f00-0009-7000-8000-000000000001/result`);
+    await expect(page.getByText("Khá · 67%")).toBeVisible();
+    await expect(page.getByText("Tạm tính, còn 2 câu chờ chấm")).toBeVisible();
+  });
+
+  test("CR1-T7 (R-23): Toàn kỳ thi 5 môn gọn, bấm dòng Toán mở trang môn giữ kỳ thi/khoảng và mở danh sách 16 mạch xếp giảm dần", async ({
+    context,
+    page,
+  }) => {
+    const SUBJ_TOAN = "00000000-0000-7000-8200-000000000201";
+    const mathStrands = [
+      { strandKey: "M01", name: "Hàm số bậc hai và đồ thị", actualCount: 4, requiredCount: 5, missingCount: 1 },
+      { strandKey: "M02", name: "Đại số tổ hợp", actualCount: 2, requiredCount: 5, missingCount: 3 },
+      { strandKey: "M03", name: "Xác suất", actualCount: 1, requiredCount: 5, missingCount: 4 },
+      { strandKey: "M04", name: "Hàm số lượng giác và phương trình lượng giác", actualCount: 1, requiredCount: 5, missingCount: 4 },
+      { strandKey: "M05", name: "Giới hạn. Hàm số liên tục", actualCount: 1, requiredCount: 5, missingCount: 4 },
+      { strandKey: "M06", name: "Các số đặc trưng đo xu thế trung tâm cho mẫu số liệu ghép nhóm", actualCount: 1, requiredCount: 5, missingCount: 4 },
+      { strandKey: "M07", name: "Hàm số mũ và hàm số lôgarít", actualCount: 1, requiredCount: 5, missingCount: 4 },
+      { strandKey: "M08", name: "Đạo hàm", actualCount: 1, requiredCount: 5, missingCount: 4 },
+      { strandKey: "M09", name: "Đường thẳng, mặt phẳng. Quan hệ song song trong không gian", actualCount: 2, requiredCount: 5, missingCount: 3 },
+      { strandKey: "M10", name: "Quan hệ vuông góc trong không gian", actualCount: 2, requiredCount: 5, missingCount: 3 },
+      { strandKey: "M11", name: "Ứng dụng đạo hàm để khảo sát hàm số", actualCount: 3, requiredCount: 5, missingCount: 2 },
+      { strandKey: "M12", name: "Nguyên hàm, tích phân và ứng dụng", actualCount: 3, requiredCount: 5, missingCount: 2 },
+      { strandKey: "M13", name: "Một số yếu tố xác suất", actualCount: 1, requiredCount: 5, missingCount: 4 },
+      { strandKey: "M14", name: "Tọa độ của véc-tơ trong không gian", actualCount: 1, requiredCount: 5, missingCount: 4 },
+      { strandKey: "M15", name: "Phương trình mặt phẳng, đường thẳng, mặt cầu trong không gian Oxyz", actualCount: 3, requiredCount: 5, missingCount: 2 },
+      { strandKey: "M16", name: "Hình nón, trụ, cầu", actualCount: 1, requiredCount: 5, missingCount: 4 },
+    ];
+    const makeRow = (
+      id: string,
+      code: string,
+      nameVi: string,
+      sample: number,
+      strands: typeof mathStrands,
+    ) => ({
+      subjectItemId: id,
+      subjectCode: code,
+      subjectNameVi: nameVi,
+      subjectNameEn: code,
+      mandatory: true,
+      practiceStatus: "NOT_ENOUGH_SAMPLE",
+      attemptCount: 1,
+      countableCount: sample,
+      answeredCount: sample,
+      correctCount: Math.round(sample * 0.65),
+      partialCount: 0,
+      wrongCount: sample - Math.round(sample * 0.65),
+      blankCount: 0,
+      completionRate: 1,
+      accuracyRate: 0.65,
+      sampleQuestionCount: sample,
+      sampleAttemptCount: 1,
+      label: {
+        code: "NOT_ENOUGH",
+        sampleQuestions: sample,
+        requiredQuestions: 45,
+        sampleAttempts: 1,
+        requiredAttempts: 3,
+        missingQuestions: 45 - sample,
+        missingAttempts: 2,
+        missingStrands: strands,
+        coverageUnknown: false,
+      },
+      level: { code: "NOT_ENOUGH" },
+      practicePlan: { kind: "FILL_GAP", missingQuestions: 45 - sample, missingAttempts: 2, coverageUnknown: false },
+    });
+
+    const subjects = [
+      makeRow(SUBJ_TOAN, "TOAN", "Toán học", 40, mathStrands),
+      makeRow("00000000-0000-7000-8200-000000000202", "VAN", "Ngữ văn", 20, [
+        { strandKey: "V01", name: "Tiếng Việt", actualCount: 2, requiredCount: 5, missingCount: 3 },
+      ]),
+      makeRow("00000000-0000-7000-8200-000000000203", "LY", "Vật lí", 14, [
+        { strandKey: "L01", name: "Vật lí nhiệt", actualCount: 3, requiredCount: 5, missingCount: 2 },
+      ]),
+      makeRow("00000000-0000-7000-8200-000000000204", "HOA", "Hoá học", 13, [
+        { strandKey: "H01", name: "Nguyên tố nhóm IA và IIA", actualCount: 2, requiredCount: 5, missingCount: 3 },
+      ]),
+      makeRow("00000000-0000-7000-8200-000000000205", "SINH", "Sinh học", 13, [
+        { strandKey: "S01", name: "Di truyền Nhiễm sắc thể", actualCount: 3, requiredCount: 5, missingCount: 2 },
+      ]),
+    ];
+
+    const basePayload = {
+      analysisRunId: "01a25f00-r23e-7000-8000-000000000001",
+      ruleVersion: 2,
+      computedAt: "2026-12-10T04:00:00Z",
+      filters: {
+        selectedKindCode: "HSA",
+        selectedRange: "D90",
+        availableKinds: [{ code: "HSA", nameVi: "HSA", nameEn: "HSA", latestFinishedAt: "2026-12-10T03:00:00Z" }],
+        availableSubjects: subjects.map((s) => ({
+          subjectItemId: s.subjectItemId,
+          code: s.subjectCode,
+          nameVi: s.subjectNameVi,
+          nameEn: s.subjectNameEn,
+        })),
+      },
+      summary: { attemptCount: 1, countableCount: 100, answeredCount: 100, correctCount: 65, partialCount: 0, wrongCount: 35, blankCount: 0, completionRate: 1, accuracyRate: 0.65 },
+      crossSubjectPriorityEnabled: false,
+      focusItems: [],
+      strengthItems: [],
+      progress: [],
+      fullExamScores: [],
+      subjectStats: subjects,
+      topicStats: [],
+      notices: [{ code: "NOT_ENOUGH_DATA", params: {} }],
+      examLevel: { level: { code: "NOT_ENOUGH" }, missingSubjects: [] },
+      stability: { code: "NOT_ENOUGH", attemptCount: 1 },
+      trend: { code: "NOT_ENOUGH", attemptCount: 1 },
+    };
+
+    const mathPayload = {
+      ...basePayload,
+      filters: { ...basePayload.filters, selectedSubjectItemId: SUBJ_TOAN },
+      summary: { attemptCount: 1, countableCount: 40, answeredCount: 40, correctCount: 28, partialCount: 0, wrongCount: 12, blankCount: 0, completionRate: 1, accuracyRate: 0.7 },
+      scopeLabel: subjects[0]!.label,
+      level: { code: "NOT_ENOUGH" },
+      examLevel: undefined,
+      practicePlan: subjects[0]!.practicePlan,
+    };
+
+    await context.addCookies([
+      { name: "thi360_ctx", value: signDevSessionCookie(), url: WEB_URL },
+      { name: "thi360_locale", value: "vi", url: WEB_URL },
+    ]);
+
+    await page.route("**/api/v1/**", async (route) => {
+      const reqUrl = new URL(route.request().url());
+      const p = reqUrl.pathname;
+      if (p === "/api/v1/me") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            id: MOCK_USER_ID,
+            username: "cr1.r23",
+            fullName: "Học viên R-23",
+            email: "r23@thi360.vn",
+            realm: "APP",
+            access: "EXAM",
+            permissions: [],
+          }),
+        });
+      }
+      if (p === "/api/v1/me/practice-analysis") {
+        const subjectId = reqUrl.searchParams.get("subjectItemId");
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(subjectId === SUBJ_TOAN ? mathPayload : basePayload),
+        });
+      }
+      if (p === "/api/v1/me/practice-analysis/commentary") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ fingerprint: "fp-r23-e2e", locale: "vi", state: { kind: "NoBenefit" } }),
+        });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+
+    await page.goto(`${WEB_URL}/history/analysis?kind=HSA&range=D90`);
+    const focusSection = page.getByRole("region", { name: "Nên ôn gì trước?" });
+    await expect(
+      focusSection.getByText("Cần làm thêm trước khi hệ thống chọn được phần cần ôn"),
+    ).toBeVisible();
+    await expect(focusSection.getByRole("link")).toHaveCount(5);
+    await expect(focusSection.getByText("40/45 câu · 1 lượt làm")).toBeVisible();
+    await expect(focusSection.getByText("5 câu mới · 2 lượt làm · 16 mạch chưa đủ")).toBeVisible();
+    await expect(focusSection.getByText("Hàm số bậc hai và đồ thị")).toHaveCount(0);
+
+    await focusSection.getByRole("link").first().click();
+    await expect(page).toHaveURL(new RegExp(`kind=HSA&subject=${SUBJ_TOAN}&range=D90`));
+
+    const toggleButton = page.getByRole("button", { name: "Xem 16 mạch chưa đủ" });
+    await expect(toggleButton).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText("Xác suất: 1/5 câu, cần thêm 4", { exact: true })).toHaveCount(0);
+
+    await toggleButton.click();
+    const strandItems = focusSection.getByRole("listitem");
+    await expect(strandItems).toHaveCount(16);
+    await expect(strandItems.nth(0)).toHaveText("Xác suất: 1/5 câu, cần thêm 4");
+    await expect(strandItems.nth(9)).toHaveText("Đại số tổ hợp: 2/5 câu, cần thêm 3");
+    await expect(strandItems.nth(12)).toHaveText("Ứng dụng đạo hàm để khảo sát hàm số: 3/5 câu, cần thêm 2");
+    await expect(strandItems.nth(15)).toHaveText("Hàm số bậc hai và đồ thị: 4/5 câu, cần thêm 1");
   });
 });

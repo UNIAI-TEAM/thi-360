@@ -13,7 +13,6 @@ import kotlinx.coroutines.launch
 import vn.unicom.thi360.core.network.ApiResult
 import vn.unicom.thi360.core.network.generated.model.AttemptPrepareResponse
 import vn.unicom.thi360.core.network.generated.model.OpenAttemptView
-import vn.unicom.thi360.core.network.generated.model.PreChoiceInput
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
@@ -27,15 +26,10 @@ import vn.unicom.thi360.feature.prepare.waiting.WaitingRetry
 import vn.unicom.thi360.feature.prepare.waiting.WaitingRetryOutcome
 
 data class PrepareSavedSnapshot(
-    val selectedOptionCode: String? = null,
-    val selectedSubjectCodes: List<String> = emptyList(),
-    val hasExplicitSelection: Boolean = false,
     val waitingAttemptId: String? = null,
     val waitingKind: String? = null,
     val waitingElapsedMs: Long = 0L,
     val waitingAbortReason: String? = null,
-    val waitingPreChoiceOption: String? = null,
-    val waitingPreChoiceSubjects: List<String>? = null,
 ) {
     companion object {
         const val KIND_POLLING = "polling"
@@ -114,35 +108,14 @@ class PrepareViewModel(
     private var activePoller: WaitingPoller? = null
     private var foreground: Boolean = true
     private var initialLoadTriggered: Boolean = false
-    private var restoredSnapshot: PrepareSavedSnapshot? = null
     private var autoRetryChain: AutoRetryChain? = null
     private var autoRetryJob: Job? = null
 
     fun restoreSnapshot(snapshot: PrepareSavedSnapshot?) {
         if (snapshot == null) return
-        restoredSnapshot = snapshot
-        if (snapshot.hasExplicitSelection) {
-            val restoredSelection = PreChoiceSelection(
-                optionCode = snapshot.selectedOptionCode,
-                subjectCodes = snapshot.selectedSubjectCodes.toCollection(LinkedHashSet()),
-            )
-            _state.update { current ->
-                val loaded = (current.load as? LoadState.Loaded)?.value
-                current.copy(
-                    selection = restoredSelection,
-                    gate = loaded?.let { resolveStartGate(it, restoredSelection) } ?: current.gate,
-                )
-            }
-        }
         val restoredAttemptId = snapshot.waitingAttemptId
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
         if (restoredAttemptId != null && _state.value.waiting == null) {
-            val restoredPreChoice = snapshot.waitingPreChoiceOption?.let { code ->
-                PreChoiceInput(
-                    optionCode = code,
-                    subjectCodes = snapshot.waitingPreChoiceSubjects,
-                )
-            }
             val savedCtx = startContextStore.read(restoredAttemptId)
             when (snapshot.waitingKind) {
                 PrepareSavedSnapshot.KIND_FAILED -> {
@@ -151,7 +124,6 @@ class PrepareViewModel(
                             waiting = WaitingPhase.Failed(snapshot.waitingAbortReason),
                             waitingAttemptId = restoredAttemptId,
                             waitingContext = savedCtx,
-                            waitingInMemoryPreChoice = restoredPreChoice,
                             waitingAbortReason = snapshot.waitingAbortReason,
                         )
                     }
@@ -161,7 +133,6 @@ class PrepareViewModel(
                     startWaitingPoller(
                         attemptId = restoredAttemptId,
                         context = savedCtx,
-                        inMemoryPreChoice = restoredPreChoice,
                         initialElapsedMs = maxOf(snapshot.waitingElapsedMs, WAITING_BUSY_THRESHOLD_MS),
                     )
                 }
@@ -170,7 +141,6 @@ class PrepareViewModel(
                     startWaitingPoller(
                         attemptId = restoredAttemptId,
                         context = savedCtx,
-                        inMemoryPreChoice = restoredPreChoice,
                         initialElapsedMs = snapshot.waitingElapsedMs,
                     )
                 }
@@ -196,17 +166,10 @@ class PrepareViewModel(
             ?: (waitingPhase as? WaitingPhase.Polling)?.elapsedMs
             ?: if (waitingPhase == WaitingPhase.Busy) WAITING_BUSY_THRESHOLD_MS else 0L
         return PrepareSavedSnapshot(
-            selectedOptionCode = current.selection.optionCode,
-            selectedSubjectCodes = current.selection.subjectCodes.toList(),
-            hasExplicitSelection = current.load is LoadState.Loaded ||
-                current.selection.optionCode != null ||
-                current.selection.subjectCodes.isNotEmpty(),
             waitingAttemptId = current.waitingAttemptId?.toString(),
             waitingKind = waitingKind,
             waitingElapsedMs = elapsed,
             waitingAbortReason = abortReason,
-            waitingPreChoiceOption = current.waitingInMemoryPreChoice?.optionCode,
-            waitingPreChoiceSubjects = current.waitingInMemoryPreChoice?.subjectCodes,
         )
     }
 
@@ -221,54 +184,19 @@ class PrepareViewModel(
         load(maxAutoRetries = 0)
     }
 
-    fun selectOption(optionCode: String) {
-        val current = _state.value
-        val response = (current.load as? LoadState.Loaded)?.value ?: return
-        if (current.selection.optionCode == optionCode) return
-        val nextSelection = current.selection.selectOption(optionCode)
-        startCommand.resetKey()
-        _state.update {
-            it.copy(
-                selection = nextSelection,
-                gate = resolveStartGate(response, nextSelection),
-                start = if (it.start is StartState.Refused) StartState.Idle else it.start,
-            )
-        }
-    }
-
-    fun toggleSubject(subjectCode: String) {
-        val current = _state.value
-        val response = (current.load as? LoadState.Loaded)?.value ?: return
-        val selectedOption = current.selection.selectedOption(response.preChoice) ?: return
-        val maxSelect = PreChoiceSelection.requiredSubjectCount(selectedOption)
-        if (maxSelect <= 0) return
-        val nextSelection = current.selection.toggleSubject(subjectCode, maxSelect)
-        if (nextSelection == current.selection) return
-        startCommand.resetKey()
-        _state.update {
-            it.copy(
-                selection = nextSelection,
-                gate = resolveStartGate(response, nextSelection),
-                start = if (it.start is StartState.Refused) StartState.Idle else it.start,
-            )
-        }
-    }
-
     fun startAttempt() {
         val current = _state.value
         val response = (current.load as? LoadState.Loaded)?.value ?: return
         if (current.gate != StartGate.Open) return
         if (current.start == StartState.Sending || startCommand.isInFlight) return
 
-        val preChoiceInput = current.selection.toPreChoiceInput(response)
-        val startContext = buildStartContext(response, current.selection, preChoiceInput)
+        val startContext = buildStartContext(response)
 
         _state.update { it.copy(start = StartState.Sending) }
         autoRetryChain = AutoRetryChain()
         scope.launch {
             val outcome = startCommand.start(
                 entitlementId = response.entitlementId,
-                preChoice = preChoiceInput,
                 preparationToken = response.preparationToken,
             ) ?: return@launch
 
@@ -280,14 +208,13 @@ class PrepareViewModel(
                         attemptId = outcome.attemptId,
                         openedState = outcome.state,
                         context = startContext,
-                        inMemoryPreChoice = preChoiceInput,
                     )
                 }
 
                 StartOutcome.ReloadPreparation -> {
                     autoRetryChain = null
                     startCommand.resetKey()
-                    _state.update { it.copy(start = StartState.Idle, selection = PreChoiceSelection()) }
+                    _state.update { it.copy(start = StartState.Idle) }
                     retryLoad()
                 }
                 is StartOutcome.Refused -> {
@@ -319,10 +246,9 @@ class PrepareViewModel(
             origin = WaitingOrigin.Prepare,
             entitlementId = response?.entitlementId ?: parseUuidOrNull(entitlementId),
             prepareResponse = response,
-            inMemoryPreChoice = current.waitingInMemoryPreChoice,
             inMemoryContext = current.waitingContext,
-            fallbackContextBuilder = { payload ->
-                response?.let { buildStartContext(it, current.selection, payload) }
+            fallbackContextBuilder = {
+                response?.let { buildStartContext(it) }
             },
         )
         when (outcome) {
@@ -334,7 +260,6 @@ class PrepareViewModel(
                     attemptId = outcome.newAttemptId,
                     openedState = outcome.state,
                     context = outcome.context ?: current.waitingContext,
-                    inMemoryPreChoice = outcome.preChoice,
                     initialElapsedMs = initialElapsedMs,
                 )
             }
@@ -357,12 +282,10 @@ class PrepareViewModel(
                 startCommand.resetKey()
                 _state.update {
                     it.copy(
-                        selection = PreChoiceSelection(),
                         start = StartState.Idle,
                         waiting = null,
                         waitingAttemptId = null,
                         waitingContext = null,
-                        waitingInMemoryPreChoice = null,
                         waitingAbortReason = null,
                     )
                 }
@@ -516,20 +439,7 @@ class PrepareViewModel(
 
     private fun applyLoadedResponse(response: AttemptPrepareResponse) {
         val current = _state.value
-        val snapshot = restoredSnapshot
-        val selection = if (snapshot != null && snapshot.hasExplicitSelection) {
-            val restored = PreChoiceSelection(
-                optionCode = snapshot.selectedOptionCode,
-                subjectCodes = snapshot.selectedSubjectCodes.toCollection(LinkedHashSet()),
-            )
-            restoredSnapshot = null
-            restored
-        } else if (current.selection.optionCode != null || current.selection.subjectCodes.isNotEmpty()) {
-            current.selection
-        } else {
-            PreChoiceSelection.initial(response.preChoice)
-        }
-        val gate = resolveStartGate(response, selection)
+        val gate = resolveStartGate(response)
 
         val openAttempt = response.openAttempt
         val openStartingId = if (
@@ -541,16 +451,11 @@ class PrepareViewModel(
             null
         }
 
-        val computedContext = buildStartContext(
-            response = response,
-            selection = selection,
-            preChoiceInput = null,
-        )
+        val computedContext = buildStartContext(response)
 
         _state.update {
             it.copy(
                 load = LoadState.Loaded(response),
-                selection = selection,
                 gate = gate,
                 waitingContext = it.waitingContext ?: if (openStartingId != null) {
                     startContextStore.read(openStartingId) ?: computedContext
@@ -565,7 +470,6 @@ class PrepareViewModel(
             startWaitingPoller(
                 attemptId = openStartingId,
                 context = savedCtx,
-                inMemoryPreChoice = null,
                 initialElapsedMs = 0L,
             )
         }
@@ -575,7 +479,6 @@ class PrepareViewModel(
         attemptId: UUID,
         openedState: StartOutcome.OpenedState,
         context: StartContext?,
-        inMemoryPreChoice: PreChoiceInput?,
         initialElapsedMs: Long = 0L,
     ) {
         when (openedState) {
@@ -597,7 +500,6 @@ class PrepareViewModel(
                 startWaitingPoller(
                     attemptId = attemptId,
                     context = context,
-                    inMemoryPreChoice = inMemoryPreChoice,
                     initialElapsedMs = initialElapsedMs,
                 )
             }
@@ -608,7 +510,6 @@ class PrepareViewModel(
                     it.copy(
                         waitingAttemptId = attemptId,
                         waitingContext = context,
-                        waitingInMemoryPreChoice = inMemoryPreChoice,
                     )
                 }
                 onWaitingAborted(
@@ -623,7 +524,6 @@ class PrepareViewModel(
     private fun startWaitingPoller(
         attemptId: UUID,
         context: StartContext?,
-        inMemoryPreChoice: PreChoiceInput?,
         initialElapsedMs: Long,
     ) {
         stopWaitingPoller()
@@ -637,7 +537,6 @@ class PrepareViewModel(
                 waiting = initialPhase,
                 waitingAttemptId = attemptId,
                 waitingContext = context,
-                waitingInMemoryPreChoice = inMemoryPreChoice,
                 waitingAbortReason = null,
             )
         }
@@ -680,14 +579,10 @@ class PrepareViewModel(
         activePoller = null
     }
 
-    private fun buildStartContext(
-        response: AttemptPrepareResponse,
-        selection: PreChoiceSelection,
-        preChoiceInput: PreChoiceInput?,
-    ): StartContext {
+    private fun buildStartContext(response: AttemptPrepareResponse): StartContext {
         val orderedParts = response.parts.sortedBy { it.ord ?: 0 }
         val firstPart = orderedParts.firstOrNull()
-        val metrics = PrepareMetrics.of(response, selection)
+        val metrics = PrepareMetrics.of(response)
         val firstPartMinutes = if (response.timing == AttemptPrepareResponse.Timing.SHARED) {
             metrics.durationMinutes
         } else {
@@ -701,7 +596,6 @@ class PrepareViewModel(
         )
         return StartContext(
             entitlementId = response.entitlementId.toString(),
-            preChoice = preChoiceInput,
             preparationToken = response.preparationToken,
             examTitle = response.examName,
             examKindLabel = examKindLabel,

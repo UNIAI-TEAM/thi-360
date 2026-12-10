@@ -7,6 +7,7 @@ import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-wid
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 
 import { PromotionListView } from "../components/promotion-list-view";
+import { readRememberedListHref } from "@/lib/list-return";
 import {
   PROMO_DETAIL_PATH,
   PROMO_ID_1,
@@ -115,7 +116,8 @@ describe("PromotionListView (AC-1, AC-7, AC-13, AC-14)", () => {
     await user.click(await screen.findByRole("option", { name: "Tự động" }));
     await waitFor(() => expect(screen.queryByText("Voucher Tháng 11")).not.toBeInTheDocument());
     expect(screen.getByText("Tự động HSA")).toBeInTheDocument();
-    expect(mockReplace).toHaveBeenLastCalledWith("/promotions?kind=AUTO", { scroll: false });
+    expect(window.location.pathname + window.location.search).toBe("/promotions?kind=AUTO");
+    expect(readRememberedListHref("/promotions")).toBe("/promotions?kind=AUTO");
     expect(screen.getByRole("link", { name: "Tạo khuyến mãi" })).toHaveAttribute("href", "/promotions/new?kind=AUTO");
 
     // Lọc nhanh theo mã
@@ -514,7 +516,8 @@ describe("PromotionListView (AC-1, AC-7, AC-13, AC-14)", () => {
 
     await user.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
     expect(screen.getByRole("combobox", { name: "Loại khuyến mãi" })).toHaveTextContent("Tất cả loại");
-    expect(mockReplace).toHaveBeenLastCalledWith("/promotions", { scroll: false });
+    expect(window.location.pathname + window.location.search).toBe("/promotions");
+    expect(readRememberedListHref("/promotions")).toBe("/promotions");
     await waitFor(() => {
       const q = (fakeApi.calls.at(-1)?.options?.params as { query?: Record<string, unknown> })?.query ?? {};
       expect(q.kind).toBeUndefined();

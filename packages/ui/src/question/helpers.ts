@@ -78,3 +78,14 @@ export function htmlToPlainText(html: string): string {
   }
   return text.replace(/\n$/, "");
 }
+
+/**
+ * Đề bài cần hiện riêng: bỏ trống, hoặc với CLOZE/QUESTION_SET khi `content` chỉ là bản sao của `body.passage`
+ * (hợp đồng trình soạn: content = passage) thì không in lại, tránh ngữ liệu hiện hai lần.
+ */
+export function visibleStem(stem: string | null | undefined, passage?: string): string | null {
+  if (stem == null || stem.trim() === "") return null;
+  const squash = (html: string) => html.replace(/\s+/g, " ").trim();
+  if (passage != null && squash(stem) === squash(passage)) return null;
+  return stem;
+}

@@ -417,6 +417,82 @@ class RefundQueryIT extends AbstractIntegrationTest {
         assertThat(timeoutEvent.get("outcome")).isEqualTo("REFUND_QUERY_GATEWAY_ERROR");
     }
 
+    @Test
+    void approvedDecisionWithoutCommandCountsInHeldAmountWithoutDoubleCountingActiveRefund() throws Exception {
+        var buyer = fixtures.createLearner(true, "vi");
+        var product = fixtures.insertOnSaleProduct("HSA", 120_000L, 2);
+        var order = fixtures.insertStubOrder(
+                buyer, product, OrderState.PAID, PaymentMethod.VNPAY, 120_000L, null, Instant.now());
+        var payment = insertSucceededPayment(order, 1, 120_000L, "90039901");
+
+        var approver = asUser(UUID.randomUUID(), "ops-admin", Permissions.ORDER_VIEW, Permissions.ORDER_REFUND);
+        String base = "/api/v1/admin/orders/" + order.code() + "/payments/" + payment.id();
+
+        // 1. Duyệt quyết định 30.000 trên khoản 120.000, CHƯA gửi lệnh hoàn -> giữ 30.000, khả dụng 0.
+        UUID cause1 = UUID.randomUUID();
+        UUID doc1 = claims.finding(payment.id(), cause1, 30_000L);
+        UUID decision1 = claims.approve(order.code(), payment.id(), doc1, 30_000L, null, approver);
+
+        mockMvc.perform(get(base + "/refund-decisions").with(approver))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.collectedAmountVnd").value(120_000L))
+                .andExpect(jsonPath("$.refundedAmountVnd").value(0L))
+                .andExpect(jsonPath("$.heldAmountVnd").value(30_000L))
+                .andExpect(jsonPath("$.availableAmountVnd").value(0L));
+
+        // 2. Duyệt lại cùng căn cứ (idempotent) vẫn trả về cùng decision1; căn cứ khác bị chặn 409 REFUND_ACTIVE_EXISTS.
+        assertThat(claims.approve(order.code(), payment.id(), doc1, 30_000L, null, approver)).isEqualTo(decision1);
+
+        UUID doc2 = claims.finding(payment.id(), UUID.randomUUID(), 20_000L);
+        mockMvc.perform(post(base + "/refund-decisions").with(approver)
+                        .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "sourceCaseId", doc2,
+                                "amountVnd", 20_000L,
+                                "previousDecisionId", decision1,
+                                "reason", "Second claim while first uncommanded"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REFUND_ACTIVE_EXISTS"));
+
+        // 3. Gửi lệnh hoàn cho decision1 (cổng trả 94 -> PROCESSING): vẫn giữ đúng 30.000 (không cộng đôi!).
+        doReturn(refundResult(true, "94", "", payment.txnRef(), 30_000L, "90039901"))
+                .when(vnpayGateway).refund(any());
+        String refundRaw = mockMvc.perform(post(base + "/refunds").with(approver)
+                        .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
+                        .header("Idempotency-Key", "held-proc-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of(
+                                "amountVnd", 30_000L,
+                                "kind", "API",
+                                "reason", "Hoan mot phan 30k",
+                                "decisionId", decision1))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.state").value("PROCESSING"))
+                .andReturn().getResponse().getContentAsString();
+        String refundId = mapper.readTree(refundRaw).path("id").asText();
+
+        mockMvc.perform(get(base + "/refund-decisions").with(approver))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refundedAmountVnd").value(0L))
+                .andExpect(jsonPath("$.heldAmountVnd").value(30_000L))
+                .andExpect(jsonPath("$.availableAmountVnd").value(0L));
+
+        // 4. Tra cứu /query thành công 00/05 -> đã hoàn 30.000, giữ 0, khả dụng 90.000.
+        doReturn(queryDrResult(true, "00", "05", payment.txnRef(), 30_000L, "90039901"))
+                .when(vnpayGateway).queryDr(any());
+        mockMvc.perform(post("/api/v1/admin/refunds/" + refundId + "/query").with(approver)
+                        .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("SUCCEEDED"));
+
+        mockMvc.perform(get(base + "/refund-decisions").with(approver))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refundedAmountVnd").value(30_000L))
+                .andExpect(jsonPath("$.heldAmountVnd").value(0L))
+                .andExpect(jsonPath("$.availableAmountVnd").value(90_000L));
+    }
+
     private CommerceTestFixtures.StubPayment insertSucceededPayment(
             CommerceTestFixtures.StubOrder order, int seq, long amountVnd, String txnNo) {
         var payment = fixtures.insertStubPayment(order, seq, amountVnd, PaymentState.SUCCEEDED);

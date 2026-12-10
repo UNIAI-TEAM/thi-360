@@ -31,7 +31,7 @@ import vn.unicom.thi360.shared.ids.Ids;
 public class PromotionRedemptionService {
 
     private static final String LOCK_PROMOTION_SQL = """
-            SELECT id, status, starts_at, ends_at, total_limit, per_user_limit, used_count, over_limit_count, deleted_at
+            SELECT id, status, starts_at, ends_at, total_limit, per_user_limit, used_count, over_limit_count, revision, deleted_at
             FROM commerce.promotion
             WHERE id = ?
             FOR UPDATE
@@ -64,6 +64,21 @@ public class PromotionRedemptionService {
      */
     @Transactional
     public RedemptionView reserve(UUID promotionId, UUID userId, UUID orderId, String orderCode, long discountVnd) {
+        return reserve(promotionId, userId, orderId, orderCode, discountVnd, null);
+    }
+
+    /**
+     * Reserves one slot on {@code promotionId} for {@code (userId, orderId)} while verifying that the locked
+     * promotion row still matches {@code expectedRevision} when provided.
+     */
+    @Transactional
+    public RedemptionView reserve(
+            UUID promotionId,
+            UUID userId,
+            UUID orderId,
+            String orderCode,
+            long discountVnd,
+            Long expectedRevision) {
         Objects.requireNonNull(promotionId, "promotionId must not be null");
         Objects.requireNonNull(userId, "userId must not be null");
         Objects.requireNonNull(orderId, "orderId must not be null");
@@ -85,6 +100,10 @@ public class PromotionRedemptionService {
                 return existing;
             }
             throw new ConflictException("CONFLICT");
+        }
+
+        if (expectedRevision != null && promo.revision() != expectedRevision) {
+            throw new PromotionRevisionChangedException();
         }
 
         Instant now = clock.instant();
@@ -139,7 +158,8 @@ public class PromotionRedemptionService {
         ordered.sort((a, b) -> compareUuidUnsigned(a.promotionId(), b.promotionId()));
         List<RedemptionView> result = new ArrayList<>(ordered.size());
         for (ReserveRequest req : ordered) {
-            result.add(reserve(req.promotionId(), userId, orderId, orderCode, req.discountVnd()));
+            result.add(reserve(
+                    req.promotionId(), userId, orderId, orderCode, req.discountVnd(), req.expectedRevision()));
         }
         return result;
     }
@@ -292,6 +312,7 @@ public class PromotionRedemptionService {
                 rs.getObject("per_user_limit", Integer.class),
                 rs.getInt("used_count"),
                 rs.getInt("over_limit_count"),
+                rs.getLong("revision"),
                 toInstant(rs.getTimestamp("deleted_at"))), promotionId)
                 .stream().findFirst().orElse(null);
     }
@@ -327,10 +348,20 @@ public class PromotionRedemptionService {
     }
 
     private record LockedPromotion(UUID id, PromotionStatus status, Instant startsAt, Instant endsAt,
-            Integer totalLimit, Integer perUserLimit, int usedCount, int overLimitCount, Instant deletedAt) {
+            Integer totalLimit, Integer perUserLimit, int usedCount, int overLimitCount, long revision,
+            Instant deletedAt) {
     }
 
-    public record ReserveRequest(UUID promotionId, long discountVnd) {
+    public record ReserveRequest(UUID promotionId, long discountVnd, Long expectedRevision) {
+        public ReserveRequest(UUID promotionId, long discountVnd) {
+            this(promotionId, discountVnd, null);
+        }
+    }
+
+    public static final class PromotionRevisionChangedException extends ConflictException {
+        public PromotionRevisionChangedException() {
+            super("PROMOTION_REVISION_CHANGED");
+        }
     }
 
     public record RedemptionView(UUID id, UUID promotionId, UUID userId, UUID orderId, String orderCode,

@@ -105,21 +105,30 @@ public class PaymentOutcomeApplier {
             Map<String, Object> rawPayload) {
         Map<String, String> params = vnpParams == null ? Map.of() : vnpParams;
         PaymentState signal = VnpayCallbackSupport.classifyOutcome(params);
+        String responseCode = VnpayCallbackSupport.trimToNull(params.get("vnp_ResponseCode"));
         QueryDrOutcomeAction action = switch (signal) {
             case SUCCEEDED -> QueryDrOutcomeAction.SUCCEEDED;
             case FAILED -> QueryDrOutcomeAction.FAILED;
-            default -> QueryDrOutcomeAction.UNKNOWN;
+            default -> VnpayCallbackSupport.requiresImmediateReview(responseCode)
+                    ? QueryDrOutcomeAction.UNKNOWN_NEEDS_REVIEW
+                    : QueryDrOutcomeAction.UNKNOWN;
         };
+        String outcomeTag = action == QueryDrOutcomeAction.UNKNOWN_NEEDS_REVIEW
+                ? "PAYMENT_UNKNOWN_NEEDS_REVIEW_" + responseCode
+                : null;
+        String reviewReason = action == QueryDrOutcomeAction.UNKNOWN_NEEDS_REVIEW
+                ? "VNPAY_IPN_RESPONSE_" + responseCode
+                : null;
         QueryDrMetadata metadata = new QueryDrMetadata(
                 VnpayCallbackSupport.normalizeVnpTransactionNo(params.get("vnp_TransactionNo")),
                 VnpayCallbackSupport.trimToNull(params.get("vnp_BankCode")),
                 VnpayCallbackSupport.trimToNull(params.get("vnp_CardType")),
                 VnpayCallbackSupport.trimToNull(params.get("vnp_PayDate")),
-                VnpayCallbackSupport.trimToNull(params.get("vnp_ResponseCode")),
+                responseCode,
                 VnpayCallbackSupport.trimToNull(params.get("vnp_TransactionStatus")));
         return txTemplate.execute(status -> applyInTx(
                 paymentId, orderId, PaymentEventSource.IPN, ACTOR_IPN,
-                action, null, null, metadata, rawPayload, true));
+                action, outcomeTag, reviewReason, metadata, rawPayload, true));
     }
 
     public ApplyResult applyQueryDrOutcome(
@@ -246,7 +255,10 @@ public class PaymentOutcomeApplier {
                     metadata.vnpTransactionNo(), metadata.bankCode(), metadata.cardType(),
                     metadata.payDate(), metadata.responseCode(), metadata.transactionStatus(), now);
             paymentRepository.save(payment);
-            String effectiveReason = StringUtils.hasText(reviewReason) ? reviewReason.trim() : outcomeTag;
+            String effectiveOutcomeTag = StringUtils.hasText(outcomeTag)
+                    ? outcomeTag.trim()
+                    : (source == PaymentEventSource.IPN ? "PAYMENT_UNKNOWN_00" : "QUERYDR_UNKNOWN_NEEDS_REVIEW");
+            String effectiveReason = StringUtils.hasText(reviewReason) ? reviewReason.trim() : effectiveOutcomeTag;
             if (!order.isNeedsReview()) {
                 order.flagNeedsReview(effectiveReason, now);
                 purchaseOrderRepository.save(order);
@@ -262,11 +274,14 @@ public class PaymentOutcomeApplier {
                         .actor(null, "SYSTEM", List.of(), AuditActorType.SYSTEM)
                         .target("PURCHASE_ORDER", order.getId().toString(), order.getCode())
                         .reason(effectiveReason)
-                        .after(Map.of("txnRef", payment.getTxnRef(), "outcome", outcomeTag))
+                        .after(Map.of("txnRef", payment.getTxnRef(), "outcome", effectiveOutcomeTag))
                         .build());
             }
-            recordEvent(payment.getId(), source, rawPayload, signatureValid, now, outcomeTag);
-            return new ApplyResult("00", "Marked unknown needs review", null);
+            recordEvent(payment.getId(), source, rawPayload, signatureValid, now, effectiveOutcomeTag);
+            return new ApplyResult(
+                    "00",
+                    source == PaymentEventSource.IPN ? "Confirm Success" : "Marked unknown needs review",
+                    null);
         }
 
         // 4. Lần CREATED hoặc UNKNOWN nhận tín hiệu thành công 00/00.

@@ -15,6 +15,7 @@ import vn.unicom.thi360.attempt.analysis.domain.ProgressCalculator.SubjectInfo;
 import vn.unicom.thi360.attempt.analysis.domain.RequiredGroupDef.ExamVersionKey;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
+import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 class StrandResolverTest {
 
@@ -50,12 +51,12 @@ class StrandResolverTest {
         Map<UUID, SubjectInfo> dir = Map.of(TOAN, new SubjectInfo(TOAN, "TOAN", "Toán", "Math"));
 
         PracticeAnalysisEngine.AnalysisResult forward = PracticeAnalysisEngine.analyze(
-                owner, scope, NOW, attempts, ancestry, groups, List.of("TOAN"), dir);
+                owner, scope, NOW, attempts, ancestry, groups, List.of("TOAN"), dir, Map.of());
 
         List<AttemptFact> reversed = new ArrayList<>(attempts);
         Collections.reverse(reversed);
         PracticeAnalysisEngine.AnalysisResult backward = PracticeAnalysisEngine.analyze(
-                owner, scope, NOW, reversed, ancestry, groups, List.of("TOAN"), dir);
+                owner, scope, NOW, reversed, ancestry, groups, List.of("TOAN"), dir, Map.of());
 
         assertThat(forward.strandsBySubject().get(TOAN)).hasSize(3);
         assertThat(forward.strandsBySubject().get(TOAN))
@@ -135,7 +136,8 @@ class StrandResolverTest {
                 ancestry,
                 groups,
                 List.of("TOAN"),
-                Map.of(TOAN, new SubjectInfo(TOAN, "TOAN", "Toán", "Math")));
+                Map.of(TOAN, new SubjectInfo(TOAN, "TOAN", "Toán", "Math")),
+                Map.of());
 
         assertThat(res.scopeLabel()).isInstanceOf(Label.NotEnough.class);
         Label.MissingReason missing = ((Label.NotEnough) res.scopeLabel()).missing();
@@ -168,7 +170,8 @@ class StrandResolverTest {
                 KnowledgeAncestry.empty(),
                 List.of(),
                 List.of("TOAN"),
-                Map.of(TOAN, new SubjectInfo(TOAN, "TOAN", "Toán", "Math")));
+                Map.of(TOAN, new SubjectInfo(TOAN, "TOAN", "Toán", "Math")),
+                Map.of());
 
         assertThat(res.scopeLabel()).isInstanceOf(Label.NotEnough.class);
         assertThat(((Label.NotEnough) res.scopeLabel()).missing().coverageUnknown()).isTrue();
@@ -187,6 +190,7 @@ class StrandResolverTest {
                     attemptId,
                     UUID.randomUUID(),
                     1,
+                    QuestionType.SINGLE_CHOICE,
                     TOAN,
                     outcome,
                     finishedAt.minusSeconds(10),

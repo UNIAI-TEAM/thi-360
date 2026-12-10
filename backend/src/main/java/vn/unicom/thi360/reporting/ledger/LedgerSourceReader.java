@@ -48,8 +48,8 @@ public class LedgerSourceReader {
                 default -> throw new IllegalArgumentException("Unknown order creation channel");
             };
             return new OrderInput(row.cursor(), new OrderVersion(row.cursor().orderId(), row.buyerId(), product,
-                    row.voucherId(), origin, bucket, row.createdAt(), row.cursor().at(), row.paidAt(),
-                    row.freeConfirmedAt()));
+                    row.voucherId(), row.voucherDiscountVnd(), origin, bucket, row.createdAt(), row.cursor().at(),
+                    row.paidAt(), row.freeConfirmedAt()));
         }).toList();
     }
 }

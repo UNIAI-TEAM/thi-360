@@ -229,6 +229,181 @@ struct AttemptResultVactComponentItem: Identifiable, Equatable, Hashable, Sendab
     let subsections: [AttemptResultVactSubsectionItem]
 }
 
+struct AttemptEvaluationLevel: Equatable, Hashable, Sendable {
+    let code: AnalysisCompetencyLevelCode
+    let rate: Double?
+
+    init(code: AnalysisCompetencyLevelCode, rate: Double? = nil) {
+        self.code = code
+        self.rate = rate
+    }
+
+    init(dto: Components.Schemas.AttemptEvaluationLevel?) {
+        let mappedCode = dto?.code.flatMap { AnalysisCompetencyLevelCode(rawValue: $0.rawValue) } ?? .notEnough
+        self.code = mappedCode
+        self.rate = mappedCode == .notEnough ? nil : dto?.rate
+    }
+
+    var asLevelView: AnalysisLevelView {
+        AnalysisLevelView(code: code, rate: rate)
+    }
+}
+
+struct AttemptEvaluationQuestionTypeStat: Identifiable, Equatable, Hashable, Sendable {
+    let questionType: String
+    let total: Int
+    let correct: Int
+    let partial: Int
+    let wrong: Int
+    let blank: Int
+    let rate: Double?
+    let level: AttemptEvaluationLevel
+
+    var id: String { questionType }
+
+    init(
+        questionType: String,
+        total: Int,
+        correct: Int,
+        partial: Int,
+        wrong: Int,
+        blank: Int,
+        rate: Double?,
+        level: AttemptEvaluationLevel
+    ) {
+        self.questionType = questionType
+        self.total = total
+        self.correct = correct
+        self.partial = partial
+        self.wrong = wrong
+        self.blank = blank
+        self.rate = rate
+        self.level = level
+    }
+
+    init(dto: Components.Schemas.AttemptEvaluationQuestionTypeStat) {
+        self.questionType = dto.questionType?.rawValue ?? ""
+        self.total = Int(dto.total ?? 0)
+        self.correct = Int(dto.correct ?? 0)
+        self.partial = Int(dto.partial ?? 0)
+        self.wrong = Int(dto.wrong ?? 0)
+        self.blank = Int(dto.blank ?? 0)
+        self.rate = dto.rate
+        self.level = AttemptEvaluationLevel(dto: dto.level)
+    }
+}
+
+struct AttemptEvaluationDifficultyStat: Identifiable, Equatable, Hashable, Sendable {
+    let levelCode: String
+    let levelItemId: String?
+    let nameVi: String?
+    let nameEn: String?
+    let total: Int
+    let correct: Int
+    let partial: Int
+    let wrong: Int
+    let blank: Int
+    let rate: Double?
+    let level: AttemptEvaluationLevel
+
+    var id: String { levelItemId ?? levelCode }
+
+    init(
+        levelCode: String,
+        levelItemId: String?,
+        nameVi: String?,
+        nameEn: String?,
+        total: Int,
+        correct: Int,
+        partial: Int,
+        wrong: Int,
+        blank: Int,
+        rate: Double?,
+        level: AttemptEvaluationLevel
+    ) {
+        self.levelCode = levelCode
+        self.levelItemId = levelItemId
+        self.nameVi = nameVi
+        self.nameEn = nameEn
+        self.total = total
+        self.correct = correct
+        self.partial = partial
+        self.wrong = wrong
+        self.blank = blank
+        self.rate = rate
+        self.level = level
+    }
+
+    init(dto: Components.Schemas.AttemptEvaluationDifficultyStat) {
+        self.levelCode = dto.levelCode?.rawValue ?? "UNASSIGNED"
+        self.levelItemId = dto.levelItemId
+        self.nameVi = dto.nameVi
+        self.nameEn = dto.nameEn
+        self.total = Int(dto.total ?? 0)
+        self.correct = Int(dto.correct ?? 0)
+        self.partial = Int(dto.partial ?? 0)
+        self.wrong = Int(dto.wrong ?? 0)
+        self.blank = Int(dto.blank ?? 0)
+        self.rate = dto.rate
+        self.level = AttemptEvaluationLevel(dto: dto.level)
+    }
+
+    func displayName(locale: AppLocale) -> String {
+        AnalysisFormat.difficultyLevelTitle(
+            code: levelCode,
+            nameVi: nameVi,
+            nameEn: nameEn,
+            locale: locale
+        )
+    }
+}
+
+struct AttemptEvaluation: Equatable, Hashable, Sendable {
+    let level: AttemptEvaluationLevel
+    let rate: Double?
+    let correct: Int
+    let partial: Int
+    let wrong: Int
+    let blank: Int
+    let pendingReview: Int
+    let questionTypeStats: [AttemptEvaluationQuestionTypeStat]
+    let difficultyStats: [AttemptEvaluationDifficultyStat]
+
+    init(
+        level: AttemptEvaluationLevel,
+        rate: Double?,
+        correct: Int,
+        partial: Int,
+        wrong: Int,
+        blank: Int,
+        pendingReview: Int,
+        questionTypeStats: [AttemptEvaluationQuestionTypeStat],
+        difficultyStats: [AttemptEvaluationDifficultyStat]
+    ) {
+        self.level = level
+        self.rate = rate
+        self.correct = correct
+        self.partial = partial
+        self.wrong = wrong
+        self.blank = blank
+        self.pendingReview = pendingReview
+        self.questionTypeStats = questionTypeStats
+        self.difficultyStats = difficultyStats
+    }
+
+    init(dto: Components.Schemas.AttemptEvaluation) {
+        self.level = AttemptEvaluationLevel(dto: dto.level)
+        self.rate = dto.rate
+        self.correct = Int(dto.correct ?? 0)
+        self.partial = Int(dto.partial ?? 0)
+        self.wrong = Int(dto.wrong ?? 0)
+        self.blank = Int(dto.blank ?? 0)
+        self.pendingReview = Int(dto.pendingReview ?? 0)
+        self.questionTypeStats = (dto.questionTypeStats ?? []).map(AttemptEvaluationQuestionTypeStat.init(dto:))
+        self.difficultyStats = (dto.difficultyStats ?? []).map(AttemptEvaluationDifficultyStat.init(dto:))
+    }
+}
+
 struct AttemptResult: Equatable, Hashable, Sendable {
     let attemptId: String
     let officialRevisionId: String?
@@ -259,6 +434,7 @@ struct AttemptResult: Equatable, Hashable, Sendable {
     let segments: [AttemptResultSegmentItem]
     let subjects: [AttemptResultSubjectItem]
     let vactComponents: [AttemptResultVactComponentItem]
+    let evaluation: AttemptEvaluation?
 
     init(dto: Components.Schemas.AttemptResultResponse, fallbackAttemptId: String) {
         self.attemptId = dto.attemptId ?? fallbackAttemptId
@@ -361,6 +537,7 @@ struct AttemptResult: Equatable, Hashable, Sendable {
                 subsections: subs
             )
         }
+        self.evaluation = dto.evaluation.map(AttemptEvaluation.init(dto:))
     }
 
     var isVact: Bool {

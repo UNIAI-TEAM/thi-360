@@ -3,36 +3,45 @@ package vn.unicom.thi360.ai.application.commentary;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.DifficultyInfo;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.FocusTargetContext;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.TargetKey;
+import vn.unicom.thi360.ai.application.commentary.CommentaryDisplayNames.PhraseMapping;
 import vn.unicom.thi360.ai.application.commentary.CommentaryOutput.NotEnoughDataNote;
 import vn.unicom.thi360.ai.application.commentary.CommentaryOutput.PriorityItem;
 import vn.unicom.thi360.ai.application.commentary.CommentaryOutput.StrengthItem;
 import vn.unicom.thi360.ai.application.task.TaskSpec.ParseResult;
 import vn.unicom.thi360.ai.domain.ContentGuard;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.FocusTarget;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingStrandRefSummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PracticePlanSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.Range;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.StabilitySummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.StrengthTarget;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.TargetKind;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.TrendSummary;
 
 public final class CommentarySchemaValidator {
 
     private static final Pattern CODE_FENCE =
             Pattern.compile("^```(?:json)?\\s*\\R([\\s\\S]*?)\\R```\\s*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern NUMBER_TOKEN =
-            Pattern.compile("(?<![\\p{L}\\d])(-?\\d+(?:[.,]\\d+)?)(%)?(?![\\p{L}\\d])");
+            Pattern.compile("(?<![\\p{L}\\d])([+\\-\u2212])?(\\d+(?:[.,]\\d+)?)(%)?(?![\\p{L}\\d])");
     private static final Pattern FRACTION =
             Pattern.compile("(?<![\\p{L}\\d])(\\d+)\\s*/\\s*(\\d+)(?![\\p{L}\\d])");
+    private static final double TREND_TOLERANCE = 0.5 + 1e-9;
 
     private final ObjectMapper objectMapper;
 
@@ -71,6 +80,7 @@ public final class CommentarySchemaValidator {
             expectedStrength.put(new TargetKey(st.kind(), CommentaryContext.targetId(st)), st);
         }
         Integer rangeDays = rangeDays(context.scope().range());
+        List<PhraseMapping> difficultyPhrases = buildDifficultyPhrases(context.difficultyStats());
 
         List<PriorityItem> priorities = new ArrayList<>();
         JsonNode prioritiesNode = root.get("priorities");
@@ -101,6 +111,25 @@ public final class CommentarySchemaValidator {
                 if (!isValidFocusEvidence(evidence, target, rangeDays)) {
                     return new ParseResult.Invalid<>("priority evidence numbers do not match target " + key.id());
                 }
+
+                String practicePlan = null;
+                JsonNode practicePlanNode = item.get("practicePlan");
+                if (target.practicePlan() != null) {
+                    practicePlan = requireSafeNonBlank(item, "practicePlan");
+                    if (practicePlan == null) {
+                        return new ParseResult.Invalid<>("priority item missing required safe practicePlan");
+                    }
+                    if (!isValidPracticePlan(practicePlan, target.practicePlan(), difficultyPhrases)) {
+                        return new ParseResult.Invalid<>(
+                                "priority practicePlan does not match target plan " + key.id());
+                    }
+                } else if (practicePlanNode != null && !practicePlanNode.isNull()) {
+                    practicePlan = requireSafeNonBlank(item, "practicePlan");
+                    if (practicePlan == null) {
+                        return new ParseResult.Invalid<>("priority practicePlan must be a safe non-blank string");
+                    }
+                }
+
                 priorities.add(new PriorityItem(
                         key.kind().name(),
                         key.id(),
@@ -109,7 +138,8 @@ public final class CommentarySchemaValidator {
                         observation,
                         whyPriority,
                         nextAction,
-                        selfCheck));
+                        selfCheck,
+                        practicePlan));
             }
         }
         if (priorities.size() != expectedFocus.size()) {
@@ -172,11 +202,189 @@ public final class CommentarySchemaValidator {
             return new ParseResult.Invalid<>("notEnoughData is required for NOT_ENOUGH scope");
         }
 
-        CommentaryOutput output = new CommentaryOutput(summary, priorities, strengths, notEnoughData);
+        String trend = null;
+        JsonNode trendNode = root.get("trend");
+        if (trendNode != null && !trendNode.isNull()) {
+            trend = requireSafeNonBlank(root, "trend");
+            if (trend == null) {
+                return new ParseResult.Invalid<>("trend must be a safe non-blank string");
+            }
+            if (!isValidTrendText(trend, context.basis().stability(), context.basis().trend())) {
+                return new ParseResult.Invalid<>("trend numbers or signs do not match current scope stability/trend");
+            }
+        } else if (context.requiresTrend()) {
+            return new ParseResult.Invalid<>("trend is required when stability or trend is evaluated");
+        }
+
+        CommentaryOutput output = new CommentaryOutput(summary, priorities, strengths, notEnoughData, trend);
         if (!ContentGuard.isSafeContent(output.toContentMap())) {
             return new ParseResult.Invalid<>("unsafe content detected");
         }
         return new ParseResult.Valid<>(output);
+    }
+
+    static boolean isValidPracticePlan(
+            String text,
+            PracticePlanSummary plan,
+            List<PhraseMapping> difficultyPhrases) {
+        Set<Integer> allowedNumbers = new LinkedHashSet<>();
+        if (plan.questionCount() != null) {
+            allowedNumbers.add(plan.questionCount());
+        }
+        if (plan.missingQuestions() != null && plan.missingQuestions() > 0) {
+            allowedNumbers.add(plan.missingQuestions());
+        }
+        if (plan.missingAttempts() != null && plan.missingAttempts() > 0) {
+            allowedNumbers.add(plan.missingAttempts());
+        }
+        if (plan.missingStrands() != null) {
+            for (MissingStrandRefSummary ms : plan.missingStrands()) {
+                if (ms.missingCount() > 0) {
+                    allowedNumbers.add(ms.missingCount());
+                }
+            }
+        }
+
+        Matcher tokenMatcher = NUMBER_TOKEN.matcher(text);
+        while (tokenMatcher.find()) {
+            String sign = tokenMatcher.group(1);
+            String rawNum = tokenMatcher.group(2);
+            boolean isPercent = tokenMatcher.group(3) != null;
+            if (sign != null || isPercent || rawNum.contains(".") || rawNum.contains(",")) {
+                return false;
+            }
+            int value = parseNonNegativeInt(rawNum);
+            if (value < 0 || !allowedNumbers.contains(value)) {
+                return false;
+            }
+        }
+
+        String allowedLevel = plan.levelCode() == null || plan.levelCode().isBlank()
+                ? null
+                : plan.levelCode().trim().toUpperCase(Locale.ROOT);
+        Set<String> mentionedDifficulties = findMentionedCodes(text, difficultyPhrases);
+        for (String mentioned : mentionedDifficulties) {
+            if (!mentioned.equals(allowedLevel)) {
+                return false;
+            }
+        }
+
+        Set<String> allowedTypes = new HashSet<>();
+        if (plan.questionTypes() != null) {
+            for (String t : plan.questionTypes()) {
+                if (t != null && !t.isBlank()) {
+                    allowedTypes.add(t.trim().toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+        Set<String> mentionedTypes = findMentionedCodes(text, CommentaryDisplayNames.QUESTION_TYPE_PHRASES);
+        for (String mentioned : mentionedTypes) {
+            if (!allowedTypes.contains(mentioned)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean isValidTrendText(String trendText, StabilitySummary stability, TrendSummary trend) {
+        Set<Integer> allowedAttempts = new LinkedHashSet<>();
+        if (stability != null && stability.attemptCount() > 0) {
+            allowedAttempts.add(stability.attemptCount());
+        }
+        if (trend != null && trend.attemptCount() > 0) {
+            allowedAttempts.add(trend.attemptCount());
+        }
+
+        Double stdDev = (stability != null && !CommentaryContext.NOT_ENOUGH_CODE.equals(stability.code()))
+                ? stability.stdDevPoints()
+                : null;
+        Double delta = (trend != null && !CommentaryContext.NOT_ENOUGH_CODE.equals(trend.code()))
+                ? trend.deltaPoints()
+                : null;
+
+        Matcher matcher = NUMBER_TOKEN.matcher(trendText);
+        while (matcher.find()) {
+            String sign = matcher.group(1);
+            String rawNum = matcher.group(2);
+            boolean isPercent = matcher.group(3) != null;
+
+            double magnitude;
+            try {
+                magnitude = Double.parseDouble(rawNum.replace(',', '.'));
+            } catch (NumberFormatException ex) {
+                return false;
+            }
+
+            boolean matched = false;
+            if (sign == null && !isPercent && !rawNum.contains(".") && !rawNum.contains(",")) {
+                int asInt = parseNonNegativeInt(rawNum);
+                if (asInt >= 0 && allowedAttempts.contains(asInt)) {
+                    matched = true;
+                }
+            }
+            if (!matched && sign == null && stdDev != null) {
+                if (Math.abs(magnitude - stdDev) <= TREND_TOLERANCE) {
+                    matched = true;
+                }
+            }
+            if (!matched && delta != null) {
+                if (matchesDelta(sign, magnitude, delta)) {
+                    matched = true;
+                }
+            }
+            if (!matched) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesDelta(String sign, double magnitude, double delta) {
+        if (Math.abs(magnitude - Math.abs(delta)) > TREND_TOLERANCE) {
+            return false;
+        }
+        if (sign == null) {
+            return true;
+        }
+        if ("+".equals(sign)) {
+            return delta > 0.0;
+        }
+        if ("-".equals(sign) || "\u2212".equals(sign)) {
+            return delta < 0.0;
+        }
+        return false;
+    }
+
+    private static List<PhraseMapping> buildDifficultyPhrases(List<DifficultyInfo> difficultyStats) {
+        if (difficultyStats == null || difficultyStats.isEmpty()) {
+            return CommentaryDisplayNames.DIFFICULTY_PHRASES;
+        }
+        List<PhraseMapping> merged = new ArrayList<>(CommentaryDisplayNames.DIFFICULTY_PHRASES);
+        for (DifficultyInfo info : difficultyStats) {
+            if (info.levelCode() != null && !info.levelCode().isBlank()
+                    && info.displayName() != null && !info.displayName().isBlank()) {
+                merged.add(new PhraseMapping(
+                        info.levelCode().trim().toUpperCase(Locale.ROOT),
+                        info.displayName().trim().toLowerCase(Locale.ROOT)));
+            }
+        }
+        merged.sort(Comparator.comparingInt((PhraseMapping m) -> m.phrase().length()).reversed());
+        return merged;
+    }
+
+    private static Set<String> findMentionedCodes(String text, List<PhraseMapping> orderedPhrases) {
+        Set<String> found = new LinkedHashSet<>();
+        String working = text.toLowerCase(Locale.ROOT);
+        // Longest-first masking prevents shorter prefixes (e.g. "Vận dụng") from matching inside longer ones ("Vận dụng cao").
+        for (PhraseMapping mapping : orderedPhrases) {
+            Pattern p = Pattern.compile("(?<![\\p{L}\\d])" + Pattern.quote(mapping.phrase()) + "(?![\\p{L}\\d])");
+            Matcher m = p.matcher(working);
+            if (m.find()) {
+                found.add(mapping.code());
+                working = m.replaceAll(mr -> " ".repeat(mr.end() - mr.start()));
+            }
+        }
+        return found;
     }
 
     static boolean isValidFocusEvidence(String evidence, FocusTarget target, Integer rangeDays) {
@@ -285,9 +493,10 @@ public final class CommentarySchemaValidator {
         Set<Integer> seenIntegers = new HashSet<>();
         Matcher tokenMatcher = NUMBER_TOKEN.matcher(evidence);
         while (tokenMatcher.find()) {
-            String rawNum = tokenMatcher.group(1);
-            boolean isPercent = tokenMatcher.group(2) != null;
-            if (rawNum.startsWith("-")) {
+            String sign = tokenMatcher.group(1);
+            String rawNum = tokenMatcher.group(2);
+            boolean isPercent = tokenMatcher.group(3) != null;
+            if (sign != null) {
                 return false;
             }
             if (isPercent) {
@@ -348,7 +557,7 @@ public final class CommentarySchemaValidator {
             return null;
         }
         try {
-            TargetKind kind = TargetKind.valueOf(kindRaw.trim().toUpperCase(java.util.Locale.ROOT));
+            TargetKind kind = TargetKind.valueOf(kindRaw.trim().toUpperCase(Locale.ROOT));
             UUID id = UUID.fromString(idRaw.trim());
             return new TargetKey(kind, id);
         } catch (IllegalArgumentException ex) {

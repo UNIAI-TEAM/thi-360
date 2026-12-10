@@ -91,7 +91,7 @@ class CompensationTraceIT extends AbstractAttemptDsIT {
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsBytes(
-                                new StartAttemptRequest(grant.entitlementId(), null, token))))
+                                new StartAttemptRequest(grant.entitlementId(), token))))
                 .andReturn();
         assertThat(start.getResponse().getStatus()).isEqualTo(202);
         UUID usedId = UUID.fromString(json(start).required("attemptId").textValue());

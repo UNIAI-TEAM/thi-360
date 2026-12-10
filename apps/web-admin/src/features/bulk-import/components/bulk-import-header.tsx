@@ -6,6 +6,7 @@ import { Download } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { useListBackHref } from "@/lib/list-return";
 import type { BulkImportApiDeps } from "../api";
 import { resolveImportApiErrorMessage } from "../utils";
 
@@ -25,6 +26,7 @@ export interface BulkImportHeaderProps {
 export function BulkImportHeader({ deps, title }: BulkImportHeaderProps) {
   const t = useTranslations("bulkImport");
   const tCommon = useTranslations("common");
+  const backHref = useListBackHref("/users");
   useSetBreadcrumbLeaf(t("breadcrumb"));
 
   const downloadTemplateMutation = useMutation({
@@ -45,7 +47,7 @@ export function BulkImportHeader({ deps, title }: BulkImportHeaderProps) {
 
   return (
     <DetailHeader
-      back={{ href: "/users", label: tCommon("backTo.users") }}
+      back={{ href: backHref, label: tCommon("backTo.users") }}
       linkComponent={Link}
       title={title || t("title")}
       description={t("description")}

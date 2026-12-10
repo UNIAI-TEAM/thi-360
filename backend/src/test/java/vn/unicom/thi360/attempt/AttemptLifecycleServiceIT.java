@@ -28,7 +28,6 @@ import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinalAnswerResult;
 import vn.unicom.thi360.attempt.api.FinalAnswerStatus;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.application.AttemptLifecycleService;
 import vn.unicom.thi360.attempt.application.AttemptSessionChecker;
@@ -462,33 +461,12 @@ class AttemptLifecycleServiceIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line bcaLine = grant(userId, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt a1 =
                 startAndAwaitOpen(
-                        userId, "evt-no-cnt", bcaLine.entitlementId(), new PreChoiceInput("CA2", null));
+                        userId, "evt-no-cnt", bcaLine.entitlementId(), null);
         UUID sid1 = claimSession(userId, a1.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(a1.getId());
 
         List<AttemptItem> p0Items = attemptItemRepository.findByPartIdOrderByOrdAsc(parts.get(0).getId());
-        List<AttemptItem> p2Items = attemptItemRepository.findByPartIdOrderByOrdAsc(parts.get(2).getId());
         UUID p0ItemId = p0Items.getFirst().getId();
-        AttemptItem p2Item =
-                p2Items.stream()
-                        .filter(
-                                i ->
-                                        i.getQuestionType()
-                                                == vn.unicom.thi360.questionbank.spi.QuestionType
-                                                        .SHORT_ANSWER)
-                        .findFirst()
-                        .orElseGet(p2Items::getFirst);
-        UUID p2ItemId = p2Item.getId();
-        AnswerValue p2Answer =
-                p2Item.getQuestionType()
-                                == vn.unicom.thi360.questionbank.spi.QuestionType.SINGLE_CHOICE
-                        ? new AnswerValue.SingleChoice(p2Item.getOptionOrder().getFirst())
-                        : new AnswerValue.ShortAnswer(
-                                p2Item.getQuestionType()
-                                                == vn.unicom.thi360.questionbank.spi.QuestionType
-                                                        .SHORT_ANSWER
-                                        ? "SENTINEL_SECRET_ANSWER_XYZ"
-                                        : null);
 
         String sentinel = "SENTINEL_SECRET_ANSWER_XYZ";
         assertThat(
@@ -514,6 +492,29 @@ class AttemptLifecycleServiceIT extends AbstractAttemptDsIT {
                                 .getResponse()
                                 .getStatus())
                 .isEqualTo(200);
+
+        confirmChoiceAndAwaitOpen(userId, a1.getId(), parts.get(2).getId(), sid1, "CA2");
+        List<AttemptItem> p2Items = attemptItemRepository.findByPartIdOrderByOrdAsc(parts.get(2).getId());
+        AttemptItem p2Item =
+                p2Items.stream()
+                        .filter(
+                                i ->
+                                        i.getQuestionType()
+                                                == vn.unicom.thi360.questionbank.spi.QuestionType
+                                                        .SHORT_ANSWER)
+                        .findFirst()
+                        .orElseGet(p2Items::getFirst);
+        UUID p2ItemId = p2Item.getId();
+        AnswerValue p2Answer =
+                p2Item.getQuestionType()
+                                == vn.unicom.thi360.questionbank.spi.QuestionType.SINGLE_CHOICE
+                        ? new AnswerValue.SingleChoice(p2Item.getOptionOrder().getFirst())
+                        : new AnswerValue.ShortAnswer(
+                                p2Item.getQuestionType()
+                                                == vn.unicom.thi360.questionbank.spi.QuestionType
+                                                        .SHORT_ANSWER
+                                        ? "SENTINEL_SECRET_ANSWER_XYZ"
+                                        : null);
 
         assertThat(
                         performSubmit(
@@ -572,7 +573,7 @@ class AttemptLifecycleServiceIT extends AbstractAttemptDsIT {
         // Also trigger a TIME_UP close and inspect its events
         Attempt a2 =
                 startAndAwaitOpen(
-                        userId, "evt-timeout", bcaLine.entitlementId(), new PreChoiceInput("CA2", null));
+                        userId, "evt-timeout", bcaLine.entitlementId(), null);
         mutableClock.setAt(a2.getDeadlineAt().plusSeconds(15));
         assertThat(performGetState(userId, a2.getId()).getResponse().getStatus()).isEqualTo(200);
         List<AttemptEvent> a2Events =
@@ -678,7 +679,7 @@ class AttemptLifecycleServiceIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line line = grant(userId, "DS-BCA-FULL-MINI", 3, List.of());
         Attempt attempt =
                 startAndAwaitOpen(
-                        userId, "sess-ok", line.entitlementId(), new PreChoiceInput("CA2", null));
+                        userId, "sess-ok", line.entitlementId(), null);
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
         UUID activeSessionId = claimSession(userId, attempt.getId());
         clearInvocations(attemptSessionChecker);
@@ -703,6 +704,7 @@ class AttemptLifecycleServiceIT extends AbstractAttemptDsIT {
                                 .getResponse()
                                 .getStatus())
                 .isEqualTo(200);
+        confirmChoiceAndAwaitOpen(userId, attempt.getId(), parts.get(2).getId(), activeSessionId, "CA2");
         assertThat(
                         performSubmit(
                                         userId,
@@ -714,7 +716,7 @@ class AttemptLifecycleServiceIT extends AbstractAttemptDsIT {
                                 .getStatus())
                 .isEqualTo(200);
 
-        verify(attemptSessionChecker, times(3))
+        verify(attemptSessionChecker, times(4))
                 .requireEditSession(argThat(a -> a.getId().equals(attempt.getId())), eq(activeSessionId));
 
         List<AttemptEvent> events =
@@ -738,7 +740,7 @@ class AttemptLifecycleServiceIT extends AbstractAttemptDsIT {
         // Revoked session -> 409 ATTEMPT_SESSION_REVOKED without mutating state
         Attempt a2 =
                 startAndAwaitOpen(
-                        userId, "sess-rev", line.entitlementId(), new PreChoiceInput("CA2", null));
+                        userId, "sess-rev", line.entitlementId(), null);
         List<AttemptPart> a2Parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(a2.getId());
         claimSession(userId, a2.getId());
         UUID revokedSessionId = UUID.randomUUID();

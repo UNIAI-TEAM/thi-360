@@ -57,18 +57,14 @@ async function typeBadValue(user: UserEvent) {
 }
 
 describe("Thay đổi chưa lưu gồm nhập thô (FTM R-15)", () => {
-  it("tải lại hoặc đóng tab (beforeunload) hỏi khi chỉ còn nhập thô; bản nháp sạch không hỏi", async () => {
+  it("tải lại hoặc đóng tab không bật popup trình duyệt (beforeunload) kể cả khi còn nhập thô", async () => {
     const user = userEvent.setup();
     boot();
     openStructure("?section=sec-ly");
-    await fillInput();
-    const clean = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(clean);
-    expect(clean.defaultPrevented).toBe(false);
     await typeBadValue(user);
     const dirty = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(dirty);
-    expect(dirty.defaultPrevented).toBe(true);
+    expect(dirty.defaultPrevented).toBe(false);
   });
 
   it("chuyển tab của bài hỏi; Ở lại giữ chữ đã gõ", async () => {

@@ -13,6 +13,7 @@ import vn.unicom.thi360.attempt.analysis.domain.KnowledgeAncestry.KnowledgeNode;
 import vn.unicom.thi360.attempt.analysis.domain.ProgressCalculator.SubjectInfo;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
+import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 class ProgressTest {
 
@@ -93,9 +94,9 @@ class ProgressTest {
 
         UUID owner = UUID.randomUUID();
         PracticeAnalysisEngine.AnalysisResult d90 = PracticeAnalysisEngine.analyze(
-                owner, new AnalysisScope("HSA", TOAN, AnalysisRange.D90), NOW, all, ancestry, groups, List.of("TOAN"), dir);
+                owner, new AnalysisScope("HSA", TOAN, AnalysisRange.D90), NOW, all, ancestry, groups, List.of("TOAN"), dir, Map.of());
         PracticeAnalysisEngine.AnalysisResult d30 = PracticeAnalysisEngine.analyze(
-                owner, new AnalysisScope("HSA", TOAN, AnalysisRange.D30), NOW, all, ancestry, groups, List.of("TOAN"), dir);
+                owner, new AnalysisScope("HSA", TOAN, AnalysisRange.D30), NOW, all, ancestry, groups, List.of("TOAN"), dir, Map.of());
 
         assertThat(d90.summary().attemptCount()).isEqualTo(3);
         assertThat(d90.scopeLabel()).isInstanceOf(Label.Strength.class);
@@ -122,7 +123,7 @@ class ProgressTest {
         List<AnswerFact> items = new ArrayList<>(questionIds.size());
         for (UUID qid : questionIds) {
             items.add(new AnswerFact(
-                    UUID.randomUUID(), attemptId, qid, 1, TOAN, outcome,
+                    UUID.randomUUID(), attemptId, qid, 1, QuestionType.SINGLE_CHOICE, TOAN, outcome,
                     finishedAt.minusSeconds(10), finishedAt, List.of(mapid)));
         }
         return new AttemptFact(

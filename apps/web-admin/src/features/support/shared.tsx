@@ -33,7 +33,8 @@ export function useDesk() {
   const store = useRef<ReturnType<typeof createBrowserApiClient> | null>(null);
   const client = () => (store.current ??= createBrowserApiClient());
   const user =
-    session.status === "ready" && session.session.permissions.includes("SUPPORT.VIEW")
+    session.status === "ready" &&
+    (session.session.realm === "MASTER" || session.session.permissions.includes("SUPPORT.VIEW"))
       ? session.session
       : null;
   const t = useTranslations("desk");
@@ -271,11 +272,13 @@ export function DeskDetailError({
   desk,
   error,
   backHref,
+  backLabel,
   reload,
 }: {
   desk: Desk;
   error?: unknown;
   backHref: string;
+  backLabel?: string;
   reload?: () => void;
 }) {
   if (desk.loading) {
@@ -283,7 +286,7 @@ export function DeskDetailError({
   }
   const status = deskErrorStatus(error);
   if (status === 404) {
-    return <DeskNotFoundView backHref={backHref} backLabel={desk.t("back")} />;
+    return <DeskNotFoundView backHref={backHref} backLabel={backLabel ?? desk.t("back")} />;
   }
   if (!desk.user || status === 403) {
     return <ForbiddenView />;

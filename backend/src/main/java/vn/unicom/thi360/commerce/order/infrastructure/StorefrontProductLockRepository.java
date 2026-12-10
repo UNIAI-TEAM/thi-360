@@ -4,7 +4,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,24 +55,36 @@ public class StorefrontProductLockRepository {
 
     /** Khóa tập khuyến mãi theo thứ tự UUID tăng dần toàn cục (PostgreSQL unsigned 128-bit) để tránh deadlock (plan B2). */
     public List<UUID> lockPromotionsInOrder(Collection<UUID> promotionIds) {
+        return List.copyOf(lockPromotionsInOrderWithRevisions(promotionIds).keySet());
+    }
+
+    /**
+     * Khóa tập khuyến mãi theo thứ tự UUID tăng dần toàn cục (PostgreSQL unsigned 128-bit)
+     * và trả về map {@code promotionId -> revision} đã chốt dưới khóa {@code FOR UPDATE}.
+     */
+    public Map<UUID, Long> lockPromotionsInOrderWithRevisions(Collection<UUID> promotionIds) {
         if (promotionIds == null || promotionIds.isEmpty()) {
-            return List.of();
+            return Map.of();
         }
         List<UUID> distinct = promotionIds.stream()
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
         if (distinct.isEmpty()) {
-            return List.of();
+            return Map.of();
         }
-        return jdbcTemplate.query(
+        Map<UUID, Long> locked = new LinkedHashMap<>(distinct.size());
+        jdbcTemplate.query(
                 con -> {
                     PreparedStatement ps = con.prepareStatement(
-                            "SELECT id FROM commerce.promotion WHERE id = ANY(?) ORDER BY id ASC FOR UPDATE");
+                            "SELECT id, revision FROM commerce.promotion WHERE id = ANY(?) ORDER BY id ASC FOR UPDATE");
                     ps.setArray(1, con.createArrayOf("uuid", distinct.toArray(UUID[]::new)));
                     return ps;
                 },
-                (rs, rowNum) -> rs.getObject("id", UUID.class));
+                rs -> {
+                    locked.put(rs.getObject("id", UUID.class), rs.getLong("revision"));
+                });
+        return locked;
     }
 
     private StoredProduct mapRow(ResultSet rs, int rowNum) throws SQLException {

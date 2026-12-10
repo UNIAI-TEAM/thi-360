@@ -7,9 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.MockResponse
@@ -22,7 +19,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import vn.unicom.thi360.core.network.generated.api.AttemptsApi
-import vn.unicom.thi360.core.network.generated.model.PreChoiceInput
 import vn.unicom.thi360.core.storage.Tokens
 import vn.unicom.thi360.testing.ContractFakeServer
 import vn.unicom.thi360.testing.PortalTestHarness
@@ -86,18 +82,17 @@ class StartCommandTest {
                 { _ -> ContractFakeServer.jsonResponse(429, PrepareTestFixtures.readRateLimitedRaw()) },
                 { _ -> ContractFakeServer.jsonResponse(503, """{"code":"SERVICE_UNAVAILABLE","message":"down"}""") },
                 { _ -> ContractFakeServer.jsonResponse(409, PrepareTestFixtures.readStartRaw(409, "no-attempts-left")) },
-                { _ -> ContractFakeServer.jsonResponse(422, PrepareTestFixtures.readStartRaw(422, "choice-not-allowed")) },
+                { _ -> ContractFakeServer.jsonResponse(409, PrepareTestFixtures.readStartRaw(409, "no-serving-option")) },
                 { _ -> ContractFakeServer.jsonResponse(200, PrepareTestFixtures.readStartRaw(200, "resumed")) },
             ),
         )
 
         val command = StartCommand(api)
-        val subjectChoice = PreChoiceInput(optionCode = "SCIENCE", subjectCodes = listOf("LY", "HOA", "SINH"))
 
-        val firstJob = async(Dispatchers.IO) { command.start(entitlementId, subjectChoice) }
+        val firstJob = async(Dispatchers.IO) { command.start(entitlementId, preparationToken = "tok-1") }
         assertTrue(startedLatch.await(3, TimeUnit.SECONDS))
         assertTrue(command.isInFlight)
-        val duplicate = command.start(entitlementId, subjectChoice)
+        val duplicate = command.start(entitlementId, preparationToken = "tok-1")
         assertNull(duplicate)
 
         releaseLatch.countDown()
@@ -113,40 +108,35 @@ class StartCommandTest {
 
         val firstBody = Json.parseToJsonElement(firstReq.body.readUtf8()).jsonObject
         assertEquals(entitlementId.toString(), firstBody["entitlementId"]?.jsonPrimitive?.content)
-        val preChoiceJson = firstBody["preChoice"]!!.jsonObject
-        assertEquals("SCIENCE", preChoiceJson["optionCode"]?.jsonPrimitive?.content)
-        assertEquals(
-            listOf("LY", "HOA", "SINH"),
-            preChoiceJson["subjectCodes"]!!.jsonArray.map { it.jsonPrimitive.content },
-        )
+        assertEquals("tok-1", firstBody["preparationToken"]?.jsonPrimitive?.content)
 
-        val netFail = command.start(entitlementId, PreChoiceInput(optionCode = "ANH", subjectCodes = null))
+        val netFail = command.start(entitlementId)
         assertEquals(StartOutcome.Refused(StartRefusal.Generic), netFail)
         val keyAfterNetFail = command.currentKey
         assertNotNull(keyAfterNetFail)
         assertNotEquals(firstKey, keyAfterNetFail)
 
-        val timeoutFail = command.start(entitlementId, PreChoiceInput(optionCode = "ANH", subjectCodes = null))
+        val timeoutFail = command.start(entitlementId)
         assertEquals(StartOutcome.Refused(StartRefusal.Generic), timeoutFail)
         assertEquals(keyAfterNetFail, command.currentKey)
 
-        val rateFail = command.start(entitlementId, PreChoiceInput(optionCode = "ANH", subjectCodes = null))
+        val rateFail = command.start(entitlementId)
         assertEquals(StartOutcome.Refused(StartRefusal.RateLimited), rateFail)
         assertEquals(keyAfterNetFail, command.currentKey)
 
-        val serverFail = command.start(entitlementId, PreChoiceInput(optionCode = "ANH", subjectCodes = null))
+        val serverFail = command.start(entitlementId)
         assertEquals(StartOutcome.Refused(StartRefusal.Generic), serverFail)
         assertEquals(keyAfterNetFail, command.currentKey)
 
-        val conflict409 = command.start(entitlementId, PreChoiceInput(optionCode = "ANH", subjectCodes = null))
+        val conflict409 = command.start(entitlementId)
         assertEquals(StartOutcome.Refused(StartRefusal.NoAttemptsLeft), conflict409)
         assertNull(command.currentKey)
 
-        val unprocessable422 = command.start(entitlementId, null)
-        assertEquals(StartOutcome.Refused(StartRefusal.ChoiceNotAllowed), unprocessable422)
+        val noServing409 = command.start(entitlementId)
+        assertEquals(StartOutcome.Refused(StartRefusal.NoServingOption), noServing409)
         assertNull(command.currentKey)
 
-        val resumed = command.start(entitlementId, null)
+        val resumed = command.start(entitlementId)
         assertTrue(resumed is StartOutcome.Opened)
         assertEquals(StartOutcome.OpenedState.InProgress, (resumed as StartOutcome.Opened).state)
         assertNull(command.currentKey)
@@ -162,15 +152,7 @@ class StartCommandTest {
         assertNotEquals(keys[5], keys[6])
         assertNotEquals(keys[6], keys[7])
 
-        val anhBody = Json.parseToJsonElement(allRequests[2].body.readUtf8()).jsonObject
-        val anhPreChoice = anhBody["preChoice"]!!.jsonObject
-        assertEquals("ANH", anhPreChoice["optionCode"]?.jsonPrimitive?.content)
-        val subjectCodesNode = anhPreChoice["subjectCodes"]
-        assertTrue(subjectCodesNode == null || subjectCodesNode is JsonNull || (subjectCodesNode is JsonArray && subjectCodesNode.isEmpty()))
-
-        val noChoiceBody = Json.parseToJsonElement(allRequests[7].body.readUtf8()).jsonObject
-        assertEquals(entitlementId.toString(), noChoiceBody["entitlementId"]?.jsonPrimitive?.content)
-        val noChoiceNode = noChoiceBody["preChoice"]
-        assertTrue(noChoiceNode == null || noChoiceNode is JsonNull)
+        val resumedBody = Json.parseToJsonElement(allRequests[7].body.readUtf8()).jsonObject
+        assertEquals(entitlementId.toString(), resumedBody["entitlementId"]?.jsonPrimitive?.content)
     }
 }

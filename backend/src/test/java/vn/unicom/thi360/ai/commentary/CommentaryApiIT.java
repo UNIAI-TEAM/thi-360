@@ -172,7 +172,12 @@ class CommentaryApiIT extends AbstractIntegrationTest {
 
             provider.chatReply(
                     CommentaryTestSupport.validTopicCommentaryJson(
-                            topic.topicId(), 8, 25, 2, "Nhận xét bản 2 sau lượt lặp"),
+                            topic.topicId(),
+                            8,
+                            25,
+                            2,
+                            "Nhận xét bản 2 sau lượt lặp",
+                            "Qua 3 lượt làm, độ ổn định thất thường và chưa đủ lượt làm để đánh giá xu hướng."),
                     "gpt-6.1-terra",
                     160,
                     65);

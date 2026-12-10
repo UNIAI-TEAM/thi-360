@@ -28,6 +28,7 @@ import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ListReturnLink } from "@/components/list-return-link";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { studentContainer } from "@/lib/styles";
 import {
@@ -349,10 +350,10 @@ export function AttemptReviewView({
             actions={
               <>
                 <Button asChild size="lg">
-                  <Link href="/history">{t("notFound.toHistory")}</Link>
+                  <ListReturnLink listPath="/history">{t("notFound.toHistory")}</ListReturnLink>
                 </Button>
                 <Button asChild variant="secondary" size="lg">
-                  <Link href="/home">{t("notFound.toHome")}</Link>
+                  <ListReturnLink listPath="/home">{t("notFound.toHome")}</ListReturnLink>
                 </Button>
               </>
             }

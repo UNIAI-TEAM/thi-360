@@ -4,11 +4,8 @@ import java.util.UUID
 import vn.unicom.thi360.core.network.generated.infrastructure.Serializer
 import vn.unicom.thi360.core.network.generated.model.AttemptPrepareResponse
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
-import vn.unicom.thi360.core.network.generated.model.ChoiceOptionView
-import vn.unicom.thi360.core.network.generated.model.ChoiceSubjectView
 import vn.unicom.thi360.core.network.generated.model.GrantSourceView
 import vn.unicom.thi360.core.network.generated.model.ListeningPolicyView
-import vn.unicom.thi360.core.network.generated.model.PreChoiceView
 import vn.unicom.thi360.core.network.generated.model.StartAttemptResponse
 import vn.unicom.thi360.testing.ContractFixtureIndex
 
@@ -45,36 +42,14 @@ internal object PrepareTestFixtures {
     fun readRateLimitedRaw(): String =
         ContractFixtureIndex.find("saveAnswers", 429, "rate-limited").file.readText(Charsets.UTF_8)
 
-    fun prepareWithSubjectChoice(
+    fun prepareWithZeroServingOptions(
         entitlementId: UUID = UUID.fromString("00000000-0000-7000-8000-000000000001"),
-        preselectedCode: String? = null,
     ): AttemptPrepareResponse {
         val base = loadPrepare("per-part")
-        val afterChoice = base.afterStartChoices.first()
-        val preChoice = PreChoiceView(
-            partCode = afterChoice.partCode,
-            kind = afterChoice.kind,
-            preselectedCode = preselectedCode,
-            options = afterChoice.options,
-        )
+        val emptyChoice = base.afterStartChoices.first().copy(options = emptyList())
         return base.copy(
             entitlementId = entitlementId,
-            preChoice = preChoice,
-            afterStartChoices = emptyList(),
-        )
-    }
-
-    fun prepareWithZeroPreChoiceOptions(
-        entitlementId: UUID = UUID.fromString("00000000-0000-7000-8000-000000000001"),
-    ): AttemptPrepareResponse {
-        val base = loadPrepare("pre-choice")
-        val emptyPreChoice = base.preChoice!!.copy(
-            preselectedCode = null,
-            options = emptyList(),
-        )
-        return base.copy(
-            entitlementId = entitlementId,
-            preChoice = emptyPreChoice,
+            afterStartChoices = listOf(emptyChoice),
         )
     }
 
@@ -83,7 +58,7 @@ internal object PrepareTestFixtures {
         maxPlays: Int? = null,
         seekable: Boolean = false,
     ): AttemptPrepareResponse {
-        val base = loadPrepare("pre-choice")
+        val base = loadPrepare("free-navigation")
         return base.copy(
             entitlementId = entitlementId,
             buildMode = PREPARE_BUILD_MODE_REVIEW,
@@ -111,21 +86,4 @@ internal object PrepareTestFixtures {
             grantSource = grant,
         )
     }
-
-    fun subjectOption(
-        code: String,
-        name: String,
-        chooseSubjects: Int,
-        subjects: List<ChoiceSubjectView>,
-    ): ChoiceOptionView = ChoiceOptionView(
-        code = code,
-        name = name,
-        kind = PREPARE_OPTION_KIND_SUBJECT_CHOICE,
-        chooseSubjects = chooseSubjects,
-        countsByPick = emptyList(),
-        subjects = subjects,
-        questionCount = 30,
-        durationMinutes = 60,
-        maxPoints = java.math.BigDecimal("30"),
-    )
 }

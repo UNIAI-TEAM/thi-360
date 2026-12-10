@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MvcResult;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptAudioPlay;
@@ -249,7 +248,7 @@ class AttemptAssetCacheHeaderIT extends AbstractAttemptAssetCacheIT {
 
     private Attempt startShared(UUID userId) throws Exception {
         GrantOrderResult.Line line = grant(userId, "DS-BCA-FULL-MINI", 2, List.of());
-        return startAndAwaitOpen(userId, "cache-shared", line.entitlementId(), new PreChoiceInput("CA2", null));
+        return startAndAwaitOpen(userId, "cache-shared", line.entitlementId(), null);
     }
 
     private AttemptPart firstPart(Attempt attempt) {

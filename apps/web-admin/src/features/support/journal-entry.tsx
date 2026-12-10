@@ -1,5 +1,7 @@
 "use client";
 import {useTranslations} from "next-intl";
+import {Button} from "@thi360/ui";
+import {History} from "lucide-react";
 import Link from "next/link";
 import {rememberReturnSourceOnClick} from "@/features/audit/return-link";
 import {usePermissions} from "@/features/session/session-provider";
@@ -27,5 +29,12 @@ export function SourceJournalEntry({source}:{source:Source}){
   query.set("targetType","ATTEMPT");query.set("targetId",source.id);
   query.set("returnTo",returnTo);
  }
- return <Link className="underline" href={"/audit?"+query} onClick={e=>rememberReturnSourceOnClick(e,returnTo)}>{t("label")}</Link>;
+ return (
+  <Button asChild variant="outline">
+   <Link href={"/audit?"+query} onClick={e=>rememberReturnSourceOnClick(e,returnTo)}>
+    <History aria-hidden="true" className="size-4"/>
+    <span>{t("label")}</span>
+   </Link>
+  </Button>
+ );
 }

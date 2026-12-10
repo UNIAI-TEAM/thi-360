@@ -55,7 +55,7 @@ public class AvatarController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "replaceMyAvatar", summary = "Đặt ảnh đại diện (jpg, png, webp, ≤5 MB, ≤4.096 px; lưu PNG 256px)")
     public ProfileResponse replace(@RequestParam(name = "file", required = false) MultipartFile file) {
-        var userId = ProfileOwner.requireAccountId(currentUserProvider);
+        var currentUser = currentUserProvider.requireCurrentUser();
         if (file == null || file.isEmpty()) {
             throw new AvatarRejectedException(Reason.INVALID_IMAGE, "file part is missing or empty");
         }
@@ -63,18 +63,18 @@ public class AvatarController {
             throw new AvatarRejectedException(Reason.TOO_LARGE, "file exceeds the avatar size limit");
         }
         try {
-            avatarService.replace(userId, file.getBytes());
+            avatarService.replace(currentUser, file.getBytes());
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
-        return profileService.get(userId);
+        return profileService.get(currentUser);
     }
 
     @DeleteMapping("/me/avatar")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(operationId = "removeMyAvatar", summary = "Xóa ảnh đại diện (không có ảnh thì không làm gì)")
     public void remove() {
-        avatarService.remove(ProfileOwner.requireAccountId(currentUserProvider));
+        avatarService.remove(currentUserProvider.requireCurrentUser());
     }
 
     @GetMapping(value = "/avatars/{assetId}", produces = MediaType.IMAGE_PNG_VALUE)

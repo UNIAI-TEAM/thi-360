@@ -95,9 +95,14 @@ final class PrepareUITests: XCTestCase {
         )
     }
 
-    func testRotationKeepsSelection() throws {
+    func testRotationPreservesLoadedPrepareWithoutDuplicateCalls() throws {
         let contractsDir = Self.contractsMobileDirectory()
-        let subjectChoiceData = try Self.makeTwoOptionSubjectChoicePrepareData(contractsDir: contractsDir)
+        let perPartData = try Self.loadIndexedFixture(
+            contractsMobileDir: contractsDir,
+            operationId: "prepare",
+            status: 200,
+            variant: "per-part"
+        )
         let notFoundData = try Self.loadIndexedFixture(
             contractsMobileDir: contractsDir,
             operationId: "prepare",
@@ -107,7 +112,7 @@ final class PrepareUITests: XCTestCase {
 
         let fixtureServer = try Self.makeStandardServer(contractsDir: contractsDir) { method, path in
             if method == "GET", path == "/api/v1/me/entitlements/ent-ui-rot/prepare" {
-                return (200, subjectChoiceData)
+                return (200, perPartData)
             }
             return (404, notFoundData)
         }
@@ -125,24 +130,8 @@ final class PrepareUITests: XCTestCase {
             ]
         )
 
-        let scienceOption = app.buttons["prepare.preChoice.option.SCIENCE"].firstMatch
-        XCTAssertTrue(scienceOption.waitForExistence(timeout: 10), "PreChoice SCIENCE option must appear")
-        scrollToHittable(scienceOption, in: app)
-        scienceOption.tap()
-
-        let lySubject = app.buttons["prepare.preChoice.subject.LY"].firstMatch
-        XCTAssertTrue(lySubject.waitForExistence(timeout: 6), "Subject LY must appear after selecting SCIENCE")
-        scrollToHittable(lySubject, in: app)
-        lySubject.tap()
-
-        let hoaSubject = app.buttons["prepare.preChoice.subject.HOA"].firstMatch
-        XCTAssertTrue(hoaSubject.waitForExistence(timeout: 6), "Subject HOA must appear")
-        scrollToHittable(hoaSubject, in: app)
-        hoaSubject.tap()
-
-        let progressLabel = app.staticTexts["prepare.preChoice.subjectProgress"].firstMatch
-        XCTAssertTrue(progressLabel.waitForExistence(timeout: 5))
-        XCTAssertTrue(progressLabel.label.contains("2/2"), "Expected 2/2 progress before rotation, got \(progressLabel.label)")
+        let headerTitle = app.staticTexts["prepare.header.title"].firstMatch
+        XCTAssertTrue(headerTitle.waitForExistence(timeout: 10), "Prepare title must appear")
 
         let prepareCallsBefore = fixtureServer.count(method: "GET", path: "/api/v1/me/entitlements/ent-ui-rot/prepare")
         XCTAssertEqual(prepareCallsBefore, 1)
@@ -162,14 +151,8 @@ final class PrepareUITests: XCTestCase {
             }
         }
 
-        let scienceAfter = app.buttons["prepare.preChoice.option.SCIENCE"].firstMatch
-        XCTAssertTrue(scienceAfter.waitForExistence(timeout: 6), "SCIENCE option must remain visible after rotation/resize")
-        XCTAssertTrue(scienceAfter.isSelected, "SCIENCE option must stay selected after rotation/resize")
-
-        let lyAfter = app.buttons["prepare.preChoice.subject.LY"].firstMatch
-        let hoaAfter = app.buttons["prepare.preChoice.subject.HOA"].firstMatch
-        XCTAssertTrue(lyAfter.exists && lyAfter.isSelected, "Subject LY must stay selected after rotation/resize")
-        XCTAssertTrue(hoaAfter.exists && hoaAfter.isSelected, "Subject HOA must stay selected after rotation/resize")
+        let headerAfter = app.staticTexts["prepare.header.title"].firstMatch
+        XCTAssertTrue(headerAfter.waitForExistence(timeout: 6), "Prepare title must remain visible after rotation/resize")
 
         let prepareCallsAfter = fixtureServer.count(method: "GET", path: "/api/v1/me/entitlements/ent-ui-rot/prepare")
         XCTAssertEqual(
@@ -190,15 +173,6 @@ final class PrepareUITests: XCTestCase {
         ] + extraArgs
         app.launch()
         return app
-    }
-
-    private func scrollToHittable(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 6) {
-        for _ in 0..<maxSwipes {
-            if element.exists && element.isHittable {
-                return
-            }
-            app.swipeUp()
-        }
     }
 
     static func contractsMobileDirectory() -> URL {
@@ -242,25 +216,6 @@ final class PrepareUITests: XCTestCase {
         }
         let relative = matched.file.contains("/") ? matched.file : "api/\(matched.file)"
         return try Data(contentsOf: contractsMobileDir.appendingPathComponent(relative))
-    }
-
-    // Plan A6 derivation: mutates only `preChoice` on certified `pre-choice` fixture using options from certified `per-part` fixture.
-    static func makeTwoOptionSubjectChoicePrepareData(contractsDir: URL) throws -> Data {
-        let preChoiceData = try loadIndexedFixture(contractsMobileDir: contractsDir, operationId: "prepare", status: 200, variant: "pre-choice")
-        let perPartData = try loadIndexedFixture(contractsMobileDir: contractsDir, operationId: "prepare", status: 200, variant: "per-part")
-        var preRoot = try XCTUnwrap(JSONSerialization.jsonObject(with: preChoiceData) as? [String: Any])
-        let perPartRoot = try XCTUnwrap(JSONSerialization.jsonObject(with: perPartData) as? [String: Any])
-        let afterChoices = (perPartRoot["afterStartChoices"] as? [[String: Any]]) ?? []
-        var options = (afterChoices.first?["options"] as? [[String: Any]]) ?? []
-        if !options.isEmpty {
-            options[0]["chooseSubjects"] = 2
-        }
-        var preChoice = (preRoot["preChoice"] as? [String: Any]) ?? [:]
-        preChoice["kind"] = "SUBJECT_CHOICE"
-        preChoice["preselectedCode"] = NSNull()
-        preChoice["options"] = options
-        preRoot["preChoice"] = preChoice
-        return try JSONSerialization.data(withJSONObject: preRoot)
     }
 
     static func makeStandardServer(

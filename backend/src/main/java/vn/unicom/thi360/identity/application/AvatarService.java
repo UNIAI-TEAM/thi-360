@@ -21,17 +21,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.audit.spi.AuditActorType;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
+import vn.unicom.thi360.identity.domain.PlatformAdmin;
 import vn.unicom.thi360.identity.domain.UserAccount;
 import vn.unicom.thi360.identity.domain.UserAvatar;
+import vn.unicom.thi360.identity.infrastructure.PlatformAdminRepository;
 import vn.unicom.thi360.identity.infrastructure.UserAccountRepository;
 import vn.unicom.thi360.identity.infrastructure.UserAvatarRepository;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.ids.Ids;
+import vn.unicom.thi360.shared.security.CurrentUser;
+import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
 
 /**
- * Ảnh đại diện của tài khoản (TM 5.5, E20). Thứ tự để lỗi lưu trữ không làm mất ảnh hiện tại và không giữ khóa
- * dòng khi gọi mạng (plan B2): xử lý ảnh, ghi đối tượng mới lên MinIO, rồi một transaction đổi dòng
+ * Ảnh đại diện của tài khoản (TM 5.5, E20) — dùng chung bảng {@code identity.user_avatar} cho cả tài khoản realm
+ * {@code APP} và quản trị nền tảng realm {@code MASTER}. Thứ tự để lỗi lưu trữ không làm mất ảnh hiện tại và không
+ * giữ khóa dòng khi gọi mạng (plan B2): xử lý ảnh, ghi đối tượng mới lên MinIO, rồi một transaction đổi dòng
  * {@code identity.user_avatar} (khóa dòng tài khoản), sau commit mới xóa đối tượng cũ. DB lỗi thì xóa đối tượng
  * mới; MinIO lỗi ở bước ghi thì chưa có gì thay đổi.
  *
@@ -43,11 +48,14 @@ public class AvatarService {
 
     private static final Logger log = LoggerFactory.getLogger(AvatarService.class);
     private static final String MODULE = "identity";
-    private static final String TARGET_TYPE = "USER";
     private static final int SWEEP_BATCH = 100;
+
+    private record Owner(UUID id, String username, AuditActorType actorType, String targetType) {
+    }
 
     private final UserAvatarRepository avatarRepository;
     private final UserAccountRepository userAccountRepository;
+    private final PlatformAdminRepository platformAdminRepository;
     private final AvatarImageProcessor imageProcessor;
     private final ObjectProvider<ObjectStorage> avatarStorage;
     private final AuditRecorder auditRecorder;
@@ -58,6 +66,7 @@ public class AvatarService {
     public AvatarService(
             UserAvatarRepository avatarRepository,
             UserAccountRepository userAccountRepository,
+            PlatformAdminRepository platformAdminRepository,
             AvatarImageProcessor imageProcessor,
             @Qualifier("avatarObjectStorage") ObjectProvider<ObjectStorage> avatarStorage,
             AuditRecorder auditRecorder,
@@ -66,6 +75,7 @@ public class AvatarService {
             Clock clock) {
         this.avatarRepository = Objects.requireNonNull(avatarRepository);
         this.userAccountRepository = Objects.requireNonNull(userAccountRepository);
+        this.platformAdminRepository = Objects.requireNonNull(platformAdminRepository);
         this.imageProcessor = Objects.requireNonNull(imageProcessor);
         this.avatarStorage = Objects.requireNonNull(avatarStorage);
         this.auditRecorder = Objects.requireNonNull(auditRecorder);
@@ -75,12 +85,12 @@ public class AvatarService {
     }
 
     /**
-     * Đặt ảnh đại diện mới cho {@code userId}.
+     * Đặt ảnh đại diện mới cho {@code currentUser} (realm APP hoặc MASTER).
      *
      * @return {@code assetId} của ảnh mới
      * @throws AvatarRejectedException khi ảnh bị từ chối (413 hoặc 422)
      */
-    public UUID replace(UUID userId, byte[] content) {
+    public UUID replace(CurrentUser currentUser, byte[] content) {
         byte[] png = imageProcessor.process(content);
         ObjectStorage storage = storage();
         UUID assetId = Ids.newId();
@@ -90,7 +100,7 @@ public class AvatarService {
 
         UUID previousAssetId;
         try {
-            previousAssetId = transactionTemplate.execute(status -> swapRow(userId, assetId, objectKey, png.length));
+            previousAssetId = transactionTemplate.execute(status -> swapRow(currentUser, assetId, objectKey, png.length));
         } catch (RuntimeException ex) {
             deleteOrQueue(storage, objectKey, true);
             throw ex;
@@ -102,20 +112,20 @@ public class AvatarService {
     }
 
     /**
-     * Xóa ảnh đại diện của {@code userId}: dòng và đối tượng. Không có ảnh thì không làm gì (idempotent).
+     * Xóa ảnh đại diện của {@code currentUser}: dòng và đối tượng. Không có ảnh thì không làm gì (idempotent).
      */
-    public void remove(UUID userId) {
+    public void remove(CurrentUser currentUser) {
         ObjectStorage storage = storage();
         UUID removedAssetId = transactionTemplate.execute(status -> {
-            lockUser(userId);
-            UserAvatar current = avatarRepository.findById(userId).orElse(null);
+            Owner owner = lockOwner(currentUser, false);
+            UserAvatar current = avatarRepository.findById(currentUser.id()).orElse(null);
             if (current == null) {
                 return null;
             }
             avatarRepository.delete(current);
             avatarRepository.flush();
             queueObjectDeletion(objectKey(current.getAssetId()));
-            recordAudit(userId, "AVATAR_REMOVED", current.getAssetId(), null);
+            recordAudit(owner, "AVATAR_REMOVED", current.getAssetId(), null);
             return current.getAssetId();
         });
         if (removedAssetId != null) {
@@ -146,39 +156,50 @@ public class AvatarService {
     }
 
     /** Đổi dòng ảnh của tài khoản dưới khóa dòng; trả {@code assetId} cũ (hoặc {@code null} nếu chưa có ảnh). */
-    private UUID swapRow(UUID userId, UUID assetId, String objectKey, long sizeBytes) {
-        lockUser(userId);
+    private UUID swapRow(CurrentUser currentUser, UUID assetId, String objectKey, long sizeBytes) {
+        Owner owner = lockOwner(currentUser, true);
         Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
-        UserAvatar current = avatarRepository.findById(userId).orElse(null);
+        UserAvatar current = avatarRepository.findById(owner.id()).orElse(null);
         UUID previousAssetId;
         if (current == null) {
-            avatarRepository.saveAndFlush(new UserAvatar(userId, assetId, objectKey, sizeBytes, now));
+            avatarRepository.saveAndFlush(new UserAvatar(owner.id(), assetId, objectKey, sizeBytes, now));
             previousAssetId = null;
         } else {
             previousAssetId = current.replace(assetId, objectKey, sizeBytes, now);
             avatarRepository.saveAndFlush(current);
             queueObjectDeletion(objectKey(previousAssetId));
         }
-        recordAudit(userId, "AVATAR_CHANGED", previousAssetId, assetId);
+        recordAudit(owner, "AVATAR_CHANGED", previousAssetId, assetId);
         return previousAssetId;
     }
 
-    private void lockUser(UUID userId) {
+    private Owner lockOwner(CurrentUser currentUser, boolean ensurePlatformRow) {
+        UUID userId = currentUser.id();
+        if (currentUser.realm() == Realm.MASTER) {
+            if (ensurePlatformRow) {
+                platformAdminRepository.insertIfAbsent(userId, currentUser.username(), Instant.now(clock));
+            }
+            jdbcTemplate.query("SELECT id FROM identity.platform_admin WHERE id = ? FOR UPDATE", rs -> {}, userId);
+            String username = platformAdminRepository.findById(userId)
+                    .map(PlatformAdmin::getUsername)
+                    .orElse(currentUser.username());
+            return new Owner(userId, username, AuditActorType.PLATFORM, "PLATFORM_ADMIN");
+        }
         jdbcTemplate.query("SELECT id FROM identity.user_account WHERE id = ? FOR UPDATE", rs -> {}, userId);
-        userAccountRepository.findById(userId)
-                .filter(user -> !user.isDeleted())
+        UserAccount user = userAccountRepository.findById(userId)
+                .filter(account -> !account.isDeleted())
                 .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
+        return new Owner(userId, user.getUsername(), AuditActorType.USER, "USER");
     }
 
-    private void recordAudit(UUID userId, String action, UUID beforeAssetId, UUID afterAssetId) {
-        UserAccount user = userAccountRepository.findById(userId).orElseThrow();
+    private void recordAudit(Owner owner, String action, UUID beforeAssetId, UUID afterAssetId) {
         Map<String, Object> before = new LinkedHashMap<>();
         Map<String, Object> after = new LinkedHashMap<>();
         before.put("avatarAssetId", beforeAssetId == null ? null : beforeAssetId.toString());
         after.put("avatarAssetId", afterAssetId == null ? null : afterAssetId.toString());
         auditRecorder.record(AuditEvent.builder(MODULE, action)
-                .actor(userId, user.getUsername(), List.of(), AuditActorType.USER)
-                .target(TARGET_TYPE, userId.toString(), user.getUsername())
+                .actor(owner.id(), owner.username(), List.of(), owner.actorType())
+                .target(owner.targetType(), owner.id().toString(), owner.username())
                 .before(before)
                 .after(after)
                 .build());

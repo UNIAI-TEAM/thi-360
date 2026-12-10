@@ -44,11 +44,9 @@ class PrepareScreenshotTest {
 
     private fun loadedState(
         response: vn.unicom.thi360.core.network.generated.model.AttemptPrepareResponse,
-        selection: PreChoiceSelection = PreChoiceSelection.initial(response.preChoice),
     ): PrepareScreenState = PrepareScreenState(
         load = LoadState.Loaded(response),
-        selection = selection,
-        gate = resolveStartGate(response, selection),
+        gate = resolveStartGate(response),
         start = StartState.Idle,
     )
 
@@ -80,8 +78,6 @@ class PrepareScreenshotTest {
                             onBack = {},
                             onMyExams = {},
                             onRetryLoad = {},
-                            onSelectOption = {},
-                            onToggleSubject = {},
                             onStartAttempt = {},
                             onContinueAttempt = {},
                             onRetryWaiting = {},
@@ -195,32 +191,6 @@ class PrepareScreenshotTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xhdpi")
-    fun prepare_prechoice_412x915_light() {
-        val resp = PrepareTestFixtures.prepareWithSubjectChoice(preselectedCode = "SCIENCE")
-        val sel = PreChoiceSelection(optionCode = "SCIENCE", subjectCodes = linkedSetOf("LY", "HOA"))
-        capturePrepare(
-            name = "prepare_prechoice_412x915_light",
-            themeMode = ThemeMode.LIGHT,
-            shellWidth = ShellWidth.Narrow,
-            state = loadedState(resp, sel),
-        )
-    }
-
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-xhdpi")
-    fun prepare_prechoice_412x915_dark() {
-        val resp = PrepareTestFixtures.prepareWithSubjectChoice(preselectedCode = "SCIENCE")
-        val sel = PreChoiceSelection(optionCode = "SCIENCE", subjectCodes = linkedSetOf("LY", "HOA"))
-        capturePrepare(
-            name = "prepare_prechoice_412x915_dark",
-            themeMode = ThemeMode.DARK,
-            shellWidth = ShellWidth.Narrow,
-            state = loadedState(resp, sel),
-        )
-    }
-
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-xhdpi")
     fun prepare_exhausted_412x915_light() = capturePrepare(
         name = "prepare_exhausted_412x915_light",
         themeMode = ThemeMode.LIGHT,
@@ -281,32 +251,6 @@ class PrepareScreenshotTest {
         shellWidth = ShellWidth.TwoColumn,
         state = loadedState(PrepareTestFixtures.loadPrepare("per-part")),
     )
-
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun prepare_prechoice_1280x800_light() {
-        val resp = PrepareTestFixtures.prepareWithSubjectChoice(preselectedCode = "SCIENCE")
-        val sel = PreChoiceSelection(optionCode = "SCIENCE", subjectCodes = linkedSetOf("LY", "HOA", "SINH"))
-        capturePrepare(
-            name = "prepare_prechoice_1280x800_light",
-            themeMode = ThemeMode.LIGHT,
-            shellWidth = ShellWidth.TwoColumn,
-            state = loadedState(resp, sel),
-        )
-    }
-
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun prepare_prechoice_1280x800_dark() {
-        val resp = PrepareTestFixtures.prepareWithSubjectChoice(preselectedCode = "SCIENCE")
-        val sel = PreChoiceSelection(optionCode = "SCIENCE", subjectCodes = linkedSetOf("LY", "HOA", "SINH"))
-        capturePrepare(
-            name = "prepare_prechoice_1280x800_dark",
-            themeMode = ThemeMode.DARK,
-            shellWidth = ShellWidth.TwoColumn,
-            state = loadedState(resp, sel),
-        )
-    }
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")

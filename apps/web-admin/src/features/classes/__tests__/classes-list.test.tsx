@@ -14,10 +14,13 @@ import {
   defaultClassesApiDeps,
 } from "../api";
 import { ClassesListView } from "../components/classes-list-view";
+import { readRememberedListHref } from "@/lib/list-return";
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => routerMock,
+  usePathname: () => "/classes",
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 const SAMPLE_CLASSES: ClassSummary[] = [
@@ -127,6 +130,7 @@ function renderListView(
 
 afterEach(() => {
   routerMock.push.mockReset();
+  window.history.replaceState(null, "", "/classes");
   vi.restoreAllMocks();
 });
 
@@ -625,5 +629,16 @@ describe("ClassesListView: khung hẹp thành danh sách thẻ (UNI-2587)", () =
     expect(within(table).getByRole("button", { name: "Mở lớp LOP-A" })).toBeInTheDocument();
     expect(within(table).getByRole("button", { name: "Sửa lớp LOP-A" })).toBeInTheDocument();
     expect(within(table).getByRole("button", { name: "Thao tác khác với lớp LOP-A" })).toBeInTheDocument();
+  });
+
+  it("đồng bộ bộ lọc lớp học lên URL và ghi nhớ URL danh sách", async () => {
+    window.history.replaceState(null, "", "/classes");
+    const user = userEvent.setup();
+    renderListView(makeDeps());
+    await screen.findByText("LOP-A");
+
+    await user.click(screen.getByRole("radio", { name: "Hoạt động" }));
+    expect(window.location.search).toBe("?status=ACTIVE");
+    expect(readRememberedListHref("/classes")).toBe("/classes?status=ACTIVE");
   });
 });

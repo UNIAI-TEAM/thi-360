@@ -15,7 +15,7 @@ class ReportNetDisclosureIT extends ReportComponentFixture {
         var refund=refund(sale,50000,DAY.plusSeconds(1));
         var m1=apply(MetricGroup.COMMERCE);
         var id=UUID.fromString(m1.required("snapshotId").asText());
-        assertEquals("v7",m1.required("definitionVersion").asText());
+        assertEquals("v8",m1.required("definitionVersion").asText());
         assertEquals(70000,measure(m1,"net"));
         assertFalse(m1.required("totals").has("reversed"));
         assertFalse(m1.required("totals").has("netRefund"));
@@ -39,7 +39,7 @@ class ReportNetDisclosureIT extends ReportComponentFixture {
         refund(sale,50000,DAY.plusSeconds(1));
         var applied=apply(MetricGroup.COMMERCE);
         var id=UUID.fromString(applied.required("snapshotId").asText());
-        // Simulate a persisted pre-v7 snapshot that still carries reversed/netRefund in stored JSON.
+        // Simulate a persisted pre-v8 snapshot that still carries reversed/netRefund in stored JSON.
         assertEquals(1,db.update("""
                 UPDATE reporting.applied_snapshot
                 SET summary = jsonb_set(
@@ -47,7 +47,7 @@ class ReportNetDisclosureIT extends ReportComponentFixture {
                             jsonb_set(
                                 summary,
                                 '{result,definitionVersion}',
-                                to_jsonb('v6'::text)
+                                to_jsonb('v7'::text)
                             ),
                             '{result,totals,reversed}',
                             '{"availability":"DATA","value":0,"reason":"AT_LEDGER_CUT"}'::jsonb

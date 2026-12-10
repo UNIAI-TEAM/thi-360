@@ -528,87 +528,291 @@
         }
       }
     },
-    "analysis.missing.attemptsOnly" : {
+    "analysis.missing.have.oneAttempt" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "{sampleQuestions}/{requiredQuestions} distinct questions across {sampleAttempts} attempts, need {missingAttempts} more attempts with new questions"
+            "value" : "{sample}/{required} questions · {attempts} attempt"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "{sampleQuestions}/{requiredQuestions} câu khác nhau qua {sampleAttempts} lượt, cần thêm {missingAttempts} lượt khác có câu mới"
+            "value" : "{sample}/{required} câu · {attempts} lượt làm"
           }
         }
       }
     },
-    "analysis.missing.coverageUnknown" : {
+    "analysis.missing.have.otherAttempts" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not enough data: coverage cannot be determined"
+            "value" : "{sample}/{required} questions · {attempts} attempts"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chưa đủ dữ liệu: chưa xác định được độ phủ"
+            "value" : "{sample}/{required} câu · {attempts} lượt làm"
           }
         }
       }
     },
-    "analysis.missing.questionsAndAttempts" : {
+    "analysis.missing.haveLabel" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "{sampleQuestions}/{requiredQuestions} distinct questions across {sampleAttempts} attempts, need {missingQuestions} more new questions and {missingAttempts} more attempts"
+            "value" : "Have"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "{sampleQuestions}/{requiredQuestions} câu khác nhau qua {sampleAttempts} lượt, cần thêm {missingQuestions} câu mới và {missingAttempts} lượt khác"
+            "value" : "Hiện có"
           }
         }
       }
     },
-    "analysis.missing.questionsOnly" : {
+    "analysis.missing.lead" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "{sampleQuestions}/{requiredQuestions} distinct questions across {sampleAttempts} attempts, need {missingQuestions} more new questions"
+            "value" : "Complete more practice before priorities can be selected"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "{sampleQuestions}/{requiredQuestions} câu khác nhau qua {sampleAttempts} lượt, cần thêm {missingQuestions} câu mới"
+            "value" : "Cần làm thêm trước khi hệ thống chọn được phần cần ôn"
           }
         }
       }
     },
-    "analysis.missing.strands" : {
+    "analysis.missing.need.coverageUnknown" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Insufficient topic coverage for subject evaluation: {strands}"
+            "value" : "coverage not determined"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chưa đủ độ phủ để đánh giá cả môn: {strands}"
+            "value" : "chưa xác định được độ phủ"
+          }
+        }
+      }
+    },
+    "analysis.missing.need.oneAttempt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} attempt"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} lượt làm"
+          }
+        }
+      }
+    },
+    "analysis.missing.need.oneQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} new question"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} câu mới"
+          }
+        }
+      }
+    },
+    "analysis.missing.need.oneStrand" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} strand short"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} mạch chưa đủ"
+          }
+        }
+      }
+    },
+    "analysis.missing.need.otherAttempts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} attempts"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} lượt làm"
+          }
+        }
+      }
+    },
+    "analysis.missing.need.otherQuestions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} new questions"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} câu mới"
+          }
+        }
+      }
+    },
+    "analysis.missing.need.otherStrands" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} strands short"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} mạch chưa đủ"
+          }
+        }
+      }
+    },
+    "analysis.missing.needLabel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Need"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cần thêm"
+          }
+        }
+      }
+    },
+    "analysis.missing.strandLine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{name}: {actual}/{required} questions, {missing} more"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{name}: {actual}/{required} câu, cần thêm {missing}"
+          }
+        }
+      }
+    },
+    "analysis.missing.strands.hideOne" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide {count} short strand"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn {count} mạch chưa đủ"
+          }
+        }
+      }
+    },
+    "analysis.missing.strands.hideOther" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide {count} short strands"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn {count} mạch chưa đủ"
+          }
+        }
+      }
+    },
+    "analysis.missing.strands.showOne" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show {count} short strand"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xem {count} mạch chưa đủ"
+          }
+        }
+      }
+    },
+    "analysis.missing.strands.showOther" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show {count} short strands"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xem {count} mạch chưa đủ"
           }
         }
       }
@@ -1442,6 +1646,754 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lịch sử làm bài"
+          }
+        }
+      }
+    },
+    "analysis.commentary.field.practicePlan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next practice"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luyện tiếp"
+          }
+        }
+      }
+    },
+    "analysis.commentary.trendHeading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trend commentary"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhận xét xu hướng"
+          }
+        }
+      }
+    },
+    "analysis.difficulty.NB" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognition"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhận biết"
+          }
+        }
+      }
+    },
+    "analysis.difficulty.TH" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprehension"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thông hiểu"
+          }
+        }
+      }
+    },
+    "analysis.difficulty.UNASSIGNED" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unassigned"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa gán mức độ"
+          }
+        }
+      }
+    },
+    "analysis.difficulty.VD" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Application"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vận dụng"
+          }
+        }
+      }
+    },
+    "analysis.difficulty.VDC" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High Application"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vận dụng cao"
+          }
+        }
+      }
+    },
+    "analysis.examLevel.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exam level"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mức kỳ thi"
+          }
+        }
+      }
+    },
+    "analysis.examLevel.missingSubjects" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missing: {subjects}"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thiếu: {subjects}"
+          }
+        }
+      }
+    },
+    "analysis.examLevel.notEnough" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough data to evaluate the exam"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa đủ dữ liệu đánh giá kỳ thi"
+          }
+        }
+      }
+    },
+    "analysis.level.AVERAGE" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Average"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trung bình"
+          }
+        }
+      }
+    },
+    "analysis.level.EXCELLENT" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Excellent"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rất tốt"
+          }
+        }
+      }
+    },
+    "analysis.level.FAIR" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fair"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khá"
+          }
+        }
+      }
+    },
+    "analysis.level.GOOD" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tốt"
+          }
+        }
+      }
+    },
+    "analysis.level.NOT_ENOUGH" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough data"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa đủ dữ liệu đánh giá"
+          }
+        }
+      }
+    },
+    "analysis.level.VERY_WEAK" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Very weak"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rất yếu"
+          }
+        }
+      }
+    },
+    "analysis.level.WEAK" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weak"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yếu"
+          }
+        }
+      }
+    },
+    "analysis.level.interval" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "range {lower}–{upper}%"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "khoảng {lower}–{upper}%"
+          }
+        }
+      }
+    },
+    "analysis.practicePlan.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next practice"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luyện tiếp"
+          }
+        }
+      }
+    },
+    "analysis.practicePlan.questionCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} questions"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} câu"
+          }
+        }
+      }
+    },
+    "analysis.questionType.CLOZE" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in the blank"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Điền khuyết"
+          }
+        }
+      }
+    },
+    "analysis.questionType.ESSAY" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essay"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tự luận"
+          }
+        }
+      }
+    },
+    "analysis.questionType.MATCHING" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matching"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ghép nối"
+          }
+        }
+      }
+    },
+    "analysis.questionType.MULTIPLE_CHOICE" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Multiple choice"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhiều đáp án"
+          }
+        }
+      }
+    },
+    "analysis.questionType.SHORT_ANSWER" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Short answer"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trả lời ngắn"
+          }
+        }
+      }
+    },
+    "analysis.questionType.SINGLE_CHOICE" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Single choice"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một đáp án"
+          }
+        }
+      }
+    },
+    "analysis.questionType.TRUE_FALSE" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "True/False"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đúng/Sai"
+          }
+        }
+      }
+    },
+    "analysis.questionType.needMore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{count} more questions needed"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cần thêm {count} câu"
+          }
+        }
+      }
+    },
+    "analysis.section.difficulty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By difficulty level"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Theo mức độ khó"
+          }
+        }
+      }
+    },
+    "analysis.section.questionTypes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By question type"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Theo dạng câu"
+          }
+        }
+      }
+    },
+    "analysis.stability.ERRATIC" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erratic"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thất thường"
+          }
+        }
+      }
+    },
+    "analysis.stability.NOT_ENOUGH" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough attempts"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa đủ lượt"
+          }
+        }
+      }
+    },
+    "analysis.stability.STEADY" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steady"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ổn định"
+          }
+        }
+      }
+    },
+    "analysis.stability.VARIABLE" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Variable"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dao động"
+          }
+        }
+      }
+    },
+    "analysis.stability.detailLine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stability: {status} · deviation {points} percentage points"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ổn định: {status} · lệch {points} điểm %"
+          }
+        }
+      }
+    },
+    "analysis.stability.notEnoughLine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stability: Not enough attempts"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ổn định: Chưa đủ lượt"
+          }
+        }
+      }
+    },
+    "analysis.stats.rate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tỷ lệ"
+          }
+        }
+      }
+    },
+    "analysis.stats.wrong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sai"
+          }
+        }
+      }
+    },
+    "analysis.trend.DECLINING" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Declining"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đi xuống"
+          }
+        }
+      }
+    },
+    "analysis.trend.FLAT" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flat"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ mức"
+          }
+        }
+      }
+    },
+    "analysis.trend.IMPROVING" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Improving"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiến bộ"
+          }
+        }
+      }
+    },
+    "analysis.trend.NOT_ENOUGH" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough attempts"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa đủ lượt"
+          }
+        }
+      }
+    },
+    "analysis.trend.detailLine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trend: {status} · {delta} percentage points vs. first half"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xu hướng: {status} · {delta} điểm % so với nửa đầu"
+          }
+        }
+      }
+    },
+    "analysis.trend.notEnoughLine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trend: Not enough attempts"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xu hướng: Chưa đủ lượt"
           }
         }
       }

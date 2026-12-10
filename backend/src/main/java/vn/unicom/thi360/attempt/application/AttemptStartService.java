@@ -123,7 +123,6 @@ public class AttemptStartService {
             Integer examDurationMinutes,
             BigDecimal totalMaxScore,
             List<String> partCodesToGenerate,
-            List<PaperSolverPort.Selection> selections,
             List<PlannedPart> plannedParts,
             String pathDescription) {}
 
@@ -428,7 +427,7 @@ public class AttemptStartService {
         EntitlementBenefits benefits =
                 entitlementPort.reservePrepared(userId, request.entitlementId(), attemptId, request.preparationToken());
         ResolvedStartPlan plan =
-                pathResolver.resolveStartPlan(serving, benefits.optionCodes(), request.preChoice());
+                pathResolver.resolveStartPlan(serving, benefits.optionCodes());
         PublishedVersion version = plan.version();
         AttemptTiming timing = AttemptTiming.valueOf(version.timing());
         Instant now = clock.instant();
@@ -452,7 +451,7 @@ public class AttemptStartService {
                                 version.kindCode(),
                                 timing,
                                 plan.plannedParts().size()),
-                        plan.choices(),
+                        Map.of(),
                         seed,
                         generationToken,
                         version.practiceScoring(),
@@ -478,7 +477,6 @@ public class AttemptStartService {
                         plan.examDurationMinutes(),
                         plan.totalMaxScore(),
                         plan.partCodesToGenerate(),
-                        plan.selections(),
                         plan.plannedParts(),
                         plan.pathDescription());
 
@@ -512,12 +510,16 @@ public class AttemptStartService {
 
     private void runGenerationJob(GenerationJob job) {
         try {
+            if (job.partCodesToGenerate().isEmpty()) {
+                persistGeneratedPaper(job, List.of(), Map.of(), CheckResult.EMPTY);
+                return;
+            }
             GeneratedPaper paper =
                     paperSolverPort.generate(
                             job.examId(),
                             job.examVersionNo(),
                             job.partCodesToGenerate(),
-                            job.selections(),
+                            List.of(),
                             job.seed(),
                             Set.of());
 
@@ -590,8 +592,22 @@ public class AttemptStartService {
 
                     int attemptNo = attemptRepository.findNextAttemptNo(job.userId(), job.examId());
                     Instant now = clock.instant();
+                    boolean openAllParts =
+                            navigationPolicy.opensAllPartsOnStart(attempt.getNavigationMode())
+                                    && (job.timing() == AttemptTiming.SHARED
+                                            || job.plannedParts().size() <= 1);
+                    boolean hasAfterStartChoice =
+                            job.plannedParts().stream()
+                                    .anyMatch(pp -> pp.choiceTiming() == ChoiceTiming.AFTER_START);
+                    boolean initialChoiceRequired =
+                            !job.plannedParts().isEmpty()
+                                    && (job.plannedParts().getFirst().choiceTiming()
+                                                    == ChoiceTiming.AFTER_START
+                                            || (openAllParts && hasAfterStartChoice));
                     Instant attemptDeadline =
-                            job.timing() == AttemptTiming.SHARED && job.examDurationMinutes() != null
+                            !initialChoiceRequired
+                                            && job.timing() == AttemptTiming.SHARED
+                                            && job.examDurationMinutes() != null
                                     ? now.plus(Duration.ofMinutes(job.examDurationMinutes()))
                                     : null;
 
@@ -599,10 +615,6 @@ public class AttemptStartService {
                     attempt.open(attemptNo, now, attemptDeadline);
                     attemptRepository.save(attempt);
 
-                    boolean openAllParts =
-                            navigationPolicy.opensAllPartsOnStart(attempt.getNavigationMode())
-                                    && (job.timing() == AttemptTiming.SHARED
-                                            || job.plannedParts().size() <= 1);
                     List<AttemptPart> partEntities = new ArrayList<>(job.plannedParts().size());
                     Map<String, UUID> partIdByCode = new LinkedHashMap<>();
                     List<AttemptItem> rootItems = new ArrayList<>();
@@ -624,7 +636,12 @@ public class AttemptStartService {
                                         pp.questionCount(),
                                         pp.maxPoints(),
                                         partSeed);
-                        if (pp.ord() == 0
+                        if (initialChoiceRequired) {
+                            if (pp.choiceTiming() == ChoiceTiming.AFTER_START
+                                    && (pp.ord() == 0 || openAllParts)) {
+                                part.awaitChoice(now.plus(AwaitingChoicePartTransitionHook.CHOICE_WINDOW));
+                            }
+                        } else if (pp.ord() == 0
                                 || (openAllParts && pp.choiceTiming() != ChoiceTiming.AFTER_START)) {
                             Instant partDeadline =
                                     job.timing() == AttemptTiming.SHARED

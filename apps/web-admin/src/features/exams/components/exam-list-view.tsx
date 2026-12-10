@@ -26,10 +26,11 @@ import {
 import { FileText, Plus, Search, TriangleAlert } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useId, useMemo, useRef, useState } from "react";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { useContentReference, useReferenceLookup } from "@/features/content/queries";
 import { usePermissions } from "@/features/session/session-provider";
+import { useDebouncedSearch, useListUrlState } from "@/lib/list-url-state";
 import {
   FILTER_FORM,
   FILTER_SEARCH,
@@ -52,10 +53,104 @@ import { useKindLabel, usePartNames } from "./create-exam-fields";
 import { ExamListRowActions } from "./exam-list-actions";
 
 const ALL = "ALL";
+const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 const SCOPES: ExamScope[] = ["FULL", "PART", "SUBJECT"];
 const STATUSES: ExamStatus[] = ["DRAFT", "PUBLISHED", "DISCONTINUED"];
 const CHECK_STATUSES: ExamCheckStatus[] = ["UNCHECKED", "VALID", "INVALID", "NEEDS_RECHECK"];
+const EXAM_FILTER_PARAMS = [
+  "q",
+  "kind",
+  "subject",
+  "scope",
+  "status",
+  "checkStatus",
+  "unpublishedOnly",
+  "page",
+  "size",
+] as const;
+
+interface ExamListFilters {
+  q: string;
+  kind: ExamKind | typeof ALL;
+  subject: string;
+  scope: ExamScope | typeof ALL;
+  status: ExamStatus | typeof ALL;
+  checkStatus: ExamCheckStatus | typeof ALL;
+  unpublishedOnly: boolean;
+  page: number;
+  size: number;
+}
+
+const DEFAULT_EXAM_FILTERS: ExamListFilters = {
+  q: "",
+  kind: ALL,
+  subject: ALL,
+  scope: ALL,
+  status: ALL,
+  checkStatus: ALL,
+  unpublishedOnly: false,
+  page: 1,
+  size: DEFAULT_PAGE_SIZE,
+};
+
+function parseExamFilters(search: string): ExamListFilters {
+  const params = new URLSearchParams(search);
+  const rawKind = params.get("kind")?.trim();
+  const kind = rawKind ? (rawKind as ExamKind) : ALL;
+  const subject = params.get("subject")?.trim() || ALL;
+  const rawScope = params.get("scope");
+  const scope: ExamScope | typeof ALL =
+    rawScope && (SCOPES as readonly string[]).includes(rawScope) ? (rawScope as ExamScope) : ALL;
+  const rawStatus = params.get("status");
+  const status: ExamStatus | typeof ALL =
+    rawStatus && (STATUSES as readonly string[]).includes(rawStatus) ? (rawStatus as ExamStatus) : ALL;
+  const rawCheck = params.get("checkStatus");
+  const checkStatus: ExamCheckStatus | typeof ALL =
+    rawCheck && (CHECK_STATUSES as readonly string[]).includes(rawCheck)
+      ? (rawCheck as ExamCheckStatus)
+      : ALL;
+  const unpublishedOnly =
+    params.get("unpublishedOnly") === "1" || params.get("unpublishedOnly") === "true";
+  const page = Number.parseInt(params.get("page") ?? "", 10);
+  const size = Number.parseInt(params.get("size") ?? "", 10);
+
+  return {
+    q: params.get("q")?.trim() ?? "",
+    kind,
+    subject,
+    scope,
+    status,
+    checkStatus,
+    unpublishedOnly,
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    size: PAGE_SIZE_OPTIONS.includes(size) ? size : DEFAULT_PAGE_SIZE,
+  };
+}
+
+function serializeExamFilters(filters: ExamListFilters, baseSearch = ""): string {
+  const params = new URLSearchParams(baseSearch);
+  for (const key of EXAM_FILTER_PARAMS) params.delete(key);
+  if (filters.q.trim()) params.set("q", filters.q.trim());
+  if (filters.kind !== ALL) params.set("kind", filters.kind);
+  if (filters.subject !== ALL) params.set("subject", filters.subject);
+  if (filters.scope !== ALL) params.set("scope", filters.scope);
+  if (filters.status !== ALL) params.set("status", filters.status);
+  if (filters.checkStatus !== ALL) params.set("checkStatus", filters.checkStatus);
+  if (filters.unpublishedOnly) params.set("unpublishedOnly", "1");
+  if (filters.page > 1) params.set("page", String(filters.page));
+  if (filters.size !== DEFAULT_PAGE_SIZE) params.set("size", String(filters.size));
+  return params.toString();
+}
+
+function applyExamFiltersPatch(
+  current: ExamListFilters,
+  patch: Partial<ExamListFilters>,
+): ExamListFilters {
+  const next = { ...current, ...patch };
+  if (patch.page === undefined) next.page = 1;
+  return next;
+}
 
 /**
  * Ẩn cột ưu tiên thấp theo bề rộng khung chứa bảng (DESIGN.md 5.9) và thu gọn đệm ngang ô (`px-3`)
@@ -112,34 +207,37 @@ export function ExamListView() {
     [referenceQuery.data],
   );
 
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [kind, setKind] = useState<ExamKind | typeof ALL>(ALL);
-  const [subject, setSubject] = useState<string>(ALL);
-  const [examScope, setExamScope] = useState<ExamScope | typeof ALL>(ALL);
-  const [status, setStatus] = useState<ExamStatus | typeof ALL>(ALL);
-  const [checkStatus, setCheckStatus] = useState<ExamCheckStatus | typeof ALL>(ALL);
-  const [unpublishedOnly, setUnpublishedOnly] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const {
+    state: filters,
+    update: updateFilters,
+    replace: replaceFilters,
+  } = useListUrlState<ExamListFilters>({
+    listPath: "/exams",
+    parse: parseExamFilters,
+    serialize: serializeExamFilters,
+    applyPatch: applyExamFiltersPatch,
+  });
+
+  const {
+    q: search,
+    kind,
+    subject,
+    scope: examScope,
+    status,
+    checkStatus,
+    unpublishedOnly,
+    page,
+    size: pageSize,
+  } = filters;
+
+  const commitSearch = useCallback((q: string) => updateFilters({ q }), [updateFilters]);
+  const searchField = useDebouncedSearch(search, commitSearch);
+
   const [liveMessage, setLiveMessage] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const focusSearchAfterDelete = useCallback(() => {
     searchInputRef.current?.focus();
   }, []);
-
-  useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed === search) return;
-    const timer = setTimeout(
-      () => {
-        setSearch(trimmed);
-        setPage(1);
-      },
-      trimmed ? 300 : 0,
-    );
-    return () => clearTimeout(timer);
-  }, [searchInput, search]);
 
   const query = useMemo<ListExamsQuery>(
     () => ({
@@ -168,15 +266,8 @@ export function ExamListView() {
   );
 
   function resetFilters() {
-    setSearchInput("");
-    setSearch("");
-    setKind(ALL);
-    setSubject(ALL);
-    setExamScope(ALL);
-    setStatus(ALL);
-    setCheckStatus(ALL);
-    setUnpublishedOnly(false);
-    setPage(1);
+    searchField.reset();
+    replaceFilters({ ...DEFAULT_EXAM_FILTERS, size: pageSize });
   }
 
   const option = (value: string, label: string) => ({ value, label });
@@ -381,8 +472,7 @@ export function ExamListView() {
               options={[allOption, ...STATUSES.map((value) => option(value, t(`status.${value}`)))]}
               value={status}
               onChange={(value) => {
-                setStatus(value as ExamStatus | typeof ALL);
-                setPage(1);
+                updateFilters({ status: value as ExamStatus | typeof ALL, q: searchField.flush() });
               }}
             />
             <div className={FILTER_FORM}>
@@ -396,8 +486,8 @@ export function ExamListView() {
                     autoComplete="off"
                     spellCheck={false}
                     leadingIcon={<Search />}
-                    value={searchInput}
-                    onChange={(event) => setSearchInput(event.target.value)}
+                    value={searchField.value}
+                    onChange={(event) => searchField.onChange(event.target.value)}
                     placeholder={t("list.filters.searchPlaceholder")}
                   />
                 )}
@@ -408,8 +498,7 @@ export function ExamListView() {
                     {...controlProps}
                     value={kind}
                     onValueChange={(value) => {
-                      setKind(value as ExamKind | typeof ALL);
-                      setPage(1);
+                      updateFilters({ kind: value as ExamKind | typeof ALL, q: searchField.flush() });
                     }}
                     options={[allOption, ...kindCodes.map((value) => option(value, kindLabel(value)))]}
                   />
@@ -421,8 +510,7 @@ export function ExamListView() {
                     {...controlProps}
                     value={subject}
                     onValueChange={(value) => {
-                      setSubject(value);
-                      setPage(1);
+                      updateFilters({ subject: value, q: searchField.flush() });
                     }}
                     options={[
                       allOption,
@@ -437,8 +525,7 @@ export function ExamListView() {
                     {...controlProps}
                     value={examScope}
                     onValueChange={(value) => {
-                      setExamScope(value as ExamScope | typeof ALL);
-                      setPage(1);
+                      updateFilters({ scope: value as ExamScope | typeof ALL, q: searchField.flush() });
                     }}
                     options={[allOption, ...SCOPES.map((value) => option(value, t(`scope.${value}`)))]}
                   />
@@ -450,8 +537,10 @@ export function ExamListView() {
                     {...controlProps}
                     value={checkStatus}
                     onValueChange={(value) => {
-                      setCheckStatus(value as ExamCheckStatus | typeof ALL);
-                      setPage(1);
+                      updateFilters({
+                        checkStatus: value as ExamCheckStatus | typeof ALL,
+                        q: searchField.flush(),
+                      });
                     }}
                     options={[allOption, ...CHECK_STATUSES.map((value) => option(value, t(`checkStatus.${value}`)))]}
                   />
@@ -463,8 +552,7 @@ export function ExamListView() {
                     id={unpublishedId}
                     checked={unpublishedOnly}
                     onCheckedChange={(checked) => {
-                      setUnpublishedOnly(checked === true);
-                      setPage(1);
+                      updateFilters({ unpublishedOnly: checked === true, q: searchField.flush() });
                     }}
                   />
                   <Label htmlFor={unpublishedId} className="cursor-pointer font-normal text-text">
@@ -563,12 +651,9 @@ export function ExamListView() {
               page={page}
               pageSize={pageSize}
               total={total}
-              onPageChange={setPage}
+              onPageChange={(nextPage) => updateFilters({ page: nextPage })}
               pageSizeOptions={PAGE_SIZE_OPTIONS}
-              onPageSizeChange={(next) => {
-                setPageSize(next);
-                setPage(1);
-              }}
+              onPageSizeChange={(next) => updateFilters({ size: next })}
             />
           </div>
         )}

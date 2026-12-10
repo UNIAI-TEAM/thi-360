@@ -3,8 +3,8 @@
 import { Button, cn } from "@thi360/ui";
 import { Ban, SearchX, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { ListReturnLink } from "@/components/list-return-link";
 import { useOptionalSession } from "@/features/session/use-optional-session";
 import type { OptionalSessionLoader } from "@/features/session/api";
 
@@ -100,11 +100,11 @@ export function ExamGoneView({
       actions={
         <>
           <Button asChild size="lg">
-            <Link href="/exams">{t("toCatalog")}</Link>
+            <ListReturnLink listPath="/exams">{t("toCatalog")}</ListReturnLink>
           </Button>
           {session.data && (
             <Button asChild size="lg" variant="secondary">
-              <Link href="/home">{t("myExams")}</Link>
+              <ListReturnLink listPath="/home">{t("myExams")}</ListReturnLink>
             </Button>
           )}
         </>
@@ -125,7 +125,7 @@ export function ExamNotFoundView() {
       description={t("description")}
       actions={
         <Button asChild size="lg">
-          <Link href="/exams">{t("toCatalog")}</Link>
+          <ListReturnLink listPath="/exams">{t("toCatalog")}</ListReturnLink>
         </Button>
       }
     />
@@ -149,7 +149,7 @@ export function BundleUnavailableView() {
             {buyLabel}
           </Button>
           <Button asChild size="lg" variant="secondary">
-            <Link href="/exams">{t("toCatalog")}</Link>
+            <ListReturnLink listPath="/exams">{t("toCatalog")}</ListReturnLink>
           </Button>
         </>
       }

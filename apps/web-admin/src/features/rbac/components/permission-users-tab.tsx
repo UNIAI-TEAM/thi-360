@@ -23,8 +23,9 @@ import {
 } from "@thi360/ui";
 import { Download, MinusCircle, Search, Shield, TriangleAlert, Users } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
+import { useDebouncedSearch, useListUrlState } from "@/lib/list-url-state";
 import { usePermissions } from "@/features/session/session-provider";
 import {
   exportUsersByPermission as defaultExportUsersByPermission,
@@ -100,6 +101,59 @@ function triggerBlobDownload(blob: Blob, fileName: string) {
   URL.revokeObjectURL(url);
 }
 
+const PERM_USERS_PAGE_SIZES = [10, 20, 50];
+const PERM_USERS_FILTER_PARAMS = ["q", "source", "status", "page", "size"] as const;
+
+interface PermissionUsersTabFilters {
+  q: string;
+  source: "ALL" | PermissionSourceType;
+  status: "ALL" | UserStatus;
+  page: number;
+  size: number;
+}
+
+function parsePermissionUsersFilters(search: string): PermissionUsersTabFilters {
+  const sp = new URLSearchParams(search);
+  const rawSource = sp.get("source");
+  const source: "ALL" | PermissionSourceType =
+    rawSource === "ROLE" || rawSource === "DIRECT" ? rawSource : "ALL";
+  const rawStatus = sp.get("status");
+  const status: "ALL" | UserStatus =
+    rawStatus === "ACTIVE" || rawStatus === "INACTIVE" ? rawStatus : "ALL";
+  const page = Number.parseInt(sp.get("page") ?? "", 10);
+  const size = Number.parseInt(sp.get("size") ?? "", 10);
+  return {
+    q: sp.get("q")?.trim() ?? "",
+    source,
+    status,
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    size: PERM_USERS_PAGE_SIZES.includes(size) ? size : 20,
+  };
+}
+
+function serializePermissionUsersFilters(
+  filters: PermissionUsersTabFilters,
+  baseSearch = "",
+): string {
+  const sp = new URLSearchParams(baseSearch);
+  for (const key of PERM_USERS_FILTER_PARAMS) sp.delete(key);
+  if (filters.q.trim()) sp.set("q", filters.q.trim());
+  if (filters.source !== "ALL") sp.set("source", filters.source);
+  if (filters.status !== "ALL") sp.set("status", filters.status);
+  if (filters.page > 1) sp.set("page", String(filters.page));
+  if (filters.size !== 20) sp.set("size", String(filters.size));
+  return sp.toString();
+}
+
+function applyPermissionUsersFiltersPatch(
+  current: PermissionUsersTabFilters,
+  patch: Partial<PermissionUsersTabFilters>,
+): PermissionUsersTabFilters {
+  const next = { ...current, ...patch };
+  if (patch.page === undefined) next.page = 1;
+  return next;
+}
+
 export function PermissionUsersTab({
   selectedPermissionCode,
   onSelectPermission,
@@ -122,11 +176,21 @@ export function PermissionUsersTab({
   const canViewRoles = can("ROLE.VIEW");
 
   const [permissionSearch, setPermissionSearch] = useState("");
-  const [accountSearch, setAccountSearch] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<"ALL" | PermissionSourceType>("ALL");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | UserStatus>("ALL");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const { state: filters, update: updateFilters } = useListUrlState<PermissionUsersTabFilters>({
+    listPath: "/rbac/users",
+    parse: parsePermissionUsersFilters,
+    serialize: serializePermissionUsersFilters,
+    applyPatch: applyPermissionUsersFiltersPatch,
+  });
+  const {
+    q: accountSearch,
+    source: sourceFilter,
+    status: statusFilter,
+    page,
+    size: pageSize,
+  } = filters;
+  const commitAccountSearch = useCallback((q: string) => updateFilters({ q }), [updateFilters]);
+  const accountSearchField = useDebouncedSearch(accountSearch, commitAccountSearch);
   const [revokeTarget, setRevokeTarget] = useState<PermissionUserResponse | null>(null);
 
   const permissionsQuery = useQuery({
@@ -500,7 +564,7 @@ export function PermissionUsersTab({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => {
-                      setPage(1);
+                      updateFilters({ page: 1 });
                       onSelectPermission?.(perm.code);
                     }}
                     className={cn(
@@ -591,13 +655,10 @@ export function PermissionUsersTab({
             <span>{t("permissionUsers.filterSearchLabel")}</span>
             <Input
               type="search"
-              value={accountSearch}
+              value={accountSearchField.value}
               leadingIcon={<Search />}
               placeholder={t("permissionUsers.filterAccountPlaceholder")}
-              onChange={(event) => {
-                setAccountSearch(event.target.value);
-                setPage(1);
-              }}
+              onChange={(event) => accountSearchField.onChange(event.target.value)}
             />
           </label>
 
@@ -610,8 +671,10 @@ export function PermissionUsersTab({
               value={sourceFilter}
               options={sourceOptions}
               onValueChange={(next) => {
-                setSourceFilter(next as "ALL" | PermissionSourceType);
-                setPage(1);
+                updateFilters({
+                  source: next as "ALL" | PermissionSourceType,
+                  q: accountSearchField.flush(),
+                });
               }}
             />
           </div>
@@ -625,8 +688,10 @@ export function PermissionUsersTab({
               value={statusFilter}
               options={statusOptions}
               onValueChange={(next) => {
-                setStatusFilter(next as "ALL" | UserStatus);
-                setPage(1);
+                updateFilters({
+                  status: next as "ALL" | UserStatus,
+                  q: accountSearchField.flush(),
+                });
               }}
             />
           </div>
@@ -669,11 +734,8 @@ export function PermissionUsersTab({
               page={page}
               pageSize={pageSize}
               total={totalUsers}
-              onPageChange={setPage}
-              onPageSizeChange={(nextSize) => {
-                setPageSize(nextSize);
-                setPage(1);
-              }}
+              onPageChange={(nextPage) => updateFilters({ page: nextPage })}
+              onPageSizeChange={(nextSize) => updateFilters({ size: nextSize })}
               labels={{
                 nav: t("rolesTab.pagination.nav"),
                 previous: t("rolesTab.pagination.previous"),

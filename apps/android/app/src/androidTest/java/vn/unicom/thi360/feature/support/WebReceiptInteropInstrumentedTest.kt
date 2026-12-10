@@ -30,15 +30,17 @@ class WebReceiptInteropInstrumentedTest {
         entry.performClick()
     }
     @Test fun readWebReceipt() {
-        runBlocking { ReceiptJourney.read() }
+        val code = runBlocking { ReceiptJourney.read() }
         open()
-        val id=ReceiptJourney.arg("ticketId")
-        val row=awaitNode(hasText(id,substring=true) and hasClickAction())
+        val id = ReceiptJourney.arg("ticketId")
+        val row = awaitNode(hasText(code, substring = true) and hasClickAction())
+        ui.onNodeWithText(id, substring = true).assertDoesNotExist()
         row.performScrollTo().performClick()
-        awaitNode(hasText(id)).assertExists()
-        awaitNode(hasText("Reply "+ReceiptJourney.arg("runId"))).performScrollTo().assertIsDisplayed()
-        awaitNode(hasText(".pdf",substring=true) and hasClickAction()).assertExists()
-        awaitNode(hasText(".png",substring=true) and hasClickAction()).assertExists()
+        awaitNode(hasText(code)).assertExists()
+        ui.onNodeWithText(id, substring = true).assertDoesNotExist()
+        awaitNode(hasText("Reply " + ReceiptJourney.arg("runId"))).performScrollTo().assertIsDisplayed()
+        awaitNode(hasText(".pdf", substring = true) and hasClickAction()).assertExists()
+        awaitNode(hasText(".png", substring = true) and hasClickAction()).assertExists()
     }
     @Test fun secondOwnerCannotReadWebReceipt() {
         runBlocking { ReceiptJourney.refused() }

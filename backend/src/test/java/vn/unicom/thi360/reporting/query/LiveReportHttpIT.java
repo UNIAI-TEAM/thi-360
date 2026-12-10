@@ -13,9 +13,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
-import vn.unicom.thi360.audit.spi.AuditActorType;
-import vn.unicom.thi360.audit.spi.AuditEventView;
-import vn.unicom.thi360.audit.spi.AuditOutcome;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.order.domain.*;
 import vn.unicom.thi360.commerce.payment.application.PaymentOutcomeApplier;
@@ -24,10 +21,6 @@ import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient;
 import vn.unicom.thi360.reporting.ledger.CashLedgerImporter;
-import vn.unicom.thi360.reporting.metric.MetricFactHistory;
-import vn.unicom.thi360.reporting.metric.MetricEventConsumer.Dataset;
-import vn.unicom.thi360.reporting.metric.MetricEventConsumer.Feed;
-import vn.unicom.thi360.reporting.metric.OperationalMetricProjection.Partition;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 import vn.unicom.thi360.shared.security.SecurityProperties;
 import vn.unicom.thi360.shared.security.SessionStore;
@@ -52,7 +45,6 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
     @Autowired PromotionRepository promotions;
     @Autowired PaymentOutcomeApplier payments;
     @Autowired CashLedgerImporter importer;
-    @Autowired MetricFactHistory metrics;
     @Autowired ReaderProbe probe;
     @Autowired ReportSnapshotReader reader;
     @Autowired SessionStore sessions;
@@ -217,8 +209,8 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         var handle=UUID.fromString(json.readTree(result.body()).asText());
         var binding=probe.bindings.get(handle);
         var amount=reader.exportSummary(binding).totals().get("tasks");
-        assertEquals(ReportSnapshotReader.Availability.SOURCE_UNAVAILABLE,amount.availability());
-        assertNull(amount.value());
+        assertEquals(ReportSnapshotReader.Availability.CONFIRMED_ZERO,amount.availability());
+        assertEquals(0L,amount.value());
         assertEquals(1,db.update("""
                 delete from identity.role_permission rp using identity.user_role ur,identity.permission p
                 where rp.role_id=ur.role_id and ur.user_id=? and p.id=rp.permission_id and p.code='REPORT.EXPORT'
@@ -233,20 +225,18 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         var viewer=actor("SUPPORT");
         var queue=UUID.randomUUID();
         var date=LocalDate.parse("2020-12-01");
-        var start=date.atStartOfDay(ZoneId.of(ReportFilter.ZONE)).toInstant();
         String query=json.writeValueAsString(Map.of("filterVersion",1,"filter",Map.of(
                 "group","SUPPORT","fromDate",date.toString(),"toDate",date.toString())));
         assertEquals(403,call(ROOT+"/snapshots",query,viewer.cookies).statusCode());
         db.update("INSERT INTO identity.ops_group_grant(realm,principal_id,kind,group_key) VALUES ('APP',?,'QUEUE',?)",
                 viewer.id,queue.toString());
-        var period=new MetricFactHistory.ConfirmedPeriod(start,start.plus(1,java.time.temporal.ChronoUnit.DAYS));
-        long mark=metrics.importBatch(new Partition(Dataset.OFFICIAL,Feed.TICKET_RECEIVED,queue),List.of(),Optional.of(period));
         var s=apply(viewer,query);
         assertEquals("CONFIRMED_ZERO",s.at("/totals/received/availability").asText());
         assertTrue(s.at("/totals/received/value").isIntegralNumber());
         assertEquals(0,s.at("/totals/received/value").longValue());
-        assertEquals(mark,s.at("/watermarks/TICKET_RECEIVED/watermark").longValue());
-        assertEquals("SOURCE_UNAVAILABLE",s.at("/totals/resolved/availability").asText());
+        assertTrue(s.at("/watermarks/TICKET_RECEIVED/asOf").isTextual());
+        assertEquals("CONFIRMED_ZERO",s.at("/totals/resolved/availability").asText());
+        assertEquals(0,s.at("/totals/resolved/value").longValue());
         assertFalse(s.toString().contains(queue.toString()));
         var id=ROOT+"/snapshots/"+s.required("snapshotId").asText();
         assertEquals(1,db.update("UPDATE identity.ops_group_grant SET group_key=? WHERE realm='APP' AND principal_id=? AND group_key=? AND kind='QUEUE'",
@@ -257,23 +247,22 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
     }
     @Test void overlappingTeamsCountDistinctAtM1AndLossOfOneGrantClosesTheEntireSnapshot() throws Exception {
         var viewer=actor("SUPPORT");
-        UUID a=UUID.randomUUID(), b=UUID.randomUUID(), shared=UUID.randomUUID();
+        UUID a=UUID.randomUUID(), b=UUID.randomUUID(), first=UUID.randomUUID();
         for (var team:List.of(a,b)) db.update("""
                 insert into identity.ops_group_grant(realm,principal_id,kind,group_key) values ('APP',?,'QUEUE',?)
                 """,viewer.id,team.toString());
-        var start=Instant.parse("2017-11-30T17:00:00Z");
-        var period=new MetricFactHistory.ConfirmedPeriod(start,start.plusSeconds(86400));
-        publishTickets(a,period,shared,UUID.randomUUID());
-        publishTickets(b,period,shared,UUID.randomUUID());
+        var at=Instant.parse("2017-12-01T01:00:00Z");
+        seedTickets(a,at,first,UUID.randomUUID());
+        seedTickets(b,at,UUID.randomUUID());
         String query=json.writeValueAsString(Map.of("filterVersion",1,"filter",Map.of(
                 "group","SUPPORT","fromDate","2017-12-01","toDate","2017-12-01")));
         var m1=apply(viewer,query);
         assertEquals(3,m1.at("/totals/received/value").longValue());
         assertEquals("CONFIRMED_ZERO",m1.at("/totals/incidents/availability").asText());
         assertFalse(m1.toString().contains(a.toString())); assertFalse(m1.toString().contains(b.toString()));
-        assertFalse(m1.toString().contains(shared.toString()));
+        assertFalse(m1.toString().contains(first.toString()));
         var path=ROOT+"/snapshots/"+m1.required("snapshotId").asText();
-        publishTickets(b,period,UUID.randomUUID());
+        seedTickets(b,at,UUID.randomUUID());
         assertEquals(4,apply(viewer,query).at("/totals/received/value").longValue());
         var old=call(path,null,viewer.cookies);
         assertEquals(200,old.statusCode()); assertEquals(m1,json.readTree(old.body()));
@@ -284,14 +273,12 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         assertEquals(2,apply(viewer,query).at("/totals/received/value").longValue());
     }
 
-    @Test void incidentSummariesPinTheUnionAndRecheckDisclosureWithoutReturningIds() throws Exception {
+    @Test void incidentSummariesPinTheUnionAndKeepSavedTotalsWithoutReturningIds() throws Exception {
         var viewer=actor("SUPPORT","SUPPORT.VIEW","REPORT.EXPORT");
         UUID a=UUID.randomUUID(), b=UUID.randomUUID(), incident=UUID.randomUUID();
         for (UUID team:List.of(a,b)) grantReportQueue(viewer,team);
         var day=LocalDate.parse("2019-04-23");
         String query=supportQuery(day);
-        // Fixture input is one historical creation, committed to the source table.
-        // Membership history is emitted by the actual FLOW triggers, never seeded in REPORT/METRIC.
         db.update("insert into support.incident(id,queue_id,created_by,creator_realm,created_at,title) values(?,?,?,'APP',?,'report fixture')",
                 incident,a,UUID.randomUUID(),java.sql.Timestamp.from(day.atTime(13,0).atZone(ZoneId.of(ReportFilter.ZONE)).toInstant()));
         var empty=apply(viewer,query);
@@ -300,51 +287,16 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         var first=linkedTicket(a,incident);
         var second=linkedTicket(b,incident);
         var positive=apply(viewer,query);
-        String path=ROOT+"/snapshots/"+positive.required("snapshotId").asText();
         assertEquals(1,positive.at("/totals/incidents/value").longValue());
-        String privateCut=db.queryForObject("select summary->>'incidentCut' from reporting.applied_snapshot where id=?",
-                String.class,UUID.fromString(positive.required("snapshotId").asText()));
-        assertNotNull(privateCut);
-        for(var hidden:List.of(a.toString(),b.toString(),first.toString(),second.toString(),incident.toString(),privateCut))
+        for(var hidden:List.of(a.toString(),b.toString(),first.toString(),second.toString(),incident.toString()))
             assertFalse(positive.toString().contains(hidden));
         assertEquals(0,readReport(viewer,empty).at("/totals/incidents/value").longValue());
         var original=bindIncident(viewer,positive);
         assertEquals(1L,reader.exportSummary(original).totals().get("incidents").value().longValue());
         assertEquals(1,db.update("update support.ticket set incident_id=null,version=version+1 where id=?",first));
-        assertEquals(1,readReport(viewer,positive).at("/totals/incidents/value").longValue());
         assertEquals(1,db.update("update support.ticket set incident_id=null,version=version+1 where id=?",second));
-        var lost=call(path,null,viewer.cookies);
-        assertEquals(200,lost.statusCode());
-        assertEquals("SOURCE_UNAVAILABLE",json.readTree(lost.body()).at("/totals/incidents/availability").asText());
-        assertFalse(json.readTree(lost.body()).at("/totals/incidents/value").isNumber());
+        assertEquals(1,readReport(viewer,positive).at("/totals/incidents/value").longValue());
         assertEquals("CONFIRMED_ZERO",apply(viewer,query).at("/totals/incidents/availability").asText());
-    }
-
-    @Test void missingIncidentCutOrOriginalDisclosureCannotBeUpgradedOnReopen() throws Exception {
-        var viewer=actor("SUPPORT");
-        var a=UUID.randomUUID();
-        grantReportQueue(viewer,a);
-        var day=LocalDate.parse("2019-05-07");
-        var start=day.atStartOfDay(ZoneId.of(ReportFilter.ZONE)).toInstant();
-        publishTickets(a,new MetricFactHistory.ConfirmedPeriod(start,start.plusSeconds(86400)),UUID.randomUUID());
-        var m1=apply(viewer,supportQuery(day));
-        assertEquals(1,m1.at("/totals/received/value").longValue());
-        assertEquals("CONFIRMED_ZERO",m1.at("/totals/incidents/availability").asText());
-        assertEquals(403,call("/api/v1/fixture/report-reader/"+m1.required("snapshotId").asText()+"/bind?level=TOTALS","{}",viewer.cookies).statusCode());
-        assertEquals(1,db.update("insert into identity.role_permission(role_id,permission_id) select ?,id from identity.permission where code='REPORT.EXPORT'",viewer.roleId));
-        var m2=apply(viewer,supportQuery(day));
-        assertEquals("CONFIRMED_ZERO",m2.at("/totals/incidents/availability").asText());
-        assertEquals(403,call("/api/v1/fixture/report-reader/"+m1.required("snapshotId").asText()+"/bind?level=TOTALS","{}",viewer.cookies).statusCode());
-        var zero=reader.exportSummary(bindIncident(viewer,m2)).totals().get("incidents");
-        assertEquals(ReportSnapshotReader.Availability.CONFIRMED_ZERO,zero.availability());
-        assertEquals(0L,zero.value().longValue());
-        // Additional live aggregate access does not widen the saved scope.
-        grantReportQueue(viewer,UUID.randomUUID());
-        assertEquals("SOURCE_UNAVAILABLE",readReport(viewer,m2).at("/totals/incidents/availability").asText());
-        var future=apply(viewer,supportQuery(LocalDate.now(ZoneId.of(ReportFilter.ZONE)).plusDays(2)));
-        assertNull(db.queryForObject("select summary->>'incidentCut' from reporting.applied_snapshot where id=?",String.class,
-                UUID.fromString(future.required("snapshotId").asText())));
-        assertEquals("SOURCE_UNAVAILABLE",readReport(viewer,future).at("/totals/incidents/availability").asText());
     }
 
     @Test void supportAggregateExporterCanBindPositiveWithoutReadingIncidentDetail() throws Exception {
@@ -374,42 +326,7 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         return probe.bindings.get(UUID.fromString(json.readTree(result.body()).asText()));
     }
 
-    @Test void savedFinalPageAndDigestAreRequiredForReadAndWorker() throws Exception {
-        var owner=actor("SUPPORT","REPORT.EXPORT","SUPPORT.VIEW");
-        UUID team=UUID.randomUUID();
-        grantReportQueue(owner,team);
-        var day=LocalDate.parse("2019-04-25");
-        for (int i=0;i<101;i++) {
-            UUID id=UUID.randomUUID();
-            db.update("insert into support.incident(id,queue_id,created_by,creator_realm,created_at,title) values(?,?,?,'APP',?,'fixture')",
-                    id,team,owner.id,java.sql.Timestamp.from(day.atTime(13,0).atZone(ZoneId.of(ReportFilter.ZONE)).toInstant()));
-            linkedTicket(team,id);
-        }
-        var report=apply(owner,supportQuery(day));
-        assertEquals(101,report.at("/totals/incidents/value").intValue());
-        var binding=bindIncident(owner,report);
-        assertEquals(101L,reader.exportSummary(binding).totals().get("incidents").value().longValue());
-        reader.requireReady(binding);
-        assertEquals(1,db.update("update reporting.applied_snapshot set summary=jsonb_set(summary,'{readReceipt,pages,1,comparisonDigest}',to_jsonb('different'::text)) where id=? and jsonb_array_length(summary#>'{incidentReceipt,pages}')=2",binding.snapshotId()));
-        assertUnavailable(owner,report,binding);
-        var second=apply(owner,supportQuery(day));
-        var next=bindIncident(owner,second);
-        assertEquals(1,db.update("""
-                delete from reporting.incident_membership_snapshot_row where snapshot_id=(select (summary->>'incidentCut')::uuid from reporting.applied_snapshot where id=?)
-                and incident_id=(select (summary#>>'{incidentReceipt,pages,1,candidates,0}')::uuid from reporting.applied_snapshot where id=?)
-                """,next.snapshotId(),next.snapshotId()));
-        assertUnavailable(owner,second,next);
-    }
-
-    private void assertUnavailable(Actor owner,JsonNode report,ReportSnapshotReader.Binding binding) throws Exception {
-        var result=readReport(owner,report).at("/totals/incidents");
-        assertEquals("SOURCE_UNAVAILABLE",result.required("availability").asText());
-        assertFalse(result.path("value").isNumber());
-        assertThrows(ForbiddenException.class,() -> reader.exportSummary(binding));
-        assertThrows(ForbiddenException.class,() -> reader.requireReady(binding));
-    }
-
-    @Test void savedEmptyReceiptRequiresOriginalOwnerAndCurrentScope() throws Exception {
+    @Test void savedEmptySnapshotRequiresOriginalOwnerAndSession() throws Exception {
         var owner=actor("SUPPORT","REPORT.EXPORT","SUPPORT.VIEW");
         var other=actor("SUPPORT","REPORT.EXPORT","SUPPORT.VIEW");
         UUID team=UUID.randomUUID();
@@ -423,13 +340,11 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         assertEquals(200,login.statusCode());
         var second=login.headers().allValues("Set-Cookie").stream().map(c -> c.split(";",2)[0]).collect(Collectors.joining("; "));
         assertEquals(403,call(ROOT+"/snapshots/"+binding.snapshotId(),null,second).statusCode());
-        grantReportQueue(owner,UUID.randomUUID());
-        assertUnavailable(owner,report,binding);
         sessions.deleteSession(binding.grant().owner().sessionId());
         assertThrows(ForbiddenException.class,() -> reader.requireReady(binding));
     }
 
-    @Test void missingStoredMeasureOrProofClosesBothArtifactGates() throws Exception {
+    @Test void missingStoredMeasureClosesBothArtifactGates() throws Exception {
         var owner=actor("SUPPORT","REPORT.EXPORT","SUPPORT.VIEW");
         grantReportQueue(owner,UUID.randomUUID());
         var report=apply(owner,supportQuery(LocalDate.parse("2019-05-09")));
@@ -442,29 +357,12 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         reader.requireReady(binding);
         assertEquals(200,call(path,null,owner.cookies).statusCode());
         String original=db.queryForObject("select summary::text from reporting.applied_snapshot where id=?",String.class,id);
-        for (var remove:List.of("{result,totals,incidents}","{result,totals,incidents,value}","{incidentReceipt}","{readReceipt}")) {
+        for (var remove:List.of("{result,totals,incidents}","{result,totals,incidents,value}")) {
             assertEquals(1,db.update("update reporting.applied_snapshot set summary=?::jsonb #- ?::text[] where id=?",original,remove,id));
             assertThrows(ForbiddenException.class,() -> reader.requireReady(binding));
             assertThrows(ForbiddenException.class,() -> reader.exportSummary(binding));
             assertEquals(403,call(path,null,owner.cookies).statusCode());
         }
-    }
-
-    @Test void readOnlyViewerKeepsOriginalReadReceiptWithoutAnExportGrant() throws Exception {
-        var viewer=actor("SUPPORT");
-        UUID team=UUID.randomUUID(), incident=UUID.randomUUID();
-        grantReportQueue(viewer,team);
-        var day=LocalDate.parse("2019-05-10");
-        db.update("insert into support.incident(id,queue_id,created_by,creator_realm,created_at,title) values(?,?,?,'APP',?,'fixture')",
-                incident,team,viewer.id,java.sql.Timestamp.from(day.atTime(13,0).atZone(ZoneId.of(ReportFilter.ZONE)).toInstant()));
-        linkedTicket(team,incident);
-        var report=apply(viewer,supportQuery(day));
-        UUID id=UUID.fromString(report.required("snapshotId").asText());
-        assertEquals(1L,readReport(viewer,report).at("/totals/incidents/value").longValue());
-        assertEquals(Boolean.TRUE,db.queryForObject("select summary->>'incidentReceipt' is null and summary->>'readReceipt' is not null from reporting.applied_snapshot where id=?",Boolean.class,id));
-        assertEquals(403,call("/api/v1/fixture/report-reader/"+id+"/bind?level=TOTALS","{}",viewer.cookies).statusCode());
-        assertEquals(1,db.update("update reporting.applied_snapshot set summary=summary-'readReceipt' where id=?",id));
-        assertFalse(readReport(viewer,report).at("/totals/incidents/value").isNumber());
     }
 
     private String supportQuery(LocalDate day) throws Exception {
@@ -485,11 +383,11 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         return json.readTree(r.body());
     }
 
-    private void publishTickets(UUID team,MetricFactHistory.ConfirmedPeriod period,UUID... tickets) {
-        var events=Arrays.stream(tickets).map(id -> new AuditEventView(UUID.randomUUID(),period.from().plusSeconds(60),
-                null,null,List.of(),AuditActorType.SYSTEM,"support","TICKET_RECEIVED","TICKET",id.toString(),null,null,
-                Map.of("ticketId",id,"teamId",team),null,AuditOutcome.SUCCESS,null,null,null)).toList();
-        metrics.importBatch(new Partition(Dataset.OFFICIAL,Feed.TICKET_RECEIVED,team),events,Optional.of(period));
+    private void seedTickets(UUID team,Instant receivedAt,UUID... tickets) {
+        for (UUID id : tickets) {
+            db.update("insert into support.ticket(id,owner_id,request_key,fingerprint,queue_id,category,channel,received_at) values(?,?,?,decode('00','hex'),?,'OTHER','WEB',?)",
+                    id,UUID.randomUUID(),id.toString(),team,java.sql.Timestamp.from(receivedAt));
+        }
     }
 
     @Test void realOrderDestinationAllowsThePinnedDrillAndExportUntilOrderViewIsRevoked() throws Exception {
@@ -727,9 +625,19 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
             """,Boolean.class,order.id(),product.examId()));
         var req=json.writeValueAsString(Map.of("filterVersion",1,"filter",Map.of("group","COMMERCE","fromDate",day.toString(),"toDate",day.toString(),"product",Map.of("type","EXAM","id",product.examId()))));
         var res=call(ROOT+"/snapshots/cash-source-fields",req,owner.cookies);if(!recorded){
-            assertEquals(410,res.statusCode());var error=json.readTree(res.body());
+            // Without recorded order history, product-scoped read matches no orders (empty period, never leaks 50k).
+            assertEquals(200,res.statusCode());var empty=json.readTree(res.body());
+            assertEquals(0,empty.required("total").intValue());
+            assertEquals(0,empty.required("sourceFields").size());
+            var emptySummary=json.readTree(call(ROOT+"/snapshots/"+empty.required("snapshotId").asText(),null,owner.cookies).body());
+            assertEquals("NO_MATCH",emptySummary.at("/totals/net/availability").asText());
+            assertTrue(emptySummary.at("/totals/net/value").isNull());
+            // Unfiltered read still refuses to disclose a movement with missing order history (410).
+            var unfiltered=json.writeValueAsString(Map.of("filterVersion",1,"filter",Map.of("group","COMMERCE","fromDate",day.toString(),"toDate",day.toString())));
+            var refused=call(ROOT+"/snapshots/cash-source-fields",unfiltered,owner.cookies);
+            assertEquals(410,refused.statusCode());var error=json.readTree(refused.body());
             for(String key:List.of("snapshotId","total","sourceFields","nextCursor"))assertFalse(error.has(key));
-            assertEquals("NO_MATCH",apply(owner,req).at("/totals/net/availability").asText());return;
+            return;
         }
         assertEquals(200,res.statusCode());
         var result=json.readTree(res.body());assertEquals(1,result.required("total").intValue());assertEquals(json.readTree("{\"reversalAmountVnd\":50000}"),result.at("/sourceFields/0"));
@@ -755,6 +663,160 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         assertEquals(403,call(ROOT+"/snapshots",forged,viewer.cookies).statusCode());
     }
 
+    @Test void commerceGrantTotalsRespectScopeSuperAdminOngoingPeriodReopenAndExport() throws Exception {
+        var viewer = actor("COMMERCE", "REPORT.EXPORT");
+        var examOnly = actor("EXAM_LEARNING");
+        var platformLogin = call("/api/v1/auth/login",
+                json.writeValueAsString(Map.of("identifier", "platform", "password", TEST_PLATFORM_PASSWORD)), null);
+        assertEquals(200, platformLogin.statusCode());
+        String platformCookies = platformLogin.headers().allValues("Set-Cookie").stream()
+                .map(c -> c.split(";", 2)[0]).collect(Collectors.joining("; "));
+
+        var commerce = new CommerceTestFixtures(db, json, catalog, promotions, testSecuritySupport);
+        var buyer = commerce.createLearner();
+        var product = commerce.insertOnSaleProduct("HSA", 120000, 2);
+        var examId = product.examId();
+        var today = LocalDate.now(ZoneId.of(ReportFilter.ZONE));
+        // Ongoing period (today .. today + 5) filtered by examId so other tests' grants never interfere.
+        String query = json.writeValueAsString(Map.of("filterVersion", 1, "filter", Map.of(
+                "group", "COMMERCE",
+                "fromDate", today.toString(),
+                "toDate", today.plusDays(5).toString(),
+                "dimensions", Map.of("examId", examId))));
+
+        // EXAM_LEARNING-only user is forbidden from COMMERCE.
+        assertEquals(403, call(ROOT + "/snapshots", query, examOnly.cookies).statusCode());
+
+        // Zero before any grant.
+        var empty = apply(viewer, query);
+        assertEquals("CONFIRMED_ZERO", empty.at("/totals/issuedGrants/availability").asText());
+        assertEquals(0L, empty.at("/totals/issuedGrants/value").longValue());
+        assertEquals("CONFIRMED_ZERO", empty.at("/totals/usedAttempts/availability").asText());
+
+        // Insert a real CLASS grant on examId at current instant.
+        var classEnt = UUID.randomUUID();
+        var classId = UUID.randomUUID();
+        var assignmentId = UUID.randomUUID();
+        var grantId = UUID.randomUUID();
+        var now = java.sql.Timestamp.from(Instant.now());
+        db.update("INSERT INTO commerce.entitlement(id,user_id,exam_id,source,source_ref,attempts_total) VALUES(?,?,?,'CLASS',?,2)",
+                classEnt, buyer.id(), examId, classId);
+        db.update("""
+                INSERT INTO commerce.class_exam_assignment(id,class_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted,assigned_by)
+                VALUES(?,?,?,1,'LIVE-CLS','Live class fixture',2,?)
+                """, assignmentId, classId, examId, UUID.randomUUID());
+        db.update("""
+                INSERT INTO commerce.entitlement_grant(id,entitlement_id,exam_id,exam_version_no,kind,class_assignment_id,attempts,granted_at,granted_by)
+                VALUES(?,?,?,1,'CLASS',?,2,?,'SYSTEM')
+                """, grantId, classEnt, examId, assignmentId, now);
+
+        var m1 = apply(viewer, query);
+        assertEquals("DATA", m1.at("/totals/issuedGrants/availability").asText());
+        assertEquals(1L, m1.at("/totals/issuedGrants/value").longValue());
+        assertEquals(1L, m1.at("/totals/classGrants/value").longValue());
+        assertEquals(2L, m1.at("/totals/allowedAttempts/value").longValue());
+        assertEquals(0L, m1.at("/totals/usedAttempts/value").longValue());
+        assertTrue(m1.at("/watermarks/grants/asOf").isTextual());
+
+        // Super admin (MASTER) bypasses ops_group_grant and sees the exact same live grant totals.
+        var platformResp = call(ROOT + "/snapshots", query, platformCookies);
+        assertEquals(200, platformResp.statusCode());
+        var platformSnap = json.readTree(platformResp.body());
+        assertEquals(1L, platformSnap.at("/totals/issuedGrants/value").longValue());
+        assertEquals(2L, platformSnap.at("/totals/allowedAttempts/value").longValue());
+
+        // Bind export for M1 (must succeed with COMMERCE grant totals present, not 403).
+        String m1Id = m1.required("snapshotId").asText();
+        var bound = call("/api/v1/fixture/report-reader/" + m1Id + "/bind?level=TOTALS", "{}", viewer.cookies);
+        assertEquals(200, bound.statusCode());
+        var binding = probe.bindings.get(UUID.fromString(json.readTree(bound.body()).asText()));
+
+        // Add a second CLASS grant and a terminal USED usage after M1 was captured.
+        var secondAssignment = UUID.randomUUID();
+        var secondGrant = UUID.randomUUID();
+        var later = java.sql.Timestamp.from(Instant.now());
+        db.update("""
+                INSERT INTO commerce.class_exam_assignment(id,class_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted,assigned_by)
+                VALUES(?,?,?,1,'LIVE-CLS-2','Live class fixture 2',3,?)
+                """, secondAssignment, classId, examId, UUID.randomUUID());
+        db.update("""
+                INSERT INTO commerce.entitlement_grant(id,entitlement_id,exam_id,exam_version_no,kind,class_assignment_id,attempts,granted_at,granted_by)
+                VALUES(?,?,?,1,'CLASS',?,3,?,'SYSTEM')
+                """, secondGrant, classEnt, examId, secondAssignment, later);
+        db.update("""
+                INSERT INTO commerce.entitlement_usage(id,grant_id,attempt_id,state,created_at,updated_at)
+                VALUES(?,?,?,'USED',?,?)
+                """, UUID.randomUUID(), grantId, UUID.randomUUID(), later, later);
+
+        // Reopen and export M1 still return M1's exact saved counts.
+        assertEquals(m1, readReport(viewer, m1));
+        var exportedM1 = reader.exportSummary(binding);
+        assertEquals(1L, exportedM1.totals().get("issuedGrants").value());
+        assertEquals(2L, exportedM1.totals().get("allowedAttempts").value());
+        assertEquals(0L, exportedM1.totals().get("usedAttempts").value());
+
+        // New snapshot M2 sees the updated counts (2 grants, 5 allowed attempts, 1 used attempt).
+        var m2 = apply(viewer, query);
+        assertEquals(2L, m2.at("/totals/issuedGrants/value").longValue());
+        assertEquals(5L, m2.at("/totals/allowedAttempts/value").longValue());
+        assertEquals(1L, m2.at("/totals/usedAttempts/value").longValue());
+
+        // Revoking COMMERCE scope closes reopen of M1.
+        assertEquals(1, db.update("DELETE FROM identity.ops_group_grant WHERE realm='APP' AND principal_id=? AND kind='METRIC' AND group_key='COMMERCE'", viewer.id));
+        assertEquals(403, call(ROOT + "/snapshots/" + m1Id, null, viewer.cookies).statusCode());
+    }
+
+    @Test void examLearningTotalsRespectScopeSuperAdminReopenAndExport() throws Exception {
+        var viewer = actor("EXAM_LEARNING", "REPORT.EXPORT");
+        var commerceOnly = actor("COMMERCE");
+        var platformLogin = call("/api/v1/auth/login",
+                json.writeValueAsString(Map.of("identifier", "platform", "password", TEST_PLATFORM_PASSWORD)), null);
+        assertEquals(200, platformLogin.statusCode());
+        String platformCookies = platformLogin.headers().allValues("Set-Cookie").stream()
+                .map(c -> c.split(";", 2)[0]).collect(Collectors.joining("; "));
+
+        var isolatedExamId = UUID.randomUUID();
+        var today = LocalDate.now(ZoneId.of(ReportFilter.ZONE));
+        String query = json.writeValueAsString(Map.of("filterVersion", 1, "filter", Map.of(
+                "group", "EXAM_LEARNING",
+                "fromDate", today.toString(),
+                "toDate", today.plusDays(5).toString(),
+                "dimensions", Map.of("examId", isolatedExamId))));
+
+        // COMMERCE-only user is forbidden from EXAM_LEARNING.
+        assertEquals(403, call(ROOT + "/snapshots", query, commerceOnly.cookies).statusCode());
+
+        // Ongoing period with 0 attempts returns CONFIRMED_ZERO (not NO_VERIFIED_COHORT) + NO_PUBLISHED_RULE for knowledgeRate.
+        var m1 = apply(viewer, query);
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/started/availability").asText());
+        assertEquals(0L, m1.at("/totals/started/value").longValue());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/completed/availability").asText());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/technicalFailure/availability").asText());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/awaitingGrade/availability").asText());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/scoreDistribution/availability").asText());
+        assertEquals("SOURCE_UNAVAILABLE", m1.at("/totals/knowledgeRate/availability").asText());
+        assertEquals("NO_PUBLISHED_RULE", m1.at("/totals/knowledgeRate/reason").asText());
+        assertTrue(m1.at("/watermarks/attempts/asOf").isTextual());
+
+        // Super admin (MASTER) bypasses ops_group_grant and applies EXAM_LEARNING cleanly.
+        var platformResp = call(ROOT + "/snapshots", query, platformCookies);
+        assertEquals(200, platformResp.statusCode());
+        assertEquals("CONFIRMED_ZERO", json.readTree(platformResp.body()).at("/totals/started/availability").asText());
+
+        // Export binding + exportSummary succeed for EXAM_LEARNING totals and return saved snapshot.
+        String m1Id = m1.required("snapshotId").asText();
+        var bound = call("/api/v1/fixture/report-reader/" + m1Id + "/bind?level=TOTALS", "{}", viewer.cookies);
+        assertEquals(200, bound.statusCode());
+        var binding = probe.bindings.get(UUID.fromString(json.readTree(bound.body()).asText()));
+        var exported = reader.exportSummary(binding);
+        assertEquals(0L, exported.totals().get("started").value());
+        assertEquals(m1, readReport(viewer, m1));
+
+        // Revoking EXAM_LEARNING scope denies reopening M1.
+        assertEquals(1, db.update("DELETE FROM identity.ops_group_grant WHERE realm='APP' AND principal_id=? AND kind='METRIC' AND group_key='EXAM_LEARNING'", viewer.id));
+        assertEquals(403, call(ROOT + "/snapshots/" + m1Id, null, viewer.cookies).statusCode());
+    }
+
     private long unsigned(JsonNode list,String field){
         var matches=new ArrayList<JsonNode>();list.forEach(row->{if(row.has(field))matches.add(row);});
         assertEquals(1,matches.size());return matches.getFirst().required(field).longValue();
@@ -778,9 +840,11 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
             assertEquals(Boolean.TRUE,db.queryForObject("""
                     select exists(select 1 from reporting.cash_order_history h
                         join reporting.cash_movement m on m.order_id=h.order_id
+                        join reporting.cash_checkpoint c on c.singleton
                         where h.order_id=? and h.product_id=? and m.payment_id=? and m.kind='PRIMARY'
-                        and h.paid_at<=statement_timestamp() and h.effective_at<=statement_timestamp()
-                        and m.confirmed_at<=statement_timestamp())
+                        and c.synced_at is not null
+                        and h.paid_at<=c.synced_at and h.effective_at<=c.synced_at
+                        and m.confirmed_at<=c.synced_at)
                     """,Boolean.class,order.id(),product.examId(),payment.id()),"expected original paid history and movement at a readable cut");
         });
         return order;

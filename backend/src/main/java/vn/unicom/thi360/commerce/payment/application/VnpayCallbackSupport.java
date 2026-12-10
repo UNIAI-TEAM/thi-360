@@ -15,6 +15,8 @@ final class VnpayCallbackSupport {
     private static final Set<String> CLEAR_FAILURE_RESPONSE_CODES =
             Set.of("09", "10", "11", "12", "13", "24", "51", "65", "75", "79");
 
+    private static final Set<String> IMMEDIATE_REVIEW_RESPONSE_CODES = Set.of("07", "99");
+
     private VnpayCallbackSupport() {
     }
 
@@ -65,6 +67,10 @@ final class VnpayCallbackSupport {
             return PaymentState.FAILED;
         }
         return PaymentState.UNKNOWN;
+    }
+
+    static boolean requiresImmediateReview(String responseCode) {
+        return responseCode != null && IMMEDIATE_REVIEW_RESPONSE_CODES.contains(responseCode);
     }
 
     static String normalizeVnpTransactionNo(String raw) {

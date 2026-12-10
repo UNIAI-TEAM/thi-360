@@ -11,6 +11,7 @@ import { TEST_ADMIN_SESSION } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { AppShell } from "./app-shell";
 import { useSetBreadcrumbLeaf } from "./breadcrumb-leaf";
+import { readRememberedListHref, rememberListUrl } from "@/lib/list-return";
 import { initialsOf } from "./user-menu";
 
 const mocks = vi.hoisted(() => ({
@@ -52,7 +53,7 @@ describe("initialsOf", () => {
 });
 
 describe("AppShell", () => {
-  it("hiện sidebar, breadcrumb Tổng quan › Bảng điều khiển, và menu avatar chỉ có Đổi mật khẩu, Đăng xuất", async () => {
+  it("hiện sidebar, breadcrumb Tổng quan › Bảng điều khiển, và menu avatar gồm Hồ sơ, Đổi mật khẩu, Đăng xuất", async () => {
     renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
         <AppShell>
@@ -87,14 +88,15 @@ describe("AppShell", () => {
     expect(trigger.className).not.toContain("ring-primary-600/30");
     await userEvent.click(trigger);
 
-    // UNI-2877: menu tài khoản không lặp mục điều hướng (Trang quản trị, Trang học viên, Hồ sơ).
+    // Menu tài khoản không lặp mục điều hướng sidebar (Trang quản trị, Trang học viên); Hồ sơ ở đầu menu (UNI-3186).
     expect(screen.queryByRole("menuitem", { name: "Trang quản trị" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Trang học viên" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Hồ sơ" })).toBeNull();
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Hồ sơ",
       "Đổi mật khẩu",
       "Đăng xuất",
     ]);
+    expect(screen.getByRole("menuitem", { name: "Hồ sơ" })).toHaveAttribute("href", "/profile");
     expect(screen.getByRole("menuitem", { name: "Đổi mật khẩu" })).toHaveAttribute(
       "href",
       "http://localhost:3000/change-password?source=account-menu",
@@ -103,6 +105,26 @@ describe("AppShell", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Đăng xuất" }));
 
     await waitFor(() => expect(mocks.logout).toHaveBeenCalledTimes(1));
+  });
+
+  it("nút mở menu tài khoản hiện ảnh đại diện thật khi phiên có avatarUrl", async () => {
+    renderWithProviders(
+      <SessionProvider
+        loadSession={async () => ({
+          ...TEST_ADMIN_SESSION,
+          avatarUrl: "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000001",
+        })}
+      >
+        <AppShell>
+          <p>Nội dung trang</p>
+        </AppShell>
+      </SessionProvider>,
+    );
+
+    const trigger = await screen.findByRole("button", { name: "Menu tài khoản" });
+    const img = trigger.querySelector("img");
+    expect(img).not.toBeNull();
+    expect(img).toHaveAttribute("src", "/api/v1/avatars/0192f3a1-0000-7000-8000-000000000001");
   });
 
   it("folds each group or all groups and shows only permitted links in the compact rail", async () => {
@@ -474,5 +496,40 @@ describe("AppShell", () => {
     expect(bannerBefore).not.toContainElement(skeletonStatus);
     expect(navBefore).not.toContainElement(skeletonStatus);
     expect(loadSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("breadcrumb trang chi tiết dùng URL danh sách đã ghi nhớ, còn menu bên trái mở danh sách sạch và xóa URL cũ", async () => {
+    const user = userEvent.setup();
+    mocks.pathname.current = "/classes/class-1";
+    rememberListUrl("/classes", "/classes?status=ACTIVE&q=12A");
+
+    function LeafPage() {
+      useSetBreadcrumbLeaf("LOP-12A");
+      return <p>Chi tiết lớp</p>;
+    }
+
+    renderWithProviders(
+      <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
+        <AppShell>
+          <LeafPage />
+        </AppShell>
+      </SessionProvider>,
+    );
+
+    const breadcrumb = await screen.findByRole("navigation", { name: "Vị trí hiện tại" });
+    await waitFor(() => expect(breadcrumb).toHaveTextContent("LOP-12A"));
+    expect(within(breadcrumb).getByRole("link", { name: "Lớp học" })).toHaveAttribute(
+      "href",
+      "/classes?status=ACTIVE&q=12A",
+    );
+
+    // Menu bên trái luôn trỏ tới `/classes` sạch và xóa URL ghi nhớ khi bấm.
+    const nav = screen.getByRole("navigation", { name: "Menu chính" });
+    const usersGroup = await within(nav).findByRole("button", { name: "Người dùng" });
+    await user.hover(usersGroup);
+    const sidebarClassesLink = within(nav).getByRole("link", { name: "Lớp học" });
+    expect(sidebarClassesLink).toHaveAttribute("href", "/classes");
+    await user.click(sidebarClassesLink);
+    expect(readRememberedListHref("/classes")).toBeNull();
   });
 });

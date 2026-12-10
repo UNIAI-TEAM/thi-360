@@ -171,14 +171,15 @@ public class CommentaryQuestionLoader {
                     return Optional.empty();
                 }
                 ResolvedAsset asset = assetOpt.get();
-                MediaLookupKey lookupKey = new MediaLookupKey(req.assetId(), asset.digest(), req.kind());
+                String digest = MediaStepCoordinator.mediaDigest(asset.content(), req.kind());
+                MediaLookupKey lookupKey = new MediaLookupKey(req.assetId(), digest, req.kind());
                 Optional<MediaTexts.Entry> textOpt = mediaTextCache.computeIfAbsent(
                         lookupKey,
                         k -> loader.mediaTextRepository.find(k.assetId(), k.digest(), k.kind()));
                 if (textOpt.isEmpty() || textOpt.get().text() == null || textOpt.get().text().isBlank()) {
                     return Optional.empty();
                 }
-                mediaTextKeys.add(new MediaTextKey(req.assetId(), asset.digest(), req.kind()));
+                mediaTextKeys.add(new MediaTextKey(req.assetId(), digest, req.kind()));
                 resolvedTextByAsset.put(req.assetId(), textOpt.get().text().trim());
             }
 
@@ -193,8 +194,7 @@ public class CommentaryQuestionLoader {
                     if (loaded.isEmpty() || loaded.get().content() == null || loaded.get().content().length == 0) {
                         return Optional.empty();
                     }
-                    String digest = MediaStepCoordinator.sha256Hex(loaded.get().content());
-                    return Optional.of(new ResolvedAsset(id, digest, loaded.get().mime()));
+                    return Optional.of(new ResolvedAsset(id, loaded.get().content(), loaded.get().mime()));
                 } catch (RuntimeException ex) {
                     return Optional.empty();
                 }
@@ -240,7 +240,7 @@ public class CommentaryQuestionLoader {
         }
     }
 
-    private record ResolvedAsset(UUID assetId, String digest, String mime) {}
+    private record ResolvedAsset(UUID assetId, byte[] content, String mime) {}
 
     private record MediaLookupKey(UUID assetId, String digest, MediaKind kind) {}
 

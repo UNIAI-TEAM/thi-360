@@ -43,11 +43,26 @@
     <string name="analysis_practiceStatus_UNPRACTICED">Chưa luyện</string>
     <string name="analysis_practiceStatus_NOT_ENOUGH_SAMPLE">Chưa đủ mẫu</string>
 
-    <string name="analysis_missing_coverageUnknown">Chưa đủ dữ liệu: chưa xác định được độ phủ.</string>
-    <string name="analysis_missing_questionsAndAttempts" tools:ignore="PluralsCandidate">%1$d/%2$d câu khác nhau qua %3$d lượt, cần thêm %4$d câu mới và %5$d lượt khác có câu mới.</string>
-    <string name="analysis_missing_questionsOnly" tools:ignore="PluralsCandidate">%1$d/%2$d câu khác nhau qua %3$d lượt, cần thêm %4$d câu mới.</string>
-    <string name="analysis_missing_attemptsOnly" tools:ignore="PluralsCandidate">%1$d/%2$d câu khác nhau qua %3$d lượt, cần thêm %4$d lượt khác có câu mới.</string>
-    <string name="analysis_missing_strands">Chưa đủ độ phủ để đánh giá cả môn (thiếu câu ở: %1$s).</string>
+    <string name="analysis_missingSummary_examLead">Cần làm thêm trước khi hệ thống chọn được phần cần ôn</string>
+    <string name="analysis_missingSummary_have">%1$d/%2$d câu · %3$s</string>
+    <string name="analysis_missingSummary_needLine">Cần thêm: %1$s</string>
+    <plurals name="analysis_missingSummary_attemptCount">
+        <item quantity="other">%1$d lượt làm</item>
+    </plurals>
+    <plurals name="analysis_missingSummary_needQuestions">
+        <item quantity="other">%1$d câu mới</item>
+    </plurals>
+    <plurals name="analysis_missingSummary_needStrands">
+        <item quantity="other">%1$d mạch chưa đủ</item>
+    </plurals>
+    <string name="analysis_missingSummary_coverageUnknown">chưa xác định được độ phủ</string>
+    <plurals name="analysis_missingSummary_showStrands">
+        <item quantity="other">Xem %1$d mạch chưa đủ</item>
+    </plurals>
+    <plurals name="analysis_missingSummary_hideStrands">
+        <item quantity="other">Ẩn %1$d mạch chưa đủ</item>
+    </plurals>
+    <string name="analysis_missingSummary_strandRow">%1$s: %2$d/%3$d câu, cần thêm %4$d</string>
 
     <string name="analysis_focus_title">Nên ôn gì trước?</string>
     <string name="analysis_focus_empty">Chưa có mục nào cần củng cố nổi bật trong phạm vi đã chọn.</string>
@@ -88,15 +103,65 @@
     <string name="analysis_stats_colAnswered">Đã trả lời</string>
     <string name="analysis_stats_colSample">Mẫu</string>
     <string name="analysis_stats_colCorrect">Đúng</string>
+    <string name="analysis_stats_colWrong">Sai</string>
     <string name="analysis_stats_colBlank">Trống</string>
     <string name="analysis_stats_colPartial">Một phần</string>
     <string name="analysis_stats_colAccuracy">Tỷ lệ đúng</string>
     <string name="analysis_stats_fullExamFootnote" tools:ignore="PluralsCandidate">%1$d lượt toàn bài được tính ở từng môn có trong lượt, chỉ đếm một lần ở toàn kỳ thi.</string>
 
+    <string name="analysis_competency_EXCELLENT">Rất tốt</string>
+    <string name="analysis_competency_GOOD">Tốt</string>
+    <string name="analysis_competency_FAIR">Khá</string>
+    <string name="analysis_competency_AVERAGE">Trung bình</string>
+    <string name="analysis_competency_WEAK">Yếu</string>
+    <string name="analysis_competency_VERY_WEAK">Rất yếu</string>
+    <string name="analysis_competency_NOT_ENOUGH">Chưa đủ dữ liệu đánh giá</string>
+    <string name="analysis_competency_withRate">%1$s · %2$s</string>
+    <string name="analysis_competency_withRateAndRange">%1$s · %2$s (khoảng %3$s–%4$s%%)</string>
+
+    <string name="analysis_examLevel_label">Mức kỳ thi</string>
+    <string name="analysis_examLevel_notEnough">Chưa đủ dữ liệu đánh giá kỳ thi</string>
+    <string name="analysis_examLevel_notEnoughWithSubjects">Chưa đủ dữ liệu đánh giá kỳ thi: %1$s</string>
+    <string name="analysis_examLevel_reason_NOT_PRACTICED">%1$s (chưa luyện)</string>
+    <string name="analysis_examLevel_reason_NOT_ENOUGH">%1$s (chưa đủ dữ liệu)</string>
+
+    <string name="analysis_questionTypes_title">Theo dạng câu</string>
+    <string name="analysis_questionTypes_SINGLE_CHOICE">Một đáp án</string>
+    <string name="analysis_questionTypes_MULTIPLE_CHOICE">Nhiều đáp án</string>
+    <string name="analysis_questionTypes_TRUE_FALSE">Đúng/Sai</string>
+    <string name="analysis_questionTypes_SHORT_ANSWER">Trả lời ngắn</string>
+    <string name="analysis_questionTypes_CLOZE">Điền khuyết</string>
+    <string name="analysis_questionTypes_MATCHING">Ghép nối</string>
+    <string name="analysis_questionTypes_ESSAY">Tự luận</string>
+    <string name="analysis_questionTypes_missing" tools:ignore="PluralsCandidate">Cần thêm %1$d câu</string>
+
+    <string name="analysis_difficulty_title">Theo mức độ khó</string>
+    <string name="analysis_difficulty_NB">Nhận biết</string>
+    <string name="analysis_difficulty_TH">Thông hiểu</string>
+    <string name="analysis_difficulty_VD">Vận dụng</string>
+    <string name="analysis_difficulty_VDC">Vận dụng cao</string>
+    <string name="analysis_difficulty_UNASSIGNED">Chưa gán mức độ</string>
+
+    <string name="analysis_stability_STEADY">Ổn định</string>
+    <string name="analysis_stability_VARIABLE">Dao động</string>
+    <string name="analysis_stability_ERRATIC">Thất thường</string>
+    <string name="analysis_stability_withSpread">Ổn định: %1$s · lệch %2$s điểm %%</string>
+    <string name="analysis_stability_notEnough">Ổn định: Chưa đủ lượt</string>
+
+    <string name="analysis_trend_IMPROVING">Tiến bộ</string>
+    <string name="analysis_trend_DECLINING">Đi xuống</string>
+    <string name="analysis_trend_FLAT">Giữ mức</string>
+    <string name="analysis_trend_withDelta">Xu hướng: %1$s · %2$s điểm %% so với nửa đầu</string>
+    <string name="analysis_trend_notEnough">Xu hướng: Chưa đủ lượt</string>
+
+    <string name="analysis_practicePlan_prefix">Luyện tiếp: %1$s</string>
+    <string name="analysis_practicePlan_questionCount" tools:ignore="PluralsCandidate">%1$d câu</string>
+
     <string name="analysis_commentary_title">Nhận xét của AI</string>
     <string name="analysis_commentary_expand">Xem thêm</string>
     <string name="analysis_commentary_collapse">Thu gọn</string>
     <string name="analysis_commentary_serviceErrorDetail">Không tải được nhận xét AI. Số liệu và danh sách hệ thống vẫn hiển thị đầy đủ.</string>
+    <string name="analysis_commentary_trendHeading">Ổn định và xu hướng</string>
     <string name="analysis_commentary_prioritiesHeading">Ưu tiên củng cố</string>
     <string name="analysis_commentary_strengthsHeading">Điểm mạnh nổi bật</string>
     <string name="analysis_commentary_field_focus">Trọng tâm</string>
@@ -104,6 +169,7 @@
     <string name="analysis_commentary_field_observation">Quan sát</string>
     <string name="analysis_commentary_field_whyPriority">Vì sao ưu tiên</string>
     <string name="analysis_commentary_field_nextAction">Việc làm ngay</string>
+    <string name="analysis_commentary_field_practicePlan">Luyện tiếp</string>
     <string name="analysis_commentary_field_selfCheck">Tự kiểm</string>
     <string name="analysis_commentary_field_keepUp">Mức nên luyện tiếp</string>
     <string name="analysis_commentary_field_missing">Còn thiếu</string>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Breadcrumb, Button, Checkbox, cn, EmptyState, focusRing, randomUuid, Skeleton } from "@thi360/ui";
+import { Breadcrumb, Button, cn, EmptyState, focusRing, randomUuid, Skeleton } from "@thi360/ui";
 import { RichTextView } from "@thi360/ui/rich-text";
 import { pickName } from "@thi360/web-kit/i18n";
 import {
@@ -18,13 +18,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useRef, useState } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
-import { loadAttemptStartContext, saveAttemptStartContext } from "@/features/attempt-draft";
+import { saveAttemptStartContext } from "@/features/attempt-draft";
 import { formatScoreValue } from "@/features/attempt-result/format";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
 import { REVIEW_BUILD_MODE } from "@/features/storefront/format";
 import { readSupportContact } from "@/features/storefront/support";
 import { ApiStatusError } from "@/lib/api/client";
 import { adminUrl } from "@/lib/env";
+import { useListReturnHref } from "@/lib/list-return";
 import { studentContainer } from "@/lib/styles";
 import {
   ATTEMPT_PREPARE_QUERY_KEY,
@@ -34,12 +35,9 @@ import {
   type AttemptStarter,
   type AttemptStateLoader,
   type AttemptStateResponse,
-  type ChoiceOptionWithMetrics,
   loadAttemptPrepare,
   loadAttemptState,
-  type PreChoiceView,
   startAttempt,
-  type StartAttemptRequest,
 } from "./api";
 import {
   type AutoRestartOutcome,
@@ -63,18 +61,14 @@ const KNOWN_ANSWER_FORMATS = new Set<string>([
 const KNOWN_START_ERRORS = new Set<string>([
   "NO_ATTEMPTS_LEFT",
   "PREPARATION_STALE",
-  "CHOICE_NOT_ALLOWED",
   "NO_SERVING_OPTION",
-  "SUBJECTS_INVALID",
   "RATE_LIMITED",
 ]);
 
 type StartErrorKey =
   | "NO_ATTEMPTS_LEFT"
   | "PREPARATION_STALE"
-  | "CHOICE_NOT_ALLOWED"
   | "NO_SERVING_OPTION"
-  | "SUBJECTS_INVALID"
   | "RATE_LIMITED"
   | "generic";
 
@@ -98,19 +92,6 @@ function formatSupportSummary(): string {
   return contact.hours ? `${channels} (${contact.hours})` : channels;
 }
 
-function resolveInitialOptionCode(preChoice: PreChoiceView | undefined): string | null {
-  const options = preChoice?.options ?? [];
-  if (options.length === 0) return null;
-  if (preChoice?.preselectedCode) {
-    const matched = options.find((opt) => opt.code === preChoice.preselectedCode);
-    if (matched?.code) return matched.code;
-  }
-  if (options.length === 1) {
-    return options[0]?.code ?? null;
-  }
-  return null;
-}
-
 function mapStartError(error: unknown): StartErrorKey {
   if (error instanceof ApiStatusError) {
     if (error.status === 429 || error.code === "RATE_LIMITED") {
@@ -132,7 +113,6 @@ interface WaitingAttempt {
   initialState: "STARTING" | "ABORTED";
   initialAbortReason?: AttemptStateResponse["abortReason"] | null;
   initialShortage?: AttemptShortage | null;
-  preChoice?: StartAttemptRequest["preChoice"];
   /** Null when the waiting screen was reopened rather than reached by a start or retry click. */
   chain: AutoRetryChain | null;
 }
@@ -158,6 +138,7 @@ export function PrepareView({
   const t = useTranslations("prepare");
   const common = useTranslations("common");
   const locale = useLocale();
+  const homeHref = useListReturnHref("/home");
 
   const go = navigate ?? ((url: string) => router.push(url));
 
@@ -179,11 +160,6 @@ export function PrepareView({
 
   const prepare = prepareQuery.data;
 
-  const [selectionState, setSelectionState] = useState<{
-    key: string;
-    optionCode: string | null;
-    subjectCodes: string[];
-  } | null>(null);
   const [starting, setStarting] = useState(false);
   const [mustReload, setMustReload] = useState(false);
   const [startError, setStartError] = useState<StartErrorKey | null>(null);
@@ -191,21 +167,6 @@ export function PrepareView({
   const [waitingAttempt, setWaitingAttempt] = useState<WaitingAttempt | null>(null);
 
   const inFlightStartRef = useRef(false);
-
-  const preChoiceOptions = (prepare?.preChoice?.options ?? []) as ChoiceOptionWithMetrics[];
-  const preChoiceKey = prepare?.preChoice
-    ? `${entitlementId}:${prepare.preChoice.partCode ?? ""}:${prepare.preChoice.preselectedCode ?? ""}:${preChoiceOptions.map((o) => o.code ?? "").join(",")}`
-    : `${entitlementId}:none`;
-
-  const selectedOptionCode =
-    selectionState?.key === preChoiceKey
-      ? selectionState.optionCode
-      : resolveInitialOptionCode(prepare?.preChoice);
-  const selectedSubjectCodes =
-    selectionState?.key === preChoiceKey ? selectionState.subjectCodes : [];
-
-  const selectedOption =
-    preChoiceOptions.find((opt) => opt.code === selectedOptionCode) ?? null;
 
   const account: HeaderAccount = session
     ? { kind: "user", session }
@@ -230,7 +191,6 @@ export function PrepareView({
 
   async function executeStart(
     data: AttemptPrepareResponse,
-    preChoicePayload: StartAttemptRequest["preChoice"] | undefined,
     fromRetry: boolean,
     chain: AutoRetryChain,
     signal?: AbortSignal,
@@ -244,7 +204,7 @@ export function PrepareView({
       setStartError(null);
     }
 
-    const metrics = resolveSelectedPathMetrics(data, selectedOption);
+    const metrics = resolveSelectedPathMetrics(data);
     const examKindLabel = pickName(data.examKind, locale) || data.examKind.code || "";
     const firstPart = [...data.parts].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0))[0];
     const firstPartDuration =
@@ -258,14 +218,12 @@ export function PrepareView({
         {
           entitlementId,
           ...(data.preparationToken ? { preparationToken: data.preparationToken } : {}),
-          ...(preChoicePayload ? { preChoice: preChoicePayload } : {}),
         },
         idempotencyKey,
       );
 
       await saveAttemptStartContext(session.id, response.attemptId, {
         entitlementId,
-        preChoice: preChoicePayload ?? null,
         examName: data.examName,
         examKind: examKindLabel,
         firstPartName: firstPart?.name,
@@ -285,7 +243,6 @@ export function PrepareView({
           initialState: "ABORTED",
           initialAbortReason: response.abortReason ?? null,
           initialShortage: response.shortage ?? null,
-          preChoice: preChoicePayload,
           chain,
         });
         return "replaced";
@@ -294,7 +251,6 @@ export function PrepareView({
       setWaitingAttempt({
         attemptId: response.attemptId,
         initialState: "STARTING",
-        preChoice: preChoicePayload,
         chain,
       });
       return "replaced";
@@ -303,7 +259,6 @@ export function PrepareView({
       const code = mapStartError(err);
       if (code === "PREPARATION_STALE") {
         setMustReload(true);
-        setSelectionState(null);
         setWaitingAttempt(null);
         setStartError(code);
       } else if (fromRetry) {
@@ -332,48 +287,19 @@ export function PrepareView({
     const scopeLabel = resolveScopeLabel(prepare);
     const orderedParts = [...prepare.parts].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
     const firstPart = orderedParts[0];
-    const metrics = resolveSelectedPathMetrics(prepare, selectedOption);
+    const metrics = resolveSelectedPathMetrics(prepare);
     const firstPartDuration =
       prepare.timing === "SHARED"
         ? metrics.durationMinutes
         : (firstPart?.durationMinutes ?? null);
 
-    const resolveRetryPreChoice = async (): Promise<{
-      canRetryDirectly: boolean;
-      payload?: StartAttemptRequest["preChoice"];
-    }> => {
-      if (activeWaiting.preChoice) {
-        return { canRetryDirectly: true, payload: activeWaiting.preChoice };
-      }
-      const saved = await loadAttemptStartContext(session.id, activeWaiting.attemptId);
-      if (saved?.preChoice) {
-        return { canRetryDirectly: true, payload: saved.preChoice };
-      }
-      if (!prepare.preChoice) {
-        return { canRetryDirectly: true, payload: undefined };
-      }
-      const autoCode = resolveInitialOptionCode(prepare.preChoice);
-      const autoOption = preChoiceOptions.find((opt) => opt.code === autoCode);
-      if (autoOption?.code && (autoOption.chooseSubjects ?? 0) <= 0) {
-        return { canRetryDirectly: true, payload: { optionCode: autoOption.code } };
-      }
-      return { canRetryDirectly: false };
-    };
-
     const handleWaitingRetry = async () => {
-      const resolved = await resolveRetryPreChoice();
-      if (!resolved.canRetryDirectly) {
-        setWaitingAttempt(null);
-        await prepareQuery.refetch();
-        return;
-      }
-      await executeStart(prepare, resolved.payload, true, NEW_AUTO_RETRY_CHAIN);
+      await executeStart(prepare, true, NEW_AUTO_RETRY_CHAIN);
     };
 
     const autoRestart = async (chain: AutoRetryChain, signal: AbortSignal): Promise<AutoRestartOutcome> => {
-      const resolved = await resolveRetryPreChoice();
-      if (!resolved.canRetryDirectly || signal.aborted) return "failed";
-      return executeStart(prepare, resolved.payload, true, chain, signal);
+      if (signal.aborted) return "failed";
+      return executeStart(prepare, true, chain, signal);
     };
 
     const retryErrorMessage = retryError ? t(`startErrors.${retryError}`) : null;
@@ -473,7 +399,7 @@ export function PrepareView({
               description={t("notFound.description")}
               action={
                 <Button asChild className="h-11">
-                  <Link href="/home">{t("backToMyExams")}</Link>
+                  <Link href={homeHref}>{t("backToMyExams")}</Link>
                 </Button>
               }
             />
@@ -490,7 +416,7 @@ export function PrepareView({
               action={
                 <div className="flex flex-wrap justify-center gap-3">
                   <Button asChild variant="secondary" className="h-11">
-                    <Link href="/home">{t("backToMyExams")}</Link>
+                    <Link href={homeHref}>{t("backToMyExams")}</Link>
                   </Button>
                   <Button type="button" className="h-11" onClick={() => void prepareQuery.refetch()}>
                     {common("retry")}
@@ -505,44 +431,18 @@ export function PrepareView({
           <PopulatedPrepareContent
             prepare={prepare}
             locale={locale}
-            selectedOptionCode={selectedOptionCode}
-            selectedSubjectCodes={selectedSubjectCodes}
-            selectedOption={selectedOption}
-            preChoiceOptions={preChoiceOptions}
             starting={starting}
             startError={mustReload ? "PREPARATION_STALE" : startError}
             refreshPreparation={async () => {
               const result = await prepareQuery.refetch();
               if (result.isSuccess) {
-                setSelectionState(null);
                 setMustReload(false);
                 setStartError(null);
                 setRetryError(null);
               }
             }}
             refreshing={prepareQuery.isFetching}
-            onSelectOption={(code) => {
-              setStartError(null);
-              setSelectionState({ key: preChoiceKey, optionCode: code, subjectCodes: [] });
-            }}
-            onToggleSubject={(subjectCode, maxSelect) => {
-              setStartError(null);
-              const current = selectedSubjectCodes;
-              if (current.includes(subjectCode)) {
-                setSelectionState({
-                  key: preChoiceKey,
-                  optionCode: selectedOptionCode,
-                  subjectCodes: current.filter((c) => c !== subjectCode),
-                });
-              } else if (current.length < maxSelect) {
-                setSelectionState({
-                  key: preChoiceKey,
-                  optionCode: selectedOptionCode,
-                  subjectCodes: [...current, subjectCode],
-                });
-              }
-            }}
-            onClickStart={(payload) => void executeStart(prepare, payload, false, NEW_AUTO_RETRY_CHAIN)}
+            onClickStart={() => void executeStart(prepare, false, NEW_AUTO_RETRY_CHAIN)}
             resolveScopeLabel={resolveScopeLabel}
           />
         )}
@@ -554,42 +454,31 @@ export function PrepareView({
 function PopulatedPrepareContent({
   prepare,
   locale,
-  selectedOptionCode,
-  selectedSubjectCodes,
-  selectedOption,
-  preChoiceOptions,
   starting,
   startError,
   refreshPreparation,
   refreshing,
-  onSelectOption,
-  onToggleSubject,
   onClickStart,
   resolveScopeLabel,
 }: {
   prepare: AttemptPrepareResponse;
   locale: string;
-  selectedOptionCode: string | null;
-  selectedSubjectCodes: string[];
-  selectedOption: ChoiceOptionWithMetrics | null;
-  preChoiceOptions: ChoiceOptionWithMetrics[];
   starting: boolean;
   startError: StartErrorKey | null;
   refreshPreparation: () => Promise<void>;
   refreshing: boolean;
-  onSelectOption: (code: string) => void;
-  onToggleSubject: (subjectCode: string, maxSelect: number) => void;
-  onClickStart: (preChoicePayload?: StartAttemptRequest["preChoice"]) => void;
+  onClickStart: () => void;
   resolveScopeLabel: (data: AttemptPrepareResponse) => string;
 }) {
   const t = useTranslations("prepare");
   const tsa = useTranslations("attempt.tsa.prepare");
   const common = useTranslations("common");
+  const homeHref = useListReturnHref("/home");
   const supportSummary = formatSupportSummary();
   const examKindName = pickName(prepare.examKind, locale) || prepare.examKind.code || "";
   const scopeLabel = resolveScopeLabel(prepare);
   const orderedParts = [...prepare.parts].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
-  const metrics = resolveSelectedPathMetrics(prepare, selectedOption);
+  const metrics = resolveSelectedPathMetrics(prepare);
 
   const summaryItems = [
     metrics.partCount > 0 ? t("units.partCount", { count: metrics.partCount }) : null,
@@ -617,22 +506,15 @@ function PopulatedPrepareContent({
 
   const hasOpenInProgress =
     prepare.openAttempt?.state === "IN_PROGRESS" && Boolean(prepare.openAttempt.attemptId);
-  const hasPreChoice = Boolean(prepare.preChoice);
-  const noServingOptions = hasPreChoice && preChoiceOptions.length === 0;
-  const requiredSubjects =
-    selectedOption?.kind === "SUBJECT_CHOICE" ? (selectedOption.chooseSubjects ?? 0) : 0;
-  const needsSubjectSelection = requiredSubjects > 0;
-  const isPreChoiceComplete =
-    !hasPreChoice ||
-    (Boolean(selectedOption?.code) &&
-      (!needsSubjectSelection || selectedSubjectCodes.length === requiredSubjects));
+  const noServingOptions =
+    prepare.attemptsLeft > 0 &&
+    prepare.afterStartChoices.some((choice) => (choice.options?.length ?? 0) === 0);
 
   const canStart =
     startError !== "PREPARATION_STALE" &&
     !hasOpenInProgress &&
     prepare.attemptsLeft > 0 &&
     !noServingOptions &&
-    isPreChoiceComplete &&
     !starting;
 
   return (
@@ -640,7 +522,7 @@ function PopulatedPrepareContent({
       <Breadcrumb
         aria-label={t("breadcrumbLabel")}
         linkComponent={Link}
-        items={[{ label: t("breadcrumbMyExams"), href: "/home" }, { label: t("pageTitle") }]}
+        items={[{ label: t("breadcrumbMyExams"), href: homeHref }, { label: t("pageTitle") }]}
       />
 
       <div className="flex flex-col gap-2.5">
@@ -669,181 +551,21 @@ function PopulatedPrepareContent({
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_35rem] flex-col gap-5">
-          {hasPreChoice && !hasOpenInProgress && (
-            <section aria-labelledby="prechoice-title" className={CARD_CLASS}>
-              <SectionHeading id="prechoice-title">{t("preChoice.title")}</SectionHeading>
-
-              {noServingOptions ? (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2.5 rounded-xl border border-danger bg-danger-bg px-4 py-3.5 text-body text-danger"
-                >
-                  <TriangleAlert aria-hidden className="mt-0.5 size-4.5 shrink-0" />
-                  <div className="flex flex-col gap-1">
-                    <span className="font-semibold">{t("noServingOption.title")}</span>
-                    <span className="text-text-secondary">
-                      {supportSummary
-                        ? t("noServingOption.descriptionWithContact", { contact: supportSummary })
-                        : t("noServingOption.contactPending")}
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <fieldset className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0">
-                    <legend className="mb-2 text-field-label font-medium text-text-secondary">
-                      {t("preChoice.legend")}
-                    </legend>
-                    {preChoiceOptions.map((option) => {
-                      const code = option.code ?? "";
-                      const checked = selectedOptionCode === code;
-                      const optionSubjects = option.subjects ?? [];
-                      const optionMetrics = [
-                        typeof option.questionCount === "number"
-                          ? t("units.questions", { count: option.questionCount })
-                          : null,
-                        typeof option.durationMinutes === "number"
-                          ? t("units.minutes", { count: option.durationMinutes })
-                          : null,
-                        typeof option.maxPoints === "number"
-                          ? t("units.points", { value: formatScoreValue(option.maxPoints, locale) })
-                          : null,
-                      ].filter(Boolean);
-
-                      return (
-                        <label
-                          key={code}
-                          className={cn(
-                            "flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
-                            checked
-                              ? "border-2 border-primary-600 bg-primary-50"
-                              : "border-border bg-surface hover:border-border-strong",
-                          )}
-                        >
-                          <input
-                            type="radio"
-                            name="preChoice"
-                            value={code}
-                            checked={checked}
-                            onChange={() => onSelectOption(code)}
-                            className={cn("mt-0.5 size-4.5 shrink-0 accent-primary-600", focusRing)}
-                          />
-                          <div className="flex min-w-0 flex-1 flex-col gap-1">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                              {code && <strong className="font-semibold text-text">{code}</strong>}
-                              {option.name && (
-                                <span data-exam-content className="text-text-secondary">
-                                  {option.name}
-                                </span>
-                              )}
-                              {option.kind === "SUBJECT_CHOICE" &&
-                                (option.chooseSubjects ?? 0) > 0 &&
-                                optionSubjects.length > 0 && (
-                                  <span className="text-caption text-text-muted">
-                                    (
-                                    {t("preChoice.chooseSubjectsCount", {
-                                      count: option.chooseSubjects ?? 0,
-                                      total: optionSubjects.length,
-                                    })}
-                                    )
-                                  </span>
-                                )}
-                            </div>
-                            {optionSubjects.length > 0 && option.kind !== "SUBJECT_CHOICE" && (
-                              <div className="flex flex-wrap gap-1.5 text-caption text-text-muted">
-                                {optionSubjects
-                                  .map((sub) => pickName(sub, locale) || sub.code || "")
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </div>
-                            )}
-                            {optionMetrics.length > 0 && (
-                              <div className="text-caption text-text-secondary tabular-nums">
-                                {optionMetrics.join(" · ")}
-                              </div>
-                            )}
-                          </div>
-                        </label>
-                      );
-                    })}
-                  </fieldset>
-
-                  {needsSubjectSelection && selectedOption && (
-                    <fieldset className="m-0 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-page p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <legend className="text-label font-semibold text-text">
-                          {t("preChoice.subjectLegend")}
-                        </legend>
-                        <span className="text-caption font-semibold text-primary-text tabular-nums">
-                          {t("preChoice.chooseSubjectsProgress", {
-                            selected: selectedSubjectCodes.length,
-                            total: requiredSubjects,
-                          })}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] gap-2.5">
-                        {(selectedOption.subjects ?? []).map((subject) => {
-                          const subCode = subject.code ?? "";
-                          const isChecked = selectedSubjectCodes.includes(subCode);
-                          const isLimitReached =
-                            !isChecked && selectedSubjectCodes.length >= requiredSubjects;
-                          const label = pickName(subject, locale) || subCode;
-                          const inputId = `prechoice-subject-${subCode}`;
-                          return (
-                            <label
-                              key={subCode}
-                              htmlFor={inputId}
-                              className={cn(
-                                "flex min-h-11 items-center gap-2.5 rounded-lg border px-3 py-2 text-body",
-                                isChecked
-                                  ? "border-primary-600 bg-primary-50 font-medium text-text"
-                                  : "border-border bg-surface text-text-secondary",
-                                isLimitReached ? "cursor-not-allowed opacity-60" : "cursor-pointer",
-                              )}
-                            >
-                              <Checkbox
-                                id={inputId}
-                                checked={isChecked}
-                                disabled={isLimitReached}
-                                onCheckedChange={() => onToggleSubject(subCode, requiredSubjects)}
-                              />
-                              <span>{label}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </fieldset>
-                  )}
-
-                  {selectedOption && (
-                    <dl className="m-0 flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-page px-3.5 py-2.5 text-body tabular-nums">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <dt className="text-text-muted">
-                          {t("preChoice.selectedPathSummary", {
-                            code: selectedOption.code ?? "",
-                          })}
-                        </dt>
-                        <dd className="m-0 font-semibold text-text">
-                          {[
-                            metrics.questionCount !== null
-                              ? t("units.questions", { count: metrics.questionCount })
-                              : null,
-                            metrics.durationMinutes !== null
-                              ? t("units.minutes", { count: metrics.durationMinutes })
-                              : null,
-                            metrics.maxPoints !== null
-                              ? t("units.points", { value: formatScoreValue(metrics.maxPoints, locale) })
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </dd>
-                      </div>
-                    </dl>
-                  )}
-                </>
-              )}
-            </section>
+          {noServingOptions && !hasOpenInProgress && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-danger bg-danger-bg px-4 py-3.5 text-body text-danger"
+            >
+              <TriangleAlert aria-hidden className="mt-0.5 size-4.5 shrink-0" />
+              <div className="flex flex-col gap-1">
+                <span className="font-semibold">{t("noServingOption.title")}</span>
+                <span className="text-text-secondary">
+                  {supportSummary
+                    ? t("noServingOption.descriptionWithContact", { contact: supportSummary })
+                    : t("noServingOption.contactPending")}
+                </span>
+              </div>
+            </div>
           )}
 
           <section aria-labelledby="structure-title" className={CARD_CLASS}>
@@ -1170,35 +892,18 @@ function PopulatedPrepareContent({
                 className="w-full"
                 disabled={!canStart}
                 loading={starting}
-                onClick={() => {
-                  const payload: StartAttemptRequest["preChoice"] | undefined =
-                    selectedOption?.code
-                      ? {
-                          optionCode: selectedOption.code,
-                          ...(needsSubjectSelection ? { subjectCodes: selectedSubjectCodes } : {}),
-                        }
-                      : undefined;
-                  onClickStart(payload);
-                }}
+                onClick={() => onClickStart()}
               >
                 {t("startCta")}
                 <ArrowRight aria-hidden />
               </Button>
-
-              {prepare.attemptsLeft > 0 && !noServingOptions && !isPreChoiceComplete && (
-                <p className="m-0 text-caption text-warning">
-                  {selectedOption && needsSubjectSelection
-                    ? t("preChoice.hintSelectSubjects", { count: requiredSubjects })
-                    : t("preChoice.hintSelectOption")}
-                </p>
-              )}
 
               <p className="m-0 text-caption text-text-muted">{t("sidebar.startNote")}</p>
             </>
           )}
 
           <Link
-            href="/home"
+            href={homeHref}
             className={cn(
               "inline-flex min-h-11 items-center gap-1.5 self-start rounded-md font-semibold text-primary-text hover:underline",
               focusRing,

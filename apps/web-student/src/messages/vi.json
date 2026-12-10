@@ -47,6 +47,9 @@
     },
     "profile": {
       "avatar": {
+        "cancel": "Hủy",
+        "confirmRemoveDescription": "Ảnh hiện tại sẽ bị xóa và hiển thị lại chữ cái đầu tên của bạn.",
+        "confirmRemoveTitle": "Xóa ảnh đại diện?",
         "current": "Ảnh đại diện hiện tại",
         "currentEmpty": "Chưa có ảnh đại diện, đang hiện chữ cái đầu tên",
         "errors": {
@@ -401,7 +404,7 @@
         "ATTEMPT_SESSION_REVOKED": "Phiên làm bài không còn hợp lệ vì đã mở ở thiết bị khác.",
         "CHOICE_LOCKED": "Bạn đã xác nhận lựa chọn khác cho phần này nên không thể đổi.",
         "CHOICE_NOT_ALLOWED": "Lựa chọn này không hợp lệ hoặc không thuộc phạm vi bạn đã mua.",
-        "CHOICE_WINDOW_CLOSED": "Đã quá thời hạn chọn phần 3.",
+        "CHOICE_WINDOW_CLOSED": "Đã quá thời hạn chọn phần tự chọn.",
         "PART_GENERATING": "Phần này đang được tạo đề. Vui lòng đợi trong giây lát.",
         "PART_NOT_AWAITING": "Phần thi hiện không ở trạng thái chờ chọn.",
         "RATE_LIMITED": "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
@@ -681,7 +684,10 @@
     "product": {
       "attemptsGranted": "{count, plural, other {# lượt thi}}",
       "sectionTitle": "Thông tin bài thi",
-      "version": "Phiên bản v{version}"
+      "updatingVersion": "Đang tải quyền lợi và nội dung của phiên bản v{version}...",
+      "version": "Phiên bản v{version}",
+      "versionLoadErrorDescription": "Vui lòng thử lại để xem đúng quyền lợi và nội dung trước khi xác nhận mua.",
+      "versionLoadErrorTitle": "Chưa tải được thông tin phiên bản v{version}"
     },
     "refund": {
       "body": "Bài thi được cấp ngay sau khi giao dịch hoàn tất và không hỗ trợ hoàn tiền sau khi đã kích hoạt lượt thi.",
@@ -1272,6 +1278,7 @@
       "createNew": "Tạo đơn mới",
       "goMyExams": "Vào Bài thi của tôi",
       "toCatalog": "Về danh mục bài thi",
+      "viewPaymentStatus": "Xem trạng thái thanh toán",
       "viewReplacement": "Xem đơn thay thế {code}"
     },
     "adminNotice": {
@@ -1407,6 +1414,8 @@
     "paidChecking": "Đã nhận thanh toán cho đơn {code}. Bài thi đang được cấp cho tài khoản của bạn.",
     "paidCheckingSupport": "Nếu chờ quá lâu, liên hệ hỗ trợ qua {contact} và gửi kèm mã đơn {code}.",
     "paidCheckingSupportPending": "Nếu chờ quá lâu, hãy liên hệ hỗ trợ kèm mã đơn {code}. {pending}",
+    "pendingChecking": "Đang kiểm tra giao dịch thanh toán cho đơn {code}.",
+    "pendingCheckingDescription": "Một lần thanh toán trước đó chưa có kết quả cuối cùng và vẫn có thể về tiền. Chỉ thanh toán lại nếu bạn chắc chắn chưa bị trừ tiền.",
     "pendingHoldUntil": "Giữ giá tới {time}",
     "replacedBy": "Thay bằng đơn {code}",
     "staleDescription": "Không tải lại được dữ liệu; đang hiện bản đã tải lúc {time}.",
@@ -1450,7 +1459,7 @@
     },
     "afterStartChoices": {
       "chooseSubjects": "chọn đúng {count} trong {total} môn",
-      "deadlineNote": "Thời gian chọn: tối đa 15 phút kể từ lúc phần trước đóng. Quá thời gian mà chưa xác nhận thì lượt thi kết thúc, phần tự chọn được 0 điểm.",
+      "deadlineNote": "Thời gian chọn: tối đa 15 phút khi mở bước chọn nhánh. Quá thời gian mà chưa xác nhận thì lượt thi kết thúc, phần tự chọn được 0 điểm.",
       "timerNote": "Đồng hồ của phần tự chọn chỉ chạy khi bộ câu hỏi đã sẵn sàng.",
       "title": "Lựa chọn sẽ gặp trong bài"
     },
@@ -1503,16 +1512,6 @@
     "omittedGroupsLabel": "Nhóm tự luận tạm lược khỏi đề tự động:",
     "optional": "Tự chọn",
     "pageTitle": "Chuẩn bị làm bài",
-    "preChoice": {
-      "chooseSubjectsCount": "Chọn đúng {count} trong {total} môn",
-      "chooseSubjectsProgress": "Đã chọn {selected}/{total}",
-      "hintSelectOption": "Vui lòng chọn một phương án trước khi bắt đầu.",
-      "hintSelectSubjects": "Vui lòng chọn đủ {count} môn trước khi bắt đầu.",
-      "legend": "Phương án trước khi bắt đầu",
-      "selectedPathSummary": "Đường {code}",
-      "subjectLegend": "Chọn môn tự chọn",
-      "title": "Lựa chọn trước khi bắt đầu"
-    },
     "required": "Bắt buộc",
     "reviewBadge": "Bài ôn",
     "scope": {
@@ -1531,12 +1530,10 @@
     },
     "startCta": "Bắt đầu bài thi",
     "startErrors": {
-      "CHOICE_NOT_ALLOWED": "Lựa chọn hiện tại không hợp lệ hoặc không thuộc phạm vi bạn đã mua.",
       "NO_ATTEMPTS_LEFT": "Bạn đã dùng hết lượt của bài thi này.",
       "PREPARATION_STALE": "Quyền mở lượt thi đã thay đổi. Hãy tải lại thông tin và kiểm tra phương án trước khi bắt đầu.",
       "NO_SERVING_OPTION": "Các phương án bạn đã mua hiện không còn được phục vụ.",
       "RATE_LIMITED": "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
-      "SUBJECTS_INVALID": "Danh sách môn đã chọn chưa đúng số lượng hoặc không hợp lệ.",
       "generic": "Không thể bắt đầu bài thi lúc này. Vui lòng thử lại."
     },
     "structure": {
@@ -1594,6 +1591,23 @@
       "TIME_UP": "Hết giờ"
     },
     "endReasonUnknown": "Lượt thi đã kết thúc",
+    "evaluation": {
+      "columns": {
+        "blank": "Bỏ trống",
+        "correct": "Đúng",
+        "difficulty": "Mức độ",
+        "level": "Mức",
+        "partial": "Một phần",
+        "questionType": "Dạng câu",
+        "rate": "Tỷ lệ",
+        "total": "Số câu",
+        "wrong": "Sai"
+      },
+      "difficultyTitle": "Theo mức độ khó",
+      "provisional": "Tạm tính, còn {count} câu chờ chấm",
+      "questionTypesTitle": "Theo dạng câu",
+      "title": "Đánh giá lượt này"
+    },
     "errorDescription": "Kiểm tra kết nối mạng rồi thử lại.",
     "errorTitle": "Không tải được kết quả lượt thi",
     "eyebrow": "Kết quả lượt thi",
@@ -2016,7 +2030,6 @@
     "publicDeadline": "Hạn phản hồi công khai",
     "title": "Yêu cầu hỗ trợ",
     "newTitle": "Gửi yêu cầu hỗ trợ",
-    "reply": "Bổ sung thông tin",
     "contact": "Xem kênh liên hệ công khai",
     "closed": "Kênh này hiện chưa nhận tin hoặc tệp mới. Bạn vẫn có thể xem các yêu cầu đã gửi.",
     "session": "Đăng nhập bằng tài khoản học viên để xem yêu cầu của bạn.",
@@ -2046,6 +2059,7 @@
     "none": "Không liên kết",
     "description": "Mô tả (bắt buộc)",
     "text": "Nội dung bổ sung (bắt buộc)",
+    "replyPlaceholder": "Nhập nội dung trao đổi với bộ phận hỗ trợ…",
     "invalid": "Điền trường bắt buộc. Nội dung tối đa 8.000 ký tự.",
     "files": "Minh chứng (không bắt buộc)",
     "filesFull": "Đã đủ 3 tệp",
@@ -2109,7 +2123,7 @@
   },
   "ai": {
     "status": {
-      "generating": "Đang tạo…",
+      "generating": "AI đang soạn nội dung, chờ trong giây lát…",
       "updating": "Đang cập nhật",
       "serviceError": "Lỗi dịch vụ",
       "updateFailed": "Không cập nhật được",
@@ -2203,11 +2217,19 @@
       "UNPRACTICED": "Chưa luyện"
     },
     "missing": {
-      "questionsOnly": "{sample}/{required} câu khác nhau qua {attempts, plural, other {# lượt}}, cần thêm {missingQuestions} câu mới.",
-      "attemptsOnly": "{sample}/{required} câu khác nhau qua {attempts, plural, other {# lượt}}, cần thêm {missingAttempts} lượt khác có câu mới.",
-      "questionsAndAttempts": "{sample}/{required} câu khác nhau qua {attempts, plural, other {# lượt}}, cần thêm {missingQuestions} câu mới và {missingAttempts} lượt đóng góp.",
-      "strand": "Chưa đủ độ phủ để đánh giá cả môn: mạch {name} có {actual}/{required} câu, cần thêm {missing} câu.",
-      "coverageUnknown": "Chưa đủ dữ liệu: chưa xác định được độ phủ."
+      "lead": "Cần làm thêm trước khi hệ thống chọn được phần cần ôn",
+      "subjectColumn": "Môn",
+      "haveColumn": "Hiện có",
+      "needColumn": "Cần thêm",
+      "needPrefix": "Cần thêm",
+      "have": "{sample}/{required} câu · {attempts} lượt làm",
+      "needQuestions": "{count} câu mới",
+      "needAttempts": "{count} lượt làm",
+      "needStrands": "{count} mạch chưa đủ",
+      "needCoverageUnknown": "chưa xác định được độ phủ",
+      "showStrands": "Xem {count} mạch chưa đủ",
+      "hideStrands": "Ẩn {count} mạch chưa đủ",
+      "strandItem": "{name}: {actual}/{required} câu, cần thêm {missing}"
     },
     "focus": {
       "title": "Nên ôn gì trước?",
@@ -2229,8 +2251,10 @@
         "observation": "Quan sát",
         "whyPriority": "Ưu tiên",
         "nextAction": "Làm ngay",
-        "selfCheck": "Tự kiểm"
+        "selfCheck": "Tự kiểm",
+        "practicePlan": "Luyện tiếp"
       },
+      "trendLabel": "Nhận xét xu hướng (AI)",
       "strengthKeepUp": "Gợi ý duy trì",
       "notEnoughMissing": "Còn thiếu",
       "notEnoughNextStep": "Việc nên làm"
@@ -2289,6 +2313,7 @@
         "blank": "Trống",
         "partial": "Một phần",
         "accuracy": "Tỷ lệ đúng",
+        "level": "Mức",
         "label": "Nhãn"
       },
       "topicColumns": {
@@ -2297,10 +2322,89 @@
         "correct": "Đúng",
         "partial": "Một phần",
         "blank": "Trống",
+        "level": "Mức",
         "label": "Nhãn",
         "basis": "Câu căn cứ"
       },
       "empty": "Chưa có thống kê chi tiết trong phạm vi này."
+    },
+    "levels": {
+      "EXCELLENT": "Rất tốt",
+      "GOOD": "Tốt",
+      "FAIR": "Khá",
+      "AVERAGE": "Trung bình",
+      "WEAK": "Yếu",
+      "VERY_WEAK": "Rất yếu",
+      "NOT_ENOUGH": "Chưa đủ dữ liệu đánh giá",
+      "withRate": "{level} · {rate}",
+      "withRange": "{level} · {rate} (khoảng {low}–{high}%)"
+    },
+    "examLevel": {
+      "label": "Mức kỳ thi",
+      "notEnough": "Chưa đủ dữ liệu đánh giá kỳ thi",
+      "missingSubjects": "Thiếu: {subjects}"
+    },
+    "questionTypes": {
+      "SINGLE_CHOICE": "Một đáp án",
+      "MULTIPLE_CHOICE": "Nhiều đáp án",
+      "TRUE_FALSE": "Đúng/Sai",
+      "SHORT_ANSWER": "Trả lời ngắn",
+      "CLOZE": "Điền khuyết",
+      "MATCHING": "Ghép nối",
+      "ESSAY": "Tự luận"
+    },
+    "difficultyLevels": {
+      "NB": "Nhận biết",
+      "TH": "Thông hiểu",
+      "VD": "Vận dụng",
+      "VDC": "Vận dụng cao",
+      "UNASSIGNED": "Chưa gán mức độ"
+    },
+    "questionTypeStats": {
+      "title": "Theo dạng câu",
+      "tableLabel": "Bảng thống kê theo dạng câu",
+      "needMore": "cần thêm {count} câu",
+      "columns": {
+        "questionType": "Dạng câu",
+        "sample": "Mẫu",
+        "correct": "Đúng",
+        "partial": "Một phần",
+        "wrong": "Sai",
+        "rate": "Tỷ lệ",
+        "level": "Mức",
+        "label": "Nhãn"
+      }
+    },
+    "difficultyStats": {
+      "title": "Theo mức độ khó",
+      "tableLabel": "Bảng thống kê theo mức độ khó",
+      "columns": {
+        "difficulty": "Mức độ",
+        "sample": "Mẫu",
+        "correct": "Đúng",
+        "rate": "Tỷ lệ",
+        "level": "Mức"
+      }
+    },
+    "stability": {
+      "label": "Ổn định",
+      "STEADY": "Ổn định",
+      "VARIABLE": "Dao động",
+      "ERRATIC": "Thất thường",
+      "NOT_ENOUGH": "Chưa đủ lượt",
+      "withPoints": "{status} · lệch {points} điểm %"
+    },
+    "trend": {
+      "label": "Xu hướng",
+      "IMPROVING": "Tiến bộ",
+      "DECLINING": "Đi xuống",
+      "FLAT": "Giữ mức",
+      "NOT_ENOUGH": "Chưa đủ lượt",
+      "withPoints": "{status} · {points} điểm % so với nửa đầu"
+    },
+    "practicePlan": {
+      "label": "Luyện tiếp",
+      "questionCount": "{count, plural, other {# câu}}"
     }
   }
 }

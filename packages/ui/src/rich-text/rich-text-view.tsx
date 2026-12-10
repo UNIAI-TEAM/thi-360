@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { cn } from "../lib/cn";
+import { annotateContentImages } from "../lib/image-ink";
 import { renderMath } from "./math-render";
 import { sanitizeQuestionHtml } from "./sanitize";
 import "./rich-text.css";
@@ -98,6 +99,7 @@ export function RichTextView({ html, allowImages = true, blankNumbers, className
     renderMath(rootRef.current);
     renderBlanks(rootRef.current, resolvedBlankNumbers);
     renderQuoteLineNumbers(rootRef.current);
+    return annotateContentImages(rootRef.current);
   }, [sanitized, resolvedBlankNumbers]);
 
   // Cùng một đối tượng `__html` giữa các lần render: React 19 gán lại innerHTML nếu đối tượng mới, xóa công thức KaTeX

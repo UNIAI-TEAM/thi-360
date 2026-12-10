@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { readListReturnUrl } from "@/lib/list-return";
 import { renderWithProviders } from "@/test/render";
 import { SupportList } from "./list";
 import { supportApi } from "./submission";
@@ -230,4 +231,18 @@ it("shows EmptyState for empty tickets and error state with retry", async () => 
 
   expect(await screen.findByText("Bạn chưa gửi yêu cầu hỗ trợ nào.")).toBeVisible();
   expect(screen.queryByRole("link", { name: "Gửi yêu cầu" })).toBeNull();
+});
+
+it("UNI-3209: ghi lại URL danh sách hỗ trợ đã lọc theo trạng thái và tab biên nhận", async () => {
+  window.sessionStorage.clear();
+  vi.stubGlobal("fetch", async () => Response.json({ items: [], nextCursor: null }));
+  history.replaceState(null, "", "/account/support?state=RESOLVED");
+
+  const view = renderWithProviders(<SupportList owner="learner" api={supportApi(null)} intake={true} />);
+  await screen.findByText("Không có yêu cầu nào ở trạng thái này.");
+  expect(readListReturnUrl("/account/support")).toBe("/account/support?state=RESOLVED");
+
+  history.replaceState(null, "", "/account/support?view=receipts");
+  view.rerender(<SupportList owner="learner" api={supportApi(null)} intake={true} />);
+  await waitFor(() => expect(readListReturnUrl("/account/support")).toBe("/account/support?view=receipts"));
 });

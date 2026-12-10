@@ -19,14 +19,15 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
+import vn.unicom.thi360.ai.spi.AiReportSource;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.commerce.spi.CashDestinationFields;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.*;
 import vn.unicom.thi360.reporting.ledger.JdbcCashLedger;
-import vn.unicom.thi360.reporting.metric.*;
 import vn.unicom.thi360.shared.api.*;
 import vn.unicom.thi360.shared.security.Realm;
+import vn.unicom.thi360.support.spi.SupportReportSource;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -39,9 +40,7 @@ abstract class ReportComponentFixture {
     @org.springframework.boot.test.context.TestConfiguration
     @EnableTransactionManagement(proxyTargetClass=true)
     @Import({AppliedReports.class,ReportController.class,ReportSources.class,ReportLearning.class,SnapshotOrderEvidence.class,JdbcCashLedger.class,
-            LedgerCashSelection.class,OriginalCashFields.class,CurrentCashSourceRead.class,CashSourceReportController.class,
-            IncidentReportEvidence.class,IncidentExportEvidence.class,
-            MetricSnapshotReader.class,MetricFactHistory.class,MetricEventConsumer.class,OperationalMetricProjection.class})
+            LedgerCashSelection.class,OriginalCashFields.class,CurrentCashSourceRead.class,CashSourceReportController.class})
     static class Config {
         @Bean(initMethod="start",destroyMethod="stop") PostgreSQLContainer<?> pg() { return new PostgreSQLContainer<>("postgres:16-alpine"); }
         @Bean DataSource dataSource(PostgreSQLContainer<?> pg) {
@@ -60,9 +59,8 @@ abstract class ReportComponentFixture {
         }
         @Bean CashDestinationFields fieldPolicy() { return mock(CashDestinationFields.class); }
         @Bean AuditRecorder audit() { return mock(AuditRecorder.class); }
-        @Bean vn.unicom.thi360.reporting.metric.AiTaskUsageSource measuredAi() {
-            return mock(vn.unicom.thi360.reporting.metric.AiTaskUsageSource.class);
-        }
+        @Bean AiReportSource aiSource() { return mock(AiReportSource.class); }
+        @Bean SupportReportSource supportSource() { return mock(SupportReportSource.class); }
         @Bean ReportSourceBindings.OrderVisibility orderPolicy() { return mock(ReportSourceBindings.OrderVisibility.class); }
     }
     @Autowired ReportController controller;
@@ -76,7 +74,8 @@ abstract class ReportComponentFixture {
     @Autowired DataSourceTransactionManager tx;
     @Autowired OperationsAccess access;
     @Autowired ReportSourceBindings.OrderVisibility policy;
-    @Autowired MetricFactHistory history;
+    @Autowired AiReportSource aiSource;
+    @Autowired SupportReportSource supportSource;
     static final String ROOT = "/api/v1/admin/reports";
     static final Instant DAY = Instant.parse("2020-12-02T01:00:00Z");
     final Session owner = new Session(UUID.randomUUID(),Realm.APP,"test");
@@ -84,7 +83,9 @@ abstract class ReportComponentFixture {
     final Map<UUID,Long> visible = new HashMap<>();
     MockMvc http;
     @BeforeEach void setup() {
-        reset(access,policy,fieldPolicy);
+        reset(access,policy,fieldPolicy,aiSource,supportSource);
+        when(aiSource.summarize(any(),any(),any(),any())).thenReturn(new AiReportSource.Summary(0,0,0,0,0,0));
+        when(supportSource.summarize(any(),any(),any(),anyBoolean(),anySet())).thenReturn(new SupportReportSource.Summary(0,0,0,0));
         when(access.currentSession()).thenReturn(owner);
         when(access.reportGroups(owner)).thenReturn(EnumSet.allOf(MetricGroup.class));
         when(access.scopeVersion(owner)).thenReturn(1L);
@@ -145,7 +146,12 @@ abstract class ReportComponentFixture {
                 UUID.randomUUID(),original.transition,"REVERSAL",amount,time));
     }
     long advance() {
-        return db.queryForObject("UPDATE reporting.cash_checkpoint SET watermark=watermark+1 WHERE singleton RETURNING watermark",Long.class);
+        return db.queryForObject("""
+                UPDATE reporting.cash_checkpoint
+                SET watermark=watermark+1,
+                    synced_at=GREATEST(COALESCE(synced_at, '-infinity'::timestamptz), statement_timestamp())
+                WHERE singleton RETURNING watermark
+                """,Long.class);
     }
     void movement(UUID order,UUID payment,UUID refund,UUID id,UUID correction,String kind,long vnd,Instant when) {
         fieldGrants.put(id,Set.of(refund==null ? CashDestinationFields.Field.PAYMENT_AMOUNT_VND :

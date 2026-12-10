@@ -150,7 +150,7 @@ test.describe("Luồng chuẩn bị & làm bài (AC-1, AC-9, AC-13, AC-33)", () 
     await context.addCookies(cookies);
 
     const { entitlementId } = await purchaseExamViaUi(page, "DS-BCA-FULL-MINI");
-    const attemptId = await startAttemptFromPrepare(page, entitlementId, { preChoiceCode: "CA1" });
+    const attemptId = await startAttemptFromPrepare(page, entitlementId);
 
     try {
       await answerCurrentUnit(page);

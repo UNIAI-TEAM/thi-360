@@ -3,8 +3,8 @@
 import { BrandLogo, Button, cn, focusRing } from "@thi360/ui";
 import { Clock, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { ListReturnLink } from "@/components/list-return-link";
 import { studentContainer } from "@/lib/styles";
 import { type AttemptShortage, type AttemptStateLoader, type AttemptStateResponse, loadAttemptState } from "./api";
 import { type AbortReason, type AutoRetry, type AutoRetryDecision, nextAutoRetry } from "./auto-retry";
@@ -333,12 +333,12 @@ export function PreparingScreen({
             <p className="text-caption text-text-muted">
               {t.rich("reassureNote", {
                 myExams: (chunks) => (
-                  <Link
-                    href="/home"
+                  <ListReturnLink
+                    listPath="/home"
                     className={cn("font-semibold text-primary-text hover:underline", focusRing)}
                   >
                     {chunks}
-                  </Link>
+                  </ListReturnLink>
                 ),
               })}
             </p>
@@ -387,7 +387,7 @@ export function PreparingScreen({
             )}
 
             <Button asChild variant="secondary" className="mt-2 h-11">
-              <Link href="/home">{t("backToMyExams")}</Link>
+              <ListReturnLink listPath="/home">{t("backToMyExams")}</ListReturnLink>
             </Button>
           </section>
         )}
@@ -432,7 +432,7 @@ export function PreparingScreen({
 
             <div className="mt-1 flex flex-wrap justify-center gap-3">
               <Button asChild variant="secondary" className="h-11">
-                <Link href="/home">{t("backToMyExams")}</Link>
+                <ListReturnLink listPath="/home">{t("backToMyExams")}</ListReturnLink>
               </Button>
               {onRetry && (
                 <Button

@@ -113,6 +113,13 @@
     <string name="result_stats_title">Question statistics</string>
     <string name="result_stats_wrong">Wrong</string>
 
+    <string name="result_evaluation_title">This attempt evaluation</string>
+    <string name="result_evaluation_provisionalNote" tools:ignore="PluralsCandidate">Provisional, %1$d questions pending review</string>
+    <string name="result_evaluation_byQuestionType">By question type</string>
+    <string name="result_evaluation_byDifficulty">By difficulty</string>
+    <string name="result_evaluation_colTotal">Questions</string>
+    <string name="result_evaluation_colRate">Rate</string>
+
     <string name="result_subjects_columns_blank">Blank</string>
     <string name="result_subjects_columns_correct">Correct</string>
     <string name="result_subjects_columns_partial">Partial</string>

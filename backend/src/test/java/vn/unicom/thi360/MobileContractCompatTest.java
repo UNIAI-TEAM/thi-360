@@ -92,12 +92,12 @@ class MobileContractCompatTest {
     }
 
     /**
-     * Trường bỏ có chủ đích so với bản ghim UNI-2820:
+     * Trường/schema bỏ có chủ đích so với bản ghim UNI-2820:
      * <ul>
-     *   <li>{@code blankNumberStart} (UNI-3078): số ô trống của câu chùm lấy theo số câu con khi trộn câu; app cũ thiếu
-     *       trường thì tự đánh từ 1 như trước, app mới không đọc trường này.</li>
-     *   <li>{@code resultView} và {@code DetailBenefits.practice} (UNI-3087 / UNI-3105, R-11B &amp; R-13): gỡ thiết lập
-     *       mức xem kết quả (mọi lượt đã chấm luôn xem đủ điểm, đáp án, lời giải) và quyền lợi Ôn luyện bổ sung.</li>
+     *   <li>{@code blankNumberStart} (UNI-3078): số ô trống của câu chùm lấy theo số câu con khi trộn câu.</li>
+     *   <li>{@code resultView} và {@code DetailBenefits.practice} (UNI-3105): gỡ Mức xem kết quả và Ôn luyện bổ sung.</li>
+     *   <li>{@code preChoice} / {@code PreChoiceInput} / {@code PreChoiceView} (UNI-3180): mọi đề đều chọn nhánh sau
+     *       khi vào làm bài ({@code AFTER_START}), không còn bước chọn trước khi bắt đầu.</li>
      * </ul>
      */
     private static final Set<String> INTENTIONAL_REMOVALS = Set.of(
@@ -110,7 +110,11 @@ class MobileContractCompatTest {
             "components.schemas.DetailBenefits.properties: missing property practice",
             "components.schemas.OrderDetail.properties: missing property resultView",
             "components.schemas.OrderItemView.properties: missing property resultView",
-            "components.schemas.ProductDetail.properties: missing property resultView");
+            "components.schemas.ProductDetail.properties: missing property resultView",
+            "components.schemas.AttemptPrepareResponse.properties: missing property preChoice",
+            "components.schemas.StartAttemptRequest.properties: missing property preChoice",
+            "components.schemas: missing schema PreChoiceInput",
+            "components.schemas: missing schema PreChoiceView");
 
     @Test
     void currentMobileContractIsBackwardCompatibleWithPinnedUni2820AndExposesTsaOptionalFields() throws Exception {

@@ -3253,6 +3253,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/support/tickets/{ticket}/outage-assessment/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTicketOutageGrants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -5659,6 +5675,7 @@ export interface components {
             versionNo: number;
         };
         AssigneeOption: {
+            avatarUrl?: string;
             displayName?: string;
             emailMasked?: string;
             /** Format: uuid */
@@ -5766,6 +5783,68 @@ export interface components {
             name?: string;
             /** Format: int32 */
             toPosition?: number;
+        };
+        /** @description Đánh giá năng lực cho riêng lượt thi này (R-17, R-18; không có nhãn Wilson hay cận Wilson) */
+        AttemptEvaluation: {
+            /** Format: int32 */
+            blank?: number;
+            /** Format: int32 */
+            correct?: number;
+            difficultyStats?: components["schemas"]["AttemptEvaluationDifficultyStat"][];
+            level?: components["schemas"]["AttemptEvaluationLevel"];
+            /** Format: int32 */
+            partial?: number;
+            /** Format: int32 */
+            pendingReview?: number;
+            questionTypeStats?: components["schemas"]["AttemptEvaluationQuestionTypeStat"][];
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            wrong?: number;
+        };
+        AttemptEvaluationDifficultyStat: {
+            /** Format: int32 */
+            blank?: number;
+            /** Format: int32 */
+            correct?: number;
+            level?: components["schemas"]["AttemptEvaluationLevel"];
+            /** @enum {string} */
+            levelCode?: "NB" | "TH" | "VD" | "VDC" | "UNASSIGNED";
+            /** Format: uuid */
+            levelItemId?: string;
+            nameEn?: string;
+            nameVi?: string;
+            /** Format: int32 */
+            partial?: number;
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            wrong?: number;
+        };
+        AttemptEvaluationLevel: {
+            /** @enum {string} */
+            code?: "EXCELLENT" | "GOOD" | "FAIR" | "AVERAGE" | "WEAK" | "VERY_WEAK" | "NOT_ENOUGH";
+            /** Format: double */
+            rate?: number;
+        };
+        AttemptEvaluationQuestionTypeStat: {
+            /** Format: int32 */
+            blank?: number;
+            /** Format: int32 */
+            correct?: number;
+            level?: components["schemas"]["AttemptEvaluationLevel"];
+            /** Format: int32 */
+            partial?: number;
+            /** @enum {string} */
+            questionType?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CLOZE" | "MATCHING" | "ESSAY";
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            wrong?: number;
         };
         AttemptExplanationsResponse: {
             /** Format: uuid */
@@ -5881,7 +5960,7 @@ export interface components {
         };
         /** @description Thông tin chuẩn bị trước khi bắt đầu lượt thi (LT §5.1) */
         AttemptPrepareResponse: {
-            /** @description Lựa chọn sẽ gặp sau khi vào làm (phần mở muộn) */
+            /** @description Lựa chọn sẽ gặp sau khi vào làm bài */
             afterStartChoices: components["schemas"]["AfterStartChoiceView"][];
             /** @description Các định dạng đáp án có trong đề */
             answerFormats: string[];
@@ -5932,8 +6011,6 @@ export interface components {
             partCode?: string;
             /** @description Danh sách phần theo thứ tự cố định của bài */
             parts: components["schemas"]["PreparePartView"][];
-            /** @description Lựa chọn cần quyết định trước khi bắt đầu; null nếu không cần */
-            preChoice?: components["schemas"]["PreChoiceView"];
             /** @description Dấu chuẩn bị lượt thi do máy chủ cấp */
             preparationToken?: string;
             /** @description Phạm vi bài thi: FULL, PART hay SUBJECT */
@@ -5978,6 +6055,8 @@ export interface components {
             displayScore?: number;
             /** @enum {string} */
             endReason?: "SUBMITTED" | "TIME_UP" | "CHOICE_TIMEOUT" | "FAULT_CLOSED";
+            /** @description Đánh giá năng lực cho riêng lượt thi này (R-17); vắng mặt khi lượt lỗi hoặc chưa có câu đã chấm */
+            evaluation?: components["schemas"]["AttemptEvaluation"];
             /** Format: uuid */
             examId?: string;
             examKindCode?: string;
@@ -7925,6 +8004,7 @@ export interface components {
             priorities?: components["schemas"]["PriorityItem"][];
             strengths?: components["schemas"]["StrengthItem"][];
             summary?: string;
+            trend?: string;
         };
         CommentaryOutputDto: {
             content?: components["schemas"]["CommentaryOutput"];
@@ -10768,8 +10848,16 @@ export interface components {
             code?: string;
             /** Format: date-time */
             createdAt?: string;
+            creatorName?: string;
+            /** @enum {string} */
+            creatorRealm?: "APP" | "MASTER";
+            creatorUsername?: string;
+            defaultIntakeQueue?: boolean;
             /** Format: uuid */
             incidentId?: string;
+            /** Format: int64 */
+            linkedTicketCount?: number;
+            queueCode?: string;
             title?: string;
         };
         IncidentCreated: {
@@ -11510,6 +11598,28 @@ export interface components {
             state: "PENDING_PAYMENT" | "PAID" | "FULFILLED" | "EXPIRED" | "REPLACED" | "CANCELLED" | "REFUNDED";
             /** Format: int64 */
             voucherDiscountVnd: number;
+        };
+        OutageGrantOption: {
+            alreadyApplied?: boolean;
+            /** Format: int32 */
+            attemptsRemaining?: number;
+            /** Format: int32 */
+            attemptsTotal?: number;
+            /** Format: date-time */
+            currentDeadline?: string;
+            /** @enum {string} */
+            deadlineKind?: "LIMITED" | "UNBOUNDED" | "UNVERIFIED";
+            examCode?: string;
+            examName?: string;
+            /** Format: uuid */
+            grantId?: string;
+            /** Format: date-time */
+            grantedAt?: string;
+            orderCode?: string;
+            revoked?: boolean;
+            /** @enum {string} */
+            sourceKind?: "PURCHASE" | "CLASS" | "COMPENSATION";
+            suggested?: boolean;
         };
         PageDeskMessage: {
             items: components["schemas"]["DeskMessage"][];
@@ -12434,6 +12544,25 @@ export interface components {
             /** Format: uuid */
             questionId?: string;
         };
+        PracticeAnalysisDifficultyStat: {
+            /** Format: int32 */
+            correct?: number;
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
+            /** @enum {string} */
+            levelCode?: "NB" | "TH" | "VD" | "VDC" | "UNASSIGNED";
+            /** Format: uuid */
+            levelItemId?: string;
+            nameEn?: string;
+            nameVi?: string;
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            sampleQuestions?: number;
+        };
+        PracticeAnalysisExamLevel: {
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
+            missingSubjects?: components["schemas"]["PracticeAnalysisMissingSubject"][];
+        };
         PracticeAnalysisFilters: {
             availableKinds?: components["schemas"]["PracticeAnalysisKindOption"][];
             availableSubjects?: components["schemas"]["PracticeAnalysisSubjectOption"][];
@@ -12448,8 +12577,10 @@ export interface components {
             correctCount?: number;
             kind?: string;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             /** Format: int32 */
             partialCount?: number;
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             /** Format: int32 */
             sampleAttemptCount?: number;
             /** Format: int32 */
@@ -12508,6 +12639,16 @@ export interface components {
             /** Format: double */
             wilsonUpper?: number;
         };
+        PracticeAnalysisLevelView: {
+            /** @enum {string} */
+            code?: "EXCELLENT" | "GOOD" | "FAIR" | "AVERAGE" | "WEAK" | "VERY_WEAK" | "NOT_ENOUGH";
+            /** Format: double */
+            rate?: number;
+            /** Format: double */
+            wilsonLower?: number;
+            /** Format: double */
+            wilsonUpper?: number;
+        };
         PracticeAnalysisMilestone: {
             fromLabel?: string;
             targetCode?: string;
@@ -12528,11 +12669,41 @@ export interface components {
             requiredCount?: number;
             strandKey?: string;
         };
+        PracticeAnalysisMissingStrandRef: {
+            /** Format: int32 */
+            missingCount?: number;
+            name?: string;
+            strandKey?: string;
+        };
+        PracticeAnalysisMissingSubject: {
+            code?: string;
+            nameEn?: string;
+            nameVi?: string;
+            /** @enum {string} */
+            reason?: "NOT_ENOUGH" | "NOT_PRACTICED";
+            /** Format: uuid */
+            subjectItemId?: string;
+        };
         PracticeAnalysisNotice: {
             code?: string;
             params?: {
                 [key: string]: Record<string, never>;
             };
+        };
+        PracticeAnalysisPracticePlan: {
+            coverageUnknown?: boolean;
+            /** @enum {string} */
+            kind?: "PRACTICE" | "FILL_GAP";
+            /** @enum {string} */
+            levelCode?: "NB" | "TH" | "VD" | "VDC";
+            /** Format: int32 */
+            missingAttempts?: number;
+            /** Format: int32 */
+            missingQuestions?: number;
+            missingStrands?: components["schemas"]["PracticeAnalysisMissingStrandRef"][];
+            /** Format: int32 */
+            questionCount?: number;
+            questionTypes?: ("SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CLOZE" | "MATCHING" | "ESSAY")[];
         };
         PracticeAnalysisProgressPoint: {
             /** Format: double */
@@ -12565,6 +12736,24 @@ export interface components {
             /** Format: int32 */
             wrongCount?: number;
         };
+        PracticeAnalysisQuestionTypeStat: {
+            /** Format: int32 */
+            correct?: number;
+            label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
+            /** Format: int32 */
+            missingQuestions?: number;
+            /** Format: int32 */
+            partial?: number;
+            /** @enum {string} */
+            questionType?: "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CLOZE" | "MATCHING" | "ESSAY";
+            /** Format: double */
+            rate?: number;
+            /** Format: int32 */
+            sampleQuestions?: number;
+            /** Format: int32 */
+            wrong?: number;
+        };
         /** @description Kết quả phân tích luyện thi của học viên theo kỳ thi, phạm vi và khoảng thời gian (R-8, R-9) */
         PracticeAnalysisResponse: {
             /** Format: uuid */
@@ -12572,20 +12761,35 @@ export interface components {
             /** Format: date-time */
             computedAt?: string;
             crossSubjectPriorityEnabled?: boolean;
+            difficultyStats?: components["schemas"]["PracticeAnalysisDifficultyStat"][];
+            examLevel?: components["schemas"]["PracticeAnalysisExamLevel"];
             filters?: components["schemas"]["PracticeAnalysisFilters"];
             focusItems?: components["schemas"]["PracticeAnalysisFocusItem"][];
             fullExamScores?: components["schemas"]["PracticeAnalysisFullScore"][];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             notices?: components["schemas"]["PracticeAnalysisNotice"][];
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             progress?: components["schemas"]["PracticeAnalysisProgressPoint"][];
+            questionTypeStats?: components["schemas"]["PracticeAnalysisQuestionTypeStat"][];
             /** Format: date-time */
             rangeFrom?: string;
             /** Format: int32 */
             ruleVersion?: number;
             scopeLabel?: components["schemas"]["PracticeAnalysisLabel"];
+            stability?: components["schemas"]["PracticeAnalysisStability"];
             strengthItems?: components["schemas"]["PracticeAnalysisStrengthItem"][];
             subjectStats?: components["schemas"]["PracticeAnalysisSubjectRow"][];
             summary?: components["schemas"]["PracticeAnalysisSummary"];
             topicStats?: components["schemas"]["PracticeAnalysisTopicRow"][];
+            trend?: components["schemas"]["PracticeAnalysisTrend"];
+        };
+        PracticeAnalysisStability: {
+            /** Format: int32 */
+            attemptCount?: number;
+            /** @enum {string} */
+            code?: "STEADY" | "VARIABLE" | "ERRATIC" | "NOT_ENOUGH";
+            /** Format: double */
+            stdDevPoints?: number;
         };
         PracticeAnalysisStrand: {
             covered?: boolean;
@@ -12602,6 +12806,7 @@ export interface components {
             correctCount?: number;
             kind?: string;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             /** Format: int32 */
             sampleAttemptCount?: number;
             /** Format: int32 */
@@ -12640,9 +12845,11 @@ export interface components {
             /** Format: int32 */
             countableCount?: number;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             mandatory?: boolean;
             /** Format: int32 */
             partialCount?: number;
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             practiceStatus?: string;
             /** Format: int32 */
             sampleAttemptCount?: number;
@@ -12719,8 +12926,10 @@ export interface components {
             /** Format: int32 */
             countableCount?: number;
             label?: components["schemas"]["PracticeAnalysisLabel"];
+            level?: components["schemas"]["PracticeAnalysisLevelView"];
             /** Format: int32 */
             partialCount?: number;
+            practicePlan?: components["schemas"]["PracticeAnalysisPracticePlan"];
             /** Format: int32 */
             sampleAttemptCount?: number;
             /** Format: int32 */
@@ -12733,21 +12942,17 @@ export interface components {
             /** Format: int32 */
             wrongCount?: number;
         };
-        PreChoiceInput: {
-            /** @description Mã phương án hoặc mã tổ hợp đã chọn */
-            optionCode: string;
-            /** @description Danh sách mã môn nếu phương án yêu cầu chọn N trong M môn */
-            subjectCodes?: string[];
-        };
-        PreChoiceView: {
-            kind?: string;
-            options?: components["schemas"]["ChoiceOptionView"][];
-            partCode?: string;
-            preselectedCode?: string;
+        PracticeAnalysisTrend: {
+            /** Format: int32 */
+            attemptCount?: number;
+            /** @enum {string} */
+            code?: "IMPROVING" | "DECLINING" | "FLAT" | "NOT_ENOUGH";
+            /** Format: double */
+            deltaPoints?: number;
         };
         PreparePartView: {
             /** @enum {string} */
-            choiceTiming?: "NONE" | "PRE_START" | "AFTER_START";
+            choiceTiming?: "NONE" | "AFTER_START";
             /** Format: int32 */
             durationMinutes?: number;
             maxPoints?: number;
@@ -12975,6 +13180,7 @@ export interface components {
             focus?: string;
             nextAction?: string;
             observation?: string;
+            practicePlan?: string;
             selfCheck?: string;
             /** Format: uuid */
             targetId?: string;
@@ -13121,6 +13327,8 @@ export interface components {
              * @example 0912345678
              */
             phone?: string | null;
+            /** @description Tên các vai trò đang hoạt động của tài khoản; bỏ qua khi không có vai trò */
+            roles?: string[];
             /** @description Tên đăng nhập, chỉ đọc */
             username: string;
         };
@@ -14452,8 +14660,6 @@ export interface components {
              * @description Id quyền dùng bài thi
              */
             entitlementId: string;
-            /** @description Lựa chọn trước khi bắt đầu (nếu bài có phần chọn trước) */
-            preChoice?: components["schemas"]["PreChoiceInput"];
             preparationToken?: string;
         };
         /** @description Kết quả khởi tạo hoặc nối lại lượt thi (LT §5.2) */
@@ -14814,6 +15020,19 @@ export interface components {
             scopeId?: string;
             /** @enum {string} */
             status?: "APPLIED" | "ALREADY_APPLIED" | "UNCHANGED";
+        };
+        TicketOutageGrantsResponse: {
+            grants?: components["schemas"]["OutageGrantOption"][];
+            incidentCode?: string;
+            /** Format: date-time */
+            incidentCreatedAt?: string;
+            /** Format: uuid */
+            incidentId?: string;
+            /** Format: date-time */
+            incidentLostAt?: string;
+            /** Format: date-time */
+            incidentRestoredAt?: string;
+            incidentTitle?: string;
         };
         TicketReceipt: {
             code?: string;
@@ -46046,6 +46265,136 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listTicketOutageGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketOutageGrantsResponse"];
+                };
             };
             /** @description Bad Request */
             400: {

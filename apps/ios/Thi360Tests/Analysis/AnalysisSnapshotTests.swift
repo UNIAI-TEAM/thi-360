@@ -218,7 +218,7 @@ final class AnalysisSnapshotTests: XCTestCase {
 
             let sink = light.sink
             if locale == .vi {
-                XCTAssertEqual(sink.nodes["commentary.generating.generatingLabel"]?.label, "Đang tạo…")
+                XCTAssertEqual(sink.nodes["commentary.generating.generatingLabel"]?.label, "AI đang soạn nội dung, chờ trong giây lát…")
                 XCTAssertEqual(sink.nodes["commentary.updating.updatingBadge"]?.label, "Đang cập nhật")
                 XCTAssertEqual(sink.nodes["commentary.failed.serviceErrorLabel"]?.label, "Lỗi dịch vụ")
                 XCTAssertEqual(sink.nodes["commentary.failed-with-previous.updateFailedBadge"]?.label, "Không cập nhật được")
@@ -228,7 +228,7 @@ final class AnalysisSnapshotTests: XCTestCase {
                 XCTAssertEqual(sink.nodes["commentary.no-benefit.noBenefitTitle"]?.label, "Chưa có quyền dùng AI")
                 XCTAssertEqual(sink.nodes["commentary.not-enough-data.notEnoughDataTitle"]?.label, "Chưa đủ dữ liệu")
             } else {
-                XCTAssertEqual(sink.nodes["commentary.generating.generatingLabel"]?.label, "Generating…")
+                XCTAssertEqual(sink.nodes["commentary.generating.generatingLabel"]?.label, "AI is writing this, just a moment…")
                 XCTAssertEqual(sink.nodes["commentary.updating.updatingBadge"]?.label, "Updating")
                 XCTAssertEqual(sink.nodes["commentary.failed.serviceErrorLabel"]?.label, "Service error")
                 XCTAssertEqual(sink.nodes["commentary.failed-with-previous.updateFailedBadge"]?.label, "Could not update")
@@ -315,6 +315,488 @@ final class AnalysisSnapshotTests: XCTestCase {
             )
             XCTAssertNotNil(chartShot.sink.nodes["analysis.progress.chart"])
             XCTAssertNotNil(chartShot.sink.nodes["analysis.progress.milestone.0"])
+        }
+    }
+
+    private func decodeCr1Analysis(_ filename: String) throws -> PracticeAnalysisModel {
+        let url = ContractFixtureLoader.repoRootURL
+            .appendingPathComponent("contracts/fixtures/cr1/\(filename)")
+        return try JSONDecoder().decode(PracticeAnalysisModel.self, from: Data(contentsOf: url))
+    }
+
+    private func decodeCr1Commentary(_ filename: String) throws -> AiOutput<AnalysisCommentaryContent> {
+        let url = ContractFixtureLoader.repoRootURL
+            .appendingPathComponent("contracts/fixtures/cr1/\(filename)")
+        let content = try JSONDecoder().decode(AnalysisCommentaryContent.self, from: Data(contentsOf: url))
+        return AiOutput(
+            id: "f7b3712e-02d1-4799-bde1-2ec51858490f",
+            createdAt: FlexibleISO8601DateTranscoder.parse("2026-12-10T03:05:00Z"),
+            createdAtRaw: "2026-12-10T03:05:00Z",
+            content: content,
+            underReview: false
+        )
+    }
+
+    func testCr1StatesAndLegacyCompatibilityInLightDarkViAndEn() throws {
+        let subjectEnough = try decodeCr1Analysis("subject-enough.json")
+        let examEnough = try decodeCr1Analysis("exam-enough.json")
+        let examMissing = try decodeCr1Analysis("exam-missing-subject.json")
+        let missingStrand = try decodeCr1Analysis("subject-missing-strand.json")
+        let coverageUnknown = try decodeCr1Analysis("subject-coverage-unknown.json")
+        let decliningExtreme = try decodeCr1Analysis("trend-declining-extreme.json")
+        let legacy = try decodeCr1Analysis("legacy-without-cr1-fields.json")
+        let commentaryV2 = try decodeCr1Commentary("commentary-v2.json")
+        let commentaryV1 = try decodeCr1Commentary("commentary-v1-legacy.json")
+
+        let tallPhone = CGSize(width: 390, height: 2200)
+        let mediumPhone = CGSize(width: 390, height: 1500)
+
+        for locale in [AppLocale.vi, AppLocale.en] {
+            let vmSubject = AnalysisViewModel(api: StubAnalysisAPI())
+            vmSubject.setStateForTesting(
+                AnalysisViewState(
+                    loadState: .loaded(value: subjectEnough, stale: false),
+                    selectedKindCode: "HSA",
+                    selectedSubjectItemId: "00000000-0000-7000-8200-000000000201",
+                    selectedRange: .d90,
+                    commentaryState: .ready(output: commentaryV2)
+                )
+            )
+            let subjectScreen = AnalysisScreen(
+                viewModel: vmSubject,
+                locale: locale,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                fixedContentWidth: 310,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            )
+            let subjectLight = try captureSnapshot(
+                name: "cr1-analysis-subject-enough-\(locale.rawValue)-light",
+                view: subjectScreen,
+                size: tallPhone,
+                style: .light,
+                palette: .defaultLight,
+                statusPalette: .light
+            )
+            let subjectDark = try captureSnapshot(
+                name: "cr1-analysis-subject-enough-\(locale.rawValue)-dark",
+                view: subjectScreen,
+                size: tallPhone,
+                style: .dark,
+                palette: .defaultDark,
+                statusPalette: .dark
+            )
+            XCTAssertNotEqual(subjectLight.png, subjectDark.png)
+
+            let sSink = subjectLight.sink
+            XCTAssertEqual(sSink.nodes["analysis.summary.level"]?.value, "neutral:AVERAGE")
+            XCTAssertEqual(sSink.nodes["analysis.stats.topic.BAI-HS.level"]?.value, "neutral:FAIR")
+            XCTAssertEqual(sSink.nodes["analysis.focus.item.00000000-0000-7000-8300-000000000102.level"]?.value, "neutral:VERY_WEAK")
+            XCTAssertEqual(sSink.nodes["analysis.strength.strength:topic:00000000-0000-7000-8300-000000000103.level"]?.value, "neutral:GOOD")
+            XCTAssertNotNil(sSink.nodes["analysis.questionTypes.heading"])
+            XCTAssertNotNil(sSink.nodes["analysis.questionType.TRUE_FALSE.needMore"])
+            XCTAssertNotNil(sSink.nodes["analysis.difficulty.heading"])
+            XCTAssertNotNil(sSink.nodes["analysis.difficulty.TH.level"])
+            XCTAssertNil(sSink.nodes["analysis.difficulty.VD.level"])
+            XCTAssertNil(sSink.nodes["analysis.difficulty.UNASSIGNED.level"])
+            XCTAssertNotNil(sSink.nodes["analysis.progress.stability"])
+            XCTAssertNotNil(sSink.nodes["analysis.progress.trend"])
+            XCTAssertNotNil(sSink.nodes["analysis.commentary.trend"])
+            XCTAssertNotNil(sSink.nodes["analysis.commentary.priority.0.practicePlan"])
+            if locale == .vi {
+                XCTAssertEqual(sSink.nodes["analysis.stats.topic.BAI-HS.level"]?.label, "Khá · 72% (khoảng 52–86%)")
+                XCTAssertEqual(
+                    sSink.nodes["analysis.focus.item.00000000-0000-7000-8300-000000000102.practicePlan"]?.label,
+                    "Luyện tiếp: 10 câu · Thông hiểu · Trả lời ngắn"
+                )
+                XCTAssertEqual(sSink.nodes["analysis.questionType.TRUE_FALSE.needMore"]?.label, "cần thêm 4 câu")
+                XCTAssertEqual(sSink.nodes["analysis.progress.stability"]?.label, "Ổn định: Dao động · lệch 11,2 điểm %")
+                XCTAssertEqual(sSink.nodes["analysis.progress.trend"]?.label, "Xu hướng: Tiến bộ · +20 điểm % so với nửa đầu")
+            } else {
+                XCTAssertEqual(sSink.nodes["analysis.stats.topic.BAI-HS.level"]?.label, "Fair · 72% (range 52–86%)")
+                XCTAssertEqual(
+                    sSink.nodes["analysis.focus.item.00000000-0000-7000-8300-000000000102.practicePlan"]?.label,
+                    "Next practice: 10 questions · Comprehension · Short answer"
+                )
+                XCTAssertEqual(sSink.nodes["analysis.questionType.TRUE_FALSE.needMore"]?.label, "4 more questions needed")
+                XCTAssertEqual(sSink.nodes["analysis.progress.stability"]?.label, "Stability: Variable · deviation 11.2 percentage points")
+                XCTAssertEqual(sSink.nodes["analysis.progress.trend"]?.label, "Trend: Improving · +20 percentage points vs. first half")
+            }
+
+            let vmExam = AnalysisViewModel(api: StubAnalysisAPI())
+            vmExam.setStateForTesting(
+                AnalysisViewState(
+                    loadState: .loaded(value: examEnough, stale: false),
+                    selectedKindCode: "HSA",
+                    selectedRange: .d90,
+                    commentaryState: .hidden
+                )
+            )
+            let examScreen = AnalysisScreen(
+                viewModel: vmExam,
+                locale: locale,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            )
+            let examLight = try captureSnapshot(
+                name: "cr1-analysis-exam-enough-\(locale.rawValue)-light",
+                view: examScreen,
+                size: mediumPhone,
+                style: .light,
+                palette: .defaultLight,
+                statusPalette: .light
+            )
+            let examDark = try captureSnapshot(
+                name: "cr1-analysis-exam-enough-\(locale.rawValue)-dark",
+                view: examScreen,
+                size: mediumPhone,
+                style: .dark,
+                palette: .defaultDark,
+                statusPalette: .dark
+            )
+            XCTAssertNotEqual(examLight.png, examDark.png)
+            if locale == .vi {
+                XCTAssertEqual(examLight.sink.nodes["analysis.summary.examLevel"]?.label, "Khá · 69% (khoảng 60–78%)")
+                XCTAssertEqual(examLight.sink.nodes["analysis.progress.trend"]?.label, "Xu hướng: Giữ mức · −1 điểm % so với nửa đầu")
+            } else {
+                XCTAssertEqual(examLight.sink.nodes["analysis.summary.examLevel"]?.label, "Fair · 69% (range 60–78%)")
+            }
+
+            let vmMissing = AnalysisViewModel(api: StubAnalysisAPI())
+            vmMissing.setStateForTesting(
+                AnalysisViewState(
+                    loadState: .loaded(value: examMissing, stale: false),
+                    selectedKindCode: "HSA",
+                    selectedRange: .d90,
+                    commentaryState: .hidden
+                )
+            )
+            let examMissingLight = try captureSnapshot(
+                name: "cr1-analysis-exam-missing-\(locale.rawValue)-light",
+                view: AnalysisScreen(
+                    viewModel: vmMissing,
+                    locale: locale,
+                    showsNavigationTitle: false,
+                    autoLoadOnAppear: false,
+                    onOpenPrepare: { _ in },
+                    onOpenReviewItem: { _, _ in },
+                    onOpenStorefront: { _ in }
+                ),
+                size: mediumPhone,
+                style: .light,
+                palette: .defaultLight,
+                statusPalette: .light
+            )
+            let missingExamLabel = try XCTUnwrap(examMissingLight.sink.nodes["analysis.summary.examLevel"]?.label)
+            if locale == .vi {
+                XCTAssertTrue(missingExamLabel.contains("Chưa đủ dữ liệu đánh giá kỳ thi"))
+                XCTAssertTrue(missingExamLabel.contains("Ngữ văn"))
+            } else {
+                XCTAssertTrue(missingExamLabel.contains("Not enough data to evaluate the exam"))
+                XCTAssertTrue(missingExamLabel.contains("Literature"))
+            }
+            XCTAssertEqual(examMissingLight.sink.nodes["analysis.progress.trend"]?.value, "NOT_ENOUGH")
+        }
+
+        let vmStrand = AnalysisViewModel(api: StubAnalysisAPI())
+        vmStrand.setStateForTesting(
+            AnalysisViewState(
+                loadState: .loaded(value: missingStrand, stale: false),
+                selectedKindCode: "HSA",
+                selectedSubjectItemId: "00000000-0000-7000-8200-000000000201",
+                selectedRange: .d90,
+                commentaryState: .hidden
+            )
+        )
+        let strandShot = try captureSnapshot(
+            name: "cr1-analysis-missing-strand-vi-light",
+            view: AnalysisScreen(
+                viewModel: vmStrand,
+                locale: .vi,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            ),
+            size: mediumPhone,
+            style: .light,
+            palette: .defaultLight,
+            statusPalette: .light
+        )
+        XCTAssertNil(strandShot.sink.nodes["analysis.focus.empty.practicePlan"])
+        XCTAssertEqual(strandShot.sink.nodes["analysis.focus.missingScope.have"]?.label, "45/45 câu · 3 lượt làm")
+        XCTAssertEqual(strandShot.sink.nodes["analysis.focus.missingScope.need"]?.label, "1 mạch chưa đủ")
+        XCTAssertNil(strandShot.sink.nodes["analysis.focus.missingStrands.toggle"])
+        XCTAssertEqual(strandShot.sink.nodes["analysis.focus.missingStrands.item.0"]?.label, "Hình học: 3/5 câu, cần thêm 2")
+
+        let vmCoverage = AnalysisViewModel(api: StubAnalysisAPI())
+        vmCoverage.setStateForTesting(
+            AnalysisViewState(
+                loadState: .loaded(value: coverageUnknown, stale: false),
+                selectedKindCode: "HSA",
+                selectedSubjectItemId: "00000000-0000-7000-8200-000000000201",
+                selectedRange: .d90,
+                commentaryState: .hidden
+            )
+        )
+        let coverageShot = try captureSnapshot(
+            name: "cr1-analysis-coverage-unknown-vi-light",
+            view: AnalysisScreen(
+                viewModel: vmCoverage,
+                locale: .vi,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            ),
+            size: mediumPhone,
+            style: .light,
+            palette: .defaultLight,
+            statusPalette: .light
+        )
+        XCTAssertNil(coverageShot.sink.nodes["analysis.focus.empty.practicePlan"])
+        XCTAssertEqual(coverageShot.sink.nodes["analysis.focus.missingScope.have"]?.label, "45/45 câu · 3 lượt làm")
+        XCTAssertEqual(coverageShot.sink.nodes["analysis.focus.missingScope.need"]?.label, "chưa xác định được độ phủ")
+
+        let vmDeclining = AnalysisViewModel(api: StubAnalysisAPI())
+        vmDeclining.setStateForTesting(
+            AnalysisViewState(
+                loadState: .loaded(value: decliningExtreme, stale: false),
+                selectedKindCode: "HSA",
+                selectedSubjectItemId: "00000000-0000-7000-8200-000000000201",
+                selectedRange: .d90,
+                commentaryState: .hidden
+            )
+        )
+        let decliningShot = try captureSnapshot(
+            name: "cr1-analysis-declining-extreme-vi-light",
+            view: AnalysisScreen(
+                viewModel: vmDeclining,
+                locale: .vi,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            ),
+            size: mediumPhone,
+            style: .light,
+            palette: .defaultLight,
+            statusPalette: .light
+        )
+        XCTAssertEqual(decliningShot.sink.nodes["analysis.progress.trend"]?.label, "Xu hướng: Đi xuống · −100 điểm % so với nửa đầu")
+        XCTAssertEqual(decliningShot.sink.nodes["analysis.progress.stability"]?.label, "Ổn định: Thất thường · lệch 50 điểm %")
+
+        let vmLegacy = AnalysisViewModel(api: StubAnalysisAPI())
+        vmLegacy.setStateForTesting(
+            AnalysisViewState(
+                loadState: .loaded(value: legacy, stale: false),
+                selectedKindCode: "HSA",
+                selectedSubjectItemId: "00000000-0000-7000-8200-000000000201",
+                selectedRange: .d90,
+                commentaryState: .ready(output: commentaryV1)
+            )
+        )
+        let legacyShot = try captureSnapshot(
+            name: "cr1-analysis-legacy-vi-light",
+            view: AnalysisScreen(
+                viewModel: vmLegacy,
+                locale: .vi,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                fixedContentWidth: 310,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            ),
+            size: mediumPhone,
+            style: .light,
+            palette: .defaultLight,
+            statusPalette: .light
+        )
+        XCTAssertNil(legacyShot.sink.nodes["analysis.summary.level"])
+        XCTAssertNil(legacyShot.sink.nodes["analysis.summary.examLevel"])
+        XCTAssertNil(legacyShot.sink.nodes["analysis.questionTypes.heading"])
+        XCTAssertNil(legacyShot.sink.nodes["analysis.difficulty.heading"])
+        XCTAssertNil(legacyShot.sink.nodes["analysis.progress.stability"])
+        XCTAssertNil(legacyShot.sink.nodes["analysis.progress.trend"])
+        XCTAssertNil(legacyShot.sink.nodes["analysis.commentary.trend"])
+        XCTAssertNil(legacyShot.sink.nodes["analysis.commentary.priority.0.practicePlan"])
+        XCTAssertFalse(
+            legacyShot.sink.allRecordedStrings.contains {
+                $0.range(of: #"(?<![0-9])0%"#, options: .regularExpression) != nil
+            },
+            "Legacy fixture without CR-1 fields must never synthesize standalone 0%"
+        )
+    }
+
+    func testR23CompactMissingDataSnapshotsLightDarkViAndEn() throws {
+        let examFiveSubjects = try AnalysisR23Fixtures.wholeExamFiveSubjectsModel()
+        let mathSixteenStrands = try AnalysisR23Fixtures.mathSubjectSixteenStrandsModel()
+        let strandOnly = try decodeCr1Analysis("subject-missing-strand.json")
+        let tallPhone = CGSize(width: 390, height: 1800)
+
+        for locale in [AppLocale.vi, AppLocale.en] {
+            let vmExam = AnalysisViewModel(api: StubAnalysisAPI())
+            vmExam.setStateForTesting(
+                AnalysisViewState(
+                    loadState: .loaded(value: examFiveSubjects, stale: false),
+                    selectedKindCode: "HSA",
+                    selectedSubjectItemId: nil,
+                    selectedRange: .d90,
+                    commentaryState: .hidden
+                )
+            )
+            let examScreen = AnalysisScreen(
+                viewModel: vmExam,
+                locale: locale,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            )
+            let examLight = try captureSnapshot(
+                name: "r23-exam-5subjects-\(locale.rawValue)-light",
+                view: examScreen,
+                size: tallPhone,
+                style: .light,
+                palette: .defaultLight,
+                statusPalette: .light
+            )
+            let examDark = try captureSnapshot(
+                name: "r23-exam-5subjects-\(locale.rawValue)-dark",
+                view: examScreen,
+                size: tallPhone,
+                style: .dark,
+                palette: .defaultDark,
+                statusPalette: .dark
+            )
+            XCTAssertNotEqual(examLight.png, examDark.png)
+
+            let vmMath = AnalysisViewModel(api: StubAnalysisAPI())
+            vmMath.setStateForTesting(
+                AnalysisViewState(
+                    loadState: .loaded(value: mathSixteenStrands, stale: false),
+                    selectedKindCode: "HSA",
+                    selectedSubjectItemId: AnalysisR23Fixtures.mathSubjectId,
+                    selectedRange: .d90,
+                    commentaryState: .hidden
+                )
+            )
+            let mathScreen = AnalysisScreen(
+                viewModel: vmMath,
+                locale: locale,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            )
+            let mathLight = try captureSnapshot(
+                name: "r23-subject-math-16strands-\(locale.rawValue)-light",
+                view: mathScreen,
+                size: tallPhone,
+                style: .light,
+                palette: .defaultLight,
+                statusPalette: .light
+            )
+            let mathDark = try captureSnapshot(
+                name: "r23-subject-math-16strands-\(locale.rawValue)-dark",
+                view: mathScreen,
+                size: tallPhone,
+                style: .dark,
+                palette: .defaultDark,
+                statusPalette: .dark
+            )
+            XCTAssertNotEqual(mathLight.png, mathDark.png)
+
+            let vmStrandOnly = AnalysisViewModel(api: StubAnalysisAPI())
+            vmStrandOnly.setStateForTesting(
+                AnalysisViewState(
+                    loadState: .loaded(value: strandOnly, stale: false),
+                    selectedKindCode: "HSA",
+                    selectedSubjectItemId: AnalysisR23Fixtures.mathSubjectId,
+                    selectedRange: .d90,
+                    commentaryState: .hidden
+                )
+            )
+            let strandOnlyScreen = AnalysisScreen(
+                viewModel: vmStrandOnly,
+                locale: locale,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            )
+            let strandOnlyLight = try captureSnapshot(
+                name: "r23-subject-strand-only-\(locale.rawValue)-light",
+                view: strandOnlyScreen,
+                size: tallPhone,
+                style: .light,
+                palette: .defaultLight,
+                statusPalette: .light
+            )
+            let strandOnlyDark = try captureSnapshot(
+                name: "r23-subject-strand-only-\(locale.rawValue)-dark",
+                view: strandOnlyScreen,
+                size: tallPhone,
+                style: .dark,
+                palette: .defaultDark,
+                statusPalette: .dark
+            )
+            XCTAssertNotEqual(strandOnlyLight.png, strandOnlyDark.png)
+
+            let examSink = examLight.sink
+            let mathRowId = "analysis.focus.missingSubject.\(AnalysisR23Fixtures.mathSubjectId)"
+            let litRowId = "analysis.focus.missingSubject.\(AnalysisR23Fixtures.litSubjectId)"
+            XCTAssertNotNil(examSink.nodes[mathRowId])
+            XCTAssertNotNil(examSink.nodes[litRowId])
+            XCTAssertNotNil(examSink.nodes["analysis.focus.missingSubject.\(AnalysisR23Fixtures.physSubjectId)"])
+            XCTAssertNotNil(examSink.nodes["analysis.focus.missingSubject.\(AnalysisR23Fixtures.chemSubjectId)"])
+            XCTAssertNotNil(examSink.nodes["analysis.focus.missingSubject.\(AnalysisR23Fixtures.bioSubjectId)"])
+            XCTAssertNil(examSink.nodes["analysis.stats.subject.TOAN.practicePlan"])
+
+            let examStrings = examSink.allRecordedStrings.joined(separator: " ")
+            XCTAssertFalse(examStrings.contains("Hàm số bậc hai"))
+            XCTAssertFalse(examStrings.contains("Chưa đủ độ phủ để đánh giá cả môn"))
+
+            let mathSink = mathLight.sink
+            XCTAssertNil(mathSink.nodes["analysis.focus.missingStrands.item.0"])
+            XCTAssertNil(mathSink.nodes["analysis.focus.empty.practicePlan"])
+            XCTAssertNil(mathSink.nodes["analysis.stats.topic.BAI-XS.practicePlan"])
+
+            let strandSink = strandOnlyLight.sink
+            XCTAssertNil(strandSink.nodes["analysis.focus.missingStrands.toggle"])
+            XCTAssertNil(strandSink.nodes["analysis.focus.empty.practicePlan"])
+
+            if locale == .vi {
+                XCTAssertEqual(examSink.nodes["analysis.focus.notEnoughLead"]?.label, "Cần làm thêm trước khi hệ thống chọn được phần cần ôn")
+                XCTAssertEqual(examSink.nodes["\(mathRowId).have"]?.label, "40/45 câu · 1 lượt làm")
+                XCTAssertEqual(examSink.nodes["\(mathRowId).need"]?.label, "5 câu mới · 2 lượt làm · 16 mạch chưa đủ")
+                XCTAssertEqual(examSink.nodes["analysis.stats.subject.TOAN.missing.need"]?.label, "5 câu mới · 2 lượt làm · 16 mạch chưa đủ")
+                XCTAssertEqual(mathSink.nodes["analysis.focus.missingStrands.toggle"]?.label, "Xem 16 mạch chưa đủ")
+                XCTAssertEqual(strandSink.nodes["analysis.focus.missingStrands.item.0"]?.label, "Hình học: 3/5 câu, cần thêm 2")
+            } else {
+                XCTAssertEqual(examSink.nodes["analysis.focus.notEnoughLead"]?.label, "Complete more practice before priorities can be selected")
+                XCTAssertEqual(examSink.nodes["\(mathRowId).have"]?.label, "40/45 questions · 1 attempt")
+                XCTAssertEqual(examSink.nodes["\(mathRowId).need"]?.label, "5 new questions · 2 attempts · 16 strands short")
+                XCTAssertEqual(examSink.nodes["\(litRowId).need"]?.label, "25 new questions · 2 attempts · 1 strand short")
+                XCTAssertEqual(mathSink.nodes["analysis.focus.missingStrands.toggle"]?.label, "Show 16 short strands")
+                XCTAssertEqual(strandSink.nodes["analysis.focus.missingStrands.item.0"]?.label, "Hình học: 3/5 questions, 2 more")
+                XCTAssertFalse(
+                    Self.containsVietnameseDiacritics(examStrings),
+                    "English R-23 whole-exam view leaked Vietnamese text: \(examStrings)"
+                )
+            }
         }
     }
 

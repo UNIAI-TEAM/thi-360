@@ -3,7 +3,7 @@ import type { paths } from "@thi360/api-client";
 import { createBrowserApiClient } from "@/lib/api/client";
 
 import { toOrderApiError } from "./errors";
-import { vnDateEndToIso, vnDateStartToIso } from "./format";
+import { vnDateNextDayStartToIso, vnDateStartToIso } from "./format";
 import type {
   AdminOrderDetailResponse,
   AdminOrderListResponse,
@@ -56,9 +56,9 @@ export async function listAdminOrders(
   if (params.productId) query.productId = params.productId;
   if (params.examId) query.examId = params.examId;
   const fromIso = params.fromDate ? vnDateStartToIso(params.fromDate) : undefined;
-  const toIso = params.toDate ? vnDateEndToIso(params.toDate) : undefined;
+  const toIso = params.toDate ? vnDateNextDayStartToIso(params.toDate) : undefined;
   if (fromIso) query.from = fromIso;
-  if (toIso) query.to = params.collected ? toIso.replace(".999Z", ".999999Z") : toIso;
+  if (toIso) query.to = toIso;
   if (params.paymentStatus !== "ALL") query.paymentStatus = params.paymentStatus;
   if (params.refundStatus !== "ALL") query.refundStatus = params.refundStatus;
   if (params.paymentMethod !== "ALL") query.paymentMethod = params.paymentMethod;

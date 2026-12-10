@@ -335,13 +335,6 @@ export async function loadAttemptSubjectsForAttempt(
 
   const prepare = await fetchPrepare(entitlementId);
   const byCode = new Map<string, ChoiceSubjectView>();
-  for (const opt of prepare.preChoice?.options ?? []) {
-    for (const sub of opt.subjects ?? []) {
-      if (sub.code && !byCode.has(sub.code)) {
-        byCode.set(sub.code, sub);
-      }
-    }
-  }
   for (const choice of prepare.afterStartChoices ?? []) {
     for (const opt of choice.options ?? []) {
       for (const sub of opt.subjects ?? []) {

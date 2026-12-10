@@ -35,6 +35,11 @@ public interface PublishedExamPort {
     /** Lookup key for batch version queries ({@code versionNo <= 0} falls back to the latest serving version). */
     record VersionKey(UUID examId, int versionNo) { }
 
+    /** Resolves an immutable {@code exam_version.id} to its {@code (examId, versionNo)} key, if present. */
+    default Optional<VersionKey> findVersionKeyById(UUID versionId) {
+        return Optional.empty();
+    }
+
     /**
      * Batch-resolves the part names of {@code PART}-scope exam versions in structure order (joined by {@code ", "}),
      * preferring the requested {@code versionNo > 0} and falling back to the latest serving version. Non-{@code PART}

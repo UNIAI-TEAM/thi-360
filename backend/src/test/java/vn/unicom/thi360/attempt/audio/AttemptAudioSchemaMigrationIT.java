@@ -350,7 +350,7 @@ class AttemptAudioSchemaMigrationIT extends AbstractIntegrationTest {
                 AttemptTestFixtures.createStudentAccount(
                         jdbc, "mig-zero-audio-" + shortToken().toLowerCase());
         createdUserIds.add(studentId);
-        UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-SPT-INFORMATICS-MINI");
+        UUID examId = AttemptTestFixtures.dsExamId(jdbc, "DS-SP2E-MATH-2025-MINI");
         ServingExam serving = publishedExamPort.findServing(examId).orElseThrow();
         GrantOrderResult.Line line =
                 AttemptTestFixtures.grantExam(
@@ -358,7 +358,7 @@ class AttemptAudioSchemaMigrationIT extends AbstractIntegrationTest {
                         studentId,
                         examId,
                         2,
-                        List.of("CS"),
+                        List.of(),
                         serving.version().versionNo());
 
         MvcResult startRes =
@@ -370,10 +370,7 @@ class AttemptAudioSchemaMigrationIT extends AbstractIntegrationTest {
                                         .content(
                                                 objectMapper.writeValueAsString(
                                                         new StartAttemptRequest(
-                                                                line.entitlementId(),
-                                                                new StartAttemptRequest
-                                                                        .PreChoiceInput(
-                                                                        "CS", null)))))
+                                                                line.entitlementId()))))
                         .andReturn();
         assertThat(startRes.getResponse().getStatus()).isEqualTo(202);
         UUID attemptId =
@@ -410,22 +407,24 @@ class AttemptAudioSchemaMigrationIT extends AbstractIntegrationTest {
                                 .asText());
 
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
-        assertThat(parts).hasSize(2);
+        assertThat(parts).hasSize(3);
 
-        MvcResult finishRes =
-                mockMvc.perform(
-                                post(
-                                                "/api/v1/me/attempts/{attemptId}/parts/{partId}/finish",
-                                                attemptId,
-                                                parts.get(0).getId())
-                                        .with(AttemptTestFixtures.asExamUser(studentId, "learner"))
-                                        .header("X-Attempt-Session", sessionId.toString())
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                objectMapper.writeValueAsString(
-                                                        new FinishPartRequest(List.of()))))
-                        .andReturn();
-        assertThat(finishRes.getResponse().getStatus()).isEqualTo(200);
+        for (int i = 0; i < parts.size() - 1; i++) {
+            MvcResult finishRes =
+                    mockMvc.perform(
+                                    post(
+                                                    "/api/v1/me/attempts/{attemptId}/parts/{partId}/finish",
+                                                    attemptId,
+                                                    parts.get(i).getId())
+                                            .with(AttemptTestFixtures.asExamUser(studentId, "learner"))
+                                            .header("X-Attempt-Session", sessionId.toString())
+                                            .contentType(MediaType.APPLICATION_JSON)
+                                            .content(
+                                                    objectMapper.writeValueAsString(
+                                                            new FinishPartRequest(List.of()))))
+                            .andReturn();
+            assertThat(finishRes.getResponse().getStatus()).isEqualTo(200);
+        }
 
         MvcResult submitRes =
                 mockMvc.perform(

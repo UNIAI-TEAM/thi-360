@@ -604,9 +604,8 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
         collectObservedQuestionTypes(hscaToanNode, observedTypes);
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(hscaToanStateJson);
 
-        // D. DS-BCA-FULL-MINI: ESSAY (requires preChoice subject CA2)
-        Attempt bcaAttempt = startAttemptForExam(
-                student, "DS-BCA-FULL-MINI", new StartAttemptRequest.PreChoiceInput("CA2", null));
+        // D. DS-BCA-FULL-MINI: ESSAY (after-start choice at Part 3)
+        Attempt bcaAttempt = startAttemptForExam(student, "DS-BCA-FULL-MINI");
         String bcaStateJson = getAttemptState(student, bcaAttempt.getId());
         JsonNode bcaNode = objectMapper.readTree(bcaStateJson);
         assertThat(bcaNode.path("parts").get(0).path("items")).isNotEmpty();
@@ -995,14 +994,14 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
     }
 
     private Attempt startAttemptForExam(
-            StudentAccount student, String examCode, StartAttemptRequest.PreChoiceInput preChoice)
+            StudentAccount student, String examCode, String preparationToken)
             throws Exception {
         GrantOrderResult.Line grant = grantExam(student.id(), examCode, 2);
         MvcResult startRes = mockMvc.perform(post("/api/v1/me/attempts")
                         .with(AttemptTestFixtures.asExamUser(student.id(), student.username()))
                         .header("Idempotency-Key", "fk-" + examCode + "-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(grant.entitlementId(), preChoice))))
+                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(grant.entitlementId(), preparationToken))))
                 .andExpect(status().isAccepted())
                 .andReturn();
         String startJson = startRes.getResponse().getContentAsString(StandardCharsets.UTF_8);

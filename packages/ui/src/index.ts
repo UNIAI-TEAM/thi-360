@@ -31,6 +31,16 @@ export { randomUuid } from "./lib/random-uuid";
 
 export { Badge } from "./components/badge";
 export {
+  AttachmentPreviewDialog,
+  formatAttachmentSize,
+  inferAttachmentMimeType,
+  isImageAttachment,
+  isPdfAttachment,
+  type AttachmentPreviewDialogProps,
+  type AttachmentPreviewItem,
+  type AttachmentPreviewLabels,
+} from "./components/attachment-preview-dialog";
+export {
   BrandLogo,
   BrandWordmark,
   type BrandLogoProps,
@@ -134,6 +144,17 @@ export {
   type StatusTone,
 } from "./components/status-chip";
 export { StatusPage, type StatusPageProps } from "./components/status-page";
+export {
+  ChatBubble,
+  SupportChatThread,
+  type ChatBubbleProps,
+  type SupportChatAttachment,
+  type SupportChatMessage,
+  type SupportChatSide,
+  type SupportChatThreadLabels,
+  type SupportChatThreadProps,
+  type SupportChatTone,
+} from "./components/support-chat-thread";
 export { Switch, type SwitchProps } from "./components/switch";
 export {
   Tabs,
@@ -167,6 +188,20 @@ export { Textarea, type TextareaProps } from "./components/textarea";
 export { notify, Toaster, toast, type ToasterProps } from "./components/toaster";
 export { Tooltip, type TooltipProps } from "./components/tooltip";
 export { UserAvatar, type UserAvatarProps } from "./components/user-avatar";
+export {
+  classifyProfileAvatarError,
+  PROFILE_AVATAR_ACCEPT,
+  PROFILE_AVATAR_MAX_BYTES,
+  ProfileAvatarCard,
+  type ProfileAvatarCardLabels,
+  type ProfileAvatarCardProps,
+  type ProfileAvatarErrorCode,
+} from "./components/profile-avatar-card";
+export {
+  ProfileInfoCard,
+  type ProfileInfoCardLabels,
+  type ProfileInfoCardProps,
+} from "./components/profile-info-card";
 export { HelpPopover } from "./components/help-popover";
 export { LocaleSwitcher, type LocaleSwitcherProps } from "./components/locale-switcher";
 export { ThemeToggle, type ThemeToggleProps } from "./components/theme-toggle";

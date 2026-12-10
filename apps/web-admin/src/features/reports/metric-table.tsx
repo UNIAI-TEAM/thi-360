@@ -96,7 +96,8 @@ export function ReportRows({
         locale={locale}
       />
     );
-  if (!saved.rows.length) return <p role="status">{t("empty")}</p>;
+  if (!saved.rows.length)
+    return <p role="status">{t(saved.kind === "cash" ? "cashEmpty" : "empty")}</p>;
   if (saved.kind === "cash")
     return (
       <Grid

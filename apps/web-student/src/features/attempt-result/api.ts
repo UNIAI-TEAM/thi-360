@@ -2,6 +2,10 @@ import type { components } from "@thi360/api-client";
 import { createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
 
 export type AttemptResultResponse = components["schemas"]["AttemptResultResponse"];
+export type AttemptEvaluation = components["schemas"]["AttemptEvaluation"];
+export type AttemptEvaluationLevel = components["schemas"]["AttemptEvaluationLevel"];
+export type AttemptEvaluationQuestionTypeStat = components["schemas"]["AttemptEvaluationQuestionTypeStat"];
+export type AttemptEvaluationDifficultyStat = components["schemas"]["AttemptEvaluationDifficultyStat"];
 export type AttemptResultPart = components["schemas"]["AttemptResultPart"];
 export type AttemptResultSegment = components["schemas"]["AttemptResultSegment"];
 export type AttemptResultSubject = components["schemas"]["AttemptResultSubject"];

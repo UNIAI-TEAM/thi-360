@@ -22,23 +22,28 @@ import {
   FormField,
   ListCardTag,
   SectionTitle,
+  focusRing,
   Select,
   Skeleton,
   StatusChip,
+  SupportChatThread,
   Textarea,
   Tooltip,
   UserAvatar,
   cn,
   toast,
   type SelectOption,
+  type SupportChatMessage,
 } from "@thi360/ui";
 import {
   AlertTriangle,
   ArrowRightLeft,
+  CalendarClock,
   ChevronDown,
   ClipboardCheck,
   ExternalLink,
   Link2,
+  Loader2,
   Paperclip,
   PlusCircle,
   Send,
@@ -48,13 +53,15 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EventTime, formatEventTime } from "@/features/audit/event-time";
 import { rememberReturnSourceOnClick } from "@/features/audit/return-link";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { useListBackHref } from "@/lib/list-return";
 import { AiSourceDrawer } from "./ai-source-drawer";
 import { cleanFilter, listHref } from "./filters";
 import { SUPPORT_NEW_COUNT_KEY_PREFIX } from "./notifications";
+import { formatHistoryReason, OutageAssessmentDialog } from "./outage-assessment-dialog";
 import {
   categoryLabel,
   channelLabel,
@@ -166,8 +173,8 @@ function DetailSkeleton({ labelText }: { labelText: string }) {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Card padding="md" className="space-y-4">
           <Skeleton className="h-5 w-44" />
-          <Skeleton className="h-24 w-4/5" />
-          <Skeleton className="ms-auto h-20 w-3/4" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-20 w-full" />
           <Skeleton className="h-24 w-full" />
         </Card>
         <div className="space-y-5">
@@ -235,7 +242,7 @@ export function Detail({ id }: { id: string }) {
   const { user, client, t } = desk;
   const queryClient = useQueryClient();
   const filters = useSearchParams().toString();
-  const canWrite = !!user?.permissions.includes("SUPPORT.MODIFY");
+  const canWrite = user?.realm === "MASTER" || !!user?.permissions.includes("SUPPORT.MODIFY");
   const query = useQuery({
     ...scopeOptions,
     queryKey: ["desk-ticket", user?.realm, user?.id, canWrite, id],
@@ -259,7 +266,10 @@ export function Detail({ id }: { id: string }) {
   });
 
   const [lostStatus, setLostStatus] = useState<403 | 404 | null>(null);
-  const backHref = listHref(filters, id);
+  const rememberedBackHref = useListBackHref("/support");
+  const backHref = filters
+    ? listHref(filters, id)
+    : `${rememberedBackHref}#ticket-${encodeURIComponent(id)}`;
   const loadedRecord = query.data?.record;
   const ticketCode = loadedRecord
     ? formatTicketCode(loadedRecord.ticket.code, id)
@@ -404,9 +414,29 @@ function CaseFile({
   >(null);
   const [status, setStatus] = useState<"conflict" | "uncertain" | null>(null);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [outageOpen, setOutageOpen] = useState(false);
 
   const lock = useRef(false);
   const keys = useRef({ reply: "", note: "" });
+  const loadSupportFileRef = useRef<(fid: string) => Promise<Blob>>(async () => {
+    throw new Error("Loader not ready");
+  });
+  const replyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const replyInputId = useId();
+
+  useEffect(() => {
+    const el = replyTextareaRef.current;
+    if (!el) return;
+    if (
+      typeof CSS !== "undefined" &&
+      typeof CSS.supports === "function" &&
+      CSS.supports("field-sizing", "content")
+    ) {
+      return;
+    }
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [reply]);
 
   const readonly = record.ticket.state === "RESOLVED" || !editable;
   const changed = cmd !== null && version !== record.version;
@@ -488,6 +518,12 @@ function CaseFile({
   const canLinkIncident = !readonly && !record.incident && availableIncidents.length > 0;
   const canUnlinkIncident = !readonly && Boolean(record.incident);
   const canTransfer = !readonly && transferQueues.length > 0;
+  const outageDisabledReason = !record.incident
+    ? t("outageDisabledNoIncident")
+    : !record.ownerId
+      ? t("outageDisabledNoOwner")
+      : null;
+  const canAssessOutage = !readonly && outageDisabledReason === null;
 
   const currentAssigneeKey = record.assignee
     ? `${record.assignee.realm}:${record.assignee.id}`
@@ -534,6 +570,7 @@ function CaseFile({
           label: (
             <span className="flex min-w-0 items-center gap-2.5">
               <UserAvatar
+                src={option.avatarUrl}
                 initials={initialsFromName(display)}
                 className="size-7 bg-primary-50 text-caption font-semibold text-primary-text"
               />
@@ -785,9 +822,21 @@ function CaseFile({
     }
   }
 
+  async function loadSupportFile(fid: string): Promise<Blob> {
+    try {
+      return await api.getDeskSupportFile(client(), fid);
+    } catch (e) {
+      if (denied(e)) onLost(e);
+      throw e;
+    }
+  }
+  useEffect(() => {
+    loadSupportFileRef.current = loadSupportFile;
+  });
+
   async function downloadFile(fid: string, name: string) {
     try {
-      const blob = await api.getDeskSupportFile(client(), fid);
+      const blob = await loadSupportFile(fid);
       const url = URL.createObjectURL(blob);
       try {
         const a = document.createElement("a");
@@ -798,14 +847,35 @@ function CaseFile({
         setTimeout(() => URL.revokeObjectURL(url), 0);
       }
     } catch (e) {
-      if (denied(e)) onLost(e);
-      else setStatus("uncertain");
+      if (!denied(e)) setStatus("uncertain");
     }
   }
 
   const orderedPublicMessages = useMemo(
     () => [...messages.publicMessages].reverse(),
     [messages.publicMessages],
+  );
+  const chatMessages = useMemo<SupportChatMessage[]>(
+    () =>
+      orderedPublicMessages.map((m, index) => {
+        const isStaff = m.kind === "REPLY" || m.kind === "CONCLUSION";
+        return {
+          id: m.messageId ?? `msg-${index}`,
+          side: isStaff ? "self" : "other",
+          authorLabel: isStaff ? t("authorStaff") : senderPrimary,
+          sentAt: m.receivedAt,
+          text: m.text ?? "",
+          tone: m.kind === "CONCLUSION" ? "conclusion" : "default",
+          attachments: (m.files ?? [])
+            .filter((f): f is { id: string; name: string } => Boolean(f.id && f.name))
+            .map((f) => ({
+              id: f.id,
+              name: f.name,
+              load: () => loadSupportFileRef.current(f.id),
+            })),
+        };
+      }),
+    [orderedPublicMessages, senderPrimary, t],
   );
   const orderedInternalNotes = useMemo(
     () => [...messages.internalNotes].reverse(),
@@ -818,6 +888,22 @@ function CaseFile({
   const receivedFull = record.ticket.receivedAt
     ? formatEventTime(record.ticket.receivedAt)
     : null;
+
+  const outageMenuItem = canAssessOutage ? (
+    <DropdownMenuItem onSelect={() => setOutageOpen(true)}>
+      <CalendarClock aria-hidden />
+      {t("outageAssessment")}
+    </DropdownMenuItem>
+  ) : (
+    <Tooltip content={outageDisabledReason} side="left">
+      <span className="block" title={outageDisabledReason ?? undefined}>
+        <DropdownMenuItem disabled>
+          <CalendarClock aria-hidden />
+          {t("outageAssessment")}
+        </DropdownMenuItem>
+      </span>
+    </Tooltip>
+  );
 
   const headerActions = !readonly ? (
     <div className="flex flex-wrap items-center gap-2">
@@ -878,30 +964,27 @@ function CaseFile({
             {t("investigate")}
           </DropdownMenuItem>
 
-          {(canCreateIncident || canLinkIncident || canUnlinkIncident) && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel>{t("menuGroupIncident")}</DropdownMenuLabel>
-              {canCreateIncident && (
-                <DropdownMenuItem onSelect={() => openDialog("newIncident")}>
-                  <PlusCircle aria-hidden />
-                  {t("newIncident")}
-                </DropdownMenuItem>
-              )}
-              {canLinkIncident && (
-                <DropdownMenuItem onSelect={() => openDialog("link")}>
-                  <Link2 aria-hidden />
-                  {t("link")}
-                </DropdownMenuItem>
-              )}
-              {canUnlinkIncident && (
-                <DropdownMenuItem destructive onSelect={() => openDialog("unlink")}>
-                  <Unlink2 aria-hidden />
-                  {t("unlink")}
-                </DropdownMenuItem>
-              )}
-            </>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>{t("menuGroupIncident")}</DropdownMenuLabel>
+          {canCreateIncident && (
+            <DropdownMenuItem onSelect={() => openDialog("newIncident")}>
+              <PlusCircle aria-hidden />
+              {t("newIncident")}
+            </DropdownMenuItem>
           )}
+          {canLinkIncident && (
+            <DropdownMenuItem onSelect={() => openDialog("link")}>
+              <Link2 aria-hidden />
+              {t("link")}
+            </DropdownMenuItem>
+          )}
+          {canUnlinkIncident && (
+            <DropdownMenuItem destructive onSelect={() => openDialog("unlink")}>
+              <Unlink2 aria-hidden />
+              {t("unlink")}
+            </DropdownMenuItem>
+          )}
+          {outageMenuItem}
 
           {canTransfer && (
             <>
@@ -1002,113 +1085,87 @@ function CaseFile({
             />
           )}
 
-          <Card padding="md" className="space-y-4">
-            <SectionTitle
-              title={t("conversation")}
-              count={
-                orderedPublicMessages.length > 0 ? String(orderedPublicMessages.length) : undefined
+          <Card padding="none" className="overflow-hidden">
+            {/* Thanh đầu khung chat gọn như bên học viên (UNI-3185). */}
+            <div className="border-b border-border px-4 py-2.5 sm:px-5">
+              <h2 className="text-label font-semibold text-text">
+                {t("conversation")}
+                {orderedPublicMessages.length > 0 && (
+                  <span className="ms-1.5 font-normal text-text-muted tabular-nums">
+                    {orderedPublicMessages.length}
+                  </span>
+                )}
+              </h2>
+            </div>
+
+            <SupportChatThread
+              messages={chatMessages}
+              className="rounded-none border-0"
+              labels={{
+                logLabel: t("conversation"),
+                emptyTitle: t("emptyConversation"),
+                emptyDescription: undefined,
+                conclusionBadge: t("conclusion"),
+              }}
+              composer={
+                !readonly ? (
+                  <div>
+                    <label htmlFor={replyInputId} className="sr-only">
+                      {t("reply")}
+                    </label>
+                    {/* Một hàng như ứng dụng nhắn tin: ô nhập tự giãn + nút gửi chỉ có biểu tượng (UNI-3185). */}
+                    <div className="flex min-w-0 items-end gap-1 rounded-xl border border-border bg-surface p-1 ps-3 transition-colors duration-(--duration-fast) ease-(--ease-out) focus-within:border-primary-600 motion-reduce:transition-none">
+                      <textarea
+                        ref={replyTextareaRef}
+                        id={replyInputId}
+                        rows={1}
+                        maxLength={8000}
+                        placeholder={t("replyPlaceholder")}
+                        value={reply}
+                        onChange={(e) => {
+                          if (reply !== e.target.value) keys.current.reply = "";
+                          setReply(e.target.value);
+                        }}
+                        onKeyDown={(e) => {
+                          if (
+                            (e.ctrlKey || e.metaKey) &&
+                            e.key === "Enter" &&
+                            !e.nativeEvent.isComposing &&
+                            e.keyCode !== 229
+                          ) {
+                            e.preventDefault();
+                            if (reply.trim() && !pending && !blocked) {
+                              void sendInlineMessage("reply");
+                            }
+                          }
+                        }}
+                        className="h-auto min-h-10 max-h-40 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2 text-body text-text placeholder:text-text-placeholder [field-sizing:content] focus:outline-hidden disabled:cursor-not-allowed disabled:text-text-muted"
+                      />
+                      <button
+                        type="button"
+                        aria-label={t("sendReply")}
+                        title={t("sendReply")}
+                        disabled={!reply.trim() || pending || blocked}
+                        aria-busy={pending && activeAction === "reply"}
+                        onClick={() => void sendInlineMessage("reply")}
+                        className={cn(
+                          "inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-primary-text transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-primary-50 disabled:pointer-events-none disabled:text-text-muted disabled:opacity-50 motion-reduce:transition-none",
+                          focusRing,
+                        )}
+                      >
+                        {pending && activeAction === "reply" ? (
+                          <Loader2 aria-hidden className="size-5 animate-spin motion-reduce:animate-none" />
+                        ) : (
+                          <Send aria-hidden className="size-5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                ) : record.ticket.state === "RESOLVED" ? (
+                  <p className="text-caption text-text-muted">{t("resolvedReadonlyHint")}</p>
+                ) : undefined
               }
             />
-
-            {orderedPublicMessages.length > 0 ? (
-              <ol role="list" className="flex flex-col gap-3">
-                {orderedPublicMessages.map((m) => {
-                  const isStaff = m.kind === "REPLY" || m.kind === "CONCLUSION";
-                  const authorRole =
-                    m.kind === "CONCLUSION"
-                      ? t("authorConclusion")
-                      : isStaff
-                        ? t("authorStaff")
-                        : t("authorLearner");
-                  return (
-                    <li
-                      key={m.messageId}
-                      className={cn(
-                        "flex flex-col gap-2 rounded-xl border p-3.5",
-                        isStaff
-                          ? "ms-auto w-full max-w-[92%] border-primary-200 bg-primary-50/70"
-                          : "me-auto w-full max-w-[92%] border-border bg-subtle/60",
-                      )}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
-                        <span
-                          className={cn(
-                            "font-semibold",
-                            isStaff ? "text-primary-text" : "text-text-secondary",
-                          )}
-                        >
-                          {authorRole}
-                        </span>
-                        {m.receivedAt && (
-                          <span className="text-text-muted">
-                            <EventTime value={m.receivedAt} />
-                          </span>
-                        )}
-                      </div>
-                      <p className="whitespace-pre-wrap text-body wrap-break-word text-text">
-                        {m.text}
-                      </p>
-                      {m.files && m.files.length > 0 && (
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {m.files.map((f) => (
-                            <Button
-                              key={f.id}
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => void downloadFile(f.id, f.name)}
-                            >
-                              <Paperclip aria-hidden className="size-3.5" />
-                              <span className="max-w-52 truncate">{f.name}</span>
-                            </Button>
-                          ))}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            ) : (
-              <p className="text-body text-text-muted">{t("emptyConversation")}</p>
-            )}
-
-            {!readonly ? (
-              <div className="space-y-3 border-t border-border pt-4">
-                <FormField label={t("reply")}>
-                  {(f) => (
-                    <Textarea
-                      {...f}
-                      rows={3}
-                      maxLength={8000}
-                      placeholder={t("replyPlaceholder")}
-                      value={reply}
-                      onChange={(e) => {
-                        if (reply !== e.target.value) keys.current.reply = "";
-                        setReply(e.target.value);
-                      }}
-                    />
-                  )}
-                </FormField>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-caption text-text-muted">{t("replyVisibilityHint")}</p>
-                  <Button
-                    type="button"
-                    disabled={!reply.trim() || pending || blocked}
-                    loading={pending && activeAction === "reply"}
-                    onClick={() => void sendInlineMessage("reply")}
-                  >
-                    <Send aria-hidden className="size-4" />
-                    {t("sendReply")}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              record.ticket.state === "RESOLVED" && (
-                <p className="border-t border-border pt-3 text-caption text-text-muted">
-                  {t("resolvedReadonlyHint")}
-                </p>
-              )
-            )}
           </Card>
         </div>
 
@@ -1378,7 +1435,7 @@ function CaseFile({
                           </div>
                           {h.reason && (
                             <p className="whitespace-pre-wrap text-caption text-text-secondary">
-                              {t("reason")}: {h.reason}
+                              {t("reason")}: {formatHistoryReason(t, h.action, h.reason)}
                             </p>
                           )}
                           {(h.action === "CHANNEL_RECEIPT" ||
@@ -1471,6 +1528,19 @@ function CaseFile({
           onOpenChange={setAiDrawerOpen}
         />
       )}
+
+      <OutageAssessmentDialog
+        open={outageOpen}
+        onOpenChange={setOutageOpen}
+        desk={desk}
+        ticketId={id}
+        ticketVersion={record.version}
+        subtitle={dialogSubtitle}
+        incident={record.incident}
+        readonly={readonly}
+        onLost={onLost}
+        reload={reload}
+      />
 
       <Dialog
         open={!!cmd}

@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
 import java.time.OffsetDateTime
 import org.junit.Rule
 import org.junit.Test
@@ -70,6 +71,29 @@ class AnalysisScreenshotTest {
             Serializer.kotlinxSerializationJson.decodeFromString(PracticeAnalysisResponse.serializer(), raw),
         )
     }
+
+    private fun readCr1Fixture(name: String): String {
+        val contractsDir = checkNotNull(ContractFixtureLoader.openApiSpecFile().parentFile?.parentFile)
+        return File(contractsDir, "fixtures/cr1/$name").readText(Charsets.UTF_8)
+    }
+
+    private fun loadCr1Analysis(name: String): AnalysisModel =
+        AnalysisMapper.map(
+            Serializer.kotlinxSerializationJson.decodeFromString(
+                PracticeAnalysisResponse.serializer(),
+                readCr1Fixture(name),
+            ),
+        )
+
+    private fun loadCr1Commentary(name: String): AiOutput<CommentaryOutput> = AiOutput(
+        id = "f7b3712e-02d1-4799-bde1-2ec51858490f",
+        createdAt = OffsetDateTime.parse("2026-12-10T03:00:00Z"),
+        underReview = false,
+        content = Serializer.kotlinxSerializationJson.decodeFromString(
+            CommentaryOutput.serializer(),
+            readCr1Fixture(name),
+        ),
+    )
 
     private fun loadCommentary(fixture: String): AiBlockState<CommentaryOutput> {
         val raw = ContractFixtureLoader.readApiFixture(fixture)
@@ -329,7 +353,7 @@ class AnalysisScreenshotTest {
     @Config(qualifiers = "w412dp-h2200dp-xhdpi")
     fun analysis_commentary_r2_states_vi_light() {
         captureCommentaryGallery("analysis_commentary_r2_states_vi_light", ThemeMode.LIGHT, AppLocale.VI)
-        composeRule.onNodeWithText("Đang tạo…").assertExists()
+        composeRule.onNodeWithText("AI đang soạn nội dung, chờ trong giây lát…").assertExists()
         composeRule.onNodeWithText("Không cập nhật được").assertExists()
         composeRule.onNodeWithText("Tính năng AI tạm ngưng").assertExists()
         composeRule.onNodeWithText("Chưa có quyền dùng AI").assertExists()
@@ -339,7 +363,7 @@ class AnalysisScreenshotTest {
     @Config(qualifiers = "w412dp-h2200dp-xhdpi")
     fun analysis_commentary_r2_states_en_dark() {
         captureCommentaryGallery("analysis_commentary_r2_states_en_dark", ThemeMode.DARK, AppLocale.EN)
-        composeRule.onNodeWithText("Generating…").assertExists()
+        composeRule.onNodeWithText("AI is writing this, just a moment…").assertExists()
         composeRule.onNodeWithText("Could not update").assertExists()
         composeRule.onNodeWithText("AI features are temporarily paused").assertExists()
         composeRule.onNodeWithText("AI access not included").assertExists()
@@ -371,5 +395,383 @@ class AnalysisScreenshotTest {
         )
         composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_CHART).assertExists()
         composeRule.onNodeWithTag(AnalysisTestTags.STATS_SECTION).assertExists()
+    }
+
+    private fun cr1UiState(
+        model: AnalysisModel,
+        commentary: AiBlockState<CommentaryOutput> = AiBlockState.Hidden,
+    ) = AnalysisUiState(
+        filter = AnalysisFilter(
+            kindCode = model.selectedKindCode,
+            subjectItemId = model.selectedSubjectItemId,
+            range = model.selectedRange,
+        ),
+        loadState = LoadState.Loaded(model),
+        commentaryState = commentary,
+    )
+
+    @Test
+    @Config(qualifiers = "w412dp-h2400dp-xhdpi")
+    fun analysis_cr1_subject_enough_vi_light() {
+        val model = loadCr1Analysis("subject-enough.json")
+        val commentary = AiBlockState.Ready(loadCr1Commentary("commentary-v2.json"))
+        captureScreen(
+            name = "analysis_cr1_subject_enough_vi_light",
+            themeMode = ThemeMode.LIGHT,
+            locale = AppLocale.VI,
+            uiState = cr1UiState(model, commentary),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.SCOPE_LEVEL_CHIP)
+            .assertTextContains("Trung bình · 63% (khoảng 51–73%)")
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_TREND).assertExists()
+        composeRule.onNodeWithText("Luyện tiếp: 10 câu · Thông hiểu · Trả lời ngắn").assertExists()
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_STABILITY)
+            .assertTextContains("Ổn định: Dao động · lệch 11,2 điểm %")
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_TREND)
+            .assertTextContains("Xu hướng: Tiến bộ · +20 điểm % so với nửa đầu")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2400dp-xhdpi")
+    fun analysis_cr1_subject_enough_en_dark() {
+        val model = loadCr1Analysis("subject-enough.json")
+        val commentary = AiBlockState.Ready(loadCr1Commentary("commentary-v2.json"))
+        captureScreen(
+            name = "analysis_cr1_subject_enough_en_dark",
+            themeMode = ThemeMode.DARK,
+            locale = AppLocale.EN,
+            uiState = cr1UiState(model, commentary),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.SCOPE_LEVEL_CHIP)
+            .assertTextContains("Average · 63% (range 51–73%)")
+        composeRule.onNodeWithText("Next practice: 10 questions · Comprehension · Short answer").assertExists()
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_STABILITY)
+            .assertTextContains("Stability: Variable · deviation 11.2 percentage points")
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_TREND)
+            .assertTextContains("Trend: Improving · +20 percentage points vs. first half")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2200dp-xhdpi")
+    fun analysis_cr1_subject_tables_vi_light() {
+        val model = loadCr1Analysis("subject-enough.json")
+        captureScreen(
+            name = "analysis_cr1_subject_tables_vi_light",
+            themeMode = ThemeMode.LIGHT,
+            locale = AppLocale.VI,
+            uiState = cr1UiState(model),
+            scrollToTag = AnalysisTestTags.DIFFICULTY_STATS_SECTION,
+        )
+        composeRule.onNodeWithText("Khá · 72% (khoảng 52–86%)").assertExists()
+        composeRule.onNodeWithTag(AnalysisTestTags.QUESTION_TYPE_STATS_SECTION).assertExists()
+        composeRule.onNodeWithText("Cần thêm 4 câu").assertExists()
+        composeRule.onNodeWithTag(AnalysisTestTags.DIFFICULTY_STATS_SECTION).assertExists()
+        composeRule.onNodeWithTag(AnalysisTestTags.difficultyRow("TH")).assertExists()
+        composeRule.onNodeWithTag(AnalysisTestTags.difficultyRow("UNASSIGNED")).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2200dp-xhdpi")
+    fun analysis_cr1_subject_tables_en_dark() {
+        val model = loadCr1Analysis("subject-enough.json")
+        captureScreen(
+            name = "analysis_cr1_subject_tables_en_dark",
+            themeMode = ThemeMode.DARK,
+            locale = AppLocale.EN,
+            uiState = cr1UiState(model),
+            scrollToTag = AnalysisTestTags.DIFFICULTY_STATS_SECTION,
+        )
+        composeRule.onNodeWithText("Fair · 72% (range 52–86%)").assertExists()
+        composeRule.onNodeWithTag(AnalysisTestTags.QUESTION_TYPE_STATS_SECTION).assertExists()
+        composeRule.onNodeWithText("Need 4 more questions").assertExists()
+        composeRule.onNodeWithTag(AnalysisTestTags.DIFFICULTY_STATS_SECTION).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_cr1_exam_enough_vi_light() {
+        val model = loadCr1Analysis("exam-enough.json")
+        captureScreen(
+            name = "analysis_cr1_exam_enough_vi_light",
+            themeMode = ThemeMode.LIGHT,
+            locale = AppLocale.VI,
+            uiState = cr1UiState(model),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.EXAM_LEVEL_ROW).assertExists()
+        composeRule.onNodeWithText("Khá · 69%", substring = true).assertExists()
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_STABILITY)
+            .assertTextContains("Ổn định: Thất thường · lệch 24,2 điểm %")
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_TREND)
+            .assertTextContains("Xu hướng: Giữ mức · −1 điểm % so với nửa đầu")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_cr1_exam_missing_en_dark() {
+        val model = loadCr1Analysis("exam-missing-subject.json")
+        captureScreen(
+            name = "analysis_cr1_exam_missing_en_dark",
+            themeMode = ThemeMode.DARK,
+            locale = AppLocale.EN,
+            uiState = cr1UiState(model),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.EXAM_LEVEL_ROW)
+            .assertTextContains("Not enough data to evaluate this exam: Literature (not practiced)")
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_TREND)
+            .assertTextContains("Trend: Not enough attempts")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_cr1_missing_strand_and_extreme_trend_vi_light() {
+        val missingStrand = loadCr1Analysis("subject-missing-strand.json")
+        captureScreen(
+            name = "analysis_cr1_missing_strand_vi_light",
+            themeMode = ThemeMode.LIGHT,
+            locale = AppLocale.VI,
+            uiState = cr1UiState(missingStrand),
+        )
+        composeRule.onNodeWithText("45/45 câu · 3 lượt làm").assertExists()
+        composeRule.onNodeWithText("Cần thêm: 1 mạch chưa đủ").assertExists()
+        composeRule.onNodeWithText("Hình học: 3/5 câu, cần thêm 2").assertExists()
+        composeRule.onNodeWithText("Luyện tiếp:", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("0 câu", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_TREND)
+            .assertTextContains("Xu hướng: Chưa đủ lượt")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_cr1_coverage_unknown_vi_light() {
+        val coverageUnknown = loadCr1Analysis("subject-coverage-unknown.json")
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                CompositionLocalProvider(LocalShellWidth provides ShellWidth.Narrow) {
+                    AnalysisScreen(
+                        uiState = cr1UiState(coverageUnknown),
+                        showCompactBrandHeader = true,
+                        onSelectHistoryTab = {},
+                        onSelectKind = {},
+                        onSelectSubject = {},
+                        onSelectRange = {},
+                        onSelectProgressTopic = {},
+                        onRetry = {},
+                        onRetryCommentary = {},
+                        onOpenAiOutput = {},
+                        onStartPrepare = {},
+                        onOpenStorefront = {},
+                        onOpenReviewQuestion = { _, _ -> },
+                        onGoToMyExams = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("45/45 câu · 3 lượt làm").assertExists()
+        composeRule.onNodeWithText("Cần thêm: chưa xác định được độ phủ").assertExists()
+        composeRule.onNodeWithText("Luyện tiếp:", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_cr1_extreme_trend_vi_dark() {
+        val extreme = loadCr1Analysis("trend-declining-extreme.json")
+        captureScreen(
+            name = "analysis_cr1_extreme_trend_vi_dark",
+            themeMode = ThemeMode.DARK,
+            locale = AppLocale.VI,
+            uiState = cr1UiState(extreme),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_STABILITY)
+            .assertTextContains("Ổn định: Thất thường · lệch 50 điểm %")
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_TREND)
+            .assertTextContains("Xu hướng: Đi xuống · −100 điểm % so với nửa đầu")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_cr1_two_subjects_missing_vi_light() {
+        val twoMissing = loadCr1Analysis("exam-two-subjects-missing.json")
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                CompositionLocalProvider(LocalShellWidth provides ShellWidth.Narrow) {
+                    AnalysisScreen(
+                        uiState = cr1UiState(twoMissing),
+                        showCompactBrandHeader = true,
+                        onSelectHistoryTab = {},
+                        onSelectKind = {},
+                        onSelectSubject = {},
+                        onSelectRange = {},
+                        onSelectProgressTopic = {},
+                        onRetry = {},
+                        onRetryCommentary = {},
+                        onOpenAiOutput = {},
+                        onStartPrepare = {},
+                        onOpenStorefront = {},
+                        onOpenReviewQuestion = { _, _ -> },
+                        onGoToMyExams = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(AnalysisTestTags.LIST)
+            .performScrollToNode(hasTestTag(AnalysisTestTags.STATS_SECTION))
+        composeRule.onNodeWithText("35/45 câu · 3 lượt làm").assertExists()
+        composeRule.onNodeWithText("Cần thêm: 10 câu mới").assertExists()
+        composeRule.onNodeWithText("45/45 câu · 2 lượt làm").assertExists()
+        composeRule.onNodeWithText("Cần thêm: 1 lượt làm").assertExists()
+        composeRule.onNodeWithText("Luyện tiếp:", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_cr1_topic_missing_vi_light() {
+        val topicMissing = loadCr1Analysis("subject-enough-topic-missing.json")
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                CompositionLocalProvider(LocalShellWidth provides ShellWidth.Narrow) {
+                    AnalysisScreen(
+                        uiState = cr1UiState(topicMissing),
+                        showCompactBrandHeader = true,
+                        onSelectHistoryTab = {},
+                        onSelectKind = {},
+                        onSelectSubject = {},
+                        onSelectRange = {},
+                        onSelectProgressTopic = {},
+                        onRetry = {},
+                        onRetryCommentary = {},
+                        onOpenAiOutput = {},
+                        onStartPrepare = {},
+                        onOpenStorefront = {},
+                        onOpenReviewQuestion = { _, _ -> },
+                        onGoToMyExams = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Luyện tiếp: 10 câu").assertExists()
+        composeRule.onNodeWithTag(AnalysisTestTags.LIST)
+            .performScrollToNode(hasTestTag(AnalysisTestTags.STATS_SECTION))
+        composeRule.onNodeWithText("18/25 câu · 2 lượt làm").assertExists()
+        composeRule.onNodeWithText("Cần thêm: 7 câu mới").assertExists()
+        composeRule.onNodeWithText("Luyện tiếp: thêm", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_cr1_legacy_without_cr1_fields_and_commentary_v1() {
+        val legacy = loadCr1Analysis("legacy-without-cr1-fields.json")
+        val legacyCommentary = AiBlockState.Ready(loadCr1Commentary("commentary-v1-legacy.json"))
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                CompositionLocalProvider(LocalShellWidth provides ShellWidth.Narrow) {
+                    AnalysisScreen(
+                        uiState = cr1UiState(legacy, legacyCommentary),
+                        showCompactBrandHeader = true,
+                        onSelectHistoryTab = {},
+                        onSelectKind = {},
+                        onSelectSubject = {},
+                        onSelectRange = {},
+                        onSelectProgressTopic = {},
+                        onRetry = {},
+                        onRetryCommentary = {},
+                        onOpenAiOutput = {},
+                        onStartPrepare = {},
+                        onOpenStorefront = {},
+                        onOpenReviewQuestion = { _, _ -> },
+                        onGoToMyExams = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(AnalysisTestTags.SCOPE_LEVEL_CHIP).assertDoesNotExist()
+        composeRule.onNodeWithTag(AnalysisTestTags.EXAM_LEVEL_ROW).assertDoesNotExist()
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_TREND).assertDoesNotExist()
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_STABILITY).assertDoesNotExist()
+        composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_TREND).assertDoesNotExist()
+        composeRule.onNodeWithTag(AnalysisTestTags.QUESTION_TYPE_STATS_SECTION).assertDoesNotExist()
+        composeRule.onNodeWithTag(AnalysisTestTags.DIFFICULTY_STATS_SECTION).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_r23_exam_five_subjects_vi_light() {
+        val model = R23TestFixtures.examFiveSubjectsMissingModel()
+        captureScreen(
+            name = "analysis_r23_exam_five_subjects_vi_light",
+            themeMode = ThemeMode.LIGHT,
+            locale = AppLocale.VI,
+            uiState = cr1UiState(model),
+        )
+        composeRule.onNodeWithText("Cần làm thêm trước khi hệ thống chọn được phần cần ôn").assertExists()
+        composeRule.onNodeWithTag(AnalysisTestTags.focusMissingSubjectRow(R23TestFixtures.TOAN_ID)).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_r23_exam_five_subjects_vi_dark() {
+        val model = R23TestFixtures.examFiveSubjectsMissingModel()
+        captureScreen(
+            name = "analysis_r23_exam_five_subjects_vi_dark",
+            themeMode = ThemeMode.DARK,
+            locale = AppLocale.VI,
+            uiState = cr1UiState(model),
+        )
+        composeRule.onNodeWithText("Cần làm thêm trước khi hệ thống chọn được phần cần ôn").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_r23_exam_five_subjects_en_light() {
+        val model = R23TestFixtures.examFiveSubjectsMissingModel()
+        captureScreen(
+            name = "analysis_r23_exam_five_subjects_en_light",
+            themeMode = ThemeMode.LIGHT,
+            locale = AppLocale.EN,
+            uiState = cr1UiState(model),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.focusMissingSubjectRow(R23TestFixtures.TOAN_ID)).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_r23_exam_five_subjects_en_dark() {
+        val model = R23TestFixtures.examFiveSubjectsMissingModel()
+        captureScreen(
+            name = "analysis_r23_exam_five_subjects_en_dark",
+            themeMode = ThemeMode.DARK,
+            locale = AppLocale.EN,
+            uiState = cr1UiState(model),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.focusMissingSubjectRow(R23TestFixtures.TOAN_ID)).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_r23_subject_math_16_strands_vi_light() {
+        val model = R23TestFixtures.subjectMathSixteenStrandsModel()
+        captureScreen(
+            name = "analysis_r23_subject_math_16_strands_vi_light",
+            themeMode = ThemeMode.LIGHT,
+            locale = AppLocale.VI,
+            uiState = cr1UiState(model),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.FOCUS_MISSING_STRANDS_TOGGLE).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun analysis_r23_subject_math_16_strands_en_dark() {
+        val model = R23TestFixtures.subjectMathSixteenStrandsModel()
+        captureScreen(
+            name = "analysis_r23_subject_math_16_strands_en_dark",
+            themeMode = ThemeMode.DARK,
+            locale = AppLocale.EN,
+            uiState = cr1UiState(model),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.FOCUS_MISSING_STRANDS_TOGGLE).assertExists()
     }
 }

@@ -752,22 +752,6 @@
     "variant": "preparation-stale"
   },
   {
-    "file": "api/attempts-start-422-choice-not-allowed.json",
-    "operationId": "start",
-    "method": "POST",
-    "path": "/api/v1/me/attempts",
-    "status": 422,
-    "variant": "choice-not-allowed"
-  },
-  {
-    "file": "api/attempts-start-422-subjects-invalid.json",
-    "operationId": "start",
-    "method": "POST",
-    "path": "/api/v1/me/attempts",
-    "status": 422,
-    "variant": "subjects-invalid"
-  },
-  {
     "file": "api/attempts-submit-200.json",
     "operationId": "submit",
     "method": "POST",
@@ -974,14 +958,6 @@
     "path": "/api/v1/me/entitlements/{entitlementId}/prepare",
     "status": 200,
     "variant": "per-part"
-  },
-  {
-    "file": "api/entitlements-prepare-200-pre-choice.json",
-    "operationId": "prepare",
-    "method": "GET",
-    "path": "/api/v1/me/entitlements/{entitlementId}/prepare",
-    "status": 200,
-    "variant": "pre-choice"
   },
   {
     "file": "api/entitlements-prepare-200-shared.json",

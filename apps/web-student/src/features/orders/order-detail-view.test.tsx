@@ -627,4 +627,129 @@ describe("OrderDetailView · AC-14 & AC-21", () => {
     expect(screen.getByText("Ghi chú quyền lợi đơn lịch sử")).toBeInTheDocument();
     expect(screen.queryByText(/Extra practice|Result detail/)).toBeNull();
   });
+
+  it("UNI-3191: chi tiết đơn giữ nút Tiếp tục thanh toán và hiện khung cảnh báo đang kiểm tra khi còn lần chưa ngã ngũ (CREATED/UNKNOWN), không hiện cảnh báo khi tất cả FAILED", async () => {
+    const withCreated = makeDetail({
+      code: "DH-UNSETTLED-1",
+      state: "PENDING_PAYMENT",
+      payments: [
+        {
+          id: "p1",
+          attemptSeq: 1,
+          txnRef: "DH-UNSETTLED-101",
+          amountVnd: 310000,
+          state: "CREATED",
+          duplicate: false,
+          createdAt: "2026-11-17T03:13:00Z",
+        },
+        {
+          id: "p2",
+          attemptSeq: 2,
+          txnRef: "DH-UNSETTLED-102",
+          amountVnd: 310000,
+          state: "FAILED",
+          responseCode: "24",
+          duplicate: false,
+          createdAt: "2026-11-17T03:14:00Z",
+        },
+      ],
+    });
+
+    const createdView = renderWithProviders(
+      <OrderDetailView
+        code="DH-UNSETTLED-1"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrderDetail={async () => withCreated}
+      />,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Đơn DH-UNSETTLED-1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tiếp tục thanh toán" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Hủy đơn" })).toBeInTheDocument();
+    const createdNotice = screen.getByRole("status");
+    expect(createdNotice).toHaveTextContent("Đang kiểm tra giao dịch thanh toán cho đơn DH-UNSETTLED-1.");
+    expect(within(createdNotice).getByRole("link", { name: "Xem trạng thái thanh toán" })).toHaveAttribute(
+      "href",
+      "/checkout/result?order=DH-UNSETTLED-1&state=checking",
+    );
+    createdView.unmount();
+
+    const withUnknown = makeDetail({
+      code: "DH-UNSETTLED-2",
+      state: "PENDING_PAYMENT",
+      payments: [
+        {
+          id: "p1",
+          attemptSeq: 1,
+          txnRef: "DH-UNSETTLED-201",
+          amountVnd: 310000,
+          state: "UNKNOWN",
+          responseCode: "07",
+          duplicate: false,
+          createdAt: "2026-11-17T03:13:00Z",
+        },
+        {
+          id: "p2",
+          attemptSeq: 2,
+          txnRef: "DH-UNSETTLED-202",
+          amountVnd: 310000,
+          state: "FAILED",
+          responseCode: "51",
+          duplicate: false,
+          createdAt: "2026-11-17T03:14:00Z",
+        },
+      ],
+    });
+
+    const unknownView = renderWithProviders(
+      <OrderDetailView
+        code="DH-UNSETTLED-2"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrderDetail={async () => withUnknown}
+      />,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Đơn DH-UNSETTLED-2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tiếp tục thanh toán" })).toBeEnabled();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Đang kiểm tra giao dịch thanh toán cho đơn DH-UNSETTLED-2.",
+    );
+    unknownView.unmount();
+
+    const allFailed = makeDetail({
+      code: "DH-ALL-FAILED",
+      state: "PENDING_PAYMENT",
+      payments: [
+        {
+          id: "p1",
+          attemptSeq: 1,
+          txnRef: "DH-ALL-FAILED01",
+          amountVnd: 310000,
+          state: "FAILED",
+          responseCode: "24",
+          duplicate: false,
+          createdAt: "2026-11-17T03:13:00Z",
+        },
+        {
+          id: "p2",
+          attemptSeq: 2,
+          txnRef: "DH-ALL-FAILED02",
+          amountVnd: 310000,
+          state: "FAILED",
+          responseCode: "51",
+          duplicate: false,
+          createdAt: "2026-11-17T03:14:00Z",
+        },
+      ],
+    });
+
+    renderWithProviders(
+      <OrderDetailView
+        code="DH-ALL-FAILED"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrderDetail={async () => allFailed}
+      />,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Đơn DH-ALL-FAILED" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tiếp tục thanh toán" })).toBeEnabled();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
 });

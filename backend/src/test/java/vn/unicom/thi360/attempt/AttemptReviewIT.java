@@ -20,7 +20,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
@@ -97,7 +96,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line line = AttemptTestFixtures.grantExam(
                 grantService, student, examId, 2, List.of(), serving.version().versionNo());
         Attempt attempt = startAndAwaitOpen(
-                student, UUID.randomUUID().toString(), line.entitlementId(), new PreChoiceInput("CA2", null));
+                student, UUID.randomUUID().toString(), line.entitlementId(), null);
 
         // Before grading finished -> 409 REVIEW_NOT_AVAILABLE
         MvcResult earlyReview = mockMvc.perform(
@@ -117,6 +116,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
         performFinishPart(student, attempt.getId(), parts.get(0).getId(), sessionId,
                 new FinishPartRequest(List.of(new FinalAnswerChange(essayItem.getId(), 1L, new AnswerValue.Essay("<p>Bài viết tự luận</p>", 4)))));
         performFinishPart(student, attempt.getId(), parts.get(1).getId(), sessionId, new FinishPartRequest(List.of()));
+        confirmChoiceAndAwaitOpen(student, attempt.getId(), parts.get(2).getId(), sessionId, "CA2");
         performSubmit(student, attempt.getId(), UUID.randomUUID().toString(), sessionId, new SubmitAttemptRequest(List.of()));
         outboxRelay.relayBatch(500);
 
@@ -331,7 +331,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
         GrantOrderResult.Line line = AttemptTestFixtures.grantExam(
                 grantService, student, examId, 2, List.of(), serving.version().versionNo());
         Attempt attempt = startAndAwaitOpen(
-                student, UUID.randomUUID().toString(), line.entitlementId(), new PreChoiceInput("CA2", null));
+                student, UUID.randomUUID().toString(), line.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
         List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
 
@@ -344,6 +344,7 @@ class AttemptReviewIT extends AbstractAttemptDsIT {
         performFinishPart(student, attempt.getId(), parts.get(0).getId(), sessionId,
                 new FinishPartRequest(List.of(new FinalAnswerChange(essayItem.getId(), 1L, new AnswerValue.Essay("<p>Bài viết đang chấm</p>", 4)))));
         performFinishPart(student, attempt.getId(), parts.get(1).getId(), sessionId, new FinishPartRequest(List.of()));
+        confirmChoiceAndAwaitOpen(student, attempt.getId(), parts.get(2).getId(), sessionId, "CA2");
         performSubmit(student, attempt.getId(), UUID.randomUUID().toString(), sessionId, new SubmitAttemptRequest(List.of()));
         outboxRelay.relayBatch(500);
 

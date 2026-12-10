@@ -1,15 +1,15 @@
 import XCTest
 
-/// The ticket list is lazy: at AX XXXL a single UUID can occupy most of the viewport.
+/// The ticket list is lazy: at AX XXXL the header card can occupy most of the viewport.
 @MainActor
 struct SupportConversationList {
     let element: XCUIElement
 
     init(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
-        // Bind to the collection itself while its receipt header is still on screen.
+        // Bind to the collection itself while its detail header is still on screen.
         // A query requiring that header to remain mounted would go stale after scrolling.
         let lists = app.collectionViews.allElementsBoundByAccessibilityElement.filter {
-            $0.staticTexts["support.detail.id"].exists
+            $0.staticTexts["support.detail.code"].exists
         }
         XCTAssertEqual(lists.count, 1, "Expected one ticket detail list", file: file, line: line)
         element = try XCTUnwrap(lists.first, file: file, line: line)

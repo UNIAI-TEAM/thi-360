@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.File
 import java.math.BigDecimal
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -25,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
@@ -449,5 +451,79 @@ class ResultScreenStatesTest {
         }
         composeRule.onNodeWithTag(ResultTestTags.TOTAL_SCORE_VALUE).assertTextContains("1/5")
         assertEquals(3, server.requestCount("GET", "/api/v1/me/attempts/$attemptId/result"))
+    }
+
+    private fun readCr1ResultFixture(name: String): String {
+        val contractsDir = checkNotNull(ContractFixtureLoader.openApiSpecFile().parentFile?.parentFile)
+        return File(contractsDir, "fixtures/cr1/$name").readText(Charsets.UTF_8)
+    }
+
+    @Test
+    fun cr1EvaluationFullShowsLevelCountsAndTables() {
+        val attemptId = ResultTestFixtures.ATTEMPT_UUID_1
+        ResultTestFixtures.installCatalogRoutes(server)
+        server.respondJson(
+            "GET",
+            "/api/v1/me/attempts/$attemptId/result",
+            200,
+            readCr1ResultFixture("result-evaluation-full.json"),
+        )
+
+        mountWithServer(attemptId)
+
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(ResultTestTags.EVALUATION_CARD))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_LEVEL_CHIP).assertTextContains("Rất yếu · 6%")
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_PROVISIONAL_NOTE).assertDoesNotExist()
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_QUESTION_TYPES).assertExists()
+        composeRule.onNodeWithTag(ResultTestTags.evaluationQuestionTypeRow("SINGLE_CHOICE")).assertExists()
+        composeRule.onNodeWithTag(ResultTestTags.evaluationQuestionTypeRow("SHORT_ANSWER")).assertExists()
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_DIFFICULTIES).assertExists()
+        composeRule.onNodeWithTag(ResultTestTags.evaluationDifficultyRow("TH")).assertExists()
+        composeRule.onNodeWithTag(ResultTestTags.evaluationDifficultyRow("UNASSIGNED")).assertExists()
+    }
+
+    @Test
+    fun cr1EvaluationPendingShowsProvisionalNote() {
+        val attemptId = ResultTestFixtures.ATTEMPT_UUID_2
+        ResultTestFixtures.installCatalogRoutes(server)
+        server.respondJson(
+            "GET",
+            "/api/v1/me/attempts/$attemptId/result",
+            200,
+            readCr1ResultFixture("result-evaluation-pending.json"),
+        )
+
+        mountWithServer(attemptId)
+
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(ResultTestTags.EVALUATION_CARD))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_LEVEL_CHIP).assertTextContains("Khá · 67%")
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_PROVISIONAL_NOTE)
+            .assertTextContains("Tạm tính, còn 2 câu chờ chấm")
+    }
+
+    @Test
+    fun cr1WithoutEvaluationHidesEvaluationCard() {
+        val attemptId = ResultTestFixtures.ATTEMPT_UUID_3
+        ResultTestFixtures.installCatalogRoutes(server)
+        server.respondJson(
+            "GET",
+            "/api/v1/me/attempts/$attemptId/result",
+            200,
+            readCr1ResultFixture("result-without-evaluation.json"),
+        )
+
+        mountWithServer(attemptId)
+
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(hasTestTag(ResultTestTags.FAULT_BANNER))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(ResultTestTags.EVALUATION_CARD).assertDoesNotExist()
     }
 }

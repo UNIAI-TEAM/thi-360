@@ -478,7 +478,7 @@ final class ReviewAiTests: XCTestCase {
         )
         defer { winGen.isHidden = true }
         XCTAssertTrue(try XCTUnwrap(sinkGen.nodes["review.header.subtitle"]?.label).contains("Tổng điểm:"))
-        XCTAssertEqual(sinkGen.nodes["review.ai.panel.\(itemId).generatingLabel"]?.label, "Đang tạo…")
+        XCTAssertEqual(sinkGen.nodes["review.ai.panel.\(itemId).generatingLabel"]?.label, "AI đang soạn nội dung, chờ trong giây lát…")
     }
 
     func testReviewWithExpandedExplanationSnapshotLightAndDark() throws {

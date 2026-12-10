@@ -22,6 +22,7 @@ import { FormProvider, useForm, type FieldErrors } from "react-hook-form";
 import { usePermissions, useSession } from "@/features/session/session-provider";
 import { useSearchParams } from "next/navigation";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { useListBackHref } from "@/lib/list-return";
 import { getErrorStatus } from "@/lib/api/query-client";
 import {
   defaultGradingApiDeps,
@@ -222,8 +223,9 @@ export function GradingItemSkeleton({ label }: { label?: string }) {
 /** Đầu trang của trạng thái mất mạng / lỗi: lối quay lại và tiêu đề chung, chưa có dữ liệu câu. */
 function StateHeader({ title }: { title: string }) {
   const tCommon = useTranslations("common");
+  const backHref = useListBackHref("/grading");
   return (
-    <DetailHeader back={{ href: "/grading", label: tCommon("backTo.grading") }} linkComponent={Link} title={title} />
+    <DetailHeader back={{ href: backHref, label: tCommon("backTo.grading") }} linkComponent={Link} title={title} />
   );
 }
 
@@ -243,12 +245,13 @@ function ItemHeader({
   const attemptCode = shortAttemptCode(detail.attemptId);
   const { can } = usePermissions();
   const fromAttempt = useSearchParams()?.get("from")==="attempt" && can("ATTEMPT.VIEW") && detail.attemptId && detail.itemId;
+  const gradingBackHref = useListBackHref("/grading");
   const kindLabel = resolveExamKindLabel(detail.examKindCode, examKinds, uiLocale);
 
   return (
     <DetailHeader
       back={fromAttempt ? {href:"/attempts/"+encodeURIComponent(detail.attemptId!)+"#essay-"+encodeURIComponent(detail.itemId!),label:tCommon("backTo.attemptDetail")} :
-        { href: "/grading", label: tCommon("backTo.grading") }}
+        { href: gradingBackHref, label: tCommon("backTo.grading") }}
       linkComponent={Link}
       title={t("detail.heading", { code: attemptCode, number: detail.displayNo ?? 0 })}
       chips={
@@ -663,13 +666,6 @@ function OwnedDraftFormWorkspace({
   useEffect(() => {
     if (confirming) confirmRef.current?.focus();
   }, [confirming]);
-
-  useEffect(() => {
-    if (!formState.isDirty) return;
-    const handler = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [formState.isDirty]);
 
   const handleCriterionChange = useCallback(
     (changedIndex: number, nextValue: string) => {

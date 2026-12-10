@@ -262,16 +262,6 @@ export function BundleForm({
   }, [isDirty, onDirtyChange]);
 
   useEffect(() => {
-    if (!isDirty || isReadOnly) return;
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [isDirty, isReadOnly]);
-
-  useEffect(() => {
     const pending = pendingOrderFocusRef.current;
     if (!pending) return;
     pendingOrderFocusRef.current = null;

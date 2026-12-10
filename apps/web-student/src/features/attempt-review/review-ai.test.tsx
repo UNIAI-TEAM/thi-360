@@ -152,7 +152,7 @@ afterEach(() => {
 });
 
 describe("AttemptReviewView · Giải thích AI (T15 · UNI-3135)", () => {
-  it("AC-1: mọi câu không tự luận đã chấm có nút dưới Lời giải; nhấn câu 3 chỉ câu 3 Đang tạo…, rồi hiện giải thích", async () => {
+  it("AC-1: mọi câu không tự luận đã chấm có nút dưới Lời giải; nhấn câu 3 chỉ câu 3 AI đang soạn nội dung, chờ trong giây lát…, rồi hiện giải thích", async () => {
     let phase: "initial" | "generating" | "ready" = "initial";
     const loadExplanations = vi.fn(async (): Promise<AttemptExplanationsResponse> => {
       if (phase === "generating") {
@@ -219,8 +219,8 @@ describe("AttemptReviewView · Giải thích AI (T15 · UNI-3135)", () => {
 
     expect(requestExplanation).toHaveBeenCalledTimes(1);
     expect(requestExplanation).toHaveBeenCalledWith(ATTEMPT_ID, "item-3");
-    expect(within(q1Article).queryByText("Đang tạo…")).toBeNull();
-    expect(within(q2Article).queryByText("Đang tạo…")).toBeNull();
+    expect(within(q1Article).queryByText("AI đang soạn nội dung, chờ trong giây lát…")).toBeNull();
+    expect(within(q2Article).queryByText("AI đang soạn nội dung, chờ trong giây lát…")).toBeNull();
 
     expect(await within(q3Article).findByText("Vì sao đáp án đúng")).toBeInTheDocument();
     expect(within(q3Article).getByText("Phương án bạn chọn sai ở đâu")).toBeInTheDocument();
@@ -597,7 +597,7 @@ describe("AttemptReviewView · Giải thích AI (T15 · UNI-3135)", () => {
       state: { kind: "Generating" },
       clickToOpen: true,
       expectButton: true,
-      expectTexts: ["Đang tạo…"],
+      expectTexts: ["AI đang soạn nội dung, chờ trong giây lát…"],
     },
     {
       name: "Generating (có bản cũ)",

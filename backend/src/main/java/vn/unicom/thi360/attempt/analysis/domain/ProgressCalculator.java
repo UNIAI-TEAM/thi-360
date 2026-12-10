@@ -363,6 +363,9 @@ public final class ProgressCalculator {
             } else if (!chapterStrands.isEmpty()) {
                 strands = new ArrayList<>(chapterStrands.size());
                 for (ChapterStrandState c : chapterStrands.values()) {
+                    if (!LabelRules.meetsChapterStrandMinShare(c.count, counter.questions)) {
+                        continue;
+                    }
                     strands.add(new Strand(
                             c.id.toString(), c.name, Strand.Source.CHAPTER, Set.of(c.id), c.count, LabelRules.STRAND_MIN_QUESTIONS));
                 }

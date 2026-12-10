@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ai_status_generating">Generating…</string>
+    <string name="ai_status_generating">AI is writing this, just a moment…</string>
     <string name="ai_status_updating">Updating</string>
     <string name="ai_status_serviceError">Service error</string>
     <string name="ai_status_serviceErrorDetail">Could not load AI content.</string>

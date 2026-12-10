@@ -32,6 +32,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionStatus;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.TestSecurity.SimulatedPrincipal;
 
@@ -68,7 +69,12 @@ class PriceQuoteRateLimitIT extends AbstractIntegrationTest {
                         .forEach(redisTemplate::delete);
             }
         }
+        for (UUID userId : userIds) {
+            CommerceTestFixtures.deleteStubOrdersForUser(jdbc, userId);
+            jdbc.update("DELETE FROM shared.idempotency_key WHERE scope LIKE ?", userId + ":%");
+        }
         for (UUID promoId : promotionIds) {
+            jdbc.update("DELETE FROM commerce.promotion_redemption WHERE promotion_id = ?", promoId);
             jdbc.update("DELETE FROM commerce.promotion WHERE id = ?", promoId);
         }
         promotionIds.clear();
@@ -164,6 +170,76 @@ class PriceQuoteRateLimitIT extends AbstractIntegrationTest {
                         .content(body(productCode, validVoucher)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.finalPrice").value(180_000L));
+    }
+
+    @Test
+    void orderCreateSharesUnifiedVoucherRateLimitPolicyWithPriceQuote() throws Exception {
+        clock.fixAt(T0);
+        UUID userId = createLearner();
+        String productCode = insertOnSaleProduct();
+        String validVoucher = saveVoucher(T0);
+
+        // 5 lần kiểm voucher qua /me/price-quote -> còn lại 9..5.
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post(QUOTE_PATH)
+                            .with(learner(userId))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body(productCode, "BADQ" + i)))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(header().string("X-RateLimit-Remaining", Integer.toString(9 - i)));
+        }
+
+        // 5 lần kiểm voucher tiếp theo qua /me/orders -> dùng chung hạn mức, còn lại 4..0.
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/v1/me/orders")
+                            .with(learner(userId))
+                            .header("Idempotency-Key", "rl-ord-" + i + "-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(orderBody(productCode, userId, "BADO" + i, 180_000L)))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(header().string("X-RateLimit-Remaining", Integer.toString(4 - i)));
+        }
+
+        // Lần thứ 11 qua /me/orders với voucher -> 429 RATE_LIMITED kèm Retry-After.
+        mockMvc.perform(post("/api/v1/me/orders")
+                        .with(learner(userId))
+                        .header("Idempotency-Key", "rl-ord-11-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(productCode, userId, validVoucher, 180_000L)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+
+        // Gọi lại /me/price-quote với voucher cũng bị 429 vì chung hạn mức.
+        mockMvc.perform(post(QUOTE_PATH)
+                        .with(learner(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(productCode, validVoucher)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+
+        // Tạo đơn KHÔNG kèm voucher vẫn hoạt động bình thường.
+        mockMvc.perform(post("/api/v1/me/orders")
+                        .with(learner(userId))
+                        .header("Idempotency-Key", "rl-ord-novoucher-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(productCode, userId, null, 200_000L)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.order.amountDueVnd").value(200_000L));
+    }
+
+    private String orderBody(String productCode, UUID userId, String voucherCode, long expectedAmountDue)
+            throws Exception {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("code", productCode);
+        if (voucherCode != null) {
+            map.put("voucherCode", voucherCode);
+        }
+        map.put("expectedAccountId", userId);
+        map.put("expectedVersionNo", 1);
+        map.put("expectedAmountDue", expectedAmountDue);
+        return mapper.writeValueAsString(map);
     }
 
     private String body(String productCode, String voucherCode) throws Exception {

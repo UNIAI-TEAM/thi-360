@@ -26,6 +26,9 @@ import vn.unicom.thi360.commerce.entitlement.access.application.ExamLearnerGate;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
 import vn.unicom.thi360.commerce.order.application.OrderCodeGenerator;
 import vn.unicom.thi360.commerce.order.application.OrderService;
+import vn.unicom.thi360.commerce.order.application.OrderService.CreateOrderRequest;
+import vn.unicom.thi360.commerce.order.application.OrderService.CreateOrderResponse;
+import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
 import vn.unicom.thi360.commerce.order.infrastructure.OrderHistoryRepository;
 import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderItemRepository;
@@ -36,15 +39,18 @@ import vn.unicom.thi360.commerce.payment.gateway.VnpayGateway.PayRequest;
 import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.DiscountApplied;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteCalculation;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
 import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepository.StoredProduct;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.UserDirectory.MailContact;
+import vn.unicom.thi360.identity.spi.UserDirectory.UserSummary;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
 import vn.unicom.thi360.shared.idempotency.IdempotentCommand;
 import vn.unicom.thi360.shared.security.LoginChannel;
 import vn.unicom.thi360.shared.web.AppMessages;
+import java.util.function.Supplier;
 
 /**
  * Unit test cho giới hạn 99 lần thanh toán ({@code R1-29/30}) và ánh xạ locale VNPAY 2.1.0 ({@code R1-19}).
@@ -155,5 +161,86 @@ class OrderCodeGeneratorAndLocaleTest {
         verify(vnpayGateway, org.mockito.Mockito.times(3)).pay(reqCaptor.capture());
         assertThat(reqCaptor.getValue().locale()).isEqualTo("en");
         assertThat(reqCaptor.getValue().returnUrl()).isEqualTo("http://localhost:3000/checkout/result");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void createOrderReplacesPendingOrderWhenAttemptLimit99ReachedInsteadOfReusing() {
+        UUID userId = UUID.randomUUID();
+        UUID examId = UUID.randomUUID();
+        PurchaseOrder exhaustedPending = PurchaseOrder.createPendingExamOrder(
+                UUID.randomUUID(), "DH261121EXH099", userId, "hocvien", "Hoc Vien",
+                examId, 1, List.of(), "HSA01", "Exam HSA01", 200_000L,
+                null, 0L, null, null, 0L, DiscountApplied.NONE,
+                200_000L, 2, Map.of(), FIXED_NOW.plusSeconds(900), FIXED_NOW);
+
+        ExamLearnerGate learnerGate = mock(ExamLearnerGate.class);
+        when(learnerGate.requireLearner()).thenReturn(userId);
+        StorefrontProductLockRepository lockRepo = mock(StorefrontProductLockRepository.class);
+        when(lockRepo.lockByNormalizedCode("hsa01")).thenReturn(Optional.of(new StoredProduct(
+                UUID.randomUUID(), examId, UUID.randomUUID(), "HSA01", "Exam HSA01",
+                SaleState.ON_SALE, 1, 200_000L, 2, "{}", "{}")));
+
+        PurchaseOrderRepository orderRepo = mock(PurchaseOrderRepository.class);
+        when(orderRepo.lockPendingByUserAndProduct(userId, "HSA01")).thenReturn(Optional.of(exhaustedPending));
+        when(orderRepo.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(orderRepo.existsByCode(any())).thenReturn(false);
+
+        PaymentRepository paymentRepo = mock(PaymentRepository.class);
+        when(paymentRepo.findMaxAttemptSeqByOrderId(exhaustedPending.getId())).thenReturn(99);
+        when(paymentRepo.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        PriceCalculator priceCalculator = mock(PriceCalculator.class);
+        when(priceCalculator.calculateQuote(any())).thenReturn(new QuoteCalculation(
+                200_000L, 200_000L, null, 0L, null, 0L, DiscountApplied.NONE, false, false));
+
+        UserDirectory userDirectory = mock(UserDirectory.class);
+        when(userDirectory.findById(userId)).thenReturn(Optional.of(
+                new UserSummary(userId, "hocvien", "Hoc Vien", true)));
+        when(userDirectory.findMailContact(userId)).thenReturn(Optional.empty());
+
+        VnpayGateway vnpayGateway = mock(VnpayGateway.class);
+        when(vnpayGateway.pay(any())).thenReturn("/mock-vnpay?ok=1");
+
+        IdempotentCommand idempotentCommand = mock(IdempotentCommand.class);
+        when(idempotentCommand.execute(any(), any(), any(), any(Class.class), any(Supplier.class)))
+                .thenAnswer(inv -> ((Supplier<?>) inv.getArgument(4)).get());
+
+        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any(TransactionDefinition.class)))
+                .thenReturn(new SimpleTransactionStatus());
+
+        OrderService service = new OrderService(
+                learnerGate,
+                lockRepo,
+                orderRepo,
+                mock(PurchaseOrderItemRepository.class),
+                mock(OrderHistoryRepository.class),
+                paymentRepo,
+                priceCalculator,
+                mock(PromotionRedemptionService.class),
+                mock(FulfillmentService.class),
+                vnpayGateway,
+                new OrderCodeGenerator(orderRepo, Clock.fixed(FIXED_NOW, ZoneOffset.UTC)),
+                userDirectory,
+                idempotentCommand,
+                mock(AuditRecorder.class),
+                AppMessages.defaultInstance(),
+                new ObjectMapper(),
+                txManager,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
+                Duration.ofMinutes(15),
+                "http://localhost:3000");
+
+        CreateOrderResponse response = service.createOrder(
+                "idem-max99",
+                new CreateOrderRequest("HSA01", null, userId, 1, 200_000L),
+                "127.0.0.1",
+                LoginChannel.WEB);
+
+        assertThat(exhaustedPending.getState()).isEqualTo(OrderState.REPLACED);
+        assertThat(response.order().id()).isNotEqualTo(exhaustedPending.getId());
+        assertThat(exhaustedPending.getReplacedByOrderId()).isEqualTo(response.order().id());
+        assertThat(response.next()).isEqualTo("REDIRECT");
     }
 }

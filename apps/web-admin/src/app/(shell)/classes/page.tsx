@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { ClassesListView } from "@/features/classes/components/classes-list-view";
+import { Suspense } from "react";
+import { ClassesListSkeleton, ClassesListView } from "@/features/classes/components/classes-list-view";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("classes.list");
@@ -8,5 +9,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function ClassesPage() {
-  return <ClassesListView />;
+  return (
+    <Suspense fallback={<ClassesListSkeleton />}>
+      <ClassesListView />
+    </Suspense>
+  );
 }

@@ -5,6 +5,7 @@ import { createExam } from "../api";
 import { ExamListView } from "../components/exam-list-view";
 import { ExamsBackend } from "./fake-exams-backend";
 import { renderExamsUi } from "./render-exams-ui";
+import { readRememberedListHref } from "@/lib/list-return";
 
 // Danh mục là dữ liệu của lane Nội dung; ở nhánh thật chưa có client, dùng danh mục mẫu.
 vi.mock(import("@/features/content/api"), async (importOriginal) => {
@@ -14,7 +15,11 @@ vi.mock(import("@/features/content/api"), async (importOriginal) => {
 });
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => routerMock }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => routerMock,
+  usePathname: () => "/exams",
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 
 beforeEach(async () => {
   routerMock.push.mockReset();
@@ -91,5 +96,7 @@ describe("danh sách bài thi: bảy kỳ thi", () => {
     await waitFor(() => expect(within(table).queryByRole("link", { name: "BCA thu" })).not.toBeInTheDocument());
     expect(within(table).getByRole("link", { name: "THPTQG Tin hoc thu" })).toBeInTheDocument();
     expect(within(table).queryByRole("link", { name: "HSA FULL · Đề luyện số 1" })).not.toBeInTheDocument();
+    expect(window.location.search).toBe("?subject=INFORMATICS");
+    expect(readRememberedListHref("/exams")).toBe("/exams?subject=INFORMATICS");
   }, 20_000);
 });

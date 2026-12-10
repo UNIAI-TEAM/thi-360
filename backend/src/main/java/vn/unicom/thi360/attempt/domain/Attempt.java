@@ -267,6 +267,18 @@ public class Attempt {
         this.maxScore = maxScore;
     }
 
+    /** Starts the shared attempt clock once an initial after-start choice opens the exam (UNI-3180). */
+    public void startSharedClock(Instant deadlineAt, Instant now) {
+        if (this.state != AttemptState.IN_PROGRESS) {
+            throw new IllegalStateException("Cannot start shared clock from state " + this.state);
+        }
+        if (this.timing != AttemptTiming.SHARED || this.deadlineAt != null) {
+            return;
+        }
+        this.deadlineAt = Objects.requireNonNull(deadlineAt, "deadlineAt must not be null");
+        this.updatedAt = Objects.requireNonNull(now, "now must not be null");
+    }
+
     /** Aborts a STARTING attempt without assigning attemptNo (LT §5.2 step 4, AC-10). */
     public void abort(AbortReason reason, Instant now) {
         if (this.state != AttemptState.STARTING) {

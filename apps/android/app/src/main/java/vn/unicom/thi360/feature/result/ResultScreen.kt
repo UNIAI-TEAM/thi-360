@@ -287,6 +287,14 @@ fun ResultScreen(
                                             }
                                         }
 
+                                        ResultEvaluationMapper.map(result.evaluation)?.let { evaluation ->
+                                            item(key = "attempt_evaluation") {
+                                                Box(modifier = thi360AnimateItem()) {
+                                                    ResultEvaluationCard(evaluation = evaluation)
+                                                }
+                                            }
+                                        }
+
                                         result.statistics?.let { stats ->
                                             item(key = "stats_card") {
                                                 Box(modifier = thi360AnimateItem()) {

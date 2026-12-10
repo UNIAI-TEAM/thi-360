@@ -28,6 +28,7 @@ import vn.unicom.thi360.commerce.order.expiry.OrderExpiryRepository.LockedOrder;
 import vn.unicom.thi360.commerce.order.expiry.OrderExpiryRepository.LockedPayment;
 import vn.unicom.thi360.commerce.order.infrastructure.OrderHistoryRepository;
 import vn.unicom.thi360.commerce.payment.application.PaymentOutcomeApplier.ApplyResult;
+import vn.unicom.thi360.commerce.payment.domain.LateSuccessReview;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.payment.vnpay.QueryDrClaimRepository;
 import vn.unicom.thi360.commerce.payment.vnpay.QueryDrClaimRepository.ClaimedPayment;
@@ -154,5 +155,53 @@ class OrderExpiryServiceUnitTest {
         verify(queryDrService, never()).executeClaimedQuery(p2);
         verify(expiryRepo, never()).lockOrder(any());
         verify(claimRepo, never()).claimOpenForOrder(eq(orderId2), any(), any(), any());
+    }
+
+    @Test
+    void expiresOrderWhenOnlySucceededPaymentIsDuplicateAndReleasesVoucher() {
+        UUID orderId = UUID.randomUUID();
+        UUID voucherId = UUID.randomUUID();
+        OrderExpiryRepository expiryRepo = mock(OrderExpiryRepository.class);
+        QueryDrClaimRepository claimRepo = mock(QueryDrClaimRepository.class);
+        QueryDrService queryDrService = mock(QueryDrService.class);
+        OrderHistoryRepository historyRepo = mock(OrderHistoryRepository.class);
+        PromotionRedemptionService redemptionService = mock(PromotionRedemptionService.class);
+        AuditRecorder auditRecorder = mock(AuditRecorder.class);
+        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any(TransactionDefinition.class)))
+                .thenReturn(new SimpleTransactionStatus());
+
+        OrderExpiryProperties expiryProps = new OrderExpiryProperties(Duration.ofMinutes(1), 20);
+        QueryDrProperties queryDrProps = new QueryDrProperties(null, null, null, null, null, null, null, null);
+
+        when(expiryRepo.findExpiredPendingOrderIds(any(), eq(queryDrProps.maxAge()), eq(null), eq(20)))
+                .thenReturn(List.of(new ExpiredOrderCandidate(orderId, FIXED_NOW.minusSeconds(60))));
+        when(claimRepo.claimOpenForOrder(eq(orderId), any(), eq(queryDrProps.maxAge()), eq(queryDrProps.cooldown())))
+                .thenReturn(List.of());
+        when(expiryRepo.lockOrder(orderId)).thenReturn(new LockedOrder(
+                orderId, "DH261210DUP001", OrderState.PENDING_PAYMENT, FIXED_NOW.minusSeconds(60), null, voucherId));
+        when(expiryRepo.lockPayments(orderId)).thenReturn(List.of(
+                new LockedPayment(UUID.randomUUID(), PaymentState.SUCCEEDED, LateSuccessReview.REJECTED, true)));
+        when(expiryRepo.markExpired(orderId, FIXED_NOW)).thenReturn(1);
+
+        OrderExpiryService service = new OrderExpiryService(
+                expiryRepo,
+                expiryProps,
+                claimRepo,
+                queryDrProps,
+                queryDrService,
+                historyRepo,
+                redemptionService,
+                auditRecorder,
+                txManager,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+
+        int expired = service.expirePendingOrders();
+
+        assertThat(expired).isEqualTo(1);
+        verify(expiryRepo).markExpired(orderId, FIXED_NOW);
+        verify(redemptionService).releaseByOrder(orderId);
+        verify(historyRepo).save(any());
+        verify(auditRecorder).record(any());
     }
 }

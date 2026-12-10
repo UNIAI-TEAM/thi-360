@@ -1082,7 +1082,7 @@ public class ExamService {
                 : subjectPart ? partPoints(doc) : templatePoints(partTemplates);
         exam.applyTemplate(template.getCode(), template.getStructureYear(), template.getMatrixYear(),
                 template.getTiming(), loadDuration, loadScale, actor, now);
-        if (ExamNavigationRules.hasAfterStartChoice(kindCode, exam.getScope(), doc)
+        if (ExamNavigationRules.blocksMerge(kindCode, doc)
                 || (ExamNavigationRules.FREE.equals(exam.getNavigationMode())
                         && ExamNavigationRules.PER_PART.equals(exam.getTiming())
                         && doc.parts().size() > 1)) {

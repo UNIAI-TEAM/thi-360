@@ -29,6 +29,7 @@ import vn.unicom.thi360.core.preferences.ThemeMode
 
 val LocalBrandColors = staticCompositionLocalOf { BrandPalette.DefaultLightColors }
 val LocalStatusColors = staticCompositionLocalOf { StatusPalette.Light }
+val LocalImagePlateColors = staticCompositionLocalOf { ImagePlatePalette.Default }
 val LocalAppLocale = staticCompositionLocalOf { AppLocale.Default }
 val LocalThemeMode = staticCompositionLocalOf { ThemeMode.LIGHT }
 
@@ -42,6 +43,11 @@ object Thi360Theme {
         @Composable
         @ReadOnlyComposable
         get() = LocalStatusColors.current
+
+    val imagePlateColors: ImagePlateColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalImagePlateColors.current
 
     val themeMode: ThemeMode
         @Composable
@@ -190,6 +196,7 @@ fun Thi360Theme(
     CompositionLocalProvider(
         LocalBrandColors provides brandColors,
         LocalStatusColors provides statusColors,
+        LocalImagePlateColors provides ImagePlatePalette.Default,
         LocalAppLocale provides effectiveLocale,
         LocalThemeMode provides effectiveMode,
         LocalReducedMotion provides effectiveReducedMotion,

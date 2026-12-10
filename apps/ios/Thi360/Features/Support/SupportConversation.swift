@@ -36,6 +36,7 @@ struct SupportConversation: View {
     let open: (SupportScreen) -> Void
     @Environment(\.scenePhase) private var scene
     @Environment(\.sessionStore) private var session
+    @Environment(\.brandPalette) private var palette
     @State private var updates = SupportMessageUpdates()
     @State private var presentation = UUID()
     @State private var visible = false
@@ -44,59 +45,96 @@ struct SupportConversation: View {
     @State private var cursor: String?
     @State private var loadFailed = false
     @State private var loading = false
-    @State private var receiptKey: String?
-    @State private var fetchingReceipt = false
-    @State private var receiptFailed = false
     @State private var files = SupportFilePreview()
-    private func s(_ k: String) -> String { SupportStrings.text(k,locale) }
+    private func s(_ k: String) -> String { SupportStrings.text(k, locale) }
+
     var body: some View {
         List {
             if let ticket {
                 Section {
-                    Text(verbatim: ticket.id.uuidString.lowercased()).accessibilityIdentifier("support.detail.id")
-                    Text(s("support." + ticket.category.rawValue) + " · " + s("support." + ticket.state))
-                    if let receiptKey {
-                        Text(verbatim:receiptKey).accessibilityIdentifier("support.receipt.id")
-                    } else {
-                        Button(s("support.openReceipt")) { Task { await readReceipt() } }
-                            .disabled(fetchingReceipt).accessibilityIdentifier("support.receipt.read")
-                        if receiptFailed { Text(s("support.failed")) }
+                    if let summary = ticket.shortTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
+                        Text(verbatim: summary)
+                            .font(.headline)
+                            .foregroundStyle(palette.textColor)
                     }
-                    if let due = ticket.publicDeadlineAt { LabeledContent(s("support.deadline")) { Text(verbatim: SupportInbox.time(due)) } }
+                    HStack(spacing: 8) {
+                        SupportStatusChip(
+                            label: s("support." + ticket.state),
+                            tone: SupportFormatting.ticketStateTone(for: ticket.state)
+                        )
+                        Text(s("support." + ticket.category.rawValue))
+                            .font(.subheadline)
+                            .foregroundStyle(palette.textSecondaryColor)
+                    }
+                    if let code = ticket.displayCode {
+                        SupportCodeCopyButton(code: code, locale: locale, codeIdentifier: "support.detail.code")
+                    }
+                    LabeledContent(s("support.received")) {
+                        Text(verbatim: SupportInbox.time(ticket.receivedAt)).monospacedDigit()
+                    }
+                    if let due = ticket.publicDeadlineAt {
+                        LabeledContent(s("support.deadline")) {
+                            Text(verbatim: SupportInbox.time(due)).monospacedDigit()
+                        }
+                    } else {
+                        Text(s("support.deadlineUnavailable"))
+                            .font(.caption)
+                            .foregroundStyle(palette.textMutedColor)
+                    }
                     if let linked = ticket.relatedTicketId {
                         Button(s("support.related")) { open(.detail(linked)) }
+                            .frame(minHeight: 44)
                     }
                 }
-                ForEach(messages) { m in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(s("support." + m.author)).font(.headline)
-                        Text(verbatim: m.text).accessibilityIdentifier("support.message." + m.id.uuidString.lowercased())
-                        Text(verbatim: SupportInbox.time(m.receivedAt)).font(.caption)
-                        ForEach(m.files) { file in
-                            Button { show(file) } label: {
-                                Label(file.name, systemImage: "paperclip").frame(minHeight:44)
+                Section(s("support.conversation")) {
+                    if messages.isEmpty {
+                        Text(s("support.noMessages"))
+                            .foregroundStyle(palette.textMutedColor)
+                    } else {
+                        ForEach(messages) { m in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(s("support." + m.author)).font(.headline)
+                                Text(verbatim: m.text).accessibilityIdentifier("support.message." + m.id.uuidString.lowercased())
+                                Text(verbatim: SupportInbox.time(m.receivedAt))
+                                    .font(.caption)
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.textMutedColor)
+                                ForEach(m.files) { file in
+                                    Button { show(file) } label: {
+                                        Label(file.name, systemImage: "paperclip").frame(minHeight: 44)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityIdentifier("support.file." + file.id.uuidString.lowercased())
+                                }
                             }
-                            .buttonStyle(.borderless)
-                            .accessibilityIdentifier("support.file." + file.id.uuidString.lowercased())
+                            .padding(.vertical, 2)
                         }
                     }
+                    if cursor != nil {
+                        Button(s("support.more")) { Task { await load(reset: false) } }.disabled(loading)
+                    }
                 }
-                if cursor != nil {
-                    Button(s("support.more")) { Task { await load(reset: false) } }.disabled(loading)
-                }
-                if ticket.state != "RESOLVED" {
-                    SupportEditor(services: services,target: .message(id),source: nil,related: nil,locale: locale,
-                                  onRecorded: { ack in
-                                      updates.acknowledge(message: ack.messageID)
-                                      Task { await load(reset: true) }
-                                  })
-                } else {
-                    Button(s("support.followup")) { open(.compose(ticket.source,id)) }
+                Section {
+                    if ticket.state != "RESOLVED" {
+                        SupportEditor(services: services, target: .message(id), source: nil, related: nil, locale: locale,
+                                      onRecorded: { ack in
+                                          updates.acknowledge(message: ack.messageID)
+                                          Task { await load(reset: true) }
+                                      })
+                    } else {
+                        Button(s("support.followup")) { open(.compose(ticket.source, id)) }
+                            .frame(minHeight: 44)
+                    }
                 }
             }
-            if loading { ProgressView() }
-            if loadFailed { Button(s("support.retry")) { Task { await load(reset:true) } }.accessibilityIdentifier("support.detail.unavailable") }
-            if files.failed { Text(s("support.fileUnavailable")).accessibilityIdentifier("support.fileUnavailable") }
+            if loading && ticket == nil { ProgressView() }
+            if loadFailed {
+                Button(s("support.retry")) { Task { await load(reset: true) } }
+                    .accessibilityIdentifier("support.detail.unavailable")
+            }
+            if files.failed {
+                Text(s("support.fileUnavailable")).accessibilityIdentifier("support.fileUnavailable")
+            }
         }
         .toolbar {
             if ticket != nil {
@@ -117,7 +155,7 @@ struct SupportConversation: View {
             loading = false
             updates = SupportMessageUpdates()
         }
-        .task(id:id) { await load(reset:true) }.refreshable { await load(reset:true) }
+        .task(id: id) { await load(reset: true) }.refreshable { await load(reset: true) }
         .onChange(of: scene) { _, new in if new != .active { files.close() } }
         .onChange(of: id) { _, _ in files.close() }
         .onChange(of: session?.currentAccountId) { _, _ in files.close() }
@@ -125,19 +163,19 @@ struct SupportConversation: View {
         .sheet(item: Binding(get: { files.item }, set: { if $0 == nil { files.close() } })) { item in
             NavigationStack {
                 Group {
-                    if item.content.media == .pdf { SupportPDF(data:item.content.data) }
-                    else if let image = UIImage(data:item.content.data) { Image(uiImage:image).resizable().scaledToFit() }
+                    if item.content.media == .pdf { SupportPDF(data: item.content.data) }
+                    else if let image = UIImage(data: item.content.data) { Image(uiImage: image).resizable().scaledToFit() }
                     else { Text(s("support.fileUnavailable")) }
                 }
                 #if DEBUG
-                .accessibilityIdentifier("support.preview." + SHA256.hash(data:item.content.data).map { String(format:"%02x", $0) }.joined())
+                .accessibilityIdentifier("support.preview." + SHA256.hash(data: item.content.data).map { String(format: "%02x", $0) }.joined())
                 #endif
                 .toolbar { Button(s("support.close")) { files.close() }.accessibilityIdentifier("support.preview.close") }
-                .task(id:item.id) {
+                .task(id: item.id) {
                     while !Task.isCancelled {
                         do {
                             try await Task.sleep(for: .seconds(5))
-                            guard case .ok = try await services.gateway.client.headMySupportFile(path:.init(id:item.fileID.uuidString)) else { throw SupportFailure.service }
+                            guard case .ok = try await services.gateway.client.headMySupportFile(path: .init(id: item.fileID.uuidString)) else { throw SupportFailure.service }
                         } catch {
                             if !Task.isCancelled { files.revoked(item.id) }
                             return
@@ -147,15 +185,7 @@ struct SupportConversation: View {
             }
         }
     }
-    @MainActor private func readReceipt() async {
-        guard !fetchingReceipt else { return }
-        fetchingReceipt=true; defer { fetchingReceipt=false }
-        do {
-            let key=try await services.gateway.receiptKey(for:id)
-            guard !Task.isCancelled, ticket?.id == id else { return }
-            receiptKey=key; receiptFailed=key == nil
-        } catch { receiptKey=nil; receiptFailed=true }
-    }
+
     @MainActor private func show(_ file: SupportFile) {
         let thread = presentation
         files.open(file.id, isCurrent: {
@@ -163,28 +193,33 @@ struct SupportConversation: View {
                 && session?.state == .active && session?.currentAccountId == services.owner
         }, load: { try await services.gateway.content($0) })
     }
-    @MainActor private func load(reset:Bool) async {
+
+    @MainActor private func load(reset: Bool) async {
         guard !loading else { return }
         let requestPresentation = presentation
-        loading=true; defer { if presentation == requestPresentation { loading=false } }
+        loading = true; defer { if presentation == requestPresentation { loading = false } }
         do {
             let row = try await services.gateway.ticket(id)
-            let page = try await services.gateway.messages(id,cursor:reset ? nil : cursor)
+            let page = try await services.gateway.messages(id, cursor: reset ? nil : cursor)
             try Task.checkCancellation()
             guard visible, presentation == requestPresentation, scene == .active,
                   session?.state == .active, session?.currentAccountId == services.owner else { return }
             let arrived = updates.record(owner: services.owner, ticket: id,
                                          ids: page.items.map(\.messageId), firstPage: reset)
-            ticket=row
+            ticket = row
             messages = reset ? page.items : messages + page.items.filter { m in !messages.contains { $0.id == m.id } }
-            cursor=page.nextCursor; loadFailed=false
+            cursor = page.nextCursor; loadFailed = false
             if !arrived.isEmpty && UIAccessibility.isVoiceOverRunning {
                 // Do not queue message text or account data across a lock, Back or account switch.
                 UIAccessibility.post(notification: .announcement, argument: s("support.newMessage"))
             }
+        } catch where MobileApiError.classify(error).isOfflineOrConnectivity {
+            guard presentation == requestPresentation, !Task.isCancelled else { return }
+            // Keep existing thread & embedded reply editor intact on transient connectivity failures.
+            loadFailed = true
         } catch {
             guard presentation == requestPresentation, !Task.isCancelled else { return }
-            ticket=nil; receiptKey=nil; messages=[]; cursor=nil; files.close(); loadFailed=true
+            ticket = nil; messages = []; cursor = nil; files.close(); loadFailed = true
         }
     }
 }
@@ -192,8 +227,8 @@ struct SupportConversation: View {
 private struct SupportPDF: UIViewRepresentable {
     let data: Data
     func makeUIView(context: Context) -> PDFView {
-        let view=PDFView()
-        view.autoScales=true; view.document=PDFDocument(data:data)
+        let view = PDFView()
+        view.autoScales = true; view.document = PDFDocument(data: data)
         return view
     }
     func updateUIView(_ view: PDFView, context: Context) {}

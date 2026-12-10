@@ -213,6 +213,10 @@ it("loads the chosen group on tab navigation without a form submission", async (
   expect(await posts[0]!.json()).toMatchObject({filter:{group:"SUPPORT",fromDate:"2026-10-15",toDate:"2026-11-01"}});
   expect(calls.some(req=>req.url.includes("/original"))).toBe(false);
 });
+it("opens the first report tab with its defaults when /reports is entered without a choice", async () => {
+  board("totals",{},summary,undefined,"/reports");
+  await vi.waitFor(()=>expect(location.search).toBe("?group=SUPPORT"));
+});
 it("preserves in-progress filter edits and heading stability when automatic tab open resolves", async () => {
   let resolveTab!: (r: Response) => void;
   const tabResponse = new Promise<Response>((resolve) => { resolveTab = resolve; });
@@ -435,6 +439,7 @@ it("omits reversed and netRefund from commerce totals export and net description
     "primary",
     "excess",
     "gross",
+    "voucherDiscount",
     "refund",
     "net",
   ]);
@@ -485,4 +490,112 @@ it("renders metric names as plain text without row detail links across report gr
   expect(viMessages.reports).not.toHaveProperty("back");
   expect(enMessages.reports).not.toHaveProperty("details");
   expect(enMessages.reports).not.toHaveProperty("back");
+});
+
+it.each([
+  ["vi", "Giảm do mã giảm giá", "Tổng tiền giảm nhờ mã giảm giá trên các đơn trong kỳ.", /40\.000/],
+  ["en", "Voucher discount", "Total discount from voucher codes on orders counted in the period.", /40,000/],
+] as const)("renders voucherDiscount right after gross with currency formatting in %s", (locale, label, help, formatted) => {
+  render(
+    <MetricTable
+      locale={locale}
+      t={language(locale)}
+      summary={{
+        dictionary: [
+          { key: "gross", group: "COMMERCE", family: "MONEY", unit: "VND" },
+          { key: "voucherDiscount", group: "COMMERCE", family: "MONEY", unit: "VND" },
+          { key: "refund", group: "COMMERCE", family: "MONEY", unit: "VND" },
+          { key: "net", group: "COMMERCE", family: "MONEY", unit: "VND" },
+        ],
+        totals: {
+          gross: { availability: "DATA", value: 150000 },
+          voucherDiscount: { availability: "DATA", value: 40000 },
+          refund: { availability: "DATA", value: 0 },
+          net: { availability: "DATA", value: 150000 },
+        },
+      }}
+    />,
+  );
+  const rows = within(screen.getByRole("rowgroup", { name: language(locale)("MONEY") })).getAllByRole("row");
+  expect(rows[1]).toHaveTextContent(language(locale)("gross"));
+  expect(rows[2]).toHaveTextContent(label);
+  expect(rows[2]).toHaveTextContent(formatted);
+  expect(rows[2]).toHaveTextContent(help);
+  expect(rows[3]).toHaveTextContent(language(locale)("refund"));
+});
+
+it("shows empty-period copy instead of expired alert in cash source mode while preserving 410 expiry", async () => {
+  const prevPerms = session.permissions;
+  session.permissions = ["REPORT.VIEW", "REPORT.EXPORT", "ORDER.VIEW"];
+  try {
+    const emptyCashSummary: Summary & { snapshotId: string } = {
+      snapshotId: "original",
+      filter: { group: "COMMERCE", fromDate: "2026-11-01", toDate: "2026-11-01" },
+      asOf: "2026-11-02T00:00:00Z",
+      watermarks: { commerce: { watermark: 0 } },
+      dictionary: [{ key: "net", group: "COMMERCE", family: "MONEY", unit: "VND" }],
+      totals: { net: { availability: "NO_MATCH", reason: "NO_MATCHING_ROWS" } },
+    };
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReportRows
+          t={language("vi")}
+          locale="vi"
+          saved={{ kind: "cash", group: "COMMERCE", summary: emptyCashSummary, rows: [], next: undefined }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Không có khoản tiền trong kỳ.");
+    unmount();
+
+    board(
+      "cash",
+      {
+        "snapshots/original/cash-source-fields": () =>
+          Response.json({ snapshotId: "original", sourceFields: [], total: 0, nextCursor: null }),
+      },
+      emptyCashSummary,
+    );
+    expect(await screen.findByText("No cash entries in this period.")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Unsynced commerce source cut (watermark 0, no asOf) must not show a fake timestamp.
+    fireEvent.click(screen.getByText("Report filters"));
+    fireEvent.click(screen.getByText("Source checkpoints"));
+    const sourceRegion = screen.getByRole("region", { name: "Source checkpoints" });
+    expect(sourceRegion).toHaveTextContent("Version: 0");
+    expect(sourceRegion).toHaveTextContent("No checkpoint recorded");
+    expect(sourceRegion.querySelector("time")).toBeNull();
+
+    // Export dialog also shows the context-specific empty cash message.
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(within(await screen.findByRole("dialog")).getByText("No cash entries in this period.")).toBeVisible();
+  } finally {
+    session.permissions = prevPerms;
+  }
+});
+
+it("still shows the expired alert when cash source mode returns 410", async () => {
+  const prevPerms = session.permissions;
+  session.permissions = ["REPORT.VIEW", "REPORT.EXPORT", "ORDER.VIEW"];
+  try {
+    const expiredCashSummary: Summary & { snapshotId: string } = {
+      snapshotId: "original",
+      filter: { group: "COMMERCE", fromDate: "2026-11-01", toDate: "2026-11-01" },
+      asOf: "2026-11-02T00:00:00Z",
+      watermarks: { commerce: { watermark: 3, asOf: "2026-11-01T12:00:00Z" } },
+      dictionary: [{ key: "net", group: "COMMERCE", family: "MONEY", unit: "VND" }],
+      totals: { net: { availability: "DATA", value: 120000 } },
+    };
+    board(
+      "cash",
+      {
+        "snapshots/original/cash-source-fields": () =>
+          Response.json({ code: "REPORT_SNAPSHOT_EXPIRED", nextAction: "REAPPLY" }, { status: 410 }),
+      },
+      expiredCashSummary,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("expired");
+  } finally {
+    session.permissions = prevPerms;
+  }
 });

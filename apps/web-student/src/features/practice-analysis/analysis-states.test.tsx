@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +12,7 @@ import type {
   PracticeAnalysisResponse,
 } from "./api";
 import { PracticeAnalysisView } from "./analysis-view";
+import { makeR23FiveSubjectsExamResponse } from "./r23-test-fixtures";
 
 const VIETNAMESE_DIACRITIC_RE =
   /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]/;
@@ -214,8 +217,8 @@ describe("PracticeAnalysisView states & R-2 commentary matrix · AC-10", () => {
     { name: "Hidden", dto: { kind: "Hidden" }, expected: null },
     { name: "NoBenefit", dto: { kind: "NoBenefit" }, expected: null },
     { name: "MediaUnsupported", dto: { kind: "MediaUnsupported" }, expected: null },
-    { name: "Creatable (auto-POST transitions to Generating)", dto: { kind: "Creatable" }, expected: "Đang tạo…" },
-    { name: "Generating (first time)", dto: { kind: "Generating" }, expected: "Đang tạo…" },
+    { name: "Creatable (auto-POST transitions to Generating)", dto: { kind: "Creatable" }, expected: "AI đang soạn nội dung, chờ trong giây lát…" },
+    { name: "Generating (first time)", dto: { kind: "Generating" }, expected: "AI đang soạn nội dung, chờ trong giây lát…" },
     {
       name: "Generating (with previous)",
       dto: { kind: "Generating", previous: SAMPLE_OUTPUT },
@@ -308,6 +311,74 @@ describe("PracticeAnalysisView states & R-2 commentary matrix · AC-10", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Practice analysis" })).toBeInTheDocument();
     expect(await screen.findByText("Summary note from AI commentary")).toBeInTheDocument();
+    expect(VIETNAMESE_DIACRITIC_RE.test(container.textContent ?? "")).toBe(false);
+  });
+
+  it("CR1-T4: no-attempts.json hiện trạng thái rỗng, không hiện dòng Luyện tiếp hay ổn định/xu hướng", async () => {
+    const fixture = JSON.parse(
+      readFileSync(path.resolve(__dirname, "../../../../../contracts/fixtures/cr1/no-attempts.json"), "utf8"),
+    ) as PracticeAnalysisResponse;
+
+    renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => fixture}
+        loadCommentary={async () => ({ fingerprint: "fp-empty", locale: "vi", state: { kind: "Hidden" } })}
+      />,
+    );
+
+    expect(await screen.findByText("Chưa có lượt thi đã chấm trong khoảng thời gian này")).toBeInTheDocument();
+    expect(screen.queryByText(/Luyện tiếp/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ổn định/)).not.toBeInTheDocument();
+  });
+
+  it("CR1-T4: chế độ tiếng Anh (en) đầy đủ các khối CR-1 không lẫn ký tự tiếng Việt có dấu", async () => {
+    navMocks.search = "kind=HSA&subject=00000000-0000-7000-8200-000000000201&range=D90";
+    const subjectFixture = JSON.parse(
+      readFileSync(path.resolve(__dirname, "../../../../../contracts/fixtures/cr1/subject-enough.json"), "utf8"),
+    ) as PracticeAnalysisResponse;
+
+    const { container } = renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => subjectFixture}
+        loadCommentary={async () => ({ fingerprint: "fp-en-cr1", locale: "en", state: { kind: "NoBenefit" } })}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+
+    expect(await screen.findByText("Fair · 72% (range 52–86%)")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Statistics by question type" })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Statistics by difficulty level" })).toBeInTheDocument();
+    expect(screen.getByText(/10 questions · Comprehension · Short answer/)).toBeInTheDocument();
+    expect(screen.getByText(/Variable · deviation 11\.2 percentage points/)).toBeInTheDocument();
+    expect(screen.getByText(/Improving · \+20 percentage points vs\. first half/)).toBeInTheDocument();
+
+    const clone = container.cloneNode(true) as HTMLElement;
+    for (const examNode of clone.querySelectorAll("[data-exam-content]")) {
+      examNode.remove();
+    }
+    expect(VIETNAMESE_DIACRITIC_RE.test(clone.textContent ?? "")).toBe(false);
+  });
+
+  it("CR1-T7: chế độ tiếng Anh (en) cho màn thiếu dữ liệu 5 môn không lẫn ký tự tiếng Việt có dấu", async () => {
+    navMocks.search = "kind=HSA&range=D90";
+    const fiveSubjectsEn = makeR23FiveSubjectsExamResponse("en");
+
+    const { container } = renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => fiveSubjectsEn}
+        loadCommentary={async () => ({ fingerprint: "fp-en-r23", locale: "en", state: { kind: "NoBenefit" } })}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+
+    expect(
+      await screen.findByText("Complete more practice before the system can pick areas to review"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("40/45 questions · 1 attempt").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("5 new questions · 2 attempts · 16 strands short").length).toBeGreaterThan(0);
     expect(VIETNAMESE_DIACRITIC_RE.test(container.textContent ?? "")).toBe(false);
   });
 });

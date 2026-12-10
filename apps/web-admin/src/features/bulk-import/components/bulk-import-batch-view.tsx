@@ -310,16 +310,6 @@ function BulkImportBatchContent({
       (!isTerminal || batch.resultAvailable),
   );
 
-  useEffect(() => {
-    if (!shouldWarnOnLeave) return;
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [shouldWarnOnLeave]);
-
   // Chặn điều hướng Lùi/ Tiến của trình duyệt (cùng tài liệu, không qua click link):
   // đặt một mục history "sentinel" trùng URL hiện tại; khi popstate đưa vị trí ra khỏi
   // sentinel (người dùng bấm Back) thì đẩy lại sentinel và hỏi xác nhận thay vì để

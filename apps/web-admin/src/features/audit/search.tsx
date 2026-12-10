@@ -37,6 +37,7 @@ import { apiQuery, fields, readFilters, listParams } from "./query";
 import { Gate, Notice, auditOptions, recordAuditNavigation } from "./shared";
 import { rememberReturnSource, rememberReturnSourceOnClick, useReturnPath } from "./return-link";
 import { getErrorStatus } from "@/lib/api/query-client";
+import { rememberListUrl } from "@/lib/list-return";
 import { EventTime } from "./event-time";
 import { vietnamDate } from "@/features/support/filters";
 
@@ -304,6 +305,10 @@ function Results({ scope, search }: { scope: string; search: string }) {
     q = readFilters(params);
   const router = useRouter();
   const source = useReturnPath(params.get("returnTo"), scope);
+  useEffect(() => {
+    const clean = listParams(q ?? {}).toString();
+    rememberListUrl("/audit", clean ? `/audit?${clean}` : "/audit");
+  }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
   const result = useQuery({
     queryKey: ["journal", scope, "list", q],
     enabled: !!q,

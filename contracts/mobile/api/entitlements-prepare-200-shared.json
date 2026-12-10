@@ -60,7 +60,6 @@
     "questionCount" : 10,
     "maxPoints" : 2.5
   } ],
-  "preChoice" : null,
   "afterStartChoices" : [ ],
   "answerFormats" : [ "SINGLE_CHOICE", "MULTIPLE_CHOICE", "QUESTION_SET", "SHORT_ANSWER" ],
   "listeningPolicy" : null

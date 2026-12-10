@@ -5,6 +5,7 @@ import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-wid
 import { fail, fakeApi, ok } from "@/test/fake-api";
 import { renderWithProviders } from "@/test/render";
 import { QuestionBankView } from "../components/question-bank-view";
+import { readRememberedListHref } from "@/lib/list-return";
 import { apiCounts, apiPage, withQuestionsServer } from "./api-fixtures";
 
 const fakeQuestions = withQuestionsServer();
@@ -144,5 +145,15 @@ describe("QuestionBankView", () => {
     expect(within(table).queryByRole("columnheader", { name: /Điểm/ })).not.toBeInTheDocument();
     expect(row).toHaveTextContent("CH-000001");
     expect(row).not.toHaveTextContent(/điểm/i);
+  });
+
+  it("lọc trạng thái cập nhật URL và ghi nhớ URL ngân hàng câu hỏi", async () => {
+    setUrl("");
+    renderWithProviders(<QuestionBankView />);
+    await screen.findByRole("table", { name: "Danh sách câu hỏi khớp bộ lọc" });
+
+    await userEvent.click(screen.getByRole("radio", { name: /Nháp/ }));
+    expect(window.location.search).toBe("?status=DRAFT");
+    expect(readRememberedListHref("/questions")).toBe("/questions?status=DRAFT");
   });
 });

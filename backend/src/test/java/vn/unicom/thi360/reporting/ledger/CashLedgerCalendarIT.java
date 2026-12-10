@@ -112,12 +112,14 @@ class CashLedgerCalendarIT extends CashLedgerReadFixture {
         assertEquals(Set.of(a, b), result.paidOrderIds());
         assertEquals(Set.of(free), result.freeOrderIds());
         assertEquals(Set.of(pending), result.pendingOrderIds());
-        assertEquals(new Totals(200000, 50000, 50000, 0), result.totals());
+        assertEquals(new Totals(200000, 50000, 50000, 0, 40000), result.totals());
         assertEquals(200000, result.totals().net());
         assertEquals(120000, product(cut, ProductType.BUNDLE, bundle).totals().net());
         assertEquals(0, product(cut, ProductType.EXAM, child1).totals().net());
         assertEquals(0, product(cut, ProductType.EXAM, child2).totals().net());
-        assertEquals(80000, ledger.read(cut, new Window(DAY, DAY.plusDays(2), null, null, voucher)).totals().net());
+        var voucherResult = ledger.read(cut, new Window(DAY, DAY.plusDays(2), null, null, voucher));
+        assertEquals(80000, voucherResult.totals().net());
+        assertEquals(40000, voucherResult.totals().voucherDiscount());
         // The fixture's display name is identical for every ID.
         UUID c = order(false);
         pay(c, T);

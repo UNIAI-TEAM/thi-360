@@ -156,7 +156,12 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
             provider.holdResponsesUntil(null)
                     .chatReply(
                             CommentaryTestSupport.validTopicCommentaryJson(
-                                    topic.topicId(), 8, 26, 3, "Bản mới cho dấu vân 2"),
+                                    topic.topicId(),
+                                    8,
+                                    26,
+                                    3,
+                                    "Bản mới cho dấu vân 2",
+                                    "Qua 3 lượt làm, chưa đủ lượt làm để đánh giá xu hướng."),
                             "gpt-6.1-terra",
                             210,
                             85);
@@ -301,7 +306,12 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
             provider.holdResponsesUntil(releaseInFlight)
                     .chatReply(
                             CommentaryTestSupport.validTopicCommentaryJson(
-                                    topic.topicId(), 8, 26, 3, "Bản bị trễ khi W5 có mô tả"),
+                                    topic.topicId(),
+                                    8,
+                                    26,
+                                    3,
+                                    "Bản bị trễ khi W5 có mô tả",
+                                    "Qua 3 lượt làm, chưa đủ lượt làm để đánh giá xu hướng."),
                             "gpt-6.1-terra",
                             205,
                             78);
@@ -390,6 +400,230 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
             JsonNode after = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
             assertThat(after.at("/fingerprint").asText()).isNotEqualTo(fp1);
             assertThat(after.at("/state/kind").asText()).isEqualTo("Creatable");
+        }
+    }
+
+    @Test
+    void cr1_ac4_changingOnlyQuestionDifficultyInvalidatesFingerprintCancelsInFlightPublishAndReopenCreatesNoTask()
+            throws Exception {
+        UUID student = db.createStudent("cr1-ac4-diff-change");
+        KnowledgeChain topic = db.analysis().insertKnowledgeChain("CR1AC4", "Chương 1", "Cấp số cộng", "Tìm u_n");
+        UUID exam = db.analysis().insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
+
+        UUID thId = db.analysis().levelIdByCode("TH");
+        UUID vdId = db.analysis().levelIdByCode("VD");
+
+        UUID qX = db.analysis().insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SINGLE_CHOICE, thId);
+        UUID qY = db.analysis().insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SINGLE_CHOICE, thId);
+
+        List<ItemSpec> items1 = new ArrayList<>();
+        items1.add(ItemSpec.simple(qX, AnalysisFixtures.TOAN_ID, ItemOutcome.WRONG, NOW.minusSeconds(3600), List.of(topic.leafId())));
+        items1.add(ItemSpec.simple(qY, AnalysisFixtures.TOAN_ID, ItemOutcome.WRONG, NOW.minusSeconds(3590), List.of(topic.leafId())));
+        for (int i = 0; i < 7; i++) {
+            UUID qId = db.analysis().insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SINGLE_CHOICE, thId);
+            items1.add(ItemSpec.simple(qId, AnalysisFixtures.TOAN_ID, ItemOutcome.WRONG, NOW.minusSeconds(3500L - i * 10L), List.of(topic.leafId())));
+        }
+        for (int i = 0; i < 4; i++) {
+            UUID qId = db.analysis().insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SINGLE_CHOICE, thId);
+            items1.add(ItemSpec.simple(qId, AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, NOW.minusSeconds(3000L - i * 10L), List.of(topic.leafId())));
+        }
+        UUID a1 = db.analysis().insertAttempt(
+                student, exam, 1, "HSA Toán 1", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.SCORED, null, NOW.minusSeconds(1800),
+                BigDecimal.valueOf(4), BigDecimal.valueOf(items1.size()), items1);
+        db.linkGrantForAttempt(student, exam, a1, true);
+
+        List<ItemSpec> items2 = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            UUID qId = db.analysis().insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SINGLE_CHOICE, thId);
+            items2.add(ItemSpec.simple(qId, AnalysisFixtures.TOAN_ID, ItemOutcome.WRONG, NOW.minusSeconds(1200L - i * 10L), List.of(topic.leafId())));
+        }
+        for (int i = 0; i < 4; i++) {
+            UUID qId = db.analysis().insertQuestion(AnalysisFixtures.TOAN_ID, QuestionType.SINGLE_CHOICE, thId);
+            items2.add(ItemSpec.simple(qId, AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, NOW.minusSeconds(1000L - i * 10L), List.of(topic.leafId())));
+        }
+        UUID a2 = db.analysis().insertAttempt(
+                student, exam, 1, "HSA Toán 2", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.SCORED, null, NOW.minusSeconds(300),
+                BigDecimal.valueOf(4), BigDecimal.valueOf(items2.size()), items2);
+        db.linkGrantForAttempt(student, exam, a2, true);
+
+        try (FakeAiProvider provider = new FakeAiProvider()) {
+            String key = "sk-test-comm-cr1-ac4";
+            provider.expectKey(key)
+                    .chatReply(
+                            CommentaryTestSupport.validTopicCommentaryJson(
+                                    topic.topicId(), 8, 25, 2, "Bản 1 trước khi đổi mức độ"),
+                            "gpt-6.1-terra",
+                            200,
+                            80);
+            AiTaskTestSupport.configureMain(
+                    jdbc, secretCipher, true, 1L, ProviderKind.CUSTOM,
+                    ApiStyle.CHAT_COMPLETIONS, provider.baseUrl(), "gpt-6.1-terra", key);
+
+            JsonNode post1 = postCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            String fp1 = post1.at("/fingerprint").asText();
+            assertThat(worker.drainAll()).isEqualTo(1);
+
+            JsonNode ready1 = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            assertThat(ready1.at("/state/kind").asText()).isEqualTo("Ready");
+            assertThat(ready1.at("/fingerprint").asText()).isEqualTo(fp1);
+
+            db.analysis().updateQuestionLevel(qX, vdId);
+
+            JsonNode afterFirstDiffChange = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            String fp2 = afterFirstDiffChange.at("/fingerprint").asText();
+            assertThat(fp2).isNotEqualTo(fp1);
+            assertThat(afterFirstDiffChange.at("/state/kind").asText()).isEqualTo("Outdated");
+            assertThat(afterFirstDiffChange.at("/state/refresh").asText()).isEqualTo("CREATE");
+
+            CountDownLatch releaseInFlight = new CountDownLatch(1);
+            provider.holdResponsesUntil(releaseInFlight)
+                    .chatReply(
+                            CommentaryTestSupport.validTopicCommentaryJson(
+                                    topic.topicId(), 8, 25, 2, "Bản 2 bị cũ khi đổi mức độ qY"),
+                            "gpt-6.1-terra",
+                            210,
+                            82);
+
+            JsonNode post2 = postCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            assertThat(post2.at("/state/kind").asText()).isEqualTo("Generating");
+            int callsBeforeInFlight = provider.requestCount();
+
+            ExecutorService executor = Executors.newSingleThreadExecutor();
+            try {
+                Future<Boolean> workerFuture = executor.submit(() -> worker.processNext());
+                long deadline = System.currentTimeMillis() + 5000;
+                while (provider.requestCount() == callsBeforeInFlight && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(25);
+                }
+                assertThat(provider.requestCount()).isEqualTo(callsBeforeInFlight + 1);
+
+                db.analysis().updateQuestionLevel(qY, vdId);
+
+                releaseInFlight.countDown();
+                assertThat(workerFuture.get(15, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                executor.shutdownNow();
+            }
+
+            Integer publishedFp2 = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ai.output WHERE fingerprint = ? AND published_at IS NOT NULL",
+                    Integer.class,
+                    fp2);
+            Integer unpublishedFp2 = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ai.output WHERE fingerprint = ? AND published_at IS NULL",
+                    Integer.class,
+                    fp2);
+            assertThat(publishedFp2).isZero();
+            assertThat(unpublishedFp2).isEqualTo(1);
+
+            JsonNode afterSecondDiffChange = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            String fp3 = afterSecondDiffChange.at("/fingerprint").asText();
+            assertThat(fp3).isNotEqualTo(fp2).isNotEqualTo(fp1);
+            assertThat(afterSecondDiffChange.at("/state/kind").asText()).isEqualTo("Outdated");
+
+            provider.holdResponsesUntil(null)
+                    .chatReply(
+                            CommentaryTestSupport.validTopicCommentaryJson(
+                                    topic.topicId(), 8, 25, 2, "Bản 3 sau khi đổi mức độ qY"),
+                            "gpt-6.1-terra",
+                            220,
+                            84);
+            postCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            assertThat(worker.drainAll()).isEqualTo(1);
+
+            Integer tasksAfterPublish = jdbc.queryForObject("SELECT COUNT(*) FROM ai.task", Integer.class);
+            int callsAfterPublish = provider.requestCount();
+
+            JsonNode ready3 = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            assertThat(ready3.at("/state/kind").asText()).isEqualTo("Ready");
+            assertThat(ready3.at("/fingerprint").asText()).isEqualTo(fp3);
+            assertThat(ready3.at("/state/output/content/summary").asText())
+                    .isEqualTo("Bản 3 sau khi đổi mức độ qY");
+
+            JsonNode reopen = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            assertThat(reopen.at("/state/kind").asText()).isEqualTo("Ready");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai.task", Integer.class)).isEqualTo(tasksAfterPublish);
+            assertThat(provider.requestCount()).isEqualTo(callsAfterPublish);
+        }
+    }
+
+    @Test
+    void cr1_ac5_legacyV1PublishedOutputIsReadableAsPreviousOutdatedNotReadyForV2Key() throws Exception {
+        UUID student = db.createStudent("cr1-ac5-legacy-v1");
+        KnowledgeChain topic = db.analysis().insertKnowledgeChain("CR1AC5", "Chương 1", "Cấp số cộng", "Tìm u_n");
+        UUID exam = db.analysis().insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
+
+        db.seedTwoAttemptsForNeedsWorkTopic(
+                student, exam, AnalysisFixtures.TOAN_ID, topic.leafId(), NOW, true, 9, 4, 8, 4);
+
+        try (FakeAiProvider provider = new FakeAiProvider()) {
+            AiTaskTestSupport.configureMain(
+                    jdbc, secretCipher, true, 1L, ProviderKind.CUSTOM,
+                    ApiStyle.CHAT_COMPLETIONS, provider.baseUrl(), "gpt-6.1-terra", "sk-test-comm-cr1-ac5");
+
+            String scopeKey = "commentary:" + student + ":HSA:" + AnalysisFixtures.TOAN_ID + ":D90:vi";
+            String legacyFp = "legacy-v1-fingerprint";
+            UUID legacyTaskId = UUID.randomUUID();
+            UUID legacyOutputId = UUID.randomUUID();
+            String legacyContentJson = """
+                    {
+                      "summary": "Bản nhận xét v1 cũ không có trend và practicePlan.",
+                      "priorities": [
+                        {
+                          "targetKind": "TOPIC",
+                          "targetId": "%s",
+                          "focus": "Cấp số cộng",
+                          "evidence": "Đúng 8/25 câu qua 2 lượt trong 90 ngày",
+                          "observation": "Sai công thức số hạng tổng quát",
+                          "whyPriority": "Chủ đề thuộc nhóm Cần củng cố",
+                          "nextAction": "Xem lại các câu sai",
+                          "selfCheck": "Kiểm tra lại công sai"
+                        }
+                      ],
+                      "strengths": []
+                    }
+                    """.formatted(topic.topicId());
+
+            jdbc.update(
+                    """
+                    INSERT INTO ai.task (
+                        id, feature, result_key, owner_id, subject, locale, fingerprint,
+                        state, config_version, calls_sent, lease_epoch, created_at, started_at, finished_at
+                    ) VALUES (?, 'STRENGTH_WEAKNESS', ?, ?, '{}'::jsonb, 'vi', ?,
+                        'COMPLETED', 1, 1, 1, now(), now(), now())
+                    """,
+                    legacyTaskId,
+                    scopeKey + ":" + legacyFp,
+                    student,
+                    legacyFp);
+            jdbc.update(
+                    """
+                    INSERT INTO ai.output (
+                        id, task_id, feature, result_key, scope_key, fingerprint, owner_id, locale,
+                        subject, content, schema_version, prompt_version, cited_items, published_at, created_at
+                    ) VALUES (?, ?, 'STRENGTH_WEAKNESS', ?, ?, ?, ?, 'vi',
+                        '{}'::jsonb, ?::jsonb, 1, 1, ARRAY[]::uuid[], now(), now())
+                    """,
+                    legacyOutputId,
+                    legacyTaskId,
+                    scopeKey + ":" + legacyFp,
+                    scopeKey,
+                    legacyFp,
+                    student,
+                    legacyContentJson);
+
+            JsonNode res = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            assertThat(res.at("/state/kind").asText()).isEqualTo("Outdated");
+            assertThat(res.at("/state/refresh").asText()).isEqualTo("CREATE");
+            assertThat(res.at("/state/previous/id").asText()).isEqualTo(legacyOutputId.toString());
+            assertThat(res.at("/state/previous/content/summary").asText())
+                    .isEqualTo("Bản nhận xét v1 cũ không có trend và practicePlan.");
+            assertThat(res.at("/state/previous/content/trend").isMissingNode()).isTrue();
+            assertThat(res.at("/state/previous/content/priorities/0/practicePlan").isMissingNode()).isTrue();
         }
     }
 

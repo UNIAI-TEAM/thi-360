@@ -1,0 +1,214 @@
+{
+  "analysisRunId": "01a25f00-0007-7000-8000-000000000007",
+  "ruleVersion": 1,
+  "computedAt": "2026-12-09T08:00:00Z",
+  "rangeFrom": "2026-09-10T17:00:00Z",
+  "filters": {
+    "selectedKindCode": "HSA",
+    "selectedSubjectItemId": "00000000-0000-7000-8200-000000000201",
+    "selectedRange": "D90",
+    "availableKinds": [
+      {
+        "code": "HSA",
+        "nameVi": "Đánh giá năng lực ĐHQG Hà Nội (HSA)",
+        "nameEn": "VNU Hanoi Competency Assessment (HSA)",
+        "latestFinishedAt": "2026-12-08T03:00:00Z"
+      }
+    ],
+    "availableSubjects": [
+      {
+        "subjectItemId": "00000000-0000-7000-8200-000000000201",
+        "code": "TOAN",
+        "nameVi": "Toán học",
+        "nameEn": "Mathematics"
+      }
+    ]
+  },
+  "summary": {
+    "attemptCount": 4,
+    "countableCount": 86,
+    "answeredCount": 75,
+    "correctCount": 50,
+    "partialCount": 1,
+    "wrongCount": 24,
+    "blankCount": 11,
+    "completionRate": 0.872093023255814,
+    "accuracyRate": 0.6666666666666666
+  },
+  "scopeLabel": {
+    "code": "NEUTRAL",
+    "sampleQuestions": 0,
+    "requiredQuestions": 0,
+    "sampleAttempts": 0,
+    "requiredAttempts": 0,
+    "missingQuestions": 0,
+    "missingAttempts": 0,
+    "missingStrands": [],
+    "coverageUnknown": false,
+    "wilsonLower": 0.5541742602317201,
+    "wilsonUpper": 0.774570050301659
+  },
+  "crossSubjectPriorityEnabled": false,
+  "focusItems": [
+    {
+      "kind": "TOPIC",
+      "subjectItemId": "00000000-0000-7000-8200-000000000201",
+      "subjectCode": "TOAN",
+      "subjectNameVi": "Toán học",
+      "subjectNameEn": "Mathematics",
+      "subjectLabelCode": "NEUTRAL",
+      "topicItemId": "00000000-0000-7000-8300-000000000102",
+      "topicCode": "BAI-CSC",
+      "topicNameVi": "Cấp số cộng",
+      "topicNameEn": "Arithmetic Progression",
+      "label": {
+        "code": "NEEDS_WORK",
+        "sampleQuestions": 0,
+        "requiredQuestions": 0,
+        "sampleAttempts": 0,
+        "requiredAttempts": 0,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": 0.2340330227270205,
+        "wilsonUpper": 0.5926054278250577
+      },
+      "sampleQuestionCount": 25,
+      "sampleAttemptCount": 3,
+      "correctCount": 10,
+      "partialCount": 0,
+      "wrongCount": 15,
+      "basisItems": [],
+      "suggestions": {
+        "kind": "STOREFRONT",
+        "items": null,
+        "storefrontKind": "HSA"
+      }
+    }
+  ],
+  "strengthItems": [
+    {
+      "kind": "TOPIC",
+      "subjectItemId": "00000000-0000-7000-8200-000000000201",
+      "subjectCode": "TOAN",
+      "subjectNameVi": "Toán học",
+      "subjectNameEn": "Mathematics",
+      "topicItemId": "00000000-0000-7000-8300-000000000101",
+      "topicCode": "BAI-HS",
+      "topicNameVi": "Hàm số",
+      "topicNameEn": "Functions",
+      "label": {
+        "code": "STRENGTH",
+        "sampleQuestions": 0,
+        "requiredQuestions": 0,
+        "sampleAttempts": 0,
+        "requiredAttempts": 0,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": 0.7004420590811532,
+        "wilsonUpper": 0.9583318288209496
+      },
+      "sampleQuestionCount": 25,
+      "sampleAttemptCount": 3,
+      "correctCount": 22
+    }
+  ],
+  "progress": [
+    {
+      "attemptId": "01a25f00-0007-7000-a000-000000000001",
+      "examId": "01a25f00-0007-7000-d000-000000000001",
+      "examName": "HSA Toán học · Đề 01",
+      "attemptScope": "SUBJECT",
+      "finishedAt": "2026-12-08T03:00:00Z",
+      "countableCount": 25,
+      "answeredCount": 25,
+      "correctCount": 18,
+      "partialCount": 0,
+      "wrongCount": 7,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.72,
+      "noAnsweredItems": false,
+      "fullExamScore": null,
+      "fullExamScaleMax": null,
+      "milestones": [],
+      "topicMilestones": []
+    }
+  ],
+  "fullExamScores": [],
+  "subjectStats": [
+    {
+      "subjectItemId": "00000000-0000-7000-8200-000000000201",
+      "subjectCode": "TOAN",
+      "subjectNameVi": "Toán học",
+      "subjectNameEn": "Mathematics",
+      "mandatory": true,
+      "practiceStatus": "PRACTICED",
+      "attemptCount": 4,
+      "countableCount": 86,
+      "answeredCount": 75,
+      "correctCount": 50,
+      "partialCount": 1,
+      "wrongCount": 24,
+      "blankCount": 11,
+      "completionRate": 0.872093023255814,
+      "accuracyRate": 0.6666666666666666,
+      "sampleQuestionCount": 75,
+      "sampleAttemptCount": 4,
+      "label": {
+        "code": "NEUTRAL",
+        "sampleQuestions": 0,
+        "requiredQuestions": 0,
+        "sampleAttempts": 0,
+        "requiredAttempts": 0,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": 0.5541742602317201,
+        "wilsonUpper": 0.774570050301659
+      },
+      "strands": []
+    }
+  ],
+  "topicStats": [
+    {
+      "topicItemId": "00000000-0000-7000-8300-000000000102",
+      "topicCode": "BAI-CSC",
+      "topicNameVi": "Cấp số cộng",
+      "topicNameEn": "Arithmetic Progression",
+      "chapterItemId": "00000000-0000-7000-8300-000000000010",
+      "chapterNameVi": "Đại số và Giải tích",
+      "chapterNameEn": "Algebra and Calculus",
+      "attemptCount": 3,
+      "countableCount": 25,
+      "answeredCount": 25,
+      "correctCount": 10,
+      "partialCount": 0,
+      "wrongCount": 15,
+      "blankCount": 0,
+      "completionRate": 1.0,
+      "accuracyRate": 0.4,
+      "sampleQuestionCount": 25,
+      "sampleAttemptCount": 3,
+      "label": {
+        "code": "NEEDS_WORK",
+        "sampleQuestions": 0,
+        "requiredQuestions": 0,
+        "sampleAttempts": 0,
+        "requiredAttempts": 0,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false,
+        "wilsonLower": 0.2340330227270205,
+        "wilsonUpper": 0.5926054278250577
+      },
+      "basisItems": []
+    }
+  ],
+  "notices": []
+}

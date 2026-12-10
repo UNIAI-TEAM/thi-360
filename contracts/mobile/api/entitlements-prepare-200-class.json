@@ -37,7 +37,6 @@
     "questionCount" : 5,
     "maxPoints" : 5
   } ],
-  "preChoice" : null,
   "afterStartChoices" : [ ],
   "answerFormats" : [ "SINGLE_CHOICE", "SHORT_ANSWER" ],
   "listeningPolicy" : null

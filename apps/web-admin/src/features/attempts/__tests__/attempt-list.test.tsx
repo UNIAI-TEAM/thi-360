@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-width";
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 import { AttemptListSkeleton, AttemptListView } from "../components/attempt-list-view";
+import { readRememberedListHref } from "@/lib/list-return";
 import {
   ATTEMPT_1_ID,
   ATTEMPT_EXAM_KIND_FIXTURES,
@@ -300,5 +301,18 @@ describe("AttemptListView", () => {
     expect(await within(table).findByText("VNU Hanoi Aptitude Test (HSA) · Full exam")).toBeInTheDocument();
     expect(listCalls).toBe(2);
     expect(catalogCalls).toBe(2);
+  });
+
+  it("lọc trạng thái lượt thi đồng bộ URL và ghi nhớ URL danh sách", async () => {
+    fakeApi.get(
+      "/api/v1/admin/attempts",
+      ok({ items: [makeAttemptSummary()], page: 0, size: 20, totalItems: 1, totalPages: 1 }),
+    );
+    renderAttemptsUi(<AttemptListView />);
+    await screen.findByRole("link", { name: "7C1E4B9A" });
+
+    await userEvent.click(screen.getByRole("radio", { name: "Đang làm" }));
+    expect(window.location.search).toBe("?state=IN_PROGRESS");
+    expect(readRememberedListHref("/attempts")).toBe("/attempts?state=IN_PROGRESS");
   });
 });

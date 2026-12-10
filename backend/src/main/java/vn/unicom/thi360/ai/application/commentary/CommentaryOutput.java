@@ -12,10 +12,11 @@ public record CommentaryOutput(
         String summary,
         List<PriorityItem> priorities,
         List<StrengthItem> strengths,
-        NotEnoughDataNote notEnoughData) {
+        NotEnoughDataNote notEnoughData,
+        String trend) {
 
     public static final int SCHEMA_VERSION = 1;
-    public static final int PROMPT_VERSION = 1;
+    public static final int PROMPT_VERSION = 2;
 
     public CommentaryOutput {
         Objects.requireNonNull(summary, "summary must not be null");
@@ -23,6 +24,7 @@ public record CommentaryOutput(
         strengths = strengths == null ? List.of() : List.copyOf(strengths);
     }
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PriorityItem(
             String targetKind,
             UUID targetId,
@@ -31,7 +33,8 @@ public record CommentaryOutput(
             String observation,
             String whyPriority,
             String nextAction,
-            String selfCheck) {}
+            String selfCheck,
+            String practicePlan) {}
 
     public record StrengthItem(
             String targetKind,
@@ -53,6 +56,9 @@ public record CommentaryOutput(
             ned.put("recommendedNextStep", notEnoughData.recommendedNextStep());
             map.put("notEnoughData", ned);
         }
+        if (trend != null) {
+            map.put("trend", trend);
+        }
         return map;
     }
 
@@ -66,6 +72,9 @@ public record CommentaryOutput(
         map.put("whyPriority", item.whyPriority());
         map.put("nextAction", item.nextAction());
         map.put("selfCheck", item.selfCheck());
+        if (item.practicePlan() != null) {
+            map.put("practicePlan", item.practicePlan());
+        }
         return map;
     }
 

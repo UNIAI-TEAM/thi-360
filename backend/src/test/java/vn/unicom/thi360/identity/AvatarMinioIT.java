@@ -29,7 +29,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.identity.PasswordResetTestSupport.Account;
 import vn.unicom.thi360.identity.application.AvatarService;
+import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.shared.api.ExternalServiceException;
+import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.storage.ObjectStorage;
 
 /** Ảnh đại diện với MinIO thật (TM 5.5, E20): AC-27 (phần ảnh), AC-28 đến AC-33 của plan ID-2. */
@@ -41,6 +43,8 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
     private ObjectMapper objectMapper;
     @Autowired
     private AvatarService avatarService;
+    @Autowired
+    private OperationsAccess operationsAccess;
     @MockitoSpyBean(name = "avatarObjectStorage")
     private ObjectStorage avatarStorage;
 
@@ -78,11 +82,55 @@ class AvatarMinioIT extends AbstractAvatarMinioIT {
         mockMvc.perform(get("/api/v1/avatars/{id}", UUID.randomUUID()).with(sessionOf(other)))
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/v1/avatars/{id}", assetId).with(sessionOf(other))).andExpect(status().isOk());
+    }
 
-        // Tài khoản nền tảng (realm master) không có ảnh đại diện: PUT và DELETE nhận 404.
-        mockMvc.perform(putAvatar(AvatarTestImages.png(8, 8), "a.png", "image/png").with(asPlatformAdmin()))
-                .andExpect(status().isNotFound());
-        mockMvc.perform(delete("/api/v1/me/avatar").with(asPlatformAdmin())).andExpect(status().isNotFound());
+    @Test
+    void platformAdminCanUploadReplaceAndRemoveAvatar() throws Exception {
+        // Xóa khi chưa có ảnh hay dòng platform_admin: idempotent 204.
+        mockMvc.perform(delete("/api/v1/me/avatar").with(asPlatformAdmin())).andExpect(status().isNoContent());
+
+        MvcResult firstUpload = mockMvc.perform(
+                        putAvatar(AvatarTestImages.png(64, 64), "master1.png", "image/png").with(asPlatformAdmin()))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode firstBody = objectMapper.readTree(firstUpload.getResponse().getContentAsString());
+        String firstId = firstBody.get("avatarAssetId").asText();
+        String firstUrl = "/api/v1/avatars/" + firstId;
+        assertThat(firstBody.get("avatarUrl").asText()).isEqualTo(firstUrl);
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(firstId))).isTrue();
+
+        // /me và /me/profile và danh sách người phụ trách phiếu hỗ trợ đều thấy ảnh đại diện mới.
+        mockMvc.perform(get("/api/v1/me").with(asPlatformAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").value(firstUrl));
+        mockMvc.perform(get("/api/v1/avatars/{id}", firstId).with(asPlatformAdmin()))
+                .andExpect(status().isOk());
+
+        var assignees = operationsAccess.eligibleAssignees(UUID.randomUUID(), "platform", 20);
+        assertThat(assignees).anySatisfy(candidate -> {
+            assertThat(candidate.realm()).isEqualTo(Realm.MASTER);
+            assertThat(candidate.id()).isEqualTo(PLATFORM_ADMIN_TEST_ID);
+            assertThat(candidate.avatarUrl()).isEqualTo(firstUrl);
+        });
+
+        // Thay ảnh: đối tượng cũ bị xóa khỏi MinIO.
+        MvcResult secondUpload = mockMvc.perform(
+                        putAvatar(AvatarTestImages.jpeg(80, 80), "master2.jpg", "image/jpeg").with(asPlatformAdmin()))
+                .andExpect(status().isOk())
+                .andReturn();
+        String secondId = objectMapper.readTree(secondUpload.getResponse().getContentAsString())
+                .get("avatarAssetId").asText();
+        assertThat(secondId).isNotEqualTo(firstId);
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(firstId))).isFalse();
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(secondId))).isTrue();
+
+        // Xóa ảnh: mất dòng, mất đối tượng MinIO, /me không còn avatarUrl.
+        mockMvc.perform(delete("/api/v1/me/avatar").with(asPlatformAdmin())).andExpect(status().isNoContent());
+        assertThat(objectExists(AVATAR_BUCKET, avatarKey(secondId))).isFalse();
+        mockMvc.perform(get("/api/v1/me").with(asPlatformAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").doesNotExist());
+        mockMvc.perform(delete("/api/v1/me/avatar").with(asPlatformAdmin())).andExpect(status().isNoContent());
     }
 
     @Test

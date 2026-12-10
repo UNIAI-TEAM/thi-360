@@ -80,6 +80,7 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PublishedVersion;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
 import vn.unicom.thi360.questionbank.spi.QuestionAttachmentPort;
+import vn.unicom.thi360.questionbank.spi.QuestionLevelLookup;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.Version;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
@@ -172,7 +173,6 @@ class ScoringPresentationTest {
                 null,
                 List.of(),
                 List.of(),
-                null,
                 List.of(),
                 List.of(),
                 null,
@@ -189,7 +189,6 @@ class ScoringPresentationTest {
                 "instructions",
                 "durationMinutes",
                 "openAttempt",
-                "preChoice",
                 "listeningPolicy");
 
         AttemptPrepareResponse withPres = new AttemptPrepareResponse(
@@ -212,7 +211,6 @@ class ScoringPresentationTest {
                 null,
                 List.of(),
                 List.of(),
-                null,
                 List.of(),
                 List.of(),
                 null,
@@ -230,7 +228,6 @@ class ScoringPresentationTest {
                 "instructions",
                 "durationMinutes",
                 "openAttempt",
-                "preChoice",
                 "listeningPolicy");
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(setRoot);
     }
@@ -348,6 +345,7 @@ class ScoringPresentationTest {
                 List.of(),
                 null,
                 null,
+                null,
                 null);
         JsonNode withoutRoot = objectMapper.readTree(objectMapper.writeValueAsString(withoutPres));
         assertThat(withoutRoot.has("scoringPresentation")).isFalse();
@@ -392,7 +390,8 @@ class ScoringPresentationTest {
                 List.of(),
                 null,
                 null,
-                ScoringPresentation.forKind("TSA"));
+                ScoringPresentation.forKind("TSA"),
+                null);
         JsonNode withRoot = objectMapper.readTree(objectMapper.writeValueAsString(withPres));
         assertTsaScoringPresentationJson(withRoot);
         assertThat(withRoot.path("officialRevisionId").asText()).isEqualTo(officialRevisionId.toString());
@@ -507,7 +506,7 @@ class ScoringPresentationTest {
         ServingExam tsaServing = new ServingExam(examId, "PUBLISHED", tsaVersion, List.of());
         when(publishedExamPort.findServing(examId)).thenReturn(Optional.of(tsaServing));
         when(pathResolver.buildPrepareStructure(eq(tsaServing), anyList(), anyBoolean()))
-                .thenReturn(new PrepareStructure(tsaVersion, 150, List.of(), null, List.of()));
+                .thenReturn(new PrepareStructure(tsaVersion, 150, List.of(), List.of()));
 
         AttemptPrepareService service = new AttemptPrepareService(
                 accessGate,
@@ -527,7 +526,7 @@ class ScoringPresentationTest {
         ServingExam hsaServing = new ServingExam(examId, "PUBLISHED", hsaVersion, List.of());
         when(publishedExamPort.findServing(examId)).thenReturn(Optional.of(hsaServing));
         when(pathResolver.buildPrepareStructure(eq(hsaServing), anyList(), anyBoolean()))
-                .thenReturn(new PrepareStructure(hsaVersion, 195, List.of(), null, List.of()));
+                .thenReturn(new PrepareStructure(hsaVersion, 195, List.of(), List.of()));
 
         AttemptPrepareResponse hsaPrep = service.prepare(entitlementId);
         assertThat(hsaPrep.scoringPresentation()).isNull();
@@ -600,6 +599,7 @@ class ScoringPresentationTest {
         AttemptEventRepository eventRepo = mock(AttemptEventRepository.class);
         QuestionSourcePort sourcePort = mock(QuestionSourcePort.class);
         QuestionAttachmentPort attachmentPort = mock(QuestionAttachmentPort.class);
+        QuestionLevelLookup levelLookup = mock(QuestionLevelLookup.class);
         PublishedExamPort publishedExamPort = mock(PublishedExamPort.class);
         CatalogLookup catalogLookup = mock(CatalogLookup.class);
         PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
@@ -623,6 +623,7 @@ class ScoringPresentationTest {
                 eventRepo,
                 sourcePort,
                 attachmentPort,
+                levelLookup,
                 publishedExamPort,
                 catalogLookup,
                 new AttemptQuestionSanitizer(),

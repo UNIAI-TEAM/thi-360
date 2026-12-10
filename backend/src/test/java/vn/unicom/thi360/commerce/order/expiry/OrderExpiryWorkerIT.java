@@ -33,6 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
+import vn.unicom.thi360.commerce.admin.infrastructure.AdminOrderQueryRepository;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
@@ -46,6 +47,7 @@ import vn.unicom.thi360.commerce.promotion.domain.Promotion;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
+import vn.unicom.thi360.commerce.reconciliation.application.ReconciliationService;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.LearnerAccount;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.StoredTestProduct;
@@ -69,6 +71,8 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
     @Autowired private PromotionRepository promotionRepository;
     @Autowired private OrderExpiryService orderExpiryService;
     @Autowired private OrderExpiryProperties orderExpiryProperties;
+    @Autowired private AdminOrderQueryRepository adminOrderQueryRepository;
+    @Autowired private ReconciliationService reconciliationService;
     @Autowired private OutboxRelay outboxRelay;
     @Autowired private MutableClock mutableClock;
 
@@ -455,6 +459,80 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
         } finally {
             CommerceTestFixtures.deleteStubOrdersForUser(jdbc, buyer.id());
         }
+    }
+
+    @Test
+    void expiresPendingOrderWhenOnlySucceededPaymentIsDuplicateReleasesVoucherAndKeepsExcessInQueues()
+            throws Exception {
+        Instant t0 = mutableClock.instant();
+        LearnerAccount buyerDupOnly = fixtures.createLearner();
+        LearnerAccount buyerDupWithOpen = fixtures.createLearner();
+        LearnerAccount buyerPrimarySucceeded = fixtures.createLearner();
+        StoredTestProduct product = fixtures.insertOnSaleProduct("HSA", 200_000L, 2);
+        Promotion voucher = fixtures.createVoucher(
+                "DUPEXP", DiscountType.AMOUNT, 50_000L, null,
+                t0.minus(1, ChronoUnit.HOURS), t0.plus(1, ChronoUnit.DAYS),
+                5, 1, true, PromotionScope.ALL, PromotionAudienceType.ALL);
+
+        // 1. Đơn chờ hết hạn chỉ có khoản SUCCEEDED thu dư (is_duplicate = true, không phải khoản chính).
+        OrderHandle dupOnlyOrder = createOrder(buyerDupOnly, product, voucher.getCode(), 150_000L);
+        UUID dupPaymentId = jdbc.queryForObject(
+                "SELECT id FROM commerce.payment WHERE order_id = ?", UUID.class, dupOnlyOrder.orderId());
+        jdbc.update("""
+                UPDATE commerce.payment
+                SET state = 'SUCCEEDED', is_duplicate = true, late_success_review = 'REJECTED',
+                    excess_reason = 'REJECTED_AFTER_RECONCILE'
+                WHERE id = ?
+                """, dupPaymentId);
+
+        // 2. Đơn đối chứng có thu dư NHƯNG vẫn còn lần thanh toán đang mở (UNKNOWN) -> phải giữ PENDING_PAYMENT.
+        var dupWithOpenOrder = fixtures.insertStubOrder(
+                buyerDupWithOpen, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                200_000L, t0.minusSeconds(60), null);
+        var dupPayment2 = fixtures.insertStubPayment(dupWithOpenOrder, 1, 200_000L, PaymentState.SUCCEEDED);
+        jdbc.update("""
+                UPDATE commerce.payment
+                SET is_duplicate = true, late_success_review = 'REJECTED', excess_reason = 'REJECTED_AFTER_RECONCILE'
+                WHERE id = ?
+                """, dupPayment2.id());
+        var agedUnknown = fixtures.insertStubPayment(dupWithOpenOrder, 2, 200_000L, PaymentState.UNKNOWN);
+        jdbc.update("UPDATE commerce.payment SET created_at = ?, updated_at = ? WHERE id = ?",
+                Timestamp.from(t0.minus(Duration.ofHours(25))),
+                Timestamp.from(t0.minus(Duration.ofHours(25))),
+                agedUnknown.id());
+
+        // 3. Đơn đối chứng có khoản chính SUCCEEDED (is_duplicate = false) -> phải giữ PENDING_PAYMENT.
+        var primarySucceededOrder = fixtures.insertStubOrder(
+                buyerPrimarySucceeded, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                200_000L, t0.minusSeconds(60), null);
+        fixtures.insertStubPayment(primarySucceededOrder, 1, 200_000L, PaymentState.SUCCEEDED);
+
+        assertThat(usedCount(voucher.getId())).isEqualTo(1);
+        mutableClock.setAt(t0.plus(Duration.ofMinutes(30)));
+
+        int expiredCount = orderExpiryService.expirePendingOrders();
+        assertThat(expiredCount).isGreaterThanOrEqualTo(1);
+
+        assertThat(orderState(dupOnlyOrder.orderId())).isEqualTo("EXPIRED");
+        assertThat(redemptionState(dupOnlyOrder.orderId(), voucher.getId())).isEqualTo("RELEASED");
+        assertThat(usedCount(voucher.getId())).isZero();
+
+        // Đơn đối chứng vẫn bị chặn hết hạn.
+        assertThat(orderState(dupWithOpenOrder.id())).isEqualTo("PENDING_PAYMENT");
+        assertThat(orderState(primarySucceededOrder.id())).isEqualTo("PENDING_PAYMENT");
+
+        // Khoản thu dư vẫn còn trong hàng đợi cần xử lý và báo cáo đối soát (không mất dấu).
+        var attention = adminOrderQueryRepository.getAttentionSummary(mutableClock.instant().minus(Duration.ofHours(24)));
+        assertThat(attention.duplicateUnrefunded()).isGreaterThanOrEqualTo(1L);
+
+        jdbc.update("DELETE FROM commerce.reconciliation_report");
+        var report = reconciliationService.generateDailyReport().orElseThrow();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> excessRows =
+                (List<Map<String, Object>>) report.details().get("unrefundedExcessPayments");
+        assertThat(excessRows)
+                .anySatisfy(row -> assertThat(row.get("paymentId")).isEqualTo(dupPaymentId.toString()));
+        jdbc.update("DELETE FROM commerce.reconciliation_report WHERE id = ?", report.id());
     }
 
     private OrderHandle createOrder(

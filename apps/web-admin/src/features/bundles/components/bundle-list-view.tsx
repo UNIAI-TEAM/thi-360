@@ -45,7 +45,7 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useDebouncedSearch, useListUrlState } from "@/lib/list-url-state";
 import {
   type Dispatch,
   type SetStateAction,
@@ -108,20 +108,53 @@ function parseSize(raw: string | null): number {
   return PAGE_SIZE_OPTIONS.includes(num) ? num : DEFAULT_PAGE_SIZE;
 }
 
-function buildBundleQueryString(
-  nextStatus: BundleStatusFilter,
-  nextExamKind: string,
-  nextQ: string,
-  nextPage: number,
-  nextSize: number,
-): string {
-  const next = new URLSearchParams();
-  if (nextStatus !== "ALL") next.set("status", nextStatus);
-  if (nextExamKind) next.set("examKind", nextExamKind);
-  if (nextQ.trim()) next.set("q", nextQ.trim());
-  if (nextPage > 1) next.set("page", String(nextPage));
-  if (nextSize !== DEFAULT_PAGE_SIZE) next.set("size", String(nextSize));
+const BUNDLE_FILTER_PARAMS = ["status", "examKind", "q", "page", "size"] as const;
+
+interface BundleListFilters {
+  status: BundleStatusFilter;
+  examKind: string;
+  q: string;
+  page: number;
+  size: number;
+}
+
+const DEFAULT_BUNDLE_FILTERS: BundleListFilters = {
+  status: "ALL",
+  examKind: "",
+  q: "",
+  page: 1,
+  size: DEFAULT_PAGE_SIZE,
+};
+
+function parseBundleFilters(search: string): BundleListFilters {
+  const sp = new URLSearchParams(search);
+  return {
+    status: parseStatusFilter(sp.get("status")),
+    examKind: sp.get("examKind") ?? "",
+    q: sp.get("q")?.trim() ?? "",
+    page: parsePage(sp.get("page")),
+    size: parseSize(sp.get("size")),
+  };
+}
+
+function serializeBundleFilters(filters: BundleListFilters, baseSearch = ""): string {
+  const next = new URLSearchParams(baseSearch);
+  for (const key of BUNDLE_FILTER_PARAMS) next.delete(key);
+  if (filters.status !== "ALL") next.set("status", filters.status);
+  if (filters.examKind) next.set("examKind", filters.examKind);
+  if (filters.q.trim()) next.set("q", filters.q.trim());
+  if (filters.page > 1) next.set("page", String(filters.page));
+  if (filters.size !== DEFAULT_PAGE_SIZE) next.set("size", String(filters.size));
   return next.toString();
+}
+
+function applyBundleFiltersPatch(
+  current: BundleListFilters,
+  patch: Partial<BundleListFilters>,
+): BundleListFilters {
+  const next = { ...current, ...patch };
+  if (patch.page === undefined) next.page = 1;
+  return next;
 }
 
 export function BundleListView() {
@@ -133,161 +166,57 @@ export function BundleListView() {
   const canModify = can("EXAM.MODIFY");
   const canPublish = can("EXAM.PUBLISH");
 
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const searchParamsKey = searchParams.toString();
-  const [prevSearchKey, setPrevSearchKey] = useState(searchParamsKey);
+  const {
+    state: filters,
+    update: updateFilters,
+    replace: replaceFilters,
+  } = useListUrlState<BundleListFilters>({
+    listPath: "/bundles",
+    parse: parseBundleFilters,
+    serialize: serializeBundleFilters,
+    applyPatch: applyBundleFiltersPatch,
+  });
 
-  const [statusFilter, setStatusFilter] = useState<BundleStatusFilter>(() =>
-    parseStatusFilter(searchParams.get("status")),
-  );
-  const [examKindFilter, setExamKindFilter] = useState<string>(() => searchParams.get("examKind") ?? "");
-  const [searchInput, setSearchInput] = useState<string>(() => searchParams.get("q") ?? "");
-  const [debouncedQ, setDebouncedQ] = useState<string>(() => searchParams.get("q") ?? "");
-  const [page, setPage] = useState<number>(() => parsePage(searchParams.get("page")));
-  const [pageSize, setPageSize] = useState<number>(() => parseSize(searchParams.get("size")));
+  const { status: statusFilter, examKind: examKindFilter, q: debouncedQ, page, size: pageSize } = filters;
+  const commitSearch = useCallback((q: string) => updateFilters({ q }), [updateFilters]);
+  const searchField = useDebouncedSearch(debouncedQ, commitSearch);
+  const searchInput = searchField.value;
+
   const [liveMessage, setLiveMessage] = useState<string>("");
-
   const [publishTarget, setPublishTarget] = useState<BundleActionTarget | null>(null);
   const [discontinueTarget, setDiscontinueTarget] = useState<BundleActionTarget | null>(null);
-
-  const [syncedSearchKey, setSyncedSearchKey] = useState<string | null>(null);
-  const [pendingClampQs, setPendingClampQs] = useState<string | null>(null);
-  const lastSyncedSearchRef = useRef<string | null>(null);
-  const searchTimerRef = useRef<number | null>(null);
   const refreshSeqRef = useRef(0);
 
-  if (searchParamsKey !== prevSearchKey) {
-    setPrevSearchKey(searchParamsKey);
-    if (searchParamsKey === syncedSearchKey) {
-      setSyncedSearchKey(null);
-      if (pendingClampQs === searchParamsKey) {
-        setPendingClampQs(null);
-      }
-    } else {
-      if (syncedSearchKey !== null) setSyncedSearchKey(null);
-      if (pendingClampQs !== null) setPendingClampQs(null);
-      const nextStatus = parseStatusFilter(searchParams.get("status"));
-      const nextExamKind = searchParams.get("examKind") ?? "";
-      const nextQ = searchParams.get("q") ?? "";
-      const nextPage = parsePage(searchParams.get("page"));
-      const nextSize = parseSize(searchParams.get("size"));
-      setStatusFilter(nextStatus);
-      setExamKindFilter(nextExamKind);
-      setSearchInput(nextQ);
-      setDebouncedQ(nextQ);
-      setPage(nextPage);
-      setPageSize(nextSize);
-      setLiveMessage("");
-    }
-  }
-
-  const cancelPendingSearch = useCallback(() => {
-    if (searchTimerRef.current !== null) {
-      window.clearTimeout(searchTimerRef.current);
-      searchTimerRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    if (lastSyncedSearchRef.current === searchParamsKey) {
-      lastSyncedSearchRef.current = null;
-      return;
-    }
-    lastSyncedSearchRef.current = null;
-    cancelPendingSearch();
-  }, [cancelPendingSearch, searchParamsKey]);
-
-  useEffect(() => cancelPendingSearch, [cancelPendingSearch]);
-
-  const commitUrl = useCallback(
-    (qs: string) => {
-      if (qs === searchParamsKey) return;
-      lastSyncedSearchRef.current = qs;
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-    },
-    [pathname, router, searchParamsKey],
-  );
-
-  const syncUrl = useCallback(
-    (
-      nextStatus: BundleStatusFilter,
-      nextExamKind: string,
-      nextQ: string,
-      nextPage: number,
-      nextSize: number,
-    ) => {
-      const qs = buildBundleQueryString(nextStatus, nextExamKind, nextQ, nextPage, nextSize);
-      setPendingClampQs(null);
-      if (qs === searchParamsKey) return;
-      setSyncedSearchKey(qs);
-      commitUrl(qs);
-    },
-    [commitUrl, searchParamsKey],
-  );
-
   const handleSearchChange = (nextValue: string) => {
-    cancelPendingSearch();
     setLiveMessage("");
-    setSearchInput(nextValue);
-    if (nextValue === "") {
-      setDebouncedQ("");
-      setPage(1);
-      syncUrl(statusFilter, examKindFilter, "", 1, pageSize);
-      return;
-    }
-    searchTimerRef.current = window.setTimeout(() => {
-      setDebouncedQ(nextValue);
-      setPage(1);
-      syncUrl(statusFilter, examKindFilter, nextValue, 1, pageSize);
-      searchTimerRef.current = null;
-    }, 300);
+    searchField.onChange(nextValue);
   };
 
   const handleStatusChange = (nextStatus: BundleStatusFilter) => {
-    cancelPendingSearch();
     setLiveMessage("");
-    setStatusFilter(nextStatus);
-    setDebouncedQ(searchInput);
-    setPage(1);
-    syncUrl(nextStatus, examKindFilter, searchInput, 1, pageSize);
+    updateFilters({ status: nextStatus, q: searchField.flush() });
   };
 
   const handleExamKindChange = (value: string) => {
-    cancelPendingSearch();
     setLiveMessage("");
     const nextKind = value === "__ALL__" ? "" : value;
-    setExamKindFilter(nextKind);
-    setDebouncedQ(searchInput);
-    setPage(1);
-    syncUrl(statusFilter, nextKind, searchInput, 1, pageSize);
+    updateFilters({ examKind: nextKind, q: searchField.flush() });
   };
 
   const handleClearFilters = () => {
-    cancelPendingSearch();
     setLiveMessage("");
-    setStatusFilter("ALL");
-    setExamKindFilter("");
-    setSearchInput("");
-    setDebouncedQ("");
-    setPage(1);
-    syncUrl("ALL", "", "", 1, pageSize);
+    searchField.reset();
+    replaceFilters({ ...DEFAULT_BUNDLE_FILTERS, size: pageSize });
   };
 
   const handlePageChange = (nextPage: number) => {
-    cancelPendingSearch();
     setLiveMessage("");
-    setPage(nextPage);
-    syncUrl(statusFilter, examKindFilter, debouncedQ, nextPage, pageSize);
+    updateFilters({ page: nextPage });
   };
 
   const handlePageSizeChange = (nextSize: number) => {
-    cancelPendingSearch();
     setLiveMessage("");
-    setPageSize(nextSize);
-    setPage(1);
-    syncUrl(statusFilter, examKindFilter, debouncedQ, 1, nextSize);
+    updateFilters({ size: nextSize });
   };
 
   const examKindsQuery = useExamKindOptionsQuery(true);
@@ -307,26 +236,11 @@ export function BundleListView() {
       ? Math.max(1, listQuery.data.totalPages)
       : null;
 
-  if (maxPage !== null && page > maxPage) {
-    const clampedQs = buildBundleQueryString(
-      statusFilter,
-      examKindFilter,
-      debouncedQ,
-      maxPage,
-      pageSize,
-    );
-    setPage(maxPage);
-    if (clampedQs !== searchParamsKey) {
-      setSyncedSearchKey(clampedQs);
-      setPendingClampQs(clampedQs);
-    }
-  }
-
   useEffect(() => {
-    if (pendingClampQs !== null) {
-      commitUrl(pendingClampQs);
+    if (maxPage !== null && page > maxPage) {
+      updateFilters({ page: maxPage });
     }
-  }, [commitUrl, pendingClampQs]);
+  }, [maxPage, page, updateFilters]);
 
   const examKindOptions: SelectOption[] = useMemo(() => {
     const base: SelectOption[] = [{ value: "__ALL__", label: t("list.filters.examKindAll") }];
@@ -441,7 +355,7 @@ export function BundleListView() {
         cell: ({ row }) => {
           const b = row.original;
           return (
-            <div className="flex min-w-44 max-w-xs flex-col gap-0.5 py-1">
+            <div className="flex min-w-60 max-w-md flex-col gap-0.5 py-1">
               <Link
                 href={`/bundles/${b.id}`}
                 className={cn("font-semibold text-primary-text hover:underline", focusRing)}
@@ -493,8 +407,14 @@ export function BundleListView() {
         id: "examKind",
         header: t("list.columns.examKind"),
         enableSorting: false,
+        // Mã kỳ thi cho gọn cột (không cuộn ngang), tên đầy đủ ở tooltip.
         cell: ({ row }) => (
-          <span className="whitespace-nowrap text-text">{kindLabelOf(row.original)}</span>
+          <span
+            title={kindLabelOf(row.original)}
+            className="whitespace-nowrap font-mono text-caption text-text"
+          >
+            {row.original.examKindCode}
+          </span>
         ),
       },
       {

@@ -55,7 +55,6 @@ final class ScriptedStartAPI: PrepareAPIClientProtocol, @unchecked Sendable {
 
     func startAttempt(
         entitlementId: String,
-        preChoice: PreparePreChoiceInput?,
         preparationToken: String?,
         idempotencyKey: String
     ) async throws -> StartAttemptResult {
@@ -85,7 +84,6 @@ enum AutoRetryTestKit {
 
     static let playerContext = StartContext(
         entitlementId: "ent-auto",
-        preChoice: nil,
         examTitle: "Đề tự thử lại",
         examKindLabel: "HSA",
         firstPartName: nil,

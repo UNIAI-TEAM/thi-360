@@ -141,11 +141,11 @@ export function vnDateStartToIso(dateStr: string): string | undefined {
   return new Date(utcMs).toISOString();
 }
 
-/** Convert local VN calendar date (YYYY-MM-DD) to end of day (23:59:59.999+07:00) in UTC ISO-8601. */
-export function vnDateEndToIso(dateStr: string): string | undefined {
+/** Convert local VN calendar date (YYYY-MM-DD) to exclusive end (00:00:00.000+07:00 of next day) in UTC ISO-8601. */
+export function vnDateNextDayStartToIso(dateStr: string): string | undefined {
   const parsed = parseVnCalendarDate(dateStr);
   if (!parsed) return undefined;
-  const utcMs = Date.UTC(parsed.year, parsed.month - 1, parsed.day, 23, 59, 59, 999) - VN_OFFSET_MS;
+  const utcMs = Date.UTC(parsed.year, parsed.month - 1, parsed.day + 1, 0, 0, 0, 0) - VN_OFFSET_MS;
   return new Date(utcMs).toISOString();
 }
 

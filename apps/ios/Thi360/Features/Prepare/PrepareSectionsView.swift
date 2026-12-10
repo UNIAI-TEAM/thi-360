@@ -94,347 +94,59 @@ struct PrepareHeaderSection: View {
     }
 }
 
-struct PreparePreChoiceSection: View {
-    let preChoice: Components.Schemas.PreChoiceView
-    let selection: PreChoiceSelection
-    let metrics: SelectedPathMetrics
+struct PrepareNoServingOptionPresentation: Equatable {
+    let title: String
+    let description: String
+}
+
+struct PrepareNoServingOptionBanner: View {
     let locale: AppLocale
     let supportContact: SupportContact
-    let onSelectOption: (String) -> Void
-    let onToggleSubject: (String) -> Void
 
     @Environment(\.brandPalette) private var palette
-    @Environment(\.statusPalette) private var statusPalette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var rendered: PrepareNoServingOptionPresentation {
+        PrepareNoServingOptionPresentation(
+            title: PrepareStrings.text("prepare.noServingOption.title", locale: locale),
+            description: StartErrorMessage.noServingSupportLine(supportContact: supportContact, locale: locale)
+        )
+    }
 
     var body: some View {
         let model = rendered
-        let options = preChoice.options ?? []
-        let selectedOption = selection.selectedOption(in: preChoice)
-        let requiredSubjects = PreChoiceSelection.requiredSubjectCount(for: selectedOption)
 
-        PrepareCard {
-            PrepareSectionHeading(
-                title: model.title,
-                identifier: "prepare.preChoice.heading"
-            )
-
-            if options.isEmpty {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.body)
-                        .foregroundStyle(palette.dangerTextColor)
-                        .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(model.noServingTitle ?? "")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(palette.dangerTextColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("prepare.noServingOption.title")
-
-                        Text(model.noServingDescription ?? "")
-                            .font(.subheadline)
-                            .foregroundStyle(palette.textSecondaryColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("prepare.noServingOption.description")
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(palette.dangerBgColor)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(palette.dangerTextColor.opacity(0.45), lineWidth: 1)
-                )
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("prepare.noServingOption")
-            } else {
-                Text(PrepareStrings.text("prepare.preChoice.legend", locale: locale))
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(palette.textSecondaryColor)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                VStack(spacing: 10) {
-                    ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-                        let code = option.code ?? ""
-                        let isSelected = selection.optionCode == code && !code.isEmpty
-                        optionRow(option: option, code: code, isSelected: isSelected)
-                    }
-                }
-
-                if requiredSubjects > 0, !model.subjects.isEmpty {
-                    subjectPickerBlock(model: model, requiredSubjects: requiredSubjects)
-                }
-
-                if let selectedOption, let code = selectedOption.code, !code.isEmpty {
-                    let pathSummary = PrepareFormatting.optionMetricsLine(
-                        questionCount: metrics.questionCount,
-                        durationMinutes: metrics.durationMinutes,
-                        maxPoints: metrics.maxPoints,
-                        locale: locale
-                    )
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) {
-                            Text(PrepareStrings.text("prepare.preChoice.selectedPathSummary", locale: locale, replacements: ["code": code]))
-                                .font(.footnote)
-                                .foregroundStyle(palette.textMutedColor)
-                            if !pathSummary.isEmpty {
-                                Text(pathSummary)
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(palette.textColor)
-                                    .monospacedDigit()
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(PrepareStrings.text("prepare.preChoice.selectedPathSummary", locale: locale, replacements: ["code": code]))
-                                .font(.footnote)
-                                .foregroundStyle(palette.textMutedColor)
-                            if !pathSummary.isEmpty {
-                                Text(pathSummary)
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(palette.textColor)
-                                    .monospacedDigit()
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(palette.bgPageColor)
-                    )
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("prepare.preChoice.selectedPathSummary")
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("prepare.preChoice.section")
-    }
-
-    private func optionRow(
-        option: Components.Schemas.ChoiceOptionView,
-        code: String,
-        isSelected: Bool
-    ) -> some View {
-        let subjects = option.subjects ?? []
-        let requiredCount = PreChoiceSelection.requiredSubjectCount(for: option)
-        let optionMetrics = PrepareFormatting.optionMetricsLine(
-            questionCount: option.questionCount.map(Int.init),
-            durationMinutes: option.durationMinutes.map(Int.init),
-            maxPoints: option.maxPoints.map(PrepareMetrics.decimalFromDouble),
-            locale: locale
-        )
-        let subjectNames = subjects
-            .map { PrepareFormatting.localizedName(nameVi: $0.nameVi, nameEn: $0.nameEn, code: $0.code, locale: locale) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
-
-        return Button {
-            guard !code.isEmpty else { return }
-            Motion.withAnimation(reduceMotion: reduceMotion, Motion.snappy) {
-                onSelectOption(code)
-            }
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(isSelected ? palette.primaryFillColor : Color.clear)
-                        .frame(width: 22, height: 22)
-                        .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
-                    Circle()
-                        .strokeBorder(isSelected ? palette.primaryFillColor : palette.borderStrongColor, lineWidth: 1.5)
-                        .frame(width: 22, height: 22)
-                        .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
-                    if isSelected {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(palette.onPrimaryColor)
-                            .transition(
-                                reduceMotion
-                                    ? .opacity
-                                    : .scale(scale: Motion.radioDotInitialScale).combined(with: .opacity)
-                            )
-                    }
-                }
-                .padding(.top, 2)
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.body)
+                .foregroundStyle(palette.dangerTextColor)
                 .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    let titleText = [code, option.name ?? ""]
-                        .filter { !$0.isEmpty }
-                        .joined(separator: " · ")
-                    Text(titleText)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.textColor)
-                        .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(model.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.dangerTextColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("prepare.noServingOption.title")
 
-                    if requiredCount > 0 && !subjects.isEmpty {
-                        Text(
-                            PrepareStrings.text(
-                                "prepare.preChoice.chooseSubjectsCount",
-                                locale: locale,
-                                replacements: [
-                                    "count": String(requiredCount),
-                                    "total": String(subjects.count)
-                                ]
-                            )
-                        )
-                        .font(.footnote)
-                        .foregroundStyle(palette.textMutedColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                    } else if !subjectNames.isEmpty {
-                        Text(subjectNames)
-                            .font(.footnote)
-                            .foregroundStyle(palette.textMutedColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    if !optionMetrics.isEmpty {
-                        Text(optionMetrics)
-                            .font(.footnote)
-                            .foregroundStyle(palette.textSecondaryColor)
-                            .monospacedDigit()
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isSelected ? palette.primaryContainerColor : palette.bgSurfaceColor)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? palette.primaryFillColor : palette.borderColor,
-                        lineWidth: isSelected ? 2 : 1
-                    )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        .accessibilityIdentifier("prepare.preChoice.option.\(code)")
-    }
-
-    private func subjectPickerBlock(
-        model: PreparePreChoicePresentation,
-        requiredSubjects: Int
-    ) -> some View {
-        let pickedCount = selection.subjectCodes.count
-        let legendText = model.subjectLegend ?? ""
-        let progressText = model.subjectProgress ?? ""
-
-        return VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(legendText)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.textColor)
-                        .accessibilityIdentifier("prepare.preChoice.subjectLegend")
-                    Spacer(minLength: 8)
-                    Text(progressText)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(pickedCount == requiredSubjects ? statusPalette.successColor : statusPalette.warningColor)
-                        .monospacedDigit()
-                        .accessibilityIdentifier("prepare.preChoice.subjectProgress")
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(legendText)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.textColor)
-                        .accessibilityIdentifier("prepare.preChoice.subjectLegend")
-                    Text(progressText)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(pickedCount == requiredSubjects ? statusPalette.successColor : statusPalette.warningColor)
-                        .monospacedDigit()
-                        .accessibilityIdentifier("prepare.preChoice.subjectProgress")
-                }
-            }
-
-            VStack(spacing: 8) {
-                ForEach(Array(model.subjects.enumerated()), id: \.offset) { _, subject in
-                    let subCode = subject.code
-                    let isChecked = subject.isChecked
-                    let isDisabled = subject.isDisabled
-                    let label = subject.label
-
-                    Button {
-                        guard !subCode.isEmpty else { return }
-                        Motion.withAnimation(reduceMotion: reduceMotion, Motion.snappy) {
-                            onToggleSubject(subCode)
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Text(label)
-                                .font(.body.weight(isChecked ? .medium : .regular))
-                                .foregroundStyle(isChecked ? palette.textColor : palette.textSecondaryColor)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(isChecked ? palette.primaryFillColor : Color.clear)
-                                    .frame(width: 22, height: 22)
-                                    .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isChecked)
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(isChecked ? palette.primaryFillColor : palette.borderStrongColor, lineWidth: 1.5)
-                                    .frame(width: 22, height: 22)
-                                    .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isChecked)
-                                if isChecked {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(palette.onPrimaryColor)
-                                        .transition(
-                                            reduceMotion
-                                                ? .opacity
-                                                : .scale(scale: Motion.radioDotInitialScale).combined(with: .opacity)
-                                        )
-                                }
-                            }
-                            .accessibilityHidden(true)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(isChecked ? palette.primaryContainerColor : palette.bgSurfaceColor)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(isChecked ? palette.primaryFillColor : palette.borderColor, lineWidth: 1)
-                        )
-                        .opacity(isDisabled ? 0.45 : 1.0)
-                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isDisabled)
-                    .accessibilityAddTraits(isChecked ? [.isSelected] : [])
-                    .accessibilityIdentifier("prepare.preChoice.subject.\(subCode)")
-                }
+                Text(model.description)
+                    .font(.subheadline)
+                    .foregroundStyle(palette.textSecondaryColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("prepare.noServingOption.description")
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(palette.bgPageColor)
+                .fill(palette.dangerBgColor)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(palette.borderColor, lineWidth: 1)
+                .strokeBorder(palette.dangerTextColor.opacity(0.45), lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("prepare.preChoice.subjects")
+        .accessibilityIdentifier("prepare.noServingOption")
     }
 }
 
@@ -1034,7 +746,7 @@ struct PrepareActionBlock: View {
                     startButton(title: model.startTitle, enabled: model.startEnabled, sending: false)
                 }
 
-            case .open, .noServingOption, .needOption, .needSubjects:
+            case .open, .noServingOption:
                 if let errorDisplay = model.startError {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "exclamationmark.triangle.fill")
@@ -1073,33 +785,10 @@ struct PrepareActionBlock: View {
                 }
 
                 startButton(title: model.startTitle, enabled: model.startEnabled, sending: startState == .sending)
-
-                if let hint = model.blockedHint {
-                    Text(hint)
-                        .font(.footnote)
-                        .foregroundStyle(statusPalette.warningColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("prepare.startHint")
-                }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("prepare.actionBlock")
-    }
-
-    private var blockedHint: String? {
-        switch gate {
-        case .needOption:
-            return PrepareStrings.text("prepare.preChoice.hintSelectOption", locale: locale)
-        case let .needSubjects(count):
-            return PrepareStrings.text(
-                "prepare.preChoice.hintSelectSubjects",
-                locale: locale,
-                replacements: ["count": String(count)]
-            )
-        default:
-            return nil
-        }
     }
 
     private func startButton(title: String, enabled: Bool, sending: Bool) -> some View {
@@ -1197,76 +886,6 @@ struct PrepareChip: View {
                     .fill(background)
             )
             .accessibilityIdentifier(identifier ?? "")
-    }
-}
-
-struct PreparePreChoiceSubjectState: Equatable {
-    let code: String
-    let label: String
-    let isChecked: Bool
-    let isDisabled: Bool
-}
-
-struct PreparePreChoicePresentation: Equatable {
-    let title: String
-    let noServingTitle: String?
-    let noServingDescription: String?
-    let subjectLegend: String?
-    let subjectProgress: String?
-    let subjects: [PreparePreChoiceSubjectState]
-}
-
-extension PreparePreChoiceSection {
-    var rendered: PreparePreChoicePresentation {
-        let options = preChoice.options ?? []
-        let title = PrepareStrings.text("prepare.preChoice.title", locale: locale)
-        if options.isEmpty {
-            return PreparePreChoicePresentation(
-                title: title,
-                noServingTitle: PrepareStrings.text("prepare.noServingOption.title", locale: locale),
-                noServingDescription: StartErrorMessage.noServingSupportLine(supportContact: supportContact, locale: locale),
-                subjectLegend: nil,
-                subjectProgress: nil,
-                subjects: []
-            )
-        }
-        let selectedOption = selection.selectedOption(in: preChoice)
-        let requiredSubjects = PreChoiceSelection.requiredSubjectCount(for: selectedOption)
-        guard requiredSubjects > 0, let selectedOption else {
-            return PreparePreChoicePresentation(
-                title: title,
-                noServingTitle: nil,
-                noServingDescription: nil,
-                subjectLegend: nil,
-                subjectProgress: nil,
-                subjects: []
-            )
-        }
-        let pickedCount = selection.subjectCodes.count
-        let subjectStates = (selectedOption.subjects ?? []).map { subject in
-            let subCode = subject.code ?? ""
-            let isChecked = selection.subjectCodes.contains(subCode)
-            let isDisabled = !isChecked && pickedCount >= requiredSubjects
-            let label = PrepareFormatting.localizedName(
-                nameVi: subject.nameVi,
-                nameEn: subject.nameEn,
-                code: subCode,
-                locale: locale
-            )
-            return PreparePreChoiceSubjectState(code: subCode, label: label, isChecked: isChecked, isDisabled: isDisabled)
-        }
-        return PreparePreChoicePresentation(
-            title: title,
-            noServingTitle: nil,
-            noServingDescription: nil,
-            subjectLegend: PrepareStrings.text("prepare.preChoice.subjectLegend", locale: locale),
-            subjectProgress: PrepareStrings.text(
-                "prepare.preChoice.chooseSubjectsProgress",
-                locale: locale,
-                replacements: ["selected": String(pickedCount), "total": String(requiredSubjects)]
-            ),
-            subjects: subjectStates
-        )
     }
 }
 
@@ -1461,7 +1080,6 @@ struct PrepareActionPresentation: Equatable {
     let showsStartButton: Bool
     let startEnabled: Bool
     let startTitle: String
-    let blockedHint: String?
 }
 
 extension PrepareActionBlock {
@@ -1477,8 +1095,7 @@ extension PrepareActionBlock {
                 startError: nil,
                 showsStartButton: false,
                 startEnabled: false,
-                startTitle: startTitle,
-                blockedHint: nil
+                startTitle: startTitle
             )
         case let .exhausted(isClassAssigned):
             return PrepareActionPresentation(
@@ -1491,10 +1108,9 @@ extension PrepareActionBlock {
                 startError: nil,
                 showsStartButton: true,
                 startEnabled: false,
-                startTitle: startTitle,
-                blockedHint: nil
+                startTitle: startTitle
             )
-        case .open, .noServingOption, .needOption, .needSubjects:
+        case .open, .noServingOption:
             let errDisplay: StartErrorDisplay?
             if case let .refused(refusal) = startState {
                 errDisplay = StartErrorMessage.display(for: refusal, locale: locale, supportContact: supportContact)
@@ -1510,8 +1126,7 @@ extension PrepareActionBlock {
                 startError: errDisplay,
                 showsStartButton: true,
                 startEnabled: (gate == .open) && !isSending,
-                startTitle: startTitle,
-                blockedHint: blockedHint
+                startTitle: startTitle
             )
         }
     }

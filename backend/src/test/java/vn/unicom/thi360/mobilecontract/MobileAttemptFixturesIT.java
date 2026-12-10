@@ -50,7 +50,6 @@ import vn.unicom.thi360.attempt.api.ClaimSessionRequest;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.SaveAnswersRequest;
 import vn.unicom.thi360.attempt.api.StartAttemptRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.application.AttemptPaperAssembler;
 import vn.unicom.thi360.attempt.audio.AudioAssetFixture;
@@ -116,7 +115,6 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 "api/entitlements-prepare-200-per-part.json",
                 "api/entitlements-prepare-200-shared.json",
                 "api/entitlements-prepare-200-free-navigation.json",
-                "api/entitlements-prepare-200-pre-choice.json",
                 "api/entitlements-prepare-200-exhausted-purchase.json",
                 "api/entitlements-prepare-200-exhausted-compensation.json",
                 "api/entitlements-prepare-200-exhausted-class.json",
@@ -132,8 +130,6 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 "api/attempts-start-409-no-attempts-left.json",
                 "api/attempts-start-409-preparation-stale.json",
                 "api/attempts-start-409-no-serving-option.json",
-                "api/attempts-start-422-choice-not-allowed.json",
-                "api/attempts-start-422-subjects-invalid.json",
                 "api/attempts-detail-200-starting.json",
                 "api/attempts-detail-200-aborted.json",
                 "api/attempts-detail-200-aborted-generation-busy.json",
@@ -347,11 +343,6 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 performPrepare(student, freeNavLine.entitlementId()),
                 Set.of("preparationToken", "entitlementId", "examId", "examCode", "orderCode", "grantedAt"));
 
-        var sptPreChoice = grant(student, "DS-SPT-INFORMATICS-MINI", 2, List.of("CS"));
-        certifier.certify("api/entitlements-prepare-200-pre-choice.json", 200,
-                performPrepare(student, sptPreChoice.entitlementId()),
-                Set.of("preparationToken", "entitlementId", "examId", "orderCode", "grantedAt"));
-
         UUID exPurchaseUser = createStudent("mc-prep-ex-pur");
         var exPurchase = grant(exPurchaseUser, "DS-HSA-PART-MATH-MINI", 1, List.of());
         UUID used1 = Ids.newId();
@@ -417,7 +408,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
         certifier.certify("api/attempts-start-409-preparation-stale.json", 409,
                 mockMvc.perform(post("/api/v1/me/attempts").with(AttemptTestFixtures.asExamUser(changed, "learner"))
                         .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(nextGrant.entitlementId(), null,
+                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(nextGrant.entitlementId(),
                                 preparation.asText())))).andReturn(), Set.of("traceId"));
 
         UUID uStart = createStudent("mc-start-ok");
@@ -474,16 +465,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
         UUID uNoOpt = createStudent("mc-start-noopt");
         var noOptLine = grant(uNoOpt, "DS-SPT-INFORMATICS-MINI", 2, List.of("NONEXISTENT"));
         certifier.certify("api/attempts-start-409-no-serving-option.json", 409,
-                performStart(uNoOpt, "mc-noopt", noOptLine.entitlementId(), new PreChoiceInput("CS", null)),
-                Set.of("traceId"));
-
-        UUID uChoiceErr = createStudent("mc-start-cherr");
-        var sptLine = grant(uChoiceErr, "DS-SPT-INFORMATICS-MINI", 2, List.of());
-        certifier.certify("api/attempts-start-422-choice-not-allowed.json", 422,
-                performStart(uChoiceErr, "mc-bad-ch", sptLine.entitlementId(), new PreChoiceInput("NOPE", null)),
-                Set.of("traceId"));
-        certifier.certify("api/attempts-start-422-subjects-invalid.json", 422,
-                performStart(uChoiceErr, "mc-bad-subj", sptLine.entitlementId(), new PreChoiceInput("CS", List.of("TOAN"))),
+                performStart(uNoOpt, "mc-noopt", noOptLine.entitlementId(), null),
                 Set.of("traceId"));
 
         UUID uStarting = createStudent("mc-det-starting");
@@ -890,21 +872,21 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 .andReturn();
     }
 
-    private MvcResult performStart(UUID userId, String idempotencyKey, UUID entitlementId, PreChoiceInput preChoice)
+    private MvcResult performStart(UUID userId, String idempotencyKey, UUID entitlementId, String preparationToken)
             throws Exception {
         var req = post("/api/v1/me/attempts")
                 .with(AttemptTestFixtures.asExamUser(userId, "learner"))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, preChoice)));
+                .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, preparationToken)));
         if (idempotencyKey != null) {
             req = req.header("Idempotency-Key", idempotencyKey);
         }
         return mockMvc.perform(req).andReturn();
     }
 
-    private Attempt startAndAwaitOpen(UUID userId, String keyPrefix, UUID entitlementId, PreChoiceInput preChoice)
+    private Attempt startAndAwaitOpen(UUID userId, String keyPrefix, UUID entitlementId, String preparationToken)
             throws Exception {
-        MvcResult res = performStart(userId, keyPrefix + "-" + UUID.randomUUID(), entitlementId, preChoice);
+        MvcResult res = performStart(userId, keyPrefix + "-" + UUID.randomUUID(), entitlementId, preparationToken);
         assertThat(res.getResponse().getStatus()).isEqualTo(202);
         return awaitAttemptState(UUID.fromString(json(res).path("attemptId").asText()), AttemptState.IN_PROGRESS);
     }

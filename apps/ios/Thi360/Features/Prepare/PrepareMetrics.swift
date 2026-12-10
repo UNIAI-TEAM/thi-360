@@ -8,18 +8,7 @@ struct SelectedPathMetrics: Equatable, Sendable {
 }
 
 enum PrepareMetrics {
-    static func of(
-        _ response: AttemptPrepareResponse,
-        selection: PreChoiceSelection = .empty
-    ) -> SelectedPathMetrics {
-        let selectedOption = selection.selectedOption(in: response.preChoice)
-        return of(response, selectedOption: selectedOption)
-    }
-
-    static func of(
-        _ response: AttemptPrepareResponse,
-        selectedOption: Components.Schemas.ChoiceOptionView?
-    ) -> SelectedPathMetrics {
+    static func of(_ response: AttemptPrepareResponse) -> SelectedPathMetrics {
         let partCount = response.parts.count
         var questionSum = 0
         var hasQuestionCount = false
@@ -43,26 +32,20 @@ enum PrepareMetrics {
             }
         }
 
-        let fallbackQuestions: Int? = hasQuestionCount ? questionSum : nil
-        let fallbackPoints: Decimal? = hasMaxPoints ? normalizePoints(pointsSum) : nil
-        let fallbackDuration: Int?
+        let resolvedDuration: Int?
         if let topDuration = response.durationMinutes {
-            fallbackDuration = Int(topDuration)
+            resolvedDuration = Int(topDuration)
         } else if hasPartDuration {
-            fallbackDuration = durationSum
+            resolvedDuration = durationSum
         } else {
-            fallbackDuration = nil
+            resolvedDuration = nil
         }
-
-        let resolvedQuestions = selectedOption?.questionCount.map(Int.init) ?? fallbackQuestions
-        let resolvedDuration = selectedOption?.durationMinutes.map(Int.init) ?? fallbackDuration
-        let resolvedPoints = selectedOption?.maxPoints.map { normalizePoints(decimalFromDouble($0)) } ?? fallbackPoints
 
         return SelectedPathMetrics(
             partCount: partCount,
-            questionCount: resolvedQuestions,
+            questionCount: hasQuestionCount ? questionSum : nil,
             durationMinutes: resolvedDuration,
-            maxPoints: resolvedPoints
+            maxPoints: hasMaxPoints ? normalizePoints(pointsSum) : nil
         )
     }
 

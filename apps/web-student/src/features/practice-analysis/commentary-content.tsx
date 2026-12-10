@@ -54,6 +54,7 @@ export function PriorityCommentaryFields({ item }: { item: CommentaryPriorityIte
     { key: "whyPriority", label: t("whyPriority"), text: item.whyPriority },
     { key: "nextAction", label: t("nextAction"), text: item.nextAction },
     { key: "selfCheck", label: t("selfCheck"), text: item.selfCheck },
+    { key: "practicePlan", label: t("practicePlan"), text: item.practicePlan },
   ].filter((row) => Boolean(row.text?.trim()));
 
   if (rows.length === 0) return null;
@@ -127,6 +128,23 @@ export function ScopeCommentaryBody({ content }: { content: CommentaryOutput }) 
           )}
         </dl>
       )}
+    </div>
+  );
+}
+
+export function TrendCommentaryNote({ trend }: { trend: string }) {
+  const t = useTranslations("analysis.commentary");
+  if (!trend.trim()) return null;
+
+  return (
+    <div
+      data-testid="commentary-trend-note"
+      className="flex flex-col gap-1 rounded-lg border border-border bg-subtle px-3.5 py-2.5 text-body text-text"
+    >
+      <p className="text-caption font-semibold text-text-secondary">{t("trendLabel")}</p>
+      <p className="min-w-0 wrap-break-word text-text">
+        <AiText text={trend} />
+      </p>
     </div>
   );
 }

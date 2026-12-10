@@ -12,6 +12,7 @@ private struct RichLoadedUIImageView: UIViewRepresentable {
     let alt: String
     let targetSize: CGSize
     let exposesAccessibilityElement: Bool
+    let plateColor: UIColor?
 
     func makeUIView(context: Context) -> UIImageView {
         let imageView = UIImageView(image: image)
@@ -19,6 +20,7 @@ private struct RichLoadedUIImageView: UIViewRepresentable {
         imageView.clipsToBounds = true
         imageView.isUserInteractionEnabled = false
         imageView.overrideUserInterfaceStyle = .light
+        imageView.backgroundColor = plateColor ?? .clear
         imageView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         imageView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         imageView.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -32,6 +34,7 @@ private struct RichLoadedUIImageView: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIImageView, context: Context) {
         uiView.image = image
+        uiView.backgroundColor = plateColor ?? .clear
         uiView.isAccessibilityElement = exposesAccessibilityElement
         uiView.accessibilityElementsHidden = !exposesAccessibilityElement
         uiView.accessibilityLabel = exposesAccessibilityElement ? alt : nil
@@ -171,6 +174,7 @@ struct RichImageView: View {
     let availableWidth: CGFloat
 
     @State private var loadState: RichImageLoadState
+    @State private var inkTone: ImageInkTone?
     @State private var retryNonce: Int = 0
     @State private var isLoadingInFlight = false
     @State private var isRetryQueued = false
@@ -197,18 +201,42 @@ struct RichImageView: View {
 
         if case .blocked = imageData.ref {
             _loadState = State(initialValue: .failed)
+            _inkTone = State(initialValue: nil)
         } else if let assets,
                   let cached = assets.cachedData(for: imageData.ref),
                   let cachedImage = UIImage(data: cached)
         {
             _loadState = State(initialValue: .loaded(cachedImage))
+            let key = Self.makeToneCacheKey(attemptId: assets.attemptId, ref: imageData.ref)
+            _inkTone = State(initialValue: ImageInkToneCache.shared.cachedTone(forKey: key))
         } else {
             _loadState = State(initialValue: .loading)
+            _inkTone = State(initialValue: nil)
         }
     }
 
     private var targetWidth: CGFloat {
         max(floor(availableWidth * widthSpec.columnFraction), 1)
+    }
+
+    private var toneCacheKey: String {
+        Self.makeToneCacheKey(attemptId: assets?.attemptId, ref: imageData.ref)
+    }
+
+    private var plateColor: UIColor? {
+        inkTone.flatMap { tokens.imagePlateUIColor(for: $0) }
+    }
+
+    private static func makeToneCacheKey(attemptId: String?, ref: AttemptAssetRef) -> String {
+        let scope = attemptId ?? "standalone"
+        switch ref {
+        case let .attempt(assetId):
+            return "\(scope)|attempt|\(assetId)"
+        case let .solution(assetId):
+            return "\(scope)|solution|\(assetId)"
+        case .blocked:
+            return "\(scope)|blocked"
+        }
     }
 
     var body: some View {
@@ -224,6 +252,7 @@ struct RichImageView: View {
                         image: uiImage,
                         alt: imageData.alt,
                         caption: captionText,
+                        plateColor: plateColor,
                         tokens: tokens,
                         locale: locale,
                         onClose: { isPresentingZoom = false }
@@ -258,7 +287,8 @@ struct RichImageView: View {
                             image: uiImage,
                             alt: imageData.alt,
                             targetSize: CGSize(width: targetWidth, height: targetHeight),
-                            exposesAccessibilityElement: false
+                            exposesAccessibilityElement: false,
+                            plateColor: plateColor
                         )
                         .allowsHitTesting(false)
                         .frame(width: targetWidth, height: targetHeight)
@@ -286,7 +316,8 @@ struct RichImageView: View {
                     image: uiImage,
                     alt: imageData.alt,
                     targetSize: CGSize(width: targetWidth, height: targetHeight),
-                    exposesAccessibilityElement: true
+                    exposesAccessibilityElement: true,
+                    plateColor: plateColor
                 )
                 .frame(width: targetWidth, height: targetHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -333,10 +364,12 @@ struct RichImageView: View {
         guard !isLoadingInFlight else { return }
         if case .blocked = imageData.ref {
             loadState = .failed
+            inkTone = nil
             return
         }
         guard let assets else {
             loadState = .failed
+            inkTone = nil
             return
         }
 
@@ -344,22 +377,39 @@ struct RichImageView: View {
            let image = UIImage(data: cached)
         {
             loadState = .loaded(image)
+            await resolveInkToneIfNeeded(for: image)
             return
         }
 
         isLoadingInFlight = true
         loadState = .loading
+        inkTone = nil
         defer { isLoadingInFlight = false }
 
         do {
             let data = try await assets.load(imageData.ref)
             if let image = UIImage(data: data) {
                 loadState = .loaded(image)
+                await resolveInkToneIfNeeded(for: image)
             } else {
                 loadState = .failed
             }
         } catch {
             loadState = .failed
+        }
+    }
+
+    @MainActor
+    private func resolveInkToneIfNeeded(for image: UIImage) async {
+        let key = toneCacheKey
+        if let cached = ImageInkToneCache.shared.cachedTone(forKey: key) {
+            inkTone = cached
+            return
+        }
+        inkTone = nil
+        let resolved = await ImageInkToneCache.shared.tone(for: image, cacheKey: key)
+        if !Task.isCancelled, toneCacheKey == key {
+            inkTone = resolved
         }
     }
 }
@@ -368,6 +418,7 @@ struct ImageZoomViewer: View {
     let image: UIImage
     let alt: String
     let caption: String?
+    var plateColor: UIColor? = nil
     let tokens: RichContentTokens
     let locale: AppLocale
     let onClose: () -> Void
@@ -410,6 +461,7 @@ struct ImageZoomViewer: View {
             ZoomableImageScrollView(
                 image: image,
                 alt: alt,
+                plateColor: plateColor,
                 maxZoomScale: 4.0,
                 onZoomScaleChanged: { scale in
                     currentZoomScale = scale
@@ -483,6 +535,7 @@ fileprivate final class ZoomContainerScrollView: UIScrollView {
 struct ZoomableImageScrollView: UIViewRepresentable {
     let image: UIImage
     let alt: String
+    var plateColor: UIColor? = nil
     let maxZoomScale: CGFloat
     let onZoomScaleChanged: (CGFloat) -> Void
 
@@ -524,6 +577,7 @@ struct ZoomableImageScrollView: UIViewRepresentable {
         imageView.image = image
         imageView.contentMode = .scaleAspectFit
         imageView.overrideUserInterfaceStyle = .light
+        imageView.backgroundColor = plateColor ?? .clear
         imageView.isAccessibilityElement = true
         imageView.accessibilityLabel = alt
         imageView.accessibilityIdentifier = "richContent.imageZoom.imageView"
@@ -536,6 +590,7 @@ struct ZoomableImageScrollView: UIViewRepresentable {
         scrollView.maximumZoomScale = maxZoomScale
         guard let zoomScroll = scrollView as? ZoomContainerScrollView else { return }
         zoomScroll.imageView.image = image
+        zoomScroll.imageView.backgroundColor = plateColor ?? .clear
         zoomScroll.imageView.accessibilityLabel = alt
         zoomScroll.setNeedsLayout()
     }

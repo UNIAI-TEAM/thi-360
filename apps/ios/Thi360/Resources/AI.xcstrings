@@ -483,13 +483,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Generating…"
+            "value": "AI is writing this, just a moment…"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Đang tạo…"
+            "value": "AI đang soạn nội dung, chờ trong giây lát…"
           }
         }
       }

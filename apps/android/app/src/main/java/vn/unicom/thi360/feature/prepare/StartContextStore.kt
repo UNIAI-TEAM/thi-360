@@ -3,14 +3,12 @@ package vn.unicom.thi360.feature.prepare
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import vn.unicom.thi360.core.network.generated.infrastructure.Serializer
-import vn.unicom.thi360.core.network.generated.model.PreChoiceInput
 import vn.unicom.thi360.core.storage.AccountScopedStore
 import vn.unicom.thi360.core.storage.AccountScopedStoreProvider
 
 @Serializable
 data class StartContext(
     val entitlementId: String,
-    val preChoice: PreChoiceInput? = null,
     val examTitle: String,
     val examKindLabel: String,
     val firstPartName: String? = null,

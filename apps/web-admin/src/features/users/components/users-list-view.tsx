@@ -45,9 +45,10 @@ import {
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
+import { useDebouncedSearch, useListUrlState } from "@/lib/list-url-state";
 import { CLASSES_QUERY_KEYS } from "@/features/classes/api";
 import { Can } from "@/features/session/can";
 import { ForbiddenView } from "@/features/session/forbidden-view";
@@ -102,6 +103,124 @@ const SORTABLE_COLUMN_LABEL_KEYS = {
 
 type SourceFilter = "ALL" | "ADMIN_CREATED" | "BULK_IMPORT" | "SELF_REGISTERED" | "GOOGLE";
 type StatusFilter = "ALL" | "ACTIVE" | "INACTIVE";
+
+const VALID_SOURCES: readonly SourceFilter[] = [
+  "ALL",
+  "ADMIN_CREATED",
+  "BULK_IMPORT",
+  "SELF_REGISTERED",
+  "GOOGLE",
+];
+const VALID_STATUSES: readonly StatusFilter[] = ["ALL", "ACTIVE", "INACTIVE"];
+const USERS_FILTER_PARAMS = [
+  "q",
+  "source",
+  "status",
+  "roleId",
+  "classId",
+  "neverLoggedIn",
+  "includeDeleted",
+  "page",
+  "size",
+  "sort",
+] as const;
+
+interface UsersListFilters {
+  q: string;
+  source: SourceFilter;
+  status: StatusFilter;
+  roleId: string;
+  classId: string;
+  neverLoggedIn: boolean;
+  includeDeleted: boolean;
+  page: number;
+  size: number;
+  sort: string | null;
+}
+
+const DEFAULT_USERS_FILTERS: UsersListFilters = {
+  q: "",
+  source: ALL_VALUE,
+  status: ALL_VALUE,
+  roleId: ALL_VALUE,
+  classId: ALL_VALUE,
+  neverLoggedIn: false,
+  includeDeleted: false,
+  page: 1,
+  size: DEFAULT_PAGE_SIZE,
+  sort: null,
+};
+
+function parseUsersFilters(search: string): UsersListFilters {
+  const params = new URLSearchParams(search);
+  const rawSource = params.get("source");
+  const source: SourceFilter =
+    rawSource && (VALID_SOURCES as readonly string[]).includes(rawSource)
+      ? (rawSource as SourceFilter)
+      : ALL_VALUE;
+  const rawStatus = params.get("status");
+  const status: StatusFilter =
+    rawStatus && (VALID_STATUSES as readonly string[]).includes(rawStatus)
+      ? (rawStatus as StatusFilter)
+      : ALL_VALUE;
+  const roleId = params.get("roleId")?.trim() || ALL_VALUE;
+  const classId = params.get("classId")?.trim() || ALL_VALUE;
+  const neverLoggedIn = params.get("neverLoggedIn") === "1" || params.get("neverLoggedIn") === "true";
+  const includeDeleted = params.get("includeDeleted") === "1" || params.get("includeDeleted") === "true";
+  const page = Number.parseInt(params.get("page") ?? "", 10);
+  const size = Number.parseInt(params.get("size") ?? "", 10);
+  const rawSort = params.get("sort");
+  const [sortField, sortDir] = rawSort?.split(",") ?? [];
+  const validSort =
+    sortField !== undefined &&
+    sortField in SORTABLE_COLUMN_LABEL_KEYS &&
+    (sortDir === "asc" || sortDir === "desc");
+
+  return {
+    q: params.get("q")?.trim() ?? "",
+    source,
+    status,
+    roleId,
+    classId,
+    neverLoggedIn,
+    includeDeleted,
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    size: PAGE_SIZE_OPTIONS.includes(size) ? size : DEFAULT_PAGE_SIZE,
+    sort: validSort ? `${sortField},${sortDir}` : null,
+  };
+}
+
+function serializeUsersFilters(filters: UsersListFilters, baseSearch = ""): string {
+  const params = new URLSearchParams(baseSearch);
+  for (const key of USERS_FILTER_PARAMS) params.delete(key);
+  if (filters.q.trim()) params.set("q", filters.q.trim());
+  if (filters.source !== ALL_VALUE) params.set("source", filters.source);
+  if (filters.status !== ALL_VALUE) params.set("status", filters.status);
+  if (filters.roleId !== ALL_VALUE) params.set("roleId", filters.roleId);
+  if (filters.classId !== ALL_VALUE) params.set("classId", filters.classId);
+  if (filters.neverLoggedIn) params.set("neverLoggedIn", "1");
+  if (filters.includeDeleted) params.set("includeDeleted", "1");
+  if (filters.page > 1) params.set("page", String(filters.page));
+  if (filters.size !== DEFAULT_PAGE_SIZE) params.set("size", String(filters.size));
+  if (filters.sort) params.set("sort", filters.sort);
+  return params.toString();
+}
+
+function applyUsersFiltersPatch(
+  current: UsersListFilters,
+  patch: Partial<UsersListFilters>,
+): UsersListFilters {
+  const next = { ...current, ...patch };
+  if (patch.page === undefined) next.page = 1;
+  return next;
+}
+
+function sortStringToState(sort: string | null): SortingState {
+  if (!sort) return [];
+  const [id, dir] = sort.split(",");
+  if (!id || (dir !== "asc" && dir !== "desc")) return [];
+  return [{ id, desc: dir === "desc" }];
+}
 
 export interface UsersListViewProps {
   deps?: Partial<UsersApiDeps>;
@@ -158,17 +277,34 @@ function UsersListContent({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const tableAreaRef = useRef<HTMLDivElement>(null);
 
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [source, setSource] = useState<SourceFilter>(ALL_VALUE);
-  const [status, setStatus] = useState<StatusFilter>(ALL_VALUE);
-  const [roleId, setRoleId] = useState<string>(ALL_VALUE);
-  const [classId, setClassId] = useState<string>(ALL_VALUE);
-  const [neverLoggedIn, setNeverLoggedIn] = useState(false);
-  const [includeDeleted, setIncludeDeleted] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const {
+    state: filters,
+    update: updateFilters,
+    replace: replaceFilters,
+  } = useListUrlState<UsersListFilters>({
+    listPath: "/users",
+    parse: parseUsersFilters,
+    serialize: serializeUsersFilters,
+    applyPatch: applyUsersFiltersPatch,
+  });
+
+  const {
+    q: debouncedSearch,
+    source,
+    status,
+    roleId,
+    classId,
+    neverLoggedIn,
+    includeDeleted,
+    page,
+    size: pageSize,
+    sort: sortFilter,
+  } = filters;
+
+  const commitSearch = useCallback((q: string) => updateFilters({ q }), [updateFilters]);
+  const searchField = useDebouncedSearch(debouncedSearch, commitSearch);
+
+  const sorting = useMemo<SortingState>(() => sortStringToState(sortFilter), [sortFilter]);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   // Tên đăng nhập của các dòng đang chọn, ghi lại lúc tích: dòng đã chọn có thể không còn ở trang đang hiện.
   const [selectedUsernames, setSelectedUsernames] = useState<Record<string, string>>({});
@@ -183,15 +319,6 @@ function UsersListContent({
       void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEYS.lists() });
     },
   });
-  useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (trimmed === debouncedSearch) return;
-    const timer = setTimeout(() => {
-      setDebouncedSearch(trimmed);
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchInput, debouncedSearch]);
 
   const canViewRoles = can("ROLE.VIEW");
   const rolesQuery = useQuery({
@@ -248,15 +375,8 @@ function UsersListContent({
   );
 
   function resetFilters() {
-    setSearchInput("");
-    setDebouncedSearch("");
-    setSource(ALL_VALUE);
-    setStatus(ALL_VALUE);
-    setRoleId(ALL_VALUE);
-    setClassId(ALL_VALUE);
-    setNeverLoggedIn(false);
-    setIncludeDeleted(false);
-    setPage(1);
+    searchField.reset();
+    replaceFilters({ ...DEFAULT_USERS_FILTERS, size: pageSize, sort: sortFilter });
     // Nút "Xóa bộ lọc" biến mất ngay sau khi bấm: đưa focus về ô tìm kiếm thay vì để rơi về <body>.
     searchInputRef.current?.focus();
   }
@@ -517,9 +637,8 @@ function UsersListContent({
 
   function handleSortingChange(updater: Updater<SortingState>) {
     const next = typeof updater === "function" ? updater(sorting) : updater;
-    setSorting(next);
-    setPage(1);
     const first = next[0];
+    updateFilters({ sort: first ? `${first.id},${first.desc ? "desc" : "asc"}` : null });
     const labelKey = first
       ? SORTABLE_COLUMN_LABEL_KEYS[first.id as keyof typeof SORTABLE_COLUMN_LABEL_KEYS]
       : undefined;
@@ -562,8 +681,7 @@ function UsersListContent({
             options={statusOptions}
             value={status}
             onChange={(value) => {
-              setStatus(value as StatusFilter);
-              setPage(1);
+              updateFilters({ status: value as StatusFilter, q: searchField.flush() });
             }}
           />
           <div className={FILTER_FORM}>
@@ -577,8 +695,8 @@ function UsersListContent({
                   autoCorrect="off"
                   spellCheck={false}
                   leadingIcon={<Search />}
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
+                  value={searchField.value}
+                  onChange={(event) => searchField.onChange(event.target.value)}
                   placeholder={t("filters.searchPlaceholder")}
                 />
               )}
@@ -590,8 +708,7 @@ function UsersListContent({
                   {...controlProps}
                   value={source}
                   onValueChange={(value) => {
-                    setSource(value as SourceFilter);
-                    setPage(1);
+                    updateFilters({ source: value as SourceFilter, q: searchField.flush() });
                   }}
                   options={sourceOptions}
                 />
@@ -605,8 +722,7 @@ function UsersListContent({
                     {...controlProps}
                     value={roleId}
                     onValueChange={(value) => {
-                      setRoleId(value);
-                      setPage(1);
+                      updateFilters({ roleId: value, q: searchField.flush() });
                     }}
                     options={roleOptions}
                   />
@@ -621,8 +737,7 @@ function UsersListContent({
                     {...controlProps}
                     value={classId}
                     onValueChange={(value) => {
-                      setClassId(value);
-                      setPage(1);
+                      updateFilters({ classId: value, q: searchField.flush() });
                     }}
                     options={classOptions}
                   />
@@ -636,8 +751,7 @@ function UsersListContent({
                   id={neverLoggedInId}
                   checked={neverLoggedIn}
                   onCheckedChange={(checked) => {
-                    setNeverLoggedIn(checked === true);
-                    setPage(1);
+                    updateFilters({ neverLoggedIn: checked === true, q: searchField.flush() });
                   }}
                 />
                 <Label htmlFor={neverLoggedInId} className="cursor-pointer font-normal text-text">
@@ -650,8 +764,7 @@ function UsersListContent({
                   id={includeDeletedId}
                   checked={includeDeleted}
                   onCheckedChange={(checked) => {
-                    setIncludeDeleted(checked === true);
-                    setPage(1);
+                    updateFilters({ includeDeleted: checked === true, q: searchField.flush() });
                   }}
                 />
                 <Label htmlFor={includeDeletedId} className="cursor-pointer font-normal text-text">
@@ -811,12 +924,9 @@ function UsersListContent({
               page={page}
               pageSize={pageSize}
               total={totalItems}
-              onPageChange={setPage}
+              onPageChange={(nextPage) => updateFilters({ page: nextPage })}
               pageSizeOptions={PAGE_SIZE_OPTIONS}
-              onPageSizeChange={(nextSize) => {
-                setPageSize(nextSize);
-                setPage(1);
-              }}
+              onPageSizeChange={(nextSize) => updateFilters({ size: nextSize })}
               labels={{
                 nav: t("list.paginationNav"),
                 previous: t("list.paginationPrevious"),

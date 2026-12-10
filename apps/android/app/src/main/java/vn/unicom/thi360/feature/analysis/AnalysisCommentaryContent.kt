@@ -34,6 +34,7 @@ fun AnalysisCommentaryContent(
 ) {
     val colors = Thi360Theme.colors
     val summary = content.summary?.trim()?.takeIf { it.isNotEmpty() }
+    val trend = content.trend?.trim()?.takeIf { it.isNotEmpty() }
     val priorities = content.priorities.orEmpty()
     val strengths = content.strengths.orEmpty()
     val notEnoughData = content.notEnoughData
@@ -52,6 +53,37 @@ fun AnalysisCommentaryContent(
         }
 
         if (!expanded) return
+
+        if (trend != null) {
+            Column(
+                modifier = Modifier.testTag(AnalysisTestTags.COMMENTARY_TREND),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.analysis_commentary_trendHeading),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.text,
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.bgPage,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                    ) {
+                        AiText(
+                            text = trend,
+                            formulaEngine = formulaEngine,
+                        )
+                    }
+                }
+            }
+        }
 
         if (priorities.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -116,6 +148,9 @@ private fun CommentaryPriorityCard(
         }
         item.nextAction?.trim()?.takeIf { it.isNotEmpty() }?.let {
             add(stringResource(R.string.analysis_commentary_field_nextAction) to it)
+        }
+        item.practicePlan?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            add(stringResource(R.string.analysis_commentary_field_practicePlan) to it)
         }
         item.selfCheck?.trim()?.takeIf { it.isNotEmpty() }?.let {
             add(stringResource(R.string.analysis_commentary_field_selfCheck) to it)

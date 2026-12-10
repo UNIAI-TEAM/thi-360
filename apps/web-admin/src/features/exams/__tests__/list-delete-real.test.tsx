@@ -11,6 +11,7 @@ import { renderExamsUi } from "./render-exams-ui";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => "/exams/00000000-0000-4000-8000-000000000099",
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 vi.mock(import("@/features/content/api"), async (importOriginal) => ({
   ...(await importOriginal()),

@@ -360,4 +360,113 @@ final class ResultViewTests: XCTestCase {
         )
         winZero.isHidden = true
     }
+
+    private func decodeCr1Result(_ filename: String) throws -> AttemptResult {
+        let url = ContractFixtureLoader.repoRootURL
+            .appendingPathComponent("contracts/fixtures/cr1/\(filename)")
+        let dto = try MobileAPIClient.makeJSONDecoder().decode(
+            Components.Schemas.AttemptResultResponse.self,
+            from: Data(contentsOf: url)
+        )
+        return AttemptResult(dto: dto, fallbackAttemptId: dto.attemptId ?? "att-cr1")
+    }
+
+    func testCr1AttemptEvaluationBlockRushBPendingAndAbsent() throws {
+        let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        )
+        let repo = ResultRepository(apiClient: sessionStore.apiClient)
+
+        let rushB = try decodeCr1Result("result-evaluation-full.json")
+        let vm = ResultViewModel(attemptId: rushB.attemptId, repository: repo)
+        vm.setStateForTesting(loadState: .loaded(value: rushB, stale: false))
+
+        let (winFull, _, sinkFull, _) = ResultViewTestHelper.host(
+            ResultView(
+                viewModel: vm,
+                locale: .vi,
+                onOpenReview: { _ in },
+                onContinueAttempt: { _ in },
+                onGoMyExams: {},
+                onGoHistory: {},
+                autoLoadOnAppear: false
+            ),
+            size: CGSize(width: 390, height: 2000)
+        )
+        defer { winFull.isHidden = true }
+
+        XCTAssertEqual(sinkFull.nodes["result.evaluation.section.title"]?.label, "Đánh giá lượt này")
+        XCTAssertEqual(sinkFull.nodes["result.evaluation.level"]?.label, "Rất yếu · 6%")
+        XCTAssertEqual(sinkFull.nodes["result.evaluation.level"]?.value, "neutral:VERY_WEAK")
+        XCTAssertFalse(sinkFull.nodes["result.evaluation.level"]?.label.contains("khoảng") == true)
+        XCTAssertNil(sinkFull.nodes["result.evaluation.provisional"])
+        XCTAssertEqual(sinkFull.nodes["result.evaluation.correct"]?.value, "3")
+        XCTAssertEqual(sinkFull.nodes["result.evaluation.wrong"]?.value, "9")
+        XCTAssertEqual(sinkFull.nodes["result.evaluation.blank"]?.value, "38")
+        XCTAssertEqual(sinkFull.nodes["result.evaluation.questionType.SINGLE_CHOICE.level"]?.label, "Rất yếu · 5%")
+        XCTAssertNil(sinkFull.nodes["result.evaluation.questionType.SHORT_ANSWER.level"])
+        XCTAssertEqual(sinkFull.nodes["result.evaluation.difficulty.TH.level"]?.label, "Rất yếu · 10%")
+        XCTAssertEqual(sinkFull.nodes["result.evaluation.difficulty.VD.level"]?.label, "Rất yếu · 5%")
+        XCTAssertNil(sinkFull.nodes["result.evaluation.difficulty.UNASSIGNED.level"])
+
+        let pending = try decodeCr1Result("result-evaluation-pending.json")
+        vm.setStateForTesting(loadState: .loaded(value: pending, stale: false))
+
+        let (winPendingVi, _, sinkPendingVi, _) = ResultViewTestHelper.host(
+            ResultView(
+                viewModel: vm,
+                locale: .vi,
+                onOpenReview: { _ in },
+                onContinueAttempt: { _ in },
+                onGoMyExams: {},
+                onGoHistory: {},
+                autoLoadOnAppear: false
+            ),
+            size: CGSize(width: 390, height: 2000)
+        )
+        defer { winPendingVi.isHidden = true }
+
+        XCTAssertEqual(sinkPendingVi.nodes["result.evaluation.level"]?.label, "Khá · 67%")
+        XCTAssertEqual(sinkPendingVi.nodes["result.evaluation.provisional"]?.label, "Tạm tính, còn 2 câu chờ chấm")
+        XCTAssertEqual(sinkPendingVi.nodes["result.evaluation.questionType.SINGLE_CHOICE.level"]?.label, "Tốt · 80%")
+        XCTAssertNil(sinkPendingVi.nodes["result.evaluation.questionType.SHORT_ANSWER.level"])
+
+        let (winPendingEn, _, sinkPendingEn, _) = ResultViewTestHelper.host(
+            ResultView(
+                viewModel: vm,
+                locale: .en,
+                onOpenReview: { _ in },
+                onContinueAttempt: { _ in },
+                onGoMyExams: {},
+                onGoHistory: {},
+                autoLoadOnAppear: false
+            ),
+            size: CGSize(width: 390, height: 2000)
+        )
+        defer { winPendingEn.isHidden = true }
+
+        XCTAssertEqual(sinkPendingEn.nodes["result.evaluation.section.title"]?.label, "This attempt evaluation")
+        XCTAssertEqual(sinkPendingEn.nodes["result.evaluation.level"]?.label, "Fair · 67%")
+        XCTAssertEqual(sinkPendingEn.nodes["result.evaluation.provisional"]?.label, "Provisional, 2 questions pending review")
+
+        let withoutEval = try decodeCr1Result("result-without-evaluation.json")
+        vm.setStateForTesting(loadState: .loaded(value: withoutEval, stale: false))
+
+        let (winAbsent, _, sinkAbsent, _) = ResultViewTestHelper.host(
+            ResultView(
+                viewModel: vm,
+                locale: .vi,
+                onOpenReview: { _ in },
+                onContinueAttempt: { _ in },
+                onGoMyExams: {},
+                onGoHistory: {},
+                autoLoadOnAppear: false
+            ),
+            size: CGSize(width: 390, height: 1400)
+        )
+        defer { winAbsent.isHidden = true }
+
+        XCTAssertNil(sinkAbsent.nodes["result.evaluation.section.title"])
+        XCTAssertNil(sinkAbsent.nodes["result.evaluation.level"])
+    }
 }

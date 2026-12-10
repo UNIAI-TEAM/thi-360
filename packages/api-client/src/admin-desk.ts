@@ -335,6 +335,24 @@ export async function quarantineSupportMessage(c: ApiClient, ticket: string, mes
   check(await c.POST("/api/v1/admin/support/tickets/{ticket}/messages/{message}/quarantine", { ...init, params: { path: { ticket: segment(ticket), message: segment(message) } } }), 204);
 }
 
+export async function listTicketOutageGrants(c: ApiClient, ticket: string) {
+  const r = data(
+    await c.GET("/api/v1/admin/support/tickets/{ticket}/outage-assessment/grants", {
+      ...init,
+      params: { path: { ticket: segment(ticket) } },
+    }),
+  );
+  return {
+    ...(r.incidentId ? { incidentId: r.incidentId } : {}),
+    ...(r.incidentCode ? { incidentCode: r.incidentCode } : {}),
+    ...(r.incidentTitle ? { incidentTitle: r.incidentTitle } : {}),
+    ...(r.incidentCreatedAt ? { incidentCreatedAt: r.incidentCreatedAt } : {}),
+    ...(r.incidentLostAt ? { incidentLostAt: r.incidentLostAt } : {}),
+    ...(r.incidentRestoredAt ? { incidentRestoredAt: r.incidentRestoredAt } : {}),
+    grants: r.grants ?? [],
+  };
+}
+
 export async function assessTicketOutageEntitlement(c: ApiClient, ticket: string, incident: string,
   grant: string, expectedVersion: number) {
   const r = data(await c.POST("/api/v1/admin/support/tickets/{ticket}/incidents/{incident}/grants/{grant}/outage-assessment",

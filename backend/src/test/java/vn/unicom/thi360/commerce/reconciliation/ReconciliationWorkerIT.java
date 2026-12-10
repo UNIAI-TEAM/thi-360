@@ -8,16 +8,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Date;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -25,8 +28,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -40,6 +45,7 @@ import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.reconciliation.application.ReconciliationProperties;
 import vn.unicom.thi360.commerce.reconciliation.application.ReconciliationService;
 import vn.unicom.thi360.commerce.reconciliation.application.ReconciliationWorker;
+import vn.unicom.thi360.commerce.reconciliation.infrastructure.ReconciliationReportRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.identity.spi.Permissions;
 
@@ -63,7 +69,9 @@ class ReconciliationWorkerIT extends AbstractIntegrationTest {
     @Autowired private ReconciliationWorker worker;
     @Autowired private ReconciliationService reconciliationService;
     @Autowired private ReconciliationProperties reconciliationProperties;
+    @Autowired private ReconciliationReportRepository reportRepository;
     @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private Clock clock;
 
     private CommerceTestFixtures fixtures;
 
@@ -242,6 +250,89 @@ class ReconciliationWorkerIT extends AbstractIntegrationTest {
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM commerce.reconciliation_report", Integer.class))
                 .isEqualTo(1);
+    }
+
+    @Test
+    void generateDailyReportReadsAllFourBucketsFromSameSnapshotAcrossConcurrentCommits() throws Exception {
+        var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 2);
+
+        // Khoản 1: ban đầu là PENDING late-success (nhóm 4). Giữa truy vấn nhóm 3 và nhóm 4, kết nối thứ hai
+        // commit chuyển sang thu dư AUTO_EXCESS -> dưới READ COMMITTED sẽ rớt khỏi cả 2 nhóm (0 lần xuất hiện)!
+        var lateBuyer = fixtures.createLearner(true, "vi");
+        var lateOrder = fixtures.insertStubOrder(
+                lateBuyer, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                200_000L, Instant.now().plusSeconds(600), null);
+        var latePayment = fixtures.insertStubPayment(lateOrder, 1, 200_000L, PaymentState.FAILED);
+        jdbc.update("""
+                UPDATE commerce.payment
+                SET late_success_review = 'PENDING', late_success_at = now()
+                WHERE id = ?
+                """, latePayment.id());
+
+        // Khoản 2: ban đầu là UNKNOWN (nhóm 2). Giữa truy vấn nhóm 2 và nhóm 3, kết nối thứ hai commit chuyển
+        // sang thu dư AFTER_COUNTED -> dưới READ COMMITTED sẽ bị đếm đôi ở cả nhóm 2 và nhóm 3!
+        var unkBuyer = fixtures.createLearner(true, "vi");
+        var unkOrder = fixtures.insertStubOrder(
+                unkBuyer, product, OrderState.FULFILLED, PaymentMethod.VNPAY,
+                200_000L, null, Instant.now());
+        fixtures.insertStubPayment(unkOrder, 1, 200_000L, PaymentState.SUCCEEDED);
+        var unkPayment = fixtures.insertStubPayment(unkOrder, 2, 200_000L, PaymentState.UNKNOWN);
+
+        AtomicBoolean unkCommitted = new AtomicBoolean(false);
+        AtomicBoolean lateCommitted = new AtomicBoolean(false);
+        ExecutorService secondConnPool = Executors.newSingleThreadExecutor();
+        try {
+            JdbcTemplate hookedJdbc = new JdbcTemplate(Objects.requireNonNull(jdbc.getDataSource())) {
+                @Override
+                public <T> List<T> query(String sql, RowMapper<T> rowMapper) {
+                    List<T> rows = super.query(sql, rowMapper);
+                    if (sql.contains("WHERE p.state = 'UNKNOWN'") && unkCommitted.compareAndSet(false, true)) {
+                        runOnSecondConnection(() -> jdbc.update("""
+                                UPDATE commerce.payment
+                                SET state = 'SUCCEEDED', is_duplicate = true, excess_reason = 'AFTER_COUNTED',
+                                    updated_at = now()
+                                WHERE id = ?
+                                """, unkPayment.id()), secondConnPool);
+                    } else if (sql.contains("AND p.is_duplicate = true") && lateCommitted.compareAndSet(false, true)) {
+                        runOnSecondConnection(() -> jdbc.update("""
+                                UPDATE commerce.payment
+                                SET state = 'SUCCEEDED', is_duplicate = true, excess_reason = 'AFTER_COUNTED',
+                                    late_success_review = 'AUTO_EXCESS', updated_at = now()
+                                WHERE id = ?
+                                """, latePayment.id()), secondConnPool);
+                    }
+                    return rows;
+                }
+            };
+
+            ReconciliationService hookedService = new ReconciliationService(
+                    reportRepository, hookedJdbc, reconciliationProperties, transactionManager, clock);
+            var report = hookedService.generateDailyReport().orElseThrow();
+
+            assertThat(unkCommitted.get()).isTrue();
+            assertThat(lateCommitted.get()).isTrue();
+
+            // Cùng một snapshot: cả hai khoản đều nằm ở đúng 1 nhóm ban đầu, không bị mất cũng không bị đếm đôi.
+            assertThat(report.unknownPaymentCount()).isEqualTo(1);
+            assertThat(report.unrefundedExcessCount()).isEqualTo(0);
+            assertThat(report.pendingLateSuccessCount()).isEqualTo(1);
+            assertThat(report.paidUnfulfilledCount()).isEqualTo(0);
+        } finally {
+            secondConnPool.shutdownNow();
+        }
+    }
+
+    private void runOnSecondConnection(Runnable work, ExecutorService pool) {
+        try {
+            pool.submit(() -> {
+                TransactionTemplate separateTx = new TransactionTemplate(transactionManager);
+                separateTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                separateTx.executeWithoutResult(status -> work.run());
+                return null;
+            }).get(15, TimeUnit.SECONDS);
+        } catch (Exception ex) {
+            throw new IllegalStateException("Concurrent commit on second connection failed", ex);
+        }
     }
 
     @Nested

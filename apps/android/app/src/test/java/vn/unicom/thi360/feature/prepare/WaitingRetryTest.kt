@@ -14,9 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import vn.unicom.thi360.core.network.generated.api.AttemptsApi
-import vn.unicom.thi360.core.network.generated.model.PreChoiceInput
 import vn.unicom.thi360.core.storage.Tokens
-import vn.unicom.thi360.feature.prepare.waiting.RetryPreChoiceResolution
 import vn.unicom.thi360.feature.prepare.waiting.WaitingRetry
 import vn.unicom.thi360.feature.prepare.waiting.WaitingRetryOutcome
 import vn.unicom.thi360.testing.ContractFakeServer
@@ -55,45 +53,6 @@ class WaitingRetryTest {
     }
 
     @Test
-    fun resolvesPreparePreChoiceInContractPriorityOrder() {
-        val inMemory = PreChoiceInput(optionCode = "MEM", subjectCodes = listOf("LY"))
-        val saved = PreChoiceInput(optionCode = "SAVED", subjectCodes = null)
-        val noPreChoice = PrepareTestFixtures.loadPrepare("per-part")
-        val singleBranch = PrepareTestFixtures.loadPrepare("pre-choice")
-        val multiOptions = PrepareTestFixtures.prepareWithSubjectChoice()
-        val singleSubjectChoice = multiOptions.copy(
-            preChoice = multiOptions.preChoice!!.copy(
-                options = listOf(multiOptions.preChoice!!.options!!.first()),
-            ),
-        )
-
-        assertEquals(
-            RetryPreChoiceResolution.Direct(inMemory),
-            WaitingRetry.resolvePreparePreChoice(inMemory, saved, multiOptions),
-        )
-        assertEquals(
-            RetryPreChoiceResolution.Direct(saved),
-            WaitingRetry.resolvePreparePreChoice(null, saved, multiOptions),
-        )
-        assertEquals(
-            RetryPreChoiceResolution.Direct(null),
-            WaitingRetry.resolvePreparePreChoice(null, null, noPreChoice),
-        )
-        assertEquals(
-            RetryPreChoiceResolution.Direct(PreChoiceInput(optionCode = "CS", subjectCodes = null)),
-            WaitingRetry.resolvePreparePreChoice(null, null, singleBranch),
-        )
-        assertEquals(
-            RetryPreChoiceResolution.MustReturnToPrepare,
-            WaitingRetry.resolvePreparePreChoice(null, null, multiOptions),
-        )
-        assertEquals(
-            RetryPreChoiceResolution.MustReturnToPrepare,
-            WaitingRetry.resolvePreparePreChoice(null, null, singleSubjectChoice),
-        )
-    }
-
-    @Test
     fun prepareOriginRetriesWithNewIdempotencyKeyMovesContextAndHandlesReloadOrRefusal() = runBlocking {
         val start202 = PrepareTestFixtures.loadStart(202, "starting")
         val firstResponse = start202.copy(attemptId = oldAttemptId)
@@ -106,33 +65,31 @@ class WaitingRetryTest {
                 { _ -> ContractFakeServer.jsonResponse(202, PrepareTestFixtures.encodeStart(firstResponse)) },
                 { _ -> ContractFakeServer.jsonResponse(202, PrepareTestFixtures.encodeStart(retryResponse)) },
                 { _ -> ContractFakeServer.jsonResponse(409, PrepareTestFixtures.readStartRaw(409, "no-attempts-left")) },
+                { _ -> ContractFakeServer.jsonResponse(409, """{"code":"PREPARATION_STALE","message":"stale"}""") },
             ),
         )
 
         val startCommand = StartCommand(api)
         val retry = WaitingRetry(startCommand, store)
-        val initialPreChoice = PreChoiceInput(optionCode = "CS", subjectCodes = null)
         val ctx = StartContext(
             entitlementId = entitlementId.toString(),
-            preChoice = initialPreChoice,
-            examTitle = "SPT Tin học (thu nhỏ)",
-            examKindLabel = "SPT",
-            firstPartName = "Phần I · Trắc nghiệm",
-            firstPartMinutes = 30,
+            examTitle = "HSA đầy đủ (thu nhỏ)",
+            examKindLabel = "HSA",
+            firstPartName = "Toán học và xử lí số liệu",
+            firstPartMinutes = 5,
             timing = "PER_PART",
         )
 
-        val opened = startCommand.start(entitlementId, initialPreChoice)
+        val opened = startCommand.start(entitlementId)
         assertTrue(opened is StartOutcome.Opened)
         store.save(oldAttemptId, ctx)
 
-        val freshPrepare = PrepareTestFixtures.loadPrepare("pre-choice").copy(preparationToken = "fresh-preparation")
+        val freshPrepare = PrepareTestFixtures.loadPrepare("per-part").copy(preparationToken = "fresh-preparation")
         val restarted = retry.retry(
             attemptId = oldAttemptId,
             origin = WaitingOrigin.Prepare,
             entitlementId = entitlementId,
             prepareResponse = freshPrepare,
-            inMemoryPreChoice = initialPreChoice,
             inMemoryContext = ctx.copy(preparationToken = "stale-preparation"),
         )
 
@@ -149,41 +106,37 @@ class WaitingRetryTest {
             attemptId = newAttemptId,
             origin = WaitingOrigin.Prepare,
             entitlementId = entitlementId,
-            prepareResponse = PrepareTestFixtures.loadPrepare("pre-choice"),
-            inMemoryPreChoice = initialPreChoice,
+            prepareResponse = PrepareTestFixtures.loadPrepare("per-part"),
             inMemoryContext = ctx,
         )
         assertEquals(WaitingRetryOutcome.Refused(StartRefusal.NoAttemptsLeft), refused)
 
+        val reloadOutcome = retry.retry(
+            attemptId = newAttemptId,
+            origin = WaitingOrigin.Prepare,
+            entitlementId = entitlementId,
+            prepareResponse = PrepareTestFixtures.loadPrepare("per-part"),
+            inMemoryContext = ctx,
+        )
+        assertEquals(WaitingRetryOutcome.ReloadPrepare, reloadOutcome)
+
         val requests = harness.server.requests("POST", "/api/v1/me/attempts")
-        assertEquals(3, requests.size)
+        assertEquals(4, requests.size)
         val key1 = requests[0].getHeader("Idempotency-Key")
         val key2 = requests[1].getHeader("Idempotency-Key")
         assertNotNull(key1)
         assertNotNull(key2)
         assertNotEquals(key1, key2)
-
-        val reloadOutcome = retry.retry(
-            attemptId = UUID.fromString("00000000-0000-7000-8000-000000000399"),
-            origin = WaitingOrigin.Prepare,
-            entitlementId = entitlementId,
-            prepareResponse = PrepareTestFixtures.prepareWithSubjectChoice(),
-            inMemoryPreChoice = null,
-            inMemoryContext = null,
-        )
-        assertEquals(WaitingRetryOutcome.ReloadPrepare, reloadOutcome)
-        assertEquals(3, harness.server.requestCount("POST", "/api/v1/me/attempts"))
     }
 
     @Test
-    fun playerOriginHandlesMissingContextChoiceRefusalsAndRestart() = runBlocking {
+    fun playerOriginHandlesMissingContextStalePreparationAndRestart() = runBlocking {
         val retryResponse = PrepareTestFixtures.loadStart(202, "starting").copy(attemptId = newAttemptId)
         harness.server.respondDynamicSequence(
             "POST",
             "/api/v1/me/attempts",
             listOf(
-                { _ -> ContractFakeServer.jsonResponse(422, PrepareTestFixtures.readStartRaw(422, "choice-not-allowed")) },
-                { _ -> ContractFakeServer.jsonResponse(422, PrepareTestFixtures.readStartRaw(422, "subjects-invalid")) },
+                { _ -> ContractFakeServer.jsonResponse(409, """{"code":"PREPARATION_STALE","message":"stale"}""") },
                 { _ -> ContractFakeServer.jsonResponse(202, PrepareTestFixtures.encodeStart(retryResponse)) },
             ),
         )
@@ -199,7 +152,6 @@ class WaitingRetryTest {
 
         val savedCtx = StartContext(
             entitlementId = entitlementId.toString(),
-            preChoice = PreChoiceInput(optionCode = "SCIENCE", subjectCodes = listOf("LY", "HOA", "SINH")),
             examTitle = "HSA đầy đủ (thu nhỏ)",
             examKindLabel = "HSA",
             firstPartName = "Toán học",
@@ -208,11 +160,8 @@ class WaitingRetryTest {
         )
         store.save(oldAttemptId, savedCtx)
 
-        val choiceNotAllowed = retry.retry(attemptId = oldAttemptId, origin = WaitingOrigin.Player)
-        assertEquals(WaitingRetryOutcome.OpenPrepare(entitlementId.toString()), choiceNotAllowed)
-
-        val subjectsInvalid = retry.retry(attemptId = oldAttemptId, origin = WaitingOrigin.Player)
-        assertEquals(WaitingRetryOutcome.OpenPrepare(entitlementId.toString()), subjectsInvalid)
+        val stale = retry.retry(attemptId = oldAttemptId, origin = WaitingOrigin.Player)
+        assertEquals(WaitingRetryOutcome.OpenPrepare(entitlementId.toString()), stale)
 
         val restarted = retry.retry(attemptId = oldAttemptId, origin = WaitingOrigin.Player)
         assertTrue(restarted is WaitingRetryOutcome.Restarted)
@@ -224,6 +173,5 @@ class WaitingRetryTest {
             harness.server.requests("POST", "/api/v1/me/attempts").last().body.readUtf8(),
         ).jsonObject
         assertEquals(entitlementId.toString(), body["entitlementId"]?.jsonPrimitive?.content)
-        assertEquals("SCIENCE", body["preChoice"]?.jsonObject?.get("optionCode")?.jsonPrimitive?.content)
     }
 }

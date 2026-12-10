@@ -196,7 +196,7 @@ public class ExplanationService {
             if (loaded.isEmpty() || loaded.get().content() == null || loaded.get().content().length == 0) {
                 return false;
             }
-            String digest = MediaStepCoordinator.sha256Hex(loaded.get().content());
+            String digest = MediaStepCoordinator.mediaDigest(loaded.get().content(), kind);
             return mediaTextRepository.find(assetId, digest, kind).isPresent();
         } catch (RuntimeException ex) {
             return false;

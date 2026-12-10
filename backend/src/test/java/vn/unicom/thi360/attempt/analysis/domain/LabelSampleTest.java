@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.attempt.analysis.domain.KnowledgeAncestry.KnowledgeNode;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
+import vn.unicom.thi360.questionbank.spi.QuestionType;
 
 class LabelSampleTest {
 
@@ -151,7 +152,7 @@ class LabelSampleTest {
             UUID questionId, ItemOutcome outcome, Instant answeredAt, Instant finishedAt, List<UUID> mapids) {
         UUID attemptId = UUID.randomUUID();
         AnswerFact fact = new AnswerFact(
-                UUID.randomUUID(), attemptId, questionId, 1, TOAN, outcome, answeredAt, finishedAt, mapids);
+                UUID.randomUUID(), attemptId, questionId, 1, QuestionType.SINGLE_CHOICE, TOAN, outcome, answeredAt, finishedAt, mapids);
         return new AttemptFact(
                 attemptId, UUID.randomUUID(), 1, "Exam", "HSA", "SUBJECT", TOAN, UUID.randomUUID(),
                 AttemptState.SCORED, finishedAt, null, null, null, Set.of(TOAN), List.of(fact));

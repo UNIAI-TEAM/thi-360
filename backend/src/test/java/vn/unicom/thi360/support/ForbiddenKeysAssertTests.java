@@ -466,6 +466,86 @@ class ForbiddenKeysAssertTests {
                 .hasMessageContaining("$.answer.pairs");
     }
 
+    @Test
+    void evaluationAggregateFieldsAllowedOnlyAtFourExactResultPathsInAttemptAndAlwaysForbiddenInStorefront() {
+        String validResult = """
+                {
+                  "attemptId": "11111111-1111-1111-1111-111111111111",
+                  "evaluation": {
+                    "level": {"code": "VERY_WEAK", "rate": 0.06},
+                    "rate": 0.06,
+                    "correct": 3,
+                    "partial": 0,
+                    "wrong": 9,
+                    "blank": 38,
+                    "pendingReview": 0,
+                    "questionTypeStats": [
+                      {"questionType": "SINGLE_CHOICE", "total": 41, "correct": 2, "partial": 0, "wrong": 7, "blank": 32, "rate": 0.04878, "level": {"code": "VERY_WEAK", "rate": 0.04878}}
+                    ],
+                    "difficultyStats": [
+                      {"levelCode": "TH", "levelItemId": "00000000-0000-7000-8400-000000000002", "nameVi": "Thông hiểu", "nameEn": "Comprehension", "total": 20, "correct": 2, "partial": 0, "wrong": 4, "blank": 14, "rate": 0.1, "level": {"code": "VERY_WEAK", "rate": 0.1}},
+                      {"levelCode": "UNASSIGNED", "levelItemId": null, "nameVi": "Chưa gán mức độ", "nameEn": "Unassigned", "total": 8, "correct": 0, "partial": 0, "wrong": 1, "blank": 7, "rate": 0.0, "level": {"code": "NOT_ENOUGH"}}
+                    ]
+                  }
+                }
+                """;
+        assertThatCode(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(validResult))
+                .doesNotThrowAnyException();
+
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoStorefrontForbiddenKeys(validResult))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.evaluation.correct")
+                .hasMessageContaining("$.evaluation.questionTypeStats[0].correct")
+                .hasMessageContaining("$.evaluation.difficultyStats[0].correct")
+                .hasMessageContaining("$.evaluation.difficultyStats[0].levelItemId");
+
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys("{\"evaluation\":{\"correct\":true}}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.evaluation.correct");
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys("{\"evaluation\":{\"correct\":1.5}}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.evaluation.correct");
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys("{\"evaluation\":{\"correct\":\"3\"}}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.evaluation.correct");
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(
+                "{\"evaluation\":{\"questionTypeStats\":[{\"correct\":true}]}}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.evaluation.questionTypeStats[0].correct");
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(
+                "{\"evaluation\":{\"difficultyStats\":[{\"correct\":false}]}}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.evaluation.difficultyStats[0].correct");
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(
+                "{\"evaluation\":{\"difficultyStats\":[{\"levelItemId\":123}]}}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.evaluation.difficultyStats[0].levelItemId");
+
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(
+                "{\"evaluation\":{\"levelItemId\":\"00000000-0000-7000-8400-000000000002\"}}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.evaluation.levelItemId");
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(
+                "{\"evaluation\":{\"solution\":\"leaked\"}}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.evaluation.solution");
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(
+                "{\"evaluation\":{\"questionTypeStats\":[{\"levelItemId\":\"00000000-0000-7000-8400-000000000002\"}]}}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.evaluation.questionTypeStats[0].levelItemId");
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(
+                "{\"evaluation\":{\"difficultyStats\":[{\"nested\":{\"correct\":1,\"levelItemId\":\"x\"}}]}}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.evaluation.difficultyStats[0].nested.correct")
+                .hasMessageContaining("$.evaluation.difficultyStats[0].nested.levelItemId");
+        assertThatThrownBy(() -> ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(
+                "{\"items\":[{\"evaluation\":{\"correct\":1,\"difficultyStats\":[{\"correct\":1,\"levelItemId\":\"x\"}]}}]}"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("$.items[0].evaluation.correct")
+                .hasMessageContaining("$.items[0].evaluation.difficultyStats[0].correct")
+                .hasMessageContaining("$.items[0].evaluation.difficultyStats[0].levelItemId");
+    }
+
     /** Toàn bộ thông báo, nguyên nhân và stack trace như JUnit/CI sẽ in. */
     private static String renderWithCauses(Throwable thrown) {
         StringWriter out = new StringWriter();

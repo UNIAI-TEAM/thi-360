@@ -15,12 +15,6 @@ import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.reporting.ledger.CashLedgerImporter;
 import vn.unicom.thi360.reporting.query.ReportFilter;
 
-import vn.unicom.thi360.audit.spi.*;
-import vn.unicom.thi360.reporting.metric.*;
-import vn.unicom.thi360.reporting.metric.MetricEventConsumer.*;
-import vn.unicom.thi360.reporting.metric.OperationalMetricProjection.Partition;
-import vn.unicom.thi360.reporting.query.ReportFilter;
-
 
 // Status polling and the export worker both perform independent live-permission reads.
 @org.springframework.test.context.TestPropertySource(properties={"thi360.outbox.scheduling.enabled=false",
@@ -30,7 +24,6 @@ class BoardJourneyIT extends ExportHttpFixture {
     @Autowired CatalogLookup catalog;
     @Autowired PromotionRepository promotions;
     @Autowired CashLedgerImporter importer;
-    @Autowired MetricFactHistory history;
     @jakarta.persistence.PersistenceContext jakarta.persistence.EntityManager fixtureEntityManager;
     static final String origin = "http://localhost:39361";
     @org.springframework.test.context.DynamicPropertySource static void uiOrigin(org.springframework.test.context.DynamicPropertyRegistry r) {
@@ -40,16 +33,8 @@ class BoardJourneyIT extends ExportHttpFixture {
         db.update("insert into identity.ops_group_grant(realm,principal_id,kind,group_key) values('APP',?,'METRIC','SUPPORT')",actor.id());
         var a=UUID.randomUUID();var b=UUID.randomUUID();
         db.update("insert into identity.ops_group_grant(realm,principal_id,kind,group_key) values('APP',?,'QUEUE',?),('APP',?,'QUEUE',?)",actor.id(),a.toString(),actor.id(),b.toString());
-        var t=UUID.randomUUID();var at=Instant.parse("2018-07-01T17:01:00Z");var day=LocalDate.parse("2018-07-02");
+        var t=UUID.randomUUID();var at=Instant.parse("2018-07-01T17:01:00Z");
         db.update("insert into support.ticket(id,owner_id,request_key,fingerprint,queue_id,category,channel,received_at) values (?,?,?,decode('00','hex'),?,'OTHER','WEB',?)",t,UUID.randomUUID(),UUID.randomUUID().toString(),a,java.sql.Timestamp.from(at));
-        var event=new AuditEventView(UUID.randomUUID(),at,null,null,List.of(),AuditActorType.SYSTEM,"support","TICKET_RECEIVED","TICKET",t.toString(),null,null,Map.of("ticketId",t,"teamId",a),null,AuditOutcome.SUCCESS,null,null,null);
-        var from=day.atStartOfDay(ZoneId.of(ReportFilter.ZONE)).toInstant();
-        var period=Optional.of(new MetricFactHistory.ConfirmedPeriod(from,from.plusSeconds(86400)));
-        history.importBatch(new Partition(Dataset.OFFICIAL,Feed.TICKET_RECEIVED,a),List.of(event),period);
-        history.importBatch(new Partition(Dataset.OFFICIAL,Feed.TICKET_RECEIVED,b),List.of(),period);
-        for (var queue : List.of(a,b))
-            history.importBatch(new Partition(Dataset.OFFICIAL,Feed.TICKET_RESOLVED,queue),List.of(),period);
-
     }
     @Test void retainedReportJourneys(@Autowired org.springframework.context.ApplicationContext ctx) throws Exception {
         var root=Path.of(System.getenv("BOARD_HOST_STAGE")).toRealPath();
@@ -60,11 +45,6 @@ class BoardJourneyIT extends ExportHttpFixture {
         var foreign=actorWithLogin(foreignName,foreignPass,"REPORT.VIEW","REPORT.EXPORT","ORDER.VIEW","SUPPORT.VIEW");
         assertNotEquals(owner.id(),foreign.id());support(owner);
         db.update("insert into identity.ops_group_grant(realm,principal_id,kind,group_key) values('APP',?,'METRIC','AI'),('APP',?,'METRIC','EXAM_LEARNING')",owner.id(),owner.id());
-        // Coverage was available, then lost for AI only. The two support queues keep their proof.
-        var ai = new Partition(Dataset.OFFICIAL,Feed.AI_TASK,null);
-        var from = LocalDate.parse("2018-07-02").atStartOfDay(ZoneId.of(ReportFilter.ZONE)).toInstant();
-        long covered = history.importBatch(ai,List.of(),Optional.of(new MetricFactHistory.ConfirmedPeriod(from,from.plusSeconds(86400))));
-        assertTrue(history.importBatch(ai,List.of(),Optional.empty()) > covered);
         var fixture=new CommerceTestFixtures(db,json,catalog,promotions,testSecuritySupport);
         var product=fixture.insertOnSaleProduct("HSA",120000,2); var day=LocalDate.now(ZoneId.of(ReportFilter.ZONE)).minusDays(1);
         reverse(seed(ctx,fixture,product,day));

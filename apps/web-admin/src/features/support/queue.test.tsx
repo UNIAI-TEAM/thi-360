@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import * as api from "@thi360/api-client";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
+import { readRememberedListHref, rememberListUrl } from "@/lib/list-return";
 import { Detail } from "./detail";
 import { Queue } from "./queue";
 
@@ -12,6 +13,7 @@ const sessionState = vi.hoisted(() => ({
   session: { realm: "APP" as "APP" | "MASTER", id: "agent", permissions: ["SUPPORT.VIEW"] },
 }));
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/support",
   useSearchParams: () => new URLSearchParams(nav.search),
   useRouter: () => ({ replace: nav.replace }),
 }));
@@ -47,9 +49,10 @@ it("switches status with counts from a paged filtered queue without carrying its
   });
 
   fireEvent.click(screen.getByRole("radio", { name: /Đang xử lý/ }));
-  expect(nav.replace).toHaveBeenCalledWith("/support?category=ORDER&state=IN_PROGRESS", {
-    scroll: false,
-  });
+  expect(window.location.pathname + window.location.search).toBe(
+    "/support?category=ORDER&state=IN_PROGRESS",
+  );
+  expect(readRememberedListHref("/support")).toBe("/support?category=ORDER&state=IN_PROGRESS");
 });
 
 it("applies search and unassigned filters immediately without an Apply button", async () => {
@@ -62,15 +65,45 @@ it("applies search and unassigned filters immediately without an Apply button", 
   const searchInput = await screen.findByRole("searchbox", { name: "Tìm kiếm" });
   fireEvent.change(searchInput, { target: { value: "  Nguyễn Văn An  " } });
   fireEvent.submit(searchInput.closest("form")!);
-  expect(nav.replace).toHaveBeenCalledWith("/support?q=Nguy%E1%BB%85n+V%C4%83n+An&state=NEW", {
-    scroll: false,
+  expect(window.location.pathname + window.location.search).toBe(
+    "/support?q=Nguy%E1%BB%85n+V%C4%83n+An&state=NEW",
+  );
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "Chưa giao" }));
+  expect(window.location.pathname + window.location.search).toBe(
+    "/support?q=Nguy%E1%BB%85n+V%C4%83n+An&state=NEW&unassigned=1",
+  );
+  expect(readRememberedListHref("/support")).toBe(
+    "/support?q=Nguy%E1%BB%85n+V%C4%83n+An&state=NEW&unassigned=1",
+  );
+});
+
+it("falls back to remembered /support URL in Detail when opened without query filters", async () => {
+  const id = crypto.randomUUID();
+  rememberListUrl("/support", "/support?state=IN_PROGRESS&category=ORDER");
+  vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue({
+    version: 1,
+    ownerId: "owner-1",
+    queueId: "queue-1",
+    ticket: {
+      ticketId: id,
+      code: "HT261210MEM001",
+      category: "ORDER",
+      state: "IN_PROGRESS",
+      receivedAt: "2026-12-10T01:00:00Z",
+    },
+  });
+  vi.spyOn(api, "listSupportDeskMessages").mockResolvedValue({
+    publicMessages: [],
+    internalNotes: [],
+    nextCursor: undefined,
   });
 
-  nav.replace.mockClear();
-  fireEvent.click(screen.getByRole("checkbox", { name: "Chưa giao" }));
-  expect(nav.replace).toHaveBeenCalledWith(
-    "/support?q=Nguy%E1%BB%85n+V%C4%83n+An&state=NEW&unassigned=1",
-    { scroll: false },
+  renderWithProviders(<Detail id={id} />);
+  const back = await screen.findByRole("link", { name: "Về hàng chờ" });
+  expect(back).toHaveAttribute(
+    "href",
+    `/support?state=IN_PROGRESS&category=ORDER#ticket-${encodeURIComponent(id)}`,
   );
 });
 

@@ -59,6 +59,10 @@ class OpenApiExportIT extends AbstractIntegrationTest {
         assertThat(assessment.path("post").at(summaries).asText()).isEqualTo("#/components/schemas/TicketOutageAssessmentReceipt");
         assertThat(schemas.path("TicketOutageAssessmentReceipt").at("/properties/decision/$ref").asText())
                 .isEqualTo("#/components/schemas/TicketOutageDecision");
+        var assessmentGrants = root.path("paths").path("/api/v1/admin/support/tickets/{ticket}/outage-assessment/grants");
+        assertThat(assessmentGrants.path("get").at(summaries).asText()).isEqualTo("#/components/schemas/TicketOutageGrantsResponse");
+        assertThat(schemas.path("TicketOutageGrantsResponse").path("properties").has("grants")).isTrue();
+        assertThat(schemas.path("OutageGrantOption").path("properties").has("currentDeadline")).isTrue();
         assertThat(root.at("/paths/~1api~1v1~1admin~1exams~1{id}~1overview/put").isMissingNode()).isFalse();
         assertThat(root.at("/paths/~1api~1v1~1admin~1exams~1{id}~1structure~1summary/get").isMissingNode()).isFalse();
         assertThat(schemas.path("ExamTemplateResponse").path("properties").has("isDefault")).isTrue();

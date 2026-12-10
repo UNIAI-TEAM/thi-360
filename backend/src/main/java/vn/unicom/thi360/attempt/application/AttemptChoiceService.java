@@ -40,6 +40,7 @@ import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.AttemptTiming;
+import vn.unicom.thi360.attempt.domain.NavigationMode;
 import vn.unicom.thi360.attempt.domain.PartCloseReason;
 import vn.unicom.thi360.attempt.domain.PartState;
 import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
@@ -840,6 +841,21 @@ public class AttemptChoiceService {
                         attemptItemRepository.saveAll(childItems);
                     }
 
+                    if (attempt.getTiming() == AttemptTiming.SHARED
+                            && attempt.getDeadlineAt() == null) {
+                        PublishedVersion version =
+                                publishedExamPort
+                                        .loadVersion(attempt.getExamId(), attempt.getExamVersionNo())
+                                        .orElse(null);
+                        Integer sharedMinutes =
+                                AttemptPathResolver.resolveSharedDurationMinutes(version, parts);
+                        if (sharedMinutes != null && sharedMinutes > 0) {
+                            attempt.startSharedClock(
+                                    now.plus(Duration.ofMinutes(sharedMinutes)), now);
+                            attemptRepository.save(attempt);
+                        }
+                    }
+
                     Instant partDeadline =
                             attempt.getTiming() == AttemptTiming.SHARED
                                     ? attempt.getDeadlineAt()
@@ -847,7 +863,19 @@ public class AttemptChoiceService {
                                             ? now.plus(Duration.ofMinutes(part.getDurationMinutes()))
                                             : null);
                     part.open(now, partDeadline);
-                    attemptPartRepository.saveAndFlush(part);
+
+                    List<AttemptPart> openedFreeSiblings = new ArrayList<>();
+                    if (attempt.getNavigationMode() == NavigationMode.FREE) {
+                        for (AttemptPart other : parts) {
+                            if (!other.getId().equals(part.getId())
+                                    && other.getState() == PartState.PENDING
+                                    && attemptItemRepository.existsByPartId(other.getId())) {
+                                other.open(now, partDeadline);
+                                openedFreeSiblings.add(other);
+                            }
+                        }
+                    }
+                    attemptPartRepository.saveAllAndFlush(parts);
 
                     Map<String, Object> openedData = new LinkedHashMap<>();
                     openedData.put("partCode", part.getPartCode());
@@ -860,7 +888,8 @@ public class AttemptChoiceService {
                                         .toList();
                         openedData.put("droppedQuestionIds", droppedIds);
                     }
-                    attemptEventRepository.save(
+                    List<AttemptEvent> openedEvents = new ArrayList<>(1 + openedFreeSiblings.size());
+                    openedEvents.add(
                             new AttemptEvent(
                                     Ids.newId(),
                                     attempt.getId(),
@@ -869,6 +898,22 @@ public class AttemptChoiceService {
                                     part.getId(),
                                     now,
                                     openedData));
+                    for (AttemptPart sibling : openedFreeSiblings) {
+                        Map<String, Object> siblingData = new LinkedHashMap<>();
+                        siblingData.put("partCode", sibling.getPartCode());
+                        siblingData.put("ord", sibling.getOrd());
+                        siblingData.put("startedAt", now.toString());
+                        openedEvents.add(
+                                new AttemptEvent(
+                                        Ids.newId(),
+                                        attempt.getId(),
+                                        AttemptEventType.PART_OPENED,
+                                        job.sessionId(),
+                                        sibling.getId(),
+                                        now,
+                                        siblingData));
+                    }
+                    attemptEventRepository.saveAll(openedEvents);
                 });
     }
 

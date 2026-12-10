@@ -15,7 +15,6 @@ final class StartContextStoreTests: XCTestCase {
 
         let context = StartContext(
             entitlementId: "ent-100",
-            preChoice: PreparePreChoiceInput(optionCode: "SCIENCE", subjectCodes: ["LY", "HOA"]),
             examTitle: "HSA đầy đủ",
             examKindLabel: "Đánh giá năng lực ĐHQG Hà Nội (HSA)",
             firstPartName: "Toán học và xử lí số liệu",

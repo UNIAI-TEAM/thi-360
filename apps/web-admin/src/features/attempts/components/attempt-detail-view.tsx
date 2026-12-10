@@ -39,6 +39,7 @@ import { ticketContext } from "@/features/support/filters";
 import { gradingItemHref } from "@/features/grading/status";
 import { SourceJournalEntry } from "@/features/support/journal-entry";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
+import { useListBackHref } from "@/lib/list-return";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { defaultAttemptApiDeps, resolveAttemptErrorMessage, type AttemptApiDeps } from "../api";
 import {
@@ -201,8 +202,9 @@ export function AttemptDetailView({ attemptId, deps }: AttemptDetailViewProps) {
 /** Đầu trang của trạng thái mất mạng / lỗi: lối quay lại và tiêu đề chung, chưa có dữ liệu lượt. */
 function StateHeader({ title }: { title: string }) {
   const tCommon = useTranslations("common");
+  const backHref = useListBackHref("/attempts");
   return (
-    <DetailHeader back={{ href: "/attempts", label: tCommon("backTo.attempts") }} linkComponent={Link} title={title} />
+    <DetailHeader back={{ href: backHref, label: tCommon("backTo.attempts") }} linkComponent={Link} title={title} />
   );
 }
 
@@ -219,6 +221,7 @@ function AttemptDetailContent({
 }) {
   const t = useTranslations("attempts");
   const tCommon = useTranslations("common");
+  const backHref = useListBackHref("/attempts");
   const tContent = useTranslations("content.questionType");
   const format = useFormatter();
   const uiLocale = normalizeUiLocale(useLocale());
@@ -260,7 +263,7 @@ function AttemptDetailContent({
   return (
     <div className="flex flex-col gap-5">
       <DetailHeader
-        back={{ href: "/attempts", label: tCommon("backTo.attempts") }}
+        back={{ href: backHref, label: tCommon("backTo.attempts") }}
         linkComponent={Link}
         title={t("detail.heading", { code: attemptCode })}
         chips={
@@ -290,9 +293,9 @@ function AttemptDetailContent({
             </>
           )
         }
+        actions={<SourceJournalEntry source={{kind:"attempt",id:attempt.attemptId}}/>}
       />
 
-      <SourceJournalEntry source={{kind:"attempt",id:attempt.attemptId}}/>
       {attempt.state === "GRADING_ERROR" && (
         <div
           role="alert"
@@ -365,7 +368,6 @@ function AttemptDetailContent({
       >
         <div className="flex min-w-0 flex-col gap-4">
           <AttemptMetadataCard attempt={attempt} kindLabel={kindLabel} scopeLabel={scopeLabel} />
-          <AttemptPartsSection parts={parts} attemptCode={attemptCode} />
         </div>
 
         {showActionsAside && (
@@ -379,6 +381,7 @@ function AttemptDetailContent({
         )}
       </div>
 
+      <AttemptPartsSection parts={parts} attemptCode={attemptCode} />
       <AttemptTimelineSection events={events} partNameById={partNameById} />
       <AttemptAnswersSection
         key={JSON.stringify([actor, gradingAttempt, canReadTicket])}
@@ -917,10 +920,6 @@ function AttemptActionsAside({
           )}
         </div>
       )}
-
-      <p className="mt-1 border-t border-border pt-3 text-caption text-text-muted">
-        {t("permissionFootnote")}
-      </p>
 
       <FaultAttemptDialog
         open={canMarkFault && selectedEvidence !== null && selectedEvidence === attempt.faultEvidenceId}
