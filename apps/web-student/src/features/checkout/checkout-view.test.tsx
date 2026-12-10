@@ -306,6 +306,7 @@ describe("CheckoutView", () => {
         code="HSA-FULL-01"
         initialProduct={{ status: "ok", product: makeProduct() }}
         loadCurrentSession={async () => STUDENT_SESSION}
+        loadProduct={async () => ({ status: "ok", product: makeProduct({ versionNo: 3 }) })}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
         requestQuote={async () => makeQuote({ versionNo: 2, finalPrice: 250000, changed: true })}
         submitOrder={submitOrder}
@@ -321,6 +322,7 @@ describe("CheckoutView", () => {
 
     await user.click(screen.getByRole("button", { name: "Thanh toán qua VNPAY" }));
     await waitFor(() => expect(screen.getAllByText(/280\.000 đ/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Thanh toán qua VNPAY" })).toBeEnabled());
 
     await user.click(screen.getByRole("button", { name: "Thanh toán qua VNPAY" }));
     expect(submitOrder).toHaveBeenLastCalledWith(
@@ -370,6 +372,7 @@ describe("CheckoutView", () => {
         code="HSA-FULL-01"
         initialProduct={{ status: "ok", product: makeProduct() }}
         loadCurrentSession={async () => STUDENT_SESSION}
+        loadProduct={async () => ({ status: "ok", product: makeProduct({ versionNo: 3 }) })}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
         requestQuote={requestQuote}
         submitOrder={submitOrder}
@@ -409,6 +412,7 @@ describe("CheckoutView", () => {
         code="HSA-FULL-01"
         initialProduct={{ status: "ok", product: makeProduct() }}
         loadCurrentSession={async () => STUDENT_SESSION}
+        loadProduct={async () => ({ status: "ok", product: makeProduct({ versionNo: 3 }) })}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
         requestQuote={requestQuote}
       />,
@@ -751,7 +755,7 @@ describe("CheckoutView", () => {
     view.rerender(
       <CheckoutView
         code="HSA-FULL-02"
-        initialProduct={{ status: "ok", product: makeProduct({ code: "HSA-FULL-02", name: "Đề HSA số 2" }) }}
+        initialProduct={{ status: "ok", product: makeProduct({ code: "HSA-FULL-02", name: "Đề HSA số 2", versionNo: 5 }) }}
         loadCurrentSession={async () => STUDENT_SESSION}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
         requestQuote={requestQuote}
@@ -933,6 +937,7 @@ describe("CheckoutView", () => {
         code="HSA-FULL-01"
         initialProduct={{ status: "ok", product: makeProduct() }}
         loadCurrentSession={async () => STUDENT_SESSION}
+        loadProduct={async () => ({ status: "ok", product: makeProduct({ versionNo: 3 }) })}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
         requestQuote={requestQuote}
       />,
@@ -979,6 +984,7 @@ describe("CheckoutView", () => {
         code="HSA-FULL-01"
         initialProduct={{ status: "ok", product: makeProduct() }}
         loadCurrentSession={loadCurrentSession}
+        loadProduct={async () => ({ status: "ok", product: makeProduct({ versionNo: 3 }) })}
         loadAccess={async () => ({ kind: "rows", rows: [] })}
         requestQuote={async () => makeQuote({ versionNo: 2, finalPrice: 250000, changed: false })}
         submitOrder={submitOrder}
@@ -987,6 +993,7 @@ describe("CheckoutView", () => {
 
     await user.click(await screen.findByRole("button", { name: "Thanh toán qua VNPAY" }));
     expect(await screen.findByRole("heading", { name: "Giá hoặc quyền lợi đã thay đổi" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Thanh toán qua VNPAY" })).toBeEnabled());
 
     await user.click(screen.getByRole("button", { name: "Thanh toán qua VNPAY" }));
     expect(await screen.findByRole("heading", { name: "Tài khoản đăng nhập đã thay đổi" })).toBeInTheDocument();
@@ -1141,5 +1148,170 @@ describe("CheckoutView", () => {
     await waitFor(() => expect(forbiddenAccessLoader).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(forbiddenSessionLoader).toHaveBeenCalledTimes(3));
     expect(await screen.findByRole("button", { name: "Thanh toán qua VNPAY" })).toBeEnabled();
+  });
+
+  it("UNI-3191: sau 409 PRICE_CHANGED đổi phiên bản, nạp lại sản phẩm để hiển thị đúng quyền lợi mới và khóa nút xác nhận khi chưa tải xong", async () => {
+    const user = userEvent.setup();
+    let resolveUpdatedProduct!: (value: { status: "ok"; product: ProductDetail }) => void;
+    const loadProduct = vi.fn(
+      () =>
+        new Promise<{ status: "ok"; product: ProductDetail }>((resolve) => {
+          resolveUpdatedProduct = resolve;
+        }),
+    );
+
+    const submitOrder = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new OrderConflictError(
+          "PRICE_CHANGED",
+          "Giá hoặc phiên bản đã thay đổi",
+          makeQuote({
+            versionNo: 3,
+            finalPrice: 280000,
+            listPrice: 320000,
+            attemptsGranted: 4,
+            productName: "Đề thi thử ĐGNL HSA số 1 (bản mới)",
+            changed: true,
+          }),
+        ),
+      )
+      .mockResolvedValueOnce({
+        next: "REDIRECT",
+        order: makeOrderDetail({ amountDueVnd: 280000, examVersionNo: 3 }),
+        paymentUrl: "http://mock/pay-v3",
+      });
+
+    const navigate = vi.fn();
+
+    renderWithProviders(
+      <CheckoutView
+        code="HSA-FULL-01"
+        initialProduct={{
+          status: "ok",
+          product: makeProduct({
+            versionNo: 2,
+            benefits: { aiExplanation: true, strengthWeakness: true, note: "Quyền lợi bản cũ v2" },
+          }),
+        }}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadProduct={loadProduct}
+        loadAccess={async () => ({ kind: "rows", rows: [] })}
+        requestQuote={async () => makeQuote({ versionNo: 2, finalPrice: 250000, changed: false })}
+        submitOrder={submitOrder}
+        navigate={navigate}
+      />,
+    );
+
+    expect(await screen.findByText("Giải thích bằng AI: Có")).toBeInTheDocument();
+    expect(screen.getByText("Quyền lợi bản cũ v2")).toBeInTheDocument();
+    expect(loadProduct).not.toHaveBeenCalled();
+
+    // Bấm thanh toán -> 409 PRICE_CHANGED sang v3
+    await user.click(await screen.findByRole("button", { name: "Thanh toán qua VNPAY" }));
+
+    await waitFor(() => expect(loadProduct).toHaveBeenCalledWith("HSA-FULL-01"));
+
+    // Khi dữ liệu v3 chưa tải xong: khóa nút xác nhận và không hiển thị quyền lợi v2 như thể là v3
+    const payBtn = screen.getByRole("button", { name: "Thanh toán qua VNPAY" });
+    expect(payBtn).toBeDisabled();
+    expect(payBtn).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("Quyền lợi bản cũ v2")).toBeNull();
+    expect(screen.queryByText("Giải thích bằng AI: Có")).toBeNull();
+
+    // Bấm lại lúc đang tải không gửi đơn
+    await user.click(payBtn);
+    expect(submitOrder).toHaveBeenCalledTimes(1);
+
+    // Tải xong sản phẩm v3 -> hiển thị đúng quyền lợi mới và mở lại nút xác nhận
+    resolveUpdatedProduct({
+      status: "ok",
+      product: makeProduct({
+        versionNo: 3,
+        name: "Đề thi thử ĐGNL HSA số 1 (bản mới)",
+        attemptsGranted: 4,
+        benefits: { aiExplanation: false, strengthWeakness: false, note: "Quyền lợi bản mới v3" },
+      }),
+    });
+
+    expect(await screen.findByText("Giải thích bằng AI: Không")).toBeInTheDocument();
+    expect(screen.getByText("Đánh giá điểm mạnh, điểm yếu: Không")).toBeInTheDocument();
+    expect(screen.getByText("Quyền lợi bản mới v3")).toBeInTheDocument();
+    expect(screen.getByText("Đề thi thử ĐGNL HSA số 1 (bản mới)")).toBeInTheDocument();
+    expect(screen.queryByText("Quyền lợi bản cũ v2")).toBeNull();
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Thanh toán qua VNPAY" })).toBeEnabled());
+
+    await user.click(screen.getByRole("button", { name: "Thanh toán qua VNPAY" }));
+    await waitFor(() =>
+      expect(submitOrder).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          expectedVersionNo: 3,
+          expectedAmountDue: 280000,
+        }),
+        expect.any(String),
+      ),
+    );
+    expect(navigate).toHaveBeenCalledWith("http://mock/pay-v3");
+  });
+
+  it("UNI-3191: nạp lại phiên bản mới thất bại hoặc trả về bản cũ -> giữ khóa xác nhận và cho phép thử lại", async () => {
+    const user = userEvent.setup();
+    const loadProduct = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiStatusError(500, "Server error"))
+      .mockResolvedValueOnce({
+        status: "ok",
+        product: makeProduct({
+          versionNo: 2,
+          benefits: { aiExplanation: true, strengthWeakness: true, note: "Vẫn là bản cũ v2" },
+        }),
+      })
+      .mockResolvedValueOnce({
+        status: "ok",
+        product: makeProduct({
+          versionNo: 3,
+          benefits: { aiExplanation: false, strengthWeakness: true, note: "Quyền lợi v3 sau thử lại" },
+        }),
+      });
+
+    const submitOrder = vi.fn().mockRejectedValueOnce(
+      new OrderConflictError(
+        "PRICE_CHANGED",
+        "Giá thay đổi",
+        makeQuote({ versionNo: 3, finalPrice: 280000, changed: true }),
+      ),
+    );
+
+    renderWithProviders(
+      <CheckoutView
+        code="HSA-FULL-01"
+        initialProduct={{ status: "ok", product: makeProduct({ versionNo: 2 }) }}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadProduct={loadProduct}
+        loadAccess={async () => ({ kind: "rows", rows: [] })}
+        requestQuote={async () => makeQuote({ versionNo: 2, finalPrice: 250000, changed: false })}
+        submitOrder={submitOrder}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Thanh toán qua VNPAY" }));
+
+    // Lần 1: 500 -> khóa nút xác nhận và hiện alert có nút Thử lại
+    const productAlert = await screen.findByRole("alert");
+    expect(productAlert).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán qua VNPAY" })).toBeDisabled();
+
+    // Lần 2: thử lại nhưng vẫn trả v2 (chưa khớp v3) -> vẫn khóa nút xác nhận
+    await user.click(within(productAlert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(loadProduct).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Thanh toán qua VNPAY" })).toBeDisabled();
+    expect(screen.queryByText("Vẫn là bản cũ v2")).toBeNull();
+
+    // Lần 3: thử lại trả đúng v3 -> hiện quyền lợi mới và mở nút xác nhận
+    await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText("Quyền lợi v3 sau thử lại")).toBeInTheDocument();
+    expect(screen.getByText("Giải thích bằng AI: Không")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán qua VNPAY" })).toBeEnabled();
   });
 });

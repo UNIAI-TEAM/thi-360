@@ -3,7 +3,7 @@ import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import { OrderConflictError, ProductGoneError } from "@/features/checkout/api";
 import { readSupportContact } from "@/features/storefront/support";
 import { ApiStatusError } from "@/lib/api/client";
-import type { OrderPaymentView, OrderSummary } from "./api";
+import type { OrderDetail, OrderPaymentView, OrderSummary } from "./api";
 
 const DATE_TIME_PARTS = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
@@ -69,6 +69,42 @@ export const PAYMENT_STATE_TONE: Record<OrderPaymentView["state"], StatusTone> =
   FAILED: "danger",
   UNKNOWN: "warning",
 };
+
+/**
+ * Returns true if any payment attempt on the order is not definitively FAILED
+ * (e.g. still CREATED/UNKNOWN or already SUCCEEDED).
+ * When a signed VNPAY return confirms a specific CREATED attempt has FAILED before IPN arrives,
+ * only that matching attempt is treated as settled-failed; any other unsettled attempt still blocks retry.
+ */
+export function hasUnsettledPayment(
+  order: Pick<OrderDetail, "payments">,
+  verifiedFailedTxnRef?: string,
+): boolean {
+  return order.payments.some((payment) => {
+    if (payment.state === "FAILED") {
+      return false;
+    }
+    if (
+      payment.state === "CREATED" &&
+      verifiedFailedTxnRef &&
+      payment.txnRef === verifiedFailedTxnRef
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * Shared predicate for allowing a learner to start/retry payment on a pending order:
+ * only allowed when the order is PENDING_PAYMENT and NO payment attempt is still unsettled.
+ */
+export function canRetryOrderPayment(
+  order: Pick<OrderDetail, "state" | "payments">,
+  verifiedFailedTxnRef?: string,
+): boolean {
+  return order.state === "PENDING_PAYMENT" && !hasUnsettledPayment(order, verifiedFailedTxnRef);
+}
 
 export type OrderErrorKey =
   | "ORDER_EXPIRED"

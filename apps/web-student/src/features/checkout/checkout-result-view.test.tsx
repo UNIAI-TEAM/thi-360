@@ -630,4 +630,179 @@ describe("CheckoutResultView", () => {
       vi.useRealTimers();
     }
   });
+
+  it("UNI-3191: lần 1 còn chờ (CREATED hoặc UNKNOWN) và lần 2 FAILED -> không hiện Thanh toán lại, giữ Đang kiểm tra và tiếp tục poll; tất cả FAILED -> hiện Thanh toán lại", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      // Ca 1: Lần 1 CREATED (PENDING), lần 2 FAILED -> không hiện Thanh toán lại, vẫn poll
+      navState.search = "vnp_TxnRef=DHMIX0102&vnp_ResponseCode=24&vnp_SecureHash=valid";
+      const loadCreatedThenFailed = vi.fn().mockResolvedValue(
+        makeOrder({
+          code: "DHMIX01",
+          state: "PENDING_PAYMENT",
+          fulfilledAt: undefined,
+          payments: [
+            {
+              id: "pay-1",
+              attemptSeq: 1,
+              txnRef: "DHMIX0101",
+              amountVnd: 300000,
+              state: "CREATED",
+              duplicate: false,
+              createdAt: "2026-11-21T03:01:00Z",
+            },
+            {
+              id: "pay-2",
+              attemptSeq: 2,
+              txnRef: "DHMIX0102",
+              amountVnd: 300000,
+              state: "FAILED",
+              responseCode: "24",
+              duplicate: false,
+              createdAt: "2026-11-21T03:02:00Z",
+            },
+          ],
+        }),
+      );
+
+      const createdFailedView = renderWithProviders(
+        <CheckoutResultView
+          loadCurrentSession={async () => STUDENT_SESSION}
+          verifyReturn={async () => ({ orderCode: "DHMIX01", paymentState: "FAILED" })}
+          loadOrderDetail={loadCreatedThenFailed}
+        />,
+      );
+
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+      }
+
+      expect(screen.getByRole("heading", { level: 1, name: "Đang chờ xác nhận thanh toán" })).toBeInTheDocument();
+      expect(screen.getByText("Đang kiểm tra")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Thanh toán lại" })).toBeNull();
+      expect(loadCreatedThenFailed).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(loadCreatedThenFailed).toHaveBeenCalledTimes(2);
+      createdFailedView.unmount();
+
+      // Ca 2: Lần 1 UNKNOWN, lần 2 FAILED -> không hiện Thanh toán lại, vẫn poll
+      navState.search = "vnp_TxnRef=DHMIX0202&vnp_ResponseCode=24&vnp_SecureHash=valid";
+      const loadUnknownThenFailed = vi.fn().mockResolvedValue(
+        makeOrder({
+          code: "DHMIX02",
+          state: "PENDING_PAYMENT",
+          fulfilledAt: undefined,
+          payments: [
+            {
+              id: "pay-1",
+              attemptSeq: 1,
+              txnRef: "DHMIX0201",
+              amountVnd: 300000,
+              state: "UNKNOWN",
+              responseCode: "07",
+              duplicate: false,
+              createdAt: "2026-11-21T03:01:00Z",
+            },
+            {
+              id: "pay-2",
+              attemptSeq: 2,
+              txnRef: "DHMIX0202",
+              amountVnd: 300000,
+              state: "FAILED",
+              responseCode: "24",
+              duplicate: false,
+              createdAt: "2026-11-21T03:02:00Z",
+            },
+          ],
+        }),
+      );
+
+      const unknownFailedView = renderWithProviders(
+        <CheckoutResultView
+          loadCurrentSession={async () => STUDENT_SESSION}
+          verifyReturn={async () => ({ orderCode: "DHMIX02", paymentState: "FAILED" })}
+          loadOrderDetail={loadUnknownThenFailed}
+        />,
+      );
+
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+      }
+
+      expect(screen.getByRole("heading", { level: 1, name: "Đang chờ xác nhận thanh toán" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Thanh toán lại" })).toBeNull();
+      expect(loadUnknownThenFailed).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(loadUnknownThenFailed).toHaveBeenCalledTimes(2);
+      unknownFailedView.unmount();
+
+      // Ca 3: Tất cả các lần đều FAILED -> hiện Thanh toán lại và dừng poll
+      navState.search = "vnp_TxnRef=DHALLF02&vnp_ResponseCode=51&vnp_SecureHash=valid";
+      const loadAllFailed = vi.fn().mockResolvedValue(
+        makeOrder({
+          code: "DHALLF",
+          state: "PENDING_PAYMENT",
+          fulfilledAt: undefined,
+          payments: [
+            {
+              id: "pay-1",
+              attemptSeq: 1,
+              txnRef: "DHALLF01",
+              amountVnd: 300000,
+              state: "FAILED",
+              responseCode: "24",
+              duplicate: false,
+              createdAt: "2026-11-21T03:01:00Z",
+            },
+            {
+              id: "pay-2",
+              attemptSeq: 2,
+              txnRef: "DHALLF02",
+              amountVnd: 300000,
+              state: "FAILED",
+              responseCode: "51",
+              duplicate: false,
+              createdAt: "2026-11-21T03:02:00Z",
+            },
+          ],
+        }),
+      );
+
+      const allFailedView = renderWithProviders(
+        <CheckoutResultView
+          loadCurrentSession={async () => STUDENT_SESSION}
+          verifyReturn={async () => ({ orderCode: "DHALLF", paymentState: "FAILED" })}
+          loadOrderDetail={loadAllFailed}
+        />,
+      );
+
+      for (let i = 0; i < 6; i += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+      }
+
+      expect(screen.getByRole("heading", { level: 1, name: "Thanh toán chưa thành công" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Thanh toán lại" })).toBeInTheDocument();
+      expect(loadAllFailed).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(loadAllFailed).toHaveBeenCalledTimes(1);
+      allFailedView.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

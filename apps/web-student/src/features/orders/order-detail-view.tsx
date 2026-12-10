@@ -44,6 +44,7 @@ import {
   formatDateTime,
   formatOrderSupportSummary,
   formatTimeOnly,
+  hasUnsettledPayment,
   mapHistoryActorKey,
   mapOrderActionError,
   mapVnpayResponseCode,
@@ -147,6 +148,9 @@ export function OrderDetailView({
       : { kind: "none" };
 
   const order = orderQuery.data;
+  const hasUnsettledOrderPayment = Boolean(
+    order && order.state === "PENDING_PAYMENT" && hasUnsettledPayment(order),
+  );
   const isOrderNotFound =
     orderQuery.isError &&
     orderQuery.error instanceof ApiStatusError &&
@@ -497,6 +501,28 @@ export function OrderDetailView({
                       : t("paidCheckingSupportPending", { code: order.code, pending: support("pending") })}
                   </span>
                 </div>
+              </div>
+            )}
+
+            {hasUnsettledOrderPayment && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning bg-warning-bg px-4 py-3.5 text-warning"
+              >
+                <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
+                  <Clock aria-hidden className="mt-0.5 size-4.5 shrink-0" />
+                  <div className="flex flex-col gap-1 text-body text-text-secondary">
+                    <strong className="font-semibold text-warning">
+                      {t("pendingChecking", { code: order.code })}
+                    </strong>
+                    <span>{t("pendingCheckingDescription")}</span>
+                  </div>
+                </div>
+                <Button asChild variant="secondary" size="sm" className="shrink-0">
+                  <Link href={`/checkout/result?order=${encodeURIComponent(order.code)}&state=checking`}>
+                    {t("actions.viewPaymentStatus")}
+                  </Link>
+                </Button>
               </div>
             )}
 
