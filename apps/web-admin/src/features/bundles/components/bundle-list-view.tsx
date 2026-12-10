@@ -441,7 +441,7 @@ export function BundleListView() {
         cell: ({ row }) => {
           const b = row.original;
           return (
-            <div className="flex min-w-44 max-w-xs flex-col gap-0.5 py-1">
+            <div className="flex min-w-60 max-w-md flex-col gap-0.5 py-1">
               <Link
                 href={`/bundles/${b.id}`}
                 className={cn("font-semibold text-primary-text hover:underline", focusRing)}
@@ -493,8 +493,14 @@ export function BundleListView() {
         id: "examKind",
         header: t("list.columns.examKind"),
         enableSorting: false,
+        // Mã kỳ thi cho gọn cột (không cuộn ngang), tên đầy đủ ở tooltip.
         cell: ({ row }) => (
-          <span className="whitespace-nowrap text-text">{kindLabelOf(row.original)}</span>
+          <span
+            title={kindLabelOf(row.original)}
+            className="whitespace-nowrap font-mono text-caption text-text"
+          >
+            {row.original.examKindCode}
+          </span>
         ),
       },
       {
