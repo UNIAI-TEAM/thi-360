@@ -8,7 +8,7 @@ import { cn } from "../lib/cn";
 import { focusRing } from "../lib/styles";
 import type { UiStrings } from "../messages/ui-strings";
 import { RichTextView } from "../rich-text";
-import { formatScore } from "./helpers";
+import { formatScore, visibleStem } from "./helpers";
 import type { KitQuestion, QuestionOutcome, QuestionType } from "./types";
 
 export interface QuestionScoringPresentation {
@@ -66,6 +66,7 @@ export function QuestionFrame({
   const type = question.body.type;
   const flagLabel = flagged ? strings.flagRemove : strings.flagForReview;
   const showWholeItemNote = isWholeItemQuestion(type, scoring);
+  const stem = visibleStem(question.stem, question.body.type === "CLOZE" ? question.body.passage : undefined);
   return (
     <section aria-labelledby={`${question.id}-title`} className={cn("flex min-w-0 flex-col gap-5", className)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -107,9 +108,9 @@ export function QuestionFrame({
           <span className="min-w-0 wrap-break-word">{strings.wholeItem.note}</span>
         </p>
       )}
-      {question.stem != null && question.stem !== "" && (
+      {stem && (
         <div data-exam-content className="text-title wrap-break-word text-text">
-          <RichTextView html={question.stem} />
+          <RichTextView html={stem} />
         </div>
       )}
       {children}

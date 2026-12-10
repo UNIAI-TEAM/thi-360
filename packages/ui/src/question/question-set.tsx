@@ -7,6 +7,7 @@ import { RichTextView } from "../rich-text";
 import { SolutionBlock } from "./question-frame";
 import type { KitQuestionProps } from "./shared";
 import { childReview, reviewSolution } from "./shared";
+import { visibleStem } from "./helpers";
 import type { AnswerValue, KitQuestion, KitQuestionOf, QuestionReview, QuestionSetAnswer } from "./types";
 
 type QuestionSetBody = Extract<KitQuestion["body"], { type: "QUESTION_SET" }>;
@@ -56,14 +57,15 @@ export function QuestionSet({
   const to = nos.length === 0 ? question.displayNo : Math.max(...nos);
   const HeadingTag = `h${headingLevel ?? 2}` as const;
   const solution = reviewSolution(mode, review);
+  const stem = visibleStem(question.stem, question.body.passage);
   return (
     <div className={cn("flex min-w-0 flex-col gap-4", className)}>
       <p className="text-label font-semibold tracking-wide text-text-secondary uppercase">
         {strings.setPassageCaption(from, to)}
       </p>
-      {question.stem != null && question.stem !== "" && (
+      {stem && (
         <div data-exam-content className="text-title text-text">
-          <RichTextView html={question.stem} />
+          <RichTextView html={stem} />
         </div>
       )}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,8fr)]">
