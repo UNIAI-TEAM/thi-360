@@ -4,6 +4,8 @@ import UIKit
 struct RichContentTokens: Equatable, Sendable {
     static let tableHeadLightHex = "#fafafb"
     static let tableHeadDarkHex = "#1a2126"
+    static let imagePlateLightHex = "#ffffff"
+    static let imagePlateDarkHex = "#1f2328"
 
     let isDark: Bool
     let brand: BrandPalette
@@ -31,8 +33,25 @@ struct RichContentTokens: Equatable, Sendable {
     var infoBgUIColor: UIColor { UIColor(hex: status.infoBg) }
     var warningUIColor: UIColor { UIColor(hex: status.warning) }
     var warningBgUIColor: UIColor { UIColor(hex: status.warningBg) }
+    var imagePlateLightUIColor: UIColor {
+        UIColor(named: "RichImagePlateLight") ?? UIColor(hex: Self.imagePlateLightHex)
+    }
+    var imagePlateDarkUIColor: UIColor {
+        UIColor(named: "RichImagePlateDark") ?? UIColor(hex: Self.imagePlateDarkHex)
+    }
 
     var tableHeadColor: Color { Color(hex: tableHeadHex) }
+
+    func imagePlateUIColor(for tone: ImageInkTone) -> UIColor? {
+        switch tone {
+        case .opaque, .empty:
+            nil
+        case .darkInk, .mixedInk:
+            isDark ? imagePlateLightUIColor : nil
+        case .lightInk:
+            isDark ? nil : imagePlateDarkUIColor
+        }
+    }
 
     static func contrastRatio(foregroundHex: String, backgroundHex: String) -> Double {
         let l1 = relativeLuminance(hex: foregroundHex)

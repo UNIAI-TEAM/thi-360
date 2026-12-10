@@ -88,6 +88,144 @@ final class ReviewSnapshotTests: XCTestCase {
         }
     }
 
+    func testReviewTransparentFormulaImagesLightAndDark() async throws {
+        let attemptId = "88888888-8888-4888-8888-888888888888"
+        let assetId = "06f5d04d-c604-46b3-889a-dbba64d30b14"
+        let bundle = Bundle(for: ReviewSnapshotTests.self)
+        let fixtureURL = try XCTUnwrap(bundle.url(forResource: assetId, withExtension: "png"))
+        let fixtureData = try Data(contentsOf: fixtureURL)
+
+        RecordingAssetURLProtocol.reset()
+        RecordingAssetURLProtocol.handler = { req in
+            let response = HTTPURLResponse(
+                url: req.url!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "image/png"]
+            )!
+            return (response, fixtureData)
+        }
+        defer { RecordingAssetURLProtocol.reset() }
+
+        let (_, _, transport, preferences) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        )
+        let tokenStore = InMemoryTokenStore(initialTokens: AccountTestFactory.sampleTokens())
+        let apiClient = MobileAPIClient(
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            transport: transport,
+            localeProvider: { await MainActor.run { preferences.locale } }
+        )
+        let assetSource = AttemptAssetSource(
+            attemptId: attemptId,
+            serverURL: URL(string: "https://api.thi360.test")!,
+            tokenStore: tokenStore,
+            refresher: apiClient.refresher,
+            session: AttemptAssetSource.makeNoDiskCacheSession(protocolClasses: [RecordingAssetURLProtocol.self])
+        )
+        defer { assetSource.purgeAll() }
+        _ = try await assetSource.load(.attempt(assetId: assetId))
+
+        let item = QuestionItem.singleChoice(
+            id: "review-transparent-q1",
+            displayNo: 1,
+            points: 1,
+            stem: #"<p>Giá trị biểu thức <img src="" alt="review-formula" data-asset-id="\#(assetId)"></p>"#,
+            optionOrder: ["o1"],
+            options: [ChoiceOption(id: "o1", content: "<p>A</p>", correct: true)]
+        )
+        let review = ItemReview(
+            outcome: .correct,
+            earned: 1,
+            max: 1,
+            solutionHtml: #"<p>Lời giải: <img src="" alt="review-solution" data-asset-id="\#(assetId)"></p>"#
+        )
+        let part = ReviewPartItem(
+            id: "part-1",
+            partId: "part-1",
+            partCode: "P1",
+            partName: "Phần 1",
+            ord: 1,
+            state: "FINISHED",
+            pendingReview: false,
+            score: 1,
+            maxScore: 1
+        )
+        let model = ReviewModel(
+            attemptId: attemptId,
+            state: .scored,
+            selectedPartCode: "P1",
+            parts: [part],
+            groups: [
+                ReviewGroup(
+                    id: item.id,
+                    partId: part.partId,
+                    partCode: part.partCode,
+                    displayNo: 1,
+                    rangeFrom: nil,
+                    rangeTo: nil,
+                    outcome: .correct,
+                    item: item,
+                    studentAnswer: AnswerValues.singleChoice(item: item, optionId: "o1"),
+                    childAnswers: [:],
+                    mode: .review(review),
+                    essayCriteria: []
+                )
+            ],
+            resultSummary: nil
+        )
+        let repo = ResultRepository(
+            api: OpenAPIResultAPI(apiClient: apiClient),
+            catalogOptionsCache: CatalogOptionsCache(apiClient: apiClient)
+        )
+        let vm = ReviewViewModel(attemptId: attemptId, repository: repo, assetSource: assetSource)
+        vm.setModelForTesting(model, selectedPartIndex: 0)
+
+        let viewport = viewports[0]
+        for (mode, style, palette, status) in [
+            (ThemeMode.light, UIUserInterfaceStyle.light, BrandPalette.defaultLight, StatusPalette.light),
+            (ThemeMode.dark, UIUserInterfaceStyle.dark, BrandPalette.defaultDark, StatusPalette.dark)
+        ] {
+            let content = ReviewView(
+                viewModel: vm,
+                locale: .vi,
+                onBackToResult: {},
+                onGoMyExams: {},
+                onGoHistory: {},
+                autoLoadOnAppear: false
+            )
+            .environment(\.brandPalette, palette)
+            .environment(\.statusPalette, status)
+            .environment(\.shellWidth, viewport.shellWidth)
+            .environment(\.colorScheme, mode == .dark ? .dark : .light)
+
+            let (window, controller) = HostedViewInspector.host(
+                content,
+                size: viewport.size,
+                style: style,
+                sizeClass: viewport.sizeClass,
+                settleSeconds: 0.12
+            )
+            defer { window.isHidden = true }
+
+            try await Task.sleep(nanoseconds: 250_000_000)
+            window.layoutIfNeeded()
+
+            let formulaView = try XCTUnwrap(
+                RecoveryViewTestHelper.findViews(ofType: UIImageView.self, in: controller.view)
+                    .first { $0.accessibilityLabel == "review-formula" }
+            )
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            let hasRGBA = formulaView.backgroundColor?.getRed(&r, green: &g, blue: &b, alpha: &a) ?? false
+            if mode == .dark {
+                XCTAssertTrue(hasRGBA && a > 0.95 && r > 0.95 && g > 0.95 && b > 0.95, "Review dark mode must show white plate for transparent dark-ink formula")
+            } else {
+                XCTAssertTrue(!hasRGBA || a < 0.05, "Review light mode must keep clear background for transparent dark-ink formula")
+            }
+        }
+    }
+
     private func captureSnapshot(
         name: String,
         viewport: Viewport,
