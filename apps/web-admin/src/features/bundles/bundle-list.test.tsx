@@ -128,6 +128,10 @@ describe("BundleListView (AC-5)", () => {
     const nameEl = within(table).getByText("Bộ đề SP2E khối A00");
     expect(nameEl).toHaveAttribute("data-exam-content");
     expect(within(table).getByText("BO-SP2E-001")).toHaveAttribute("data-exam-content");
+    // Cột Kỳ thi hiện mã cho gọn (không cuộn ngang), tên đầy đủ ở tooltip.
+    const kindCells = within(table).getAllByText("SP2E");
+    expect(kindCells[0]).toHaveAttribute("title", "Đánh giá năng lực ĐH Sư phạm Hà Nội 2");
+    expect(within(table).queryByText("Đánh giá năng lực ĐH Sư phạm Hà Nội 2")).toBeNull();
     expect(within(table).getByText("Có thay đổi chưa công bố")).toBeInTheDocument();
     expect(within(table).getByText("Không bán được")).toBeInTheDocument();
     expect(within(table).getByText("Nháp")).toBeInTheDocument();
