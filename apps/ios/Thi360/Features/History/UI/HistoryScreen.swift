@@ -12,6 +12,7 @@ struct HistoryScreen: View {
     @Environment(\.shellWidth) private var shellWidth
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isFilterSheetPresented: Bool = false
+    @State private var selectedTab: HistoryAnalysisSegment = .history
 
     private var navigationHandler: HistoryNavigationHandler {
         HistoryNavigationHandler(router: router, debouncer: feed.navigationDebouncer)
@@ -40,38 +41,44 @@ struct HistoryScreen: View {
                     BrandWordmarkHeader(locale: locale)
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    MyExamsChipFlowLayout(horizontalSpacing: 8, verticalSpacing: 6) {
-                        Text(MyExamsStrings.text("history.pageTitle", locale: locale))
-                            .font(.largeTitle.weight(.bold))
-                            .foregroundStyle(palette.textColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("history.heading")
+                HistoryAnalysisTabBar(selected: $selectedTab, locale: locale)
 
-                        if let total = feed.displayedTotalItems {
-                            MyExamsBadgeView(
-                                text: MyExamsStrings.plural("history.count", count: total, locale: locale),
-                                style: .subtle
-                            )
-                            .accessibilityIdentifier("history.totalCount")
+                if selectedTab == .history {
+                    VStack(alignment: .leading, spacing: 6) {
+                        MyExamsChipFlowLayout(horizontalSpacing: 8, verticalSpacing: 6) {
+                            Text(MyExamsStrings.text("history.pageTitle", locale: locale))
+                                .font(.largeTitle.weight(.bold))
+                                .foregroundStyle(palette.textColor)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("history.heading")
+
+                            if let total = feed.displayedTotalItems {
+                                MyExamsBadgeView(
+                                    text: MyExamsStrings.plural("history.count", count: total, locale: locale),
+                                    style: .subtle
+                                )
+                                .accessibilityIdentifier("history.totalCount")
+                            }
                         }
+
+                        Text(MyExamsStrings.text("history.subtitle", locale: locale))
+                            .font(.subheadline)
+                            .foregroundStyle(palette.textMutedColor)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("history.subtitle")
                     }
 
-                    Text(MyExamsStrings.text("history.subtitle", locale: locale))
-                        .font(.subheadline)
-                        .foregroundStyle(palette.textMutedColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("history.subtitle")
+                    HistoryFilterBarView(
+                        feed: feed,
+                        locale: locale,
+                        onOpenFilterSheet: { isFilterSheetPresented = true }
+                    )
+
+                    listRegion
+                } else {
+                    AnalysisTabHostView(router: router, locale: locale)
                 }
-
-                HistoryFilterBarView(
-                    feed: feed,
-                    locale: locale,
-                    onOpenFilterSheet: { isFilterSheetPresented = true }
-                )
-
-                listRegion
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, ScreenSpacing.horizontalPadding(horizontalSizeClass: horizontalSizeClass, shellWidth: shellWidth))
@@ -88,6 +95,9 @@ struct HistoryScreen: View {
         }
         .task(id: loadTaskKey) {
             guard router.selectedDestination == .history else { return }
+            if resetFilters {
+                selectedTab = .history
+            }
             await feed.loadOnAppear(
                 resetFilters: resetFilters,
                 reloadToken: router.reloadCount(for: .history)

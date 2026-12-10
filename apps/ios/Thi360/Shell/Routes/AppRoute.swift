@@ -6,10 +6,12 @@ enum AppRoute: Hashable, Sendable {
     case order(orderCode: String)
     case myExams
     case history(resetFilters: Bool = false)
+    case analysis(AnalysisRouteTarget = AnalysisRouteTarget())
     case prepare(entitlementId: String)
     case attempt(attemptId: String)
     case result(attemptId: String)
     case review(attemptId: String)
+    case reviewItem(attemptId: String, itemId: String)
     case profile
     case support(SupportScreen)
     case profileVerifyEmail
@@ -21,11 +23,11 @@ enum AppRoute: Hashable, Sendable {
         case .orders: "shell.route.name.orders"
         case .order: "shell.route.name.order"
         case .myExams: "shell.route.name.myExams"
-        case .history: "shell.route.name.history"
+        case .history, .analysis: "shell.route.name.history"
         case .prepare: "shell.route.name.prepare"
         case .attempt: "shell.route.name.attempt"
         case .result: "shell.route.name.result"
-        case .review: "shell.route.name.review"
+        case .review, .reviewItem: "shell.route.name.review"
         case .profile: "shell.route.name.profile"
         case .support: "shell.route.name.support"
         case .profileVerifyEmail: "shell.route.name.profileVerifyEmail"
@@ -40,10 +42,12 @@ enum AppRoute: Hashable, Sendable {
         case .order: "order"
         case .myExams: "my-exams"
         case .history: "history"
+        case .analysis: "analysis"
         case .prepare: "prepare"
         case .attempt: "attempt"
         case .result: "result"
         case .review: "review"
+        case .reviewItem: "review-item"
         case .profile: "profile"
         case let .support(screen): screen.logicalName
         case .profileVerifyEmail: "profile/verify-email"
@@ -61,10 +65,19 @@ enum AppRoute: Hashable, Sendable {
             return [("orderCode", orderCode)]
         case let .history(resetFilters):
             return [("resetFilters", resetFilters ? "true" : "false")]
+        case let .analysis(target):
+            var items: [(key: String, value: String)] = []
+            if let kindCode = target.kindCode { items.append(("kind", kindCode)) }
+            if let subjectCode = target.subjectCode { items.append(("subject", subjectCode)) }
+            if let subjectItemId = target.subjectItemId { items.append(("subjectItemId", subjectItemId)) }
+            if let range = target.range { items.append(("range", range.rawValue)) }
+            return items
         case let .prepare(entitlementId):
             return [("entitlementId", entitlementId)]
         case let .attempt(attemptId), let .result(attemptId), let .review(attemptId):
             return [("attemptId", attemptId)]
+        case let .reviewItem(attemptId, itemId):
+            return [("attemptId", attemptId), ("itemId", itemId)]
         case let .legal(id):
             return [("id", id.rawValue)]
         }
@@ -123,6 +136,16 @@ enum AppRoute: Hashable, Sendable {
                 }
             }
             return .history(resetFilters: false)
+        case (1, "analysis", _):
+            let range = queryMap["range"].flatMap(AnalysisRange.init(rawValue:))
+            return .analysis(
+                AnalysisRouteTarget(
+                    kindCode: queryMap["kind"],
+                    subjectCode: queryMap["subject"],
+                    subjectItemId: queryMap["subjectItemId"],
+                    range: range
+                )
+            )
         case (2, "prepare", let entitlementId?) where !entitlementId.isEmpty:
             return .prepare(entitlementId: entitlementId)
         case (2, "attempt", let attemptId?) where !attemptId.isEmpty:
@@ -130,6 +153,9 @@ enum AppRoute: Hashable, Sendable {
         case (2, "result", let attemptId?) where !attemptId.isEmpty:
             return .result(attemptId: attemptId)
         case (2, "review", let attemptId?) where !attemptId.isEmpty:
+            if let itemId = queryMap["item"], !itemId.isEmpty {
+                return .reviewItem(attemptId: attemptId, itemId: itemId)
+            }
             return .review(attemptId: attemptId)
         case (1, "profile", _):
             return .profile

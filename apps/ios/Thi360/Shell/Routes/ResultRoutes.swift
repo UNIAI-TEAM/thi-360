@@ -20,17 +20,19 @@ enum ResultRoutes {
     @MainActor
     static func review(
         attemptId: String,
+        focusItemId: String? = nil,
         destination: Destination,
         router: AppRouter,
         preferences: AppPreferences
     ) -> some View {
         ReviewRouteHostView(
             attemptId: attemptId,
+            focusItemId: focusItemId,
             destination: destination,
             router: router,
             preferences: preferences
         )
-        .id(attemptId)
+        .id("\(attemptId):\(focusItemId ?? "")")
     }
 }
 
@@ -63,6 +65,9 @@ private struct ResultRouteHostView: View {
                         },
                         onGoHistory: {
                             router.switchTab(.history, reload: true)
+                        },
+                        onOpenAnalysis: { target in
+                            router.openAnalysis(target)
                         }
                     )
                 } else {
@@ -91,6 +96,7 @@ private struct ResultRouteHostView: View {
 
 private struct ReviewRouteHostView: View {
     let attemptId: String
+    let focusItemId: String?
     let destination: Destination
     @Bindable var router: AppRouter
     @Bindable var preferences: AppPreferences
@@ -99,6 +105,7 @@ private struct ReviewRouteHostView: View {
     @Environment(\.catalogOptionsCache) private var catalogOptionsCache
     @Environment(\.connectivityMonitor) private var connectivityMonitor
     @State private var viewModel: ReviewViewModel?
+    @State private var didApplyInitialFocus: Bool = false
 
     var body: some View {
         Group {
@@ -128,6 +135,12 @@ private struct ReviewRouteHostView: View {
                             sessionStore.state != .locked
                         }
                     )
+                    .onChange(of: vm.currentModel?.attemptId) { _, _ in
+                        applyFocusIfNeeded(on: vm)
+                    }
+                    .onAppear {
+                        applyFocusIfNeeded(on: vm)
+                    }
                 } else {
                     Color.clear
                         .onAppear {
@@ -158,6 +171,47 @@ private struct ReviewRouteHostView: View {
                 )
             }
         }
+    }
+
+    private func applyFocusIfNeeded(on vm: ReviewViewModel) {
+        guard !didApplyInitialFocus, let focusItemId, let model = vm.currentModel else { return }
+        didApplyInitialFocus = true
+        guard let location = ReviewFocusLocator.locate(itemId: focusItemId, in: model) else { return }
+        if let partIndex = location.partIndex {
+            vm.selectPart(at: partIndex)
+        }
+        vm.selectGroup(id: location.groupId)
+    }
+}
+
+enum ReviewFocusLocator {
+    struct Match: Equatable, Sendable {
+        let partIndex: Int?
+        let groupId: String
+    }
+
+    static func locate(itemId: String, in model: ReviewModel) -> Match? {
+        if !model.parts.isEmpty {
+            for (partIndex, part) in model.parts.enumerated() {
+                for group in model.groups(for: part) where groupMatches(group, itemId: itemId) {
+                    return Match(partIndex: partIndex, groupId: group.id)
+                }
+            }
+        }
+        for group in model.groups where groupMatches(group, itemId: itemId) {
+            return Match(partIndex: nil, groupId: group.id)
+        }
+        return nil
+    }
+
+    private static func groupMatches(_ group: ReviewGroup, itemId: String) -> Bool {
+        if group.id == itemId || group.item.id == itemId {
+            return true
+        }
+        if case let .questionSet(_, _, _, _, _, children) = group.item {
+            return children.contains(where: { $0.id == itemId })
+        }
+        return false
     }
 }
 
