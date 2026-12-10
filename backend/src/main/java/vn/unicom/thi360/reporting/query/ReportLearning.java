@@ -10,7 +10,6 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
-import vn.unicom.thi360.commerce.metricfeed.spi.GrantUsageEvidence.Origin;
 import vn.unicom.thi360.identity.spi.OperationsAccess.MetricGroup;
 import vn.unicom.thi360.identity.spi.OperationsAccess.Session;
 import vn.unicom.thi360.reporting.metric.LearningCohortSelector;
@@ -27,15 +26,11 @@ final class ReportLearning {
     ReportLearning(ObjectProvider<LearningCohortSelector> cohorts) { this.cohorts=cohorts; }
 
     private static Map<String,LearningCohortSelector.Measure> keys(MetricGroup group) {
-        return switch (group) {
-            case COMMERCE -> Map.of("issuedGrants",LearningCohortSelector.Measure.ISSUED_GRANTS,
-                    "usedAttempts",LearningCohortSelector.Measure.USED_ATTEMPTS);
-            case EXAM_LEARNING -> Map.of("started",LearningCohortSelector.Measure.STARTED,
-                    "completed",LearningCohortSelector.Measure.COMPLETED,"technicalFailure",LearningCohortSelector.Measure.TECHNICAL_FAILURE,
-                    "awaitingGrade",LearningCohortSelector.Measure.AWAITING_GRADE,"scoreDistribution",LearningCohortSelector.Measure.SCORE_DISTRIBUTION,
-                    "knowledgeRate",LearningCohortSelector.Measure.KNOWLEDGE_RATE);
-            default -> Map.of();
-        };
+        if (group != MetricGroup.EXAM_LEARNING) return Map.of();
+        return Map.of("started",LearningCohortSelector.Measure.STARTED,
+                "completed",LearningCohortSelector.Measure.COMPLETED,"technicalFailure",LearningCohortSelector.Measure.TECHNICAL_FAILURE,
+                "awaitingGrade",LearningCohortSelector.Measure.AWAITING_GRADE,"scoreDistribution",LearningCohortSelector.Measure.SCORE_DISTRIBUTION,
+                "knowledgeRate",LearningCohortSelector.Measure.KNOWLEDGE_RATE);
     }
 
     private static Filter filter(ReportFilter f,LearningCohortSelector.Measure key) {
@@ -51,37 +46,22 @@ final class ReportLearning {
         for (var e:keys.entrySet()) {
             var key=e.getKey();
             if (f.platform()!=null || f.product()!=null || f.voucherId()!=null) {
-                put(totals,key,new ReportSnapshotReader.Measure(Availability.NOT_APPLICABLE,null,"UNSUPPORTED_SELLING_DIMENSION"),null);
+                totals.put(key,new ReportSnapshotReader.Measure(Availability.NOT_APPLICABLE,null,"UNSUPPORTED_SELLING_DIMENSION"));
                 continue;
             }
             var selection=filter(f,e.getValue());
             var pinned=service==null ? Optional.<Receipt>empty() : service.pin(selection);
             if (pinned.isEmpty()) {
-                put(totals,key,new ReportSnapshotReader.Measure(Availability.SOURCE_UNAVAILABLE,null,"NO_VERIFIED_COHORT"),null);
+                totals.put(key,new ReportSnapshotReader.Measure(Availability.SOURCE_UNAVAILABLE,null,"NO_VERIFIED_COHORT"));
                 continue;
             }
             var receipt=pinned.get();
             if (!owner.equals(receipt.binding().owner()) || !selection.equals(receipt.binding().filter())) throw new ForbiddenException();
             var reading=service.read(selection,receipt);
             var measure=project(reading,e.getValue(),snapshot,receipt);
-            put(totals,key,measure,reading.issuance());
+            totals.put(key,measure);
             if (discloses(measure)) receipts.put(key,receipt);
         }
-    }
-
-    private static void put(Map<String,ReportSnapshotReader.Measure> totals,String key,
-                            ReportSnapshotReader.Measure measure,Issuance issuance) {
-        totals.put(key,measure);
-        if (!key.equals("issuedGrants")) return;
-        if (discloses(measure) && issuance==null) throw new ReportSnapshotExpiredException();
-        var origins=Map.of("purchaseGrants",Origin.PURCHASE,
-                "classGrants",Origin.CLASS,
-                "compensationGrants",Origin.COMPENSATION);
-        origins.forEach((k,v) -> totals.put(k,issuance==null ? measure : issuedCount(issuance.byOrigin().getOrDefault(v,0L))));
-        totals.put("allowedAttempts",issuance==null ? measure : issuedCount(issuance.allowedAttempts()));
-    }
-    private static ReportSnapshotReader.Measure issuedCount(long n) {
-        return new ReportSnapshotReader.Measure(n==0 ? Availability.CONFIRMED_ZERO : Availability.DATA,n,"AT_OFFICIAL_COHORT");
     }
 
     void verify(Session owner,Summary saved,String raw,ObjectMapper json,boolean forExport) {
@@ -106,11 +86,6 @@ final class ReportLearning {
             var reading=service.read(selection,receipt);
             var replayed=project(reading,e.getValue(),saved.snapshotId(),receipt);
             if (!Objects.equals(original,replayed)) throw new ReportSnapshotExpiredException();
-            if ("issuedGrants".equals(e.getKey()) && saved.totals().containsKey("allowedAttempts")) {
-                var checked=new HashMap<String,ReportSnapshotReader.Measure>();
-                put(checked,e.getKey(),replayed,reading.issuance());
-                if (!saved.totals().entrySet().containsAll(checked.entrySet())) throw new ReportSnapshotExpiredException();
-            }
         }
     }
 

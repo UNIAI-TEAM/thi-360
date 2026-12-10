@@ -54,19 +54,16 @@ class ReportLearningReconciliationIT extends AbstractAttemptDsIT {
         }
         @Override public Optional<Envelope> authorized(Binding b,Owner domain,SourceRef original,SourceRef parent) {
             if (!b.owner().equals(owner)) return Optional.empty();
-            boolean issuance=b.filter().measure()==Measure.ISSUED_GRANTS;
-            boolean usage=b.filter().measure()==Measure.USED_ATTEMPTS;
-            if ((usage || issuance) && (domain!=Owner.MONEY || parent!=null)) return Optional.empty();
-            if (!issuance && !usage && (decision==null || (b.filter().measure()!=Measure.SCORE_DISTRIBUTION
-                    && b.filter().measure()!=Measure.KNOWLEDGE_RATE))) return Optional.empty();
+            if (decision==null || (b.filter().measure()!=Measure.SCORE_DISTRIBUTION
+                    && b.filter().measure()!=Measure.KNOWLEDGE_RATE)) return Optional.empty();
             if (original!=null) return Optional.ofNullable(history.get(original.revision()));
             try {
                 var rev=UUID.randomUUID().toString();
                 var members=domain==Owner.EXAM ? List.of(decision) : List.<Member>of();
-                var grants=domain==Owner.MONEY && (!usage || use!=null) ? current : List.<Grant>of();
-                var uses=domain==Owner.MONEY && !issuance && use!=null ? List.of(use) : List.<Use>of();
+                var grants=domain==Owner.MONEY ? current : List.<Grant>of();
+                var uses=domain==Owner.MONEY && use!=null ? List.of(use) : List.<Use>of();
                 var manifest=new Manifest(1,domain,b,rev,parent,b.filter().from(),b.filter().until(),true,
-                        domain==Owner.EXAM ? members.size() : usage ? uses.size() : grants.size(),members,grants,uses);
+                        domain==Owner.EXAM ? members.size() : grants.size(),members,grants,uses);
                 var msg=json.writeValueAsBytes(manifest);
                 var sig=Signature.getInstance("Ed25519"); sig.initSign(keys.get(domain).getPrivate());sig.update(msg);
                 var envelope=new Envelope("fixture",msg,sig.sign());
@@ -79,39 +76,164 @@ class ReportLearningReconciliationIT extends AbstractAttemptDsIT {
     @Autowired Issuer issuer;
     @Autowired GrantUsageEvidence facts;
     @Autowired OperationsAccess access;
+    @Autowired vn.unicom.thi360.commerce.spi.EntitlementPort entitlements;
 
-    @Test void realGrantReconcilesAtItsOwnDayAndRetainedM1CannotGainLateMembership() {
-        var user=createStudent("report-grant");
-        var owner=new Session(user,Realm.APP,"report-learning-fixture");
-        issuer.owner=owner;issuer.current=List.of();issuer.decision=null;issuer.use=null;issuer.history.clear();
+    @Test void commerceGrantsAggregateDirectlyAcrossOriginsUsageStatesOngoingPeriodExamFilterAndSavedSnapshots() throws Exception {
+        var zone = ZoneId.of(ReportFilter.ZONE);
+        var user = createStudent("report-grant");
+        var owner = new Session(user, Realm.APP, "report-learning-fixture");
+        issuer.owner = owner; issuer.current = List.of(); issuer.decision = null; issuer.use = null; issuer.history.clear();
         when(access.currentSession()).thenReturn(owner);
-        when(access.reportGroups(owner)).thenReturn(Set.of(MetricGroup.COMMERCE,MetricGroup.EXAM_LEARNING));
+        when(access.reportGroups(owner)).thenReturn(Set.of(MetricGroup.COMMERCE, MetricGroup.EXAM_LEARNING));
         when(access.scopeVersion(owner)).thenReturn(7L);
-        var first=grant(user,"DS-HSA-PART-MATH-MINI",3,List.of());
-        var actual=facts.grant(first.grantId()).orElseThrow();
-        assertEquals(3,actual.allowedAttempts());
-        var day=actual.grantedAt().atZone(ZoneId.of(ReportFilter.ZONE)).toLocalDate();
-        mutableClock.setAt(day.plusDays(2).atStartOfDay(ZoneId.of(ReportFilter.ZONE)).toInstant());
-        var f=new ReportFilter(MetricGroup.COMMERCE,day,day,ReportFilter.ZONE,null,null,null,null,null,null);
-        var m1=reports.apply(f);
-        assertEquals(ReportSnapshotReader.Availability.CONFIRMED_ZERO,m1.totals().get("issuedGrants").availability());
-        // Late observation for the same historical period; the pinned empty cohort is unchanged.
-        issuer.current=List.of(new LearningCohortAuthority.Grant(actual.grantId(),actual.examId(),actual.examVersion(),
-                actual.origin(),actual.originId(),actual.grantedAt()));
-        var m2=reports.apply(f);
-        assertEquals(1L,m2.totals().get("issuedGrants").value().longValue());
-        assertEquals(3L,m2.totals().get("allowedAttempts").value());
-        assertEquals(0L,m2.totals().get("usedAttempts").value());
-        assertEquals(0L,m1.totals().get("allowedAttempts").value());
-        assertEquals(1L,java.util.stream.Stream.of("purchaseGrants","classGrants","compensationGrants")
-                .mapToLong(k->m2.totals().get(k).value()).sum());
-        assertEquals(m1,reports.summary(m1.snapshotId()));
-        assertEquals(m2,reports.summary(m2.snapshotId()));
-        assertFalse(m2.toString().contains(actual.grantId().toString()));
-        var exam=new ReportFilter(MetricGroup.EXAM_LEARNING,day,day,ReportFilter.ZONE,null,null,null,null,null,null);
-        assertEquals(ReportSnapshotReader.Availability.SOURCE_UNAVAILABLE,reports.apply(exam).totals().get("started").availability());
-        issuer.history.clear();
-        assertThrows(ReportSnapshotExpiredException.class,()->reports.summary(m1.snapshotId()));
+
+        // 1. Confirmed zero on an empty period (no manifest/authority needed).
+        var emptyDay = LocalDate.of(2024, 1, 15);
+        mutableClock.setAt(emptyDay.atTime(10, 0).atZone(zone).toInstant());
+        var emptyFilter = new ReportFilter(MetricGroup.COMMERCE, emptyDay, emptyDay, ReportFilter.ZONE,
+                null, null, null, null, null, null);
+        var zero = reports.apply(emptyFilter);
+        for (String key : List.of("issuedGrants", "purchaseGrants", "classGrants", "compensationGrants", "allowedAttempts", "usedAttempts")) {
+            assertEquals(ReportSnapshotReader.Availability.CONFIRMED_ZERO, zero.totals().get(key).availability(), key);
+            assertEquals(0L, zero.totals().get(key).value(), key);
+        }
+        assertNotNull(zero.watermarks().get("grants").asOf());
+
+        // 2. Ongoing period (now < until): capture M1 with 1 PURCHASE grant (3 attempts), then add CLASS + COMPENSATION + USED + RESERVED + RELEASED.
+        var periodStart = LocalDate.of(2026, 7, 1);
+        var periodEnd = LocalDate.of(2026, 7, 31);
+        var midMonth = LocalDate.of(2026, 7, 10).atTime(9, 0).atZone(zone).toInstant();
+        mutableClock.setAt(midMonth);
+        var purchaseGrant = grant(user, "DS-HSA-PART-MATH-MINI", 3, List.of());
+        var actualPurchase = facts.grant(purchaseGrant.grantId()).orElseThrow();
+        assertEquals(3, actualPurchase.allowedAttempts());
+        var examA = actualPurchase.examId();
+
+        var ongoingFilter = new ReportFilter(MetricGroup.COMMERCE, periodStart, periodEnd, ReportFilter.ZONE,
+                null, null, null, null, null, null);
+        var m1 = reports.apply(ongoingFilter);
+        assertEquals(ReportSnapshotReader.Availability.DATA, m1.totals().get("issuedGrants").availability());
+        assertEquals(1L, m1.totals().get("issuedGrants").value());
+        assertEquals(1L, m1.totals().get("purchaseGrants").value());
+        assertEquals(0L, m1.totals().get("classGrants").value());
+        assertEquals(ReportSnapshotReader.Availability.CONFIRMED_ZERO, m1.totals().get("classGrants").availability());
+        assertEquals(0L, m1.totals().get("compensationGrants").value());
+        assertEquals(3L, m1.totals().get("allowedAttempts").value());
+        assertEquals(0L, m1.totals().get("usedAttempts").value());
+        assertEquals(ReportSnapshotReader.Availability.CONFIRMED_ZERO, m1.totals().get("usedAttempts").availability());
+        assertFalse(m1.toString().contains(actualPurchase.grantId().toString()));
+
+        // Start + submit one attempt on examA (USED), start another (RESERVED - must not count), and reserve+release a third (RELEASED - must not count).
+        mutableClock.setAt(midMonth.plusSeconds(60));
+        var usedAttempt = startAndAwaitOpen(user, UUID.randomUUID().toString(), purchaseGrant.entitlementId(), null).getId();
+        var usedSession = claimSession(user, usedAttempt);
+        assertEquals(200, performSubmit(user, usedAttempt, UUID.randomUUID().toString(), usedSession,
+                new SubmitAttemptRequest(List.of())).getResponse().getStatus());
+
+        mutableClock.setAt(midMonth.plusSeconds(120));
+        var reservedAttempt = startAndAwaitOpen(user, UUID.randomUUID().toString(), purchaseGrant.entitlementId(), null).getId();
+        assertTrue(facts.usedByAttempt(reservedAttempt).isEmpty());
+
+        var releasedAttempt = UUID.randomUUID();
+        entitlements.reserve(user, purchaseGrant.entitlementId(), releasedAttempt);
+        entitlements.release(releasedAttempt);
+
+        // Compensation grant (1 attempt on examA).
+        mutableClock.setAt(midMonth.plusSeconds(180));
+        var compensation = entitlements.compensate(usedAttempt, UUID.randomUUID(), "UNI-3193 fixture");
+
+        // Class grant (2 attempts on a different examB) + one future-dated grant beyond current clock cut.
+        var examB = UUID.randomUUID();
+        var classEntitlement = UUID.randomUUID();
+        var classId = UUID.randomUUID();
+        var assignmentId = UUID.randomUUID();
+        var classGrantId = UUID.randomUUID();
+        jdbc.update("INSERT INTO commerce.entitlement(id,user_id,exam_id,source,source_ref,attempts_total) VALUES(?,?,?,'CLASS',?,2)",
+                classEntitlement, user, examB, classId);
+        jdbc.update("""
+                INSERT INTO commerce.class_exam_assignment(id,class_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted,assigned_by)
+                VALUES(?,?,?,1,'CLS-FX','Class fixture',2,?)
+                """, assignmentId, classId, examB, UUID.randomUUID());
+        jdbc.update("""
+                INSERT INTO commerce.entitlement_grant(id,entitlement_id,exam_id,exam_version_no,kind,class_assignment_id,attempts,granted_at,granted_by)
+                VALUES(?,?,?,1,'CLASS',?,2,?,'SYSTEM')
+                """, classGrantId, classEntitlement, examB, assignmentId, java.sql.Timestamp.from(midMonth.plusSeconds(180)));
+
+        var futureAssignmentId = UUID.randomUUID();
+        var futureGrantId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO commerce.class_exam_assignment(id,class_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted,assigned_by)
+                VALUES(?,?,?,1,'CLS-FUT','Future fixture',5,?)
+                """, futureAssignmentId, classId, examB, UUID.randomUUID());
+        jdbc.update("""
+                INSERT INTO commerce.entitlement_grant(id,entitlement_id,exam_id,exam_version_no,kind,class_assignment_id,attempts,granted_at,granted_by)
+                VALUES(?,?,?,1,'CLASS',?,5,?,'SYSTEM')
+                """, futureGrantId, classEntitlement, examB, futureAssignmentId, java.sql.Timestamp.from(midMonth.plusSeconds(3600)));
+
+        // Re-apply ongoing period: includes PURCHASE (3) + COMPENSATION (1) + CLASS (2) = 3 grants, 6 allowed attempts, 1 used attempt; excludes RESERVED, RELEASED, and future grant.
+        var m2 = reports.apply(ongoingFilter);
+        assertEquals(3L, m2.totals().get("issuedGrants").value());
+        assertEquals(1L, m2.totals().get("purchaseGrants").value());
+        assertEquals(1L, m2.totals().get("classGrants").value());
+        assertEquals(1L, m2.totals().get("compensationGrants").value());
+        assertEquals(6L, m2.totals().get("allowedAttempts").value());
+        assertEquals(1L, m2.totals().get("usedAttempts").value());
+        assertFalse(m2.toString().contains(compensation.grantId().toString()));
+        assertFalse(m2.toString().contains(classGrantId.toString()));
+
+        // Reopening M1 keeps its original saved snapshot numbers (does NOT recompute to M2).
+        assertEquals(m1, reports.summary(m1.snapshotId()));
+        assertEquals(1L, reports.summary(m1.snapshotId()).totals().get("issuedGrants").value());
+        assertEquals(0L, reports.summary(m1.snapshotId()).totals().get("usedAttempts").value());
+        assertEquals(m2, reports.summary(m2.snapshotId()));
+
+        // 3. Filter by examId: examA sees PURCHASE + COMPENSATION (2 grants, 4 attempts, 1 used); examB sees CLASS (1 grant, 2 attempts, 0 used).
+        var filterExamA = new ReportFilter(MetricGroup.COMMERCE, periodStart, periodEnd, ReportFilter.ZONE,
+                null, null, null, null, null, new ReportFilter.Dimensions(examA, null, null, null, null));
+        var byExamA = reports.apply(filterExamA);
+        assertEquals(2L, byExamA.totals().get("issuedGrants").value());
+        assertEquals(1L, byExamA.totals().get("purchaseGrants").value());
+        assertEquals(0L, byExamA.totals().get("classGrants").value());
+        assertEquals(1L, byExamA.totals().get("compensationGrants").value());
+        assertEquals(4L, byExamA.totals().get("allowedAttempts").value());
+        assertEquals(1L, byExamA.totals().get("usedAttempts").value());
+        assertEquals(ReportSnapshotReader.Availability.NOT_APPLICABLE, byExamA.totals().get("net").availability());
+
+        var filterExamB = new ReportFilter(MetricGroup.COMMERCE, periodStart, periodEnd, ReportFilter.ZONE,
+                null, null, null, null, null, new ReportFilter.Dimensions(examB, null, null, null, null));
+        var byExamB = reports.apply(filterExamB);
+        assertEquals(1L, byExamB.totals().get("issuedGrants").value());
+        assertEquals(0L, byExamB.totals().get("purchaseGrants").value());
+        assertEquals(1L, byExamB.totals().get("classGrants").value());
+        assertEquals(0L, byExamB.totals().get("compensationGrants").value());
+        assertEquals(2L, byExamB.totals().get("allowedAttempts").value());
+        assertEquals(0L, byExamB.totals().get("usedAttempts").value());
+
+        // 4. Unsupported dimensions stay NOT_APPLICABLE without guessing.
+        var withSellingDim = new ReportFilter(MetricGroup.COMMERCE, periodStart, periodEnd, ReportFilter.ZONE,
+                vn.unicom.thi360.reporting.ledger.LedgerProjection.Channel.WEB, null, null, null, null, null);
+        var sellingRes = reports.apply(withSellingDim);
+        assertEquals(ReportSnapshotReader.Availability.NOT_APPLICABLE, sellingRes.totals().get("issuedGrants").availability());
+        assertEquals("UNSUPPORTED_SELLING_DIMENSION", sellingRes.totals().get("issuedGrants").reason());
+        assertEquals(ReportSnapshotReader.Availability.NOT_APPLICABLE, sellingRes.totals().get("usedAttempts").availability());
+
+        var withUnsupportedDim = new ReportFilter(MetricGroup.COMMERCE, periodStart, periodEnd, ReportFilter.ZONE,
+                null, null, null, null, null, new ReportFilter.Dimensions(examA, null, "FULL", null, null));
+        var unsupportedRes = reports.apply(withUnsupportedDim);
+        assertEquals(ReportSnapshotReader.Availability.NOT_APPLICABLE, unsupportedRes.totals().get("issuedGrants").availability());
+        assertEquals("UNSUPPORTED_DIMENSION", unsupportedRes.totals().get("issuedGrants").reason());
+        assertEquals(ReportSnapshotReader.Availability.NOT_APPLICABLE, unsupportedRes.totals().get("usedAttempts").availability());
+
+        // 5. EXAM_LEARNING path remains intact (still unavailable without cohort decision).
+        var examLearning = new ReportFilter(MetricGroup.EXAM_LEARNING, periodStart, periodStart, ReportFilter.ZONE,
+                null, null, null, null, null, null);
+        assertEquals(ReportSnapshotReader.Availability.SOURCE_UNAVAILABLE,
+                reports.apply(examLearning).totals().get("started").availability());
+
+        // 6. Scope enforcement: EXAM_LEARNING-only cannot apply or reopen COMMERCE snapshot.
+        when(access.reportGroups(owner)).thenReturn(Set.of(MetricGroup.EXAM_LEARNING));
+        assertThrows(vn.unicom.thi360.shared.api.ForbiddenException.class, () -> reports.apply(ongoingFilter));
+        assertThrows(vn.unicom.thi360.shared.api.ForbiddenException.class, () -> reports.summary(m1.snapshotId()));
     }
 
     @Autowired OfficialGradeSource gradeSource;

@@ -14,7 +14,7 @@ import vn.unicom.thi360.reporting.metric.LearningCohortSelector.SourceRef;
  * inferred from the presence of a table or from membership in a reporting permission group.
  * On every call authorize THIS session for THIS domain and audience before returning any envelope.
  * A null original requests a new cut; otherwise retrieve the original immutable revision only.
- * MONEY uses the exact EXAM parent ref for corroboration, or null for its own GRANT census.
+ * MONEY uses the exact EXAM parent ref for corroboration.
  */
 public interface LearningCohortAuthority {
     enum Owner { EXAM, MONEY }
@@ -23,10 +23,8 @@ public interface LearningCohortAuthority {
     record Grant(UUID id,UUID examId,int examVersion,Origin origin,UUID originId,Instant issuedAt) {}
     record Use(UUID attemptId,UUID id,UUID grantId,Instant usedAt,long version) {}
     /** Complete means the exact measure, filters and current authorized audience including exclusions.
-     * For EXAM, members are all and only eligible original attempts. For MONEY references, grants
+     * For EXAM, members are all and only eligible original attempts. For MONEY corroboration, grants
      * cover precisely their original grants; uses cover retained terminal uses as of the same cut.
-     * A MONEY-only USED_ATTEMPTS manifest counts terminal uses by usedAt in the requested window;
-     * grants are exactly their parents, including older grants. ISSUED_GRANTS counts grants by issuedAt.
      * The source must refuse if it cannot establish coverage, including historical gaps.
      */
     record Manifest(int format,Owner owner,Binding binding,String revision,SourceRef parent,

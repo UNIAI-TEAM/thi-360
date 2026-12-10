@@ -28,7 +28,7 @@ import vn.unicom.thi360.shared.api.UnauthenticatedException;
 @Service
 @Transactional(readOnly=true,propagation=Propagation.REQUIRES_NEW,isolation=Isolation.REPEATABLE_READ)
 public class LearningCohortSelector {
-    public enum Measure { ISSUED_GRANTS, USED_ATTEMPTS, STARTED, COMPLETED, TECHNICAL_FAILURE, AWAITING_GRADE, SCORE_DISTRIBUTION, KNOWLEDGE_RATE }
+    public enum Measure { STARTED, COMPLETED, TECHNICAL_FAILURE, AWAITING_GRADE, SCORE_DISTRIBUTION, KNOWLEDGE_RATE }
     public record Filter(Measure measure,Dataset dataset,Instant from,Instant until,UUID examId,UUID productVersionId,
                          String form,UUID subjectId,String status) {}
     public record Binding(Session owner,long scopeVersion,Filter filter,Instant asOf) {}
@@ -38,14 +38,7 @@ public class LearningCohortSelector {
     public enum Reason { NONE, DENIED, SOURCE_UNAVAILABLE, LOST_CUT, UNSUPPORTED_FILTER, NO_PUBLISHED_RULE }
     public record ScoreBucket(OfficialGradeEvidence.Scale scale,BigDecimal display,long attempts) {}
     public record Sample(long questions,long attempts,long ungraded,Map<Outcome,Long> outcomes) {}
-    public record Issuance(long allowedAttempts,Map<GrantUsageEvidence.Origin,Long> byOrigin) {
-        public Issuance { byOrigin=Map.copyOf(byOrigin); }
-    }
-    public record Reading(State state,Long count,List<ScoreBucket> distribution,Sample observed,Reason reason,Issuance issuance) {
-        public Reading(State state,Long count,List<ScoreBucket> distribution,Sample observed,Reason reason) {
-            this(state,count,distribution,observed,reason,null);
-        }
-    }
+    public record Reading(State state,Long count,List<ScoreBucket> distribution,Sample observed,Reason reason) {}
     private record Page(Manifest doc,SourceRef ref) {}
     private record Checked(Receipt receipt,Reading reading) {}
     private static final int MAX=500;
@@ -86,32 +79,27 @@ public class LearningCohortSelector {
 
     private Checked check(Filter f, Receipt saved) {
         if (!supported(f)) return deny(Reason.UNSUPPORTED_FILTER);
-        boolean moneyOnly = moneyOnly(f.measure());
-        var group = moneyOnly ? MetricGroup.COMMERCE : MetricGroup.EXAM_LEARNING;
+        var group = MetricGroup.EXAM_LEARNING;
         try {
             var owner = access.currentSession();
             long version = access.scopeVersion(owner);
             if (!access.reportGroups(owner).contains(group)) return deny(Reason.DENIED);
-            if (saved != null && !savedFor(saved, f, owner, version, moneyOnly)) return deny(Reason.DENIED);
+            if (saved != null && !savedFor(saved, f, owner, version)) return deny(Reason.DENIED);
             var b = saved == null ? new Binding(owner, version, f, clock.instant()) : saved.binding();
             if (b.asOf() == null || b.asOf().isBefore(f.until()) || authorities.isEmpty()) {
                 return deny(Reason.SOURCE_UNAVAILABLE);
             }
-            var exam = moneyOnly ? null : page(b, Owner.EXAM, saved == null ? null : saved.exam(), null);
-            var money = page(b, Owner.MONEY, saved == null ? null : saved.money(), moneyOnly ? null : exam.ref());
+            var exam = page(b, Owner.EXAM, saved == null ? null : saved.exam(), null);
+            var money = page(b, Owner.MONEY, saved == null ? null : saved.money(), exam.ref());
             var value = compute(f, b.asOf(), exam, money);
             if (!stillAuthorized(owner, group, version)) return deny(Reason.DENIED);
-            return new Checked(new Receipt(1, b, moneyOnly ? null : exam.ref(), money.ref()), value);
+            return new Checked(new Receipt(1, b, exam.ref(), money.ref()), value);
         } catch (ForbiddenException | UnauthenticatedException denied) {
             return deny(Reason.DENIED);
         } catch (InvalidEvidence | IOException | GeneralSecurityException | DataAccessException
                 | IllegalStateException failure) {
             return deny(saved == null ? Reason.SOURCE_UNAVAILABLE : Reason.LOST_CUT);
         }
-    }
-
-    private static boolean moneyOnly(Measure measure) {
-        return measure == Measure.ISSUED_GRANTS || measure == Measure.USED_ATTEMPTS;
     }
 
     private static boolean supported(Filter f) {
@@ -122,9 +110,8 @@ public class LearningCohortSelector {
     }
 
     /** A saved receipt replays only for the same owner, scope version, filter and source shape. */
-    private static boolean savedFor(Receipt saved, Filter f, Session owner, long version, boolean moneyOnly) {
-        return saved.format() == 1 && saved.binding() != null && saved.money() != null
-                && (saved.exam() == null) == moneyOnly
+    private static boolean savedFor(Receipt saved, Filter f, Session owner, long version) {
+        return saved.format() == 1 && saved.binding() != null && saved.exam() != null && saved.money() != null
                 && f.equals(saved.binding().filter())
                 && owner.equals(saved.binding().owner())
                 && version == saved.binding().scopeVersion();
@@ -147,7 +134,7 @@ public class LearningCohortSelector {
         valid(verifier.verify(envelope.signature()));
         var m = json.readValue(bytes, Manifest.class);
         valid(covers(m, b, owner, parent));
-        valid(sized(m, b, owner));
+        valid(sized(m, owner));
         var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         var ref = new SourceRef(m.revision(), digest);
         valid(original == null || original.equals(ref));
@@ -169,62 +156,40 @@ public class LearningCohortSelector {
                 && !m.coveredUntil().isAfter(b.asOf());
     }
 
-    private static boolean sized(Manifest m, Binding b, Owner owner) {
+    private static boolean sized(Manifest m, Owner owner) {
         if (m.members() == null || m.grants() == null || m.uses() == null) return false;
         if (m.total() < 0 || m.total() > MAX || m.members().size() > MAX || m.grants().size() > MAX
                 || m.uses().size() > MAX) return false;
         if (owner == Owner.EXAM) {
             return m.grants().isEmpty() && m.uses().isEmpty() && m.total() == m.members().size();
         }
-        int expected = b.filter().measure() == Measure.USED_ATTEMPTS ? m.uses().size() : m.grants().size();
-        return m.members().isEmpty() && m.total() == expected;
+        return m.members().isEmpty() && m.total() == m.grants().size();
     }
 
     private Reading compute(Filter f, Instant at, Page exam, Page money) {
         var items = new HashMap<UUID, Member>();
         var originals = new HashSet<UUID>();
-        if (exam != null) {
-            boolean graded = f.measure() == Measure.SCORE_DISTRIBUTION || f.measure() == Measure.KNOWLEDGE_RATE;
-            for (var m : exam.doc().members()) {
-                valid(m != null && m.attemptId() != null && m.grantId() != null && m.eventId() != null
-                        && inside(f, m.effectiveAt()) && items.putIfAbsent(m.attemptId(), m) == null);
-                valid(graded == (m.decisionId() != null));
-                originals.add(m.grantId());
-            }
+        boolean graded = f.measure() == Measure.SCORE_DISTRIBUTION || f.measure() == Measure.KNOWLEDGE_RATE;
+        for (var m : exam.doc().members()) {
+            valid(m != null && m.attemptId() != null && m.grantId() != null && m.eventId() != null
+                    && inside(f, m.effectiveAt()) && items.putIfAbsent(m.attemptId(), m) == null);
+            valid(graded == (m.decisionId() != null));
+            originals.add(m.grantId());
         }
-        boolean usedPeriod = f.measure() == Measure.USED_ATTEMPTS;
         var grantIds = new HashSet<UUID>();
-        long allowedAttempts = 0;
-        var byOrigin = new EnumMap<GrantUsageEvidence.Origin, Long>(GrantUsageEvidence.Origin.class);
         for (var g : money.doc().grants()) {
             valid(g != null && g.id() != null && grantIds.add(g.id()) && listedGrant(f, at, g));
             var actual = grants.grant(g.id()).orElseThrow(InvalidEvidence::new);
             valid(sameGrant(g, actual));
-            if (exam == null && !usedPeriod) {
-                valid(inside(f, g.issuedAt()) && actual.allowedAttempts() >= 0);
-                allowedAttempts += actual.allowedAttempts();
-                byOrigin.merge(actual.origin(), 1L, Long::sum);
-            }
         }
         var uses = new HashMap<UUID, Use>();
-        var usedGrants = new HashSet<UUID>();
         for (var u : money.doc().uses()) {
             valid(u != null && u.attemptId() != null && u.grantId() != null
-                    && usedBy(f, u, usedPeriod, grantIds, items)
+                    && usedBy(u, items)
                     && u.id() != null && u.usedAt() != null && !u.usedAt().isAfter(at)
                     && uses.putIfAbsent(u.attemptId(), u) == null);
-            usedGrants.add(u.grantId());
             var actual = grants.usedByAttempt(u.attemptId()).orElseThrow(InvalidEvidence::new);
             valid(sameUse(u, actual));
-        }
-        if (usedPeriod) {
-            valid(usedGrants.equals(grantIds));
-            return count(uses.size());
-        }
-        if (exam == null) {
-            var state = grantIds.isEmpty() ? State.CONFIRMED_ZERO : State.DATA;
-            return new Reading(state, (long) grantIds.size(), List.of(), null, Reason.NONE,
-                    new Issuance(allowedAttempts, byOrigin));
         }
         valid(grantIds.equals(originals));
         return members(f, at, exam, uses, items.size());
@@ -242,9 +207,8 @@ public class LearningCohortSelector {
                 && listed.originId().equals(actual.originId()) && listed.issuedAt().equals(actual.grantedAt());
     }
 
-    /** A period use belongs to a listed grant; an exam use belongs to the member's own grant. */
-    private static boolean usedBy(Filter f, Use u, boolean usedPeriod, Set<UUID> grantIds, Map<UUID, Member> items) {
-        if (usedPeriod) return grantIds.contains(u.grantId()) && inside(f, u.usedAt());
+    /** An exam use belongs to the member's own grant. */
+    private static boolean usedBy(Use u, Map<UUID, Member> items) {
         return items.containsKey(u.attemptId()) && items.get(u.attemptId()).grantId().equals(u.grantId());
     }
 
@@ -289,7 +253,6 @@ public class LearningCohortSelector {
                         else ungraded++;
                     }
                 }
-                default -> throw new InvalidEvidence();
             }
         }
         if (f.measure() == Measure.KNOWLEDGE_RATE) {

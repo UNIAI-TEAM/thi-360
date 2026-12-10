@@ -93,11 +93,6 @@ class LearningCohortSelectorTest {
         docs.missingGrant=true;assertTrue(reader.pin(base).isEmpty());docs.missingGrant=false;
         docs.wrongParent=true;assertTrue(reader.pin(base).isEmpty());
     }
-    @Test void commerceOwnsGrantCensusAndExamGroupAloneCannotReadIt() {
-        var f=measure(Measure.ISSUED_GRANTS);var r=reader.pin(f).orElseThrow();assertNull(r.exam());
-        assertEquals(1L,reader.read(f,r).count());
-        when(access.reportGroups(user)).thenReturn(Set.of(MetricGroup.EXAM_LEARNING));assertEquals(Reason.DENIED,reader.read(f,r).reason());
-    }
     @Test void frozenDecisionPreservesActualZeroAndNoRuleNeverYieldsRatio() {
         var scale=new OfficialGradeEvidence.Scale(exam,1,"A","FULL",null,null,Set.of(),"RAW",BigDecimal.TEN,BigDecimal.TEN);
         var question=new OfficialGradeEvidence.Question(1,Optional.of(Outcome.WRONG));

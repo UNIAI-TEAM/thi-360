@@ -1,16 +1,26 @@
 package vn.unicom.thi360.commerce.metricfeed;
 
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.commerce.metricfeed.spi.GrantUsageEvidence;
 
 @Repository
 class JdbcGrantUsageEvidence implements GrantUsageEvidence {
     private final JdbcClient db;
+    private final Clock clock;
 
-    JdbcGrantUsageEvidence(JdbcClient db) { this.db = db; }
+    JdbcGrantUsageEvidence(JdbcClient db, Clock clock) {
+        this.db = db;
+        this.clock = clock;
+    }
 
     @Override
     public Optional<Grant> grant(UUID id) {
@@ -34,5 +44,70 @@ class JdbcGrantUsageEvidence implements GrantUsageEvidence {
                 """).param("id", id).query((row, n) -> new Used(row.getObject("id", UUID.class),
                         row.getObject("grant_id", UUID.class), row.getObject("attempt_id", UUID.class),
                         row.getTimestamp("updated_at").toInstant(), row.getLong("version"))).optional();
+    }
+
+    private record GrantCounts(long issuedGrants, long purchaseGrants, long classGrants,
+                               long compensationGrants, long allowedAttempts) {}
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PeriodSummary summarizePeriod(PeriodFilter filter) {
+        Objects.requireNonNull(filter, "filter");
+        Instant asOf = clock.instant();
+        Timestamp from = Timestamp.from(filter.from());
+        Timestamp until = Timestamp.from(filter.until());
+        Timestamp cut = Timestamp.from(asOf);
+
+        String grantSql = """
+                SELECT COUNT(*) AS issued_grants,
+                       COUNT(*) FILTER (WHERE kind = 'PURCHASE') AS purchase_grants,
+                       COUNT(*) FILTER (WHERE kind = 'CLASS') AS class_grants,
+                       COUNT(*) FILTER (WHERE kind = 'COMPENSATION') AS compensation_grants,
+                       COALESCE(SUM(attempts), 0) AS allowed_attempts
+                FROM commerce.entitlement_grant
+                WHERE granted_at >= :from
+                  AND granted_at < :until
+                  AND granted_at <= :asOf
+                """ + (filter.examId() != null ? " AND exam_id = :examId" : "");
+        var grantQuery = db.sql(grantSql)
+                .param("from", from)
+                .param("until", until)
+                .param("asOf", cut);
+        if (filter.examId() != null) {
+            grantQuery = grantQuery.param("examId", filter.examId());
+        }
+        GrantCounts counts = grantQuery.query((row, n) -> new GrantCounts(
+                row.getLong("issued_grants"),
+                row.getLong("purchase_grants"),
+                row.getLong("class_grants"),
+                row.getLong("compensation_grants"),
+                row.getLong("allowed_attempts"))).single();
+
+        String usageSql = """
+                SELECT COUNT(*) AS used_attempts
+                FROM commerce.entitlement_usage u
+                """ + (filter.examId() != null ? "JOIN commerce.entitlement_grant g ON g.id = u.grant_id\n" : "") + """
+                WHERE u.state = 'USED'
+                  AND u.updated_at >= :from
+                  AND u.updated_at < :until
+                  AND u.updated_at <= :asOf
+                """ + (filter.examId() != null ? "AND g.exam_id = :examId" : "");
+        var usageQuery = db.sql(usageSql)
+                .param("from", from)
+                .param("until", until)
+                .param("asOf", cut);
+        if (filter.examId() != null) {
+            usageQuery = usageQuery.param("examId", filter.examId());
+        }
+        long usedAttempts = usageQuery.query(Long.class).single();
+
+        return new PeriodSummary(
+                counts.issuedGrants(),
+                counts.purchaseGrants(),
+                counts.classGrants(),
+                counts.compensationGrants(),
+                counts.allowedAttempts(),
+                usedAttempts,
+                asOf);
     }
 }
