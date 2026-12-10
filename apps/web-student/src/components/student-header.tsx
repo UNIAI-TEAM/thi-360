@@ -3,7 +3,7 @@
 import { BrandWordmark, Button, cn, focusRing, LocaleSwitcher, ThemeToggle } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { BookOpen, Compass, History, Receipt, UserRound } from "lucide-react";
+import { BookOpen, ChartLine, Compass, History, Receipt } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { withCallbackUrl } from "@/features/account/account-links";
 import { StudentUserMenu, StudentUserMenuPlaceholder } from "@/features/home/student-user-menu";
@@ -22,13 +22,20 @@ export type HeaderAccount =
   | { kind: "none" }
   | { kind: "user"; session: StudentSession };
 
-/** Mọi mục điều hướng của cả đợt 3 (plan B8): Bài thi của tôi, Lịch sử, Hồ sơ, Đơn của tôi. */
+/** Mục điều hướng của học viên. Hồ sơ nằm trong menu tài khoản (UNI-3149). */
 const NAV_ITEMS = [
   { key: "myExams", href: "/home", icon: BookOpen },
   { key: "history", href: "/history", icon: History },
-  { key: "profile", href: "/account/profile", icon: UserRound },
+  { key: "analysis", href: "/history/analysis", icon: ChartLine },
   { key: "orders", href: "/account/orders", icon: Receipt },
 ] as const;
+
+/** Mục đang mở = mục có đường dẫn khớp dài nhất (Phân tích `/history/analysis` nằm dưới Lịch sử `/history`). */
+function activeNavKey(pathname: string | null) {
+  if (!pathname) return null;
+  const matches = NAV_ITEMS.filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
+  return matches.sort((left, right) => right.href.length - left.href.length)[0]?.key ?? null;
+}
 
 export function StudentHeader({
   account,
@@ -52,7 +59,7 @@ export function StudentHeader({
   const onSupport = pathname?.startsWith("/account/support") ?? false;
   const intakeHref = useSupportHref(studentNav && !onSupport ? account.session.id : null);
   const supportHref = onSupport ? "/account/support" : intakeHref;
-  const ordered = workspace ? [NAV_ITEMS[0], NAV_ITEMS[1], NAV_ITEMS[3], NAV_ITEMS[2]] : NAV_ITEMS;
+  const activeKey = activeNavKey(pathname);
   const exploreActive = pathname === "/";
   return (
     <header className={cn("border-b border-border bg-surface", workspace && "workspace-head")}>
@@ -79,8 +86,8 @@ export function StudentHeader({
         {studentNav && (
           <nav aria-label={t("nav.label")} className={workspace ? "workspace-nav" : "order-last basis-full md:order-none md:basis-auto md:flex-1"}>
             <ul className={workspace ? undefined : "flex flex-wrap gap-1"}>
-              {ordered.map((item) => {
-                const active = pathname === item.href || pathname?.startsWith(`${item.href}/`);
+              {NAV_ITEMS.map((item) => {
+                const active = item.key === activeKey;
                 return (
                   <li key={item.key}>
                     <Link

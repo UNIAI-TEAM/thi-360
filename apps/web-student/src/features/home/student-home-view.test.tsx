@@ -75,8 +75,8 @@ describe("StudentHomeView", () => {
 
     await userEvent.click(menuButton);
     expect(screen.queryByRole("menuitem", { name: "Trang quản trị" })).toBeNull();
-    // UNI-2877: Hồ sơ và Bài thi của tôi đã có trên thanh điều hướng, menu tài khoản không lặp lại.
-    expect(screen.queryByRole("menuitem", { name: "Hồ sơ" })).toBeNull();
+    // UNI-3149: Hồ sơ nằm trong menu tài khoản (không còn trên thanh điều hướng).
+    expect(screen.getByRole("menuitem", { name: "Hồ sơ" })).toHaveAttribute("href", "/account/profile");
     expect(screen.queryByRole("menuitem", { name: "Trang học viên" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Đổi mật khẩu" })).toHaveAttribute(
       "href",

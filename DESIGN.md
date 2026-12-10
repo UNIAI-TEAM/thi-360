@@ -362,7 +362,7 @@ Bổ sung sau đợt nâng cấp các màn (UNI-2581, 2026-11-15):
 - **Nút bật/tắt** nêu trạng thái **một lần**: hoặc nhãn hành động đổi theo trạng thái ("Chuyển sang chế độ tối"), hoặc nhãn cố định kèm `aria-pressed`, không dùng cả hai. Thành phần chung dùng kiểu nhãn đổi theo trạng thái.
 - **Vùng xem trước chỉ để nhìn** (xem trước giao diện) mang `inert` và `aria-hidden`, không nhận focus.
 - **Trang đổi mật khẩu** mở từ menu tài khoản dùng `?source=account-menu` để hiện lối "Quay lại"; luồng bắt buộc đổi mật khẩu không có lối này.
-- **Menu tài khoản** (nút avatar ở thanh trên, cả hai web) chỉ chứa thông tin tài khoản, Đổi mật khẩu và Đăng xuất; không lặp mục đã có trên thanh điều hướng (Bài thi của tôi, Hồ sơ, Trang quản trị khi đang ở web quản trị). Ngoại lệ: tài khoản quản trị ở web học viên không có thanh điều hướng nên menu giữ mục "Trang quản trị".
+- **Menu tài khoản** (nút avatar ở thanh trên, cả hai web) chỉ chứa thông tin tài khoản, Đổi mật khẩu và Đăng xuất; không lặp mục đã có trên thanh điều hướng (Bài thi của tôi, Trang quản trị khi đang ở web quản trị). Ngoại lệ: tài khoản quản trị ở web học viên không có thanh điều hướng nên menu giữ mục "Trang quản trị". **Web học viên (UNI-3149, 10/12):** thanh điều hướng gồm Bài thi của tôi, Lịch sử, Phân tích luyện thi (`/history/analysis`, mục riêng, không còn là tab trong Lịch sử), Đơn của tôi; **Hồ sơ** nằm trong menu tài khoản (mục đầu, chỉ học viên), kèm Hỗ trợ, Đổi mật khẩu, Đăng xuất. Mục đang chọn là mục có đường dẫn khớp dài nhất.
 
 ### 5.14 Màn đợt 2: Ngân hàng câu hỏi, Bài thi và Hàng chờ chấm (API thật)
 

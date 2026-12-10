@@ -849,11 +849,11 @@
   "header": {
     "login": "Sign in",
     "nav": {
+      "analysis": "Practice analysis",
       "history": "History",
       "label": "Main navigation",
       "myExams": "My exams",
-      "orders": "My orders",
-      "profile": "Profile"
+      "orders": "My orders"
     },
     "register": "Register",
     "explore": "Explore",
@@ -1988,6 +1988,7 @@
     "logout": "Sign out",
     "logoutFailed": "Unable to sign out. Please try again.",
     "menuLabel": "Account",
+    "profile": "Profile",
     "trigger": "Account menu"
   },
   "workspace": {
@@ -2125,11 +2126,6 @@
   "analysis": {
     "pageTitle": "Practice analysis",
     "subtitle": "Summary of strengths, focus areas, and progress across scored attempts.",
-    "tabs": {
-      "label": "Attempt history and practice analysis navigation",
-      "history": "Attempt history",
-      "analysis": "Practice analysis"
-    },
     "resultLinks": {
       "viewSubject": "View {subject} analysis",
       "viewExam": "View {examKind} analysis"

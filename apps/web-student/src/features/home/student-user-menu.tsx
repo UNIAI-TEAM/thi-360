@@ -13,7 +13,7 @@ import {
   UserAvatar,
 } from "@thi360/ui";
 import { initialsOf } from "@thi360/web-kit/client";
-import { ChevronDown, Headset, KeyRound, LogOut, ShieldCheck } from "lucide-react";
+import { ChevronDown, Headset, KeyRound, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { CHANGE_PASSWORD_MENU_SOURCE } from "@/features/auth/change-password-view";
@@ -87,6 +87,14 @@ export function StudentUserMenu({
               <ShieldCheck aria-hidden />
               {t("adminPortal")}
             </a>
+          </DropdownMenuItem>
+        )}
+        {session.access === "EXAM" && (
+          <DropdownMenuItem asChild>
+            <Link href="/account/profile">
+              <UserRound aria-hidden />
+              {t("profile")}
+            </Link>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem asChild>

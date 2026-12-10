@@ -45,9 +45,10 @@ async function openMenu() {
 }
 
 describe("StudentUserMenu", () => {
-  it("Hỗ trợ mở liên hệ công khai; không lặp Hồ sơ và Trang học viên", async () => {
+  it("Hồ sơ đứng đầu menu (UNI-3149); Hỗ trợ mở liên hệ công khai; không có Trang học viên", async () => {
     await openMenu();
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Hỗ trợ", "Đổi mật khẩu", "Đăng xuất"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Hồ sơ", "Hỗ trợ", "Đổi mật khẩu", "Đăng xuất"]);
+    expect(screen.getByRole("menuitem", { name: "Hồ sơ" })).toHaveAttribute("href", "/account/profile");
     expect(screen.getByRole("menuitem", { name: "Hỗ trợ" })).toHaveAttribute("href", "/#support");
   });
 

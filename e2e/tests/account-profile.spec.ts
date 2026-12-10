@@ -60,13 +60,15 @@ test.describe("Hồ sơ học viên", () => {
     await expect(page.getByRole("img", { name: "Ảnh đại diện hiện tại" })).toHaveCount(0);
   });
 
-  test("mục Hồ sơ trên thanh đầu trang (AC-19)", async ({ context, page }) => {
+  test("mục Hồ sơ trong menu tài khoản (AC-19, UNI-3149)", async ({ context, page }) => {
     const { cookies } = await createVerifiedAccount("menu");
     await context.addCookies(cookies);
     await page.goto(`${WEB_URL}/home`);
 
-    // UNI-2877: Hồ sơ chỉ nằm trên thanh điều hướng, menu tài khoản không lặp lại.
-    await page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Hồ sơ" }).click();
+    // UNI-3149: Hồ sơ rời thanh điều hướng, nằm trong menu tài khoản.
+    await expect(page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Hồ sơ" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Menu tài khoản" }).click();
+    await page.getByRole("menuitem", { name: "Hồ sơ" }).click();
     await expect(page).toHaveURL(`${WEB_URL}/account/profile`);
     await expect(page.getByRole("heading", { name: "Hồ sơ", level: 1 })).toBeVisible();
   });

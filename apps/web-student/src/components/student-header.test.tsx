@@ -50,7 +50,7 @@ describe("StudentHeader", () => {
     );
   });
 
-  it("đã đăng nhập thấy Bài thi của tôi, Lịch sử, Hồ sơ, Đơn của tôi và menu tài khoản (AC-20)", () => {
+  it("đã đăng nhập thấy Bài thi của tôi, Lịch sử, Phân tích luyện thi, Đơn của tôi và menu tài khoản (AC-20, UNI-3149)", () => {
     nav.pathname = "/home";
     renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} />);
 
@@ -60,12 +60,13 @@ describe("StudentHeader", () => {
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Bài thi của tôi", "/home"],
       ["Lịch sử", "/history"],
-      ["Hồ sơ", "/account/profile"],
+      ["Phân tích luyện thi", "/history/analysis"],
       ["Đơn của tôi", "/account/orders"],
     ]);
     expect(within(navigation).getByRole("link", { name: "Bài thi của tôi" })).toHaveAttribute("aria-current", "page");
     expect(within(navigation).getByRole("link", { name: "Lịch sử" })).not.toHaveAttribute("aria-current");
-    expect(within(navigation).getByRole("link", { name: "Hồ sơ" })).not.toHaveAttribute("aria-current");
+    expect(within(navigation).getByRole("link", { name: "Phân tích luyện thi" })).not.toHaveAttribute("aria-current");
+    expect(within(navigation).queryByRole("link", { name: "Hồ sơ" })).toBeNull();
     expect(within(navigation).getByRole("link", { name: "Đơn của tôi" })).not.toHaveAttribute("aria-current");
     expect(within(banner).getByRole("button", { name: "Menu tài khoản" })).toBeInTheDocument();
     expect(within(banner).queryByRole("link", { name: "Đăng nhập" })).toBeNull();
@@ -98,11 +99,19 @@ describe("StudentHeader", () => {
   });
 
   it("mục điều hướng đánh dấu trang hiện tại cả với trang con", () => {
-    nav.pathname = "/account/profile/avatar";
+    nav.pathname = "/account/orders/DH-1";
     renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} />);
 
-    expect(screen.getByRole("link", { name: "Hồ sơ" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Đơn của tôi" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Bài thi của tôi" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("ở /history/analysis chỉ Phân tích luyện thi đang chọn, Lịch sử không sáng cùng (UNI-3149)", () => {
+    nav.pathname = "/history/analysis";
+    renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} />);
+
+    expect(screen.getByRole("link", { name: "Phân tích luyện thi" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Lịch sử" })).not.toHaveAttribute("aria-current");
   });
 
   it("phiên đang tải giữ chỗ nút tài khoản, chưa hiện Đăng nhập hay điều hướng", () => {
@@ -132,7 +141,7 @@ describe("StudentHeader", () => {
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "My exams" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "History" })).toHaveAttribute("href", "/history");
-    expect(screen.getByRole("link", { name: "Profile" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Practice analysis" })).toHaveAttribute("href", "/history/analysis");
     expect(screen.getByRole("link", { name: "My orders" })).toHaveAttribute("href", "/account/orders");
   });
 

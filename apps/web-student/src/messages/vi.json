@@ -849,11 +849,11 @@
   "header": {
     "login": "Đăng nhập",
     "nav": {
+      "analysis": "Phân tích luyện thi",
       "history": "Lịch sử",
       "label": "Điều hướng chính",
       "myExams": "Bài thi của tôi",
-      "orders": "Đơn của tôi",
-      "profile": "Hồ sơ"
+      "orders": "Đơn của tôi"
     },
     "register": "Đăng ký",
     "explore": "Khám phá",
@@ -1988,6 +1988,7 @@
     "logout": "Đăng xuất",
     "logoutFailed": "Không đăng xuất được. Hãy thử lại.",
     "menuLabel": "Tài khoản",
+    "profile": "Hồ sơ",
     "trigger": "Menu tài khoản"
   },
   "workspace": {
@@ -2125,11 +2126,6 @@
   "analysis": {
     "pageTitle": "Phân tích luyện thi",
     "subtitle": "Tổng hợp điểm mạnh, phần cần củng cố và tiến bộ từ các lượt đã chấm.",
-    "tabs": {
-      "label": "Điều hướng lịch sử và phân tích luyện thi",
-      "history": "Lịch sử làm bài",
-      "analysis": "Phân tích luyện thi"
-    },
     "resultLinks": {
       "viewSubject": "Xem phân tích môn {subject}",
       "viewExam": "Xem phân tích {examKind}"

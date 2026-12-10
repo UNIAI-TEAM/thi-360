@@ -72,7 +72,6 @@ import {
   labelTone,
   practiceStatusTone,
 } from "./format";
-import { HistoryNavTabs } from "./history-tabs";
 import { ScoreTrend } from "./score-trend";
 import { type AiOutputViewRecorder, useCommentary } from "./use-commentary";
 
@@ -794,7 +793,6 @@ export function PracticeAnalysisView({
           <h1 className="text-h1 font-bold text-text">{t("pageTitle")}</h1>
           <p className="text-body text-text-secondary">{t("subtitle")}</p>
         </div>
-        {sessionQuery.data?.access !== "MANAGE" && <HistoryNavTabs active="analysis" />}
       </header>
 
       {sessionQuery.isLoading && !sessionQuery.isPaused && (
