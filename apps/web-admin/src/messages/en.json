@@ -10640,6 +10640,7 @@
     "incidentsNewestFirst": "Newest first",
     "firstPage": "First page",
     "backToIncidents": "Back to incidents",
+    "incidentNoTickets": "No tickets are linked to this incident yet.",
     "resultCount": "{count, plural, one {# matching ticket} other {# matching tickets}}",
     "searchLabel": "Search",
     "searchPlaceholder": "Ticket code (HT…), student name or email…",

@@ -10640,6 +10640,7 @@
     "incidentsNewestFirst": "Mới tạo trước",
     "firstPage": "Trang đầu",
     "backToIncidents": "Về danh sách sự cố",
+    "incidentNoTickets": "Chưa có phiếu nào liên kết với sự cố này.",
     "resultCount": "{count, number} phiếu khớp bộ lọc",
     "searchLabel": "Tìm kiếm",
     "searchPlaceholder": "Mã phiếu (HT…), tên hoặc email học viên…",
