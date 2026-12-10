@@ -396,6 +396,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
         thresholds.put("subjectMinQuestions", LabelRules.SUBJECT_MIN_QUESTIONS);
         thresholds.put("subjectMinAttempts", LabelRules.SUBJECT_MIN_ATTEMPTS);
         thresholds.put("strandMinQuestions", LabelRules.STRAND_MIN_QUESTIONS);
+        thresholds.put("chapterStrandMinShare", LabelRules.CHAPTER_STRAND_MIN_SHARE);
         thresholds.put("questionTypeMinQuestions", LabelRules.QUESTION_TYPE_MIN_QUESTIONS);
         thresholds.put("difficultyMinQuestions", LabelRules.DIFFICULTY_MIN_QUESTIONS);
         thresholds.put("strengthLower", LabelRules.STRENGTH_LOWER_THRESHOLD);

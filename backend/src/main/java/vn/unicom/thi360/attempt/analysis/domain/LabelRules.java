@@ -5,12 +5,13 @@ import java.util.List;
 
 public final class LabelRules {
 
-    public static final int RULE_VERSION = 2;
+    public static final int RULE_VERSION = 3;
     public static final int TOPIC_MIN_QUESTIONS = 25;
     public static final int TOPIC_MIN_ATTEMPTS = 2;
     public static final int SUBJECT_MIN_QUESTIONS = 45;
     public static final int SUBJECT_MIN_ATTEMPTS = 3;
     public static final int STRAND_MIN_QUESTIONS = 5;
+    public static final double CHAPTER_STRAND_MIN_SHARE = 0.10;
     public static final int QUESTION_TYPE_MIN_QUESTIONS = 10;
     public static final int QUESTION_TYPE_MIN_ATTEMPTS = 1;
     public static final int DIFFICULTY_MIN_QUESTIONS = 10;
@@ -18,6 +19,17 @@ public final class LabelRules {
     public static final double NEEDS_WORK_UPPER_THRESHOLD = 0.60;
 
     private LabelRules() {}
+
+    public static boolean isSubjectLevelEligible(
+            int attemptCountInScope, int sampleQuestions, int sampleAttempts) {
+        return attemptCountInScope > 0
+                && sampleQuestions >= SUBJECT_MIN_QUESTIONS
+                && sampleAttempts >= SUBJECT_MIN_ATTEMPTS;
+    }
+
+    public static boolean meetsChapterStrandMinShare(int chapterCount, int sampleSize) {
+        return sampleSize > 0 && (long) chapterCount * 10L >= (long) sampleSize;
+    }
 
     public static Label evaluateTopic(
             int attemptCountInScope,

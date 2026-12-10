@@ -100,6 +100,6 @@ class LabelRulesTest {
         Label label = LabelRules.evaluateSubject(3, 45, 3, 32, 0, tenStrands, false);
         assertThat(label.isEligible()).isTrue();
         assertThat(label).isInstanceOf(Label.Neutral.class);
-        assertThat(LabelRules.RULE_VERSION).isEqualTo(2);
+        assertThat(LabelRules.RULE_VERSION).isEqualTo(3);
     }
 }

@@ -237,8 +237,10 @@ public final class PracticeAnalysisEngine {
                 practiceStatus = PracticeStatus.NOT_ENOUGH_SAMPLE;
             }
 
+            boolean subjLevelEligible = LabelRules.isSubjectLevelEligible(
+                    subjTotals.attemptCount(), subjCounts.questions, subjCounts.attempts);
             LevelView subjLevel = ExamLevelCalculator.levelView(
-                    subjLabel.isEligible(), subjCounts.correct, subjCounts.questions);
+                    subjLevelEligible, subjCounts.correct, subjCounts.questions);
             PracticePlan subjPlan = PracticePlanCalculator.forLabel(subjLabel);
 
             subjectRows.add(new SubjectRow(

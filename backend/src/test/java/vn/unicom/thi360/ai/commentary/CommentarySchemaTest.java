@@ -11,8 +11,10 @@ import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.FocusTargetContext;
 import vn.unicom.thi360.ai.application.commentary.CommentaryOutput;
+import vn.unicom.thi360.ai.application.commentary.CommentaryPromptBuilder;
 import vn.unicom.thi360.ai.application.commentary.CommentarySchemaValidator;
 import vn.unicom.thi360.ai.application.task.TaskSpec.ParseResult;
+import vn.unicom.thi360.ai.domain.ModelRequest;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisBasis;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisScope;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.FocusTarget;
@@ -596,6 +598,48 @@ class CommentarySchemaTest {
                 new StabilitySummary("VARIABLE", 11.2, 4),
                 new TrendSummary("IMPROVING", 20.0, 4));
         assertThat(validator.parse(v2Context, legacyV1Json)).isInstanceOf(ParseResult.Invalid.class);
+    }
+
+    @Test
+    void ac109b_promptAllowsStatingEvaluatedLevelWhenLabelIsNotEnoughAndSeparatesLevelAndLabelGates() {
+        LabelSummary notEnoughStrand = new LabelSummary(
+                LabelCode.NOT_ENOUGH, 50, 45, 3, 3, 0, 0,
+                List.of(new vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingStrand("GEO", "Hình học", 3, 5)),
+                false);
+        AnalysisScope scope = new AnalysisScope("HSA", MATH_ID, Range.D90);
+        AnalysisBasis basis = new AnalysisBasis(
+                UUID.randomUUID(), 3, "digest-cr2", scope, Instant.parse("2026-09-10T17:00:00Z"), Instant.now(),
+                3, 50, 50, 41, 0, 9, 0, 1.0, 0.82, true, false, notEnoughStrand,
+                List.of(), List.of(), List.of(), List.of(), List.of(), Set.of(),
+                new LevelSummary("GOOD", 0.82, 0.692, 0.902),
+                null,
+                List.of(),
+                List.of(),
+                new StabilitySummary("STEADY", 4.0, 3),
+                new TrendSummary("NOT_ENOUGH", null, 3),
+                new PracticePlanSummary(
+                        "FILL_GAP", null, null, null, null, null,
+                        List.of(new vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingStrandRefSummary("GEO", "Hình học", 2)),
+                        false));
+
+        CommentaryPromptBuilder promptBuilder = new CommentaryPromptBuilder(new ObjectMapper());
+        CommentaryContext viCtx = new CommentaryContext(
+                UUID.randomUUID(), scope, "vi", basis, List.of(), List.of(), "s-vi", "fp-vi", "s-vi:fp-vi");
+        CommentaryContext enCtx = new CommentaryContext(
+                UUID.randomUUID(), scope, "en", basis, List.of(), List.of(), "s-en", "fp-en", "s-en:fp-en");
+
+        assertThat(viCtx.requiresNotEnoughDataNote()).isTrue();
+        ModelRequest.TextPrompt viPrompt = promptBuilder.build(viCtx);
+        ModelRequest.TextPrompt enPrompt = promptBuilder.build(enCtx);
+
+        assertThat(viPrompt.systemPrompt())
+                .contains("kể cả khi nhãn")
+                .contains("không kết luận nhãn")
+                .doesNotContain("không nêu mức năng lực hay nhãn cho bất kỳ phạm vi hoặc mục nào có mã NOT_ENOUGH");
+        assertThat(enPrompt.systemPrompt())
+                .contains("even if scopeLabel.code is NOT_ENOUGH")
+                .contains("never state a strength/needs-work label when the label is NOT_ENOUGH")
+                .doesNotContain("Never state a competency level or label for any scope or item with code NOT_ENOUGH");
     }
 
     private static CommentaryContext cr1SubjectContext(
