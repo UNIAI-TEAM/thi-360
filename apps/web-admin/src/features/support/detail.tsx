@@ -165,8 +165,8 @@ function DetailSkeleton({ labelText }: { labelText: string }) {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Card padding="md" className="space-y-4">
           <Skeleton className="h-5 w-44" />
-          <Skeleton className="h-24 w-4/5" />
-          <Skeleton className="ms-auto h-20 w-3/4" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-20 w-full" />
           <Skeleton className="h-24 w-full" />
         </Card>
         <div className="space-y-5">
@@ -1024,8 +1024,8 @@ function CaseFile({
                       className={cn(
                         "flex flex-col gap-2 rounded-xl border p-3.5",
                         isStaff
-                          ? "ms-auto w-full max-w-[92%] border-primary-200 bg-primary-50/70"
-                          : "me-auto w-full max-w-[92%] border-border bg-subtle/60",
+                          ? "border-primary-200 bg-primary-50/70"
+                          : "border-border bg-subtle/60",
                       )}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
