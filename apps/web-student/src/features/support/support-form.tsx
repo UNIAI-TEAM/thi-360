@@ -68,11 +68,8 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
   const departure = useRef<ReturnType<typeof confirmDraftDeparture> | null>(null);
   useEffect(() => () => { departure.current?.editorUnmounted(); }, [journal]);
   useEffect(() => {
+    // Không hỏi khi đóng tab/tải lại: nháp đã lưu mã hóa trong tab (tải lại còn nguyên), đóng tab thì bỏ nháp có chủ ý.
     if (!dirty) return;
-    function warn(event: BeforeUnloadEvent) {
-      if (leaving.current || (departure.current && !departure.current.signal.aborted)) return;
-      event.preventDefault(); event.returnValue = "";
-    }
     function link(event: MouseEvent) {
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
       if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey ||
@@ -83,10 +80,9 @@ export function SupportForm({ api, owner, journal, authorize, denied, onSent, ti
       event.preventDefault(); event.stopPropagation();
       setLeave({ kind: "link", url: next });
     }
-    window.addEventListener("beforeunload", warn);
     document.addEventListener("click", link, true);
-    return () => { window.removeEventListener("beforeunload", warn); document.removeEventListener("click", link, true); };
-  }, [dirty, journal, t]);
+    return () => document.removeEventListener("click", link, true);
+  }, [dirty]);
   function discard() { journal.draft.clear(); leaving.current = true; cancel(); }
   async function send(intent: Intent, mode: "submit" | "resume") {
     if (!ready || gate.current || fileBusy) return;
