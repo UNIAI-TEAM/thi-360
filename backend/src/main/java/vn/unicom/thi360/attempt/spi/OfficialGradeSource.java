@@ -27,5 +27,17 @@ public interface OfficialGradeSource {
         public Revision { items = List.copyOf(items); }
     }
 
+    record PeriodFilter(Instant from, Instant until, Instant asOf, UUID examId, UUID productVersionId,
+                        String form, UUID subjectId, String status) {
+        public PeriodFilter {
+            if (from == null || until == null || asOf == null || !from.isBefore(until)) {
+                throw new IllegalArgumentException("Invalid official grade period");
+            }
+        }
+    }
+
     Optional<Revision> revision(UUID revisionId);
+
+    /** Returns the latest official revision as of {@code asOf} for each attempt whose effective time lies in {@code [from, until)}. */
+    List<Revision> latestOfficialInPeriod(PeriodFilter filter);
 }

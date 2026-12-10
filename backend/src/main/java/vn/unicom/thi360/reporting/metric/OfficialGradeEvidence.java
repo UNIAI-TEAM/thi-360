@@ -23,8 +23,8 @@ public class OfficialGradeEvidence {
     public record Segment(String part, String section, UUID subject) {}
     public record Scale(UUID exam, int examVersion, String form, String scope, String part, UUID subject,
                  Set<Segment> issuedSegments, String method, BigDecimal rawMax, BigDecimal scaleMax) {}
-    record Question(int version, Optional<Outcome> outcome) {}
-    record Grade(UUID attemptId, UUID revisionId, long ordinal, Instant effectiveAt, BigDecimal raw,
+    public record Question(int version, Optional<Outcome> outcome) {}
+    public record Grade(UUID attemptId, UUID revisionId, long ordinal, Instant effectiveAt, BigDecimal raw,
                  BigDecimal display, Optional<Scale> reportedScale, Map<UUID,Question> questions) {}
 
     private final OfficialGradeSource source;
@@ -56,6 +56,11 @@ public class OfficialGradeEvidence {
         }
         // EXAM intentionally omits unscored containers and out-of-scope items from its decision.
         return true;
+    }
+
+    /** Projects a committed official revision directly from the attempt module without re-querying. */
+    public static Grade projectOfficial(Revision r) {
+        return project(r, MetricEventConsumer.Dataset.OFFICIAL);
     }
 
     private static Grade project(Revision r, MetricEventConsumer.Dataset dataset) {

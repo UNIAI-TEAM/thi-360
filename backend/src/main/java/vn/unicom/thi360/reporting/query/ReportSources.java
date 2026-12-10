@@ -4,40 +4,43 @@ import java.time.Instant;
 import java.util.*;
 import org.springframework.stereotype.Component;
 import vn.unicom.thi360.ai.spi.AiReportSource;
+import vn.unicom.thi360.commerce.metricfeed.spi.GrantUsageEvidence;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.reporting.ledger.CashLedger;
 import vn.unicom.thi360.reporting.ledger.LedgerProjection;
-import vn.unicom.thi360.reporting.metric.LearningCohortSelector;
 import vn.unicom.thi360.support.spi.SupportReportSource;
 import static vn.unicom.thi360.reporting.query.ReportSnapshotReader.*;
 
 @Component
 class ReportSources {
-    record Capture(Map<String, Cut> cuts, Map<String, Measure> measures,
-            Map<String, LearningCohortSelector.Receipt> learning) {}
-
+    record Capture(Map<String, Cut> cuts, Map<String, Measure> measures) {}
+    private static final List<String> GRANT_KEYS = List.of(
+            "issuedGrants", "purchaseGrants", "classGrants", "compensationGrants", "allowedAttempts", "usedAttempts");
     private final ReportLearning learning;
     private final CashLedger ledger;
+    private final Optional<GrantUsageEvidence> grants;
     private final Optional<AiReportSource> aiSource;
     private final Optional<SupportReportSource> supportSource;
 
-    ReportSources(CashLedger ledger, Optional<AiReportSource> aiSource, Optional<SupportReportSource> supportSource,
-            ReportLearning learning) {
+    ReportSources(CashLedger ledger, Optional<GrantUsageEvidence> grants, Optional<AiReportSource> aiSource,
+            Optional<SupportReportSource> supportSource, ReportLearning learning) {
         this.ledger = ledger;
+        this.grants = grants;
         this.aiSource = aiSource;
         this.supportSource = supportSource;
         this.learning = learning;
     }
 
     Capture capture(UUID snapshot, ReportFilter f, List<ReportDictionary.Definition> dictionary,
-            boolean allSupportQueues, Set<UUID> aggregateQueues, Instant asOf, OperationsAccess.Session owner) {
-        var c = new Capture(new TreeMap<>(), new TreeMap<>(), new TreeMap<>());
+            boolean allSupportQueues, Set<UUID> aggregateQueues, Instant asOf) {
+        var c = new Capture(new TreeMap<>(), new TreeMap<>());
         dictionary.forEach(d -> c.measures.put(d.key(), new Measure(Availability.SOURCE_UNAVAILABLE, null, "MISSING_HISTORY")));
         switch (f.group()) {
             case COMMERCE -> {
                 if (f.dimensions() == null) cash(f, c);
                 else dictionary.stream().filter(d -> !d.family().equals("GRANT"))
                         .forEach(d -> c.measures.put(d.key(), new Measure(Availability.NOT_APPLICABLE, null, "UNSUPPORTED_DIMENSION")));
+                grants(f, c);
             }
             case AI, SUPPORT -> {
                 if (f.platform() != null || f.product() != null || f.voucherId() != null || f.dimensions() != null) {
@@ -48,9 +51,8 @@ class ReportSources {
                     support(f, allSupportQueues, aggregateQueues, asOf, c);
                 }
             }
-            case EXAM_LEARNING -> { /* Learning sources are pinned per measure below. */ }
+            case EXAM_LEARNING -> learning.capture(snapshot, f, c.cuts, c.measures);
         }
-        learning.capture(snapshot, owner, f, c.measures, c.learning);
         return c;
     }
 
@@ -109,5 +111,39 @@ class ReportSources {
         c.measures.put("voucherDiscount", incomplete ? new Measure(Availability.SOURCE_UNAVAILABLE, null, "MISSING_ORDER_HISTORY")
                 : observed ? new Measure(Availability.DATA, t.voucherDiscount(), "AT_LEDGER_CUT")
                 : new Measure(Availability.NO_MATCH, null, "NO_MATCHING_ROWS"));
+    }
+    private void grants(ReportFilter f, Capture c) {
+        if (f.platform() != null || f.product() != null || f.voucherId() != null) {
+            putAllGrants(c, new Measure(Availability.NOT_APPLICABLE, null, "UNSUPPORTED_SELLING_DIMENSION"));
+            return;
+        }
+        var d = f.dimensions();
+        if (d != null && (d.productVersionId() != null || d.form() != null || d.subjectId() != null || d.status() != null)) {
+            putAllGrants(c, new Measure(Availability.NOT_APPLICABLE, null, "UNSUPPORTED_DIMENSION"));
+            return;
+        }
+        var source = grants.orElse(null);
+        if (source == null) {
+            return;
+        }
+        var period = source.summarizePeriod(new GrantUsageEvidence.PeriodFilter(
+                f.start(), f.until(), d == null ? null : d.examId()));
+        c.cuts.put("grants", new Cut(period.asOf(), null));
+        c.measures.put("issuedGrants", grantMeasure(period.issuedGrants()));
+        c.measures.put("purchaseGrants", grantMeasure(period.purchaseGrants()));
+        c.measures.put("classGrants", grantMeasure(period.classGrants()));
+        c.measures.put("compensationGrants", grantMeasure(period.compensationGrants()));
+        c.measures.put("allowedAttempts", grantMeasure(period.allowedAttempts()));
+        c.measures.put("usedAttempts", grantMeasure(period.usedAttempts()));
+    }
+
+    private static void putAllGrants(Capture c, Measure measure) {
+        for (var key : GRANT_KEYS) {
+            c.measures.put(key, measure);
+        }
+    }
+
+    private static Measure grantMeasure(long count) {
+        return new Measure(count == 0 ? Availability.CONFIRMED_ZERO : Availability.DATA, count, "AT_GRANT_CUT");
     }
 }

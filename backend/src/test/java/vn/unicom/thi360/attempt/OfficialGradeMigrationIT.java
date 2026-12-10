@@ -57,7 +57,7 @@ class OfficialGradeMigrationIT {
         assertThat(app.queryForObject("SELECT current_user", String.class)).isEqualTo(login);
         assertThat(app.queryForObject("SELECT rolsuper OR rolcreatedb OR rolcreaterole FROM pg_roles WHERE rolname=current_user",
                 Boolean.class)).isFalse();
-        var source = new OfficialGradeSourceReader(app);
+        var source = new OfficialGradeSourceReader(app, null);
         Instant cutoff = Instant.parse("2026-01-01T00:00:00Z");
         assertThat(OfficialGradeAt.at(app, source, attempt, cutoff)).isEmpty();
         app.update("UPDATE attempt.attempt SET version=version+1, graded_at='2026-01-02T00:00Z' WHERE id=?", attempt);

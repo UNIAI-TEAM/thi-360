@@ -663,6 +663,160 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         assertEquals(403,call(ROOT+"/snapshots",forged,viewer.cookies).statusCode());
     }
 
+    @Test void commerceGrantTotalsRespectScopeSuperAdminOngoingPeriodReopenAndExport() throws Exception {
+        var viewer = actor("COMMERCE", "REPORT.EXPORT");
+        var examOnly = actor("EXAM_LEARNING");
+        var platformLogin = call("/api/v1/auth/login",
+                json.writeValueAsString(Map.of("identifier", "platform", "password", TEST_PLATFORM_PASSWORD)), null);
+        assertEquals(200, platformLogin.statusCode());
+        String platformCookies = platformLogin.headers().allValues("Set-Cookie").stream()
+                .map(c -> c.split(";", 2)[0]).collect(Collectors.joining("; "));
+
+        var commerce = new CommerceTestFixtures(db, json, catalog, promotions, testSecuritySupport);
+        var buyer = commerce.createLearner();
+        var product = commerce.insertOnSaleProduct("HSA", 120000, 2);
+        var examId = product.examId();
+        var today = LocalDate.now(ZoneId.of(ReportFilter.ZONE));
+        // Ongoing period (today .. today + 5) filtered by examId so other tests' grants never interfere.
+        String query = json.writeValueAsString(Map.of("filterVersion", 1, "filter", Map.of(
+                "group", "COMMERCE",
+                "fromDate", today.toString(),
+                "toDate", today.plusDays(5).toString(),
+                "dimensions", Map.of("examId", examId))));
+
+        // EXAM_LEARNING-only user is forbidden from COMMERCE.
+        assertEquals(403, call(ROOT + "/snapshots", query, examOnly.cookies).statusCode());
+
+        // Zero before any grant.
+        var empty = apply(viewer, query);
+        assertEquals("CONFIRMED_ZERO", empty.at("/totals/issuedGrants/availability").asText());
+        assertEquals(0L, empty.at("/totals/issuedGrants/value").longValue());
+        assertEquals("CONFIRMED_ZERO", empty.at("/totals/usedAttempts/availability").asText());
+
+        // Insert a real CLASS grant on examId at current instant.
+        var classEnt = UUID.randomUUID();
+        var classId = UUID.randomUUID();
+        var assignmentId = UUID.randomUUID();
+        var grantId = UUID.randomUUID();
+        var now = java.sql.Timestamp.from(Instant.now());
+        db.update("INSERT INTO commerce.entitlement(id,user_id,exam_id,source,source_ref,attempts_total) VALUES(?,?,?,'CLASS',?,2)",
+                classEnt, buyer.id(), examId, classId);
+        db.update("""
+                INSERT INTO commerce.class_exam_assignment(id,class_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted,assigned_by)
+                VALUES(?,?,?,1,'LIVE-CLS','Live class fixture',2,?)
+                """, assignmentId, classId, examId, UUID.randomUUID());
+        db.update("""
+                INSERT INTO commerce.entitlement_grant(id,entitlement_id,exam_id,exam_version_no,kind,class_assignment_id,attempts,granted_at,granted_by)
+                VALUES(?,?,?,1,'CLASS',?,2,?,'SYSTEM')
+                """, grantId, classEnt, examId, assignmentId, now);
+
+        var m1 = apply(viewer, query);
+        assertEquals("DATA", m1.at("/totals/issuedGrants/availability").asText());
+        assertEquals(1L, m1.at("/totals/issuedGrants/value").longValue());
+        assertEquals(1L, m1.at("/totals/classGrants/value").longValue());
+        assertEquals(2L, m1.at("/totals/allowedAttempts/value").longValue());
+        assertEquals(0L, m1.at("/totals/usedAttempts/value").longValue());
+        assertTrue(m1.at("/watermarks/grants/asOf").isTextual());
+
+        // Super admin (MASTER) bypasses ops_group_grant and sees the exact same live grant totals.
+        var platformResp = call(ROOT + "/snapshots", query, platformCookies);
+        assertEquals(200, platformResp.statusCode());
+        var platformSnap = json.readTree(platformResp.body());
+        assertEquals(1L, platformSnap.at("/totals/issuedGrants/value").longValue());
+        assertEquals(2L, platformSnap.at("/totals/allowedAttempts/value").longValue());
+
+        // Bind export for M1 (must succeed with COMMERCE grant totals present, not 403).
+        String m1Id = m1.required("snapshotId").asText();
+        var bound = call("/api/v1/fixture/report-reader/" + m1Id + "/bind?level=TOTALS", "{}", viewer.cookies);
+        assertEquals(200, bound.statusCode());
+        var binding = probe.bindings.get(UUID.fromString(json.readTree(bound.body()).asText()));
+
+        // Add a second CLASS grant and a terminal USED usage after M1 was captured.
+        var secondAssignment = UUID.randomUUID();
+        var secondGrant = UUID.randomUUID();
+        var later = java.sql.Timestamp.from(Instant.now());
+        db.update("""
+                INSERT INTO commerce.class_exam_assignment(id,class_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted,assigned_by)
+                VALUES(?,?,?,1,'LIVE-CLS-2','Live class fixture 2',3,?)
+                """, secondAssignment, classId, examId, UUID.randomUUID());
+        db.update("""
+                INSERT INTO commerce.entitlement_grant(id,entitlement_id,exam_id,exam_version_no,kind,class_assignment_id,attempts,granted_at,granted_by)
+                VALUES(?,?,?,1,'CLASS',?,3,?,'SYSTEM')
+                """, secondGrant, classEnt, examId, secondAssignment, later);
+        db.update("""
+                INSERT INTO commerce.entitlement_usage(id,grant_id,attempt_id,state,created_at,updated_at)
+                VALUES(?,?,?,'USED',?,?)
+                """, UUID.randomUUID(), grantId, UUID.randomUUID(), later, later);
+
+        // Reopen and export M1 still return M1's exact saved counts.
+        assertEquals(m1, readReport(viewer, m1));
+        var exportedM1 = reader.exportSummary(binding);
+        assertEquals(1L, exportedM1.totals().get("issuedGrants").value());
+        assertEquals(2L, exportedM1.totals().get("allowedAttempts").value());
+        assertEquals(0L, exportedM1.totals().get("usedAttempts").value());
+
+        // New snapshot M2 sees the updated counts (2 grants, 5 allowed attempts, 1 used attempt).
+        var m2 = apply(viewer, query);
+        assertEquals(2L, m2.at("/totals/issuedGrants/value").longValue());
+        assertEquals(5L, m2.at("/totals/allowedAttempts/value").longValue());
+        assertEquals(1L, m2.at("/totals/usedAttempts/value").longValue());
+
+        // Revoking COMMERCE scope closes reopen of M1.
+        assertEquals(1, db.update("DELETE FROM identity.ops_group_grant WHERE realm='APP' AND principal_id=? AND kind='METRIC' AND group_key='COMMERCE'", viewer.id));
+        assertEquals(403, call(ROOT + "/snapshots/" + m1Id, null, viewer.cookies).statusCode());
+    }
+
+    @Test void examLearningTotalsRespectScopeSuperAdminReopenAndExport() throws Exception {
+        var viewer = actor("EXAM_LEARNING", "REPORT.EXPORT");
+        var commerceOnly = actor("COMMERCE");
+        var platformLogin = call("/api/v1/auth/login",
+                json.writeValueAsString(Map.of("identifier", "platform", "password", TEST_PLATFORM_PASSWORD)), null);
+        assertEquals(200, platformLogin.statusCode());
+        String platformCookies = platformLogin.headers().allValues("Set-Cookie").stream()
+                .map(c -> c.split(";", 2)[0]).collect(Collectors.joining("; "));
+
+        var isolatedExamId = UUID.randomUUID();
+        var today = LocalDate.now(ZoneId.of(ReportFilter.ZONE));
+        String query = json.writeValueAsString(Map.of("filterVersion", 1, "filter", Map.of(
+                "group", "EXAM_LEARNING",
+                "fromDate", today.toString(),
+                "toDate", today.plusDays(5).toString(),
+                "dimensions", Map.of("examId", isolatedExamId))));
+
+        // COMMERCE-only user is forbidden from EXAM_LEARNING.
+        assertEquals(403, call(ROOT + "/snapshots", query, commerceOnly.cookies).statusCode());
+
+        // Ongoing period with 0 attempts returns CONFIRMED_ZERO (not NO_VERIFIED_COHORT) + NO_PUBLISHED_RULE for knowledgeRate.
+        var m1 = apply(viewer, query);
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/started/availability").asText());
+        assertEquals(0L, m1.at("/totals/started/value").longValue());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/completed/availability").asText());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/technicalFailure/availability").asText());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/awaitingGrade/availability").asText());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/scoreDistribution/availability").asText());
+        assertEquals("SOURCE_UNAVAILABLE", m1.at("/totals/knowledgeRate/availability").asText());
+        assertEquals("NO_PUBLISHED_RULE", m1.at("/totals/knowledgeRate/reason").asText());
+        assertTrue(m1.at("/watermarks/attempts/asOf").isTextual());
+
+        // Super admin (MASTER) bypasses ops_group_grant and applies EXAM_LEARNING cleanly.
+        var platformResp = call(ROOT + "/snapshots", query, platformCookies);
+        assertEquals(200, platformResp.statusCode());
+        assertEquals("CONFIRMED_ZERO", json.readTree(platformResp.body()).at("/totals/started/availability").asText());
+
+        // Export binding + exportSummary succeed for EXAM_LEARNING totals and return saved snapshot.
+        String m1Id = m1.required("snapshotId").asText();
+        var bound = call("/api/v1/fixture/report-reader/" + m1Id + "/bind?level=TOTALS", "{}", viewer.cookies);
+        assertEquals(200, bound.statusCode());
+        var binding = probe.bindings.get(UUID.fromString(json.readTree(bound.body()).asText()));
+        var exported = reader.exportSummary(binding);
+        assertEquals(0L, exported.totals().get("started").value());
+        assertEquals(m1, readReport(viewer, m1));
+
+        // Revoking EXAM_LEARNING scope denies reopening M1.
+        assertEquals(1, db.update("DELETE FROM identity.ops_group_grant WHERE realm='APP' AND principal_id=? AND kind='METRIC' AND group_key='EXAM_LEARNING'", viewer.id));
+        assertEquals(403, call(ROOT + "/snapshots/" + m1Id, null, viewer.cookies).statusCode());
+    }
+
     private long unsigned(JsonNode list,String field){
         var matches=new ArrayList<JsonNode>();list.forEach(row->{if(row.has(field))matches.add(row);});
         assertEquals(1,matches.size());return matches.getFirst().required(field).longValue();

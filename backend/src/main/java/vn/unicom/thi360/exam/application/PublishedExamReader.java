@@ -66,6 +66,18 @@ public class PublishedExamReader implements PublishedExamPort {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<VersionKey> findVersionKeyById(UUID versionId) {
+        if (versionId == null) {
+            return Optional.empty();
+        }
+        return jdbc.query(
+                "SELECT exam_id, version_no FROM exam.exam_version WHERE id = ?",
+                (rs, n) -> new VersionKey(rs.getObject("exam_id", UUID.class), rs.getInt("version_no")),
+                versionId).stream().findFirst();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<ServingExam> findServing(UUID examId) {
         // One statement, one snapshot: the exam status and the serving versions cannot come from different moments.
         List<Row> serving = rows("WHERE v.exam_id = ? AND v.state = 'SERVING' AND e.deleted_at IS NULL AND e.status <> 'DRAFT' ORDER BY v.version_no DESC", examId);
