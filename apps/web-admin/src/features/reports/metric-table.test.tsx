@@ -213,6 +213,10 @@ it("loads the chosen group on tab navigation without a form submission", async (
   expect(await posts[0]!.json()).toMatchObject({filter:{group:"SUPPORT",fromDate:"2026-10-15",toDate:"2026-11-01"}});
   expect(calls.some(req=>req.url.includes("/original"))).toBe(false);
 });
+it("opens the first report tab with its defaults when /reports is entered without a choice", async () => {
+  board("totals",{},summary,undefined,"/reports");
+  await vi.waitFor(()=>expect(location.search).toBe("?group=SUPPORT"));
+});
 it("preserves in-progress filter edits and heading stability when automatic tab open resolves", async () => {
   let resolveTab!: (r: Response) => void;
   const tabResponse = new Promise<Response>((resolve) => { resolveTab = resolve; });

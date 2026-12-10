@@ -162,6 +162,12 @@ function BoardContent({
   const groups = Array.from(
     new Set(dict.data?.flatMap((d) => (d.group ? [d.group] : []))),
   );
+  // Entering /reports with nothing chosen opens the first tab with its defaults (today), like a tab click.
+  const firstGroup = groups[0];
+  useEffect(() => {
+    if (!snapshot && requestedGroup === null && firstGroup)
+      window.history.replaceState(null, "", "/reports?" + new URLSearchParams({ group: firstGroup }));
+  }, [snapshot, requestedGroup, firstGroup]);
   // A tab opens a new report, not a different filter over the previous snapshot.
   const target = groups.find(g => g === requestedGroup);
   const opening = !snapshot && requestedGroup !== null;
