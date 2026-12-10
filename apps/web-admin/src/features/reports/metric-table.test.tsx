@@ -435,6 +435,7 @@ it("omits reversed and netRefund from commerce totals export and net description
     "primary",
     "excess",
     "gross",
+    "voucherDiscount",
     "refund",
     "net",
   ]);
@@ -485,4 +486,36 @@ it("renders metric names as plain text without row detail links across report gr
   expect(viMessages.reports).not.toHaveProperty("back");
   expect(enMessages.reports).not.toHaveProperty("details");
   expect(enMessages.reports).not.toHaveProperty("back");
+});
+
+it.each([
+  ["vi", "Giảm do mã giảm giá", "Tổng tiền giảm nhờ mã giảm giá trên các đơn trong kỳ.", /40\.000/],
+  ["en", "Voucher discount", "Total discount from voucher codes on orders counted in the period.", /40,000/],
+] as const)("renders voucherDiscount right after gross with currency formatting in %s", (locale, label, help, formatted) => {
+  render(
+    <MetricTable
+      locale={locale}
+      t={language(locale)}
+      summary={{
+        dictionary: [
+          { key: "gross", group: "COMMERCE", family: "MONEY", unit: "VND" },
+          { key: "voucherDiscount", group: "COMMERCE", family: "MONEY", unit: "VND" },
+          { key: "refund", group: "COMMERCE", family: "MONEY", unit: "VND" },
+          { key: "net", group: "COMMERCE", family: "MONEY", unit: "VND" },
+        ],
+        totals: {
+          gross: { availability: "DATA", value: 150000 },
+          voucherDiscount: { availability: "DATA", value: 40000 },
+          refund: { availability: "DATA", value: 0 },
+          net: { availability: "DATA", value: 150000 },
+        },
+      }}
+    />,
+  );
+  const rows = within(screen.getByRole("rowgroup", { name: language(locale)("MONEY") })).getAllByRole("row");
+  expect(rows[1]).toHaveTextContent(language(locale)("gross"));
+  expect(rows[2]).toHaveTextContent(label);
+  expect(rows[2]).toHaveTextContent(formatted);
+  expect(rows[2]).toHaveTextContent(help);
+  expect(rows[3]).toHaveTextContent(language(locale)("refund"));
 });

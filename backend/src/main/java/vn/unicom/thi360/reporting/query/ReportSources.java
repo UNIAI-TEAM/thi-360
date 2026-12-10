@@ -171,6 +171,9 @@ class ReportSources {
         amounts.forEach((k,v) -> c.measures.put(k,observed ? new Measure(Availability.DATA,v,
                 incomplete ? "CONFIRMED_CASH_WITH_MISSING_ORDER_HISTORY" : "AT_LEDGER_CUT")
                 : new Measure(Availability.NO_MATCH,null,"NO_MATCHING_ROWS")));
+        c.measures.put("voucherDiscount", incomplete ? new Measure(Availability.SOURCE_UNAVAILABLE,null,"MISSING_ORDER_HISTORY")
+                : observed ? new Measure(Availability.DATA,t.voucherDiscount(),"AT_LEDGER_CUT")
+                : new Measure(Availability.NO_MATCH,null,"NO_MATCHING_ROWS"));
     }
 
     private void pinMetrics(ReportFilter f,Capture c,Set<Partition> authorized) {

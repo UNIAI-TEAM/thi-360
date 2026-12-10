@@ -47,7 +47,7 @@ abstract class LedgerPostgresFixture {
     static void migrate() {
         Flyway.configure().dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword()).defaultSchema("shared")
                 .schemas("shared", "identity", "catalog", "audit", "classroom", "questionbank", "exam",
-                        "commerce", "attempt", "support", "reporting")
+                        "commerce", "attempt", "ai", "support", "reporting")
                 .placeholders(Map.of("auditAppRole", DB.getUsername())).load().migrate();
     }
 

@@ -104,7 +104,8 @@ public class JdbcCashLedger implements CashLedger, CashOrderRelations {
 
     private static OrderVersion orderVersion(ResultSet rs) throws SQLException {
         return new OrderVersion(uuid(rs,"order_id"), uuid(rs,"buyer_id"),
-                new Product(ProductType.valueOf(rs.getString("product_type")), uuid(rs,"product_id")), uuid(rs,"voucher_id"),
+                new Product(ProductType.valueOf(rs.getString("product_type")), uuid(rs,"product_id")),
+                uuid(rs,"voucher_id"), rs.getLong("voucher_discount_vnd"),
                 Channel.valueOf(rs.getString("channel")), OrderBucket.valueOf(rs.getString("bucket")),
                 time(rs,"created_at"), time(rs,"effective_at"), time(rs,"paid_at"), time(rs,"free_confirmed_at"));
     }
