@@ -3103,6 +3103,9 @@
   },
   "shell": {
     "waitingGrading": "Awaiting essay grading: {count}",
+    "newSupportRequests": "New support requests: {count}",
+    "newSupportToastTitle": "New support request",
+    "openSupportQueue": "Open queue",
     "collapseLabel": "Collapse menu",
     "closeLabel": "Close menu",
     "collapseMenu": "Collapse sidebar",

@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { useSupportNewTicketNotifier } from "@/features/support/notifications";
 import { BreadcrumbLeafProvider } from "./breadcrumb-leaf";
 import { ShellMainProvider } from "./shell-main";
 import { Sidebar } from "./sidebar";
@@ -17,6 +18,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const main = useRef<HTMLElement>(null);
   const pathname = usePathname();
   const previous = useRef(pathname);
+  useSupportNewTicketNotifier();
   useEffect(() => {
     if (pathname !== previous.current && !window.location.hash && main.current) main.current.scrollTop = 0;
     previous.current = pathname;

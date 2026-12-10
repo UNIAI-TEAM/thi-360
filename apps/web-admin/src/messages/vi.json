@@ -3103,6 +3103,9 @@
   },
   "shell": {
     "waitingGrading": "{count} câu tự luận chờ chấm",
+    "newSupportRequests": "{count} yêu cầu mới",
+    "newSupportToastTitle": "Có yêu cầu hỗ trợ mới",
+    "openSupportQueue": "Mở hàng chờ",
     "collapseLabel": "Thu gọn menu",
     "closeLabel": "Đóng menu",
     "collapseMenu": "Thu gọn thanh menu",

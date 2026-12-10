@@ -20,6 +20,7 @@ import { usePathname } from "next/navigation";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getGradingItemCounts, GRADING_QUERY_KEYS } from "@/features/grading/api";
+import { useSupportNewCount } from "@/features/support/notifications";
 import { filterNavigation, isActivePath, NAVIGATION, type NavGroup } from "@/lib/navigation";
 import { usePermissions } from "@/features/session/session-provider";
 import { RailGroup, type RailSelection } from "./rail-group";
@@ -91,17 +92,19 @@ function browseRows(e: KeyboardEvent<HTMLDivElement>) {
   ]?.focus();
 }
 
+type NavBadge = { count: number; label: string };
+
 function GroupLinks({
   group,
   label,
   pathname,
-  count,
+  badges,
   onNavigate,
 }: {
   group: NavGroup;
   label: string;
   pathname: string;
-  count: number;
+  badges: Partial<Record<string, NavBadge>>;
   onNavigate: () => void;
 }) {
   const t = useTranslations();
@@ -124,12 +127,14 @@ function GroupLinks({
       />
       {group.items.map((item) => {
         const active = item.id === activeId;
+        const itemBadge = badges[item.id];
         return (
           <li key={item.id}>
             <Link
               href={item.href}
               data-nav-row
               aria-current={active ? "page" : undefined}
+              aria-description={itemBadge?.label}
               className={cn(
                 "relative flex min-h-8 items-center gap-2 rounded-sm px-2 py-1 text-field-label text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-subtle",
                 focusRing,
@@ -140,9 +145,9 @@ function GroupLinks({
             >
               <item.icon aria-hidden className="size-4 shrink-0" />
               {t(`nav.items.${item.id}.label`)}
-              {item.id === "grading" && count > 0 && (
-                <span className={styles.badge} aria-label={t("shell.waitingGrading", { count })}>
-                  {count}
+              {itemBadge && (
+                <span className={styles.badge} aria-label={itemBadge.label}>
+                  {itemBadge.count}
                 </span>
               )}
             </Link>
@@ -181,7 +186,15 @@ export function NavigationGroups({
     queryFn: ({ signal }) => getGradingItemCounts({}, signal),
     enabled: canGrade,
   });
-  const count = canGrade ? counts?.waiting ?? 0 : 0;
+  const gradingCount = canGrade ? counts?.waiting ?? 0 : 0;
+  const { count: supportNewCount } = useSupportNewCount();
+  const badges: Partial<Record<string, NavBadge>> = {};
+  if (gradingCount > 0) {
+    badges.grading = { count: gradingCount, label: t("shell.waitingGrading", { count: gradingCount }) };
+  }
+  if (supportNewCount > 0) {
+    badges.desk = { count: supportNewCount, label: t("shell.newSupportRequests", { count: supportNewCount }) };
+  }
   if (isLoading)
     return (
       <p role="status" className="p-2 text-caption text-text-muted">
@@ -195,12 +208,19 @@ export function NavigationGroups({
           active = group.items.some((item) => isActivePath(item, pathname));
         const one = group.items.length === 1 ? group.items[0] : undefined;
         const Icon = one?.icon ?? groupIcons[group.id] ?? LayoutDashboard;
-        const hasCount = group.items.some((item) => item.id === "grading") && count > 0;
-        const badge = hasCount ? (
-          <span className={styles.badge} title={t("shell.waitingGrading", { count })}>
-            {count}
-          </span>
-        ) : null;
+        const groupBadges = group.items
+          .map((item) => badges[item.id])
+          .filter((entry): entry is NavBadge => entry !== undefined);
+        const groupCount = groupBadges.reduce((sum, entry) => sum + entry.count, 0);
+        const groupDescription = groupBadges.length
+          ? groupBadges.map((entry) => entry.label).join(", ")
+          : undefined;
+        const badge =
+          groupCount > 0 ? (
+            <span className={styles.badge} title={groupDescription} aria-label={groupDescription}>
+              {groupCount}
+            </span>
+          ) : null;
         if (one) {
           const name = t(`nav.items.${one.id}.label`);
           const link = (
@@ -208,7 +228,7 @@ export function NavigationGroups({
               href={one.href}
               data-nav-row
               aria-label={name}
-              aria-description={hasCount ? t("shell.waitingGrading", { count }) : undefined}
+              aria-description={groupDescription}
               aria-current={active ? "page" : undefined}
               data-active={active}
               onClick={onNavigate}
@@ -222,7 +242,7 @@ export function NavigationGroups({
           return (
             <div key={group.id} className={styles.group}>
               {compact ? (
-                <Tooltip content={name} side="right">
+                <Tooltip content={groupDescription ? `${name} · ${groupDescription}` : name} side="right">
                   {link}
                 </Tooltip>
               ) : (
@@ -242,7 +262,7 @@ export function NavigationGroups({
             inlineOpen={!compact && expanded.has(group.id)}
             preview={!drawer}
             badge={badge}
-            badgeDescription={hasCount ? t("shell.waitingGrading", { count }) : undefined}
+            badgeDescription={groupDescription}
             toggleInline={(next) => {
               if (next) expanded.add(group.id);
               else expanded.delete(group.id);
@@ -255,7 +275,7 @@ export function NavigationGroups({
               group={group}
               label={label}
               pathname={pathname}
-              count={count}
+              badges={badges}
               onNavigate={() => {
                 setFlyout(null);
                 onNavigate?.();

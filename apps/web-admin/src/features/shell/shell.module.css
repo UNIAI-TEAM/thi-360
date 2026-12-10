@@ -189,6 +189,7 @@
   background: var(--color-primary-fill);
   color: var(--color-on-primary);
   font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
   margin-inline-start: auto;
 }
 .badge + .chevron {
@@ -203,6 +204,9 @@
   padding: 0;
   font-size: 0;
   outline: 2px solid var(--color-surface);
+}
+.compact .row[data-active="true"] .badge {
+  outline-color: var(--color-primary-50);
 }
 .branch {
   display: grid;

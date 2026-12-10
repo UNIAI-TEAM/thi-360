@@ -224,6 +224,7 @@ Thanh dọc 4px màu `primary-600` (hoặc màu của nhóm) bên trái, tiêu �
 
 - Sidebar: mục cao 40px, bo góc 8px, icon lucide 18px; mục đang chọn nền `primary-50`, chữ và icon `primary-text`, đậm 600. Tên nhóm menu dùng kiểu `overline`.
 - **Mục con của nhóm** (UNI-3064, 2026-12-07): mỗi mục con có icon lucide 16px riêng (lấy từ `icon` của mục trong `lib/navigation.ts`) đứng trước tên. Trong menu mở rộng chỉ có một đường dọc 1px `border-strong` chạy dưới icon nhóm, không có nhánh ngang nối từng mục. Danh sách nổi của chế độ biểu tượng không có đường kẻ.
+- **Badge số đếm trên sidebar** (Chấm tự luận & Hỗ trợ, UNI-3176): hiển thị viên thuốc `primary-fill` / `on-primary` (`tabular-nums`) căn phải trên mục con (và trên nút nhóm khi nhóm đóng; thu thành chấm nhỏ `0.5rem` có viền tách `surface` hoặc `primary-50` ở chế độ biểu tượng 64px), ẩn khi bằng 0 và luôn gắn nhãn/mô tả truy cập (`aria-label` / `aria-description`, vd. "3 yêu cầu mới"). Chỉ gọi API đếm cho người có đủ quyền và phạm vi xem mục tương ứng.
 - Nền vùng nội dung `bg-page`.
 - **Phạm vi màn hình:** web admin dùng được từ 360px tới 1920px (điện thoại, tablet, máy tính; UNI-2586, 2026-11-15); máy tính vẫn là nơi dùng chính. Web học viên cũng từ 360px. Không màn nào được làm cả trang cuộn ngang: nội dung rộng (bảng) cuộn trong khung của nó (mục 5.9).
 - **Từ 801px:** thanh menu mặc định rộng 64px, mở rộng thành 248px. Nhóm có nhiều mục mở danh sách nổi ở chế độ biểu tượng; nhóm chỉ có một mục dẫn thẳng đến trang. Hai nút ở chân menu điều khiển chiều rộng và thu/mở các nhóm theo quyền. Có tooltip, hỗ trợ bàn phím và giảm chuyển động.
@@ -311,6 +312,7 @@ Thanh dọc 4px màu `primary-600` (hoặc màu của nhóm) bên trái, tiêu �
 - **Drawer:** trượt từ phải, rộng 520px, dùng cho chi tiết (nơi đang dùng, lịch sử thay đổi); tiêu đề dính mép trên, hàng nút đặt trong `DrawerFooter` dính mép dưới, phần giữa cuộn. `DrawerContent side`: `right` (mặc định, chi tiết) hoặc `left` (ngăn menu điều hướng của admin đến 800px, mục 5.8); drawer trượt ra từ đúng cạnh đó (chỉ trong `motion-safe:`, hiệu ứng `drawer-in`/`drawer-out` và `drawer-in-left`/`drawer-out-left`) và bo góc 16px ở cạnh trong, phía nội dung trang.
 - **Màn hẹp (dưới 640px):** dialog và drawer đệm 16px thay vì 24px; dialog rộng bằng cửa sổ trừ 32px. Hàng nút của `DialogFooter`/`DrawerFooter` xuống dòng khi không đủ chỗ, vẫn căn phải. Biểu mẫu hai cột của cỡ `xl` xếp một cột dưới 768px (`grid-cols-1 md:grid-cols-2`).
 - **Toast:** góc trên phải, tự ẩn sau 4 giây; lỗi không tự ẩn. Toast có tông theo trạng thái (thành công, lỗi, cảnh báo, thông tin).
+- **Thông báo yêu cầu hỗ trợ mới (admin, UNI-3176):** hỏi lại số phiếu Mới mỗi 60 giây khi tab đang mở (`refetchIntervalInBackground: false`, hỏi lại ngay khi quay lại tab) cho người có quyền và phạm vi xem hàng chờ. Chỉ khi số phiếu Mới tăng sau lần tải đầu, hiện toast tông `info` ("Có yêu cầu hỗ trợ mới") kèm nút `<Button asChild size="sm" variant="primary">` "Mở hàng chờ" → `/support?state=NEW`; không bắn ở lần tải đầu và không bắn khi đang đứng ở màn hàng chờ `/support` (thay vào đó tự làm mới danh sách).
 
 ### 5.11 Bố cục hai khu vực (màn Cấu hình chung)
 
