@@ -15,6 +15,7 @@ import {
   DialogTitle,
   FormField,
   Input,
+  ListCardTag,
   SectionTitle,
   Select,
   StatusChip,
@@ -30,12 +31,15 @@ import { SUPPORT_NEW_COUNT_KEY_PREFIX } from "./notifications";
 import {
   categoryLabel,
   channelLabel,
+  CopyIdButton,
   denied,
   DeskDetailError,
   deskErrorStatus,
+  formatSenderSummary,
   Notice,
   resolveDeskSource,
   scopeOptions,
+  shortTicketCode,
   useDesk,
   type Desk,
 } from "./shared";
@@ -171,6 +175,20 @@ export function Detail({ id }: { id: string }) {
     );
   }
   const { record, messages, history, editable } = query.data;
+  const sender = formatSenderSummary(record);
+  const senderDisplay = sender.primary
+    ? sender.secondary
+      ? `${sender.primary} (${sender.secondary})`
+      : sender.primary
+    : !record.ownerId && (record.channel === "SYSTEM" || record.ticket.category === "QUESTION")
+      ? desk.tQuestion("noOwner")
+      : t("unknownAccount");
+  const assigneeDisplay = record.assignee
+    ? record.assignee.displayName?.trim() ||
+      record.assignee.username?.trim() ||
+      t("assignedFallback")
+    : t("unassigned");
+
   return (
     <section className="grid w-full min-w-0 gap-5 break-words">
       {query.isError && <Notice desk={desk} error={query.error} reload={() => void query.refetch()} />}
@@ -191,16 +209,70 @@ export function Detail({ id }: { id: string }) {
             >
               {t(record.ticket.state)}
             </StatusChip>
+            <ListCardTag>{categoryLabel(record.ticket.category, desk)}</ListCardTag>
             {record.channel && <Badge>{channelLabel(record.channel, desk)}</Badge>}
           </>
         }
         description={
-          <>
-            <span className="wrap-anywhere">{id}</span> ·{" "}
-            {categoryLabel(record.ticket.category, desk)}
-          </>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-text-secondary">
+            <span>
+              <span className="text-text-muted">{t("sender")}: </span>
+              <span className="font-medium text-text">{senderDisplay}</span>
+            </span>
+            <span aria-hidden className="text-text-muted">·</span>
+            <span>
+              <span className="text-text-muted">{t("assigneeColumn")}: </span>
+              <span className={record.assignee ? "font-medium text-text" : "text-text-muted"}>
+                {assigneeDisplay}
+              </span>
+            </span>
+          </div>
         }
-      />
+      >
+        <dl className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-lg border border-border bg-surface px-3.5 py-2.5 text-caption">
+          <div className="inline-flex min-w-0 items-center gap-1.5">
+            <dt className="shrink-0 text-text-muted">{t("code")}:</dt>
+            <dd className="inline-flex min-w-0 items-center gap-1">
+              <span className="font-mono wrap-anywhere text-text-secondary">{id}</span>
+              <CopyIdButton
+                value={id}
+                label={t("copyId", { target: t("code") })}
+                copiedLabel={t("copied")}
+              />
+            </dd>
+          </div>
+          {record.ownerId && (
+            <div className="inline-flex min-w-0 items-center gap-1.5">
+              <dt className="shrink-0 text-text-muted">{t("account")}:</dt>
+              <dd className="inline-flex min-w-0 items-center gap-1">
+                <span className="font-mono wrap-anywhere text-text-secondary">
+                  {record.ownerId}
+                </span>
+                <CopyIdButton
+                  value={record.ownerId}
+                  label={t("copyId", { target: t("account") })}
+                  copiedLabel={t("copied")}
+                />
+              </dd>
+            </div>
+          )}
+          {record.assignee?.id && (
+            <div className="inline-flex min-w-0 items-center gap-1.5">
+              <dt className="shrink-0 text-text-muted">{t("assignee")}:</dt>
+              <dd className="inline-flex min-w-0 items-center gap-1">
+                <span className="font-mono wrap-anywhere text-text-secondary">
+                  {record.assignee.id}
+                </span>
+                <CopyIdButton
+                  value={record.assignee.id}
+                  label={t("copyId", { target: t("assignee") })}
+                  copiedLabel={t("copied")}
+                />
+              </dd>
+            </div>
+          )}
+        </dl>
+      </DetailHeader>
       <CaseFile
         key={[user.realm, user.id, id, record.queueId, editable].join(":")}
         {...{ id, desk, record, messages, history, editable }}
@@ -606,7 +678,9 @@ function CaseFile({
               <DialogHeader>
                 <DialogTitle>{t(cmd)}</DialogTitle>
                 <DialogDescription>
-                  {t("ticket")}: {id} · {t("account")}: {record.ownerId ?? tQuestion("noOwner")}
+                  {t("ticket")}: #{shortTicketCode(id)} · {t("sender")}:{" "}
+                  {formatSenderSummary(record).primary ??
+                    (record.ownerId ? t("unknownAccount") : tQuestion("noOwner"))}
                 </DialogDescription>
               </DialogHeader>
               <div className="flex flex-col gap-4">

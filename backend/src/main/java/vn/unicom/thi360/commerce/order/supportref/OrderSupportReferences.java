@@ -40,6 +40,11 @@ public class OrderSupportReferences implements SupportReferenceSource {
     }
 
     @Override
+    public java.util.Optional<String> deskLabel(UUID owner, UUID sourceId) {
+        return deskKey(owner, sourceId);
+    }
+
+    @Override
     public List<UUID> suggestions(UUID owner, int limit) {
         return db.sql("SELECT id FROM commerce.purchase_order WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT ?")
                 .params(owner, Math.clamp(limit, 0, 50)).query(UUID.class).list();

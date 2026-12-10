@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -53,6 +54,14 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
             @Param("usernameNormalized") String usernameNormalized,
             @Param("emailNormalized") String emailNormalized);
     List<UserAccount> findAllByIdIn(Collection<UUID> ids);
+
+    @Query("""
+            SELECT u.id FROM UserAccount u
+            WHERE u.usernameNormalized LIKE :pattern ESCAPE '\\'
+               OR (u.emailNormalized IS NOT NULL AND u.emailNormalized LIKE :pattern ESCAPE '\\')
+               OR LOWER(u.fullName) LIKE :pattern ESCAPE '\\'
+            """)
+    List<UUID> findIdsMatchingQuery(@Param("pattern") String pattern, Pageable pageable);
     @Query("""
             SELECT u FROM UserAccount u
             WHERE u.importRowId = :importRowId

@@ -1,91 +1,270 @@
-import {afterEach, expect, it, vi} from "vitest";
-import {act, fireEvent, screen, waitFor, within} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import * as api from "@thi360/api-client";
-import {renderWithProviders} from "@/test/render";
-import {Queue} from "./queue";
+import { renderWithProviders } from "@/test/render";
+import { Detail } from "./detail";
+import { Queue } from "./queue";
 
-const nav = vi.hoisted(() => ({search: "",replace:vi.fn()}));
-vi.mock("next/navigation", () => ({useSearchParams: () => new URLSearchParams(nav.search),useRouter:()=>({replace:nav.replace})}));
-vi.mock("@/features/session/session-provider", () => ({
-  useSession: () => ({status: "ready", session: {realm: "APP", id: "agent", permissions: ["SUPPORT.VIEW"]}}),
+const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(nav.search),
+  useRouter: () => ({ replace: nav.replace }),
 }));
-afterEach(() => { vi.restoreAllMocks(); history.replaceState(null, "", "/"); });
-
-it("switches status from a paged filtered queue without carrying its old cursor",async()=>{
-  nav.search="category=ORDER&state=NEW&cursor=old-page";
-  vi.spyOn(api,"searchSupportQueue").mockResolvedValue({items:[],total:0});
-  renderWithProviders(<Queue/>);
-  expect(await screen.findByRole("radio",{name:"Mới"})).toBeChecked();
-  fireEvent.click(screen.getByRole("radio",{name:"Đang xử lý"}));
-  expect(nav.replace).toHaveBeenCalledWith("/support?category=ORDER&state=IN_PROGRESS",{scroll:false});
-});
-
-it("applies the filter form on the client without a full page load and without empty fields",async()=>{
-  nav.search="state=NEW&cursor=old-page";
+vi.mock("@/features/session/session-provider", () => ({
+  useSession: () => ({
+    status: "ready",
+    session: { realm: "APP", id: "agent", permissions: ["SUPPORT.VIEW"] },
+  }),
+}));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  nav.search = "";
   nav.replace.mockClear();
-  vi.spyOn(api,"searchSupportQueue").mockResolvedValue({items:[],total:0});
-  renderWithProviders(<Queue/>);
-  fireEvent.change(await screen.findByLabelText("Mã phiếu"),{target:{value:" T-42 "}});
-  fireEvent.click(screen.getByRole("button",{name:"Áp dụng"}));
-  expect(nav.replace).toHaveBeenCalledWith("/support?code=T-42&state=NEW&assigneeRealm=APP",{scroll:false});
+  history.replaceState(null, "", "/");
 });
 
-it.each([320,1100])("shows who owns and handles each ticket at a container width of %i", async width => {
-  nav.search="";
-  vi.spyOn(HTMLElement.prototype,"getBoundingClientRect").mockReturnValue(new DOMRect(0,0,width,100));
-  const id=crypto.randomUUID(), student=crypto.randomUUID(), staff=crypto.randomUUID(), nextId=crypto.randomUUID();
-  vi.spyOn(api,"searchSupportQueue").mockResolvedValue({total:2,items:[
-    {ticketId:id,accountId:student,state:"IN_PROGRESS",category:"OTHER",assignee:{realm:"MASTER",id:staff},receivedAt:"2026-12-01T11:00:00Z"},
-    {ticketId:nextId,accountId:student,state:"NEW",category:"OTHER"},
-  ]});
-  renderWithProviders(<Queue/>);
-  const link=await screen.findByRole("link",{name:id});
-  const area=screen.getByRole(width===320?"list":"table",{name:"Hàng chờ hỗ trợ"});
-  expect(area).toContainElement(link);
-  const row=link.closest(width===320?"li":"tr")!;
-  expect(row).toHaveTextContent(student);
-  expect(row).toHaveTextContent(staff);
-  expect(row).toHaveTextContent("Nền tảng");
-  const other=within(area).getByRole("link",{name:nextId}).closest(width===320?"li":"tr")!;
-  expect(other).toHaveTextContent("Chưa giao");
-  expect(other).not.toHaveTextContent(staff);
-  if(width>640)expect(within(area).getByRole("columnheader",{name:"Mã người phụ trách"})).toBeVisible();
+it("switches status with counts from a paged filtered queue without carrying its old cursor", async () => {
+  nav.search = "category=ORDER&state=NEW&cursor=old-page";
+  vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
+    items: [],
+    total: 3,
+    stateCounts: { all: 9, newTickets: 3, inProgress: 4, resolved: 2 },
+  });
+  renderWithProviders(<Queue />);
+  const newTab = await screen.findByRole("radio", { name: /Mới/ });
+  expect(newTab).toBeChecked();
+  await waitFor(() => {
+    expect(screen.getByRole("radio", { name: /Tất cả/ }).closest("label")).toHaveTextContent("9");
+    expect(newTab.closest("label")).toHaveTextContent("3");
+    expect(screen.getByRole("radio", { name: /Đang xử lý/ }).closest("label")).toHaveTextContent("4");
+    expect(screen.getByRole("radio", { name: /Đã đóng/ }).closest("label")).toHaveTextContent("2");
+  });
+
+  fireEvent.click(screen.getByRole("radio", { name: /Đang xử lý/ }));
+  expect(nav.replace).toHaveBeenCalledWith("/support?category=ORDER&state=IN_PROGRESS", {
+    scroll: false,
+  });
+});
+
+it("applies search and unassigned filters immediately without an Apply button", async () => {
+  nav.search = "state=NEW&cursor=old-page";
+  vi.spyOn(api, "searchSupportQueue").mockResolvedValue({ items: [], total: 0 });
+  renderWithProviders(<Queue />);
+
+  expect(screen.queryByRole("button", { name: "Áp dụng" })).toBeNull();
+
+  const searchInput = await screen.findByRole("searchbox", { name: "Tìm kiếm" });
+  fireEvent.change(searchInput, { target: { value: "  Nguyễn Văn An  " } });
+  fireEvent.submit(searchInput.closest("form")!);
+  expect(nav.replace).toHaveBeenCalledWith("/support?q=Nguy%E1%BB%85n+V%C4%83n+An&state=NEW", {
+    scroll: false,
+  });
+
+  nav.replace.mockClear();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Chưa giao" }));
+  expect(nav.replace).toHaveBeenCalledWith(
+    "/support?q=Nguy%E1%BB%85n+V%C4%83n+An&state=NEW&unassigned=1",
+    { scroll: false },
+  );
+});
+
+it.each([320, 1100])(
+  "renders human-readable summary, sender, source, assignee and hides raw UUIDs at width %i",
+  async (width) => {
+    nav.search = "";
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, width, 100),
+    );
+    const id = crypto.randomUUID();
+    const studentId = crypto.randomUUID();
+    const staffId = crypto.randomUUID();
+    const nextId = crypto.randomUUID();
+
+    vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
+      total: 2,
+      stateCounts: { all: 2, newTickets: 1, inProgress: 1, resolved: 0 },
+      items: [
+        {
+          ticketId: id,
+          accountId: studentId,
+          ownerName: "Nguyễn Văn An",
+          ownerUsername: "an.nv",
+          ownerEmailMasked: "an***@gmail.com",
+          state: "IN_PROGRESS",
+          category: "ORDER",
+          channel: "WEB",
+          sourceKind: "ORDER",
+          sourceLabel: "DH20261210-01",
+          summary: "Đã chuyển khoản nhưng chưa thấy mở bài thi thử HSA",
+          assignee: { realm: "MASTER", id: staffId },
+          assigneeName: "Trần Thị Hỗ Trợ",
+          receivedAt: "2026-12-10T05:00:00Z",
+          lastActivityAt: "2026-12-10T05:30:00Z",
+        },
+        {
+          ticketId: nextId,
+          accountId: studentId,
+          ownerName: "Lê Minh Bình",
+          ownerEmailMasked: "le***@gmail.com",
+          state: "NEW",
+          category: "AI",
+          channel: "ANDROID",
+          summary: "Giải thích AI câu 12 chưa đúng đáp án",
+          receivedAt: "2026-12-10T04:00:00Z",
+        },
+      ],
+    });
+
+    renderWithProviders(<Queue />);
+    const link = await screen.findByRole("link", {
+      name: "Đã chuyển khoản nhưng chưa thấy mở bài thi thử HSA",
+    });
+    const area = screen.getByRole(width === 320 ? "list" : "table", { name: "Hàng chờ hỗ trợ" });
+    expect(area).toContainElement(link);
+
+    const row = link.closest(width === 320 ? "li" : "tr")!;
+    expect(row).toHaveTextContent("Nguyễn Văn An");
+    expect(row).toHaveTextContent("an.nv · an***@gmail.com");
+    expect(row).toHaveTextContent("Đơn hàng");
+    expect(row).toHaveTextContent("DH20261210-01");
+    expect(row).toHaveTextContent("WEB");
+    expect(row).toHaveTextContent("Trần Thị Hỗ Trợ");
+    expect(row).toHaveTextContent("Nền tảng");
+    // Raw UUIDs must NOT be shown in visible row text.
+    expect(row).not.toHaveTextContent(id);
+    expect(row).not.toHaveTextContent(studentId);
+    expect(row).not.toHaveTextContent(staffId);
+
+    const second = within(area)
+      .getByRole("link", { name: "Giải thích AI câu 12 chưa đúng đáp án" })
+      .closest(width === 320 ? "li" : "tr")!;
+    expect(second).toHaveTextContent("Lê Minh Bình");
+    expect(second).toHaveTextContent("Chưa giao");
+    expect(second).not.toHaveTextContent(nextId);
+    expect(second).not.toHaveTextContent(studentId);
+
+    if (width > 640) {
+      expect(within(area).getByRole("columnheader", { name: "Phiếu" })).toBeVisible();
+      expect(within(area).getByRole("columnheader", { name: "Người gửi" })).toBeVisible();
+      expect(within(area).getByRole("columnheader", { name: "Trạng thái" })).toBeVisible();
+      expect(within(area).getByRole("columnheader", { name: "Phụ trách" })).toBeVisible();
+      expect(within(area).getByRole("columnheader", { name: "Cập nhật / hạn" })).toBeVisible();
+    }
+  },
+);
+
+it("shows overdue and due-soon deadline chips for open tickets and hides them for resolved tickets", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-10T06:00:00Z"));
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 1100, 100),
+  );
+  vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
+    total: 3,
+    items: [
+      {
+        ticketId: "01a25e58-0001-7000-8000-000000000001",
+        category: "ORDER",
+        state: "IN_PROGRESS",
+        summary: "Phiếu quá hạn phản hồi",
+        ownerName: "Học viên A",
+        receivedAt: "2026-12-09T02:00:00Z",
+        lastActivityAt: "2026-12-10T05:55:00Z",
+        responseDueAt: "2026-12-10T05:00:00Z",
+      },
+      {
+        ticketId: "01a25e58-0002-7000-8000-000000000002",
+        category: "ATTEMPT",
+        state: "NEW",
+        summary: "Phiếu sắp đến hạn phản hồi",
+        ownerName: "Học viên B",
+        receivedAt: "2026-12-10T03:00:00Z",
+        lastActivityAt: "2026-12-10T05:50:00Z",
+        responseDueAt: "2026-12-10T08:00:00Z",
+      },
+      {
+        ticketId: "01a25e58-0003-7000-8000-000000000003",
+        category: "OTHER",
+        state: "RESOLVED",
+        summary: "Phiếu đã đóng",
+        ownerName: "Học viên C",
+        receivedAt: "2026-12-08T02:00:00Z",
+        lastActivityAt: "2026-12-09T02:00:00Z",
+        responseDueAt: "2026-12-09T01:00:00Z",
+      },
+    ],
+  });
+
+  renderWithProviders(<Queue />);
+  const overdueRow = (await screen.findByRole("link", { name: "Phiếu quá hạn phản hồi" })).closest(
+    "tr",
+  )!;
+  expect(within(overdueRow).getByText("Quá hạn")).toHaveAttribute("data-tone", "danger");
+  expect(overdueRow).toHaveTextContent("5 phút trước");
+
+  const soonRow = screen.getByRole("link", { name: "Phiếu sắp đến hạn phản hồi" }).closest("tr")!;
+  expect(within(soonRow).getByText("Sắp đến hạn")).toHaveAttribute("data-tone", "warning");
+
+  const resolvedRow = screen.getByRole("link", { name: "Phiếu đã đóng" }).closest("tr")!;
+  expect(within(resolvedRow).queryByText("Quá hạn")).toBeNull();
+  expect(within(resolvedRow).queryByText("Sắp đến hạn")).toBeNull();
 });
 
 it.each([
   ["state=NEW&cursor=page2", "Mới cập nhật trước"],
   ["state=NEW&oldestFirst=1&cursor=page2", "Tiếp nhận cũ nhất trước"],
-])("clears the whole queue URL and preserves the current row on return: %s", async (search, order) => {
-  nav.search = search;
-  const id = "c480a389-e0b7-4dbe-9fdd-2c21b8892e15";
-  history.replaceState(null, "", "/support?" + search + "#ticket-" + id);
-  const read=vi.spyOn(api, "searchSupportQueue").mockResolvedValue({items: [{ticketId: id}], total: 1});
-  const {client}=renderWithProviders(<Queue/>);
-  const row = await screen.findByRole("link", {name: id});
-  expect(row).toHaveFocus();
-  expect(row).toHaveAttribute("href", "/support/" + id + "?" + search);
-  expect(screen.getByRole("status")).toHaveTextContent(order);
-  expect(screen.getByRole("link", {name: "Xóa lọc"})).toHaveAttribute("href", "/support");
-  const filter=screen.getByRole("textbox",{name:"Mã phiếu"});
-  filter.focus();
-  read.mockResolvedValue({items:[{ticketId:id,state:"IN_PROGRESS"}],total:1});
-  await act(async()=>{await client.invalidateQueries({queryKey:["desk-queue"]});});
-  expect(filter).toHaveFocus();
-});
+])(
+  "clears the whole queue URL and preserves the current row focus on return: %s",
+  async (search, order) => {
+    nav.search = search;
+    const id = "c480a389-e0b7-4dbe-9fdd-2c21b8892e15";
+    history.replaceState(null, "", "/support?" + search + "#ticket-" + id);
+    const read = vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
+      items: [{ ticketId: id, category: "OTHER", summary: "Lỗi truy cập bài thi" }],
+      total: 1,
+    });
+    const { client } = renderWithProviders(<Queue />);
+    const row = await screen.findByRole("link", { name: "Lỗi truy cập bài thi" });
+    expect(row).toHaveFocus();
+    expect(row).toHaveAttribute("href", "/support/" + id + "?" + search);
+    expect(screen.getByRole("status")).toHaveTextContent(order);
+    expect(screen.getByRole("link", { name: "Xóa lọc" })).toHaveAttribute("href", "/support");
 
-it("keeps the listed tickets when one background read fails and drops them on lost access",async()=>{
-  nav.search="";
-  const id=crypto.randomUUID();
-  const read=vi.spyOn(api,"searchSupportQueue").mockResolvedValue({items:[{ticketId:id}],total:1});
-  const {client}=renderWithProviders(<Queue/>);
-  await screen.findByRole("link",{name:id});
+    const filter = screen.getByRole("searchbox", { name: "Tìm kiếm" });
+    filter.focus();
+    read.mockResolvedValue({
+      items: [{ ticketId: id, category: "OTHER", state: "IN_PROGRESS", summary: "Lỗi truy cập bài thi" }],
+      total: 1,
+    });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["desk-queue"] });
+    });
+    expect(filter).toHaveFocus();
+  },
+);
+
+it("keeps the listed tickets when one background read fails and drops them on lost access", async () => {
+  nav.search = "";
+  const id = crypto.randomUUID();
+  const read = vi.spyOn(api, "searchSupportQueue").mockResolvedValue({
+    items: [{ ticketId: id, summary: "Yêu cầu kiểm tra tài khoản" }],
+    total: 1,
+  });
+  const { client } = renderWithProviders(<Queue />);
+  await screen.findByRole("link", { name: "Yêu cầu kiểm tra tài khoản" });
   read.mockRejectedValue(new api.DeskHttpError(500));
-  await act(async()=>{await client.refetchQueries({queryKey:["desk-queue"]});});
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
   expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được dữ liệu.");
-  expect(screen.getByRole("link",{name:id})).toBeVisible();
+  expect(screen.getByRole("link", { name: "Yêu cầu kiểm tra tài khoản" })).toBeVisible();
   read.mockRejectedValue(new api.DeskHttpError(403));
-  await act(async()=>{await client.refetchQueries({queryKey:["desk-queue"]});});
-  await waitFor(()=>expect(screen.queryByRole("link",{name:id})).toBeNull());
+  await act(async () => {
+    await client.refetchQueries({ queryKey: ["desk-queue"] });
+  });
+  await waitFor(() =>
+    expect(screen.queryByRole("link", { name: "Yêu cầu kiểm tra tài khoản" })).toBeNull(),
+  );
 });
 
 it.each([
@@ -93,8 +272,53 @@ it.each([
   ["state=NEW", "Thử đổi trạng thái hoặc xóa bộ lọc để tìm lại."],
 ])("explains the empty queue for query %s", async (search, message) => {
   nav.search = search;
-  vi.spyOn(api, "searchSupportQueue").mockResolvedValue({items: [], total: 0});
-  renderWithProviders(<Queue/>);
-  const results = await screen.findByRole("region", {name: "Danh sách phiếu"});
-  expect(within(results).getByText(message)).toBeVisible();
+  vi.spyOn(api, "searchSupportQueue").mockResolvedValue({ items: [], total: 0 });
+  renderWithProviders(<Queue />);
+  const results = await screen.findByRole("region", { name: "Danh sách phiếu" });
+  expect(await within(results).findByText(message)).toBeVisible();
+});
+
+it("shows student and assignee names in Detail header and keeps full IDs with copy buttons in secondary info", async () => {
+  const id = "05d69396-9182-43ce-bb90-815947b821b1";
+  const ownerId = "3bfe2b17-c13a-45c8-aa65-86a966975d3e";
+  const staffId = "8b0d3c1e-5f2a-4c7d-9e1b-2a3c4d5e6f70";
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+
+  vi.spyOn(api, "getSupportDeskTicket").mockResolvedValue({
+    version: 2,
+    queueId: "queue-1",
+    ownerId,
+    ownerName: "Nguyễn Văn An",
+    ownerUsername: "an.nv",
+    ownerEmailMasked: "an***@gmail.com",
+    assignee: { realm: "APP", id: staffId, displayName: "Trần Thị Hỗ Trợ", username: "support01" },
+    channel: "WEB",
+    ticket: {
+      ticketId: id,
+      category: "ORDER",
+      state: "IN_PROGRESS",
+      receivedAt: "2026-12-10T05:00:00Z",
+    },
+  });
+  vi.spyOn(api, "listSupportDeskMessages").mockResolvedValue({
+    publicMessages: [],
+    internalNotes: [],
+    nextCursor: undefined,
+  });
+
+  renderWithProviders(<Detail id={id} />);
+  expect(await screen.findByText("Nguyễn Văn An (an.nv · an***@gmail.com)")).toBeVisible();
+  expect(screen.getByText("Trần Thị Hỗ Trợ")).toBeVisible();
+
+  // Secondary metadata keeps full IDs with copy actions
+  expect(screen.getByText(id)).toBeVisible();
+  expect(screen.getByText(ownerId)).toBeVisible();
+  expect(screen.getByText(staffId)).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Sao chép Mã phiếu" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(id));
 });

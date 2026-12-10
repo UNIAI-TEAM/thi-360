@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { vietnamDate, vietnamDay } from "./filters";
+import { cleanFilter, queueQuery, vietnamDate, vietnamDay } from "./filters";
 
 describe("vietnamDay", () => {
   it("chuyển ngày sang mốc đầu/cuối ngày giờ Việt Nam", () => {
@@ -18,5 +18,26 @@ describe("vietnamDate", () => {
     expect(vietnamDate("2026-01-01T18:00:00Z")).toBe("2026-01-02");
     expect(vietnamDate("2026-01-02")).toBe("2026-01-02");
     expect(vietnamDate("không phải ngày")).toBe("");
+  });
+});
+
+describe("cleanFilter and queueQuery", () => {
+  it("forwards trimmed q search alongside legacy code and drops unknown params", () => {
+    const cleaned = cleanFilter(new URLSearchParams("q=  Nguyễn Văn An  &unknown=1&state=NEW"));
+    expect(cleaned.toString()).toBe("q=Nguy%E1%BB%85n+V%C4%83n+An&state=NEW");
+    expect(queueQuery(cleaned)).toMatchObject({
+      filterVersion: 1,
+      size: 20,
+      q: "Nguyễn Văn An",
+      state: "NEW",
+    });
+
+    const legacy = cleanFilter(new URLSearchParams("code=01a25e58&unassigned=1&oldestFirst=1"));
+    expect(queueQuery(legacy)).toMatchObject({
+      filterVersion: 1,
+      code: "01a25e58",
+      unassigned: true,
+      oldestFirst: true,
+    });
   });
 });

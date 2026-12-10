@@ -42,7 +42,12 @@ function deskTicket(t: S["DeskTicket"], id?: string) {
   const channel = deskChannel(t.channel);
   const target = t.destination;
   const destination = id && target?.key && (target.kind === "ORDER" || target.kind === "ATTEMPT" || target.kind === "AI_OUTPUT")
-    ? { kind: target.kind, key: target.key, ...(target.kind === "ORDER" && target.grantClock ? { grantClock: target.grantClock } : {}) }
+    ? {
+        kind: target.kind,
+        key: target.key,
+        ...(target.label ? { label: target.label } : {}),
+        ...(target.kind === "ORDER" && target.grantClock ? { grantClock: target.grantClock } : {}),
+      }
     : undefined;
   const conflict = t.questionConflict;
   const questionConflict = conflict?.questionId && conflict.outputId && typeof conflict.description === "string"
@@ -54,6 +59,15 @@ function deskTicket(t: S["DeskTicket"], id?: string) {
         outputId: conflict.outputId,
       }
     : undefined;
+  const assignee =
+    t.assignee?.id && (t.assignee.realm === "APP" || t.assignee.realm === "MASTER")
+      ? {
+          realm: t.assignee.realm,
+          id: t.assignee.id,
+          ...(t.assignee.displayName ? { displayName: t.assignee.displayName } : {}),
+          ...(t.assignee.username ? { username: t.assignee.username } : {}),
+        }
+      : undefined;
   return {
     ownerId: t.ownerId,
     queueId: t.queueId,
@@ -61,6 +75,10 @@ function deskTicket(t: S["DeskTicket"], id?: string) {
     ...(channel ? { channel } : {}),
     ...(destination ? { destination } : {}),
     ...(questionConflict ? { questionConflict } : {}),
+    ...(t.ownerName ? { ownerName: t.ownerName } : {}),
+    ...(t.ownerUsername ? { ownerUsername: t.ownerUsername } : {}),
+    ...(t.ownerEmailMasked ? { ownerEmailMasked: t.ownerEmailMasked } : {}),
+    ...(assignee ? { assignee } : {}),
     ticket: { ticketId, receivedAt, state, category },
   };
 }

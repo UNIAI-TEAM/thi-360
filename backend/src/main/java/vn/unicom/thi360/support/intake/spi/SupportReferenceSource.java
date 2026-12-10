@@ -23,6 +23,9 @@ public interface SupportReferenceSource {
     /** After the desk checks destination permission, resolve the stored reference under its learner. */
     default Optional<String> deskKey(UUID owner, UUID sourceId) { return Optional.empty(); }
 
+    /** Optional human-readable label (e.g. order code DH..., exam name) resolved under its learner. */
+    default Optional<String> deskLabel(UUID owner, UUID sourceId) { return Optional.empty(); }
+
     default Optional<PurchaseGrantClock> purchaseGrantClock(UUID owner, UUID sourceId) { return Optional.empty(); }
 
     List<UUID> suggestions(UUID owner, int limit);

@@ -8356,11 +8356,20 @@ export interface components {
             /** @description Có thể xóa mềm tài khoản hay không */
             deletable: boolean;
         };
+        DeskAssignee: {
+            displayName?: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            realm: "APP" | "MASTER";
+            username?: string;
+        };
         DeskDestination: {
             grantClock?: components["schemas"]["PurchaseGrantClock"];
             key: string;
             /** @enum {string} */
             kind: "ORDER" | "ATTEMPT" | "AI_OUTPUT";
+            label?: string;
         };
         DeskMessage: {
             files?: components["schemas"]["VisibleFile"][];
@@ -8373,11 +8382,15 @@ export interface components {
             text?: string;
         };
         DeskTicket: {
+            assignee?: components["schemas"]["DeskAssignee"];
             /** @enum {string} */
             channel?: "WEB" | "ANDROID" | "IOS" | "SYSTEM";
             destination?: components["schemas"]["DeskDestination"];
+            ownerEmailMasked?: string;
             /** Format: uuid */
             ownerId?: string;
+            ownerName?: string;
+            ownerUsername?: string;
             questionConflict?: components["schemas"]["QuestionConflictInfo"];
             /** Format: uuid */
             queueId?: string;
@@ -8598,20 +8611,33 @@ export interface components {
             /** Format: uuid */
             accountId?: string;
             assignee?: components["schemas"]["Recipient"];
+            assigneeName?: string;
+            assigneeUsername?: string;
             /** @enum {string} */
             category?: "ORDER" | "ATTEMPT" | "RESULT" | "AI" | "OTHER" | "QUESTION";
             /** @enum {string} */
             channel?: "WEB" | "ANDROID" | "IOS" | "SYSTEM";
             /** Format: uuid */
             incidentId?: string;
+            /** Format: date-time */
+            lastActivityAt?: string;
+            ownerEmailMasked?: string;
+            ownerName?: string;
+            ownerUsername?: string;
             /** Format: uuid */
             queueId?: string;
             /** Format: date-time */
             receivedAt?: string;
+            /** Format: date-time */
+            responseDueAt?: string;
             /** Format: int64 */
             scopeVersion?: number;
             /** @enum {string} */
+            sourceKind?: "ORDER" | "ATTEMPT" | "AI_OUTPUT";
+            sourceLabel?: string;
+            /** @enum {string} */
             state?: "NEW" | "IN_PROGRESS" | "RESOLVED";
+            summary?: string;
             /** Format: uuid */
             ticketId?: string;
             /** Format: int64 */
@@ -11423,12 +11449,6 @@ export interface components {
             items: components["schemas"]["DeskTicket"][];
             nextCursor?: string;
         };
-        PageEntry: {
-            items?: components["schemas"]["Entry"][];
-            nextCursor?: string;
-            /** Format: int64 */
-            total?: number;
-        };
         PageHistory: {
             items?: components["schemas"]["History"][];
             nextCursor?: string;
@@ -13552,6 +13572,13 @@ export interface components {
             /** @description Các dòng sổ đã dùng (xem trước, công bố, lượt thi) */
             usedIn: components["schemas"]["LedgerRef"][];
         };
+        QueuePage: {
+            items?: components["schemas"]["Entry"][];
+            nextCursor?: string;
+            stateCounts?: components["schemas"]["StateCounts"];
+            /** Format: int64 */
+            total?: number;
+        };
         Recipient: {
             /** Format: uuid */
             id: string;
@@ -14381,6 +14408,16 @@ export interface components {
         StartAudioPlayRequest: {
             /** @description Khóa chống gửi lặp do trình duyệt tạo cho mỗi lần bấm Nghe */
             requestId: string;
+        };
+        StateCounts: {
+            /** Format: int64 */
+            all?: number;
+            /** Format: int64 */
+            inProgress?: number;
+            /** Format: int64 */
+            newTickets?: number;
+            /** Format: int64 */
+            resolved?: number;
         };
         Statement: {
             answer?: boolean;
@@ -43388,6 +43425,7 @@ export interface operations {
                 unassigned?: boolean;
                 state?: "NEW" | "IN_PROGRESS" | "RESOLVED";
                 code?: string;
+                q?: string;
                 oldestFirst?: boolean;
                 cursor?: string;
                 size?: number;
@@ -43404,7 +43442,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PageEntry"];
+                    "*/*": components["schemas"]["QueuePage"];
                 };
             };
             /** @description Bad Request */

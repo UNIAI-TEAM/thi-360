@@ -92,7 +92,7 @@ class WorkflowController {
     @io.swagger.v3.oas.annotations.Operation(operationId = "searchSupportQueue")
     @GetMapping("/tickets/search")
     @RequirePermission(Permissions.SUPPORT_VIEW)
-    public Page<Entry> searchSupportQueue(
+    public QueuePage searchSupportQueue(
             @RequestParam int filterVersion,
             @RequestParam(required = false) DeskCategory category,
             @RequestParam(required = false) Instant from,
@@ -103,6 +103,7 @@ class WorkflowController {
             @RequestParam(defaultValue = "false") boolean unassigned,
             @RequestParam(required = false) State state,
             @RequestParam(required = false) String code,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "false") boolean oldestFirst,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "30") int size) {
@@ -118,6 +119,7 @@ class WorkflowController {
                         unassigned,
                         state,
                         code,
+                        q,
                         oldestFirst),
                 cursor,
                 size);

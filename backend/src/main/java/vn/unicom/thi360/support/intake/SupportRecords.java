@@ -7,6 +7,7 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 import vn.unicom.thi360.shared.api.NotFoundException;
+import vn.unicom.thi360.shared.security.Realm;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -33,7 +34,9 @@ class SupportRecords {
             UUID related,
             State state,
             long version,
-            Instant received) {
+            Instant received,
+            UUID assigneeId,
+            Realm assigneeRealm) {
         TicketReceipt receipt() {
             return new TicketReceipt(Lookup.RECORDED, key, id, received);
         }
@@ -244,6 +247,8 @@ class SupportRecords {
     }
 
     private static Ticket ticketRow(ResultSet r, int i) throws SQLException {
+        UUID assigneeId = uuid(r, "assignee_id");
+        String realmName = r.getString("assignee_realm");
         return new Ticket(
                 uuid(r, "id"),
                 uuid(r, "owner_id"),
@@ -256,7 +261,9 @@ class SupportRecords {
                 uuid(r, "related_id"),
                 State.valueOf(r.getString("state")),
                 r.getLong("version"),
-                r.getTimestamp("received_at").toInstant());
+                r.getTimestamp("received_at").toInstant(),
+                assigneeId,
+                assigneeId == null || realmName == null ? null : Realm.valueOf(realmName));
     }
 
     private static Message messageRow(ResultSet r, int i) throws SQLException {

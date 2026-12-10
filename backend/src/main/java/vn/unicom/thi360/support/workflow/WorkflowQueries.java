@@ -3,6 +3,8 @@ package vn.unicom.thi360.support.workflow;
 import static vn.unicom.thi360.support.workflow.TicketWorkflow.invalid;
 import static vn.unicom.thi360.support.workflow.WorkflowBindings.*;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -10,11 +12,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
+import vn.unicom.thi360.identity.spi.Permission;
+import vn.unicom.thi360.identity.spi.UserDirectory;
+import vn.unicom.thi360.identity.spi.UserDirectory.ActorKey;
+import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.security.Realm;
+import vn.unicom.thi360.support.intake.SupportDisplay;
+import vn.unicom.thi360.support.intake.SupportIntake.Category;
 import vn.unicom.thi360.support.intake.SupportIntake.DeskCategory;
 import vn.unicom.thi360.support.intake.SupportIntake.DeskChannel;
+import vn.unicom.thi360.support.intake.SupportIntake.DeskDestinationKind;
 import vn.unicom.thi360.support.intake.SupportIntake.State;
+import vn.unicom.thi360.support.intake.spi.SupportReferenceSource;
 import vn.unicom.thi360.support.workflow.WorkflowCommands.Recipient;
 import vn.unicom.thi360.support.workflow.spi.SupportWorkflowSource.Action;
 
@@ -23,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 
@@ -39,6 +50,7 @@ class WorkflowQueries {
             boolean unassigned,
             State state,
             String code,
+            String q,
             boolean oldestFirst) {}
 
     record Entry(
@@ -52,11 +64,39 @@ class WorkflowQueries {
             Instant receivedAt,
             long version,
             long scopeVersion,
-            UUID incidentId) {}
+            UUID incidentId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String summary,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String ownerName,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String ownerUsername,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String ownerEmailMasked,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String assigneeName,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String assigneeUsername,
+            @JsonInclude(JsonInclude.Include.NON_NULL) DeskDestinationKind sourceKind,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String sourceLabel,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Instant lastActivityAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Instant responseDueAt) {}
+
+    record StateCounts(long all, long newTickets, long inProgress, long resolved) {}
+
+    record QueuePage(List<Entry> items, long total, String nextCursor, StateCounts stateCounts) {}
 
     record Page<T>(List<T> items, long total, String nextCursor) {}
 
-    private record QueueRow(Entry entry, Instant sortTime) {}
+    private record RawQueueRow(
+            UUID ticketId,
+            DeskCategory category,
+            DeskChannel channel,
+            UUID queueId,
+            UUID accountId,
+            UUID sourceId,
+            Recipient assignee,
+            State state,
+            Instant receivedAt,
+            long version,
+            long scopeVersion,
+            UUID incidentId,
+            Instant lastActivityAt,
+            Instant sortTime) {}
 
     private static final String LAST_ACTIVITY = """
             greatest(t.received_at, t.closed_at,
@@ -88,20 +128,47 @@ class WorkflowQueries {
 
     private final JdbcClient db;
     private final OperationsAccess access;
+    private final UserDirectory users;
+    private final Map<Category, SupportReferenceSource> referenceSources = new EnumMap<>(Category.class);
+    private final Clock clock;
 
-    WorkflowQueries(JdbcClient db, OperationsAccess access) {
+    WorkflowQueries(
+            JdbcClient db,
+            OperationsAccess access,
+            UserDirectory users,
+            List<SupportReferenceSource> referenceSources,
+            Clock clock) {
         this.db = db;
         this.access = access;
+        this.users = users;
+        this.clock = clock;
+        for (var source : referenceSources) {
+            this.referenceSources.put(Category.valueOf(source.kind().name()), source);
+        }
     }
 
-    Page<Entry> queue(int filterVersion, Filter f, String token, int size) {
+    QueuePage queue(int filterVersion, Filter rawFilter, String token, int size) {
+        String normalizedQ = rawFilter.q() == null || rawFilter.q().isBlank() ? null : rawFilter.q().strip();
+        var f = new Filter(
+                rawFilter.category(),
+                rawFilter.from(),
+                rawFilter.until(),
+                rawFilter.accountId(),
+                rawFilter.assigneeId(),
+                rawFilter.assigneeRealm(),
+                rawFilter.unassigned(),
+                rawFilter.state(),
+                rawFilter.code(),
+                normalizedQ,
+                rawFilter.oldestFirst());
         if (filterVersion != 1
                 || size < 1
                 || size > 100
                 || (f.from() != null && f.until() != null && !f.from().isBefore(f.until()))
                 || f.unassigned() && f.assigneeId() != null
                 || (f.assigneeId() == null) != (f.assigneeRealm() == null)
-                || f.code() != null && !f.code().matches("[a-fA-F0-9-]{1,36}")) throw invalid();
+                || f.code() != null && !f.code().matches("[a-fA-F0-9-]{1,36}")
+                || f.q() != null && f.q().length() > 120) throw invalid();
         var session = access.currentSession();
         var groups = access.queues(session, QueueAction.VIEW);
         boolean allQueues = session.realm() == Realm.MASTER;
@@ -109,53 +176,92 @@ class WorkflowQueries {
         UUID cursor = token == null ? null : cursorId(token);
         if (!allQueues && groups.isEmpty()) {
             if (cursor != null) throw invalid();
-            return new Page<>(List.of(), 0, null);
+            return new QueuePage(List.of(), 0, null, new StateCounts(0, 0, 0, 0));
         }
-        var p = new HashMap<String, Object>();
-        var where = new StringBuilder(" WHERE 1=1");
+        var baseParams = new HashMap<String, Object>();
+        var baseWhere = new StringBuilder(" WHERE 1=1");
         if (!allQueues) {
-            p.put("groups", groups);
-            where.append(" AND queue_id IN (:groups)");
+            baseParams.put("groups", groups);
+            baseWhere.append(" AND t.queue_id IN (:groups)");
         }
         filter(
-                where,
-                p,
-                "category=:category",
+                baseWhere,
+                baseParams,
+                "t.category=:category",
                 "category",
                 f.category() == null ? null : f.category().name());
-        filter(where, p, "owner_id=:owner", "owner", f.accountId());
-        filter(where, p, "assignee_id=:assignee", "assignee", f.assigneeId());
+        filter(baseWhere, baseParams, "t.owner_id=:owner", "owner", f.accountId());
+        filter(baseWhere, baseParams, "t.assignee_id=:assignee", "assignee", f.assigneeId());
         filter(
-                where,
-                p,
-                "assignee_realm=:realm",
+                baseWhere,
+                baseParams,
+                "t.assignee_realm=:realm",
                 "realm",
                 f.assigneeRealm() == null ? null : f.assigneeRealm().name());
         filter(
-                where,
-                p,
-                "received_at>=:start",
+                baseWhere,
+                baseParams,
+                "t.received_at>=:start",
                 "start",
                 f.from() == null ? null : Timestamp.from(f.from()));
         filter(
-                where,
-                p,
-                "received_at<:end",
+                baseWhere,
+                baseParams,
+                "t.received_at<:end",
                 "end",
                 f.until() == null ? null : Timestamp.from(f.until()));
-        filter(where, p, "state=:state", "state", f.state() == null ? null : f.state().name());
         filter(
-                where,
-                p,
-                "id::text LIKE :code",
+                baseWhere,
+                baseParams,
+                "t.id::text LIKE :code",
                 "code",
                 f.code() == null ? null : f.code().toLowerCase(Locale.ROOT) + "%");
-        if (f.unassigned()) where.append(" AND assignee_id IS NULL");
-        long total =
-                db.sql("SELECT count(*) FROM support.ticket" + where)
-                        .params(p)
-                        .query(Long.class)
-                        .single();
+        if (f.unassigned()) baseWhere.append(" AND t.assignee_id IS NULL");
+        if (f.q() != null) {
+            boolean hexPrefix = f.q().matches("[a-fA-F0-9-]{1,36}");
+            Set<UUID> matchedOwners = users.findIdsMatchingQuery(f.q(), 500);
+            if (hexPrefix && !matchedOwners.isEmpty()) {
+                baseParams.put("qPrefix", f.q().toLowerCase(Locale.ROOT) + "%");
+                baseParams.put("qOwners", matchedOwners);
+                baseWhere.append(" AND (t.id::text LIKE :qPrefix OR t.owner_id IN (:qOwners))");
+            } else if (hexPrefix) {
+                baseParams.put("qPrefix", f.q().toLowerCase(Locale.ROOT) + "%");
+                baseWhere.append(" AND t.id::text LIKE :qPrefix");
+            } else if (!matchedOwners.isEmpty()) {
+                baseParams.put("qOwners", matchedOwners);
+                baseWhere.append(" AND t.owner_id IN (:qOwners)");
+            } else {
+                baseWhere.append(" AND FALSE");
+            }
+        }
+
+        long newCount = 0;
+        long inProgressCount = 0;
+        long resolvedCount = 0;
+        var stateRows = db.sql("SELECT t.state, count(*) AS cnt FROM support.ticket t" + baseWhere + " GROUP BY t.state")
+                .params(baseParams)
+                .query((r, i) -> Map.entry(State.valueOf(r.getString("state")), r.getLong("cnt")))
+                .list();
+        for (var row : stateRows) {
+            switch (row.getKey()) {
+                case NEW -> newCount = row.getValue();
+                case IN_PROGRESS -> inProgressCount = row.getValue();
+                case RESOLVED -> resolvedCount = row.getValue();
+            }
+        }
+        long allCount = newCount + inProgressCount + resolvedCount;
+        var stateCounts = new StateCounts(allCount, newCount, inProgressCount, resolvedCount);
+        long total = f.state() == null
+                ? allCount
+                : switch (f.state()) {
+                    case NEW -> newCount;
+                    case IN_PROGRESS -> inProgressCount;
+                    case RESOLVED -> resolvedCount;
+                };
+
+        var p = new HashMap<>(baseParams);
+        var where = new StringBuilder(baseWhere);
+        filter(where, p, "t.state=:state", "state", f.state() == null ? null : f.state().name());
         String order = f.oldestFirst() ? " ASC" : " DESC";
         String sortTime = f.oldestFirst() ? "t.received_at" : LAST_ACTIVITY;
         String source = " FROM support.ticket t" + where;
@@ -178,7 +284,13 @@ class WorkflowQueries {
         p.put("limit", size + 1);
         var rows =
                 db.sql(
-                                "SELECT * FROM (SELECT t.*, " + sortTime + " AS sort_time" + source + ") ranked"
+                                "SELECT * FROM (SELECT t.*, "
+                                        + LAST_ACTIVITY
+                                        + " AS last_activity_at, "
+                                        + sortTime
+                                        + " AS sort_time"
+                                        + source
+                                        + ") ranked"
                                         + after
                                         + " ORDER BY sort_time"
                                         + order
@@ -189,22 +301,205 @@ class WorkflowQueries {
                         .query(WorkflowQueries::queueRow)
                         .list();
         var last = rows.size() > size ? rows.get(size - 1) : null;
-        return new Page<>(
-                rows.stream().limit(size).map(QueueRow::entry).toList(),
+        var pageRows = rows.stream().limit(size).toList();
+        var entries = enrichEntries(session, pageRows);
+        return new QueuePage(
+                entries,
                 total,
-                last == null ? null : encode(scope + "|" + last.sortTime(), last.entry().ticketId()));
+                last == null ? null : encode(scope + "|" + last.sortTime(), last.ticketId()),
+                stateCounts);
     }
 
-    private static QueueRow queueRow(ResultSet r, int i) throws SQLException {
+    private List<Entry> enrichEntries(OperationsAccess.Session session, List<RawQueueRow> pageRows) {
+        if (pageRows.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ticketIds = pageRows.stream().map(RawQueueRow::ticketId).toList();
+        List<UUID> openTicketIds = pageRows.stream()
+                .filter(row -> row.state() != State.RESOLVED)
+                .map(RawQueueRow::ticketId)
+                .toList();
+        Set<UUID> ownerIds = new LinkedHashSet<>();
+        Set<ActorKey> assigneeKeys = new LinkedHashSet<>();
+        for (var row : pageRows) {
+            if (row.accountId() != null) {
+                ownerIds.add(row.accountId());
+            }
+            if (row.assignee() != null) {
+                assigneeKeys.add(new ActorKey(row.assignee().realm(), row.assignee().id()));
+            }
+        }
+        Map<UUID, String> summaries = fetchSummaries(ticketIds, clock.instant());
+        Map<UUID, Instant> deadlines = fetchOpenResponseDeadlines(openTicketIds);
+        Map<UUID, UserDirectory.UserDetailSummary> owners =
+                ownerIds.isEmpty() ? Map.of() : users.findDetailsByIds(ownerIds);
+        Map<ActorKey, UserDirectory.UserSummary> assignees =
+                assigneeKeys.isEmpty() ? Map.of() : users.findSummariesByActors(assigneeKeys);
+        boolean canViewOrder = hasPermission(session, Permission.ORDER_VIEW);
+        boolean canViewAttempt = hasPermission(session, Permission.ATTEMPT_VIEW);
+
+        List<Entry> result = new ArrayList<>(pageRows.size());
+        for (var row : pageRows) {
+            var owner = row.accountId() == null ? null : owners.get(row.accountId());
+            var assigneeSummary = row.assignee() == null
+                    ? null
+                    : assignees.get(new ActorKey(row.assignee().realm(), row.assignee().id()));
+            DeskDestinationKind sourceKind = null;
+            String sourceLabel = null;
+            if (row.sourceId() != null && row.accountId() != null) {
+                if (row.category() == DeskCategory.ORDER && canViewOrder) {
+                    var refSource = referenceSources.get(Category.ORDER);
+                    if (refSource != null) {
+                        sourceLabel = refSource.deskLabel(row.accountId(), row.sourceId()).orElse(null);
+                        if (sourceLabel != null) {
+                            sourceKind = DeskDestinationKind.ORDER;
+                        }
+                    }
+                } else if ((row.category() == DeskCategory.ATTEMPT || row.category() == DeskCategory.RESULT)
+                        && canViewAttempt) {
+                    var refSource = referenceSources.get(row.category().toLearnerCategory());
+                    if (refSource != null) {
+                        sourceLabel = refSource.deskLabel(row.accountId(), row.sourceId()).orElse(null);
+                        if (sourceLabel != null) {
+                            sourceKind = DeskDestinationKind.ATTEMPT;
+                        }
+                    }
+                }
+            }
+            result.add(new Entry(
+                    row.ticketId(),
+                    row.category(),
+                    row.channel(),
+                    row.queueId(),
+                    row.accountId(),
+                    row.assignee(),
+                    row.state(),
+                    row.receivedAt(),
+                    row.version(),
+                    row.scopeVersion(),
+                    row.incidentId(),
+                    summaries.get(row.ticketId()),
+                    SupportDisplay.displayName(owner),
+                    owner == null ? null : SupportDisplay.safeUsername(owner.username()),
+                    owner == null ? null : SupportDisplay.maskEmail(owner.email()),
+                    SupportDisplay.displayName(assigneeSummary),
+                    assigneeSummary == null ? null : SupportDisplay.safeUsername(assigneeSummary.username()),
+                    sourceKind,
+                    sourceLabel,
+                    row.lastActivityAt(),
+                    deadlines.get(row.ticketId())));
+        }
+        return result;
+    }
+
+    private boolean hasPermission(OperationsAccess.Session session, Permission permission) {
+        try {
+            access.requirePermission(session, permission);
+            return true;
+        } catch (ForbiddenException denied) {
+            return false;
+        }
+    }
+
+    private Map<UUID, String> fetchSummaries(List<UUID> ticketIds, Instant now) {
+        if (ticketIds.isEmpty()) {
+            return Map.of();
+        }
+        return db.sql("""
+                SELECT t.id AS ticket_id,
+                       COALESCE(
+                           (SELECT left(btrim(regexp_replace(m.body, '[[:space:]]+', ' ', 'g')), 145)
+                            FROM support.message m
+                            WHERE m.ticket_id = t.id
+                              AND m.kind = 'INITIAL'
+                              AND NOT m.hidden
+                              AND m.body IS NOT NULL
+                              AND :now < (CASE WHEN t.closed_at < m.received_at + interval '90 days' THEN t.closed_at
+                                               ELSE m.received_at END) + interval '90 days'
+                            ORDER BY m.received_at ASC, m.id ASC
+                            LIMIT 1),
+                           (SELECT left(btrim(regexp_replace(qc.description, '[[:space:]]+', ' ', 'g')), 145)
+                            FROM support.question_conflict qc
+                            WHERE qc.ticket_id = t.id
+                            LIMIT 1)
+                       ) AS summary_raw
+                FROM support.ticket t
+                WHERE t.id IN (:ids)
+                """)
+                .param("ids", ticketIds)
+                .param("now", Timestamp.from(now))
+                .query(rs -> {
+                    var out = new HashMap<UUID, String>();
+                    while (rs.next()) {
+                        String summary = SupportDisplay.truncateSummary(
+                                rs.getString("summary_raw"), SupportDisplay.QUEUE_SUMMARY_MAX_CHARS);
+                        if (summary != null) {
+                            out.put(uuid(rs, "ticket_id"), summary);
+                        }
+                    }
+                    return out;
+                });
+    }
+
+    private Map<UUID, Instant> fetchOpenResponseDeadlines(List<UUID> openTicketIds) {
+        if (openTicketIds.isEmpty()) {
+            return Map.of();
+        }
+        return db.sql("""
+                SELECT t.id AS ticket_id,
+                       LEAST(
+                           (SELECT MIN(r.due_at)
+                            FROM support.channel_receipt r
+                            WHERE r.ticket_id = t.id AND r.responded_at IS NULL),
+                           (SELECT e.due_at
+                            FROM support.refund_clock_evidence e
+                            JOIN support.workflow_change w ON w.id = e.change_id
+                            WHERE e.ticket_id = t.id
+                              AND e.kind = 'EMAIL'
+                              AND e.email_fields = 7
+                              AND e.due_at IS NOT NULL
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM support.refund_clock_evidence resp
+                                  WHERE resp.ticket_id = t.id
+                                    AND resp.kind = 'HUMAN_RESPONSE'
+                                    AND resp.related_email = e.change_id
+                              )
+                            ORDER BY e.effective_at ASC, w.ticket_version ASC
+                            LIMIT 1)
+                       ) AS response_due_at
+                FROM support.ticket t
+                WHERE t.id IN (:ids) AND t.state <> 'RESOLVED'
+                """)
+                .param("ids", openTicketIds)
+                .query(rs -> {
+                    var out = new HashMap<UUID, Instant>();
+                    while (rs.next()) {
+                        Instant due = time(rs, "response_due_at");
+                        if (due != null) {
+                            out.put(uuid(rs, "ticket_id"), due);
+                        }
+                    }
+                    return out;
+                });
+    }
+
+    private static RawQueueRow queueRow(ResultSet r, int i) throws SQLException {
         UUID assignee = uuid(r, "assignee_id");
-        var entry = new Entry(
-                uuid(r, "id"), DeskCategory.valueOf(r.getString("category")),
-                DeskChannel.valueOf(r.getString("channel")), uuid(r, "queue_id"),
-                uuid(r, "owner_id"), assignee == null ? null : new Recipient(
-                        Realm.valueOf(r.getString("assignee_realm")), assignee),
-                State.valueOf(r.getString("state")), time(r, "received_at"),
-                r.getLong("version"), r.getLong("scope_version"), uuid(r, "incident_id"));
-        return new QueueRow(entry, time(r, "sort_time"));
+        return new RawQueueRow(
+                uuid(r, "id"),
+                DeskCategory.valueOf(r.getString("category")),
+                DeskChannel.valueOf(r.getString("channel")),
+                uuid(r, "queue_id"),
+                uuid(r, "owner_id"),
+                uuid(r, "source_id"),
+                assignee == null ? null : new Recipient(Realm.valueOf(r.getString("assignee_realm")), assignee),
+                State.valueOf(r.getString("state")),
+                time(r, "received_at"),
+                r.getLong("version"),
+                r.getLong("scope_version"),
+                uuid(r, "incident_id"),
+                time(r, "last_activity_at"),
+                time(r, "sort_time"));
     }
 
     private static void filter(

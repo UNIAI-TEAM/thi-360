@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import vn.unicom.thi360.shared.security.Realm;
 
@@ -15,6 +16,37 @@ public interface UserDirectory {
 
 
     Map<UUID, UserSummary> findByIds(Collection<UUID> userIds);
+
+    default Map<ActorKey, UserSummary> findSummariesByActors(Collection<ActorKey> actors) {
+        if (actors == null || actors.isEmpty()) {
+            return Map.of();
+        }
+        var ids = actors.stream()
+                .filter(Objects::nonNull)
+                .map(ActorKey::id)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        var summaries = findByIds(ids);
+        var result = new LinkedHashMap<ActorKey, UserSummary>();
+        for (ActorKey actor : actors) {
+            if (actor == null || actor.id() == null) {
+                continue;
+            }
+            UserSummary summary = summaries.get(actor.id());
+            if (summary != null) {
+                result.put(actor, summary);
+            }
+        }
+        return Map.copyOf(result);
+    }
+
+    default Set<UUID> findIdsMatchingQuery(String query, int limit) {
+        return Set.of();
+    }
 
     default Map<ActorKey, String> findUsernamesByActors(Collection<ActorKey> actors) {
         if (actors == null || actors.isEmpty()) {

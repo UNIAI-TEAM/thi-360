@@ -17,6 +17,7 @@ import vn.unicom.thi360.audit.spi.*;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.identity.spi.OperationsAccess.QueueAction;
 import vn.unicom.thi360.identity.spi.Permission;
+import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.VerifiedChannelProvider;
 import vn.unicom.thi360.shared.api.*;
 import vn.unicom.thi360.shared.ids.Ids;
@@ -38,6 +39,7 @@ class TicketIntake implements SupportCaseChanges {
     private final SupportRecords records;
     private final JdbcClient db;
     private final OperationsAccess access;
+    private final UserDirectory users;
     private final VerifiedChannelProvider channel;
     private final AuditRecorder audit;
     private final Clock clock;
@@ -51,6 +53,7 @@ class TicketIntake implements SupportCaseChanges {
             SupportRecords records,
             JdbcClient db,
             OperationsAccess access,
+            UserDirectory users,
             VerifiedChannelProvider channel,
             AuditRecorder audit,
             Clock clock,
@@ -62,6 +65,7 @@ class TicketIntake implements SupportCaseChanges {
         this.records = records;
         this.db = db;
         this.access = access;
+        this.users = users;
         this.channel = channel;
         this.audit = audit;
         this.clock = clock;
@@ -277,10 +281,15 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 .map(Ticket::id)
                 .toList();
         var conflicts = records.questionConflicts(questionIds);
-        return p.project(rows, Ticket::id, t -> desk(t, null, conflicts.get(t.id())));
+        return p.project(rows, Ticket::id, t -> desk(t, null, conflicts.get(t.id()), null, null));
     }
 
-    private static DeskTicket desk(Ticket t, DeskDestination destination, QuestionConflictInfo conflict) {
+    private static DeskTicket desk(
+            Ticket t,
+            DeskDestination destination,
+            QuestionConflictInfo conflict,
+            UserDirectory.UserDetailSummary owner,
+            DeskAssignee assignee) {
         return new DeskTicket(
                 new DeskTicketView(t.id(), t.category(), t.state(), t.received(), t.related()),
                 t.queue(),
@@ -288,7 +297,11 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                 t.version(),
                 t.channel(),
                 destination,
-                conflict);
+                conflict,
+                SupportDisplay.displayName(owner),
+                owner == null ? null : SupportDisplay.safeUsername(owner.username()),
+                owner == null ? null : SupportDisplay.maskEmail(owner.email()),
+                assignee);
     }
 
     private Ticket staffTicket(OperationsAccess.Session session, UUID id, QueueAction action) {
@@ -307,7 +320,18 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
         QuestionConflictInfo conflict = ticket.category() == DeskCategory.QUESTION
                 ? records.questionConflict(ticket.id()).orElse(null)
                 : null;
-        return desk(ticket, destination, conflict);
+        var owner = ticket.owner() != null ? users.findDetailById(ticket.owner()).orElse(null) : null;
+        DeskAssignee assignee = null;
+        if (ticket.assigneeId() != null && ticket.assigneeRealm() != null) {
+            var key = new UserDirectory.ActorKey(ticket.assigneeRealm(), ticket.assigneeId());
+            var summary = users.findSummariesByActors(List.of(key)).get(key);
+            assignee = new DeskAssignee(
+                    ticket.assigneeRealm(),
+                    ticket.assigneeId(),
+                    SupportDisplay.displayName(summary),
+                    summary == null ? null : SupportDisplay.safeUsername(summary.username()));
+        }
+        return desk(ticket, destination, conflict, owner, assignee);
     }
 
     private DeskDestination resolveDestination(OperationsAccess.Session session, Ticket ticket) {
@@ -325,7 +349,8 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                         .map(key -> new DeskDestination(
                                 DeskDestinationKind.ORDER,
                                 key,
-                                source.purchaseGrantClock(ticket.owner(), ticket.source()).orElse(null)))
+                                source.purchaseGrantClock(ticket.owner(), ticket.source()).orElse(null),
+                                source.deskLabel(ticket.owner(), ticket.source()).orElse(key)))
                         .orElse(null);
             }
             case ATTEMPT, RESULT -> {
@@ -337,7 +362,11 @@ ON CONFLICT(owner_id,request_key) DO NOTHING
                     yield null;
                 }
                 yield source.deskKey(ticket.owner(), ticket.source())
-                        .map(key -> new DeskDestination(DeskDestinationKind.ATTEMPT, key, null))
+                        .map(key -> new DeskDestination(
+                                DeskDestinationKind.ATTEMPT,
+                                key,
+                                null,
+                                source.deskLabel(ticket.owner(), ticket.source()).orElse(null)))
                         .orElse(null);
             }
             case AI -> {

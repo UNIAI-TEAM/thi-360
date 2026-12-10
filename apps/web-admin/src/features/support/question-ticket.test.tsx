@@ -65,13 +65,16 @@ it.each([
       locale,
       messages: locale === "en" ? en : viMessages,
     });
-    const link = await screen.findByRole("link", { name: ticketId });
+    const link = await screen.findByRole("link", {
+      name: `${category} #${ticketId.slice(0, 8)}`,
+    });
     const area = screen.getByRole(role, { name: queueName });
     const row = link.closest(rowRole)!;
     expect(area).toContainElement(link);
     expect(row).toHaveTextContent(category);
     expect(row).toHaveTextContent("SYSTEM");
     expect(row).toHaveTextContent("—");
+    expect(row).not.toHaveTextContent(ticketId);
     expect(row).not.toHaveTextContent("Chưa xác định");
     expect(row).not.toHaveTextContent("Unknown");
   },

@@ -3,10 +3,12 @@ package vn.unicom.thi360.identity.application;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.identity.domain.Normalizer;
@@ -118,6 +120,51 @@ public class UserDirectoryImpl implements UserDirectory {
             }
         }
         return Map.copyOf(result);
+    }
+
+    @Override
+    public Map<ActorKey, UserSummary> findSummariesByActors(Collection<ActorKey> actors) {
+        if (actors == null || actors.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> appIds = new LinkedHashSet<>();
+        Set<UUID> masterIds = new LinkedHashSet<>();
+        for (ActorKey actor : actors) {
+            if (actor == null || actor.id() == null || actor.realm() == null) {
+                continue;
+            }
+            if (actor.realm() == Realm.MASTER) {
+                masterIds.add(actor.id());
+            } else {
+                appIds.add(actor.id());
+            }
+        }
+        Map<ActorKey, UserSummary> result = new LinkedHashMap<>();
+        if (!appIds.isEmpty()) {
+            for (UserAccount account : userAccountRepository.findAllByIdIn(appIds)) {
+                result.put(new ActorKey(Realm.APP, account.getId()), toSummary(account));
+            }
+        }
+        if (!masterIds.isEmpty()) {
+            for (PlatformAdmin admin : platformAdminRepository.findAllByIdIn(masterIds)) {
+                result.put(new ActorKey(Realm.MASTER, admin.getId()), toSummary(admin));
+            }
+        }
+        return Map.copyOf(result);
+    }
+
+    @Override
+    public Set<UUID> findIdsMatchingQuery(String query, int limit) {
+        if (query == null || query.isBlank() || limit <= 0) {
+            return Set.of();
+        }
+        String normalized = query.strip().toLowerCase(Locale.ROOT);
+        String escaped = normalized
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        int capped = Math.clamp(limit, 1, 500);
+        return Set.copyOf(userAccountRepository.findIdsMatchingQuery("%" + escaped + "%", PageRequest.of(0, capped)));
     }
 
     @Override

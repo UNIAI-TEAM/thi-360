@@ -7493,6 +7493,26 @@
         "required" : [ "blockers", "deletable" ],
         "type" : "object"
       },
+      "DeskAssignee" : {
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "realm" : {
+            "enum" : [ "APP", "MASTER" ],
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "realm" ],
+        "type" : "object"
+      },
       "DeskDestination" : {
         "properties" : {
           "grantClock" : {
@@ -7503,6 +7523,9 @@
           },
           "kind" : {
             "enum" : [ "ORDER", "ATTEMPT", "AI_OUTPUT" ],
+            "type" : "string"
+          },
+          "label" : {
             "type" : "string"
           }
         },
@@ -7537,6 +7560,9 @@
       },
       "DeskTicket" : {
         "properties" : {
+          "assignee" : {
+            "$ref" : "#/components/schemas/DeskAssignee"
+          },
           "channel" : {
             "enum" : [ "WEB", "ANDROID", "IOS", "SYSTEM" ],
             "type" : "string"
@@ -7544,8 +7570,17 @@
           "destination" : {
             "$ref" : "#/components/schemas/DeskDestination"
           },
+          "ownerEmailMasked" : {
+            "type" : "string"
+          },
           "ownerId" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "ownerName" : {
+            "type" : "string"
+          },
+          "ownerUsername" : {
             "type" : "string"
           },
           "questionConflict" : {
@@ -8058,6 +8093,12 @@
           "assignee" : {
             "$ref" : "#/components/schemas/Recipient"
           },
+          "assigneeName" : {
+            "type" : "string"
+          },
+          "assigneeUsername" : {
+            "type" : "string"
+          },
           "category" : {
             "enum" : [ "ORDER", "ATTEMPT", "RESULT", "AI", "OTHER", "QUESTION" ],
             "type" : "string"
@@ -8070,6 +8111,19 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "lastActivityAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "ownerEmailMasked" : {
+            "type" : "string"
+          },
+          "ownerName" : {
+            "type" : "string"
+          },
+          "ownerUsername" : {
+            "type" : "string"
+          },
           "queueId" : {
             "format" : "uuid",
             "type" : "string"
@@ -8078,12 +8132,26 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "responseDueAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
           "scopeVersion" : {
             "format" : "int64",
             "type" : "integer"
           },
+          "sourceKind" : {
+            "enum" : [ "ORDER", "ATTEMPT", "AI_OUTPUT" ],
+            "type" : "string"
+          },
+          "sourceLabel" : {
+            "type" : "string"
+          },
           "state" : {
             "enum" : [ "NEW", "IN_PROGRESS", "RESOLVED" ],
+            "type" : "string"
+          },
+          "summary" : {
             "type" : "string"
           },
           "ticketId" : {
@@ -14663,24 +14731,6 @@
         "required" : [ "items" ],
         "type" : "object"
       },
-      "PageEntry" : {
-        "properties" : {
-          "items" : {
-            "items" : {
-              "$ref" : "#/components/schemas/Entry"
-            },
-            "type" : "array"
-          },
-          "nextCursor" : {
-            "type" : "string"
-          },
-          "total" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        },
-        "type" : "object"
-      },
       "PageHistory" : {
         "properties" : {
           "items" : {
@@ -19038,6 +19088,27 @@
         "required" : [ "sourceBlocks", "usedIn" ],
         "type" : "object"
       },
+      "QueuePage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Entry"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "stateCounts" : {
+            "$ref" : "#/components/schemas/StateCounts"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "Recipient" : {
         "properties" : {
           "id" : {
@@ -20861,6 +20932,27 @@
           }
         },
         "required" : [ "requestId" ],
+        "type" : "object"
+      },
+      "StateCounts" : {
+        "properties" : {
+          "all" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "inProgress" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "newTickets" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "resolved" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
         "type" : "object"
       },
       "Statement" : {
@@ -56659,6 +56751,13 @@
           }
         }, {
           "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
           "name" : "oldestFirst",
           "required" : false,
           "schema" : {
@@ -56687,7 +56786,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/PageEntry"
+                  "$ref" : "#/components/schemas/QueuePage"
                 }
               }
             },

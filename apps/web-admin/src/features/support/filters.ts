@@ -3,13 +3,26 @@ import type { operations } from "@thi360/api-client";
 type Filter = NonNullable<operations["searchSupportQueue"]["parameters"]["query"]>;
 export const states = ["NEW", "IN_PROGRESS", "RESOLVED"] as const;
 export const categories = ["ORDER", "ATTEMPT", "RESULT", "AI", "QUESTION", "OTHER"] as const;
-const filterKeys = ["code","accountId","category","state","from","until","assigneeId","assigneeRealm","unassigned","oldestFirst","cursor"] as const;
+const filterKeys = [
+  "q",
+  "code",
+  "accountId",
+  "category",
+  "state",
+  "from",
+  "until",
+  "assigneeId",
+  "assigneeRealm",
+  "unassigned",
+  "oldestFirst",
+  "cursor",
+] as const;
 
 export function cleanFilter(params: URLSearchParams) {
   const out = new URLSearchParams();
   for (const key of filterKeys) {
     const value = params.get(key)?.trim();
-    if (value) out.set(key,value);
+    if (value) out.set(key, value);
   }
   return out;
 }
@@ -31,10 +44,11 @@ export function vietnamDate(value: string) {
 }
 
 export function queueQuery(params: URLSearchParams): Filter {
-  const q: Filter = { filterVersion:1, size:20 };
+  const q: Filter = { filterVersion: 1, size: 20 };
   const selected = cleanFilter(params);
-  for (const key of ["code","accountId","assigneeId","cursor"] as const) {
-    const value=selected.get(key); if (value) q[key]=value;
+  for (const key of ["q", "code", "accountId", "assigneeId", "cursor"] as const) {
+    const value = selected.get(key);
+    if (value) q[key] = value;
   }
   if (q.assigneeId) q.assigneeRealm=selected.get("assigneeRealm")==="MASTER"?"MASTER":"APP";
   const state=states.find(v=>v===selected.get("state")), category=categories.find(v=>v===selected.get("category"));

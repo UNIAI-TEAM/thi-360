@@ -125,7 +125,21 @@ public final class SupportIntake {
     public enum DeskDestinationKind { ORDER, ATTEMPT, AI_OUTPUT }
     public record DeskDestination(@NotNull DeskDestinationKind kind, @NotNull String key,
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-            vn.unicom.thi360.support.intake.spi.PurchaseGrantClock grantClock) {}
+            vn.unicom.thi360.support.intake.spi.PurchaseGrantClock grantClock,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String label) {
+        public DeskDestination(DeskDestinationKind kind, String key,
+                vn.unicom.thi360.support.intake.spi.PurchaseGrantClock grantClock) {
+            this(kind, key, grantClock, null);
+        }
+    }
+    public record DeskAssignee(
+            @NotNull vn.unicom.thi360.shared.security.Realm realm,
+            @NotNull UUID id,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String displayName,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String username) {}
     public record DeskTicketView(
             @NotNull UUID ticketId,
             @NotNull DeskCategory category,
@@ -147,7 +161,15 @@ public final class SupportIntake {
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
             DeskDestination destination,
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-            QuestionConflictInfo questionConflict) {}
+            QuestionConflictInfo questionConflict,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String ownerName,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String ownerUsername,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            String ownerEmailMasked,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            DeskAssignee assignee) {}
 
     public record PublicMessage(
             @NotNull UUID messageId,

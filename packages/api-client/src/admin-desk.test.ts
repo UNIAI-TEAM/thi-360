@@ -103,6 +103,21 @@ describe("DESK offline transport",()=>{
     expect(row.questionConflict).toEqual(conflict);
     expect(row.ticket.category).toBe("QUESTION");
   });
+  it("preserves readable owner, assignee and destination label on desk tickets",async()=>{
+    const {c}=fixture(json({
+      version:2,ownerId:id,queueId:other,channel:"WEB",
+      ownerName:"Nguyễn Văn An",ownerUsername:"an.nv",ownerEmailMasked:"an***@example.com",
+      assignee:{realm:"APP",id:other,displayName:"Trần Thị Hỗ Trợ",username:"support01"},
+      destination:{kind:"ORDER",key:"DH20261210",label:"DH20261210"},
+      ticket:{ticketId:id,category:"ORDER",state:"IN_PROGRESS",receivedAt:"2026-12-10T02:00:00Z"},
+    }));
+    const row = await api.getSupportDeskTicket(c,id);
+    expect(row.ownerName).toBe("Nguyễn Văn An");
+    expect(row.ownerUsername).toBe("an.nv");
+    expect(row.ownerEmailMasked).toBe("an***@example.com");
+    expect(row.assignee).toEqual({realm:"APP",id:other,displayName:"Trần Thị Hỗ Trợ",username:"support01"});
+    expect(row.destination).toEqual({kind:"ORDER",key:"DH20261210",label:"DH20261210"});
+  });
   it("reads the published AI source with no-store and surfaces HTTP 403/404",async()=>{
     const outputId = "00000000-0000-4000-8000-000000000099";
     const payload = {
