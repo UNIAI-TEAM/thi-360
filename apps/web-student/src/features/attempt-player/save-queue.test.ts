@@ -199,7 +199,7 @@ describe("AttemptSaveQueue (AC-15, AC-16, AC-17)", () => {
     queue.recordAnswerChange("item-sc", "SINGLE_CHOICE", { type: "SINGLE_CHOICE", optionId: "opt-a" });
     expect(queue.getStatusSnapshot().state).toBe("saving");
     expect(queue.isItemSaved("item-sc")).toBe(false);
-    expect(queue.hasUnsavedChanges()).toBe(true);
+    expect(queue.getStatusSnapshot().hasUnsavedChanges).toBe(true);
 
     // Edit #2 (seq = 2) happens while seq = 1 is still in-flight
     queue.recordAnswerChange("item-sc", "SINGLE_CHOICE", { type: "SINGLE_CHOICE", optionId: "opt-b" });
@@ -213,7 +213,7 @@ describe("AttemptSaveQueue (AC-15, AC-16, AC-17)", () => {
 
     expect(queue.getStatusSnapshot().state).toBe("saving");
     expect(queue.isItemSaved("item-sc")).toBe(false);
-    expect(queue.hasUnsavedChanges()).toBe(true);
+    expect(queue.getStatusSnapshot().hasUnsavedChanges).toBe(true);
 
     // Server ACKs seq = 2 -> now serverConfirmedSeq === localSeq -> "saved"!
     resolveSecond({
@@ -224,7 +224,7 @@ describe("AttemptSaveQueue (AC-15, AC-16, AC-17)", () => {
 
     expect(queue.getStatusSnapshot().state).toBe("saved");
     expect(queue.isItemSaved("item-sc")).toBe(true);
-    expect(queue.hasUnsavedChanges()).toBe(false);
+    expect(queue.getStatusSnapshot().hasUnsavedChanges).toBe(false);
 
     // Offline produces "unsaved" with reason "offline"
     queue.handleOffline();
@@ -457,7 +457,7 @@ describe("AttemptSaveQueue (AC-15, AC-16, AC-17)", () => {
       hasUnsavedChanges: false,
       dirtyItemIds: [],
     });
-    expect(queue.hasUnsavedChanges()).toBe(false);
+    expect(queue.getStatusSnapshot().hasUnsavedChanges).toBe(false);
     expect(queue.getFinalAnswers()).toEqual([]);
 
     // Next fresh edit clears rejection and saves cleanly
@@ -469,12 +469,12 @@ describe("AttemptSaveQueue (AC-15, AC-16, AC-17)", () => {
     // Also test markFinalAnswersResult with REJECTED clears dirtyItemIds & hasUnsavedChanges
     queue.handleOffline();
     queue.recordAnswerChange("item-sc", "SINGLE_CHOICE", { type: "SINGLE_CHOICE", optionId: "final-bad" });
-    expect(queue.hasUnsavedChanges()).toBe(true);
+    expect(queue.getStatusSnapshot().hasUnsavedChanges).toBe(true);
     queue.markFinalAnswersResult([
       { itemId: "item-sc", seq: 3, status: "REJECTED", reason: "INVALID_ANSWER" },
     ]);
     expect(queue.getDirtyItemIds()).toEqual([]);
-    expect(queue.hasUnsavedChanges()).toBe(false);
+    expect(queue.getStatusSnapshot().hasUnsavedChanges).toBe(false);
     expect(queue.getStatusSnapshot()).toMatchObject({ state: "unsaved", reason: "rejected" });
 
     queue.destroy();

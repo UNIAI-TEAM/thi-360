@@ -281,11 +281,6 @@ export class AttemptSaveQueue {
     return dirty;
   }
 
-  hasUnsavedChanges(): boolean {
-    if (this.isReadOnlyFn()) return false;
-    return this.getDirtyItemIds().length > 0;
-  }
-
   getStatusSnapshot(): SaveStatusSnapshot {
     const dirtyIds = this.getDirtyItemIds();
     const pendingCount = dirtyIds.length;

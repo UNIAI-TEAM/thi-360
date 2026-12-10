@@ -736,15 +736,8 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     const handleOffline = () => {
       saveQueue.handleOffline();
     };
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!redirectingForAuthRef.current && saveQueue.hasUnsavedChanges()) {
-        event.preventDefault();
-      }
-    };
-
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
-    window.addEventListener("beforeunload", handleBeforeUnload);
 
     async function bootstrap() {
       loadPhaseRef.current = "loading";
@@ -833,7 +826,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       cancelled = true;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
-      window.removeEventListener("beforeunload", handleBeforeUnload);
       saveQueue.destroy();
       editSession.destroy();
       tabLock.destroy();
