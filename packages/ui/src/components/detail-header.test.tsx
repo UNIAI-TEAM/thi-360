@@ -56,6 +56,11 @@ describe("DetailHeader (UNI-2825)", () => {
     expect(header).toHaveAttribute("data-slot", "detail-header");
     expect(header.className).not.toMatch(/border|bg-surface|shadow/);
     const row = (screen.getByRole("button", { name: "Xóa lớp" }).parentElement as HTMLElement).parentElement as HTMLElement;
-    expect(row).toHaveClass("flex-col", "sm:flex-row", "sm:flex-wrap", "sm:justify-between");
+    expect(row).toHaveClass("flex-col", "sm:flex-row", "sm:justify-between");
+    // Tiêu đề dài không đẩy hàng nút xuống dưới: hàng tiêu đề không xuống dòng, nút giữ bên phải.
+    expect(row).not.toHaveClass("sm:flex-wrap");
+    expect(screen.getByRole("heading", { level: 1 }).parentElement?.parentElement).toHaveClass("sm:flex-1");
+    const actions = screen.getByRole("button", { name: "Xóa lớp" }).parentElement as HTMLElement;
+    expect(actions).toHaveClass("sm:shrink-0", "sm:justify-end");
   });
 });

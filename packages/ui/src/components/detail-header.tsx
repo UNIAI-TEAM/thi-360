@@ -33,7 +33,8 @@ export type DetailHeaderProps = {
  * Đầu trang của mọi màn chi tiết web quản trị (DESIGN.md mục 5.8, `UNI-2825`). Nằm trên nền trang, không đặt trong thẻ.
  *
  * Thứ tự: lối quay lại → hàng tiêu đề (tiêu đề + chip bên trái, nút bên phải) → dòng phụ → phần thêm (`children`).
- * Màn hẹp hơn `sm`: nút xuống dưới tiêu đề, căn trái, tự xuống dòng; từ `sm` nút cùng hàng với tiêu đề, căn phải.
+ * Màn hẹp hơn `sm`: nút xuống dưới tiêu đề, căn trái, tự xuống dòng; từ `sm` nút luôn cùng hàng với tiêu đề, căn phải,
+ * kể cả khi tiêu đề dài (tiêu đề tự xuống dòng trong phần còn lại, hàng nút không bị đẩy xuống).
  */
 export function DetailHeader({
   back,
@@ -60,8 +61,8 @@ export function DetailHeader({
           {back.label}
         </LinkComponent>
       )}
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-x-4">
-        <div className="min-w-0 max-w-full">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-x-4">
+        <div className="min-w-0 max-w-full sm:flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <h1
               {...titleProps}
@@ -74,7 +75,10 @@ export function DetailHeader({
           {description && <div className="mt-1 text-body wrap-break-word text-text-muted">{description}</div>}
         </div>
         {actions && (
-          <div data-slot="page-actions" className="flex max-w-full flex-wrap items-center gap-3 empty:hidden">
+          <div
+            data-slot="page-actions"
+            className="flex max-w-full flex-wrap items-center gap-3 empty:hidden sm:max-w-[60%] sm:shrink-0 sm:justify-end"
+          >
             {actions}
           </div>
         )}

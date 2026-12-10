@@ -246,7 +246,7 @@ Thanh dọc 4px màu `primary-600` (hoặc màu của nhóm) bên trái, tiêu �
 
   - **Lối quay lại** luôn ở trên tiêu đề, bên trái: link chữ `text-secondary` có mũi tên `ArrowLeft`, ghi "Danh sách ‹mục›" (khóa `common.backTo.*`; Ngân hàng câu hỏi giữ đúng tên mục). Trang sửa quay về chi tiết ("Chi tiết ‹đối tượng›"), trang tạo quay về danh sách. Không đặt nút quay lại trong hàng nút.
   - **Tiêu đề** là tên đối tượng; chip trạng thái và thẻ loại nằm ngay cạnh tiêu đề. **Dòng phụ** là mã và thông tin chính, nối bằng " · ".
-  - **Hàng nút** bên phải hàng tiêu đề (dưới 640px xuống dưới, căn trái như `PageHeader`): nút phụ trước, tối đa một nút chính, nút Xóa dạng `danger` đứng cuối (vẫn mở dialog xác nhận). Đây là ngoại lệ có chủ đích của mục 5.1 cho đầu trang chi tiết, theo màn chi tiết khuyến mãi.
+  - **Hàng nút** bên phải hàng tiêu đề, kể cả khi tiêu đề dài hoặc nhiều chip (tiêu đề tự xuống dòng trong phần còn lại, hàng nút chiếm tối đa 60% và tự xuống dòng căn phải; dưới 640px xuống dưới, căn trái như `PageHeader`): nút phụ trước, tối đa một nút chính, nút Xóa dạng `danger` đứng cuối (vẫn mở dialog xác nhận). Đây là ngoại lệ có chủ đích của mục 5.1 cho đầu trang chi tiết, theo màn chi tiết khuyến mãi.
   - **Đầu trang nằm trên nền trang, không đặt trong thẻ**, giống màn danh sách. Thẻ trắng chỉ dùng cho nội dung bên dưới.
   - Mọi màn chi tiết đặt mục cuối của breadcrumb (`useSetBreadcrumbLeaf`), nên mục menu trên thanh trên luôn là link về danh sách.
 - Menu và nút chỉ hiện khi người dùng có quyền tương ứng.
