@@ -29,7 +29,6 @@ import vn.unicom.thi360.identity.spi.OperationsAccess.ReportDetail;
 import vn.unicom.thi360.identity.spi.OperationsAccess.Session;
 import vn.unicom.thi360.identity.spi.Permission;
 import vn.unicom.thi360.identity.spi.SupportReportScope;
-import vn.unicom.thi360.reporting.metric.LearningCohortSelector;
 import vn.unicom.thi360.shared.api.ForbiddenException;
 import vn.unicom.thi360.shared.security.Realm;
 
@@ -42,17 +41,15 @@ public class AppliedReports implements ReportSnapshotReader {
     private final OperationsAccess access;
     private final SupportReportScope supportScope;
     private final ReportSources sources;
-    private final ReportLearning learning;
     private final AuditRecorder audit;
 
     AppliedReports(JdbcTemplate db, ObjectMapper json, OperationsAccess access, SupportReportScope supportScope,
-            ReportSources sources, ReportLearning learning, AuditRecorder audit) {
+            ReportSources sources, AuditRecorder audit) {
         this.db = db;
         this.json = json;
         this.access = access;
         this.supportScope = supportScope;
         this.sources = sources;
-        this.learning = learning;
         this.audit = audit;
     }
 
@@ -98,17 +95,16 @@ public class AppliedReports implements ReportSnapshotReader {
         var dictionary = ReportDictionary.forGroups(Set.of(filter.group()));
         var id = UUID.randomUUID();
         var asOf = db.queryForObject("select transaction_timestamp()", Timestamp.class).toInstant();
-        var source = sources.capture(id, filter, dictionary, allSupportQueues, aggregateQueues, asOf, owner);
+        var source = sources.capture(id, filter, dictionary, allSupportQueues, aggregateQueues, asOf);
         var result = new Summary(id, filter, 1, ReportDictionary.versionFor(filter.group()), version, asOf,
                 Map.copyOf(source.cuts()), dictionary, Map.copyOf(source.measures()));
-        var payload = new Payload(result, aggregateQueues, owner.sessionId(), source.learning());
+        var payload = new Payload(result, aggregateQueues, owner.sessionId());
         db.update("""
                 INSERT INTO reporting.applied_snapshot(id,principal_id,realm,metric_group,summary)
                 VALUES (?,?,?,?,?::jsonb)
                 """, id, owner.principalId(), owner.realm().name(), filter.group().name(), encode(payload));
         requireScope(owner, filter);
         requireQueues(owner, aggregateQueues);
-        if (!source.learning().isEmpty() && version != access.scopeVersion(owner)) throw new ForbiddenException();
         audit.record(AuditEvent.builder("reporting", "REPORT_SNAPSHOT_APPLIED")
                 .target("REPORT_SNAPSHOT", id.toString(), null)
                 .after(Map.of("group", filter.group().name())).build());
@@ -122,8 +118,7 @@ public class AppliedReports implements ReportSnapshotReader {
         if (before != access.scopeVersion(owner)) throw new ForbiddenException();
     }
 
-    private record StoredSummary(MetricGroup group, String json, boolean expired, Set<UUID> aggregateQueues,
-            String learning) {}
+    private record StoredSummary(MetricGroup group, String json, boolean expired, Set<UUID> aggregateQueues) {}
 
     /** Check principal before revealing even expiry or existence. Do not return source references in errors. */
     private StoredSummary stored(Session owner, UUID id) {
@@ -131,12 +126,11 @@ public class AppliedReports implements ReportSnapshotReader {
                 SELECT metric_group,coalesce(summary->'result',summary),invalidated_at IS NOT NULL,
                        ARRAY(SELECT jsonb_array_elements_text(COALESCE(summary->'aggregateQueues',
                            CASE WHEN summary->>'aggregateQueue' IS NULL THEN '[]'::jsonb
-                                ELSE jsonb_build_array(summary->>'aggregateQueue') END))::uuid),
-                       summary->>'learning'
+                                ELSE jsonb_build_array(summary->>'aggregateQueue') END))::uuid)
                 FROM reporting.applied_snapshot
                 WHERE id=? AND principal_id=? AND realm=? AND summary->>'ownerSession'=?
                 """, (rs, n) -> new StoredSummary(MetricGroup.valueOf(rs.getString(1)), rs.getString(2),
-                        rs.getBoolean(3), queueIds(rs.getArray(4)), rs.getString(5)),
+                        rs.getBoolean(3), queueIds(rs.getArray(4))),
                 id, owner.principalId(), owner.realm().name(), owner.sessionId())
                 .stream().findFirst().orElseThrow(ForbiddenException::new);
     }
@@ -154,7 +148,6 @@ public class AppliedReports implements ReportSnapshotReader {
         requireScope(owner, summary.filter());
         if (s.expired() || !ReportDictionary.versionFor(s.group()).equals(summary.definitionVersion()))
             throw new ReportSnapshotExpiredException();
-        learning.verify(owner, summary, s.learning(), json, forExport);
         if (forExport && (s.group() == MetricGroup.AI || s.group() == MetricGroup.SUPPORT)) {
             requireExportableMeasures(summary);
         }
@@ -262,8 +255,7 @@ public class AppliedReports implements ReportSnapshotReader {
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
     private @interface FreshExportRead {}
 
-    private record Payload(Summary result, Set<UUID> aggregateQueues, String ownerSession,
-            Map<String, LearningCohortSelector.Receipt> learning) {}
+    private record Payload(Summary result, Set<UUID> aggregateQueues, String ownerSession) {}
 
     private String encode(Payload payload) {
         try {

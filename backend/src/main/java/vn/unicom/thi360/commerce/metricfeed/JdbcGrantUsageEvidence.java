@@ -3,8 +3,12 @@ package vn.unicom.thi360.commerce.metricfeed;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -109,5 +113,35 @@ class JdbcGrantUsageEvidence implements GrantUsageEvidence {
                 counts.allowedAttempts(),
                 usedAttempts,
                 asOf);
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Set<UUID> usedAttemptIds(Collection<UUID> attemptIds, Instant asOf) {
+        Objects.requireNonNull(asOf, "asOf");
+        if (attemptIds == null || attemptIds.isEmpty()) {
+            return Set.of();
+        }
+        List<UUID> distinct = attemptIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) {
+            return Set.of();
+        }
+        Timestamp cut = Timestamp.from(asOf);
+        Set<UUID> used = new HashSet<>();
+        for (int i = 0; i < distinct.size(); i += 1000) {
+            List<UUID> batch = distinct.subList(i, Math.min(i + 1000, distinct.size()));
+            used.addAll(db.sql("""
+                    SELECT attempt_id
+                    FROM commerce.entitlement_usage
+                    WHERE state = 'USED'
+                      AND updated_at <= :asOf
+                      AND attempt_id IN (:ids)
+                    """)
+                    .param("asOf", cut)
+                    .param("ids", batch)
+                    .query(UUID.class)
+                    .list());
+        }
+        return Set.copyOf(used);
     }
 }

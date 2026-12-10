@@ -3,28 +3,108 @@ package vn.unicom.thi360.attempt.infrastructure;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.attempt.spi.OfficialGradeSource;
+import vn.unicom.thi360.exam.spi.PublishedExamPort;
 
 @Repository
 @Transactional(readOnly = true)
 public class OfficialGradeSourceReader implements OfficialGradeSource {
     private final JdbcTemplate db;
+    private final PublishedExamPort publishedExams;
 
     public OfficialGradeSourceReader(JdbcTemplate db) {
+        this(db, null);
+    }
+
+    @Autowired
+    public OfficialGradeSourceReader(JdbcTemplate db, PublishedExamPort publishedExams) {
         this.db = db;
+        this.publishedExams = publishedExams;
     }
 
     @Override
     public Optional<Revision> revision(UUID revisionId) {
         return read("SELECT * FROM attempt.official_grade_revision WHERE id = ?", revisionId).stream().findFirst();
+    }
+
+    @Override
+    public List<Revision> latestOfficialInPeriod(PeriodFilter filter) {
+        Objects.requireNonNull(filter, "filter");
+        UUID examId = filter.examId();
+        Integer versionNo = null;
+        if (filter.productVersionId() != null) {
+            if (publishedExams == null) {
+                return List.of();
+            }
+            var key = publishedExams.findVersionKeyById(filter.productVersionId()).orElse(null);
+            if (key == null || (examId != null && !examId.equals(key.examId()))) {
+                return List.of();
+            }
+            examId = key.examId();
+            versionNo = key.versionNo();
+        }
+        String scope = mapFormToScope(filter.form());
+        var sql = new StringBuilder("""
+                SELECT * FROM (
+                    SELECT DISTINCT ON (r.attempt_id) r.*
+                    FROM attempt.official_grade_revision r
+                    JOIN attempt.attempt a ON a.id = r.attempt_id
+                    WHERE r.effective_at <= ?
+                """);
+        var params = new ArrayList<Object>();
+        params.add(Timestamp.from(filter.asOf()));
+        if (examId != null) {
+            sql.append(" AND r.exam_id = ?");
+            params.add(examId);
+        }
+        if (versionNo != null) {
+            sql.append(" AND r.exam_version_no = ?");
+            params.add(versionNo);
+        }
+        if (scope != null) {
+            sql.append(" AND r.scope = ?");
+            params.add(scope);
+        }
+        if (filter.subjectId() != null) {
+            sql.append(" AND r.subject_id = ?");
+            params.add(filter.subjectId());
+        }
+        if (filter.status() != null) {
+            sql.append(" AND a.state = ?");
+            params.add(filter.status());
+        }
+        sql.append("""
+                    ORDER BY r.attempt_id, r.effective_at DESC, r.revision_no DESC
+                ) latest
+                WHERE latest.effective_at >= ? AND latest.effective_at < ?
+                """);
+        params.add(Timestamp.from(filter.from()));
+        params.add(Timestamp.from(filter.until()));
+        return read(sql.toString(), params.toArray());
+    }
+
+    private static String mapFormToScope(String form) {
+        if (form == null) {
+            return null;
+        }
+        return switch (form) {
+            case "FULL" -> "FULL";
+            case "SECTION" -> "PART";
+            case "SUBJECT" -> "SUBJECT";
+            case "TOPIC" -> "TOPIC";
+            default -> form;
+        };
     }
 
     private List<Revision> read(String selection, Object... params) {

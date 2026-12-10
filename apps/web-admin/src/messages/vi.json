@@ -11082,7 +11082,6 @@
     "usedAttempts": "Lượt thi đã dùng",
     "NO_HISTORY": "Chưa có lịch sử để tính chỉ số này.",
     "NO_PUBLISHED_RULE": "Chưa có quy tắc tính tỷ lệ được công bố.",
-    "NO_VERIFIED_COHORT": "Chưa xác minh được nhóm lượt thi.",
     "questions": "Câu hỏi",
     "attempts": "lượt thi",
     "ungraded": "Chưa chấm",
@@ -11131,8 +11130,7 @@
     "MISSING_HISTORY": "Chưa có lịch sử để tính chỉ số này.",
     "MISSING_ORDER_HISTORY": "Chưa có đủ lịch sử đơn hàng.",
     "UNSUPPORTED_DIMENSION": "Chỉ số này không hỗ trợ bộ lọc đã chọn.",
-    "INCIDENT_SOURCE_UNAVAILABLE": "Chưa có dữ liệu sự cố.",
-    "LOST_CUT": "Không còn dữ liệu tại thời điểm đã chọn."
+    "INCIDENT_SOURCE_UNAVAILABLE": "Chưa có dữ liệu sự cố."
   },
   "journal": {
     "clearFilters": "Xóa bộ lọc",

@@ -11082,7 +11082,6 @@
     "usedAttempts": "Used attempts",
     "NO_HISTORY": "No history is available for this metric.",
     "NO_PUBLISHED_RULE": "No calculation rule has been published.",
-    "NO_VERIFIED_COHORT": "The set of attempts has not been verified.",
     "questions": "Questions",
     "attempts": "attempts",
     "ungraded": "Ungraded",
@@ -11131,8 +11130,7 @@
     "MISSING_HISTORY": "Historical records are unavailable.",
     "MISSING_ORDER_HISTORY": "Order history is incomplete.",
     "UNSUPPORTED_DIMENSION": "This metric does not support the selected filter.",
-    "INCIDENT_SOURCE_UNAVAILABLE": "Incident data is unavailable.",
-    "LOST_CUT": "Data for the selected point in time is no longer available."
+    "INCIDENT_SOURCE_UNAVAILABLE": "Incident data is unavailable."
   },
   "journal": {
     "clearFilters": "Clear filters",

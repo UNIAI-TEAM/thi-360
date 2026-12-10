@@ -1,7 +1,9 @@
 package vn.unicom.thi360.commerce.metricfeed.spi;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** Committed commerce grant and terminal usage source facts. */
@@ -23,4 +25,9 @@ public interface GrantUsageEvidence {
     Optional<Grant> grant(UUID grantId);
     Optional<Used> usedByAttempt(UUID attemptId);
     PeriodSummary summarizePeriod(PeriodFilter filter);
+
+    /** Returns the subset of {@code attemptIds} that have a terminal {@code USED} record at or before {@code asOf}. */
+    default Set<UUID> usedAttemptIds(Collection<UUID> attemptIds, Instant asOf) {
+        return Set.of();
+    }
 }

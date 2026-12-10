@@ -766,6 +766,57 @@ class LiveReportHttpIT extends AbstractKeycloakIntegrationTest {
         assertEquals(403, call(ROOT + "/snapshots/" + m1Id, null, viewer.cookies).statusCode());
     }
 
+    @Test void examLearningTotalsRespectScopeSuperAdminReopenAndExport() throws Exception {
+        var viewer = actor("EXAM_LEARNING", "REPORT.EXPORT");
+        var commerceOnly = actor("COMMERCE");
+        var platformLogin = call("/api/v1/auth/login",
+                json.writeValueAsString(Map.of("identifier", "platform", "password", TEST_PLATFORM_PASSWORD)), null);
+        assertEquals(200, platformLogin.statusCode());
+        String platformCookies = platformLogin.headers().allValues("Set-Cookie").stream()
+                .map(c -> c.split(";", 2)[0]).collect(Collectors.joining("; "));
+
+        var isolatedExamId = UUID.randomUUID();
+        var today = LocalDate.now(ZoneId.of(ReportFilter.ZONE));
+        String query = json.writeValueAsString(Map.of("filterVersion", 1, "filter", Map.of(
+                "group", "EXAM_LEARNING",
+                "fromDate", today.toString(),
+                "toDate", today.plusDays(5).toString(),
+                "dimensions", Map.of("examId", isolatedExamId))));
+
+        // COMMERCE-only user is forbidden from EXAM_LEARNING.
+        assertEquals(403, call(ROOT + "/snapshots", query, commerceOnly.cookies).statusCode());
+
+        // Ongoing period with 0 attempts returns CONFIRMED_ZERO (not NO_VERIFIED_COHORT) + NO_PUBLISHED_RULE for knowledgeRate.
+        var m1 = apply(viewer, query);
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/started/availability").asText());
+        assertEquals(0L, m1.at("/totals/started/value").longValue());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/completed/availability").asText());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/technicalFailure/availability").asText());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/awaitingGrade/availability").asText());
+        assertEquals("CONFIRMED_ZERO", m1.at("/totals/scoreDistribution/availability").asText());
+        assertEquals("SOURCE_UNAVAILABLE", m1.at("/totals/knowledgeRate/availability").asText());
+        assertEquals("NO_PUBLISHED_RULE", m1.at("/totals/knowledgeRate/reason").asText());
+        assertTrue(m1.at("/watermarks/attempts/asOf").isTextual());
+
+        // Super admin (MASTER) bypasses ops_group_grant and applies EXAM_LEARNING cleanly.
+        var platformResp = call(ROOT + "/snapshots", query, platformCookies);
+        assertEquals(200, platformResp.statusCode());
+        assertEquals("CONFIRMED_ZERO", json.readTree(platformResp.body()).at("/totals/started/availability").asText());
+
+        // Export binding + exportSummary succeed for EXAM_LEARNING totals and return saved snapshot.
+        String m1Id = m1.required("snapshotId").asText();
+        var bound = call("/api/v1/fixture/report-reader/" + m1Id + "/bind?level=TOTALS", "{}", viewer.cookies);
+        assertEquals(200, bound.statusCode());
+        var binding = probe.bindings.get(UUID.fromString(json.readTree(bound.body()).asText()));
+        var exported = reader.exportSummary(binding);
+        assertEquals(0L, exported.totals().get("started").value());
+        assertEquals(m1, readReport(viewer, m1));
+
+        // Revoking EXAM_LEARNING scope denies reopening M1.
+        assertEquals(1, db.update("DELETE FROM identity.ops_group_grant WHERE realm='APP' AND principal_id=? AND kind='METRIC' AND group_key='EXAM_LEARNING'", viewer.id));
+        assertEquals(403, call(ROOT + "/snapshots/" + m1Id, null, viewer.cookies).statusCode());
+    }
+
     private long unsigned(JsonNode list,String field){
         var matches=new ArrayList<JsonNode>();list.forEach(row->{if(row.has(field))matches.add(row);});
         assertEquals(1,matches.size());return matches.getFirst().required(field).longValue();

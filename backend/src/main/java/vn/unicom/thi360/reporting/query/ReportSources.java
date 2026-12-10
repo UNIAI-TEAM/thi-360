@@ -8,14 +8,12 @@ import vn.unicom.thi360.commerce.metricfeed.spi.GrantUsageEvidence;
 import vn.unicom.thi360.identity.spi.OperationsAccess;
 import vn.unicom.thi360.reporting.ledger.CashLedger;
 import vn.unicom.thi360.reporting.ledger.LedgerProjection;
-import vn.unicom.thi360.reporting.metric.LearningCohortSelector;
 import vn.unicom.thi360.support.spi.SupportReportSource;
 import static vn.unicom.thi360.reporting.query.ReportSnapshotReader.*;
 
 @Component
 class ReportSources {
-    record Capture(Map<String, Cut> cuts, Map<String, Measure> measures,
-            Map<String, LearningCohortSelector.Receipt> learning) {}
+    record Capture(Map<String, Cut> cuts, Map<String, Measure> measures) {}
     private static final List<String> GRANT_KEYS = List.of(
             "issuedGrants", "purchaseGrants", "classGrants", "compensationGrants", "allowedAttempts", "usedAttempts");
     private final ReportLearning learning;
@@ -34,8 +32,8 @@ class ReportSources {
     }
 
     Capture capture(UUID snapshot, ReportFilter f, List<ReportDictionary.Definition> dictionary,
-            boolean allSupportQueues, Set<UUID> aggregateQueues, Instant asOf, OperationsAccess.Session owner) {
-        var c = new Capture(new TreeMap<>(), new TreeMap<>(), new TreeMap<>());
+            boolean allSupportQueues, Set<UUID> aggregateQueues, Instant asOf) {
+        var c = new Capture(new TreeMap<>(), new TreeMap<>());
         dictionary.forEach(d -> c.measures.put(d.key(), new Measure(Availability.SOURCE_UNAVAILABLE, null, "MISSING_HISTORY")));
         switch (f.group()) {
             case COMMERCE -> {
@@ -53,9 +51,8 @@ class ReportSources {
                     support(f, allSupportQueues, aggregateQueues, asOf, c);
                 }
             }
-            case EXAM_LEARNING -> { /* Learning sources are pinned per measure below. */ }
+            case EXAM_LEARNING -> learning.capture(snapshot, f, c.cuts, c.measures);
         }
-        learning.capture(snapshot, owner, f, c.measures, c.learning);
         return c;
     }
 
