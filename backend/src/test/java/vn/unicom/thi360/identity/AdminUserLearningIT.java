@@ -41,7 +41,6 @@ import vn.unicom.thi360.attempt.api.AttemptChoiceController.ConfirmPartChoiceReq
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.StartAttemptRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
@@ -917,12 +916,12 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
                 grantService, userId, examId, attempts, List.of(), versionNo);
     }
 
-    private Attempt startAndAwaitOpen(UUID userId, UUID entitlementId, PreChoiceInput preChoice) throws Exception {
+    private Attempt startAndAwaitOpen(UUID userId, UUID entitlementId, String preparationToken) throws Exception {
         MvcResult startRes = mockMvc.perform(post("/api/v1/me/attempts")
                         .with(AttemptTestFixtures.asExamUser(userId, "learner"))
                         .header("Idempotency-Key", "lp-start-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, preChoice))))
+                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, preparationToken))))
                 .andReturn();
         assertThat(startRes.getResponse().getStatus()).isEqualTo(202);
         UUID attemptId = UUID.fromString(

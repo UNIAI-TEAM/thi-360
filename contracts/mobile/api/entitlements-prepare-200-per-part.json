@@ -55,7 +55,6 @@
     "questionCount" : 23,
     "maxPoints" : 23
   } ],
-  "preChoice" : null,
   "afterStartChoices" : [ {
     "partCode" : "a765a87b-4a21-5e50-a3c8-39f0bc627955",
     "ord" : 2,

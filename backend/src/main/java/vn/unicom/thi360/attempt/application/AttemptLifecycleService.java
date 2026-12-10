@@ -532,8 +532,11 @@ public class AttemptLifecycleService {
             return buildSubmitResponse(lockNow, attempt, parts, List.of());
         }
 
-        if (navigationPolicy.requiresLastPartForSubmit(attempt.getNavigationMode())
-                && hasUnfinishedPartForSubmit(parts)) {
+        if (navigationPolicy.requiresLastPartForSubmit(attempt.getNavigationMode())) {
+            if (hasUnfinishedPartForSubmit(parts)) {
+                throw new ConflictException("PART_NOT_LAST");
+            }
+        } else if (hasPendingChoiceForSubmit(parts)) {
             throw new ConflictException("PART_NOT_LAST");
         }
 
@@ -898,6 +901,21 @@ public class AttemptLifecycleService {
             }
         }
         return parts.getLast().getState() != PartState.OPEN;
+    }
+
+    private static boolean hasPendingChoiceForSubmit(List<AttemptPart> parts) {
+        if (parts.isEmpty()) {
+            return true;
+        }
+        for (AttemptPart part : parts) {
+            PartState st = part.getState();
+            if (st == PartState.AWAITING_CHOICE
+                    || st == PartState.GENERATING
+                    || st == PartState.GENERATION_FAILED) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static AttemptPart findOverdueAwaitingChoice(List<AttemptPart> parts, Instant now) {

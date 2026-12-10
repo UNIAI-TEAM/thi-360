@@ -48,7 +48,7 @@ class DepletedPurchasePrepareIT extends AbstractAttemptDsIT {
         assertThat(prepared.getResponse().getStatus()).isEqualTo(200);
         assertThat(json(prepared).path("attemptsLeft").asInt()).isZero();
         assertThat(json(prepared).hasNonNull("preparationToken")).isFalse();
-        assertThat(json(prepared).at("/preChoice/options")).isEmpty();
+        assertThat(json(prepared).at("/afterStartChoices/0/options")).isEmpty();
         assertThat(performStart(owner, UUID.randomUUID().toString(), a.entitlementId(), null)
                 .getResponse().getStatus()).isEqualTo(409);
         assertThat(usage(b.entitlementId())).isEqualTo(usageBefore);

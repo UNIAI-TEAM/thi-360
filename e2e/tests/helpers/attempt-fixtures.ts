@@ -319,20 +319,9 @@ export function extractAttemptId(url: string): string {
 export async function startAttemptFromPrepare(
   page: Page,
   entitlementId: string,
-  options?: { preChoiceCode?: string },
 ): Promise<string> {
   await page.goto(`${WEB_URL}/prepare/${encodeURIComponent(entitlementId)}`);
   await expect(page.locator("h1[data-exam-content]")).toBeVisible({ timeout: 20_000 });
-
-  const radios = page.locator('input[type="radio"][name="preChoice"]');
-  const radioCount = await radios.count();
-  if (radioCount > 0) {
-    if (options?.preChoiceCode) {
-      await page.locator(`input[type="radio"][name="preChoice"][value="${options.preChoiceCode}"]`).check();
-    } else {
-      await radios.first().check();
-    }
-  }
 
   const startButton = page.getByRole("button", { name: "Bắt đầu bài thi" });
   await expect(startButton).toBeEnabled({ timeout: 10_000 });

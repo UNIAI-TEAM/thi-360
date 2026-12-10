@@ -404,7 +404,7 @@
         "ATTEMPT_SESSION_REVOKED": "This edit session is no longer active because the attempt was opened elsewhere.",
         "CHOICE_LOCKED": "Another choice has already been locked for this section.",
         "CHOICE_NOT_ALLOWED": "This option is invalid or not included in your purchase.",
-        "CHOICE_WINDOW_CLOSED": "The selection window for Section 3 has closed.",
+        "CHOICE_WINDOW_CLOSED": "The selection window for the optional section has closed.",
         "PART_GENERATING": "This section is currently being generated. Please wait a moment.",
         "PART_NOT_AWAITING": "This section is not awaiting selection right now.",
         "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
@@ -1459,7 +1459,7 @@
     },
     "afterStartChoices": {
       "chooseSubjects": "choose {count} of {total} subjects",
-      "deadlineNote": "Selection time limit: up to 15 minutes after the previous section closes. If not confirmed in time, the attempt ends and the optional section scores 0.",
+      "deadlineNote": "Selection time limit: up to 15 minutes once the selection step opens. If not confirmed in time, the attempt ends and the optional section scores 0.",
       "timerNote": "The optional section timer starts only once the question set is ready.",
       "title": "Choices during the exam"
     },
@@ -1512,16 +1512,6 @@
     "omittedGroupsLabel": "Essay groups temporarily omitted from automatic generation:",
     "optional": "Optional",
     "pageTitle": "Prepare for exam",
-    "preChoice": {
-      "chooseSubjectsCount": "Choose {count} of {total} subjects",
-      "chooseSubjectsProgress": "Selected {selected}/{total}",
-      "hintSelectOption": "Please select an option before starting.",
-      "hintSelectSubjects": "Please choose {count} subjects before starting.",
-      "legend": "Pre-start selection",
-      "selectedPathSummary": "Path {code}",
-      "subjectLegend": "Select subjects",
-      "title": "Choose before starting"
-    },
     "required": "Required",
     "reviewBadge": "Review exam",
     "scope": {
@@ -1540,12 +1530,10 @@
     },
     "startCta": "Start exam",
     "startErrors": {
-      "CHOICE_NOT_ALLOWED": "The selected option is not valid or not included in your purchase.",
       "NO_ATTEMPTS_LEFT": "You have no attempts left for this exam.",
       "PREPARATION_STALE": "Your exam access has changed. Reload the preparation page and review the options before starting.",
       "NO_SERVING_OPTION": "None of your purchased options are currently available.",
       "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
-      "SUBJECTS_INVALID": "The selected subjects are incomplete or invalid.",
       "generic": "Unable to start the exam right now. Please try again."
     },
     "structure": {

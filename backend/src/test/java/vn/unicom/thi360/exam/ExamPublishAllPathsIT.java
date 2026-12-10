@@ -86,13 +86,17 @@ class ExamPublishAllPathsIT extends AbstractExamPublishIT {
     }
 
     @Test
-    void preStartChoicesMayPublishOnePath() throws Exception {
-        // Informatics: the orientation (BRANCH) is chosen before the attempt starts (2B K2).
+    void branchChoicesAlsoRequireAllPathsTogether() throws Exception {
+        // Every exam with a choice part now chooses after start, so SPT BRANCH also publishes all valid paths together.
         UUID spt = newExam("SPT", "[{\"id\":\"p2\",\"participation\":{\"mode\":\"CHOICE\",\"choose\":1},\"options\":["
                 + "{\"id\":\"cs\",\"kind\":\"BRANCH\",\"sections\":[]},{\"id\":\"ict\",\"kind\":\"BRANCH\",\"sections\":[]}]}]");
         saveCheck(spt, paths("cs=VALID", "ict=VALID"));
-        publish(spt, "cs").andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        publish(spt, "cs").andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("PUBLISH_ALL_PATHS_REQUIRED"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("ict"));
+        assertThat(versions(spt)).isZero();
+        publish(spt, "cs", "ict").andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
         assertThat(jdbc.queryForObject("SELECT array_to_string(serving_path_ids, ',') FROM exam.exam_version WHERE exam_id = ?",
-                String.class, spt)).isEqualTo("cs");
+                String.class, spt)).isEqualTo("cs,ict");
     }
 }

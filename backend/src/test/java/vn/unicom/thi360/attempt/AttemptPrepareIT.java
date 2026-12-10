@@ -115,7 +115,7 @@ class AttemptPrepareIT extends AbstractAttemptDsIT {
             assertThat(hsa.path("instructions").asText()).isEqualTo("<p>Frozen exam rules v1</p>");
             assertThat(hsa.path("instructions").asText()).doesNotContain("DRAFT CHANGED");
             assertThat(hsa.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
-            assertThat(hsa.path("preChoice").isNull()).isTrue();
+            assertThat(hsa.has("preChoice")).isFalse();
             assertThat(hsa.path("parts")).hasSize(hsaPath.parts().size());
             for (int i = 0; i < hsaPath.parts().size(); i++) {
                 JsonNode partJson = hsa.path("parts").get(i);
@@ -162,7 +162,7 @@ class AttemptPrepareIT extends AbstractAttemptDsIT {
         assertThat(qdaRes.getResponse().getStatus()).isEqualTo(200);
         JsonNode qda = json(qdaRes);
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(qda);
-        assertThat(qda.path("preChoice").isNull()).isTrue();
+        assertThat(qda.has("preChoice")).isFalse();
         assertThat(qda.path("afterStartChoices")).hasSize(1);
         JsonNode qdaOptions = qda.path("afterStartChoices").get(0).path("options");
         assertThat(qdaOptions).isNotEmpty();
@@ -172,15 +172,16 @@ class AttemptPrepareIT extends AbstractAttemptDsIT {
             assertChoiceOptionMatchesSinglePath(qdaOpt, qdaServing, qdaOpt.path("code").asText());
         }
 
-        // 3. SPT Informatics with single granted branch -> preChoice preselectedCode = CS, filtered options, and omittedGroups
+        // 3. SPT Informatics with single granted branch -> afterStartChoices filtered to CS, and omittedGroups
         GrantOrderResult.Line sptCsLine = grant(userId, "DS-SPT-INFORMATICS-MINI", 2, List.of("CS"));
         MvcResult sptRes = performPrepare(userId, sptCsLine.entitlementId());
         assertThat(sptRes.getResponse().getStatus()).isEqualTo(200);
         JsonNode spt = json(sptRes);
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(spt);
-        assertThat(spt.path("preChoice").path("preselectedCode").asText()).isEqualTo("CS");
-        assertThat(spt.path("preChoice").path("options")).hasSize(1);
-        JsonNode csOpt = spt.path("preChoice").path("options").get(0);
+        assertThat(spt.has("preChoice")).isFalse();
+        assertThat(spt.path("afterStartChoices")).hasSize(1);
+        assertThat(spt.path("afterStartChoices").get(0).path("options")).hasSize(1);
+        JsonNode csOpt = spt.path("afterStartChoices").get(0).path("options").get(0);
         assertThat(csOpt.path("code").asText()).isEqualTo("CS");
         ServingExam sptServing = publishedExamPort.findServing(sptCsLine.examId()).orElseThrow();
         assertChoiceOptionMatchesSinglePath(csOpt, sptServing, "CS");
@@ -243,7 +244,7 @@ class AttemptPrepareIT extends AbstractAttemptDsIT {
         assertThat(body.path("grantSource").isNull()).isTrue();
         assertThat(body.path("openAttempt").path("attemptId").asText()).isEqualTo(attemptId.toString());
         assertThat(body.path("openAttempt").path("state").asText()).isEqualTo("STARTING");
-        assertThat(body.path("preChoice").path("options")).isEmpty();
+        assertThat(body.path("afterStartChoices").get(0).path("options")).isEmpty();
     }
 
     @Test

@@ -14,12 +14,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.ChoiceOptionView;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.PreparePartView;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
+import vn.unicom.thi360.attempt.api.ChoiceTiming;
 import vn.unicom.thi360.attempt.application.AttemptPathResolver;
 import vn.unicom.thi360.attempt.application.AttemptPathResolver.PrepareStructure;
 import vn.unicom.thi360.attempt.application.AttemptPathResolver.ResolvedStartPlan;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
-import vn.unicom.thi360.exam.spi.PaperSolverPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Combination;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.CombinationSubject;
@@ -33,7 +32,6 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort.Section;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingExam;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingPath;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.ServingPathPart;
-import vn.unicom.thi360.shared.api.BusinessRuleException;
 import vn.unicom.thi360.shared.api.ConflictException;
 
 /**
@@ -62,10 +60,10 @@ class AttemptPathResolverTest {
         ServingExam serving = branchServingExam(examId);
 
         PrepareStructure prepare = resolver.buildPrepareStructure(serving, List.of("   ", "\t"));
-        assertThat(prepare.preChoice()).isNotNull();
-        assertThat(prepare.preChoice().options()).isEmpty();
+        assertThat(prepare.afterStartChoices()).hasSize(1);
+        assertThat(prepare.afterStartChoices().getFirst().options()).isEmpty();
 
-        assertThatThrownBy(() -> resolver.resolveStartPlan(serving, List.of("   "), new PreChoiceInput("CS", null)))
+        assertThatThrownBy(() -> resolver.resolveStartPlan(serving, List.of("   ")))
                 .isInstanceOf(ConflictException.class)
                 .hasFieldOrPropertyWithValue("code", "NO_SERVING_OPTION");
     }
@@ -118,8 +116,9 @@ class AttemptPathResolverTest {
         assertThat(prepare.representativeVersion().omittedGroups())
                 .containsExactly(new OmittedGroup("Essay V1", BigDecimal.ONE));
         assertThat(prepare.parts()).extracting(PreparePartView::name).containsExactly("Part 1 V1", "Part 2 V1");
-        assertThat(prepare.preChoice().options()).hasSize(1);
-        ChoiceOptionView csOption = prepare.preChoice().options().getFirst();
+        assertThat(prepare.afterStartChoices()).hasSize(1);
+        assertThat(prepare.afterStartChoices().getFirst().options()).hasSize(1);
+        ChoiceOptionView csOption = prepare.afterStartChoices().getFirst().options().getFirst();
         assertThat(csOption.code()).isEqualTo("CS");
         assertThat(csOption.questionCount()).isEqualTo(22);
         assertThat(csOption.durationMinutes()).isEqualTo(60);
@@ -145,7 +144,7 @@ class AttemptPathResolverTest {
                 List.of());
         ServingExam serving1 = new ServingExam(examId, "PUBLISHED", v, List.of(pathWithoutTotals));
 
-        ResolvedStartPlan plan1 = resolver.resolveStartPlan(serving1, List.of(), null);
+        ResolvedStartPlan plan1 = resolver.resolveStartPlan(serving1, List.of());
         assertThat(plan1.totalMaxScore()).isEqualByComparingTo("100");
         assertThat(plan1.examDurationMinutes()).isEqualTo(75);
         assertThat(resolver.buildPrepareStructure(serving1, List.of()).durationMinutes()).isEqualTo(75);
@@ -154,7 +153,7 @@ class AttemptPathResolverTest {
         ServingPath pathWithMax = new ServingPath("default", 1, List.of(), 20, new BigDecimal("80"), null,
                 pathWithoutTotals.parts(), List.of());
         ServingExam serving2 = new ServingExam(examId, "PUBLISHED", v, List.of(pathWithMax));
-        ResolvedStartPlan plan2 = resolver.resolveStartPlan(serving2, List.of(), null);
+        ResolvedStartPlan plan2 = resolver.resolveStartPlan(serving2, List.of());
         assertThat(plan2.totalMaxScore()).isEqualByComparingTo("80");
     }
 
@@ -176,12 +175,12 @@ class AttemptPathResolverTest {
         ServingExam complete = new ServingExam(examId, "PUBLISHED", v, List.of(
                 new ServingPath("default", 1, List.of(), 59, new BigDecimal("59"), 85, pathParts, List.of())));
         assertThat(resolver.buildPrepareStructure(complete, List.of()).durationMinutes()).isEqualTo(85);
-        assertThat(resolver.resolveStartPlan(complete, List.of(), null).examDurationMinutes()).isEqualTo(85);
+        assertThat(resolver.resolveStartPlan(complete, List.of()).examDurationMinutes()).isEqualTo(85);
 
         ServingExam noPathTotal = new ServingExam(examId, "PUBLISHED", v, List.of(
                 new ServingPath("default", 1, List.of(), 59, new BigDecimal("59"), null, pathParts, List.of())));
         assertThat(resolver.buildPrepareStructure(noPathTotal, List.of()).durationMinutes()).isEqualTo(85);
-        assertThat(resolver.resolveStartPlan(noPathTotal, List.of(), null).examDurationMinutes()).isEqualTo(85);
+        assertThat(resolver.resolveStartPlan(noPathTotal, List.of()).examDurationMinutes()).isEqualTo(85);
     }
 
     @Test
@@ -210,7 +209,7 @@ class AttemptPathResolverTest {
     }
 
     @Test
-    void subjectChoiceValidationAndUnexpectedPreChoiceRejected() {
+    void singlePartChoiceExamDefersGenerationToAfterStart() {
         UUID examId = UUID.randomUUID();
         Option scienceOpt = new Option("o-sci", "SUBJECT_CHOICE", "SCIENCE", "Khoa học", 3, List.of(17, 17, 16),
                 List.of(
@@ -231,42 +230,19 @@ class AttemptPathResolverTest {
                 List.of());
         ServingExam sciServing = new ServingExam(examId, "PUBLISHED", choiceVersion, List.of(sciPath));
 
-        // Valid 3 subjects -> canonicalized
-        ResolvedStartPlan valid = resolver.resolveStartPlan(
-                sciServing, List.of(), new PreChoiceInput("science", List.of("ly", "hoa", "sinh")));
-        assertThat(valid.selections()).containsExactly(
-                PaperSolverPort.Selection.subjects("p3", "SCIENCE", List.of("LY", "HOA", "SINH")));
-        assertThat(valid.choices()).containsKey("p3");
+        PrepareStructure prepare = resolver.buildPrepareStructure(sciServing, List.of());
+        assertThat(prepare.parts()).singleElement().extracting(PreparePartView::choiceTiming)
+                .isEqualTo(ChoiceTiming.AFTER_START);
+        assertThat(prepare.afterStartChoices()).hasSize(1);
+        assertThat(prepare.afterStartChoices().getFirst().options())
+                .extracting(ChoiceOptionView::code)
+                .containsExactly("SCIENCE");
 
-        // Wrong count (2), duplicate (ly/LY), unknown (ART) -> 422 SUBJECTS_INVALID
-        for (List<String> invalidSubjects : List.of(
-                List.of("LY", "HOA"),
-                List.of("LY", "ly", "HOA"),
-                List.of("LY", "HOA", "ART"))) {
-            assertThatThrownBy(() -> resolver.resolveStartPlan(
-                    sciServing, List.of(), new PreChoiceInput("SCIENCE", invalidSubjects)))
-                    .isInstanceOf(BusinessRuleException.class)
-                    .hasFieldOrPropertyWithValue("code", "SUBJECTS_INVALID");
-        }
-
-        // Unexpected preChoice on fixed exam -> 422 CHOICE_NOT_ALLOWED
-        Part fixedPart = new Part("p1", 1, "Toán", 75, 50, 50, 50, "ALL", null, new BigDecimal("50"),
-                List.of(), List.of(), List.of(), List.of(),
-                List.of(new PartPath("default", 50, new BigDecimal("50"), 75)), List.of());
-        PublishedVersion fixedVersion = version(examId, 1, "Fixed Exam", "PER_PART", null,
-                new BigDecimal("50"), null, List.of(), List.of(fixedPart), List.of("default"));
-        ServingExam fixedServing = new ServingExam(examId, "PUBLISHED", fixedVersion,
-                List.of(new ServingPath("default", 1, List.of(), 50, new BigDecimal("50"), 75,
-                        List.of(new ServingPathPart("p1", "Toán", 50, new BigDecimal("50"), 75)), List.of())));
-
-        assertThatThrownBy(() -> resolver.resolveStartPlan(
-                fixedServing, List.of(), new PreChoiceInput("CS", null)))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasFieldOrPropertyWithValue("code", "CHOICE_NOT_ALLOWED");
-        assertThatThrownBy(() -> resolver.resolveStartPlan(
-                fixedServing, List.of(), new PreChoiceInput(null, List.of("TOAN"))))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasFieldOrPropertyWithValue("code", "CHOICE_NOT_ALLOWED");
+        ResolvedStartPlan startPlan = resolver.resolveStartPlan(sciServing, List.of());
+        assertThat(startPlan.partCodesToGenerate()).isEmpty();
+        assertThat(startPlan.plannedParts()).singleElement()
+                .extracting(AttemptPathResolver.PlannedPart::choiceTiming)
+                .isEqualTo(ChoiceTiming.AFTER_START);
     }
 
     @Test
@@ -293,10 +269,10 @@ class AttemptPathResolverTest {
                         List.of(new ServingPathPart("p1", "Tin học", 30, new BigDecimal("12"), 55)), List.of())));
 
         PrepareStructure optPrepare = resolver.buildPrepareStructure(optServing, List.of());
-        assertThat(optPrepare.preChoice()).isNotNull();
-        assertThat(optPrepare.preChoice().options()).hasSize(2);
-        ChoiceOptionView csView = optPrepare.preChoice().options().get(0);
-        ChoiceOptionView ictView = optPrepare.preChoice().options().get(1);
+        assertThat(optPrepare.afterStartChoices()).hasSize(1);
+        assertThat(optPrepare.afterStartChoices().getFirst().options()).hasSize(2);
+        ChoiceOptionView csView = optPrepare.afterStartChoices().getFirst().options().get(0);
+        ChoiceOptionView ictView = optPrepare.afterStartChoices().getFirst().options().get(1);
         assertThat(csView.code()).isEqualTo("CS");
         assertThat(csView.questionCount()).isEqualTo(28);
         assertThat(csView.durationMinutes()).isEqualTo(50);
@@ -342,7 +318,6 @@ class AttemptPathResolverTest {
         ServingExam bcaServing = new ServingExam(examId, "PUBLISHED", bcaVersion, List.of(ca1Path, ca2Path));
 
         PrepareStructure bcaPrepare = resolver.buildPrepareStructure(bcaServing, List.of());
-        assertThat(bcaPrepare.preChoice()).isNull();
         assertThat(bcaPrepare.afterStartChoices()).hasSize(1);
         List<ChoiceOptionView> bcaOptions = bcaPrepare.afterStartChoices().getFirst().options();
         assertThat(bcaOptions).hasSize(2);
@@ -357,21 +332,16 @@ class AttemptPathResolverTest {
         assertThat(ca2View.durationMinutes()).isEqualTo(195);
         assertThat(ca2View.maxPoints()).isEqualByComparingTo("110");
 
-        // Single purchased option on BCA FULL stays AFTER_START and rejects preChoice on start
+        // Single purchased option on BCA FULL stays AFTER_START
         PrepareStructure bcaSingleGrant = resolver.buildPrepareStructure(bcaServing, List.of("CA2"));
-        assertThat(bcaSingleGrant.preChoice()).isNull();
         assertThat(bcaSingleGrant.afterStartChoices()).hasSize(1);
         assertThat(bcaSingleGrant.afterStartChoices().getFirst().options())
                 .extracting(ChoiceOptionView::code)
                 .containsExactly("CA2");
-        ResolvedStartPlan bcaSinglePlan = resolver.resolveStartPlan(bcaServing, List.of("CA2"), null);
+        ResolvedStartPlan bcaSinglePlan = resolver.resolveStartPlan(bcaServing, List.of("CA2"));
         assertThat(bcaSinglePlan.partCodesToGenerate()).containsExactly("p1");
-        assertThat(bcaSinglePlan.selections()).isEmpty();
-        assertThatThrownBy(() -> resolver.resolveStartPlan(bcaServing, List.of("CA2"), new PreChoiceInput("CA2", null)))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasFieldOrPropertyWithValue("code", "CHOICE_NOT_ALLOWED");
 
-        // BCA PART scope keeps PRE_START choice
+        // BCA PART scope also uses AFTER_START choice (all exams choose after start)
         PublishedVersion bcaPartVersion = new PublishedVersion(
                 examId, 1, "SERVING", "PUBLISHED", Instant.parse("2026-11-20T00:00:00Z"),
                 "BCA-PART", "BCA Part", UUID.randomUUID(), "BCA", "PART", "TN_TU_CHON", null,
@@ -380,9 +350,11 @@ class AttemptPathResolverTest {
                 List.of("p2:CA1", "p2:CA2"), List.of("p2:CA1", "p2:CA2"), null);
         ServingExam bcaPartServing = new ServingExam(examId, "PUBLISHED", bcaPartVersion, List.of(ca1Path, ca2Path));
         PrepareStructure bcaPartPrepare = resolver.buildPrepareStructure(bcaPartServing, List.of());
-        assertThat(bcaPartPrepare.preChoice()).isNotNull();
-        assertThat(bcaPartPrepare.preChoice().options()).extracting(ChoiceOptionView::code).containsExactly("CA1", "CA2");
-        assertThat(bcaPartPrepare.afterStartChoices()).isEmpty();
+        assertThat(bcaPartPrepare.afterStartChoices()).hasSize(1);
+        assertThat(bcaPartPrepare.afterStartChoices().getFirst().options())
+                .extracting(ChoiceOptionView::code)
+                .containsExactly("CA1", "CA2");
+        assertThat(resolver.resolveStartPlan(bcaPartServing, List.of()).partCodesToGenerate()).isEmpty();
 
         // 3. AFTER_START HSA FULL options also populate path metrics
         Option sciOpt = new Option("o-sci", "SUBJECT_CHOICE", "SCIENCE", "Khoa học", 3, List.of(17, 17, 16), List.of());
@@ -410,7 +382,6 @@ class AttemptPathResolverTest {
                         List.of())));
 
         PrepareStructure hsaPrepare = resolver.buildPrepareStructure(hsaServing, List.of());
-        assertThat(hsaPrepare.preChoice()).isNull();
         assertThat(hsaPrepare.afterStartChoices()).hasSize(1);
         List<ChoiceOptionView> hsaOptions = hsaPrepare.afterStartChoices().getFirst().options();
         assertThat(hsaOptions).hasSize(2);
@@ -457,13 +428,13 @@ class AttemptPathResolverTest {
         ServingExam serving = new ServingExam(examId, "PUBLISHED", v, List.of(a1, a2, b1, b2));
         PrepareStructure prepare = resolver.buildPrepareStructure(serving, List.of());
 
-        ChoiceOptionView viewA = prepare.preChoice().options().get(0);
+        ChoiceOptionView viewA = prepare.afterStartChoices().getFirst().options().get(0);
         assertThat(viewA.code()).isEqualTo("OPT_A");
         assertThat(viewA.questionCount()).isNull();
         assertThat(viewA.durationMinutes()).isEqualTo(180);
         assertThat(viewA.maxPoints()).isEqualByComparingTo("100");
 
-        ChoiceOptionView viewB = prepare.preChoice().options().get(1);
+        ChoiceOptionView viewB = prepare.afterStartChoices().getFirst().options().get(1);
         assertThat(viewB.code()).isEqualTo("OPT_B");
         assertThat(viewB.questionCount()).isEqualTo(40);
         assertThat(viewB.durationMinutes()).isNull();
@@ -501,13 +472,13 @@ class AttemptPathResolverTest {
         ServingExam serving = new ServingExam(examId, "PUBLISHED", v, List.of(pm1, pm2, inc1));
         PrepareStructure prepare = resolver.buildPrepareStructure(serving, List.of());
 
-        ChoiceOptionView partialView = prepare.preChoice().options().get(0);
+        ChoiceOptionView partialView = prepare.afterStartChoices().getFirst().options().get(0);
         assertThat(partialView.code()).isEqualTo("PARTIAL");
         assertThat(partialView.questionCount()).isNull();
         assertThat(partialView.durationMinutes()).isEqualTo(90);
         assertThat(partialView.maxPoints()).isNull();
 
-        ChoiceOptionView incompleteView = prepare.preChoice().options().get(1);
+        ChoiceOptionView incompleteView = prepare.afterStartChoices().getFirst().options().get(1);
         assertThat(incompleteView.code()).isEqualTo("INCOMPLETE");
         assertThat(incompleteView.questionCount()).isNull();
         assertThat(incompleteView.durationMinutes()).isNull();
@@ -516,7 +487,7 @@ class AttemptPathResolverTest {
         // BE-R1-5: Reverse path order (leading null path pm2 before non-null pm1) also fails closed without NPE
         ServingExam reversedServing = new ServingExam(examId, "PUBLISHED", v, List.of(pm2, pm1));
         PrepareStructure reversedPrepare = resolver.buildPrepareStructure(reversedServing, List.of());
-        ChoiceOptionView reversedView = reversedPrepare.preChoice().options().getFirst();
+        ChoiceOptionView reversedView = reversedPrepare.afterStartChoices().getFirst().options().getFirst();
         assertThat(reversedView.code()).isEqualTo("PARTIAL");
         assertThat(reversedView.questionCount()).isNull();
         assertThat(reversedView.durationMinutes()).isEqualTo(90);
@@ -543,7 +514,7 @@ class AttemptPathResolverTest {
                 List.of());
         PrepareStructure missPrepare = resolver.buildPrepareStructure(
                 new ServingExam(examId, "PUBLISHED", v, List.of(missingP2)), List.of());
-        ChoiceOptionView missView = missPrepare.preChoice().options().getFirst();
+        ChoiceOptionView missView = missPrepare.afterStartChoices().getFirst().options().getFirst();
         assertThat(missView.questionCount()).isNull();
         assertThat(missView.durationMinutes()).isNull();
         assertThat(missView.maxPoints()).isNull();
@@ -557,7 +528,7 @@ class AttemptPathResolverTest {
                 50, null, null, List.of(), List.of());
         PrepareStructure omitPrepare = resolver.buildPrepareStructure(
                 new ServingExam(examId, "PUBLISHED", omittedVersion, List.of(emptyWithOmitted)), List.of());
-        ChoiceOptionView omitView = omitPrepare.preChoice().options().getFirst();
+        ChoiceOptionView omitView = omitPrepare.afterStartChoices().getFirst().options().getFirst();
         assertThat(omitView.questionCount()).isEqualTo(50);
         assertThat(omitView.durationMinutes()).isEqualTo(90);
         assertThat(omitView.maxPoints()).isNull();
@@ -600,15 +571,15 @@ class AttemptPathResolverTest {
         when(publishedExamPort.loadVersion(examId, 1)).thenReturn(Optional.of(v1));
 
         PrepareStructure prepare = resolver.buildPrepareStructure(serving, List.of());
-        assertThat(prepare.preChoice().options()).hasSize(2);
+        assertThat(prepare.afterStartChoices().getFirst().options()).hasSize(2);
 
-        ChoiceOptionView sharedView = prepare.preChoice().options().get(0);
+        ChoiceOptionView sharedView = prepare.afterStartChoices().getFirst().options().get(0);
         assertThat(sharedView.code()).isEqualTo("SHARED_OPT");
         assertThat(sharedView.questionCount()).isEqualTo(25);
         assertThat(sharedView.durationMinutes()).isEqualTo(75);
         assertThat(sharedView.maxPoints()).isEqualByComparingTo("10");
 
-        ChoiceOptionView diffView = prepare.preChoice().options().get(1);
+        ChoiceOptionView diffView = prepare.afterStartChoices().getFirst().options().get(1);
         assertThat(diffView.code()).isEqualTo("DIFF_OPT");
         assertThat(diffView.questionCount()).isEqualTo(25);
         assertThat(diffView.durationMinutes()).isNull();

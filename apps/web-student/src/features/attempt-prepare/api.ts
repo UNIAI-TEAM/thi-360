@@ -3,7 +3,6 @@ import { createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
 
 export type AttemptPrepareResponse = components["schemas"]["AttemptPrepareResponse"];
 export type PreparePartView = components["schemas"]["PreparePartView"];
-export type PreChoiceView = components["schemas"]["PreChoiceView"];
 export type AfterStartChoiceView = components["schemas"]["AfterStartChoiceView"];
 export type ChoiceOptionView = components["schemas"]["ChoiceOptionView"];
 export type ChoiceSubjectView = components["schemas"]["ChoiceSubjectView"];

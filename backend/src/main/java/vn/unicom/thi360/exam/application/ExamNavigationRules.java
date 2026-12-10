@@ -23,7 +23,6 @@ public final class ExamNavigationRules {
 
     private static final Set<String> TIMINGS = Set.of(PER_PART, SHARED);
     private static final Set<String> MODES = Set.of(SEQUENTIAL, FREE);
-    private static final Set<String> AFTER_START_KINDS = Set.of("HSA", "QDA", "BCA");
 
     private ExamNavigationRules() {
     }
@@ -38,21 +37,11 @@ public final class ExamNavigationRules {
         return SEQUENTIAL;
     }
 
-    /** HSA, QDA, BCA (Toàn bài): học viên chọn nhánh khi tới phần tự chọn trong lúc làm bài, không chọn trước khi bắt đầu. */
-    private static boolean isAfterStartKind(String kindCode) {
-        return kindCode != null && AFTER_START_KINDS.contains(kindCode.trim().toUpperCase(Locale.ROOT));
-    }
-
     /**
-     * Trả về {@code true} khi bài thi có phần tự chọn mở sau khi hoàn thành phần trước (HSA/QDA/BCA Toàn bài):
-     * khớp điều kiện {@code AttemptPathResolver.classifyPart}, không thể gộp thành một bài ({@code FREE}).
+     * Trả về {@code true} khi bài thi có phần tự chọn (mọi kỳ thi và phạm vi đều chọn sau khi vào làm bài, UNI-3180).
      */
-    public static boolean hasAfterStartChoice(String kindCode, String scope, ExamStructureDocument doc) {
-        if (kindCode == null || scope == null || doc == null) {
-            return false;
-        }
-        if (!"FULL".equalsIgnoreCase(scope.trim())
-                || !isAfterStartKind(kindCode)) {
+    public static boolean hasAfterStartChoice(ExamStructureDocument doc) {
+        if (doc == null) {
             return false;
         }
         for (ExamPart part : doc.parts()) {
@@ -67,6 +56,21 @@ public final class ExamNavigationRules {
             }
         }
         return false;
+    }
+
+    /**
+     * Khóa gộp sang {@code FREE} với bài nhiều phần mặc định {@code SEQUENTIAL} có phần tự chọn (UNI-3146, UNI-3180).
+     * Bài mặc định {@code FREE} (như THPTQG Tin học) giữ chế độ {@code FREE} (hỏi nhánh một lần ngay khi vào bài rồi
+     * mở hết phần); bài 1 phần không có gì để gộp.
+     */
+    public static boolean blocksMerge(String kindCode, ExamStructureDocument doc) {
+        if (doc == null || doc.parts().size() <= 1) {
+            return false;
+        }
+        if (FREE.equals(defaultNavigationMode(kindCode, SHARED, doc.parts().size()))) {
+            return false;
+        }
+        return hasAfterStartChoice(doc);
     }
 
     public record Resolved(String timing, String navigationMode) {
@@ -119,7 +123,7 @@ public final class ExamNavigationRules {
             throw new BusinessRuleException(
                     ExamErrorCodes.NAVIGATION_INVALID, messages.get(ExamErrorCodes.NAVIGATION_INVALID));
         }
-        if (FREE.equals(effectiveMode) && hasAfterStartChoice(kindCode, scope, doc)) {
+        if (FREE.equals(effectiveMode) && blocksMerge(kindCode, doc)) {
             throw new BusinessRuleException(
                     ExamErrorCodes.MERGE_NOT_ALLOWED, messages.get(ExamErrorCodes.MERGE_NOT_ALLOWED));
         }

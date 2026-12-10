@@ -180,7 +180,6 @@ public class AttemptPrepareService {
                 openView,
                 omittedGroups,
                 structure.parts(),
-                structure.preChoice(),
                 structure.afterStartChoices(),
                 answerFormats,
                 listeningPolicy,

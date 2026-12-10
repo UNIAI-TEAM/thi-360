@@ -39,7 +39,6 @@ import vn.unicom.thi360.attempt.api.AttemptChoiceController.ConfirmPartChoiceReq
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.StartAttemptRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.application.AttemptPaperAssembler;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
@@ -386,13 +385,13 @@ public class MobileResultFixturesIT extends AbstractIntegrationTest {
                 grantService, userId, examId, attempts, List.of(), serving.version().versionNo());
     }
 
-    private Attempt startAndAwaitOpen(UUID userId, String keyPrefix, UUID entitlementId, PreChoiceInput preChoice)
+    private Attempt startAndAwaitOpen(UUID userId, String keyPrefix, UUID entitlementId, String preparationToken)
             throws Exception {
         MvcResult startRes = mockMvc.perform(post("/api/v1/me/attempts")
                         .with(AttemptTestFixtures.asExamUser(userId, "learner"))
                         .header("Idempotency-Key", keyPrefix + "-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, preChoice))))
+                        .content(objectMapper.writeValueAsString(new StartAttemptRequest(entitlementId, preparationToken))))
                 .andReturn();
         assertThat(startRes.getResponse().getStatus()).isEqualTo(202);
         return awaitState(UUID.fromString(json(startRes).path("attemptId").asText()), AttemptState.IN_PROGRESS);

@@ -525,14 +525,6 @@ class AttemptChoiceFlowIT extends AbstractAttemptDsIT {
         // 3. Single granted combination ["CA2"] on DS-BCA-FULL-MINI (UNI-3180: AFTER_START like QDA)
         UUID u3 = createStudent("single-opt-bca");
         GrantOrderResult.Line bcaLine = grant(u3, "DS-BCA-FULL-MINI", 2, List.of("CA2"));
-        MvcResult preChoiceBca =
-                performStart(
-                        u3,
-                        "so-bca-pre-rejected",
-                        bcaLine.entitlementId(),
-                        new vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput("CA2", null));
-        assertThat(preChoiceBca.getResponse().getStatus()).isEqualTo(422);
-        assertThat(json(preChoiceBca).path("code").asText()).isEqualTo("CHOICE_NOT_ALLOWED");
 
         AttemptSession s3 =
                 advanceToPartThreeAwaitingChoice(u3, "so-bca", bcaLine.entitlementId());

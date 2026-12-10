@@ -5,7 +5,7 @@ import {
   combinationsForKind,
   defaultNavigationMode,
   findTemplate,
-  hasAfterStartChoiceParts,
+  isMergeLockedByAfterStartChoice,
   latestTemplate as latestScopeTemplate,
   yearsDiffer,
 } from "../create-exam-schema";
@@ -756,7 +756,7 @@ export class ExamsBackend {
     const navigationMode: ExamNavigationMode =
       (body.navigationMode as ExamNavigationMode | undefined) ?? defaultNavigationMode(request.kind, timing, parts.length);
     if (parts.length > 1 && timing === "PER_PART" && navigationMode === "FREE") return err(422, "EXAM_NAVIGATION_INVALID");
-    if (navigationMode === "FREE" && hasAfterStartChoiceParts(request.kind, request.scope, parts)) {
+    if (navigationMode === "FREE" && isMergeLockedByAfterStartChoice(request.kind, parts)) {
       return err(422, "EXAM_MERGE_NOT_ALLOWED");
     }
     const shared = timing === "SHARED" ? ((body.durationMinutes as number | undefined) ?? template?.durationMinutes ?? null) : null;
@@ -900,7 +900,7 @@ export class ExamsBackend {
         ? defaultNavigationMode(request.kind, timing, normalizedParts.length)
         : ((exam.navigationMode as ExamNavigationMode | undefined) ?? defaultNavigationMode(request.kind, timing, normalizedParts.length)));
     if (normalizedParts.length > 1 && timing === "PER_PART" && navigationMode === "FREE") return err(422, "EXAM_NAVIGATION_INVALID");
-    if (navigationMode === "FREE" && hasAfterStartChoiceParts(request.kind, request.scope, normalizedParts)) {
+    if (navigationMode === "FREE" && isMergeLockedByAfterStartChoice(request.kind, normalizedParts)) {
       return err(422, "EXAM_MERGE_NOT_ALLOWED");
     }
     const partDurationSum = rawParts.reduce((total, part) => total + (part.durationMinutes ?? 0), 0);

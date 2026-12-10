@@ -177,9 +177,7 @@ const EMPTY_DEPS: AttemptPlayerDeps = {};
 
 const KNOWN_RETRY_START_ERRORS = new Set<string>([
   "NO_ATTEMPTS_LEFT",
-  "CHOICE_NOT_ALLOWED",
   "NO_SERVING_OPTION",
-  "SUBJECTS_INVALID",
   "RATE_LIMITED",
 ]);
 
@@ -402,6 +400,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
   const [loadPhase, setLoadPhase] = useState<"loading" | "ready" | "not_found" | "error">("loading");
   const [attemptState, setAttemptState] = useState<AttemptStateResponse | null>(null);
+  const attemptStateRef = useRef<AttemptStateResponse | null>(null);
   const [closedEndReason, setClosedEndReason] = useState<AttemptEndReason | null>(null);
   const [closedFinishedAt, setClosedFinishedAt] = useState<{ attemptId: string; finishedAt: string } | null>(null);
   const [afterStartChoices, setAfterStartChoices] = useState<AfterStartChoiceView[]>([]);
@@ -487,6 +486,8 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
   const applyFreshServerState = useCallback(
     (nextState: AttemptStateResponse, fallbackPos?: { partId?: string; itemId?: string } | null) => {
+      const prevState = attemptStateRef.current;
+      attemptStateRef.current = nextState;
       setAttemptState(nextState);
       setServerClock((prev) =>
         prev ? reanchorServerClock(prev, nextState.serverNow) : createServerClockAnchor(nextState.serverNow),
@@ -547,6 +548,19 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         const parts = [...(nextState.parts ?? [])].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
         if (currentOrd !== null) {
           const existing = parts.find((p) => p.ord === currentOrd);
+          const prevExisting = prevState?.parts?.find((p) => p.ord === currentOrd);
+          const firstPart = parts[0];
+          const freeInitialChoiceJustOpenedAll =
+            nextState.navigationMode === "FREE" &&
+            prevExisting != null &&
+            isChoiceOrGeneratingState(prevExisting.state) &&
+            existing?.state === "OPEN" &&
+            firstPart != null &&
+            firstPart.ord !== currentOrd &&
+            firstPart.state === "OPEN";
+          if (freeInitialChoiceJustOpenedAll) {
+            return firstPart.ord ?? 0;
+          }
           if (existing && (existing.state === "OPEN" || isChoiceOrGeneratingState(existing.state))) {
             return currentOrd;
           }
@@ -1580,7 +1594,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         const started = await resolvedDepsRef.current.startAttemptFn(
           {
             entitlementId: startCtx.entitlementId,
-            ...(startCtx.preChoice ? { preChoice: startCtx.preChoice } : {}),
           },
           randomUuid(),
         );
@@ -1601,19 +1614,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
           // The waiting screen stays mounted while the session refreshes, so it must fall back to the error view.
           void handleAttemptUnauthorized();
           return "failed";
-        }
-        if (
-          error instanceof ApiStatusError &&
-          (error.code === "CHOICE_NOT_ALLOWED" || error.code === "SUBJECTS_INVALID")
-        ) {
-          const ctx = await resolvedDepsRef.current
-            .loadAttemptStartContextFn(userId, attemptId)
-            .catch(() => null);
-          if (signal?.aborted) return "replaced";
-          if (ctx?.entitlementId) {
-            resolvedDepsRef.current.navigateFn(`/prepare/${encodeURIComponent(ctx.entitlementId)}`);
-            return "replaced";
-          }
         }
         const code =
           error instanceof ApiStatusError && error.status === 429
@@ -1774,7 +1774,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     activePart?.state === "OPEN" &&
     parts.some((p) => (p.ord ?? 0) > (activePart.ord ?? 0) && p.state !== "CLOSED" && p.state !== "SKIPPED");
   const canSubmitAttempt = isFreeMode
-    ? attemptState.state === "IN_PROGRESS"
+    ? attemptState.state === "IN_PROGRESS" && activePart?.state === "OPEN"
     : activePart?.state === "OPEN" && !canFinishPart;
 
   async function handleConfirmPartChoice(optionCode: string, selectedSubjects?: string[]) {

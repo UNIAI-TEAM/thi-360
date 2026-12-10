@@ -41,7 +41,6 @@
     "questionCount" : 13,
     "maxPoints" : 13
   } ],
-  "preChoice" : null,
   "afterStartChoices" : [ ],
   "answerFormats" : [ "QUESTION_SET" ],
   "listeningPolicy" : null,

@@ -5,7 +5,6 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as attemptDraft from "@/features/attempt-draft";
 import enMessages from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
 import { renderWithProviders } from "@/test/render";
@@ -15,8 +14,6 @@ import type {
   AttemptPrepareResponse,
   AttemptStarter,
   AttemptStateResponse,
-  ChoiceOptionWithMetrics,
-  StartAttemptResponse,
 } from "./api";
 import { PrepareView } from "./prepare-view";
 
@@ -141,8 +138,8 @@ describe("PrepareView", () => {
 
   it("sends the proof from preparation and requires a new confirmation after a stale grant", async () => {
     const user = userEvent.setup();
-    const load = vi.fn().mockResolvedValueOnce(makePrepare({ preparationToken: "first-proof", preChoice: undefined }))
-      .mockResolvedValue(makePrepare({ preparationToken: "fresh-proof", preChoice: undefined }));
+    const load = vi.fn().mockResolvedValueOnce(makePrepare({ preparationToken: "first-proof" }))
+      .mockResolvedValue(makePrepare({ preparationToken: "fresh-proof" }));
     const start = vi.fn<AttemptStarter>()
       .mockRejectedValueOnce(new ApiStatusError(409, "PREPARATION_STALE", { code: "PREPARATION_STALE" }))
       .mockResolvedValue({ attemptId: "attempt-2", state: "IN_PROGRESS", resumed: false, retryable: false });
@@ -288,22 +285,25 @@ describe("PrepareView", () => {
         nameVi: "Đánh giá năng lực HSA",
         nameEn: "HSA Aptitude Test",
       },
-      preChoice: {
-        partCode: "P1",
-        kind: "ORIENTATION",
-        options: [
-          {
-            code: "CS",
-            name: "Khoa học máy tính",
-            kind: "ORIENTATION",
-            subjects: [
-              { code: "TIN_CS", nameVi: "Khoa học máy tính", nameEn: "Computer Science" },
-              { code: "LICH_SU_VI", nameVi: "Lịch sử địa phương", nameEn: "" },
-            ],
-          },
-        ],
-      },
-      afterStartChoices: [],
+      afterStartChoices: [
+        {
+          partCode: "P1",
+          ord: 0,
+          partName: "Định hướng Tin học",
+          kind: "BRANCH",
+          options: [
+            {
+              code: "CS",
+              name: "Khoa học máy tính",
+              kind: "BRANCH",
+              subjects: [
+                { code: "TIN_CS", nameVi: "Khoa học máy tính", nameEn: "Computer Science" },
+                { code: "LICH_SU_VI", nameVi: "Lịch sử địa phương", nameEn: "" },
+              ],
+            },
+          ],
+        },
+      ],
     });
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -333,7 +333,7 @@ describe("PrepareView", () => {
     // Empty nameEn on subject falls back to nameVi
     expect(screen.getByText("Subject exam · Lịch sử")).toBeInTheDocument();
     expect(screen.getByText("Review exam")).toBeInTheDocument();
-    expect(screen.getByText("Computer Science · Lịch sử địa phương")).toBeInTheDocument();
+    expect(screen.getByText("Computer Science, Lịch sử địa phương")).toBeInTheDocument();
 
     // Exam content retains stored text and carries data-exam-content
     const h1 = screen.getByRole("heading", { level: 1, name: "Đề luyện tập HSA FULL số 01" });
@@ -342,63 +342,57 @@ describe("PrepareView", () => {
     expect(screen.getByRole("button", { name: "Start exam" })).toBeEnabled();
   });
 
-  it("chọn mã BCA và định hướng Tin học: khóa Start khi chưa chọn, đổi lựa chọn cập nhật số liệu theo đường, 1 lựa chọn thì điền sẵn (AC-2)", async () => {
+  it("đề có phần tự chọn không hiện bước chọn trước mà cho phép Bắt đầu ngay và hiển thị thông tin lựa chọn sau khi vào bài", async () => {
     const user = userEvent.setup();
-    const onStartAttempt = vi.fn<
-      (body: { entitlementId: string; preChoice?: { optionCode: string } }, key: string) => Promise<StartAttemptResponse>
-    >(async () => ({
+    const onStartAttempt = vi.fn<AttemptStarter>(async () => ({
       attemptId: "att-new-1",
       state: "STARTING",
       resumed: false,
       retryable: false,
     }));
 
-    const optionCs: ChoiceOptionWithMetrics = {
-      code: "CS",
-      name: "Khoa học máy tính",
-      kind: "ORIENTATION",
-      subjects: [],
-      questionCount: 28,
-      durationMinutes: 50,
-      maxPoints: 10,
-    };
-    const optionIct: ChoiceOptionWithMetrics = {
-      code: "ICT",
-      name: "Tin học ứng dụng",
-      kind: "ORIENTATION",
-      subjects: [],
-      questionCount: 30,
-      durationMinutes: 55,
-      maxPoints: 12,
-    };
-
     const informaticsPrepare = makePrepare({
       examCode: "THPT-TIN-01",
       examName: "Đề luyện tập THPTQG Tin học",
       scope: "SUBJECT",
       timing: "SHARED",
+      navigationMode: "FREE",
       durationMinutes: 50,
       parts: [
         {
           partCode: "P1",
           ord: 0,
-          name: "Phần chung và định hướng",
+          name: "Phần 1 · Chung",
+          required: true,
+          choiceTiming: "NONE",
+          questionCount: 24,
+          maxPoints: 6,
+        },
+        {
+          partCode: "P2",
+          ord: 1,
+          name: "Phần 2 · Tự chọn định hướng",
           required: false,
-          choiceTiming: "PRE_START",
-          durationMinutes: 50,
-          questionCount: 28,
-          maxPoints: 10,
+          choiceTiming: "AFTER_START",
+          questionCount: 4,
+          maxPoints: 4,
         },
       ],
-      afterStartChoices: [],
-      preChoice: {
-        partCode: "P1",
-        kind: "ORIENTATION",
-        options: [optionCs, optionIct],
-      },
+      afterStartChoices: [
+        {
+          partCode: "P2",
+          ord: 1,
+          partName: "Phần 2 · Tự chọn định hướng",
+          kind: "BRANCH",
+          options: [
+            { code: "CS", name: "Khoa học máy tính", kind: "BRANCH", subjects: [] },
+            { code: "ICT", name: "Tin học ứng dụng", kind: "BRANCH", subjects: [] },
+          ],
+        },
+      ],
     });
 
-    const multiRender = renderWithProviders(
+    renderWithProviders(
       <PrepareView
         entitlementId="ent-tin"
         loadCurrentSession={async () => STUDENT_SESSION}
@@ -408,21 +402,13 @@ describe("PrepareView", () => {
     );
 
     const startBtn = await screen.findByRole("button", { name: "Bắt đầu bài thi" });
-    expect(startBtn).toBeDisabled();
-    expect(screen.getByText("Vui lòng chọn một phương án trước khi bắt đầu.")).toBeInTheDocument();
-
-    // Select ICT option and verify dynamic metrics update in header, path summary, and sidebar
-    await user.click(screen.getByRole("radio", { name: /Tin học ứng dụng/ }));
     expect(startBtn).toBeEnabled();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText("Lựa chọn sẽ gặp trong bài")).toBeInTheDocument();
+    expect(screen.getByText("Khoa học máy tính")).toBeInTheDocument();
+    expect(screen.getByText("Tin học ứng dụng")).toBeInTheDocument();
 
     const sidebar = screen.getByRole("complementary", { name: "Sẵn sàng làm bài" });
-    expect(within(sidebar).getByText("30 câu")).toBeInTheDocument();
-    expect(within(sidebar).getByText("55 phút")).toBeInTheDocument();
-    expect(within(sidebar).getByText("12 điểm")).toBeInTheDocument();
-    expect(screen.getByText("Đường ICT")).toBeInTheDocument();
-
-    // Switch to CS option and verify metrics update immediately
-    await user.click(screen.getByRole("radio", { name: /Khoa học máy tính/ }));
     expect(within(sidebar).getByText("28 câu")).toBeInTheDocument();
     expect(within(sidebar).getByText("50 phút")).toBeInTheDocument();
     expect(within(sidebar).getByText("10 điểm")).toBeInTheDocument();
@@ -431,104 +417,8 @@ describe("PrepareView", () => {
     await waitFor(() => expect(onStartAttempt).toHaveBeenCalledTimes(1));
     expect(onStartAttempt.mock.calls[0]?.[0]).toEqual({
       entitlementId: "ent-tin",
-      preChoice: { optionCode: "CS" },
     });
     expect(await screen.findByRole("heading", { level: 1, name: "Đang chuẩn bị đề" })).toBeInTheDocument();
-    multiRender.unmount();
-
-    // Single option preselected automatically
-    const singlePrepare = makePrepare({
-      preChoice: {
-        partCode: "P3",
-        kind: "COMBINATION",
-        options: [
-          {
-            code: "CA2",
-            name: "Hóa học",
-            kind: "COMBINATION",
-            subjects: [{ code: "HOA", nameVi: "Hóa học", nameEn: "Chemistry" }],
-          },
-        ],
-      },
-    });
-    renderWithProviders(
-      <PrepareView
-        entitlementId="ent-bca-1"
-        loadCurrentSession={async () => STUDENT_SESSION}
-        loadPrepare={async () => singlePrepare}
-      />,
-    );
-
-    const radio = await screen.findByRole("radio", { name: /CA2/ });
-    expect(radio).toBeChecked();
-    expect(screen.getByRole("button", { name: "Bắt đầu bài thi" })).toBeEnabled();
-  });
-
-  it("lựa chọn dạng SUBJECT_CHOICE (chọn N trong M môn) khóa Start tới khi chọn đủ N môn", async () => {
-    const user = userEvent.setup();
-    const onStartAttempt = vi.fn<AttemptStarter>(async () => ({
-      attemptId: "att-subj",
-      state: "IN_PROGRESS" as const,
-      resumed: false,
-      retryable: false,
-    }));
-    const navigate = vi.fn();
-
-    const prepare = makePrepare({
-      scope: "PART",
-      afterStartChoices: [],
-      preChoice: {
-        partCode: "P3",
-        kind: "SUBJECT_CHOICE",
-        preselectedCode: "KH",
-        options: [
-          {
-            code: "KH",
-            name: "Khoa học",
-            kind: "SUBJECT_CHOICE",
-            chooseSubjects: 3,
-            subjects: [
-              { code: "LY", nameVi: "Vật lí", nameEn: "Physics" },
-              { code: "HOA", nameVi: "Hóa học", nameEn: "Chemistry" },
-              { code: "SINH", nameVi: "Sinh học", nameEn: "Biology" },
-              { code: "SU", nameVi: "Lịch sử", nameEn: "History" },
-              { code: "DIA", nameVi: "Địa lí", nameEn: "Geography" },
-            ],
-          },
-        ],
-      },
-    });
-
-    renderWithProviders(
-      <PrepareView
-        entitlementId="ent-hsa-part"
-        loadCurrentSession={async () => STUDENT_SESSION}
-        loadPrepare={async () => prepare}
-        onStartAttempt={onStartAttempt}
-        navigate={navigate}
-      />,
-    );
-
-    const startBtn = await screen.findByRole("button", { name: "Bắt đầu bài thi" });
-    expect(startBtn).toBeDisabled();
-    expect(screen.getByText("Đã chọn 0/3")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("checkbox", { name: "Vật lí" }));
-    await user.click(screen.getByRole("checkbox", { name: "Hóa học" }));
-    expect(startBtn).toBeDisabled();
-
-    await user.click(screen.getByRole("checkbox", { name: "Sinh học" }));
-    expect(screen.getByText("Đã chọn 3/3")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Lịch sử" })).toBeDisabled();
-    expect(startBtn).toBeEnabled();
-
-    await user.click(startBtn);
-    await waitFor(() => expect(onStartAttempt).toHaveBeenCalledTimes(1));
-    expect(onStartAttempt.mock.calls[0]?.[0]).toEqual({
-      entitlementId: "ent-hsa-part",
-      preChoice: { optionCode: "KH", subjectCodes: ["LY", "HOA", "SINH"] },
-    });
-    expect(navigate).toHaveBeenCalledWith("/attempts/att-subj");
   });
 
   it("mở lại trang khi openAttempt đang STARTING thì vào thẳng PreparingScreen và không gọi startAttempt (AC-5)", async () => {
@@ -599,12 +489,11 @@ describe("PrepareView", () => {
     expect(keys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 
-  it("hiển thị thông báo lỗi riêng cho NO_ATTEMPTS_LEFT, CHOICE_NOT_ALLOWED, NO_SERVING_OPTION và không vào màn chờ (AC-6)", async () => {
+  it("hiển thị thông báo lỗi riêng cho NO_ATTEMPTS_LEFT, NO_SERVING_OPTION và khóa Start khi không còn phương án phục vụ (AC-6)", async () => {
     const user = userEvent.setup();
 
     for (const [code, expectedText] of [
       ["NO_ATTEMPTS_LEFT", viMessages.prepare.startErrors.NO_ATTEMPTS_LEFT],
-      ["CHOICE_NOT_ALLOWED", viMessages.prepare.startErrors.CHOICE_NOT_ALLOWED],
       ["NO_SERVING_OPTION", viMessages.prepare.startErrors.NO_SERVING_OPTION],
     ] as const) {
       const view = renderWithProviders(
@@ -624,7 +513,7 @@ describe("PrepareView", () => {
       view.unmount();
     }
 
-    // Verify zero attempts left + empty preChoice options states
+    // Verify zero attempts left + empty afterStartChoices options states
     const exhaustedView = renderWithProviders(
       <PrepareView
         entitlementId="ent-0"
@@ -652,7 +541,7 @@ describe("PrepareView", () => {
         loadCurrentSession={async () => STUDENT_SESSION}
         loadPrepare={async () =>
           makePrepare({
-            preChoice: { partCode: "P3", kind: "COMBINATION", options: [] },
+            afterStartChoices: [{ partCode: "P3", ord: 2, partName: "Phần 3", kind: "COMBINATION", options: [] }],
           })
         }
       />,
@@ -662,16 +551,9 @@ describe("PrepareView", () => {
     expect(screen.getByRole("button", { name: "Bắt đầu bài thi" })).toBeDisabled();
   });
 
-  it("thử lại sau khi reload từ openAttempt STARTING trên tab mới đọc preChoice từ IndexedDB fallback (FE-R1-17)", async () => {
+  it("thử lại sau khi reload từ openAttempt STARTING trên tab mới gọi lại startAttempt không cần preChoice", async () => {
     const user = userEvent.setup();
     window.sessionStorage.clear();
-
-    const loadContextSpy = vi
-      .spyOn(attemptDraft, "loadAttemptStartContext")
-      .mockResolvedValue({
-        entitlementId: "ent-idb",
-        preChoice: { optionCode: "CA2" },
-      });
 
     const onStartAttempt = vi.fn<AttemptStarter>(async () => ({
       attemptId: "att-retried-idb",
@@ -694,42 +576,28 @@ describe("PrepareView", () => {
         serverNow: "2026-11-21T13:00:05Z",
       });
 
-    const prepareWithPreChoice = makePrepare({
+    const prepareWithStarting = makePrepare({
       entitlementId: "ent-idb",
       openAttempt: { attemptId: "att-starting-idb", state: "STARTING" },
-      preChoice: {
-        partCode: "P3",
-        kind: "COMBINATION",
-        options: [
-          { code: "CA1", name: "Tổ hợp CA1", kind: "COMBINATION", subjects: [] },
-          { code: "CA2", name: "Tổ hợp CA2", kind: "COMBINATION", subjects: [] },
-        ],
-      },
     });
 
-    try {
-      renderWithProviders(
-        <PrepareView
-          entitlementId="ent-idb"
-          loadCurrentSession={async () => STUDENT_SESSION}
-          loadPrepare={async () => prepareWithPreChoice}
-          onStartAttempt={onStartAttempt}
-          pollAttemptState={pollAttemptState}
-        />,
-      );
+    renderWithProviders(
+      <PrepareView
+        entitlementId="ent-idb"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadPrepare={async () => prepareWithStarting}
+        onStartAttempt={onStartAttempt}
+        pollAttemptState={pollAttemptState}
+      />,
+    );
 
-      expect(await screen.findByRole("heading", { level: 1, name: "Chưa chuẩn bị được đề" }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Chưa chuẩn bị được đề" }, { timeout: 5000 })).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "Thử lại" }));
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
 
-      await waitFor(() => expect(onStartAttempt).toHaveBeenCalledTimes(1));
-      expect(loadContextSpy).toHaveBeenCalledWith(STUDENT_SESSION.id, "att-starting-idb");
-      expect(onStartAttempt.mock.calls[0]?.[0]).toEqual({
-        entitlementId: "ent-idb",
-        preChoice: { optionCode: "CA2" },
-      });
-    } finally {
-      loadContextSpy.mockRestore();
-    }
+    await waitFor(() => expect(onStartAttempt).toHaveBeenCalledTimes(1));
+    expect(onStartAttempt.mock.calls[0]?.[0]).toEqual({
+      entitlementId: "ent-idb",
+    });
   });
 });

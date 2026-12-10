@@ -86,15 +86,15 @@ class ExamNavigationRulesTest {
     }
 
     @Test
-    void blocksMergeForHsaFullAndQdaFullAfterStartChoice() {
+    void blocksMergeForSequentialMultiPartAfterStartChoiceButKeepsThptqgFree() {
         ExamPart fixed = fixedPart("p1", 1, 75);
         ExamPart hsaChoice = new ExamPart("p3", 3, "Phần 3", 60, 50, 50, 50,
                 new PartParticipation(ParticipationMode.CHOICE, 1), null, List.of(),
                 List.of(new ExamPartOption("o1", OptionKind.SUBJECT, "ANH", "Tiếng Anh", null, null, List.of(), List.of(), null)));
         ExamStructureDocument hsaFull = new ExamStructureDocument(List.of(fixed, hsaChoice));
 
-        assertThat(ExamNavigationRules.hasAfterStartChoice("HSA", "FULL", hsaFull)).isTrue();
-        assertThat(ExamNavigationRules.hasAfterStartChoice("HSA", "PART", hsaFull)).isFalse();
+        assertThat(ExamNavigationRules.hasAfterStartChoice(hsaFull)).isTrue();
+        assertThat(ExamNavigationRules.blocksMerge("HSA", hsaFull)).isTrue();
         assertThatThrownBy(() -> ExamNavigationRules.resolve(
                 "HSA", "FULL", hsaFull, "PER_PART", null, "SHARED", "FREE", messages))
                 .isInstanceOf(BusinessRuleException.class)
@@ -105,22 +105,35 @@ class ExamNavigationRulesTest {
                 List.of(), new CodeSource("CATALOG", null), List.of());
         ExamStructureDocument qdaFull = new ExamStructureDocument(List.of(fixed, qdaChoice));
 
-        assertThat(ExamNavigationRules.hasAfterStartChoice("QDA", "FULL", qdaFull)).isTrue();
+        assertThat(ExamNavigationRules.hasAfterStartChoice(qdaFull)).isTrue();
+        assertThat(ExamNavigationRules.blocksMerge("QDA", qdaFull)).isTrue();
         assertThatThrownBy(() -> ExamNavigationRules.resolve(
                 "QDA", "FULL", qdaFull, "PER_PART", null, "SHARED", "FREE", messages))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasFieldOrPropertyWithValue("code", ExamErrorCodes.MERGE_NOT_ALLOWED);
 
-        // BCA FULL has AFTER_START choice — blocked from merge (UNI-3180); BCA PART stays PRE_START.
-        assertThat(ExamNavigationRules.hasAfterStartChoice("BCA", "FULL", qdaFull)).isTrue();
-        assertThat(ExamNavigationRules.hasAfterStartChoice("BCA", "PART", qdaFull)).isFalse();
+        // BCA & SPT multi-part choice exams also block merge into FREE.
+        assertThat(ExamNavigationRules.blocksMerge("BCA", qdaFull)).isTrue();
         assertThatThrownBy(() -> ExamNavigationRules.resolve(
                 "BCA", "FULL", qdaFull, "SHARED", null, "SHARED", "FREE", messages))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasFieldOrPropertyWithValue("code", ExamErrorCodes.MERGE_NOT_ALLOWED);
-        ExamNavigationRules.Resolved bcaPartMerged = ExamNavigationRules.resolve(
-                "BCA", "PART", qdaFull, "SHARED", null, "SHARED", "FREE", messages);
-        assertThat(bcaPartMerged.navigationMode()).isEqualTo("FREE");
+        assertThat(ExamNavigationRules.blocksMerge("SPT", hsaFull)).isTrue();
+        assertThatThrownBy(() -> ExamNavigationRules.resolve(
+                "SPT", "SUBJECT", hsaFull, "SHARED", null, "SHARED", "FREE", messages))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasFieldOrPropertyWithValue("code", ExamErrorCodes.MERGE_NOT_ALLOWED);
+
+        // THPTQG (e.g. Tin học: P1 fixed + P2 CS/ICT) defaults to FREE and is NOT blocked from FREE.
+        assertThat(ExamNavigationRules.blocksMerge("THPTQG", hsaFull)).isFalse();
+        ExamNavigationRules.Resolved thptqgFree = ExamNavigationRules.resolve(
+                "THPTQG", "SUBJECT", hsaFull, "SHARED", null, "SHARED", "FREE", messages);
+        assertThat(thptqgFree.navigationMode()).isEqualTo("FREE");
+
+        // Single-part choice exam (e.g. BCA/QDA/HSA PART) is never multi-part merge blocked.
+        ExamStructureDocument singleChoice = new ExamStructureDocument(List.of(qdaChoice));
+        assertThat(ExamNavigationRules.hasAfterStartChoice(singleChoice)).isTrue();
+        assertThat(ExamNavigationRules.blocksMerge("BCA", singleChoice)).isFalse();
     }
 
     private static ExamStructureDocument multiPartFixed(Integer... durations) {

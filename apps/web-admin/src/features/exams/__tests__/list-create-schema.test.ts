@@ -8,6 +8,7 @@ import {
   type ExamInfoSchemaMessages,
   findTemplate,
   hasAfterStartChoiceParts,
+  isMergeLockedByAfterStartChoice,
   latestTemplate,
   matchingTemplates,
   partCodesForKind,
@@ -417,16 +418,24 @@ describe("V-ACT và THPTQG: phạm vi mới và thời lượng bài theo phần
     expect(scopeTemplate(FIXTURE_TEMPLATES, KINDS, selection)).toMatchObject({ timing: "PER_PART", durationMinutes: 90 });
   });
 
-  it("UNI-3180: hasAfterStartChoiceParts khóa gộp cho HSA/QDA/BCA Toàn bài và giữ nguyên PART", () => {
+  it("UNI-3180: mọi phần có lựa chọn đều là after-start; chỉ khóa gộp bài nhiều phần không mặc định FREE", () => {
     const bcaFull = template("BCA_FULL");
     const qdaFull = template("QDA_FULL");
     const hsaFull = template("HSA_FULL");
-    expect(hasAfterStartChoiceParts("HSA", "FULL", hsaFull.parts)).toBe(true);
-    expect(hasAfterStartChoiceParts("QDA", "FULL", qdaFull.parts)).toBe(true);
-    expect(hasAfterStartChoiceParts("BCA", "FULL", bcaFull.parts)).toBe(true);
-    expect(hasAfterStartChoiceParts("BCA", "PART", bcaFull.parts)).toBe(false);
-    expect(hasAfterStartChoiceParts("QDA", "PART", qdaFull.parts)).toBe(false);
-    expect(hasAfterStartChoiceParts("HSA", "PART", hsaFull.parts)).toBe(false);
-    expect(hasAfterStartChoiceParts("VACT", "FULL", bcaFull.parts)).toBe(false);
+    expect(hasAfterStartChoiceParts(hsaFull.parts)).toBe(true);
+    expect(hasAfterStartChoiceParts(qdaFull.parts)).toBe(true);
+    expect(hasAfterStartChoiceParts(bcaFull.parts)).toBe(true);
+
+    expect(isMergeLockedByAfterStartChoice("HSA", hsaFull.parts)).toBe(true);
+    expect(isMergeLockedByAfterStartChoice("QDA", qdaFull.parts)).toBe(true);
+    expect(isMergeLockedByAfterStartChoice("BCA", bcaFull.parts)).toBe(true);
+    expect(isMergeLockedByAfterStartChoice("SPT", hsaFull.parts)).toBe(true);
+    // THPTQG mặc định FREE nên không khóa gộp
+    expect(isMergeLockedByAfterStartChoice("THPTQG", hsaFull.parts)).toBe(false);
+    // Đề 1 phần chọn nhánh không có gộp nhiều phần
+    const choiceOnly = bcaFull.parts.filter((p) => p.mode === "CHOICE");
+    expect(choiceOnly).toHaveLength(1);
+    expect(hasAfterStartChoiceParts(choiceOnly)).toBe(true);
+    expect(isMergeLockedByAfterStartChoice("BCA", choiceOnly)).toBe(false);
   });
 });

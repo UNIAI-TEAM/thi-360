@@ -36,7 +36,6 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.domain.AbortReason;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
@@ -291,11 +290,11 @@ class AttemptStartIT extends AbstractAttemptDsIT {
                     csPathId,
                     examId);
 
-            GrantOrderResult.Line l1 = grant(s1, "DS-SPT-INFORMATICS-MINI", 2, List.of());
-            GrantOrderResult.Line l2 = grant(s2, "DS-SPT-INFORMATICS-MINI", 2, List.of());
+            GrantOrderResult.Line l1 = grant(s1, "DS-SPT-INFORMATICS-MINI", 2, List.of("CS"));
+            GrantOrderResult.Line l2 = grant(s2, "DS-SPT-INFORMATICS-MINI", 2, List.of("ICT"));
 
             MvcResult r1 =
-                    performStart(s1, "v-cs", l1.entitlementId(), new PreChoiceInput("CS", null));
+                    performStart(s1, "v-cs", l1.entitlementId());
             assertThat(r1.getResponse().getStatus()).isEqualTo(202);
             Attempt a1 =
                     awaitTerminalStartState(
@@ -304,7 +303,7 @@ class AttemptStartIT extends AbstractAttemptDsIT {
             assertThat(a1.getExamVersionNo()).isEqualTo(1);
 
             MvcResult r2 =
-                    performStart(s2, "v-ict", l2.entitlementId(), new PreChoiceInput("ICT", null));
+                    performStart(s2, "v-ict", l2.entitlementId());
             assertThat(r2.getResponse().getStatus()).isEqualTo(202);
             Attempt a2 =
                     awaitTerminalStartState(
@@ -605,46 +604,39 @@ class AttemptStartIT extends AbstractAttemptDsIT {
     }
 
     @Test
-    void preChoiceOutsideScopeIsRejected() throws Exception {
-        UUID userId = createStudent("bad-choice");
-        GrantOrderResult.Line sptCsLine = grant(userId, "DS-SPT-INFORMATICS-MINI", 2, List.of("CS"));
+    void singlePartChoiceExamStartsInAwaitingChoiceAndRejectsOutsideScopeAfterStart() throws Exception {
+        UUID userId = createStudent("part0-choice");
+        GrantOrderResult.Line qdaLine = grant(userId, "DS-QDA-PART-SCIENCE-MINI", 2, List.of("QD01"));
 
-        // ICT outside purchased scope ["CS"] -> 422 CHOICE_NOT_ALLOWED
-        MvcResult outsideOpt =
-                performStart(
-                        userId,
-                        "bad-opt-1",
-                        sptCsLine.entitlementId(),
-                        new PreChoiceInput("ICT", null));
-        assertThat(outsideOpt.getResponse().getStatus()).isEqualTo(422);
-        assertThat(json(outsideOpt).path("code").asText()).isEqualTo("CHOICE_NOT_ALLOWED");
+        MvcResult started = performStart(userId, "qda-part-start", qdaLine.entitlementId());
+        assertThat(started.getResponse().getStatus()).isEqualTo(202);
+        UUID attemptId = UUID.fromString(json(started).path("attemptId").asText());
+        Attempt opened = awaitTerminalStartState(attemptId, AttemptState.IN_PROGRESS);
+        assertThat(opened.getDeadlineAt()).isNull();
 
-        // Missing preChoice when required -> 422 CHOICE_NOT_ALLOWED
-        MvcResult missingPre = performStart(userId, "bad-opt-2", sptCsLine.entitlementId(), null);
-        assertThat(missingPre.getResponse().getStatus()).isEqualTo(422);
-        assertThat(json(missingPre).path("code").asText()).isEqualTo("CHOICE_NOT_ALLOWED");
+        var parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
+        assertThat(parts).hasSize(1);
+        assertThat(parts.getFirst().getState()).isEqualTo(vn.unicom.thi360.attempt.domain.PartState.AWAITING_CHOICE);
+        assertThat(parts.getFirst().getChoiceDeadlineAt()).isNotNull();
 
-        // Unexpected subjectCodes on non-SUBJECT_CHOICE branch -> 422 SUBJECTS_INVALID
-        MvcResult unexpectedSubjects =
-                performStart(
-                        userId,
-                        "bad-opt-3",
-                        sptCsLine.entitlementId(),
-                        new PreChoiceInput("CS", List.of("TOAN")));
-        assertThat(unexpectedSubjects.getResponse().getStatus()).isEqualTo(422);
-        assertThat(json(unexpectedSubjects).path("code").asText()).isEqualTo("SUBJECTS_INVALID");
-
-        // QDA_PART_SCIENCE outside purchased scope ["QD01"] -> 422 CHOICE_NOT_ALLOWED
-        UUID qdaUser = createStudent("bad-subj");
-        GrantOrderResult.Line qdaLine = grant(qdaUser, "DS-QDA-PART-SCIENCE-MINI", 2, List.of("QD01"));
+        UUID sessionId = claimSession(userId, attemptId);
+        // Outside purchased scope ["QD01"] -> 422 CHOICE_NOT_ALLOWED
         MvcResult badQda =
-                performStart(
-                        qdaUser,
+                performChoice(
+                        userId,
+                        attemptId,
+                        parts.getFirst().getId(),
                         "bad-qda-1",
-                        qdaLine.entitlementId(),
-                        new PreChoiceInput("QD02", null));
+                        sessionId,
+                        new vn.unicom.thi360.attempt.api.AttemptChoiceController.ConfirmPartChoiceRequest(
+                                "QD02", null));
         assertThat(badQda.getResponse().getStatus()).isEqualTo(422);
         assertThat(json(badQda).path("code").asText()).isEqualTo("CHOICE_NOT_ALLOWED");
+
+        // Purchased option QD01 succeeds and opens Part 0
+        var openPart = confirmChoiceAndAwaitOpen(userId, attemptId, parts.getFirst().getId(), sessionId, "QD01");
+        assertThat(openPart.getState()).isEqualTo(vn.unicom.thi360.attempt.domain.PartState.OPEN);
+        assertThat(attemptItemRepository.findByPartIdOrderByOrdAsc(openPart.getId())).isNotEmpty();
     }
 
     @Test
@@ -674,8 +666,7 @@ class AttemptStartIT extends AbstractAttemptDsIT {
                     performStart(
                             userId,
                             "empty-inter-key",
-                            line.entitlementId(),
-                            new PreChoiceInput("QD01", null));
+                            line.entitlementId());
             assertThat(res.getResponse().getStatus()).isEqualTo(409);
             assertThat(json(res).path("code").asText()).isEqualTo("NO_SERVING_OPTION");
         } finally {
@@ -713,19 +704,13 @@ class AttemptStartIT extends AbstractAttemptDsIT {
 
         MvcResult first =
                 performStart(
-                        userId, "shared-key", line1.entitlementId(), new PreChoiceInput("CS", null));
+                        userId, "shared-key", line1.entitlementId());
         assertThat(first.getResponse().getStatus()).isEqualTo(202);
         awaitTerminalStartState(
                 UUID.fromString(json(first).path("attemptId").asText()), AttemptState.IN_PROGRESS);
 
-        MvcResult diffPreChoice =
-                performStart(
-                        userId, "shared-key", line1.entitlementId(), new PreChoiceInput("ICT", null));
-        assertThat(diffPreChoice.getResponse().getStatus()).isEqualTo(409);
-        assertThat(json(diffPreChoice).path("code").asText()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
-
         MvcResult diffEntitlement =
-                performStart(userId, "shared-key", line2.entitlementId(), null);
+                performStart(userId, "shared-key", line2.entitlementId());
         assertThat(diffEntitlement.getResponse().getStatus()).isEqualTo(409);
         assertThat(json(diffEntitlement).path("code").asText()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
     }
@@ -1014,7 +999,7 @@ class AttemptStartIT extends AbstractAttemptDsIT {
     void multiGrantToctouMismatchRejectsAndRollsBack() throws Exception {
         UUID userId = createStudent("toctou-grant");
         GrantOrderResult.Line g1 = grant(userId, "DS-SPT-INFORMATICS-MINI", 1, List.of("CS"));
-        GrantOrderResult.Line g2 = grant(userId, "DS-SPT-INFORMATICS-MINI", 1, List.of("ICT"));
+        GrantOrderResult.Line g2 = grant(userId, "DS-SPT-INFORMATICS-MINI", 1, List.of("NONEXISTENT"));
         assertThat(g2.entitlementId()).isEqualTo(g1.entitlementId());
 
         TransactionTemplate requiresNewTx = new TransactionTemplate(transactionManager);
@@ -1029,11 +1014,9 @@ class AttemptStartIT extends AbstractAttemptDsIT {
                 .when(entitlementPort)
                 .reservePrepared(eq(userId), eq(g1.entitlementId()), any(), org.mockito.ArgumentMatchers.isNull());
 
-        MvcResult res =
-                performStart(
-                        userId, "toctou-1", g1.entitlementId(), new PreChoiceInput("CS", null));
-        assertThat(res.getResponse().getStatus()).isEqualTo(422);
-        assertThat(json(res).path("code").asText()).isEqualTo("CHOICE_NOT_ALLOWED");
+        MvcResult res = performStart(userId, "toctou-1", g1.entitlementId());
+        assertThat(res.getResponse().getStatus()).isEqualTo(409);
+        assertThat(json(res).path("code").asText()).isEqualTo("NO_SERVING_OPTION");
         assertThat(countEntitlementUsageForGrant(g2.grantId(), "RESERVED")).isEqualTo(0);
         assertThat(
                         attemptRepository.findByUserIdAndExamIdAndStateIn(
@@ -1044,12 +1027,12 @@ class AttemptStartIT extends AbstractAttemptDsIT {
     }
 
     @Test
-    void combinationStartSucceedsAndFixedExamRejectsExtraPreChoice() throws Exception {
-        UUID userId = createStudent("combo-fixed");
-        GrantOrderResult.Line qdaLine = grant(userId, "DS-QDA-PART-SCIENCE-MINI", 2, List.of());
-        ServingExam qdaServing = publishedExamPort.findServing(qdaLine.examId()).orElseThrow();
+    void singlePartBcaCombinationStartsAwaitingChoiceAndStartsSharedClockOnConfirm() throws Exception {
+        UUID userId = createStudent("combo-bca-part");
+        GrantOrderResult.Line bcaPartLine = grant(userId, "DS-BCA-PART-TN-TU-CHON-MINI", 2, List.of());
+        ServingExam serving = publishedExamPort.findServing(bcaPartLine.examId()).orElseThrow();
         String combinationCode =
-                qdaServing.servingPaths().stream()
+                serving.servingPaths().stream()
                         .filter(sp -> sp.choices() != null && !sp.choices().isEmpty())
                         .findFirst()
                         .orElseThrow()
@@ -1057,27 +1040,26 @@ class AttemptStartIT extends AbstractAttemptDsIT {
                         .getFirst()
                         .code();
 
-        MvcResult comboRes =
-                performStart(
-                        userId,
-                        "combo-ok-1",
-                        qdaLine.entitlementId(),
-                        new PreChoiceInput(combinationCode, null));
-        assertThat(comboRes.getResponse().getStatus()).isEqualTo(202);
-        UUID comboAttemptId = UUID.fromString(json(comboRes).path("attemptId").asText());
-        Attempt comboOpened = awaitTerminalStartState(comboAttemptId, AttemptState.IN_PROGRESS);
-        assertThat(comboOpened.getChoices().toString()).contains(combinationCode);
+        MvcResult startRes = performStart(userId, "combo-bca-part-1", bcaPartLine.entitlementId());
+        assertThat(startRes.getResponse().getStatus()).isEqualTo(202);
+        UUID attemptId = UUID.fromString(json(startRes).path("attemptId").asText());
+        Attempt opened = awaitTerminalStartState(attemptId, AttemptState.IN_PROGRESS);
+        assertThat(opened.getDeadlineAt()).isNull();
 
-        // No-choice exam must reject non-empty preChoice with 422 CHOICE_NOT_ALLOWED
-        GrantOrderResult.Line mathLine = grant(userId, "DS-HSA-PART-MATH-MINI", 2, List.of());
-        MvcResult extraChoice =
-                performStart(
-                        userId,
-                        "fixed-extra-choice",
-                        mathLine.entitlementId(),
-                        new PreChoiceInput("TOAN", null));
-        assertThat(extraChoice.getResponse().getStatus()).isEqualTo(422);
-        assertThat(json(extraChoice).path("code").asText()).isEqualTo("CHOICE_NOT_ALLOWED");
+        var parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attemptId);
+        assertThat(parts).hasSize(1);
+        assertThat(parts.getFirst().getState()).isEqualTo(vn.unicom.thi360.attempt.domain.PartState.AWAITING_CHOICE);
+
+        UUID sessionId = claimSession(userId, attemptId);
+        var openPart = confirmChoiceAndAwaitOpen(userId, attemptId, parts.getFirst().getId(), sessionId, combinationCode);
+        assertThat(openPart.getState()).isEqualTo(vn.unicom.thi360.attempt.domain.PartState.OPEN);
+        assertThat(openPart.getChoice().toString()).contains(combinationCode);
+        assertThat(attemptItemRepository.findByPartIdOrderByOrdAsc(openPart.getId())).isNotEmpty();
+        Attempt refreshed = attemptRepository.findById(attemptId).orElseThrow();
+        if (refreshed.getTiming() == AttemptTiming.SHARED) {
+            assertThat(refreshed.getDeadlineAt()).isNotNull();
+            assertThat(openPart.getDeadlineAt()).isEqualTo(refreshed.getDeadlineAt());
+        }
     }
 
     private void assertForbiddenAccess(

@@ -22,7 +22,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.application.AttemptGradingService;
 import vn.unicom.thi360.attempt.application.AttemptLifecycleService;
@@ -527,8 +526,8 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
     @Test
     void skippedPartWithItemsNotDoubleCounted() throws Exception {
         UUID student = createStudent("grading-skip-with-items");
-        GrantOrderResult.Line grant = grant(student, "DS-SPT-INFORMATICS-MINI", 2, List.of());
-        Attempt attempt = startOpen(student, grant.entitlementId(), new PreChoiceInput("CS", null));
+        GrantOrderResult.Line grant = grant(student, "DS-SP2E-MATH-2025-MINI", 2, List.of());
+        Attempt attempt = startOpen(student, grant.entitlementId(), null);
         UUID sessionId = claimSession(student, attempt.getId());
 
         attemptLifecycleService.closeAttempt(
@@ -577,8 +576,8 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
     }
 
-    private Attempt startOpen(UUID userId, UUID entitlementId, PreChoiceInput preChoice) throws Exception {
-        return startAndAwaitOpen(userId, UUID.randomUUID().toString(), entitlementId, preChoice);
+    private Attempt startOpen(UUID userId, UUID entitlementId, String preparationToken) throws Exception {
+        return startAndAwaitOpen(userId, UUID.randomUUID().toString(), entitlementId, preparationToken);
     }
 
     private int drainAllOutbox() {

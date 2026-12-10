@@ -30,7 +30,6 @@ import vn.unicom.thi360.attempt.api.ClaimSessionRequest;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.SaveAnswersRequest;
 import vn.unicom.thi360.attempt.api.StartAttemptRequest;
-import vn.unicom.thi360.attempt.api.StartAttemptRequest.PreChoiceInput;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
@@ -120,10 +119,15 @@ abstract class AbstractAttemptDsIT extends AbstractIntegrationTest {
                 .andReturn();
     }
 
-    protected MvcResult performStart(
-            UUID userId, String idempotencyKey, UUID entitlementId, PreChoiceInput preChoice)
+    protected MvcResult performStart(UUID userId, String idempotencyKey, UUID entitlementId)
             throws Exception {
-        StartAttemptRequest payload = new StartAttemptRequest(entitlementId, preChoice);
+        return performStart(userId, idempotencyKey, entitlementId, null);
+    }
+
+    protected MvcResult performStart(
+            UUID userId, String idempotencyKey, UUID entitlementId, String preparationToken)
+            throws Exception {
+        StartAttemptRequest payload = new StartAttemptRequest(entitlementId, preparationToken);
         var req =
                 post("/api/v1/me/attempts")
                         .with(AttemptTestFixtures.asExamUser(userId, "learner"))
@@ -321,10 +325,15 @@ abstract class AbstractAttemptDsIT extends AbstractIntegrationTest {
         return awaitPartState(partId, PartState.OPEN);
     }
 
-    protected Attempt startAndAwaitOpen(
-            UUID userId, String keyPrefix, UUID entitlementId, PreChoiceInput preChoice)
+    protected Attempt startAndAwaitOpen(UUID userId, String keyPrefix, UUID entitlementId)
             throws Exception {
-        MvcResult startRes = performStart(userId, keyPrefix + "-" + UUID.randomUUID(), entitlementId, preChoice);
+        return startAndAwaitOpen(userId, keyPrefix, entitlementId, null);
+    }
+
+    protected Attempt startAndAwaitOpen(
+            UUID userId, String keyPrefix, UUID entitlementId, String preparationToken)
+            throws Exception {
+        MvcResult startRes = performStart(userId, keyPrefix + "-" + UUID.randomUUID(), entitlementId, preparationToken);
         assertThat(startRes.getResponse().getStatus()).isEqualTo(202);
         UUID attemptId = UUID.fromString(json(startRes).path("attemptId").asText());
         return awaitTerminalStartState(attemptId, AttemptState.IN_PROGRESS);

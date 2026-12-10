@@ -1,5 +1,5 @@
 import { roundScoreValue } from "@thi360/ui";
-import type { AttemptPrepareResponse, ChoiceOptionWithMetrics } from "./api";
+import type { AttemptPrepareResponse } from "./api";
 
 export interface SelectedPathMetrics {
   partCount: number;
@@ -8,10 +8,7 @@ export interface SelectedPathMetrics {
   maxPoints: number | null;
 }
 
-export function resolveSelectedPathMetrics(
-  prepare: AttemptPrepareResponse,
-  selectedOption?: ChoiceOptionWithMetrics | null,
-): SelectedPathMetrics {
+export function resolveSelectedPathMetrics(prepare: AttemptPrepareResponse): SelectedPathMetrics {
   const partCount = prepare.parts.length;
   let questionSum = 0;
   let hasQuestionCount = false;
@@ -35,24 +32,15 @@ export function resolveSelectedPathMetrics(
     }
   }
 
-  const fallbackQuestions = hasQuestionCount ? questionSum : null;
-  const fallbackPoints = hasMaxPoints ? roundScoreValue(pointsSum) : null;
-  const fallbackDuration =
-    typeof prepare.durationMinutes === "number"
-      ? prepare.durationMinutes
-      : hasPartDuration
-        ? durationSum
-        : null;
-
   return {
     partCount,
-    questionCount:
-      typeof selectedOption?.questionCount === "number" ? selectedOption.questionCount : fallbackQuestions,
+    questionCount: hasQuestionCount ? questionSum : null,
     durationMinutes:
-      typeof selectedOption?.durationMinutes === "number"
-        ? selectedOption.durationMinutes
-        : fallbackDuration,
-    maxPoints:
-      typeof selectedOption?.maxPoints === "number" ? selectedOption.maxPoints : fallbackPoints,
+      typeof prepare.durationMinutes === "number"
+        ? prepare.durationMinutes
+        : hasPartDuration
+          ? durationSum
+          : null,
+    maxPoints: hasMaxPoints ? roundScoreValue(pointsSum) : null,
   };
 }
