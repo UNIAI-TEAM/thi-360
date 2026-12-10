@@ -38,6 +38,7 @@ import {
 import {
   AlertTriangle,
   ArrowRightLeft,
+  CalendarClock,
   ChevronDown,
   ClipboardCheck,
   ExternalLink,
@@ -58,6 +59,7 @@ import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { AiSourceDrawer } from "./ai-source-drawer";
 import { cleanFilter, listHref } from "./filters";
 import { SUPPORT_NEW_COUNT_KEY_PREFIX } from "./notifications";
+import { formatHistoryReason, OutageAssessmentDialog } from "./outage-assessment-dialog";
 import {
   categoryLabel,
   channelLabel,
@@ -238,7 +240,7 @@ export function Detail({ id }: { id: string }) {
   const { user, client, t } = desk;
   const queryClient = useQueryClient();
   const filters = useSearchParams().toString();
-  const canWrite = !!user?.permissions.includes("SUPPORT.MODIFY");
+  const canWrite = user?.realm === "MASTER" || !!user?.permissions.includes("SUPPORT.MODIFY");
   const query = useQuery({
     ...scopeOptions,
     queryKey: ["desk-ticket", user?.realm, user?.id, canWrite, id],
@@ -406,6 +408,7 @@ function CaseFile({
   >(null);
   const [status, setStatus] = useState<"conflict" | "uncertain" | null>(null);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [outageOpen, setOutageOpen] = useState(false);
 
   const lock = useRef(false);
   const keys = useRef({ reply: "", note: "" });
@@ -509,6 +512,12 @@ function CaseFile({
   const canLinkIncident = !readonly && !record.incident && availableIncidents.length > 0;
   const canUnlinkIncident = !readonly && Boolean(record.incident);
   const canTransfer = !readonly && transferQueues.length > 0;
+  const outageDisabledReason = !record.incident
+    ? t("outageDisabledNoIncident")
+    : !record.ownerId
+      ? t("outageDisabledNoOwner")
+      : null;
+  const canAssessOutage = !readonly && outageDisabledReason === null;
 
   const currentAssigneeKey = record.assignee
     ? `${record.assignee.realm}:${record.assignee.id}`
@@ -874,6 +883,22 @@ function CaseFile({
     ? formatEventTime(record.ticket.receivedAt)
     : null;
 
+  const outageMenuItem = canAssessOutage ? (
+    <DropdownMenuItem onSelect={() => setOutageOpen(true)}>
+      <CalendarClock aria-hidden />
+      {t("outageAssessment")}
+    </DropdownMenuItem>
+  ) : (
+    <Tooltip content={outageDisabledReason} side="left">
+      <span className="block" title={outageDisabledReason ?? undefined}>
+        <DropdownMenuItem disabled>
+          <CalendarClock aria-hidden />
+          {t("outageAssessment")}
+        </DropdownMenuItem>
+      </span>
+    </Tooltip>
+  );
+
   const headerActions = !readonly ? (
     <div className="flex flex-wrap items-center gap-2">
       {record.ticket.state === "NEW" && canClaim && (
@@ -933,30 +958,27 @@ function CaseFile({
             {t("investigate")}
           </DropdownMenuItem>
 
-          {(canCreateIncident || canLinkIncident || canUnlinkIncident) && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel>{t("menuGroupIncident")}</DropdownMenuLabel>
-              {canCreateIncident && (
-                <DropdownMenuItem onSelect={() => openDialog("newIncident")}>
-                  <PlusCircle aria-hidden />
-                  {t("newIncident")}
-                </DropdownMenuItem>
-              )}
-              {canLinkIncident && (
-                <DropdownMenuItem onSelect={() => openDialog("link")}>
-                  <Link2 aria-hidden />
-                  {t("link")}
-                </DropdownMenuItem>
-              )}
-              {canUnlinkIncident && (
-                <DropdownMenuItem destructive onSelect={() => openDialog("unlink")}>
-                  <Unlink2 aria-hidden />
-                  {t("unlink")}
-                </DropdownMenuItem>
-              )}
-            </>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>{t("menuGroupIncident")}</DropdownMenuLabel>
+          {canCreateIncident && (
+            <DropdownMenuItem onSelect={() => openDialog("newIncident")}>
+              <PlusCircle aria-hidden />
+              {t("newIncident")}
+            </DropdownMenuItem>
           )}
+          {canLinkIncident && (
+            <DropdownMenuItem onSelect={() => openDialog("link")}>
+              <Link2 aria-hidden />
+              {t("link")}
+            </DropdownMenuItem>
+          )}
+          {canUnlinkIncident && (
+            <DropdownMenuItem destructive onSelect={() => openDialog("unlink")}>
+              <Unlink2 aria-hidden />
+              {t("unlink")}
+            </DropdownMenuItem>
+          )}
+          {outageMenuItem}
 
           {canTransfer && (
             <>
@@ -1407,7 +1429,7 @@ function CaseFile({
                           </div>
                           {h.reason && (
                             <p className="whitespace-pre-wrap text-caption text-text-secondary">
-                              {t("reason")}: {h.reason}
+                              {t("reason")}: {formatHistoryReason(t, h.action, h.reason)}
                             </p>
                           )}
                           {(h.action === "CHANNEL_RECEIPT" ||
@@ -1499,6 +1521,19 @@ function CaseFile({
           onOpenChange={setAiDrawerOpen}
         />
       )}
+
+      <OutageAssessmentDialog
+        open={outageOpen}
+        onOpenChange={setOutageOpen}
+        desk={desk}
+        ticketId={id}
+        ticketVersion={record.version}
+        subtitle={dialogSubtitle}
+        incident={record.incident}
+        readonly={readonly}
+        onLost={onLost}
+        reload={reload}
+      />
 
       <Dialog
         open={!!cmd}

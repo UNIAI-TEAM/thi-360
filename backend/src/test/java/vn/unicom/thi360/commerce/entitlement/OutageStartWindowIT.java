@@ -25,6 +25,8 @@ import vn.unicom.thi360.commerce.classassignment.application.AssignmentStartWind
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.support.workflow.spi.OutageEntitlementAdjustments;
 import vn.unicom.thi360.support.workflow.spi.OutageEntitlementAdjustments.Status;
+import vn.unicom.thi360.support.workflow.spi.OutageEntitlementGrantReader;
+import vn.unicom.thi360.support.workflow.spi.OutageEntitlementGrantReader.DeadlineKind;
 import vn.unicom.thi360.commerce.spi.PlatformOutageSource;
 
 /** Only the limited assignment policy and platform outage are simulated. Cards, holds, attempts and adjustments are real. */
@@ -32,6 +34,7 @@ class OutageStartWindowIT extends ClassWindowHttpFixture {
     @MockitoSpyBean AssignmentStartWindowSource policies;
     @MockitoBean PlatformOutageSource outages;
     @Autowired OutageEntitlementAdjustments service;
+    @Autowired OutageEntitlementGrantReader grantReader;
     @Autowired EntitlementPort port;
     final List<UUID> incidents = new ArrayList<>();
 
@@ -124,5 +127,34 @@ class OutageStartWindowIT extends ClassWindowHttpFixture {
         assertThat(opened.getResponse().getStatus()).isEqualTo(202);
         assertThat(jdbc.queryForObject("SELECT grant_id FROM attempt.attempt WHERE id=?",UUID.class,
                 UUID.fromString(json(opened).required("attemptId").asText()))).isEqualTo(compensation.grantId());
+    }
+
+    @Test void grantReaderListsEffectiveDeadlinesSuggestsSourceAttemptAndReflectsAppliedExtension() throws Exception {
+        var c = fixture(48 * 60);
+        var a = c.a();
+        var usedAttempt = UUID.randomUUID();
+        port.reserve(c.owner(), a.entitlement(), usedAttempt);
+        port.release(usedAttempt);
+
+        var before = grantReader.listForTicket(c.owner(), c.event(), "ATTEMPT", usedAttempt);
+        assertThat(before.window()).isNotNull();
+        assertThat(before.window().lostAt()).isEqualTo(c.lost());
+        assertThat(before.window().restoredAt()).isEqualTo(c.restored());
+        assertThat(before.grants()).hasSize(1);
+        var option = before.grants().getFirst();
+        assertThat(option.grantId()).isEqualTo(a.grant());
+        assertThat(option.examCode()).isNotBlank();
+        assertThat(option.examName()).isNotBlank();
+        assertThat(option.deadlineKind()).isEqualTo(DeadlineKind.LIMITED);
+        assertThat(option.currentDeadline()).isEqualTo(c.deadline());
+        assertThat(option.suggested()).isTrue();
+        assertThat(option.alreadyApplied()).isFalse();
+
+        assertThat(service.adjust(c.owner(), a.grant(), c.event()).status()).isEqualTo(Status.APPLIED);
+
+        var after = grantReader.listForTicket(c.owner(), c.event(), "ATTEMPT", usedAttempt);
+        var updated = after.grants().getFirst();
+        assertThat(updated.alreadyApplied()).isTrue();
+        assertThat(updated.currentDeadline()).isEqualTo(c.deadline().plus(ofHours(48)));
     }
 }

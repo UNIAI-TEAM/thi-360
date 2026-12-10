@@ -33,7 +33,8 @@ export function useDesk() {
   const store = useRef<ReturnType<typeof createBrowserApiClient> | null>(null);
   const client = () => (store.current ??= createBrowserApiClient());
   const user =
-    session.status === "ready" && session.session.permissions.includes("SUPPORT.VIEW")
+    session.status === "ready" &&
+    (session.session.realm === "MASTER" || session.session.permissions.includes("SUPPORT.VIEW"))
       ? session.session
       : null;
   const t = useTranslations("desk");
