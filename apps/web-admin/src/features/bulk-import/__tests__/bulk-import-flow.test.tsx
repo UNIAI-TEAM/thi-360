@@ -513,7 +513,7 @@ describe("BulkImportBatchView (Steps 2, 3, 4)", () => {
     expect(processingForever).toHaveBeenCalledTimes(1);
   }, 20_000);
 
-  it("bước 4 kết quả: cảnh báo rời trang (beforeunload + in-app) khi có mật khẩu hệ thống sinh chưa tải, xóa cảnh báo sau khi tải hoặc xóa file", async () => {
+  it("bước 4 kết quả: cảnh báo rời trang trong app (không popup trình duyệt) khi có mật khẩu hệ thống sinh chưa tải, xóa cảnh báo sau khi tải hoặc xóa file", async () => {
     const failedRow: ImportRow = {
       id: "row-fail",
       rowNo: 2,
@@ -556,10 +556,10 @@ describe("BulkImportBatchView (Steps 2, 3, 4)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Raw backend reason/)).not.toBeInTheDocument();
 
-    // 1. beforeunload chặn khi chưa tải file kết quả
+    // 1. Không bật popup beforeunload của trình duyệt, kể cả khi chưa tải file kết quả
     const beforeUnloadEvent = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(beforeUnloadEvent);
-    expect(beforeUnloadEvent.defaultPrevented).toBe(true);
+    expect(beforeUnloadEvent.defaultPrevented).toBe(false);
 
     // 2. Bấm link in-app "Về danh sách tài khoản" -> mở ConfirmDialog cảnh báo rời trang
     await userEvent.click(screen.getByRole("link", { name: "Về danh sách tài khoản" }));
@@ -1003,10 +1003,10 @@ describe("BulkImportBatchView: hộp thoại xóa file kết quả và cảnh b�
     ).not.toBeInTheDocument();
     const beforeUnload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(beforeUnload);
-    expect(beforeUnload.defaultPrevented).toBe(true);
+    expect(beforeUnload.defaultPrevented).toBe(false);
   });
 
-  it("xóa file kết quả thất bại: báo lỗi theo mã, giữ file kết quả và vẫn cảnh báo khi rời trang", async () => {
+  it("xóa file kết quả thất bại: báo lỗi theo mã, giữ file kết quả, không bật popup trình duyệt", async () => {
     const deleteImportResult = vi.fn<BulkImportApiDeps["deleteImportResult"]>(async () => {
       throw new BulkImportApiError(500, "raw backend text", "INTERNAL_ERROR");
     });
@@ -1032,7 +1032,7 @@ describe("BulkImportBatchView: hộp thoại xóa file kết quả và cảnh b�
 
     const beforeUnload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(beforeUnload);
-    expect(beforeUnload.defaultPrevented).toBe(true);
+    expect(beforeUnload.defaultPrevented).toBe(false);
   });
 
   it("en: hộp thoại xóa file kết quả và hộp thoại cảnh báo rời trang hiển thị tiếng Anh, không có chữ tiếng Việt", async () => {

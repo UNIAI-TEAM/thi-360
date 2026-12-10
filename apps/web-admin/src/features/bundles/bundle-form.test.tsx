@@ -685,7 +685,7 @@ describe("BundleCreatePage & BundleEditPage (AC-5, AC-6, BS 2)", () => {
     ).toBeInTheDocument();
   });
 
-  it("R1-28, R1-31, R1-32, R1-51 & gộp nhóm môn trùng: beforeunload khi bẩn, region cuộn bảng, vùng chạm checkbox, focus + LiveStatus khi xóa, fieldErrors có chỉ số và không trùng tiêu đề môn", async () => {
+  it("R1-28, R1-31, R1-32, R1-51 & gộp nhóm môn trùng: không popup beforeunload kể cả khi bẩn, region cuộn bảng, vùng chạm checkbox, focus + LiveStatus khi xóa, fieldErrors có chỉ số và không trùng tiêu đề môn", async () => {
     fakeApi.get("/api/v1/admin/bundles/candidates", () =>
       ok([
         makeCandidate({
@@ -744,12 +744,12 @@ describe("BundleCreatePage & BundleEditPage (AC-5, AC-6, BS 2)", () => {
     const cb2 = within(table).getByRole("checkbox", { name: "Chọn SP2E-TOAN-P1" });
     expect(cb1).toHaveClass("pointer-coarse:after:absolute", "pointer-coarse:after:-inset-3");
 
-    // Pick both exams -> dirty form triggers beforeunload
+    // Pick both exams -> dirty form still does not trigger the browser beforeunload prompt
     await user.click(cb1);
     await user.click(cb2);
     const dirtyUnload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(dirtyUnload);
-    expect(dirtyUnload.defaultPrevented).toBe(true);
+    expect(dirtyUnload.defaultPrevented).toBe(false);
 
     // R1-51: server fieldErrors with indexed path examIds[0]
     await user.type(screen.getByLabelText(/Mã bộ/), "BO-IDX-01");

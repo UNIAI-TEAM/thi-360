@@ -664,13 +664,6 @@ function OwnedDraftFormWorkspace({
     if (confirming) confirmRef.current?.focus();
   }, [confirming]);
 
-  useEffect(() => {
-    if (!formState.isDirty) return;
-    const handler = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [formState.isDirty]);
-
   const handleCriterionChange = useCallback(
     (changedIndex: number, nextValue: string) => {
       const criteria = [...(getValues("criteria") ?? [])];

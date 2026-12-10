@@ -132,17 +132,6 @@ function PreviewTrialSession({
 
   useEffect(() => {
     if (!isInProgress) return;
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (leaveBypassRef.current) return;
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [isInProgress]);
-
-  useEffect(() => {
-    if (!isInProgress) return;
     const handleClick = (event: MouseEvent) => {
       if (leaveBypassRef.current || event.defaultPrevented || event.button !== 0) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
