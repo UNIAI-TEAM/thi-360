@@ -759,4 +759,25 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     expect(supportExamName).toHaveTextContent(partExamName);
     cardView.unmount();
   });
+
+  it("UNI-3140: hiện thanh tab Lịch sử làm bài | Phân tích luyện thi dùng NavTabs trỏ tới /history/analysis", async () => {
+    renderWithProviders(
+      <AttemptHistoryView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadHistory={async () => ({ items: [makeItem()], page: 0, size: 20, totalItems: 1, totalPages: 1 })}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    const nav = await screen.findByRole("navigation", {
+      name: "Điều hướng lịch sử và phân tích luyện thi",
+    });
+    const historyTab = within(nav).getByRole("link", { name: "Lịch sử làm bài" });
+    const analysisTab = within(nav).getByRole("link", { name: "Phân tích luyện thi" });
+    expect(historyTab).toHaveAttribute("href", "/history");
+    expect(historyTab).toHaveAttribute("aria-current", "page");
+    expect(analysisTab).toHaveAttribute("href", "/history/analysis");
+    expect(analysisTab).not.toHaveAttribute("aria-current");
+  });
 });

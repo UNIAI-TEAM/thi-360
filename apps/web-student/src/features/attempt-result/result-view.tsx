@@ -20,6 +20,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Ban,
+  BarChart3,
   Clock,
   Eye,
   Info,
@@ -35,6 +36,7 @@ import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
+import { buildAnalysisHref } from "@/features/practice-analysis/analysis-query";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
 import { ApiStatusError } from "@/lib/api/client";
 import { adminUrl } from "@/lib/env";
@@ -760,6 +762,7 @@ function LoadedResultContent({
   onReloadGrading: () => void;
 }) {
   const t = useTranslations("result");
+  const analysisT = useTranslations("analysis");
 
   const examKindLabel = result.examKindCode
     ? resolveCatalogLabel(result.examKindCode, examKindMap, locale)
@@ -802,6 +805,25 @@ function LoadedResultContent({
   const canOpenReview =
     result.reviewAvailable === true &&
     (result.state === "SCORED" || result.state === "PENDING_REVIEW");
+
+  const analysisLink = useMemo(() => {
+    if (!result.examKindCode) return null;
+    if (result.scope === "SUBJECT" && result.subjectCode) {
+      const subjectEntry = subjectMap.get(result.subjectCode.trim().toUpperCase());
+      const subjectLabel = resolveCatalogLabel(result.subjectCode, subjectMap, locale);
+      return {
+        href: buildAnalysisHref({
+          kind: result.examKindCode,
+          subject: subjectEntry?.id ?? result.subjectCode,
+        }),
+        label: analysisT("resultLinks.viewSubject", { subject: subjectLabel }),
+      };
+    }
+    return {
+      href: buildAnalysisHref({ kind: result.examKindCode }),
+      label: analysisT("resultLinks.viewExam", { examKind: examKindLabel }),
+    };
+  }, [analysisT, examKindLabel, locale, result.examKindCode, result.scope, result.subjectCode, subjectMap]);
 
   return (
     <div className="motion-safe:animate-content-in flex flex-col gap-6">
@@ -1014,6 +1036,14 @@ function LoadedResultContent({
                 <Link href={reviewHref}>
                   <Eye aria-hidden />
                   {result.state === "PENDING_REVIEW" ? t("actions.reviewAutoGraded") : t("actions.reviewFull")}
+                </Link>
+              </Button>
+            )}
+            {analysisLink && (
+              <Button asChild variant="secondary" className="h-11">
+                <Link href={analysisLink.href}>
+                  <BarChart3 aria-hidden />
+                  {analysisLink.label}
                 </Link>
               </Button>
             )}

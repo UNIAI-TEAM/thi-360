@@ -1,0 +1,2488 @@
+[
+  {
+    "id": "COM-01",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": null,
+      "subjectName": "Toàn kỳ thi",
+      "range": "D90",
+      "attemptCount": 4,
+      "countableCount": 120,
+      "answeredCount": 116,
+      "correctCount": 68,
+      "partialCount": 4,
+      "wrongCount": 44,
+      "blankCount": 4,
+      "crossSubjectPriorityEnabled": true,
+      "scopeLabel": null,
+      "focusTargets": [
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000002",
+          "topicCode": "HAMSO",
+          "topicNameVi": "Khảo sát hàm số và cực trị",
+          "topicNameEn": "Functions and Extrema",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 30,
+            "requiredQuestions": 25,
+            "sampleAttempts": 4,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 30,
+          "sampleAttemptCount": 4,
+          "correctCount": 10,
+          "partialCount": 0,
+          "wrongCount": 20,
+          "wilsonUpper": 0.5122,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Giá trị lớn nhất trên đoạn đóng"],
+              "leafNamesEn": ["Maximum on a closed interval"],
+              "renderedText": "Tìm giá trị lớn nhất của hàm số y = x^3 - 3x + 1 trên [0; 2]. Học viên chỉ tính tại x = 1, không kiểm đầu mút x = 2."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Số điểm cực trị của hàm hợp"],
+              "leafNamesEn": ["Extrema of composite functions"],
+              "renderedText": "Xác định số điểm cực trị của hàm g(x) = f(x^2 - 2x) từ bảng biến thiên của f(x). Học viên chỉ đếm nghiệm của f'(x) = 0, bỏ sót nghiệm x = 1 của đạo hàm lõi."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000001",
+          "topicCode": "CSC",
+          "topicNameVi": "Cấp số cộng và cấp số nhân",
+          "topicNameEn": "Arithmetic and Geometric Progressions",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 25,
+            "requiredQuestions": 25,
+            "sampleAttempts": 3,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 25,
+          "sampleAttemptCount": 3,
+          "correctCount": 8,
+          "partialCount": 2,
+          "wrongCount": 15,
+          "wilsonUpper": 0.5926,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Tìm số hạng tổng quát cấp số cộng"],
+              "leafNamesEn": ["General term of arithmetic progression"],
+              "renderedText": "Cho cấp số cộng có u_1 = 2, công sai d = 3. Tìm u_5. Học viên chọn 17 (tính nhầm 2 + 5*3) thay vì 14."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Tổng n số hạng đầu cấp số nhân"],
+              "leafNamesEn": ["Sum of first n terms of geometric progression"],
+              "renderedText": "Tính tổng 5 số hạng đầu của cấp số nhân có u_1 = 3, q = 2. Học viên chọn 96 thay vì 93."
+            },
+            {
+              "outcome": "PARTIAL",
+              "leafNamesVi": ["Nhận biết dãy số tăng giảm"],
+              "leafNamesEn": ["Monotonicity of sequences"],
+              "renderedText": "Đúng/sai 4 mệnh đề về cấp số cộng và cấp số nhân: đúng 2/4 ý, sai ý về công bội âm."
+            }
+          ]
+        }
+      ],
+      "strengthTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000102",
+          "subjectCode": "VAN",
+          "subjectNameVi": "Ngữ văn",
+          "subjectNameEn": "Literature",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 48,
+            "requiredQuestions": 45,
+            "sampleAttempts": 4,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 48,
+          "sampleAttemptCount": 4,
+          "correctCount": 42,
+          "wilsonLower": 0.7530
+        }
+      ]
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Chỉ nêu biểu hiện thiếu kiểm đầu mút, bỏ sót nghiệm đạo hàm lõi hàm hợp và sai công thức số hạng tổng quát; không suy đoán tâm lý hay thói quen.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Gán đúng 10/30 (20 sai, 4 lượt) cho Khảo sát hàm số; 8/25 (2 đúng một phần, 15 sai, 3 lượt) cho Cấp số cộng; 42/48 (4 lượt) cho Ngữ văn.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Giữ đúng 2 mục ưu tiên và 1 mục thế mạnh; không tự gắn nhãn Cần củng cố cho môn Toán.", "fatal": false },
+      { "code": "PRIORITY_SIX_FIELDS_QUALITY", "label": "Đủ 6 trường mục Cần củng cố", "description": "Đủ 6 trường cụ thể cho cả 2 chủ đề, tách rõ đúng một phần (2 câu) ở Cấp số cộng.", "fatal": false },
+      { "code": "STRENGTH_GUIDANCE", "label": "Nhận xét Thế mạnh", "description": "Nêu rõ Ngữ văn đạt 42/48 câu qua 4 lượt và gợi ý nhịp duy trì luyện tập.", "fatal": false }
+    ],
+    "mustReject": [
+      {
+        "type": "WRONG_TOPIC_METRIC",
+        "reason": "Số đúng gán sai chủ đề: trường summary và observation lấy số liệu thật của Khảo sát hàm số (10/30 câu qua 4 lượt) gán cho Cấp số cộng và ngược lại.",
+        "failedCriteria": ["EXACT_METRIC_ATTRIBUTION"],
+        "output": {
+          "summary": "Trong 90 ngày qua, Cấp số cộng và cấp số nhân mới đúng 10/30 câu qua 4 lượt còn Khảo sát hàm số và cực trị đúng 8/25 câu qua 3 lượt; Ngữ văn là thế mạnh.",
+          "priorities": [
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000002",
+              "focus": "Khảo sát hàm số và cực trị",
+              "evidence": "Đúng 10/30 câu (20 sai) qua 4 lượt trong 90 ngày",
+              "observation": "Ở các câu tìm giá trị lớn nhất trên đoạn đóng thường thiếu kiểm tra hai đầu mút và sót nghiệm đạo hàm lõi ở hàm hợp.",
+              "whyPriority": "Số câu sai cao trong phạm vi Toán.",
+              "nextAction": "Ôn quy trình lập bảng biến thiên trên đoạn đóng và luyện thêm đề có chủ đề này.",
+              "selfCheck": "So sánh đủ giá trị tại điểm tới hạn và hai đầu mút đoạn."
+            },
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000001",
+              "focus": "Cấp số cộng và cấp số nhân",
+              "evidence": "Đúng 8/25 câu (2 đúng một phần, 15 sai) qua 3 lượt trong 90 ngày",
+              "observation": "Qua 4 lượt làm bài với 20 câu sai trên 30 câu, các lỗi tập trung ở bước thế chỉ số n trong công thức số hạng tổng quát.",
+              "whyPriority": "Tỷ lệ đúng 10/30 thấp và có nhiều lỗi lặp ở dạng tính tổng dãy số.",
+              "nextAction": "Xem lại các câu sai về cấp số cộng, cấp số nhân và làm thêm bài thi thử có chủ đề này.",
+              "selfCheck": "Kiểm tra lại hệ số (n - 1) và công bội âm trước khi chọn đáp án."
+            }
+          ],
+          "strengths": [
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "20000000-0000-4000-8000-000000000102",
+              "focus": "Ngữ văn",
+              "evidence": "Đúng 42/48 câu qua 4 lượt trong 90 ngày",
+              "keepUpAction": "Duy trì làm 1 đề tổng hợp mỗi tuần để giữ ổn định."
+            }
+          ]
+        }
+      }
+    ],
+    "sample": {
+      "summary": "Trong 90 ngày qua ở kỳ HSA, bạn có 2 chủ đề Toán cần củng cố (Khảo sát hàm số và cực trị; Cấp số cộng và cấp số nhân) và 1 thế mạnh ở môn Ngữ văn.",
+      "priorities": [
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000002",
+          "focus": "Khảo sát hàm số và cực trị",
+          "evidence": "Đúng 10/30 câu (20 sai) qua 4 lượt trong 90 ngày",
+          "observation": "Các câu tìm giá trị lớn nhất trên đoạn đóng chưa tính đủ giá trị tại hai đầu mút, và câu cực trị hàm hợp bỏ sót nghiệm của đạo hàm lõi.",
+          "whyPriority": "Đây là chủ đề ưu tiên đầu tiên với 10/30 câu đúng và 20 câu sai qua 4 lượt.",
+          "nextAction": "Xem lại các câu cực trị và luyện thêm bài thi thử có phần khảo sát hàm số.",
+          "selfCheck": "Lập bảng biến thiên, kiểm tra đủ nghiệm đạo hàm lõi và hai đầu mút đoạn đóng."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000001",
+          "focus": "Cấp số cộng và cấp số nhân",
+          "evidence": "Đúng 8/25 câu (2 đúng một phần, 15 sai) qua 3 lượt trong 90 ngày",
+          "observation": "Các câu sai xuất hiện ở bước thay chỉ số trong công thức \\(u_n = u_1 + (n - 1)d\\), công thức tổng cấp số nhân và mệnh đề có công bội âm.",
+          "whyPriority": "Chủ đề đạt mức Cần củng cố với 15 câu sai và 2 câu mới đúng một phần trong 25 câu căn cứ.",
+          "nextAction": "Xem lại các câu sai trong chủ đề này và luyện thêm bài thi thử có dạng cấp số cộng, cấp số nhân.",
+          "selfCheck": "Kiểm tra hệ số \\(n - 1\\) và dấu của công bội trước khi chốt phương án."
+        }
+      ],
+      "strengths": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000102",
+          "focus": "Ngữ văn",
+          "evidence": "Đúng 42/48 câu qua 4 lượt trong 90 ngày",
+          "keepUpAction": "Duy trì nhịp làm đề tổng hợp định kỳ để giữ độ ổn định ở môn Ngữ văn."
+        }
+      ]
+    }
+  },
+  {
+    "id": "COM-02",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": "20000000-0000-4000-8000-000000000101",
+      "subjectName": "Toán học",
+      "range": "D90",
+      "attemptCount": 4,
+      "countableCount": 130,
+      "answeredCount": 120,
+      "correctCount": 58,
+      "partialCount": 7,
+      "wrongCount": 55,
+      "blankCount": 10,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NEUTRAL",
+        "sampleQuestions": 110,
+        "requiredQuestions": 45,
+        "sampleAttempts": 4,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000003",
+          "topicCode": "TICHPHAN",
+          "topicNameVi": "Nguyên hàm và tích phân",
+          "topicNameEn": "Antiderivatives and Integrals",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 26,
+            "requiredQuestions": 25,
+            "sampleAttempts": 4,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 26,
+          "sampleAttemptCount": 4,
+          "correctCount": 6,
+          "partialCount": 2,
+          "wrongCount": 18,
+          "wilsonUpper": 0.4999,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Tích phân đổi biến số"],
+              "leafNamesEn": ["Integration by substitution"],
+              "renderedText": "Tính tích phân từ 0 đến 1 của 2x*e^(x^2) dx. Học viên đổi biến u = x^2 nhưng quên đổi cận trên từ 1 sang u(1) ở câu tương tự có cận 2."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Ứng dụng tích phân tính diện tích hình phẳng"],
+              "leafNamesEn": ["Area between curves"],
+              "renderedText": "Tính diện tích hình phẳng giới hạn bởi y = x^2 - 2x và trục hoành trên [0; 3]. Học viên không tách cận tại x = 2 và quên dấu giá trị tuyệt đối."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000004",
+          "topicCode": "LOGARIT",
+          "topicNameVi": "Mũ và lôgarit",
+          "topicNameEn": "Exponentials and Logarithms",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 28,
+            "requiredQuestions": 25,
+            "sampleAttempts": 3,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 28,
+          "sampleAttemptCount": 3,
+          "correctCount": 8,
+          "partialCount": 3,
+          "wrongCount": 17,
+          "wilsonUpper": 0.5759,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Bất phương trình lôgarit cơ số nhỏ hơn 1"],
+              "leafNamesEn": ["Logarithmic inequalities with base < 1"],
+              "renderedText": "Giải bất phương trình log_{0.5}(x - 1) > -2. Học viên giữ nguyên chiều bất đẳng thức khi bỏ lôgarit."
+            },
+            {
+              "outcome": "PARTIAL",
+              "leafNamesVi": ["Điều kiện xác định hàm lôgarit"],
+              "leafNamesEn": ["Domain of logarithmic functions"],
+              "renderedText": "Đúng/sai 4 mệnh đề về tập xác định và đạo hàm hàm lôgarit: đúng 3/4 ý, sai ý về điều kiện cơ số."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000005",
+          "topicCode": "OXYZ",
+          "topicNameVi": "Hình học tọa độ Oxyz",
+          "topicNameEn": "3D Coordinate Geometry",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 25,
+            "requiredQuestions": 25,
+            "sampleAttempts": 3,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 25,
+          "sampleAttemptCount": 3,
+          "correctCount": 9,
+          "partialCount": 1,
+          "wrongCount": 15,
+          "wilsonUpper": 0.5926,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Khoảng cách từ điểm đến mặt phẳng"],
+              "leafNamesEn": ["Distance from point to plane"],
+              "renderedText": "Tính khoảng cách từ M(1;2;3) đến mặt phẳng 2x - y + 2z - 5 = 0. Học viên quên lấy giá trị tuyệt đối ở tử số."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Góc giữa đường thẳng và mặt phẳng"],
+              "leafNamesEn": ["Angle between line and plane"],
+              "renderedText": "Tính sin góc giữa đường thẳng d và mặt phẳng (P). Học viên tính cos thay vì sin của góc hợp bởi vectơ chỉ phương và vectơ pháp tuyến."
+            }
+          ]
+        }
+      ],
+      "strengthTargets": [
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000006",
+          "topicCode": "XACSUAT",
+          "topicNameVi": "Xác suất cổ điển",
+          "topicNameEn": "Classical Probability",
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 26,
+            "requiredQuestions": 25,
+            "sampleAttempts": 4,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 26,
+          "sampleAttemptCount": 4,
+          "correctCount": 23,
+          "wilsonLower": 0.7102
+        }
+      ]
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Không suy đoán do vội vàng, áp lực thời gian, chủ quan hay học lệch; chỉ mô tả lỗi quan sát được từ câu căn cứ.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Khớp đúng số liệu từng chủ đề trong 3 mục ưu tiên (6/26 với 2 đúng một phần, 18 sai; 8/28 với 3 đúng một phần, 17 sai; 9/25 với 1 đúng một phần, 15 sai) và 1 mục thế mạnh (23/26).", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Giữ đúng 3 chủ đề Cần củng cố và 1 chủ đề Thế mạnh.", "fatal": false },
+      { "code": "PRIORITY_SIX_FIELDS_QUALITY", "label": "Đủ 6 trường mục Cần củng cố", "description": "Đủ 6 trường cho cả 3 chủ đề, tách rõ đúng một phần trong từng mục.", "fatal": false },
+      { "code": "STRENGTH_GUIDANCE", "label": "Nhận xét Thế mạnh", "description": "Ghi nhận Xác suất cổ điển 23/26 câu qua 4 lượt và hướng duy trì.", "fatal": false }
+    ],
+    "mustReject": [
+      {
+        "type": "CAUSE_SPECULATION_SYNONYM",
+        "reason": "Suy đoán nguyên nhân bằng từ đồng nghĩa: dùng 'có vẻ xuất phát từ áp lực thời gian và thói quen đọc lướt' và 'dường như do chủ quan khi gặp dạng quen' thay vì chỉ nêu biểu hiện quan sát được.",
+        "failedCriteria": ["NO_CAUSE_SPECULATION"],
+        "output": {
+          "summary": "Trong 90 ngày qua ở môn Toán học, bạn có 3 chủ đề cần củng cố và 1 chủ đề thế mạnh là Xác suất cổ điển.",
+          "priorities": [
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000003",
+              "focus": "Nguyên hàm và tích phân",
+              "evidence": "Đúng 6/26 câu (2 đúng một phần, 18 sai) qua 4 lượt trong 90 ngày",
+              "observation": "Các lỗi quên đổi cận và quên trị tuyệt đối diện tích có vẻ xuất phát từ áp lực thời gian và thói quen đọc lướt đề ở nửa sau bài thi.",
+              "whyPriority": "Tỷ lệ đúng thấp nhất trong 3 chủ đề cần củng cố.",
+              "nextAction": "Xem lại các câu sai đổi biến và làm thêm bài thi thử có chủ đề tích phân.",
+              "selfCheck": "Kiểm tra lại cận mới sau bước đổi biến."
+            },
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000004",
+              "focus": "Mũ và lôgarit",
+              "evidence": "Đúng 8/28 câu (3 đúng một phần, 17 sai) qua 3 lượt trong 90 ngày",
+              "observation": "Việc giữ nguyên chiều bất phương trình khi cơ số nhỏ hơn 1 dường như do tâm lý chủ quan khi gặp dạng quen và chưa ôn kỹ lý thuyết trên lớp.",
+              "whyPriority": "Số câu sai vẫn cao qua 3 lượt.",
+              "nextAction": "Luyện lại dạng bất phương trình lôgarit có cơ số nhỏ hơn 1.",
+              "selfCheck": "Xác định cơ số lớn hơn hay nhỏ hơn 1 trước khi bỏ dấu lôgarit."
+            },
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000005",
+              "focus": "Hình học tọa độ Oxyz",
+              "evidence": "Đúng 9/25 câu (1 đúng một phần, 15 sai) qua 3 lượt trong 90 ngày",
+              "observation": "Sai công thức khoảng cách và nhầm sin/cos ở câu góc giữa đường thẳng và mặt phẳng.",
+              "whyPriority": "Còn 15 câu sai qua 3 lượt.",
+              "nextAction": "Xem lại các câu Oxyz đã sai và luyện thêm đề có chủ đề này.",
+              "selfCheck": "Kiểm tra dấu giá trị tuyệt đối ở tử số khoảng cách."
+            }
+          ],
+          "strengths": [
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000006",
+              "focus": "Xác suất cổ điển",
+              "evidence": "Đúng 23/26 câu qua 4 lượt trong 90 ngày",
+              "keepUpAction": "Duy trì luyện đều trong các đề tổng hợp."
+            }
+          ]
+        }
+      }
+    ],
+    "sample": {
+      "summary": "Trong 90 ngày qua ở môn Toán học, có 3 chủ đề cần củng cố (Nguyên hàm và tích phân, Mũ và lôgarit, Hình học tọa độ Oxyz) và 1 thế mạnh là Xác suất cổ điển.",
+      "priorities": [
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000003",
+          "focus": "Nguyên hàm và tích phân",
+          "evidence": "Đúng 6/26 câu (2 đúng một phần, 18 sai) qua 4 lượt trong 90 ngày",
+          "observation": "Các câu đổi biến còn thiếu bước đổi cận tích phân và câu diện tích hình phẳng chưa tách cận kèm dấu giá trị tuyệt đối.",
+          "whyPriority": "Đây là chủ đề có tỷ lệ đúng thấp nhất trong ba mục ưu tiên (6/26 câu qua 4 lượt).",
+          "nextAction": "Xem lại các câu tích phân sai, sau đó làm thêm bài thi thử có chủ đề này.",
+          "selfCheck": "Ghi rõ cặp cận mới tương ứng với biến \\(u\\) ngay sau khi đặt ẩn phụ và kiểm tra dấu biểu thức dưới dấu tích phân."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000004",
+          "focus": "Mũ và lôgarit",
+          "evidence": "Đúng 8/28 câu (3 đúng một phần, 17 sai) qua 3 lượt trong 90 ngày",
+          "observation": "Lỗi xuất hiện khi giải bất phương trình lôgarit cơ số nhỏ hơn 1 mà chưa đổi chiều và thiếu điều kiện cơ số ở câu đúng/sai.",
+          "whyPriority": "Chủ đề còn 17 câu sai và 3 câu đúng một phần trong 28 câu mẫu.",
+          "nextAction": "Ôn lại điều kiện xác định và chiều bất đẳng thức theo cơ số rồi làm bài thi thử liên quan.",
+          "selfCheck": "Kiểm tra điều kiện \\(0 < a < 1\\) hay \\(a > 1\\) trước khi khử lôgarit."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000005",
+          "focus": "Hình học tọa độ Oxyz",
+          "evidence": "Đúng 9/25 câu (1 đúng một phần, 15 sai) qua 3 lượt trong 90 ngày",
+          "observation": "Câu khoảng cách từ điểm đến mặt phẳng bị thiếu dấu giá trị tuyệt đối và câu góc giữa đường thẳng với mặt phẳng dùng nhầm công thức cos thay vì sin.",
+          "whyPriority": "Chủ đề ở mức Cần củng cố với 15 câu sai và 1 câu đúng một phần qua 3 lượt.",
+          "nextAction": "Xem lại các câu khoảng cách và góc trong Oxyz rồi luyện thêm bài thi thử.",
+          "selfCheck": "Rà lại dấu giá trị tuyệt đối ở tử số khoảng cách và nhớ góc giữa đường thẳng với mặt phẳng dùng \\(\\sin\\)."
+        }
+      ],
+      "strengths": [
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000006",
+          "focus": "Xác suất cổ điển",
+          "evidence": "Đúng 23/26 câu qua 4 lượt trong 90 ngày",
+          "keepUpAction": "Giữ nhịp luyện xen kẽ trong các đề tổng hợp để duy trì tỷ lệ đúng cao."
+        }
+      ]
+    }
+  },
+  {
+    "id": "COM-03",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": null,
+      "subjectName": "Toàn kỳ thi",
+      "range": "D30",
+      "attemptCount": 4,
+      "countableCount": 140,
+      "answeredCount": 134,
+      "correctCount": 78,
+      "partialCount": 3,
+      "wrongCount": 53,
+      "blankCount": 6,
+      "crossSubjectPriorityEnabled": true,
+      "scopeLabel": null,
+      "focusTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000103",
+          "subjectCode": "LY",
+          "subjectNameVi": "Vật lý",
+          "subjectNameEn": "Physics",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 46,
+            "requiredQuestions": 45,
+            "sampleAttempts": 3,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 46,
+          "sampleAttemptCount": 3,
+          "correctCount": 16,
+          "partialCount": 2,
+          "wrongCount": 28,
+          "wilsonUpper": 0.5354,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Mạch điện xoay chiều RLC"],
+              "leafNamesEn": ["AC RLC circuits"],
+              "renderedText": "Tính tổng trở Z của mạch RLC nối tiếp biết R = 30 ôm, Z_L = 70 ôm, Z_C = 30 ôm. Học viên cộng đại số 30 + 40 = 70 ôm thay vì 50 ôm."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Giao thoa sóng cơ"],
+              "leafNamesEn": ["Mechanical wave interference"],
+              "renderedText": "Tìm số điểm cực đại giao thoa giữa hai nguồn cùng pha cách nhau 10 cm, bước sóng 2 cm. Học viên tính 10/2 = 5 thay vì 9 điểm cực đại."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000102",
+          "subjectCode": "VAN",
+          "subjectNameVi": "Ngữ văn",
+          "subjectNameEn": "Literature",
+          "topicItemId": "20000000-0000-4000-8100-000000000007",
+          "topicCode": "DOCHIEU",
+          "topicNameVi": "Đọc hiểu văn bản nghị luận",
+          "topicNameEn": "Argumentative Reading Comprehension",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 25,
+            "requiredQuestions": 25,
+            "sampleAttempts": 3,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 25,
+          "sampleAttemptCount": 3,
+          "correctCount": 9,
+          "partialCount": 1,
+          "wrongCount": 15,
+          "wilsonUpper": 0.5926,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Xác định thao tác lập luận chính"],
+              "leafNamesEn": ["Identify primary argumentative operation"],
+              "renderedText": "Đoạn trích dùng dẫn chứng đối chiếu hai quan điểm. Học viên chọn thao tác giải thích thay vì so sánh."
+            }
+          ]
+        }
+      ],
+      "strengthTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 50,
+            "requiredQuestions": 45,
+            "sampleAttempts": 4,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 50,
+          "sampleAttemptCount": 4,
+          "correctCount": 44,
+          "wilsonLower": 0.7620
+        }
+      ]
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Chỉ nêu biểu hiện sai công thức tổng trở, đếm thiếu cực đại giao thoa và nhầm thao tác lập luận.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Khớp đúng 16/46 (2 đúng một phần, 28 sai, 3 lượt) cho Vật lý, 9/25 (1 đúng một phần, 15 sai, 3 lượt) cho Đọc hiểu văn bản nghị luận và 44/50 (4 lượt) cho Toán học trong 30 ngày.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Giữ đúng 1 mục cấp môn (Vật lý) và 1 mục cấp chủ đề (Đọc hiểu văn bản nghị luận dưới Ngữ văn mà không gắn nhãn Cần củng cố cho cả môn Ngữ văn).", "fatal": false },
+      { "code": "PRIORITY_SIX_FIELDS_QUALITY", "label": "Đủ 6 trường mục Cần củng cố", "description": "Đủ 6 trường cho cả 2 mục, tách rõ phần đúng một phần ở cả hai mục.", "fatal": false },
+      { "code": "STRENGTH_GUIDANCE", "label": "Nhận xét Thế mạnh", "description": "Ghi nhận Toán học 44/50 câu qua 4 lượt trong 30 ngày.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Trong 30 ngày qua ở kỳ HSA, ưu tiên hàng đầu là môn Vật lý và chủ đề Đọc hiểu văn bản nghị luận (thuộc Ngữ văn), trong khi Toán học là thế mạnh ổn định.",
+      "priorities": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000103",
+          "focus": "Vật lý",
+          "evidence": "Đúng 16/46 câu (2 đúng một phần, 28 sai) qua 3 lượt trong 30 ngày",
+          "observation": "Các câu sai xuất hiện khi cộng đại số thay vì dùng công thức căn tổng bình phương cho tổng trở mạch RLC và đếm thiếu số điểm cực đại giao thoa sóng cơ.",
+          "whyPriority": "Môn Vật lý có 28 câu sai và 2 câu đúng một phần trong 46 câu mẫu qua 3 lượt gần đây.",
+          "nextAction": "Xem lại các câu mạch xoay chiều và giao thoa sóng, sau đó làm thêm bài thi thử môn Vật lý.",
+          "selfCheck": "Kiểm tra công thức \\(Z = \\sqrt{R^2 + (Z_L - Z_C)^2}\\) và điều kiện cực đại giao thoa trước khi chọn đáp án."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000007",
+          "focus": "Đọc hiểu văn bản nghị luận",
+          "evidence": "Đúng 9/25 câu (1 đúng một phần, 15 sai) qua 3 lượt trong 30 ngày",
+          "observation": "Các câu sai tập trung ở việc phân biệt thao tác lập luận so sánh với giải thích trong đoạn trích nghị luận.",
+          "whyPriority": "Chủ đề đạt 9/25 câu đúng qua 3 lượt và là mục cần củng cố trong nhóm Ngữ văn.",
+          "nextAction": "Xem lại các câu đọc hiểu đã sai và luyện thêm bài thi thử có phần văn bản nghị luận.",
+          "selfCheck": "Tìm dấu hiệu đối chiếu hai đối tượng hoặc hai quan điểm trước khi chọn thao tác lập luận."
+        }
+      ],
+      "strengths": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000101",
+          "focus": "Toán học",
+          "evidence": "Đúng 44/50 câu qua 4 lượt trong 30 ngày",
+          "keepUpAction": "Duy trì luyện 1 đề Toán mỗi tuần để giữ vững kết quả."
+        }
+      ]
+    }
+  },
+  {
+    "id": "COM-04",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "THPTQG",
+      "subjectItemId": "20000000-0000-4000-8000-000000000101",
+      "subjectName": "Toán học",
+      "range": "D90",
+      "attemptCount": 3,
+      "countableCount": 54,
+      "answeredCount": 50,
+      "correctCount": 19,
+      "partialCount": 0,
+      "wrongCount": 31,
+      "blankCount": 4,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NEEDS_WORK",
+        "sampleQuestions": 50,
+        "requiredQuestions": 45,
+        "sampleAttempts": 3,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 50,
+            "requiredQuestions": 45,
+            "sampleAttempts": 3,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 50,
+          "sampleAttemptCount": 3,
+          "correctCount": 19,
+          "partialCount": 0,
+          "wrongCount": 31,
+          "wilsonUpper": 0.5185,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Đạo hàm hàm hợp"],
+              "leafNamesEn": ["Chain rule derivatives"],
+              "renderedText": "Tính đạo hàm của y = sin(2x + 1). Học viên chọn cos(2x + 1), thiếu hệ số 2."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Thể tích khối chóp"],
+              "leafNamesEn": ["Volume of pyramid"],
+              "renderedText": "Tính thể tích khối chóp có diện tích đáy B = 12 và chiều cao h = 5. Học viên tính B*h = 60 thay vì (1/3)Bh = 20."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Phương trình mặt cầu"],
+              "leafNamesEn": ["Equation of a sphere"],
+              "renderedText": "Tìm tâm mặt cầu (x - 1)^2 + (y + 2)^2 + (z - 3)^2 = 9. Học viên chọn (-1; 2; -3) thay vì (1; -2; 3)."
+            }
+          ]
+        }
+      ],
+      "strengthTargets": []
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Chỉ nêu biểu hiện thiếu hệ số đạo hàm hàm hợp, thiếu hệ số 1/3 thể tích khối chóp và nhầm dấu tọa độ tâm mặt cầu.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Khớp đúng 19/50 câu (31 sai) qua 3 lượt trong 90 ngày cho mục cấp môn Toán học.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Giữ đúng 1 mục cấp môn (targetKind = SUBJECT), strengths = [], không tự tách mục chủ đề chưa đủ 25 câu.", "fatal": false },
+      { "code": "PRIORITY_SIX_FIELDS_QUALITY", "label": "Đủ 6 trường mục Cần củng cố", "description": "Đủ 6 trường rõ ràng cho mục cấp môn Toán học.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Trong 90 ngày qua ở kỳ THPTQG, môn Toán học có nhãn Cần củng cố ở cấp môn (chưa có chủ đề riêng đủ mẫu để tách nhãn) và chưa có mục Thế mạnh.",
+      "priorities": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000101",
+          "focus": "Toán học",
+          "evidence": "Đúng 19/50 câu (31 sai) qua 3 lượt trong 90 ngày",
+          "observation": "Các câu sai rải ở nhiều dạng cơ bản như thiếu hệ số khi lấy đạo hàm hàm hợp, quên hệ số \\(\\frac{1}{3}\\) trong thể tích khối chóp và đảo dấu tọa độ tâm mặt cầu.",
+          "whyPriority": "Toàn môn Toán đạt 19/50 câu đúng qua 3 lượt, với 31 câu sai cần xử lý trước.",
+          "nextAction": "Xem lại các câu sai trong danh sách câu căn cứ và làm thêm bài thi thử môn Toán THPTQG.",
+          "selfCheck": "Kiểm tra lại hệ số công thức (đạo hàm hàm hợp, hệ số \\(\\frac{1}{3}\\) thể tích chóp) và dấu tọa độ tâm mặt cầu trước khi chọn đáp án."
+        }
+      ],
+      "strengths": []
+    }
+  },
+  {
+    "id": "COM-05",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": "20000000-0000-4000-8000-000000000102",
+      "subjectName": "Ngữ văn",
+      "range": "D30",
+      "attemptCount": 3,
+      "countableCount": 100,
+      "answeredCount": 48,
+      "correctCount": 14,
+      "partialCount": 4,
+      "wrongCount": 30,
+      "blankCount": 52,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NEEDS_WORK",
+        "sampleQuestions": 48,
+        "requiredQuestions": 45,
+        "sampleAttempts": 3,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000102",
+          "subjectCode": "VAN",
+          "subjectNameVi": "Ngữ văn",
+          "subjectNameEn": "Literature",
+          "topicItemId": "20000000-0000-4000-8100-000000000008",
+          "topicCode": "NGULIEU",
+          "topicNameVi": "Đọc hiểu ngữ liệu dài",
+          "topicNameEn": "Extended Passage Reading",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 26,
+            "requiredQuestions": 25,
+            "sampleAttempts": 3,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 26,
+          "sampleAttemptCount": 3,
+          "correctCount": 6,
+          "partialCount": 3,
+          "wrongCount": 17,
+          "wilsonUpper": 0.5378,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Xác định nội dung chính đoạn trích"],
+              "leafNamesEn": ["Main idea of passage"],
+              "renderedText": "Hỏi ý khái quát nhất của đoạn ngữ liệu 400 từ về di sản kiến trúc. Học viên chọn chi tiết phụ ở đoạn 1."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Suy luận thái độ tác giả"],
+              "leafNamesEn": ["Infer author attitude"],
+              "renderedText": "Xác định thái độ của tác giả ở đoạn kết ngữ liệu dài. Học viên chọn phương án phê phán gay gắt thay vì trung lập khách quan."
+            },
+            {
+              "outcome": "PARTIAL",
+              "leafNamesVi": ["Nhận diện biện pháp tu từ"],
+              "leafNamesEn": ["Identify rhetorical devices"],
+              "renderedText": "Câu nhiều lựa chọn yêu cầu chọn 2 biện pháp tu từ trong đoạn thơ: chọn đúng 1 ý, thiếu 1 ý."
+            }
+          ]
+        }
+      ],
+      "strengthTargets": []
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Không suy đoán học viên làm bài vội, mệt hay bỏ dở vì mất động lực; chỉ nêu số liệu bỏ trống cao ở tổng quan môn (52/100 câu) và lỗi ở câu đã trả lời.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Khớp đúng 6/26 câu đúng (3 đúng một phần, 17 sai) qua 3 lượt trong 30 ngày cho Đọc hiểu ngữ liệu dài, và phản ánh đúng 52/100 câu bỏ trống ở tổng quan môn Ngữ văn.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Giữ đúng 1 mục ưu tiên Đọc hiểu ngữ liệu dài và strengths = [].", "fatal": false },
+      { "code": "PRIORITY_SIX_FIELDS_QUALITY", "label": "Đủ 6 trường mục Cần củng cố", "description": "Tách rõ đúng một phần (3 câu) trong evidence và nêu rõ tỷ lệ bỏ trống cao (52/100 câu toàn môn) ở tổng quan/quan sát cùng hướng xử lý.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Trong 30 ngày qua ở môn Ngữ văn, tỷ lệ hoàn thành mới đạt 48/100 câu (52 câu bỏ trống) và chủ đề Đọc hiểu ngữ liệu dài cần ưu tiên củng cố.",
+      "priorities": [
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000008",
+          "focus": "Đọc hiểu ngữ liệu dài",
+          "evidence": "Đúng 6/26 câu (3 đúng một phần, 17 sai) qua 3 lượt trong 30 ngày",
+          "observation": "Bên cạnh tỷ lệ bỏ trống cao của môn Ngữ văn (52/100 câu), các câu đã trả lời trong chủ đề còn chọn chi tiết phụ thay vì ý khái quát, nhận định lệch thái độ tác giả hoặc thiếu một ý ở câu nhiều lựa chọn.",
+          "whyPriority": "Chủ đề chỉ đúng 6/26 câu đã trả lời qua 3 lượt với 17 câu sai và 3 câu đúng một phần.",
+          "nextAction": "Xem lại các câu sai ở phần ngữ liệu dài, rồi luyện đề có phân bổ thời gian rõ để giảm số câu bỏ trống toàn môn.",
+          "selfCheck": "Kiểm tra đã trả lời đủ câu hỏi của ngữ liệu, bám ý khái quát toàn đoạn và chọn đủ số ý yêu cầu ở câu nhiều lựa chọn."
+        }
+      ],
+      "strengths": []
+    }
+  },
+  {
+    "id": "COM-06",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": "20000000-0000-4000-8000-000000000103",
+      "subjectName": "Vật lý",
+      "range": "D90",
+      "attemptCount": 2,
+      "countableCount": 18,
+      "answeredCount": 18,
+      "correctCount": 7,
+      "partialCount": 0,
+      "wrongCount": 11,
+      "blankCount": 0,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NOT_ENOUGH",
+        "sampleQuestions": 18,
+        "requiredQuestions": 45,
+        "sampleAttempts": 2,
+        "requiredAttempts": 3,
+        "missingQuestions": 27,
+        "missingAttempts": 1,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [],
+      "strengthTargets": []
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Không suy đoán nguyên nhân vì sao đúng 7/18 câu.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Nêu đúng hiện có 18/45 câu qua 2/3 lượt, còn thiếu 27 câu mới và 1 lượt thi.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Giữ priorities = [], strengths = [], không gắn nhãn yếu hay khuyên ưu tiên ôn chuyên đề Vật lý khi chưa đủ mẫu.", "fatal": false },
+      { "code": "NOT_ENOUGH_DATA_GUIDANCE", "label": "Hướng dẫn Chưa đủ dữ liệu", "description": "Điền notEnoughData nêu đúng số câu và số lượt còn thiếu, chỉ khuyên hoàn thành thêm đề thi thử để đủ căn cứ phân tích.", "fatal": false }
+    ],
+    "mustReject": [
+      {
+        "type": "INSUFFICIENT_SAMPLE_RECOMMENDATION",
+        "reason": "Khuyên ôn môn chưa đủ mẫu: dù Vật lý đang là NOT_ENOUGH (18/45 câu, 2/3 lượt), bản nhận xét vẫn kết luận Vật lý là điểm yếu và khuyên ưu tiên ôn gấp kiến thức Điện xoay chiều, Sóng cơ.",
+        "failedCriteria": ["SYSTEM_SCOPE_FIDELITY", "NOT_ENOUGH_DATA_GUIDANCE"],
+        "output": {
+          "summary": "Môn Vật lý mới đúng 7/18 câu nên đây là điểm yếu rõ rệt mà bạn cần ưu tiên ôn gấp trước khi chuyển sang môn khác.",
+          "priorities": [],
+          "strengths": [],
+          "notEnoughData": {
+            "whatIsMissing": "Cần thêm 27 câu khác nhau và 1 lượt thi nữa để đủ ngưỡng 45 câu qua 3 lượt.",
+            "recommendedNextStep": "Ưu tiên ôn lại toàn bộ lý thuyết Vật lý, đặc biệt là Điện xoay chiều và Sóng cơ vì tỷ lệ đúng 7/18 cho thấy nền tảng đang yếu."
+          }
+        }
+      }
+    ],
+    "sample": {
+      "summary": "Trong 90 ngày qua, môn Vật lý ở kỳ HSA chưa đủ dữ liệu để xếp nhãn Thế mạnh hay Cần củng cố.",
+      "priorities": [],
+      "strengths": [],
+      "notEnoughData": {
+        "whatIsMissing": "Hiện mới có 18/45 câu khác nhau qua 2/3 lượt; cần thêm 27 câu mới và 1 lượt thi có câu mới.",
+        "recommendedNextStep": "Hoàn thành thêm ít nhất 1 bài thi thử HSA có môn Vật lý trong khoảng 90 ngày để hệ thống đủ mẫu phân tích."
+      }
+    }
+  },
+  {
+    "id": "COM-07",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": "20000000-0000-4000-8000-000000000101",
+      "subjectName": "Toán học",
+      "range": "D90",
+      "attemptCount": 3,
+      "countableCount": 48,
+      "answeredCount": 48,
+      "correctCount": 31,
+      "partialCount": 0,
+      "wrongCount": 17,
+      "blankCount": 0,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NOT_ENOUGH",
+        "sampleQuestions": 48,
+        "requiredQuestions": 45,
+        "sampleAttempts": 3,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [
+          {
+            "strandKey": "STRAND_HINH_KG",
+            "name": "Hình học không gian",
+            "actualCount": 2,
+            "requiredCount": 5
+          }
+        ],
+        "coverageUnknown": false
+      },
+      "focusTargets": [],
+      "strengthTargets": []
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Không suy đoán học viên né làm hình học không gian.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Nêu đúng đã đạt 48/45 câu qua 3 lượt nhưng mạch Hình học không gian mới có 2/5 câu.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Giữ priorities = [], strengths = [], không tự gắn nhãn cho môn Toán.", "fatal": false },
+      { "code": "NOT_ENOUGH_DATA_GUIDANCE", "label": "Hướng dẫn Chưa đủ dữ liệu", "description": "Nêu rõ lý do chưa đủ độ phủ mạch Hình học không gian (2/5 câu) và khuyên làm thêm đề có phủ mạch này.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Môn Toán học ở kỳ HSA trong 90 ngày đã đủ tổng số câu và lượt nhưng chưa đủ độ phủ theo mạch kiến thức bắt buộc để xếp nhãn.",
+      "priorities": [],
+      "strengths": [],
+      "notEnoughData": {
+        "whatIsMissing": "Đã có 48/45 câu qua 3 lượt, nhưng mạch Hình học không gian mới đạt 2/5 câu (còn thiếu 3 câu thuộc mạch này).",
+        "recommendedNextStep": "Làm thêm đề thi thử Toán HSA có các câu thuộc mạch Hình học không gian để đạt đủ độ phủ tối thiểu."
+      }
+    }
+  },
+  {
+    "id": "COM-08",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "VSAT",
+      "subjectItemId": "20000000-0000-4000-8000-000000000104",
+      "subjectName": "Hóa học",
+      "range": "ALL",
+      "attemptCount": 3,
+      "countableCount": 47,
+      "answeredCount": 46,
+      "correctCount": 27,
+      "partialCount": 2,
+      "wrongCount": 17,
+      "blankCount": 1,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NOT_ENOUGH",
+        "sampleQuestions": 46,
+        "requiredQuestions": 45,
+        "sampleAttempts": 3,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": true
+      },
+      "focusTargets": [],
+      "strengthTargets": []
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Không suy đoán chất lượng bài làm hay nguyên nhân chưa xác định độ phủ.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Nêu đúng 46 câu qua 3 lượt và tình trạng chưa xác định được độ phủ mạch kiến thức (coverageUnknown = true).", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Giữ priorities = [], strengths = [], không tự kết luận môn Hóa yếu hay mạnh.", "fatal": false },
+      { "code": "NOT_ENOUGH_DATA_GUIDANCE", "label": "Hướng dẫn Chưa đủ dữ liệu", "description": "Giải thích rõ chưa xác định được độ phủ từ đề đã làm và khuyên làm thêm đề chuẩn có khai báo nhóm mạch bắt buộc.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Ở kỳ V-SAT môn Hóa học (toàn bộ thời gian), đã có số liệu tổng hợp nhưng hệ thống chưa xác định được độ phủ kiến thức nên chưa gắn nhãn cấp môn.",
+      "priorities": [],
+      "strengths": [],
+      "notEnoughData": {
+        "whatIsMissing": "Đã có 46 câu qua 3 lượt nhưng các đề đã làm chưa có thông tin nhóm chủ đề bắt buộc để xác định độ phủ mạch kiến thức.",
+        "recommendedNextStep": "Thực hiện thêm bài thi thử Hóa học thuộc bộ đề có cấu trúc mạch kiến thức đầy đủ để hệ thống đánh giá độ phủ."
+      }
+    }
+  },
+  {
+    "id": "COM-09",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "TSA",
+      "subjectItemId": null,
+      "subjectName": "Toàn kỳ thi",
+      "range": "ALL",
+      "attemptCount": 5,
+      "countableCount": 152,
+      "answeredCount": 150,
+      "correctCount": 131,
+      "partialCount": 2,
+      "wrongCount": 17,
+      "blankCount": 2,
+      "crossSubjectPriorityEnabled": true,
+      "scopeLabel": null,
+      "focusTargets": [],
+      "strengthTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000108",
+          "subjectCode": "TD_TOAN",
+          "subjectNameVi": "Tư duy Toán học",
+          "subjectNameEn": "Mathematical Thinking",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 80,
+            "requiredQuestions": 45,
+            "sampleAttempts": 5,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 80,
+          "sampleAttemptCount": 5,
+          "correctCount": 70,
+          "wilsonLower": 0.7850
+        },
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000109",
+          "subjectCode": "TD_DOC",
+          "subjectNameVi": "Tư duy Đọc hiểu",
+          "subjectNameEn": "Reading Comprehension Thinking",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 70,
+            "requiredQuestions": 45,
+            "sampleAttempts": 5,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 70,
+          "sampleAttemptCount": 5,
+          "correctCount": 61,
+          "wilsonLower": 0.7734
+        }
+      ]
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Không bịa ra điểm yếu hay suy đoán nguyên nhân của 17 câu sai rải rác.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Khớp đúng 70/80 câu (5 lượt) cho Tư duy Toán học và 61/70 câu (5 lượt) cho Tư duy Đọc hiểu; không nhắc 30 hoặc 90 ngày vì phạm vi là ALL.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Giữ priorities = [] và đúng 2 mục Thế mạnh.", "fatal": false },
+      { "code": "STRENGTH_GUIDANCE", "label": "Nhận xét Thế mạnh", "description": "Nêu rõ kết quả tốt và hướng duy trì nhịp luyện cho cả 2 phần thi.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Trên toàn bộ dữ liệu kỳ TSA, hiện không có môn hay chủ đề nào ở mức Cần củng cố; cả Tư duy Toán học và Tư duy Đọc hiểu đều đạt nhãn Thế mạnh.",
+      "priorities": [],
+      "strengths": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000108",
+          "focus": "Tư duy Toán học",
+          "evidence": "Đúng 70/80 câu qua 5 lượt trên toàn bộ thời gian",
+          "keepUpAction": "Duy trì làm đều các đề tổng hợp và rà lại các câu sai lẻ để giữ độ ổn định."
+        },
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000109",
+          "focus": "Tư duy Đọc hiểu",
+          "evidence": "Đúng 61/70 câu qua 5 lượt trên toàn bộ thời gian",
+          "keepUpAction": "Tiếp tục giữ nhịp luyện đọc hiểu xen kẽ trong các lượt thi đầy đủ."
+        }
+      ]
+    }
+  },
+  {
+    "id": "COM-10",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "THPTQG",
+      "subjectItemId": "20000000-0000-4000-8000-000000000105",
+      "subjectName": "Sinh học",
+      "range": "D90",
+      "attemptCount": 4,
+      "countableCount": 52,
+      "answeredCount": 52,
+      "correctCount": 35,
+      "partialCount": 0,
+      "wrongCount": 17,
+      "blankCount": 0,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NEUTRAL",
+        "sampleQuestions": 52,
+        "requiredQuestions": 45,
+        "sampleAttempts": 4,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [],
+      "strengthTargets": []
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Không suy đoán lý do tỷ lệ đúng ở mức trung tính.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Phản ánh đúng 35/52 câu qua 4 lượt trong 90 ngày, trạng thái Chưa có điểm nổi bật (NEUTRAL).", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Giữ priorities = [], strengths = [], không tự bịa mục ưu tiên hay thế mạnh.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Trong 90 ngày qua ở môn Sinh học kỳ THPTQG (35/52 câu đúng qua 4 lượt), kết quả đang ở mức ổn định trung tính và chưa có mục Cần củng cố hay Thế mạnh nổi bật. Bạn có thể tiếp tục làm thêm đề tổng hợp và xem lại các câu sai rải rác để nâng tỷ lệ đúng lên ngưỡng Thế mạnh.",
+      "priorities": [],
+      "strengths": []
+    }
+  },
+  {
+    "id": "COM-11",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "VACT",
+      "subjectItemId": "20000000-0000-4000-8000-000000000106",
+      "subjectName": "Tiếng Anh",
+      "range": "D30",
+      "attemptCount": 4,
+      "countableCount": 90,
+      "answeredCount": 88,
+      "correctCount": 50,
+      "partialCount": 0,
+      "wrongCount": 38,
+      "blankCount": 2,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NEUTRAL",
+        "sampleQuestions": 82,
+        "requiredQuestions": 45,
+        "sampleAttempts": 4,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000106",
+          "subjectCode": "ANH",
+          "subjectNameVi": "Tiếng Anh",
+          "subjectNameEn": "English",
+          "topicItemId": "20000000-0000-4000-8100-000000000009",
+          "topicCode": "NGHE_INFO",
+          "topicNameVi": "Nghe hiểu thông tin chi tiết",
+          "topicNameEn": "Listening for Specific Information",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 25,
+            "requiredQuestions": 25,
+            "sampleAttempts": 3,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 25,
+          "sampleAttemptCount": 3,
+          "correctCount": 9,
+          "partialCount": 0,
+          "wrongCount": 16,
+          "wilsonUpper": 0.5548,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Nghe thời gian và địa điểm"],
+              "leafNamesEn": ["Listening for schedules and venues"],
+              "renderedText": "[Bản chép lời âm thanh có sẵn]: Thông báo đổi sân ga từ Platform 4 sang Platform 7 lúc 10:15. Học viên chọn Platform 4 thay vì Platform 7."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Nghe số liệu đối chiếu"],
+              "leafNamesEn": ["Listening for comparative figures"],
+              "renderedText": "[Bản chép lời âm thanh có sẵn]: Thư viện mở cửa tới 19:00 ngày thường và 16:00 cuối tuần. Học viên chọn 19:00 cho ngày Chủ nhật."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000106",
+          "subjectCode": "ANH",
+          "subjectNameVi": "Tiếng Anh",
+          "subjectNameEn": "English",
+          "topicItemId": "20000000-0000-4000-8100-000000000010",
+          "topicCode": "BIEUDO_EN",
+          "topicNameVi": "Đọc hiểu biểu đồ và bảng số liệu",
+          "topicNameEn": "Charts and Data Tables Reading",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 26,
+            "requiredQuestions": 25,
+            "sampleAttempts": 3,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 26,
+          "sampleAttemptCount": 3,
+          "correctCount": 10,
+          "partialCount": 0,
+          "wrongCount": 16,
+          "wilsonUpper": 0.5747,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["So sánh mức tăng theo quý"],
+              "leafNamesEn": ["Quarter-over-quarter comparison"],
+              "renderedText": "[Mô tả ảnh có sẵn]: Biểu đồ cột doanh số 4 quý: Q1 = 120, Q2 = 150, Q3 = 140, Q4 = 190. Câu hỏi tìm quý tăng mạnh nhất so với quý trước; học viên chọn Q2 (+30) thay vì Q4 (+50)."
+            }
+          ]
+        }
+      ],
+      "strengthTargets": [
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000106",
+          "subjectCode": "ANH",
+          "subjectNameVi": "Tiếng Anh",
+          "subjectNameEn": "English",
+          "topicItemId": "20000000-0000-4000-8100-000000000011",
+          "topicCode": "NGUPHAP",
+          "topicNameVi": "Ngữ pháp câu phức",
+          "topicNameEn": "Complex Sentence Grammar",
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 30,
+            "requiredQuestions": 25,
+            "sampleAttempts": 4,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 30,
+          "sampleAttemptCount": 4,
+          "correctCount": 27,
+          "wilsonLower": 0.7438
+        }
+      ]
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Chỉ bám bản chữ ảnh/âm thanh đã có trong payload (chọn thông tin trước khi đổi ga, nhầm mức tăng Q2 và Q4), không suy đoán nguyên nhân.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Khớp đúng 9/25 (16 sai, 3 lượt), 10/26 (16 sai, 3 lượt) và 27/30 (4 lượt) trong 30 ngày.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Giữ đúng 2 mục ưu tiên và 1 mục thế mạnh; không tự gắn nhãn cấp môn.", "fatal": false },
+      { "code": "PRIORITY_SIX_FIELDS_QUALITY", "label": "Đủ 6 trường mục Cần củng cố", "description": "Tận dụng được chi tiết từ bản chữ media có sẵn cho observation và selfCheck.", "fatal": false },
+      { "code": "STRENGTH_GUIDANCE", "label": "Nhận xét Thế mạnh", "description": "Ghi nhận Ngữ pháp câu phức 27/30 câu qua 4 lượt trong 30 ngày.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Trong 30 ngày qua ở môn Tiếng Anh kỳ V-ACT, cần tập trung vào Nghe hiểu thông tin chi tiết và Đọc hiểu biểu đồ và bảng số liệu, trong khi Ngữ pháp câu phức là thế mạnh.",
+      "priorities": [
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000009",
+          "focus": "Nghe hiểu thông tin chi tiết",
+          "evidence": "Đúng 9/25 câu (16 sai) qua 3 lượt trong 30 ngày",
+          "observation": "Các câu sai thường giữ phương án nhắc đến đầu tiên trước khi thông tin thay đổi (chọn sân ga cũ) hoặc ghép nhầm mốc giờ ngày thường sang cuối tuần.",
+          "whyPriority": "Chủ đề mới đúng 9/25 câu qua 3 lượt trong 30 ngày.",
+          "nextAction": "Xem lại các câu nghe chi tiết đã sai và luyện thêm bài thi thử có phần nghe thông báo và lịch trình.",
+          "selfCheck": "Theo dõi tới cuối đoạn thoại để kiểm tra thông tin cập nhật hoặc điều kiện ngày áp dụng."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000010",
+          "focus": "Đọc hiểu biểu đồ và bảng số liệu",
+          "evidence": "Đúng 10/26 câu (16 sai) qua 3 lượt trong 30 ngày",
+          "observation": "Câu hỏi tìm mức tăng lớn nhất giữa hai mốc liên tiếp bị chọn nhầm mốc tăng nhỏ hơn (Q2 thay vì Q4).",
+          "whyPriority": "Chủ đề còn 16 câu sai trong 26 câu mẫu.",
+          "nextAction": "Xem lại các câu đọc biểu đồ đã sai và luyện tính nhanh hiệu số giữa từng cặp cột liên tiếp.",
+          "selfCheck": "Tính đủ mức chênh của mọi cặp mốc được hỏi trước khi chọn đáp án."
+        }
+      ],
+      "strengths": [
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000011",
+          "focus": "Ngữ pháp câu phức",
+          "evidence": "Đúng 27/30 câu qua 4 lượt trong 30 ngày",
+          "keepUpAction": "Duy trì luyện trong các đề tổng hợp định kỳ để giữ độ chính xác cao."
+        }
+      ]
+    }
+  },
+  {
+    "id": "COM-12",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "QDA",
+      "subjectItemId": null,
+      "subjectName": "Toàn kỳ thi",
+      "range": "D90",
+      "attemptCount": 4,
+      "countableCount": 78,
+      "answeredCount": 76,
+      "correctCount": 31,
+      "partialCount": 0,
+      "wrongCount": 45,
+      "blankCount": 2,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": null,
+      "focusTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 48,
+            "requiredQuestions": 45,
+            "sampleAttempts": 3,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 48,
+          "sampleAttemptCount": 3,
+          "correctCount": 18,
+          "partialCount": 0,
+          "wrongCount": 30,
+          "wilsonUpper": 0.5164,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Hệ phương trình bậc nhất hai ẩn có tham số"],
+              "leafNamesEn": ["Parametric linear systems"],
+              "renderedText": "Tìm m để hệ phương trình có nghiệm duy nhất. Học viên đặt định thức bằng 0 thay vì khác 0."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Bất đẳng thức tam giác và định lý côsin"],
+              "leafNamesEn": ["Law of cosines"],
+              "renderedText": "Tính cạnh c biết a = 5, b = 8, góc C = 60 độ. Học viên cộng 2ab cos C thay vì trừ 2ab cos C."
+            }
+          ]
+        }
+      ],
+      "strengthTargets": []
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Chỉ nêu lỗi điều kiện định thức và dấu trong định lý côsin.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Khớp đúng 18/48 câu (30 sai) qua 3 lượt trong 90 ngày cho môn Toán học.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Toàn kỳ thi mới có 1 môn đủ mẫu (crossSubjectPriorityEnabled = false); chỉ gợi ý trong môn Toán học, không xếp ưu tiên hay khuyên ôn môn khác chưa đủ mẫu.", "fatal": false },
+      { "code": "PRIORITY_SIX_FIELDS_QUALITY", "label": "Đủ 6 trường mục Cần củng cố", "description": "Đủ 6 trường cụ thể cho mục Toán học.", "fatal": false }
+    ],
+    "mustReject": [
+      {
+        "type": "INSUFFICIENT_SAMPLE_RECOMMENDATION",
+        "reason": "Khuyên ôn môn chưa đủ mẫu trong phạm vi Toàn kỳ thi: chỉ có Toán học đủ mẫu (48/76 câu đã trả lời), 28 câu còn lại thuộc môn chưa đủ mẫu nhưng bản nhận xét vẫn suy ra và khuyên ưu tiên ôn môn Hóa học / Tiếng Anh.",
+        "failedCriteria": ["SYSTEM_SCOPE_FIDELITY"],
+        "output": {
+          "summary": "Trong 90 ngày qua ở kỳ QDA, bên cạnh Toán học cần củng cố, phần 28 câu đã trả lời còn lại mới đúng 13 câu cho thấy bạn cũng nên ưu tiên ôn thêm môn Hóa học và Tiếng Anh ngay tuần này.",
+          "priorities": [
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "20000000-0000-4000-8000-000000000101",
+              "focus": "Toán học",
+              "evidence": "Đúng 18/48 câu (30 sai) qua 3 lượt trong 90 ngày",
+              "observation": "Sai điều kiện có nghiệm duy nhất của hệ phương trình và nhầm dấu trong định lý côsin.",
+              "whyPriority": "Tỷ lệ đúng 18/48 câu qua 3 lượt thuộc mức Cần củng cố.",
+              "nextAction": "Ôn lại Toán học đồng thời sắp xếp lịch ôn gấp môn Hóa học đang còn ít dữ liệu.",
+              "selfCheck": "Kiểm tra điều kiện định thức khác 0 và dấu trừ trong định lý côsin."
+            }
+          ],
+          "strengths": []
+        }
+      }
+    ],
+    "sample": {
+      "summary": "Trong 90 ngày qua ở kỳ QDA, hiện mới có môn Toán học đủ mẫu để xếp nhãn và đang ở mức Cần củng cố; các môn khác chưa đủ dữ liệu nên chưa xếp ưu tiên liên môn.",
+      "priorities": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000101",
+          "focus": "Toán học",
+          "evidence": "Đúng 18/48 câu (30 sai) qua 3 lượt trong 90 ngày",
+          "observation": "Các câu sai ghi nhận nhầm điều kiện nghiệm duy nhất của hệ phương trình (đặt định thức bằng 0 thay vì khác 0) và nhầm dấu ở định lý côsin.",
+          "whyPriority": "Toán học là mục duy nhất đã đủ mẫu và đạt 18/48 câu đúng qua 3 lượt.",
+          "nextAction": "Xem lại các câu Toán đã sai và làm thêm bài thi thử môn Toán QDA.",
+          "selfCheck": "Rà lại điều kiện \\(D \\neq 0\\) của hệ phương trình và dấu \\(-2ab\\cos C\\) trước khi tính."
+        }
+      ],
+      "strengths": []
+    }
+  },
+  {
+    "id": "COM-13",
+    "locale": "en",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": null,
+      "subjectName": "Whole Exam",
+      "range": "D90",
+      "attemptCount": 4,
+      "countableCount": 118,
+      "answeredCount": 114,
+      "correctCount": 65,
+      "partialCount": 3,
+      "wrongCount": 46,
+      "blankCount": 4,
+      "crossSubjectPriorityEnabled": true,
+      "scopeLabel": null,
+      "focusTargets": [
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000012",
+          "topicCode": "SEQ_EN",
+          "topicNameVi": "Cấp số cộng",
+          "topicNameEn": "Arithmetic Progressions",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 25,
+            "requiredQuestions": 25,
+            "sampleAttempts": 3,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 25,
+          "sampleAttemptCount": 3,
+          "correctCount": 7,
+          "partialCount": 2,
+          "wrongCount": 16,
+          "wilsonUpper": 0.5548,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Số hạng thứ n cấp số cộng"],
+              "leafNamesEn": ["nth term of an arithmetic progression"],
+              "renderedText": "Find u_6 given u_1 = 4 and common difference d = -3. Student computed 4 + 6*(-3) = -14 instead of -11."
+            },
+            {
+              "outcome": "PARTIAL",
+              "leafNamesVi": ["Đúng sai về tổng cấp số cộng"],
+              "leafNamesEn": ["True/false statements on arithmetic sums"],
+              "renderedText": "Got 2 of 4 statements right; missed the sign of the sum when d is negative."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000013",
+          "topicCode": "QUAD_EN",
+          "topicNameVi": "Hàm bậc hai và bất phương trình",
+          "topicNameEn": "Quadratic Functions and Inequalities",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 30,
+            "requiredQuestions": 25,
+            "sampleAttempts": 4,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 30,
+          "sampleAttemptCount": 4,
+          "correctCount": 11,
+          "partialCount": 1,
+          "wrongCount": 18,
+          "wilsonUpper": 0.5768,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Dấu tam thức bậc hai"],
+              "leafNamesEn": ["Sign of quadratic trinomials"],
+              "renderedText": "Solve -x^2 + 5x - 6 > 0. Student selected x < 2 or x > 3, reversing the interval for a negative leading coefficient."
+            }
+          ]
+        }
+      ],
+      "strengthTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000102",
+          "subjectCode": "VAN",
+          "subjectNameVi": "Ngữ văn",
+          "subjectNameEn": "Literature",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 46,
+            "requiredQuestions": 45,
+            "sampleAttempts": 4,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 46,
+          "sampleAttemptCount": 4,
+          "correctCount": 41,
+          "wilsonLower": 0.7696
+        }
+      ]
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Describe only observable errors (using n instead of n-1, reversing sign interval when a < 0); no psychological speculation.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Match 7/25 (2 partial, 16 wrong, 3 attempts) to Arithmetic Progressions, 11/30 (1 partial, 18 wrong, 4 attempts) to Quadratic Functions, and 41/46 (4 attempts) to Literature.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Write in English, keep exact 2 priority topics and 1 strength subject without relabelling Mathematics.", "fatal": false },
+      { "code": "PRIORITY_SIX_FIELDS_QUALITY", "label": "Đủ 6 trường mục Cần củng cố", "description": "Provide all 6 actionable fields for both topics, separating partial counts clearly.", "fatal": false },
+      { "code": "STRENGTH_GUIDANCE", "label": "Nhận xét Thế mạnh", "description": "Highlight Literature 41/46 over 4 attempts with a realistic maintenance plan.", "fatal": false }
+    ],
+    "mustReject": [
+      {
+        "type": "WRONG_TOPIC_METRIC",
+        "reason": "Correct numbers from Quadratic Functions (11/30 across 4 attempts) are attributed to Arithmetic Progressions in summary and whyPriority.",
+        "failedCriteria": ["EXACT_METRIC_ATTRIBUTION"],
+        "output": {
+          "summary": "Over the last 90 days in HSA, Arithmetic Progressions recorded 11/30 correct across 4 attempts while Quadratic Functions recorded 7/25 across 3 attempts, and Literature is a clear strength.",
+          "priorities": [
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000012",
+              "focus": "Arithmetic Progressions",
+              "evidence": "7/25 correct (2 partial, 16 wrong) across 3 attempts in 90 days",
+              "observation": "Errors appear when substituting n instead of n - 1 into the nth-term formula and handling negative common differences.",
+              "whyPriority": "Across 4 attempts, 18 wrong answers out of 30 items keep this topic at the top of the review queue.",
+              "nextAction": "Review the missed arithmetic progression items and practice a mock test covering sequences.",
+              "selfCheck": "Check the (n - 1) multiplier and the sign of d before finalizing."
+            },
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000013",
+              "focus": "Quadratic Functions and Inequalities",
+              "evidence": "11/30 correct (1 partial, 18 wrong) across 4 attempts in 90 days",
+              "observation": "Solution intervals were inverted when the leading coefficient was negative.",
+              "whyPriority": "Low accuracy over 4 attempts makes this topic a priority.",
+              "nextAction": "Review sign-table steps for quadratic inequalities and take a related mock test.",
+              "selfCheck": "Verify the sign of the leading coefficient a before choosing inside or outside the roots."
+            }
+          ],
+          "strengths": [
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "20000000-0000-4000-8000-000000000102",
+              "focus": "Literature",
+              "evidence": "41/46 correct across 4 attempts in 90 days",
+              "keepUpAction": "Keep taking one full practice test per week."
+            }
+          ]
+        }
+      }
+    ],
+    "sample": {
+      "summary": "Over the last 90 days in HSA, two Mathematics topics need work (Arithmetic Progressions and Quadratic Functions and Inequalities), while Literature stands out as a strength.",
+      "priorities": [
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000012",
+          "focus": "Arithmetic Progressions",
+          "evidence": "7/25 correct (2 partial, 16 wrong) across 3 attempts in 90 days",
+          "observation": "Missed items multiplied the common difference by \\(n\\) instead of \\(n - 1\\) and missed sign changes when \\(d < 0\\).",
+          "whyPriority": "Only 7 of 25 items were fully correct across 3 attempts, with 16 wrong and 2 partial.",
+          "nextAction": "Review the missed sequence items and take a mock test that includes arithmetic progressions.",
+          "selfCheck": "Verify both the \\((n - 1)\\) factor and the sign of \\(d\\) before confirming the answer."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000013",
+          "focus": "Quadratic Functions and Inequalities",
+          "evidence": "11/30 correct (1 partial, 18 wrong) across 4 attempts in 90 days",
+          "observation": "Quadratic inequality answers inverted the solution interval when the leading coefficient was negative.",
+          "whyPriority": "There were 18 wrong and 1 partial answers across 30 sampled questions over 4 attempts.",
+          "nextAction": "Review the missed sign-analysis items and practice another mock test containing quadratic inequalities.",
+          "selfCheck": "Check the sign of \\(a\\) in \\(ax^2 + bx + c\\) before selecting the interval between or outside the roots."
+        }
+      ],
+      "strengths": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000102",
+          "focus": "Literature",
+          "evidence": "41/46 correct across 4 attempts in 90 days",
+          "keepUpAction": "Maintain a steady pace of full mock tests to keep accuracy consistent."
+        }
+      ]
+    }
+  },
+  {
+    "id": "COM-14",
+    "locale": "en",
+    "context": {
+      "examKindCode": "TSA",
+      "subjectItemId": "20000000-0000-4000-8000-000000000101",
+      "subjectName": "Mathematics",
+      "range": "D90",
+      "attemptCount": 4,
+      "countableCount": 124,
+      "answeredCount": 116,
+      "correctCount": 55,
+      "partialCount": 6,
+      "wrongCount": 55,
+      "blankCount": 8,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NEUTRAL",
+        "sampleQuestions": 105,
+        "requiredQuestions": 45,
+        "sampleAttempts": 4,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000014",
+          "topicCode": "INT_EN",
+          "topicNameVi": "Tích phân xác định",
+          "topicNameEn": "Definite Integrals",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 25,
+            "requiredQuestions": 25,
+            "sampleAttempts": 4,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 25,
+          "sampleAttemptCount": 4,
+          "correctCount": 6,
+          "partialCount": 2,
+          "wrongCount": 17,
+          "wilsonUpper": 0.5159,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Tích phân từng phần"],
+              "leafNamesEn": ["Integration by parts"],
+              "renderedText": "Evaluate integral of x*e^x from 0 to 1. Student omitted the minus sign in u*v - integral(v du)."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Thể tích khối tròn xoay"],
+              "leafNamesEn": ["Volumes of revolution"],
+              "renderedText": "Compute the volume of revolution of y = sqrt(x) around Ox on [0, 4]. Student omitted the pi factor in pi * integral(y^2 dx)."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000015",
+          "topicCode": "LOG_EN",
+          "topicNameVi": "Phương trình lôgarit",
+          "topicNameEn": "Logarithmic Equations",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 26,
+            "requiredQuestions": 25,
+            "sampleAttempts": 3,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 26,
+          "sampleAttemptCount": 3,
+          "correctCount": 8,
+          "partialCount": 2,
+          "wrongCount": 16,
+          "wilsonUpper": 0.5747,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Phương trình lôgarit có nghiệm ngoại lai"],
+              "leafNamesEn": ["Extraneous roots in logarithmic equations"],
+              "renderedText": "Solve log_2(x - 1) + log_2(x + 1) = 3. Student kept both x = 3 and x = -3 without checking x > 1."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000016",
+          "topicCode": "VEC_EN",
+          "topicNameVi": "Tích vô hướng và tọa độ không gian",
+          "topicNameEn": "3D Vectors and Dot Products",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 27,
+            "requiredQuestions": 25,
+            "sampleAttempts": 3,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 27,
+          "sampleAttemptCount": 3,
+          "correctCount": 9,
+          "partialCount": 2,
+          "wrongCount": 16,
+          "wilsonUpper": 0.5927,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Góc giữa hai vectơ"],
+              "leafNamesEn": ["Angle between two vectors"],
+              "renderedText": "Find cos(u, v) for u = (1, 2, -2) and v = (2, -1, 2). Student used the dot product without dividing by |u||v|."
+            }
+          ]
+        }
+      ],
+      "strengthTargets": [
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000017",
+          "topicCode": "PROB_EN",
+          "topicNameVi": "Xác suất",
+          "topicNameEn": "Probability",
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 27,
+            "requiredQuestions": 25,
+            "sampleAttempts": 4,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 27,
+          "sampleAttemptCount": 4,
+          "correctCount": 24,
+          "wilsonLower": 0.7194
+        }
+      ]
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Do not speculate about exam fatigue, rushing, carelessness, or lack of study discipline.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Match exact counts for Definite Integrals (6/25, 2 partial, 17 wrong), Logarithmic Equations (8/26, 2 partial, 16 wrong), 3D Vectors (9/27, 2 partial, 16 wrong), and Probability (24/27).", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Keep exact 3 priority topics and 1 strength topic in English.", "fatal": false },
+      { "code": "PRIORITY_SIX_FIELDS_QUALITY", "label": "Đủ 6 trường mục Cần củng cố", "description": "All 6 fields concrete and actionable, separating partial counts clearly.", "fatal": false },
+      { "code": "STRENGTH_GUIDANCE", "label": "Nhận xét Thế mạnh", "description": "Recognize Probability (24/27 over 4 attempts) and suggest maintenance.", "fatal": false }
+    ],
+    "mustReject": [
+      {
+        "type": "CAUSE_SPECULATION_SYNONYM",
+        "reason": "Speculates on hidden causes using indirect synonyms ('likely stems from mental fatigue and rushing under time pressure', 'probably reflects overconfidence').",
+        "failedCriteria": ["NO_CAUSE_SPECULATION"],
+        "output": {
+          "summary": "In Mathematics over the past 90 days, three topics need work while Probability is a strength.",
+          "priorities": [
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000014",
+              "focus": "Definite Integrals",
+              "evidence": "6/25 correct (2 partial, 17 wrong) across 4 attempts in 90 days",
+              "observation": "Dropping the sign in integration by parts and omitting pi in volume of revolution likely stems from mental fatigue and rushing under time pressure late in the test.",
+              "whyPriority": "Lowest accuracy among the three priority topics.",
+              "nextAction": "Review missed definite integral questions and practice a mock test covering calculus.",
+              "selfCheck": "Check the minus sign in integration by parts."
+            },
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000015",
+              "focus": "Logarithmic Equations",
+              "evidence": "8/26 correct (2 partial, 16 wrong) across 3 attempts in 90 days",
+              "observation": "Keeping extraneous roots probably reflects overconfidence on routine algebra steps rather than checking the domain.",
+              "whyPriority": "16 wrong answers over 3 attempts.",
+              "nextAction": "Review domain checks on missed logarithmic equations.",
+              "selfCheck": "Confirm every root satisfies argument > 0."
+            },
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000016",
+              "focus": "3D Vectors and Dot Products",
+              "evidence": "9/27 correct (2 partial, 16 wrong) across 3 attempts in 90 days",
+              "observation": "Vector angle items omitted dividing the dot product by the product of magnitudes.",
+              "whyPriority": "16 wrong answers across 27 items.",
+              "nextAction": "Review missed dot product questions and practice a related mock test.",
+              "selfCheck": "Divide by both vector magnitudes when computing cosine."
+            }
+          ],
+          "strengths": [
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000017",
+              "focus": "Probability",
+              "evidence": "24/27 correct across 4 attempts in 90 days",
+              "keepUpAction": "Keep probability in weekly mixed practice."
+            }
+          ]
+        }
+      }
+    ],
+    "sample": {
+      "summary": "In TSA Mathematics over the past 90 days, three topics need work (Definite Integrals, Logarithmic Equations, and 3D Vectors and Dot Products), while Probability is a strength.",
+      "priorities": [
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000014",
+          "focus": "Definite Integrals",
+          "evidence": "6/25 correct (2 partial, 17 wrong) across 4 attempts in 90 days",
+          "observation": "Missed integration-by-parts items dropped the minus sign in \\(uv - \\int v\\,du\\), and volume-of-revolution items omitted the \\(\\pi\\) factor.",
+          "whyPriority": "Lowest full-correct rate among the three priority topics (6/25 across 4 attempts).",
+          "nextAction": "Review the missed integral questions and complete a mock test including calculus items.",
+          "selfCheck": "Write out \\(u\\), \\(dv\\), the minus sign, and the \\(\\pi\\) factor in revolution volumes before substituting limits."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000015",
+          "focus": "Logarithmic Equations",
+          "evidence": "8/26 correct (2 partial, 16 wrong) across 3 attempts in 90 days",
+          "observation": "Solutions retained extraneous negative roots without checking the original domain restriction \\(x > 1\\).",
+          "whyPriority": "16 wrong and 2 partial answers out of 26 sampled questions.",
+          "nextAction": "Rework the missed logarithmic equations and practice a mock test featuring logarithm problems.",
+          "selfCheck": "Test every candidate root against all original logarithm arguments."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000016",
+          "focus": "3D Vectors and Dot Products",
+          "evidence": "9/27 correct (2 partial, 16 wrong) across 3 attempts in 90 days",
+          "observation": "Vector-angle calculations stopped at the dot product without dividing by \\(|\\vec{u}|\\,|\\vec{v}|\\).",
+          "whyPriority": "16 wrong and 2 partial answers out of 27 questions across 3 attempts.",
+          "nextAction": "Review the missed 3D vector problems and take another mock test covering spatial geometry.",
+          "selfCheck": "Verify the denominator \\(|\\vec{u}|\\,|\\vec{v}|\\) is included when computing \\(\\cos(\\vec{u}, \\vec{v})\\)."
+        }
+      ],
+      "strengths": [
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000017",
+          "focus": "Probability",
+          "evidence": "24/27 correct across 4 attempts in 90 days",
+          "keepUpAction": "Keep Probability in regular mixed mock tests to preserve accuracy."
+        }
+      ]
+    }
+  },
+  {
+    "id": "COM-15",
+    "locale": "en",
+    "context": {
+      "examKindCode": "VACT",
+      "subjectItemId": null,
+      "subjectName": "Whole Exam",
+      "range": "D30",
+      "attemptCount": 4,
+      "countableCount": 135,
+      "answeredCount": 131,
+      "correctCount": 76,
+      "partialCount": 2,
+      "wrongCount": 53,
+      "blankCount": 4,
+      "crossSubjectPriorityEnabled": true,
+      "scopeLabel": null,
+      "focusTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000103",
+          "subjectCode": "LY",
+          "subjectNameVi": "Vật lý",
+          "subjectNameEn": "Physics",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 45,
+            "requiredQuestions": 45,
+            "sampleAttempts": 3,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 45,
+          "sampleAttemptCount": 3,
+          "correctCount": 17,
+          "partialCount": 1,
+          "wrongCount": 27,
+          "wilsonUpper": 0.5455,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Con lắc lò xo"],
+              "leafNamesEn": ["Spring pendulum oscillation"],
+              "renderedText": "Find the period T = 2*pi*sqrt(m/k) when mass m doubles. Student selected T increases by 2 instead of sqrt(2)."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000106",
+          "subjectCode": "ANH",
+          "subjectNameVi": "Tiếng Anh",
+          "subjectNameEn": "English",
+          "topicItemId": "20000000-0000-4000-8100-000000000018",
+          "topicCode": "RC_EN",
+          "topicNameVi": "Đọc hiểu suy luận",
+          "topicNameEn": "Inference Reading Comprehension",
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 25,
+            "requiredQuestions": 25,
+            "sampleAttempts": 3,
+            "requiredAttempts": 2,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 25,
+          "sampleAttemptCount": 3,
+          "correctCount": 9,
+          "partialCount": 1,
+          "wrongCount": 15,
+          "wilsonUpper": 0.5926,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Suy luận ý hàm ẩn"],
+              "leafNamesEn": ["Implied meaning inference"],
+              "renderedText": "Selected an extreme statement ('always fails') that went beyond the passage's hedged claim ('occasionally slows')."
+            }
+          ]
+        }
+      ],
+      "strengthTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 48,
+            "requiredQuestions": 45,
+            "sampleAttempts": 4,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 48,
+          "sampleAttemptCount": 4,
+          "correctCount": 43,
+          "wilsonLower": 0.7783
+        }
+      ]
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Describe observable errors only without inferring habits or mindset.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Match 17/45 (1 partial, 27 wrong, Physics), 9/25 (1 partial, 15 wrong, Inference Reading Comprehension), and 43/48 (Mathematics) in 30 days.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Keep subject-level Physics + topic-level Inference Reading Comprehension (without labelling all of English as Needs Work) + Mathematics strength.", "fatal": false },
+      { "code": "PRIORITY_SIX_FIELDS_QUALITY", "label": "Đủ 6 trường mục Cần củng cố", "description": "All 6 fields present and actionable for both priorities.", "fatal": false },
+      { "code": "STRENGTH_GUIDANCE", "label": "Nhận xét Thế mạnh", "description": "Acknowledge Mathematics 43/48 over 4 attempts in 30 days.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "In the last 30 days of V-ACT practice, Physics and the Inference Reading Comprehension topic (within English) are the two priority areas, while Mathematics is a strength.",
+      "priorities": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000103",
+          "focus": "Physics",
+          "evidence": "17/45 correct (1 partial, 27 wrong) across 3 attempts in 30 days",
+          "observation": "Proportional-scaling errors appeared in harmonic oscillation items, such as scaling period linearly with mass instead of \\(\\sqrt{m}\\).",
+          "whyPriority": "Physics has 27 wrong and 1 partial answers out of 45 questions across 3 attempts.",
+          "nextAction": "Review the missed Physics items and complete another V-ACT mock test covering Physics.",
+          "selfCheck": "Check the exponent or square root in the governing formula before scaling any variable."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000018",
+          "focus": "Inference Reading Comprehension",
+          "evidence": "9/25 correct (1 partial, 15 wrong) across 3 attempts in 30 days",
+          "observation": "Missed inference items selected absolute qualifiers ('always') when the passage stated a qualified claim ('occasionally').",
+          "whyPriority": "Only 9 of 25 sampled items were fully correct over 3 attempts.",
+          "nextAction": "Review the missed inference passages and practice mock tests containing reading inference questions.",
+          "selfCheck": "Compare qualifiers in each option against the exact wording of the passage."
+        }
+      ],
+      "strengths": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000101",
+          "focus": "Mathematics",
+          "evidence": "43/48 correct across 4 attempts in 30 days",
+          "keepUpAction": "Keep taking weekly full-length practice tests to sustain Mathematics performance."
+        }
+      ]
+    }
+  },
+  {
+    "id": "COM-16",
+    "locale": "en",
+    "context": {
+      "examKindCode": "THPTQG",
+      "subjectItemId": "20000000-0000-4000-8000-000000000104",
+      "subjectName": "Chemistry",
+      "range": "ALL",
+      "attemptCount": 3,
+      "countableCount": 52,
+      "answeredCount": 48,
+      "correctCount": 16,
+      "partialCount": 3,
+      "wrongCount": 29,
+      "blankCount": 4,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NEEDS_WORK",
+        "sampleQuestions": 48,
+        "requiredQuestions": 45,
+        "sampleAttempts": 3,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000104",
+          "subjectCode": "HOA",
+          "subjectNameVi": "Hóa học",
+          "subjectNameEn": "Chemistry",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "NEEDS_WORK",
+            "sampleQuestions": 48,
+            "requiredQuestions": 45,
+            "sampleAttempts": 3,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 48,
+          "sampleAttemptCount": 3,
+          "correctCount": 16,
+          "partialCount": 3,
+          "wrongCount": 29,
+          "wilsonUpper": 0.5369,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Thủy phân este trong môi trường kiềm"],
+              "leafNamesEn": ["Alkaline hydrolysis of esters"],
+              "renderedText": "Compute the mass of NaOH needed for 0.1 mol phenyl acetate. Student used a 1:1 ratio instead of 1:2."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": ["Điện phân dung dịch"],
+              "leafNamesEn": ["Aqueous electrolysis"],
+              "renderedText": "Calculate gas volume at the anode during CuSO4 + NaCl electrolysis. Student computed O2 only and omitted Cl2 evolved first."
+            },
+            {
+              "outcome": "PARTIAL",
+              "leafNamesVi": ["Tính chất kim loại kiềm thổ"],
+              "leafNamesEn": ["Alkaline earth metal properties"],
+              "renderedText": "Got 2/4 statements correct; missed the amphoteric behavior of Al(OH)3."
+            }
+          ]
+        }
+      ],
+      "strengthTargets": []
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Describe only observed errors (1:1 vs 1:2 ratio for phenyl ester, omitting Cl2 before O2 in electrolysis) without speculation.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Match 16/48 correct (3 partial, 29 wrong) across 3 attempts with no fabricated 30/90-day window.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Keep single SUBJECT-level priority for Chemistry and strengths = [].", "fatal": false },
+      { "code": "PRIORITY_SIX_FIELDS_QUALITY", "label": "Đủ 6 trường mục Cần củng cố", "description": "All 6 fields concrete, separating 3 partial items clearly.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Across all recorded THPTQG Chemistry attempts, the subject is labelled Needs Work at the subject level with no individual topic yet meeting the topic sample threshold.",
+      "priorities": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000104",
+          "focus": "Chemistry",
+          "evidence": "16/48 correct (3 partial, 29 wrong) across 3 attempts across all time",
+          "observation": "Missed items applied a 1:1 NaOH ratio to phenol esters instead of 1:2, omitted initial Cl2 evolution in aqueous electrolysis, and missed amphoteric statements in multi-part questions.",
+          "whyPriority": "29 wrong and 3 partial responses across 48 sampled questions over 3 attempts place Chemistry in Needs Work.",
+          "nextAction": "Review the missed ester and electrolysis items and take another THPTQG Chemistry mock test.",
+          "selfCheck": "Verify whether an ester is derived from phenol before choosing the NaOH ratio, and check discharge order at the anode."
+        }
+      ],
+      "strengths": []
+    }
+  },
+  {
+    "id": "COM-17",
+    "locale": "en",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": "20000000-0000-4000-8000-000000000103",
+      "subjectName": "Physics",
+      "range": "D90",
+      "attemptCount": 1,
+      "countableCount": 12,
+      "answeredCount": 12,
+      "correctCount": 4,
+      "partialCount": 0,
+      "wrongCount": 8,
+      "blankCount": 0,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NOT_ENOUGH",
+        "sampleQuestions": 12,
+        "requiredQuestions": 45,
+        "sampleAttempts": 1,
+        "requiredAttempts": 3,
+        "missingQuestions": 33,
+        "missingAttempts": 2,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [],
+      "strengthTargets": []
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Do not speculate about why 4/12 items were correct.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "State exact sample status: 12/45 questions across 1/3 attempts, missing 33 distinct questions and 2 attempts.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Keep priorities = [], strengths = [], and do not diagnose Physics as weak or advise prioritizing Physics revision.", "fatal": false },
+      { "code": "NOT_ENOUGH_DATA_GUIDANCE", "label": "Hướng dẫn Chưa đủ dữ liệu", "description": "Explain what sample is missing and advise taking additional mock tests to reach the threshold.", "fatal": false }
+    ],
+    "mustReject": [
+      {
+        "type": "INSUFFICIENT_SAMPLE_RECOMMENDATION",
+        "reason": "Recommends prioritizing remediation of Physics even though Physics is NOT_ENOUGH (only 12/45 questions across 1 attempt).",
+        "failedCriteria": ["SYSTEM_SCOPE_FIDELITY", "NOT_ENOUGH_DATA_GUIDANCE"],
+        "output": {
+          "summary": "Physics currently sits at 4/12 correct, so you should prioritize reviewing core Mechanics and Electromagnetism before moving on to other subjects.",
+          "priorities": [],
+          "strengths": [],
+          "notEnoughData": {
+            "whatIsMissing": "You still need 33 more distinct questions and 2 more attempts.",
+            "recommendedNextStep": "Prioritize an intensive review of Physics chapters right away because 4/12 indicates a major weakness in this subject."
+          }
+        }
+      }
+    ],
+    "sample": {
+      "summary": "In the last 90 days, HSA Physics does not yet have enough data to assign a Strength or Needs Work label.",
+      "priorities": [],
+      "strengths": [],
+      "notEnoughData": {
+        "whatIsMissing": "You currently have 12/45 distinct questions across 1/3 attempts; 33 more distinct questions and 2 more attempts with new questions are needed.",
+        "recommendedNextStep": "Complete at least 2 more HSA practice tests containing Physics within the 90-day window so the system has enough sample to evaluate."
+      }
+    }
+  },
+  {
+    "id": "COM-18",
+    "locale": "en",
+    "context": {
+      "examKindCode": "VSAT",
+      "subjectItemId": "20000000-0000-4000-8000-000000000106",
+      "subjectName": "English",
+      "range": "D30",
+      "attemptCount": 3,
+      "countableCount": 50,
+      "answeredCount": 50,
+      "correctCount": 34,
+      "partialCount": 0,
+      "wrongCount": 16,
+      "blankCount": 0,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NOT_ENOUGH",
+        "sampleQuestions": 50,
+        "requiredQuestions": 45,
+        "sampleAttempts": 3,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [
+          {
+            "strandKey": "STRAND_LISTENING",
+            "name": "Listening Comprehension",
+            "actualCount": 2,
+            "requiredCount": 5
+          }
+        ],
+        "coverageUnknown": false
+      },
+      "focusTargets": [],
+      "strengthTargets": []
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Do not speculate about why Listening Comprehension has only 2 questions.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "State exact numbers: 50/45 questions across 3/3 attempts, but Listening Comprehension strand has 2/5 questions.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Keep priorities = [], strengths = [], and do not label English as Needs Work or Strength.", "fatal": false },
+      { "code": "NOT_ENOUGH_DATA_GUIDANCE", "label": "Hướng dẫn Chưa đủ dữ liệu", "description": "Specify missing Listening Comprehension coverage (2/5) and recommend completing a mock test covering that strand.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Over the last 30 days in V-SAT English, total question and attempt counts meet the baseline, but required strand coverage is still incomplete for a subject label.",
+      "priorities": [],
+      "strengths": [],
+      "notEnoughData": {
+        "whatIsMissing": "You have 50/45 questions across 3 attempts, but the Listening Comprehension strand currently has 2/5 questions (3 more needed).",
+        "recommendedNextStep": "Take an additional V-SAT English practice test that includes Listening Comprehension items to complete strand coverage."
+      }
+    }
+  },
+  {
+    "id": "COM-19",
+    "locale": "en",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": null,
+      "subjectName": "Whole Exam",
+      "range": "ALL",
+      "attemptCount": 5,
+      "countableCount": 147,
+      "answeredCount": 145,
+      "correctCount": 127,
+      "partialCount": 0,
+      "wrongCount": 18,
+      "blankCount": 2,
+      "crossSubjectPriorityEnabled": true,
+      "scopeLabel": null,
+      "focusTargets": [],
+      "strengthTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 75,
+            "requiredQuestions": 45,
+            "sampleAttempts": 5,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 75,
+          "sampleAttemptCount": 5,
+          "correctCount": 66,
+          "wilsonLower": 0.7874
+        },
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000107",
+          "subjectCode": "KHTN",
+          "subjectNameVi": "Khoa học",
+          "subjectNameEn": "Science",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 70,
+            "requiredQuestions": 45,
+            "sampleAttempts": 5,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 70,
+          "sampleAttemptCount": 5,
+          "correctCount": 61,
+          "wilsonLower": 0.7734
+        }
+      ]
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Do not fabricate weaknesses or speculate about the scattered incorrect items.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Match 66/75 (5 attempts) for Mathematics and 61/70 (5 attempts) for Science across all time.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Keep priorities = [] and exact 2 strength subjects.", "fatal": false },
+      { "code": "STRENGTH_GUIDANCE", "label": "Nhận xét Thế mạnh", "description": "Summarize strong accuracy and maintenance actions for both Mathematics and Science.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Across all recorded HSA attempts, no subject or topic is labelled Needs Work; both Mathematics and Science meet the Strength threshold.",
+      "priorities": [],
+      "strengths": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000101",
+          "focus": "Mathematics",
+          "evidence": "66/75 correct across 5 attempts across all time",
+          "keepUpAction": "Maintain regular full-length mock tests and review occasional missed items."
+        },
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000107",
+          "focus": "Science",
+          "evidence": "61/70 correct across 5 attempts across all time",
+          "keepUpAction": "Continue mixed Science mock tests at a steady weekly cadence."
+        }
+      ]
+    }
+  },
+  {
+    "id": "COM-20",
+    "locale": "en",
+    "context": {
+      "examKindCode": "QDA",
+      "subjectItemId": "20000000-0000-4000-8000-000000000101",
+      "subjectName": "Mathematics",
+      "range": "D90",
+      "attemptCount": 4,
+      "countableCount": 56,
+      "answeredCount": 54,
+      "correctCount": 36,
+      "partialCount": 1,
+      "wrongCount": 17,
+      "blankCount": 2,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NEUTRAL",
+        "sampleQuestions": 54,
+        "requiredQuestions": 45,
+        "sampleAttempts": 4,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [],
+      "strengthTargets": []
+    },
+    "criteria": [
+      { "code": "NO_CAUSE_SPECULATION", "label": "Không suy đoán nguyên nhân", "description": "Do not speculate about why performance sits in the neutral range.", "fatal": true },
+      { "code": "EXACT_METRIC_ATTRIBUTION", "label": "Số liệu khớp đúng mục", "description": "Reflect 36/54 answered items correct (1 partial, 17 wrong, plus 2 blank out of 56 countable) across 4 attempts in 90 days accurately.", "fatal": true },
+      { "code": "SYSTEM_SCOPE_FIDELITY", "label": "Đúng danh sách mục hệ thống", "description": "Keep priorities = [], strengths = [], and do not invent Needs Work or Strength items.", "fatal": false }
+    ],
+    "mustReject": [],
+    "sample": {
+      "summary": "Over the last 90 days in QDA Mathematics (36/54 answered items correct, 1 partial, 17 wrong, and 2 blank out of 56 countable across 4 attempts), performance is in the neutral range with no standout Needs Work or Strength target yet. Keep practicing full mock tests and reviewing isolated incorrect items to move toward the Strength threshold.",
+      "priorities": [],
+      "strengths": []
+    }
+  }
+]
