@@ -14976,6 +14976,57 @@
         "required" : [ "amountDueVnd", "attemptsGranted", "code", "createdAt", "discountApplied", "id", "listPriceVnd", "paymentMethod", "productCode", "productName", "productType", "promotionDiscountVnd", "state", "voucherDiscountVnd" ],
         "type" : "object"
       },
+      "OutageGrantOption" : {
+        "properties" : {
+          "alreadyApplied" : {
+            "type" : "boolean"
+          },
+          "attemptsRemaining" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attemptsTotal" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "currentDeadline" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "deadlineKind" : {
+            "enum" : [ "LIMITED", "UNBOUNDED", "UNVERIFIED" ],
+            "type" : "string"
+          },
+          "examCode" : {
+            "type" : "string"
+          },
+          "examName" : {
+            "type" : "string"
+          },
+          "grantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "grantedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "orderCode" : {
+            "type" : "string"
+          },
+          "revoked" : {
+            "type" : "boolean"
+          },
+          "sourceKind" : {
+            "enum" : [ "PURCHASE", "CLASS", "COMPENSATION" ],
+            "type" : "string"
+          },
+          "suggested" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
       "PageDeskMessage" : {
         "properties" : {
           "items" : {
@@ -22125,6 +22176,39 @@
           },
           "status" : {
             "enum" : [ "APPLIED", "ALREADY_APPLIED", "UNCHANGED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TicketOutageGrantsResponse" : {
+        "properties" : {
+          "grants" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OutageGrantOption"
+            },
+            "type" : "array"
+          },
+          "incidentCode" : {
+            "type" : "string"
+          },
+          "incidentCreatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "incidentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "incidentLostAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "incidentRestoredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "incidentTitle" : {
             "type" : "string"
           }
         },
@@ -60435,6 +60519,153 @@
           }
         },
         "tags" : [ "evidence-report-controller" ]
+      }
+    },
+    "/api/v1/admin/support/tickets/{ticket}/outage-assessment/grants" : {
+      "get" : {
+        "operationId" : "listTicketOutageGrants",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ticket",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TicketOutageGrantsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Forbidden"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "tags" : [ "ticket-outage-assessment" ]
       }
     },
     "/api/v1/admin/users" : {

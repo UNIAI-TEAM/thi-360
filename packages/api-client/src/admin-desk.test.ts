@@ -12,6 +12,34 @@ function fixture(...out: Response[]) {
 const json = (x:unknown,status=200) => Response.json(x,{status});
 const headers = {"Content-Type":"image/png","Content-Length":"3","Content-Disposition":"attachment","X-Content-Type-Options":"nosniff"};
 describe("DESK offline transport",()=>{
+  it("lists student grants and linked incident info for outage assessment",async()=>{
+    const grant = id.slice(0,-1) + "2";
+    const payload = {
+      incidentId: other,
+      incidentCode: "SC261210OUT01",
+      incidentTitle: "System outage",
+      incidentLostAt: "2026-12-08T01:00:00Z",
+      incidentRestoredAt: "2026-12-10T03:00:00Z",
+      grants: [{
+        grantId: grant,
+        examCode: "HSA-01",
+        examName: "HSA Exam 01",
+        sourceKind: "CLASS",
+        deadlineKind: "LIMITED",
+        currentDeadline: "2026-12-12T10:00:00Z",
+        attemptsTotal: 2,
+        attemptsRemaining: 1,
+        revoked: false,
+        suggested: true,
+        alreadyApplied: false,
+      }],
+    };
+    const {c,calls} = fixture(json(payload));
+    expect(await api.listTicketOutageGrants(c,id)).toEqual(payload);
+    expect(calls).toHaveLength(1);
+    expect(new URL(calls[0]!.url).pathname).toBe(`/api/v1/admin/support/tickets/${id}/outage-assessment/grants`);
+    expect(calls[0]!.cache).toBe("no-store");
+  });
   it("assesses the selected grant on the linked incident without a second write",async()=>{
     const grant = id.slice(0,-1) + "2";
     const receipt = {transitionId: other, ticketVersion: 4, decision: {status:"UNCHANGED",reason:"UNBOUNDED"}};
