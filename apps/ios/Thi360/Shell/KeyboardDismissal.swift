@@ -38,6 +38,9 @@ final class KeyboardDismissal: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func endEditing(_ recognizer: UITapGestureRecognizer) {
         recognizer.view?.endEditing(true)
+        // The first responder is not always a subview the window walk reaches (newer SwiftUI fields),
+        // so also tell whatever holds the keyboard to let go.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     /// Taps that land on a text input (or inside one) keep the keyboard, so moving between fields works.
