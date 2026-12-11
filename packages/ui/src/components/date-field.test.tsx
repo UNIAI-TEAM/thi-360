@@ -232,7 +232,7 @@ describe("DateField", () => {
     expect(input.value).toBe("");
   });
 
-  it("R1-02: đóng lịch bằng click ô bên ngoài hoặc Tab ra ngoài không cướp tiêu điểm", async () => {
+  it("R1-02: đóng lịch bằng click ô bên ngoài hoặc chuyển focus ra ngoài không cướp tiêu điểm", async () => {
     const user = userEvent.setup();
 
     function PairedRange() {
@@ -280,6 +280,62 @@ describe("DateField", () => {
     });
     expect(toInput).toHaveFocus();
     expect(fromTrigger).not.toHaveFocus();
+
+    // Kiểm tra luồng bàn phím trong popover: Tab vòng trong lịch (Radix FocusScope loop), Esc đóng và trả tiêu điểm về nút lịch
+    await user.click(fromTrigger);
+    const dialogForKeys = screen.getByRole("dialog", { name: "Chọn ngày" });
+    await user.tab();
+    expect(dialogForKeys.contains(document.activeElement)).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Chọn ngày" })).not.toBeInTheDocument();
+    expect(fromTrigger).toHaveFocus();
+  });
+
+  it("R2-01: resetKey xóa draft đã nhập hoặc chưa hoàn chỉnh kể cả khi prop value giữ nguyên", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+
+    function AsyncResettableDate() {
+      const [resetKey, setResetKey] = useState(0);
+      return (
+        <div>
+          <FormField label="Từ ngày">
+            {(field) => (
+              <DateField {...field} value="" resetKey={resetKey} onChange={onChange} />
+            )}
+          </FormField>
+          <button type="button" onClick={() => setResetKey((n) => n + 1)}>
+            Xóa bộ lọc
+          </button>
+        </div>
+      );
+    }
+
+    render(<AsyncResettableDate />);
+    const input = screen.getByLabelText("Từ ngày") as HTMLInputElement;
+
+    // 1. Gõ ngày hợp lệ khi parent chưa phản hồi value (value vẫn là "") -> bấm Xóa bộ lọc xóa sạch textbox
+    await user.type(input, "05/12/2026");
+    expect(onChange).toHaveBeenLastCalledWith("2026-12-05");
+    expect(input.value).toBe("05/12/2026");
+
+    await user.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
+    expect(input.value).toBe("");
+
+    // Gõ lại chính ngày vừa xóa phải phát lại onChange (lastEmittedRef đã reset về "")
+    onChange.mockClear();
+    await user.type(input, "05/12/2026");
+    expect(onChange).toHaveBeenLastCalledWith("2026-12-05");
+
+    // 2. Draft chưa hoàn chỉnh/lỗi khi value vẫn "" -> bấm Xóa bộ lọc xóa sạch textbox và lỗi
+    await user.clear(input);
+    await user.type(input, "31/02/2026");
+    await user.tab();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
+    expect(input.value).toBe("");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("R1-04: dùng inputMode='text' để bàn phím điện thoại có đủ '/' và hỗ trợ gõ/sửa giữa chuỗi/dán", async () => {

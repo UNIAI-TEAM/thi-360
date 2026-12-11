@@ -170,7 +170,12 @@ export function AttemptHistoryView({
     [searchParamsKey],
   );
   const [inputQ, setInputQ] = useState(filterState.q);
+  const [inputFrom, setInputFrom] = useState(filterState.from);
+  const [inputTo, setInputTo] = useState(filterState.to);
+  const [dateResetKey, setDateResetKey] = useState(0);
   const pushedQRef = useRef(filterState.q);
+  const pushedFromRef = useRef(filterState.from);
+  const pushedToRef = useRef(filterState.to);
   const latestFilterStateRef = useRef(filterState);
   useEffect(() => {
     latestFilterStateRef.current = filterState;
@@ -185,6 +190,14 @@ export function AttemptHistoryView({
       latestFilterStateRef.current = next;
       if (patch.q !== undefined) {
         pushedQRef.current = next.q;
+      }
+      if (patch.from !== undefined) {
+        pushedFromRef.current = next.from;
+        setInputFrom(next.from);
+      }
+      if (patch.to !== undefined) {
+        pushedToRef.current = next.to;
+        setInputTo(next.to);
       }
       const qs = toHistorySearchString(next);
       router.replace(qs ? `/history?${qs}` : "/history", { scroll: options?.scroll ?? false });
@@ -218,9 +231,28 @@ export function AttemptHistoryView({
     }
   }, [filterState.q]);
 
+  useEffect(() => {
+    if (filterState.from !== pushedFromRef.current) {
+      pushedFromRef.current = filterState.from;
+      setInputFrom(filterState.from);
+    }
+  }, [filterState.from]);
+
+  useEffect(() => {
+    if (filterState.to !== pushedToRef.current) {
+      pushedToRef.current = filterState.to;
+      setInputTo(filterState.to);
+    }
+  }, [filterState.to]);
+
   const clearAllFilters = useCallback(() => {
     pushedQRef.current = "";
+    pushedFromRef.current = "";
+    pushedToRef.current = "";
     setInputQ("");
+    setInputFrom("");
+    setInputTo("");
+    setDateResetKey((count) => count + 1);
     latestFilterStateRef.current = {
       q: "",
       kind: "",
@@ -474,8 +506,9 @@ export function AttemptHistoryView({
                   <DateField
                     id="history-from"
                     size="lg"
-                    max={filterState.to || undefined}
-                    value={filterState.from}
+                    max={inputTo || undefined}
+                    value={inputFrom}
+                    resetKey={dateResetKey}
                     onChange={(next) => updateQuery({ from: next, page: 1 })}
                     inputClassName={touchFieldText}
                   />
@@ -488,8 +521,9 @@ export function AttemptHistoryView({
                   <DateField
                     id="history-to"
                     size="lg"
-                    min={filterState.from || undefined}
-                    value={filterState.to}
+                    min={inputFrom || undefined}
+                    value={inputTo}
+                    resetKey={dateResetKey}
                     onChange={(next) => updateQuery({ to: next, page: 1 })}
                     inputClassName={touchFieldText}
                   />

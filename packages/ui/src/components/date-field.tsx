@@ -560,6 +560,8 @@ export interface DateFieldProps {
   "aria-required"?: boolean | "true" | "false";
   onValidityChange?: (error: string | null) => void;
   hideInlineError?: boolean;
+  /** Tăng hoặc đổi khóa này khi muốn đồng bộ cưỡng bức textbox về `value` (ví dụ nút Xóa bộ lọc). */
+  resetKey?: number | string;
   onBlur?: () => void;
   ref?: Ref<HTMLInputElement>;
 }
@@ -588,6 +590,7 @@ export function DateField({
   "aria-required": ariaRequired,
   onValidityChange,
   hideInlineError = false,
+  resetKey,
   onBlur,
   ref,
 }: DateFieldProps) {
@@ -597,15 +600,23 @@ export function DateField({
   const lastEmittedRef = useRef<string>(value);
 
   const [prevPropValue, setPrevPropValue] = useState<string>(value);
+  const [prevResetKey, setPrevResetKey] = useState<number | string | undefined>(resetKey);
   const [lastEmitted, setLastEmitted] = useState<string>(value);
   const [text, setText] = useState<string>(() => formatDisplayDateFromIso(value));
   const [showError, setShowError] = useState(false);
   const [open, setOpen] = useState(false);
 
-  // Chỉ đồng bộ text khi prop `value` thực sự đổi từ bên ngoài (không ghi đè bản đang nhập khi parent cập nhật bất đồng bộ).
-  if (value !== prevPropValue) {
-    setPrevPropValue(value);
-    if (value !== lastEmitted) {
+  // Chỉ đồng bộ text khi prop `value` thực sự đổi từ bên ngoài (không ghi đè bản đang nhập khi parent cập nhật bất đồng bộ),
+  // hoặc khi bên gọi phát tín hiệu `resetKey` (ví dụ bấm Xóa bộ lọc lúc URL vẫn đang chờ hoặc draft chưa hoàn chỉnh).
+  const resetTriggered = resetKey !== prevResetKey;
+  if (resetTriggered) {
+    setPrevResetKey(resetKey);
+  }
+  if (resetTriggered || value !== prevPropValue) {
+    if (value !== prevPropValue) {
+      setPrevPropValue(value);
+    }
+    if (resetTriggered || value !== lastEmitted) {
       setLastEmitted(value);
       const nextDisplay = formatDisplayDateFromIso(value);
       if (nextDisplay !== text) {
@@ -621,7 +632,7 @@ export function DateField({
     if (value === lastEmitted) {
       lastEmittedRef.current = value;
     }
-  }, [value, lastEmitted]);
+  }, [value, lastEmitted, resetKey]);
 
   const minIso = extractIsoDatePart(min);
   const maxIso = extractIsoDatePart(max);
@@ -834,6 +845,8 @@ export interface DateTimeFieldProps {
   "aria-required"?: boolean | "true" | "false";
   onValidityChange?: (error: string | null) => void;
   hideInlineError?: boolean;
+  /** Tăng hoặc đổi khóa này khi muốn đồng bộ cưỡng bức textbox về `value` (ví dụ nút Xóa bộ lọc). */
+  resetKey?: number | string;
   onBlur?: () => void;
   ref?: Ref<HTMLInputElement>;
 }
@@ -870,6 +883,7 @@ export function DateTimeField({
   "aria-required": ariaRequired,
   onValidityChange,
   hideInlineError = false,
+  resetKey,
   onBlur,
   ref,
 }: DateTimeFieldProps) {
@@ -881,15 +895,23 @@ export function DateTimeField({
   const lastEmittedRef = useRef<string>(value);
 
   const [prevPropValue, setPrevPropValue] = useState<string>(value);
+  const [prevResetKey, setPrevResetKey] = useState<number | string | undefined>(resetKey);
   const [lastEmitted, setLastEmitted] = useState<string>(value);
   const [text, setText] = useState<string>(() => formatDisplayDateTimeFromLocal(value));
   const [showError, setShowError] = useState(false);
   const [open, setOpen] = useState(false);
 
-  // Chỉ đồng bộ text khi prop `value` thực sự đổi từ bên ngoài (không ghi đè bản đang nhập khi parent cập nhật bất đồng bộ).
-  if (value !== prevPropValue) {
-    setPrevPropValue(value);
-    if (value !== lastEmitted) {
+  // Chỉ đồng bộ text khi prop `value` thực sự đổi từ bên ngoài (không ghi đè bản đang nhập khi parent cập nhật bất đồng bộ),
+  // hoặc khi bên gọi phát tín hiệu `resetKey`.
+  const resetTriggered = resetKey !== prevResetKey;
+  if (resetTriggered) {
+    setPrevResetKey(resetKey);
+  }
+  if (resetTriggered || value !== prevPropValue) {
+    if (value !== prevPropValue) {
+      setPrevPropValue(value);
+    }
+    if (resetTriggered || value !== lastEmitted) {
       setLastEmitted(value);
       const nextDisplay = formatDisplayDateTimeFromLocal(value);
       if (nextDisplay !== text) {
@@ -905,7 +927,7 @@ export function DateTimeField({
     if (value === lastEmitted) {
       lastEmittedRef.current = value;
     }
-  }, [value, lastEmitted]);
+  }, [value, lastEmitted, resetKey]);
 
   const minBound = useMemo(() => parseDateTimeBound(min, "min"), [min]);
   const maxBound = useMemo(() => parseDateTimeBound(max, "max"), [max]);
