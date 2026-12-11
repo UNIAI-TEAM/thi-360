@@ -479,6 +479,7 @@ Việc theo dõi sau (chưa tạo issue, ngoài phạm vi đặc tả chịu t�
 | UNI-3199 | Android: tấm nền ảnh theo độ tương phản | merge PR #499 |
 | UNI-3200 | iOS: tấm nền ảnh theo độ tương phản | merge PR #497 |
 | UNI-3204 | CR-2: tách cổng mức năng lực khỏi cổng nhãn (R-24, ruleVersion 3) | merge PR #505, deploy demo |
+| UNI-3214 | CR-3: nhận xét AI sơ bộ khi chưa đủ điều kiện đánh giá (R-25, D-31, D-32) | merge PR #524, #525, #526, #531 + sửa sau demo, deploy demo |
 
 ## Backlog
 
