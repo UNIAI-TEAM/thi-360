@@ -133,7 +133,17 @@ public class AdminOrderQueryRepository {
 
     public List<OrderReceiptDay> receipts(ReportWindow window) {
         return jdbc.query("""
-                WITH line_totals AS (
+                WITH qualified_orders AS (
+                    SELECT o.id,
+                           to_char(o.paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day,
+                           o.product_type,
+                           COALESCE(o.bundle_id, o.exam_id) AS product_id,
+                           o.product_name,
+                           o.amount_due_vnd
+                    FROM commerce.purchase_order o
+                    WHERE o.paid_at >= :start AND o.paid_at < :until AND o.amount_due_vnd > 0
+                ),
+                line_totals AS (
                     SELECT l.id AS line_id,
                            l.order_id,
                            l.product_type,
@@ -142,23 +152,31 @@ public class AdminOrderQueryRepository {
                            COALESCE(SUM(u.amount_due_vnd), 0) AS line_amount_vnd
                     FROM commerce.purchase_order_line l
                     JOIN commerce.purchase_order_unit u ON u.line_id = l.id
+                    JOIN qualified_orders qo ON qo.id = l.order_id
                     GROUP BY l.id, l.order_id, l.product_type, l.bundle_id, l.exam_id, l.product_name
+                ),
+                day_totals AS (
+                    SELECT day, COUNT(DISTINCT id) AS day_orders
+                    FROM qualified_orders
+                    GROUP BY day
                 )
-                SELECT to_char(o.paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day,
-                       COALESCE(lt.product_id, COALESCE(o.bundle_id, o.exam_id)) AS product,
-                       MAX(COALESCE(lt.product_name, o.product_name)) AS name,
-                       COALESCE(lt.product_type, o.product_type) AS product_type,
-                       COUNT(DISTINCT o.id) AS orders,
-                       SUM(COALESCE(lt.line_amount_vnd, o.amount_due_vnd)) AS amount
-                FROM commerce.purchase_order o
-                LEFT JOIN line_totals lt ON lt.order_id = o.id
-                WHERE o.paid_at >= :start AND o.paid_at < :until AND o.amount_due_vnd > 0
-                  AND COALESCE(lt.line_amount_vnd, o.amount_due_vnd) > 0
-                GROUP BY day, product, COALESCE(lt.product_type, o.product_type)
-                ORDER BY day, product
+                SELECT qo.day,
+                       COALESCE(lt.product_id, qo.product_id) AS product,
+                       MAX(COALESCE(lt.product_name, qo.product_name)) AS name,
+                       COALESCE(lt.product_type, qo.product_type) AS product_type,
+                       COUNT(DISTINCT qo.id) AS orders,
+                       SUM(COALESCE(lt.line_amount_vnd, qo.amount_due_vnd)) AS amount,
+                       dt.day_orders
+                FROM qualified_orders qo
+                LEFT JOIN line_totals lt ON lt.order_id = qo.id
+                JOIN day_totals dt ON dt.day = qo.day
+                WHERE COALESCE(lt.line_amount_vnd, qo.amount_due_vnd) > 0
+                GROUP BY qo.day, product, COALESCE(lt.product_type, qo.product_type), dt.day_orders
+                ORDER BY qo.day, product
                 """, Map.of("start", Timestamp.from(window.from()), "until", Timestamp.from(window.until())),
                 (rs, n) -> new OrderReceiptDay(rs.getString("day"), rs.getObject("product", UUID.class),
-                        rs.getString("name"), rs.getString("product_type"), rs.getLong("orders"), rs.getLong("amount")));
+                        rs.getString("name"), rs.getString("product_type"), rs.getLong("orders"),
+                        rs.getLong("amount"), rs.getLong("day_orders")));
     }
 
     public Optional<UUID> findOrderIdByCode(String code) {
