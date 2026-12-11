@@ -152,12 +152,12 @@ class ExamListingApiIT extends AbstractIntegrationTest {
         assertThat(new TreeSet<>(manyErrors.path("fieldErrors").findValuesAsText("field"))).containsExactly("attemptsGranted", "listPriceVnd");
         assertThat(read().path("revision").asLong()).as("a rejected body changes nothing").isEqualTo(revision);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM exam.exam_listing WHERE exam_id = ?", Long.class, EXAM)).isEqualTo(listingRows);
-        for (int attempts : new int[] {0, 101}) {
+        for (int attempts : new int[] {0, 1001}) {
             ObjectNode one = body(revision);
             one.put("attemptsGranted", attempts);
             save(one).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.fieldErrors[0].field").value("attemptsGranted"));
         }
-        for (int attempts : new int[] {1, 100}) {
+        for (int attempts : new int[] {1, 1000}) {
             ObjectNode edge = body(read().path("revision").asLong());
             edge.put("attemptsGranted", attempts);
             edge.put("summary", "y".repeat(300));

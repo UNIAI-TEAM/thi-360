@@ -35,6 +35,9 @@ import vn.unicom.thi360.shared.web.AppMessages;
 /** Reads and saves the working sale listing of an exam (TM 6.3). */
 @Service
 public class ExamListingService {
+
+    /** Upper bound of attempts granted by one purchase (UNI-3224). */
+    public static final int MAX_ATTEMPTS_GRANTED = 1000;
     static final int SUMMARY_MAX = 300;
     static final int LONG_TEXT_MAX = 2_000;
     static final int BENEFIT_NOTE_MAX = 1_000;
@@ -94,8 +97,8 @@ public class ExamListingService {
         if (request.listPriceVnd() != null && request.listPriceVnd() < 0) {
             errors.add(fieldError("listPriceVnd", "NEGATIVE", messages.get("EXAM_LISTING_FIELD_NEGATIVE")));
         }
-        if (request.attemptsGranted() != null && (request.attemptsGranted() < 1 || request.attemptsGranted() > 100)) {
-            errors.add(fieldError("attemptsGranted", "OUT_OF_RANGE", messages.get("EXAM_LISTING_FIELD_OUT_OF_RANGE", 1, 100)));
+        if (request.attemptsGranted() != null && (request.attemptsGranted() < 1 || request.attemptsGranted() > MAX_ATTEMPTS_GRANTED)) {
+            errors.add(fieldError("attemptsGranted", "OUT_OF_RANGE", messages.get("EXAM_LISTING_FIELD_OUT_OF_RANGE", 1, MAX_ATTEMPTS_GRANTED)));
         }
         // The cover row is locked until this transaction ends: the cleanup sweep claims rows with SKIP LOCKED and its
         // claim marks the row, so either this save sees the claim (not found) or the sweep skips the row.

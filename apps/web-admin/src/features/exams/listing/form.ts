@@ -8,7 +8,7 @@ export const LISTING_LIMITS = {
   audience: 2000,
   benefitNote: 1000,
   attemptsMin: 1,
-  attemptsMax: 100,
+  attemptsMax: 1000,
 } as const;
 
 /** Giá trị của biểu mẫu: giá và số lượt là chuỗi để ô nhập trống được (chưa nhập là hợp lệ khi lưu nháp). */

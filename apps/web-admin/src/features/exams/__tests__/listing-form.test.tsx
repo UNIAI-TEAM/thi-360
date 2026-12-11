@@ -256,16 +256,16 @@ describe("tab Thông tin bán: lưu", () => {
     expect(body).not.toHaveProperty("attemptsGranted");
   });
 
-  it("số lượt ngoài 1 đến 100: báo ở ô, không gọi PUT", async () => {
+  it("số lượt ngoài 1 đến 1000: báo ở ô, không gọi PUT", async () => {
     const server = listingServer().install();
     const user = userEvent.setup();
     renderListingTab();
     const input = await attempts();
     await user.clear(input);
-    await user.type(input, "120");
+    await user.type(input, "1200");
     await user.click(saveButton());
 
-    expect(await screen.findByText("Số lượt từ 1 đến 100.")).toBeInTheDocument();
+    expect(await screen.findByText("Số lượt từ 1 đến 1.000.")).toBeInTheDocument();
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(server.calls("PUT", LISTING_PATH)).toHaveLength(0);
   });
@@ -291,7 +291,7 @@ describe("tab Thông tin bán: lưu", () => {
 
     const attemptsInput = await attempts();
     await waitFor(() => expect(attemptsInput).toHaveAttribute("aria-invalid", "true"));
-    expect(screen.getByText("Số lượt từ 1 đến 100.")).toBeInTheDocument();
+    expect(screen.getByText("Số lượt từ 1 đến 1.000.")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Mô tả ngắn trên thẻ" })).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText("Dài tối đa 300 ký tự.")).toBeInTheDocument();
     // Ô không có lỗi thì không bị đánh dấu; chữ của máy chủ không in ra.

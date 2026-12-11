@@ -9492,7 +9492,7 @@ export interface components {
         ExamListing: {
             /**
              * Format: int32
-             * @description Attempts granted by one purchase, 1 to 100
+             * @description Attempts granted by one purchase, 1 to 1000
              */
             attemptsGranted?: number;
             audience?: string;
@@ -15676,7 +15676,7 @@ export interface components {
         UpdateExamListingRequest: {
             /**
              * Format: int32
-             * @description 1 to 100; null clears
+             * @description 1 to 1000; null clears
              */
             attemptsGranted?: number;
             /** @description At most 2.000 characters; blank clears */

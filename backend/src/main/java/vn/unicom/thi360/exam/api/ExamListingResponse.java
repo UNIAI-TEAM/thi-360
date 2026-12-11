@@ -15,7 +15,7 @@ public record ExamListingResponse(
         String objectives,
         String audience,
         @Schema(description = "List price in VND, tax and fees included", nullable = true) Long listPriceVnd,
-        @Schema(description = "Attempts granted by one purchase, 1 to 100", nullable = true) Integer attemptsGranted,
+        @Schema(description = "Attempts granted by one purchase, 1 to 1000", nullable = true) Integer attemptsGranted,
         boolean benefitAiExplanation,
         boolean benefitStrengthWeakness,
         String benefitNote,

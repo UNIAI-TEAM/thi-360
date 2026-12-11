@@ -14,7 +14,7 @@ public record UpdateExamListingRequest(
         @Schema(description = "At most 2.000 characters; blank clears") String objectives,
         @Schema(description = "At most 2.000 characters; blank clears") String audience,
         @Schema(description = "VND, 0 or more; null clears") Long listPriceVnd,
-        @Schema(description = "1 to 100; null clears") Integer attemptsGranted,
+        @Schema(description = "1 to 1000; null clears") Integer attemptsGranted,
         @Schema(description = "null counts as false") Boolean benefitAiExplanation,
         @Schema(description = "null counts as false") Boolean benefitStrengthWeakness,
         @Schema(description = "At most 1.000 characters; blank clears") String benefitNote,
