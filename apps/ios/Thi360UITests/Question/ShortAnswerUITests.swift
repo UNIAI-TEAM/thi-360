@@ -24,4 +24,24 @@ final class ShortAnswerUITests: XCTestCase {
         XCTAssertFalse(value.contains("”"))
         XCTAssertFalse(value.contains("—"))
     }
+
+    @MainActor
+    func testTapOutsideClosesTheExamKeyboard() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest-question-harness", "shortAnswerSmartPunctuation"]
+        app.launch()
+
+        let input = app.textFields["question.harness-short-text.shortAnswerField"]
+        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        input.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Tapping the answer opens the keyboard")
+        input.typeText("CO2")
+
+        let echo = app.staticTexts["harness.question.answerEcho"]
+        XCTAssertTrue(echo.waitForExistence(timeout: 5))
+        echo.tap()
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.keyboards.firstMatch)
+        waitForExpectations(timeout: 5)
+        XCTAssertEqual(echo.label, "CO2", "Closing the keyboard keeps the answer")
+    }
 }
