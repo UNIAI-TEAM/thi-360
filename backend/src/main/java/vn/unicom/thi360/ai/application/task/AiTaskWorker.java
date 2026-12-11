@@ -394,7 +394,9 @@ public class AiTaskWorker implements DisposableBean {
                         ? ok.modelReturned()
                         : target.model();
                 ParseResult<O> parsed = safeParse(spec, context, ok.text());
-                if (parsed instanceof ParseResult.Invalid<O>) {
+                if (parsed instanceof ParseResult.Invalid<O> invalid) {
+                    log.warn("AI result rejected by validator feature={} taskId={} reason=\"{}\"",
+                            task.feature(), task.id(), abbreviate(invalid.reason()));
                     modelCallRepository.recordResult(
                             call.callId(), "INVALID_RESULT", effectiveModel, ok.usage(), null, null, finishedAt);
                     leasedWriter.failTask(token, task.feature(), Failure.INVALID_RESULT, finishedAt);
@@ -500,5 +502,13 @@ public class AiTaskWorker implements DisposableBean {
                 }
             }
         }
+    }
+
+    private static String abbreviate(String reason) {
+        if (reason == null) {
+            return "";
+        }
+        String oneLine = reason.replace('\n', ' ').replace('\r', ' ');
+        return oneLine.length() <= 300 ? oneLine : oneLine.substring(0, 300) + "…";
     }
 }
