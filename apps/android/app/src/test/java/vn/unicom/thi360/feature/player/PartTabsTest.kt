@@ -6,15 +6,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
-import java.util.UUID
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +27,6 @@ import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.feature.attemptengine.AnswerSyncStatus
 import vn.unicom.thi360.feature.attemptengine.EnginePosition
 import vn.unicom.thi360.feature.attemptengine.LocalAnswer
-import vn.unicom.thi360.feature.attemptengine.PartId
 import vn.unicom.thi360.feature.attemptengine.PartSelection
 
 @RunWith(RobolectricTestRunner::class)
@@ -39,7 +37,7 @@ class PartTabsTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun sequentialEnforcesD10LabelsAndBlocksPendingClosedClicks() {
+    fun sequentialEnforcesD10LabelsAndShowsProgressLive() {
         val base = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attemptState("in-progress-per-part"))
         val parts = PartSelection.sortedParts(base)
         require(parts.size >= 3)
@@ -50,18 +48,22 @@ class PartTabsTest {
             navigationMode = AttemptStateResponse.NavigationMode.SEQUENTIAL,
             parts = listOf(closedPart, openPart, pendingPart),
         )
-        val selectedPartIds = mutableListOf<PartId>()
+        val openLeaves = PartSelection.leafItems(openPart)
+        val firstOpenLeafId = openLeaves.firstOrNull()?.itemId
+
+        var engineState by mutableStateOf(
+            PlayerTestFixtures.activeEngineState(
+                attempt = attempt,
+                positionOverride = EnginePosition(openPart.partId!!, firstOpenLeafId),
+            ),
+        )
 
         composeRule.setContent {
             PlayerTestTheme {
                 PlayerScreen(
                     attemptId = attempt.attemptId.toString(),
-                    engineState = PlayerTestFixtures.activeEngineState(
-                        attempt = attempt,
-                        positionOverride = EnginePosition(openPart.partId!!, null),
-                    ),
+                    engineState = engineState,
                     localUi = PlayerLocalUi(),
-                    onSelectPart = { selectedPartIds.add(it) },
                 )
             }
         }
@@ -77,21 +79,37 @@ class PartTabsTest {
 
         // D-10: OPEN tab shows answered/total count and does NOT visibly show "Đang làm".
         assertEquals(0, composeRule.onAllNodesWithText("Đang làm").fetchSemanticsNodes().size)
-        composeRule.onNodeWithTag(PlayerTestTags.partTabProgress(openPart.partId!!.toString()), useUnmergedTree = true)
-            .assertTextContains("câu", substring = true)
+        composeRule.onNodeWithTag(PlayerTestTags.partTabProgress(openPart.partId.toString()), useUnmergedTree = true)
+            .assertTextContains("0/${openLeaves.size} câu")
 
-        // PENDING tab shows locked label and is NOT clickable in SEQUENTIAL mode.
+        if (firstOpenLeafId != null) {
+            composeRule.runOnIdle {
+                engineState = engineState.copy(
+                    answers = engineState.answers + (
+                        firstOpenLeafId to LocalAnswer(
+                            value = SingleChoiceAnswer("opt-1"),
+                            seq = 1L,
+                            flagged = false,
+                            sync = AnswerSyncStatus.Saved,
+                        )
+                        ),
+                )
+            }
+            composeRule.onNodeWithTag(PlayerTestTags.partTabProgress(openPart.partId.toString()), useUnmergedTree = true)
+                .assertTextContains("1/${openLeaves.size} câu")
+        }
+
+        // PENDING tab shows locked label and tabs are display-only in SEQUENTIAL mode.
         val pendingId = pendingPart.partId!!
         val closedId = closedPart.partId
         composeRule.onNodeWithTag(PlayerTestTags.partTabState(pendingId.toString()), useUnmergedTree = true)
             .assertTextContains("Đã khóa")
-        composeRule.onNodeWithTag(PlayerTestTags.partTab(pendingId.toString())).performClick()
-        composeRule.onNodeWithTag(PlayerTestTags.partTab(closedId.toString())).performClick()
-        assertTrue("Sequential mode must block clicks on CLOSED/PENDING parts", selectedPartIds.isEmpty())
+        assertFalse(hasClickAction().matches(composeRule.onNodeWithTag(PlayerTestTags.partTab(pendingId.toString())).fetchSemanticsNode()))
+        assertFalse(hasClickAction().matches(composeRule.onNodeWithTag(PlayerTestTags.partTab(closedId.toString())).fetchSemanticsNode()))
     }
 
     @Test
-    fun freeNavigationSwitchesPartsAndUpdatesProgressLive() {
+    fun freeNavigationHidesPartTabsAndRendersAllPartsOnOneScreen() {
         val base = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attemptState("in-progress-per-part"))
         val parts = PartSelection.sortedParts(base)
         val p1 = parts[0].copy(state = AttemptPartStateView.State.OPEN)
@@ -100,55 +118,26 @@ class PartTabsTest {
             navigationMode = AttemptStateResponse.NavigationMode.FREE,
             parts = listOf(p1, p2),
         )
-        val p1Leaves = PartSelection.leafItems(p1)
-        val firstItemId = p1Leaves.first().itemId!!
-
-        var engineState by mutableStateOf(
-            PlayerTestFixtures.activeEngineState(
-                attempt = attempt,
-                positionOverride = EnginePosition(p1.partId!!, firstItemId),
-            ),
-        )
 
         composeRule.setContent {
             PlayerTestTheme {
                 PlayerScreen(
                     attemptId = attempt.attemptId.toString(),
-                    engineState = engineState,
+                    engineState = PlayerTestFixtures.activeEngineState(
+                        attempt = attempt,
+                        positionOverride = EnginePosition(p1.partId!!, PartSelection.leafItems(p1).first().itemId),
+                    ),
                     localUi = PlayerLocalUi(),
-                    onSelectPart = { targetPartId ->
-                        engineState = engineState.copy(position = EnginePosition(targetPartId, null))
-                    },
                 )
             }
         }
 
-        val initialTotal = p1Leaves.size
-        val p1Id = p1.partId
-        composeRule.onNodeWithTag(PlayerTestTags.partTabProgress(p1Id.toString()), useUnmergedTree = true)
-            .assertTextContains("0/$initialTotal câu")
-
-        composeRule.runOnIdle {
-            engineState = engineState.copy(
-                answers = engineState.answers + (
-                    firstItemId to LocalAnswer(
-                        value = SingleChoiceAnswer("opt-1"),
-                        seq = 1L,
-                        flagged = false,
-                        sync = AnswerSyncStatus.Saved,
-                    )
-                    ),
-            )
-        }
-        composeRule.onNodeWithTag(PlayerTestTags.partTabProgress(p1Id.toString()), useUnmergedTree = true)
-            .assertTextContains("1/$initialTotal câu")
-
-        composeRule.onNodeWithTag(PlayerTestTags.partTab(p2.partId!!.toString())).performClick()
-        assertEquals(p2.partId, engineState.position?.partId)
+        composeRule.onNodeWithTag(PlayerTestTags.PART_TABS).assertDoesNotExist()
+        composeRule.onNodeWithTag(PlayerTestTags.partHeader(p1.partId!!.toString())).assertIsDisplayed()
     }
 
     @Test
-    fun resolvesChosenNamePartCodeAndOrdFallbackAndBlocksNonOpenAndActiveTabClicks() {
+    fun sequentialResolvesChosenNamePartCodeAndOrdFallback() {
         val base = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attemptState("in-progress-per-part"))
         val metadata = PlayerTestFixtures.partChoiceMetadata("per-part")
         val parts = PartSelection.sortedParts(base)
@@ -169,10 +158,9 @@ class PartTabsTest {
             choice = mapOf("optionCode" to JsonPrimitive(chosenOption.code!!)),
         )
         val attempt = base.copy(
-            navigationMode = AttemptStateResponse.NavigationMode.FREE,
+            navigationMode = AttemptStateResponse.NavigationMode.SEQUENTIAL,
             parts = listOf(p1, p2, p3),
         )
-        val clickedParts = mutableListOf<PartId>()
 
         composeRule.setContent {
             PlayerTestTheme {
@@ -184,24 +172,15 @@ class PartTabsTest {
                     ),
                     localUi = PlayerLocalUi(),
                     partChoiceLoad = LoadState.Loaded(metadata),
-                    onSelectPart = { clickedParts.add(it) },
                 )
             }
         }
 
         composeRule.onNodeWithTag(PlayerTestTags.partTab(p1.partId!!.toString()))
             .assertTextContains("MATH-CODE", substring = true)
-            .assertIsNotEnabled()
-            .performClick()
         composeRule.onNodeWithTag(PlayerTestTags.partTab(p2.partId!!.toString()))
             .assertTextContains("#2", substring = true)
-            .assertIsNotEnabled()
-            .performClick()
         composeRule.onNodeWithTag(PlayerTestTags.partTab(p3.partId!!.toString()))
             .assertTextContains(chosenOption.name!!, substring = true)
-            .assertIsNotEnabled()
-            .performClick()
-
-        assertTrue("Active, AWAITING_CHOICE, and SKIPPED tabs must not emit onSelectPart", clickedParts.isEmpty())
     }
 }

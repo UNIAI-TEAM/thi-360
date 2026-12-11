@@ -371,7 +371,9 @@ internal fun QuestionGridBody(
                     gridGroups.forEach { group ->
                         if (group.header != UnitGroupHeader.None) {
                             item(key = "hdr::${group.key}") {
+                                val isPartHeader = group.header is UnitGroupHeader.Part
                                 val headerText = when (val h = group.header) {
+                                    is UnitGroupHeader.Part -> h.name
                                     is UnitGroupHeader.Segment -> {
                                         if (h.isUngrouped) {
                                             stringResource(R.string.attempt_segments_ungrouped)
@@ -392,8 +394,10 @@ internal fun QuestionGridBody(
                                 if (headerText.isNotBlank()) {
                                     Text(
                                         text = headerText,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = colors.textSecondary,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (isPartHeader) FontWeight.Bold else FontWeight.SemiBold,
+                                        ),
+                                        color = if (isPartHeader) colors.primaryText else colors.textSecondary,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier

@@ -55,6 +55,8 @@ import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.theme.LocalAppLocale
 import vn.unicom.thi360.core.theme.Thi360Theme
+import vn.unicom.thi360.feature.attemptengine.AnswerSyncStatus
+import vn.unicom.thi360.feature.attemptengine.EnginePosition
 import vn.unicom.thi360.feature.attemptengine.ItemId
 import vn.unicom.thi360.feature.attemptengine.PartId
 import vn.unicom.thi360.feature.question.model.QuestionItem
@@ -70,7 +72,7 @@ import vn.unicom.thi360.feature.richcontent.ui.RichContentPalette
 import vn.unicom.thi360.feature.richcontent.ui.RichContentPrewarmer
 import vn.unicom.thi360.feature.richcontent.ui.rememberDefaultFormulaEngine
 
-private sealed interface PlayerContentRow {
+internal sealed interface PlayerContentRow {
     val rowKey: String
     val contentType: Any
 
@@ -80,6 +82,7 @@ private sealed interface PlayerContentRow {
     ) : PlayerContentRow {
         override val contentType: Any
             get() = when (header) {
+                is UnitGroupHeader.Part -> "header:part"
                 is UnitGroupHeader.Segment -> "header:segment"
                 is UnitGroupHeader.Subject -> "header:subject"
                 UnitGroupHeader.None -> "header:none"
@@ -96,6 +99,162 @@ private sealed interface PlayerContentRow {
             childItems = unit.childItems,
         )
     }
+
+    data class InlineChoice(
+        override val rowKey: String,
+        val partId: PartId,
+    ) : PlayerContentRow {
+        override val contentType: Any = "panel:choice"
+    }
+
+    data class InlineGeneration(
+        override val rowKey: String,
+        val partId: PartId,
+    ) : PlayerContentRow {
+        override val contentType: Any = "panel:generation"
+    }
+}
+
+internal data class VisibleRowInfo(
+    val index: Int,
+    val offset: Int,
+    val size: Int,
+)
+
+internal fun buildPlayerContentRows(unitGroups: List<UnitGroup>): List<PlayerContentRow> = buildList {
+    for (group in unitGroups) {
+        if (group.header != UnitGroupHeader.None) {
+            val headerKey = when (val hdr = group.header) {
+                is UnitGroupHeader.Part -> "hdr::${hdr.key}"
+                else -> "hdr::${group.key}"
+            }
+            add(PlayerContentRow.Header(rowKey = headerKey, header = group.header))
+        }
+        for (unit in group.units) {
+            add(PlayerContentRow.Unit(rowKey = "unit::${unit.key}", unit = unit))
+        }
+        val panelPartId = group.partId
+        if (panelPartId != null) {
+            when (group.inlinePanelKind) {
+                InlinePartPanelKind.Choice -> {
+                    add(
+                        PlayerContentRow.InlineChoice(
+                            rowKey = "panel::$panelPartId",
+                            partId = panelPartId,
+                        ),
+                    )
+                }
+                InlinePartPanelKind.Generation -> {
+                    add(
+                        PlayerContentRow.InlineGeneration(
+                            rowKey = "panel::$panelPartId",
+                            partId = panelPartId,
+                        ),
+                    )
+                }
+                null -> Unit
+            }
+        }
+    }
+}
+
+internal fun resolveVisibleContentPosition(
+    visibleItems: List<VisibleRowInfo>,
+    rows: List<PlayerContentRow>,
+    viewportStartOffset: Int,
+    fallbackPartId: PartId?,
+    topThresholdPx: Int = 40,
+): EnginePosition? {
+    if (visibleItems.isEmpty() || rows.isEmpty()) return null
+
+    fun rowPosition(row: PlayerContentRow): EnginePosition? = when (row) {
+        is PlayerContentRow.Unit -> {
+            val partId = row.unit.partId ?: fallbackPartId ?: return null
+            val leafId = row.unit.leafItems.firstOrNull()?.itemId
+            EnginePosition(partId = partId, itemId = leafId)
+        }
+        is PlayerContentRow.InlineChoice -> EnginePosition(partId = row.partId, itemId = null)
+        is PlayerContentRow.InlineGeneration -> EnginePosition(partId = row.partId, itemId = null)
+        is PlayerContentRow.Header -> null
+    }
+
+    val visibleContent = visibleItems.mapNotNull { info ->
+        val row = rows.getOrNull(info.index) ?: return@mapNotNull null
+        val position = rowPosition(row) ?: return@mapNotNull null
+        info to position
+    }
+    if (visibleContent.isNotEmpty()) {
+        val meaningful = visibleContent.firstOrNull { (info, _) ->
+            info.offset >= viewportStartOffset || (info.offset + info.size) > viewportStartOffset + topThresholdPx
+        }
+        return (meaningful ?: visibleContent.first()).second
+    }
+
+    val visiblePartHeader = visibleItems
+        .mapNotNull { rows.getOrNull(it.index) as? PlayerContentRow.Header }
+        .mapNotNull { it.header as? UnitGroupHeader.Part }
+        .firstOrNull()
+    return visiblePartHeader?.let { EnginePosition(partId = it.partId, itemId = null) }
+}
+
+internal fun resolveRestoreRowIndex(
+    rows: List<PlayerContentRow>,
+    position: EnginePosition?,
+    fallbackItemId: ItemId? = null,
+): Int? {
+    if (rows.isEmpty()) return null
+
+    fun includePrecedingHeaders(index: Int): Int {
+        var scrollIdx = index
+        while (scrollIdx > 0 && rows[scrollIdx - 1] is PlayerContentRow.Header) {
+            scrollIdx -= 1
+        }
+        return scrollIdx
+    }
+
+    val preferredItemId = position?.itemId
+    if (preferredItemId != null) {
+        val unitIdx = rows.indexOfFirst { row ->
+            row is PlayerContentRow.Unit && preferredItemId in row.unit.leafIds
+        }
+        if (unitIdx >= 0) {
+            return includePrecedingHeaders(unitIdx)
+        }
+    }
+
+    val preferredPartId = position?.partId
+    if (preferredPartId != null) {
+        val panelIdx = rows.indexOfFirst { row ->
+            (row is PlayerContentRow.InlineChoice && row.partId == preferredPartId) ||
+                (row is PlayerContentRow.InlineGeneration && row.partId == preferredPartId)
+        }
+        if (panelIdx >= 0) {
+            return includePrecedingHeaders(panelIdx)
+        }
+        val firstPartUnitIdx = rows.indexOfFirst { row ->
+            row is PlayerContentRow.Unit && row.unit.partId == preferredPartId
+        }
+        if (firstPartUnitIdx >= 0) {
+            return includePrecedingHeaders(firstPartUnitIdx)
+        }
+        val partHeaderIdx = rows.indexOfFirst { row ->
+            row is PlayerContentRow.Header && (row.header as? UnitGroupHeader.Part)?.partId == preferredPartId
+        }
+        if (partHeaderIdx >= 0) {
+            return partHeaderIdx
+        }
+    }
+
+    if (fallbackItemId != null) {
+        val fallbackIdx = rows.indexOfFirst { row ->
+            row is PlayerContentRow.Unit && fallbackItemId in row.unit.leafIds
+        }
+        if (fallbackIdx >= 0) {
+            return includePrecedingHeaders(fallbackIdx)
+        }
+    }
+
+    return null
 }
 
 private fun computeUnitContentType(item: QuestionItem): String {
@@ -123,17 +282,30 @@ data class ScrollToItemRequest(
 internal fun PlayerContent(
     ui: PlayerContentUi,
     answersSnapshot: AnswerMapSnapshot,
+    positionProvider: () -> EnginePosition?,
     currentItemIdProvider: () -> ItemId?,
     scrollRequest: ScrollToItemRequest?,
     assets: AttemptAssetSource?,
     formulaEngine: FormulaEngine?,
+    busyNoticeDelayMs: Long,
     onAnswer: (ItemId, AnswerValue) -> Unit,
     onFlag: (ItemId, Boolean) -> Unit,
-    onVisibleItemChanged: (PartId, ItemId) -> Unit,
+    onVisibleItemChanged: (PartId, ItemId?) -> Unit,
+    onSelectChoiceOption: (PartId, String) -> Unit,
+    onToggleChoiceSubject: (PartId, String, Int) -> Unit,
+    onConfirmPartChoice: (PartId, String, List<String>) -> Unit,
+    onRetryLoadChoiceOptions: () -> Unit,
+    onBackToMyExams: () -> Unit,
+    onRetryGeneration: (PartId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Thi360Theme.colors
     val activePartId = ui.activePartId
+    val contentScopeKey: Any? = if (ui.isFreeMultiPart) {
+        "free::${ui.attempt?.attemptId}"
+    } else {
+        activePartId
+    }
     val attachmentHost = LocalPlayerAttachmentHost.current
     val attempt = ui.attempt
     val resolvedFormulaEngine = formulaEngine ?: rememberDefaultFormulaEngine()
@@ -141,18 +313,7 @@ internal fun PlayerContent(
     val density = LocalDensity.current
     val bodyTextSizePx = 16f * density.density * density.fontScale
 
-    val rows = remember(ui.unitGroups) {
-        buildList {
-            for (group in ui.unitGroups) {
-                if (group.header != UnitGroupHeader.None) {
-                    add(PlayerContentRow.Header(rowKey = "hdr::${group.key}", header = group.header))
-                }
-                for (unit in group.units) {
-                    add(PlayerContentRow.Unit(rowKey = "unit::${unit.key}", unit = unit))
-                }
-            }
-        }
-    }
+    val rows = remember(ui.unitGroups) { buildPlayerContentRows(ui.unitGroups) }
 
     if (rows.isEmpty()) {
         Box(
@@ -172,11 +333,12 @@ internal fun PlayerContent(
     }
 
     val listState = rememberLazyListState()
-    var programmaticScrollDepth by remember(activePartId) { mutableIntStateOf(0) }
+    var programmaticScrollDepth by remember(contentScopeKey) { mutableIntStateOf(0) }
     val latestOnVisibleItemChanged by rememberUpdatedState(onVisibleItemChanged)
+    val latestActivePartId by rememberUpdatedState(activePartId)
     val latestRows by rememberUpdatedState(rows)
 
-    LaunchedEffect(activePartId, rows, resolvedFormulaEngine, richPalette, density.density, bodyTextSizePx) {
+    LaunchedEffect(contentScopeKey, rows, resolvedFormulaEngine, richPalette, density.density, bodyTextSizePx) {
         withFrameNanos { }
         withFrameNanos { }
         val startIndex = minOf(2, rows.size)
@@ -227,13 +389,14 @@ internal fun PlayerContent(
         }
     }
 
-    LaunchedEffect(activePartId) {
-        val targetId = currentItemIdProvider() ?: return@LaunchedEffect
-        val idx = latestRows.indexOfFirst { row ->
-            row is PlayerContentRow.Unit && targetId in row.unit.leafIds
-        }
-        if (idx >= 0) {
-            val scrollIdx = if (idx > 0 && latestRows[idx - 1] is PlayerContentRow.Header) idx - 1 else idx
+    LaunchedEffect(contentScopeKey) {
+        val scrollIdx = resolveRestoreRowIndex(
+            rows = latestRows,
+            position = positionProvider(),
+            fallbackItemId = currentItemIdProvider(),
+        )
+        // Index 0 is a real target: SEQUENTIAL reuses this list state when the next part opens.
+        if (scrollIdx != null) {
             programmaticScrollDepth += 1
             try {
                 listState.scrollToItem(scrollIdx)
@@ -250,7 +413,10 @@ internal fun PlayerContent(
             row is PlayerContentRow.Unit && req.itemId in row.unit.leafIds
         }
         if (idx >= 0) {
-            val scrollIdx = if (idx > 0 && currentRows[idx - 1] is PlayerContentRow.Header) idx - 1 else idx
+            var scrollIdx = idx
+            while (scrollIdx > 0 && currentRows[scrollIdx - 1] is PlayerContentRow.Header) {
+                scrollIdx -= 1
+            }
             programmaticScrollDepth += 1
             try {
                 listState.animateScrollToItem(scrollIdx)
@@ -260,8 +426,7 @@ internal fun PlayerContent(
         }
     }
 
-    LaunchedEffect(listState, activePartId) {
-        val partId = activePartId ?: return@LaunchedEffect
+    LaunchedEffect(listState, contentScopeKey) {
         var sawUserScroll = false
         snapshotFlow {
             listState.isScrollInProgress to (programmaticScrollDepth == 0)
@@ -276,15 +441,18 @@ internal fun PlayerContent(
                     }
                 } else if (sawUserScroll && programmaticScrollDepth == 0) {
                     sawUserScroll = false
-                    val currentRows = latestRows
-                    val firstIndex = listState.firstVisibleItemIndex
-                    val visibleUnit = (firstIndex until currentRows.size)
-                        .asSequence()
-                        .mapNotNull { currentRows.getOrNull(it) as? PlayerContentRow.Unit }
-                        .firstOrNull()
-                    val leafId = visibleUnit?.unit?.leafItems?.firstOrNull()?.itemId
-                    if (leafId != null) {
-                        latestOnVisibleItemChanged(partId, leafId)
+                    val layoutInfo = listState.layoutInfo
+                    val visibleItems = layoutInfo.visibleItemsInfo.map { info ->
+                        VisibleRowInfo(index = info.index, offset = info.offset, size = info.size)
+                    }
+                    val resolved = resolveVisibleContentPosition(
+                        visibleItems = visibleItems,
+                        rows = latestRows,
+                        viewportStartOffset = layoutInfo.viewportStartOffset,
+                        fallbackPartId = latestActivePartId,
+                    )
+                    if (resolved != null) {
+                        latestOnVisibleItemChanged(resolved.partId, resolved.itemId)
                     }
                 }
             }
@@ -319,6 +487,13 @@ internal fun PlayerContent(
 
                 is PlayerContentRow.Unit -> {
                     val unit = row.unit
+                    val unitPartId = unit.partId ?: activePartId
+                    val unitPartEditable = if (unitPartId != null) {
+                        unitPartId in ui.editablePartIds
+                    } else {
+                        ui.canEdit
+                    }
+                    val unitCanUseAttachments = unitPartEditable && ui.canUseAttachments
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -326,17 +501,19 @@ internal fun PlayerContent(
                     ) {
                         when (val qItem = unit.questionItem) {
                             is QuestionItem.QuestionSet -> {
+                                val setEditable = unitPartEditable &&
+                                    unit.leafIds.any { answers[it]?.sync != AnswerSyncStatus.Locked }
                                 PlayerQuestionSetRow(
                                     unit = unit,
                                     questionItem = qItem,
                                     hasAttachments = row.hasAttachments,
                                     answersSnapshot = answersSnapshot,
-                                    questionMode = ui.questionMode,
-                                    canEdit = ui.canEdit,
-                                    canUseAttachments = ui.canUseAttachments,
+                                    questionMode = if (setEditable) QuestionMode.Answering else QuestionMode.Locked,
+                                    canEdit = setEditable,
+                                    canUseAttachments = setEditable && unitCanUseAttachments,
                                     forceTwoColumn = ui.layout == PlayerLayout.Wide,
                                     attempt = attempt,
-                                    activePartId = activePartId,
+                                    partId = unitPartId,
                                     attachmentHost = attachmentHost,
                                     assets = assets,
                                     formulaEngine = resolvedFormulaEngine,
@@ -348,6 +525,7 @@ internal fun PlayerContent(
                             else -> {
                                 val leafId = unit.parentItem.itemId
                                 val localAns = leafId?.let { answers[it] }
+                                val leafEditable = unitPartEditable && localAns?.sync != AnswerSyncStatus.Locked
                                 PlayerLeafUnitRow(
                                     unit = unit,
                                     questionItem = qItem,
@@ -355,11 +533,11 @@ internal fun PlayerContent(
                                     leafId = leafId,
                                     answer = localAns?.value,
                                     flagged = localAns?.flagged == true,
-                                    questionMode = ui.questionMode,
-                                    canEdit = ui.canEdit,
-                                    canUseAttachments = ui.canUseAttachments,
+                                    questionMode = if (leafEditable) QuestionMode.Answering else QuestionMode.Locked,
+                                    canEdit = leafEditable,
+                                    canUseAttachments = leafEditable && unitCanUseAttachments,
                                     attempt = attempt,
-                                    activePartId = activePartId,
+                                    partId = unitPartId,
                                     attachmentHost = attachmentHost,
                                     assets = assets,
                                     formulaEngine = resolvedFormulaEngine,
@@ -367,6 +545,62 @@ internal fun PlayerContent(
                                     onFlag = onFlag,
                                 )
                             }
+                        }
+                    }
+                }
+
+                is PlayerContentRow.InlineChoice -> {
+                    val panel = ui.inlineChoicePanels[row.partId]
+                    if (panel != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(PlayerTestTags.inlineChoicePanel(row.partId.toString())),
+                        ) {
+                            PartChoicePanel(
+                                panel = panel,
+                                onSelectOption = { code ->
+                                    if (!panel.isLocked) {
+                                        onSelectChoiceOption(panel.partId, code)
+                                    }
+                                },
+                                onToggleSubject = { code ->
+                                    if (!panel.isLocked) {
+                                        onToggleChoiceSubject(panel.partId, code, panel.requiredSubjectCount)
+                                    }
+                                },
+                                onConfirm = {
+                                    val code = panel.selectedOptionCode
+                                    if (!code.isNullOrBlank()) {
+                                        onConfirmPartChoice(
+                                            panel.partId,
+                                            code,
+                                            panel.selectedSubjectCodes,
+                                        )
+                                    }
+                                },
+                                onRetryLoadOptions = onRetryLoadChoiceOptions,
+                                onBackToMyExams = onBackToMyExams,
+                                embedded = true,
+                            )
+                        }
+                    }
+                }
+
+                is PlayerContentRow.InlineGeneration -> {
+                    val panel = ui.inlineGenerationPanels[row.partId]
+                    if (panel != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(PlayerTestTags.inlineGenerationPanel(row.partId.toString())),
+                        ) {
+                            GenerationPanel(
+                                panel = panel,
+                                onRetry = { onRetryGeneration(panel.partId) },
+                                busyNoticeDelayMs = busyNoticeDelayMs,
+                                embedded = true,
+                            )
                         }
                     }
                 }
@@ -388,7 +622,7 @@ private fun PlayerLeafUnitRow(
     canEdit: Boolean,
     canUseAttachments: Boolean,
     attempt: AttemptStateResponse?,
-    activePartId: PartId?,
+    partId: PartId?,
     attachmentHost: PlayerAttachmentHost?,
     assets: AttemptAssetSource?,
     formulaEngine: FormulaEngine,
@@ -412,11 +646,11 @@ private fun PlayerLeafUnitRow(
     val attachmentSlot = if (!hasAttachments || attachmentHost == null || attempt == null) {
         null
     } else {
-        remember(attachmentHost, attempt, activePartId, unit.key, canUseAttachments) {
+        remember(attachmentHost, attempt, partId, unit.key, canUseAttachments) {
             buildAttachmentSlot(
                 host = attachmentHost,
                 attempt = attempt,
-                partId = activePartId,
+                partId = partId,
                 item = unit.parentItem,
                 isReadOnly = !canUseAttachments,
             )
@@ -455,7 +689,7 @@ private fun PlayerQuestionSetRow(
     canUseAttachments: Boolean,
     forceTwoColumn: Boolean,
     attempt: AttemptStateResponse?,
-    activePartId: PartId?,
+    partId: PartId?,
     attachmentHost: PlayerAttachmentHost?,
     assets: AttemptAssetSource?,
     formulaEngine: FormulaEngine,
@@ -504,11 +738,11 @@ private fun PlayerQuestionSetRow(
     val attachmentSlot = if (!hasAttachments || attachmentHost == null || attempt == null) {
         null
     } else {
-        remember(attachmentHost, attempt, activePartId, unit.key, canUseAttachments) {
+        remember(attachmentHost, attempt, partId, unit.key, canUseAttachments) {
             buildAttachmentSlot(
                 host = attachmentHost,
                 attempt = attempt,
-                partId = activePartId,
+                partId = partId,
                 item = unit.parentItem,
                 childItems = unit.childItems,
                 isReadOnly = !canUseAttachments,
@@ -611,6 +845,52 @@ private fun GroupHeaderCard(
     val locale = LocalAppLocale.current
 
     when (header) {
+        is UnitGroupHeader.Part -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(GroupHeaderShape)
+                    .background(colors.primaryContainer)
+                    .border(1.dp, colors.primaryFill.copy(alpha = 0.3f), GroupHeaderShape)
+                    .semantics(mergeDescendants = true) {}
+                    .testTag(PlayerTestTags.partHeader(header.partId.toString()))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = header.name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = colors.primaryText,
+                    modifier = Modifier.semantics { heading() },
+                )
+                if (header.fromDisplayNo != null && header.toDisplayNo != null && header.questionCount > 0) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.attempt_subjects_range,
+                                header.fromDisplayNo,
+                                header.toDisplayNo,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary,
+                        )
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.attempt_subjects_questionCount,
+                                header.questionCount,
+                                header.questionCount,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            }
+        }
+
         is UnitGroupHeader.Segment -> {
             val title = if (header.isUngrouped) {
                 stringResource(R.string.attempt_segments_ungrouped)

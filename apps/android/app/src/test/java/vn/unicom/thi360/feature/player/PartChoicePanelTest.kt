@@ -65,18 +65,10 @@ class PartChoicePanelTest {
                     localUi = localUi,
                     partChoiceLoad = LoadState.Loaded(metadata),
                     onSelectChoiceOption = { partId, code ->
-                        localUi = localUi.copy(
-                            choiceDraftPartId = partId.toString(),
-                            choiceDraft = PartChoiceDraft(optionCode = code, subjectCodes = emptyList()),
-                        )
+                        localUi = localUi.withChoiceOption(partId.toString(), code)
                     },
                     onToggleChoiceSubject = { partId, subjCode, maxSelect ->
-                        val cur = localUi.choiceDraft.subjectCodes
-                        val next = if (subjCode in cur) cur - subjCode else if (cur.size < maxSelect) cur + subjCode else cur
-                        localUi = localUi.copy(
-                            choiceDraftPartId = partId.toString(),
-                            choiceDraft = localUi.choiceDraft.copy(subjectCodes = next),
-                        )
+                        localUi = localUi.withToggledChoiceSubject(partId.toString(), subjCode, maxSelect)
                     },
                     onConfirmPartChoice = { _, code, subjs ->
                         confirmCalls += 1

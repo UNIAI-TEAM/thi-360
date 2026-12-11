@@ -6,6 +6,7 @@ struct GenerationPanel: View {
     let panel: GenerationPanelUI
     let locale: AppLocale
     let busyNoticeDelay: Duration
+    let isEmbedded: Bool
     let onRetry: () -> Void
 
     @Environment(\.brandPalette) private var palette
@@ -17,28 +18,44 @@ struct GenerationPanel: View {
         panel: GenerationPanelUI,
         locale: AppLocale,
         busyNoticeDelay: Duration = GenerationPanel.defaultBusyNoticeDelay,
+        isEmbedded: Bool = false,
         onRetry: @escaping () -> Void
     ) {
         self.panel = panel
         self.locale = locale
         self.busyNoticeDelay = busyNoticeDelay
+        self.isEmbedded = isEmbedded
         self.onRetry = onRetry
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if panel.isFailed {
-                    failedCard
-                } else {
-                    generatingCard
+        Group {
+            if isEmbedded {
+                VStack(spacing: 16) {
+                    if panel.isFailed {
+                        failedCard
+                    } else {
+                        generatingCard
+                    }
                 }
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+            } else {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        if panel.isFailed {
+                            failedCard
+                        } else {
+                            generatingCard
+                        }
+                    }
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity)
+                    .padding(20)
+                }
+                .background(palette.bgPageColor)
             }
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
-            .padding(20)
         }
-        .background(palette.bgPageColor)
         .task(id: "\(panel.partId)::\(panel.isFailed)") {
             showBusyNotice = false
             guard !panel.isFailed else { return }

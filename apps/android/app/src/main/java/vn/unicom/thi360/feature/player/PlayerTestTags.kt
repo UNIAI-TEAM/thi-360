@@ -72,8 +72,11 @@ object PlayerTestTags {
     const val CONTENT_EMPTY = "player_content_empty"
     fun contentUnit(unitKey: String): String = "player_content_unit_$unitKey"
     fun contentItem(itemId: String): String = "player_content_item_$itemId"
+    fun partHeader(partId: String): String = "player_part_header_$partId"
     fun segmentHeader(key: String): String = "player_segment_header_$key"
     fun subjectHeader(key: String): String = "player_subject_header_$key"
+    fun inlineChoicePanel(partId: String): String = "player_inline_choice_panel_$partId"
+    fun inlineGenerationPanel(partId: String): String = "player_inline_generation_panel_$partId"
 
     const val CHOICE_PANEL = "player_choice_panel"
     const val CHOICE_TIMER = "player_choice_timer"
