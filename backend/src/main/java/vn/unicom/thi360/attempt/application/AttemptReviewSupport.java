@@ -46,12 +46,19 @@ final class AttemptReviewSupport {
     }
 
     static ReviewGate evaluateReviewGate(Attempt attempt, List<AttemptItem> allItems) {
+        return evaluateReviewGate(attempt, allItems, Set.of());
+    }
+
+    static ReviewGate evaluateReviewGate(
+            Attempt attempt, List<AttemptItem> allItems, Set<UUID> preliminaryItemIds) {
         if (!isReviewableState(attempt.getState())) {
             return new ReviewGate.NotFinished();
         }
         List<AttemptItem> inScope = filterStudentVisibleItems(allItems);
         boolean partialPending = attempt.getState() == AttemptState.PENDING_REVIEW;
-        List<AttemptItem> visible = partialPending ? filterAutoGradedForPendingReview(inScope) : inScope;
+        List<AttemptItem> visible = partialPending
+                ? filterAutoGradedForPendingReview(inScope, preliminaryItemIds)
+                : inScope;
         return new ReviewGate.Reviewable(visible, partialPending);
     }
 
@@ -98,27 +105,42 @@ final class AttemptReviewSupport {
     }
 
     static List<AttemptItem> filterAutoGradedForPendingReview(List<AttemptItem> items) {
-        Set<UUID> nonPendingParents = new HashSet<>();
+        return filterAutoGradedForPendingReview(items, Set.of());
+    }
+
+    static List<AttemptItem> filterAutoGradedForPendingReview(
+            List<AttemptItem> items, Set<UUID> preliminaryItemIds) {
+        Set<UUID> safePreliminaryIds = preliminaryItemIds == null ? Set.of() : preliminaryItemIds;
+        Set<UUID> visibleParents = new HashSet<>();
         for (AttemptItem item : items) {
-            if (item.getParentItemId() != null
-                    && item.getOutcome() != null
-                    && item.getOutcome() != ItemOutcome.PENDING_REVIEW) {
-                nonPendingParents.add(item.getParentItemId());
+            if (item.getParentItemId() != null && isVisibleDuringPendingReview(item, safePreliminaryIds)) {
+                visibleParents.add(item.getParentItemId());
             }
         }
         List<AttemptItem> filtered = new ArrayList<>(items.size());
         for (AttemptItem item : items) {
             if (item.getQuestionType() == QuestionType.QUESTION_SET) {
-                if (nonPendingParents.contains(item.getId())) {
+                if (visibleParents.contains(item.getId())) {
                     filtered.add(item);
                 }
                 continue;
             }
-            if (item.getOutcome() != null && item.getOutcome() != ItemOutcome.PENDING_REVIEW) {
+            if (isVisibleDuringPendingReview(item, safePreliminaryIds)) {
                 filtered.add(item);
             }
         }
         return filtered;
+    }
+
+    private static boolean isVisibleDuringPendingReview(AttemptItem item, Set<UUID> preliminaryItemIds) {
+        if (item.getOutcome() == null) {
+            return false;
+        }
+        if (item.getOutcome() != ItemOutcome.PENDING_REVIEW) {
+            return true;
+        }
+        return item.getQuestionType() == QuestionType.ESSAY
+                && preliminaryItemIds.contains(item.getId());
     }
 
     static Map<VersionKey, JsonNode> loadSnapshots(

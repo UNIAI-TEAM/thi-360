@@ -37,6 +37,8 @@ import vn.unicom.thi360.attempt.api.AttemptResultResponse.AttemptEvaluationView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.AttemptLevelView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.AttemptQuestionTypeStatView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.PartResultView;
+import vn.unicom.thi360.attempt.api.AttemptResultResponse.PreliminaryItemView;
+import vn.unicom.thi360.attempt.api.AttemptResultResponse.PreliminaryResultView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.SegmentResultView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.SubjectResultView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.UnitStatsView;
@@ -63,12 +65,14 @@ import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewStatementView;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewTrueFalseKey;
 import vn.unicom.thi360.attempt.api.ScoringPresentation;
 import vn.unicom.thi360.attempt.application.AttemptReviewSupport.ReviewGate;
+import vn.unicom.thi360.attempt.application.result.PreliminaryScore;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptEventType;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.EndReason;
+import vn.unicom.thi360.attempt.domain.EssayAiDraftRecord;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
 import vn.unicom.thi360.attempt.domain.grading.ScoreAggregator;
 import vn.unicom.thi360.attempt.domain.grading.ScoreAggregator.AggregatedScore;
@@ -82,6 +86,7 @@ import vn.unicom.thi360.attempt.domain.grading.ScoreAggregator.VactSubsectionBre
 import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
+import vn.unicom.thi360.attempt.infrastructure.EssayAiDraftRepository;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
@@ -123,9 +128,45 @@ public class AttemptResultService {
     private final MessageSource messageSource;
     private final TransactionTemplate readOnlyTx;
     private final AttemptSegmentResultBuilder segmentResultBuilder;
+    private final EssayAiDraftRepository essayAiDraftRepository;
 
     private record SubjectCatalog(
             Map<String, String> namesByCode, Map<UUID, CatalogItemView> itemsById) {}
+
+    public AttemptResultService(
+            AttemptAccessGate accessGate,
+            AttemptGuard attemptGuard,
+            AttemptRepository attempts,
+            AttemptPartRepository attemptPartRepository,
+            AttemptItemRepository attemptItemRepository,
+            AttemptEventRepository attemptEventRepository,
+            QuestionSourcePort questionSourcePort,
+            QuestionAttachmentPort questionAttachmentPort,
+            QuestionLevelLookup questionLevelLookup,
+            PublishedExamPort publishedExamPort,
+            CatalogLookup catalogLookup,
+            AttemptQuestionSanitizer sanitizer,
+            MessageSource messageSource,
+            PlatformTransactionManager transactionManager,
+            AttemptSegmentResultBuilder segmentResultBuilder) {
+        this(
+                accessGate,
+                attemptGuard,
+                attempts,
+                attemptPartRepository,
+                attemptItemRepository,
+                attemptEventRepository,
+                questionSourcePort,
+                questionAttachmentPort,
+                questionLevelLookup,
+                publishedExamPort,
+                catalogLookup,
+                sanitizer,
+                messageSource,
+                transactionManager,
+                segmentResultBuilder,
+                null);
+    }
 
     @Autowired
     public AttemptResultService(
@@ -143,7 +184,8 @@ public class AttemptResultService {
             AttemptQuestionSanitizer sanitizer,
             MessageSource messageSource,
             PlatformTransactionManager transactionManager,
-            AttemptSegmentResultBuilder segmentResultBuilder) {
+            AttemptSegmentResultBuilder segmentResultBuilder,
+            EssayAiDraftRepository essayAiDraftRepository) {
         this.accessGate = Objects.requireNonNull(accessGate);
         this.attemptGuard = Objects.requireNonNull(attemptGuard);
         this.attempts = Objects.requireNonNull(attempts);
@@ -160,6 +202,7 @@ public class AttemptResultService {
         this.readOnlyTx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         this.readOnlyTx.setReadOnly(true);
         this.segmentResultBuilder = Objects.requireNonNull(segmentResultBuilder);
+        this.essayAiDraftRepository = essayAiDraftRepository;
     }
 
     public AttemptResultResponse getResult(UUID attemptId) {
@@ -241,6 +284,9 @@ public class AttemptResultService {
                     null,
                     null,
                     scoringPresentation,
+                    null,
+                    null,
+                    Boolean.FALSE,
                     null);
         }
 
@@ -250,7 +296,8 @@ public class AttemptResultService {
         Optional<PublishedVersion> publishedVersion = rawPublished != null ? rawPublished : Optional.empty();
         List<SectionInput> sections = extractVactSections(attempt, publishedVersion);
 
-        AggregatedScore aggregated = ScoreAggregator.aggregate(toScoreInput(attempt, parts, items, sections));
+        ScoreAggregator.Input baseScoreInput = toScoreInput(attempt, parts, items, sections);
+        AggregatedScore aggregated = ScoreAggregator.aggregate(baseScoreInput);
         boolean pendingReview = attempt.getState() == AttemptState.PENDING_REVIEW;
         boolean regrading = attempt.isRegrading();
 
@@ -312,6 +359,26 @@ public class AttemptResultService {
                 ? attempts.displayedRevision(attemptId, attempt.getGrantId(), attempt.getGradedAt(), attempt.getVersion()).orElse(null)
                 : null;
         AttemptEvaluationView evaluation = buildEvaluation(attempt, items);
+
+        PreliminaryResultView preliminaryView = null;
+        boolean essayAiPending = false;
+        if (pendingReview && !regrading && essayAiDraftRepository != null) {
+            List<EssayAiDraftRecord> drafts = loadPendingEssayDrafts(items);
+            essayAiPending = PreliminaryScore.hasGeneratingDraft(attempt, items, drafts);
+            Set<UUID> showableIds = PreliminaryScore.showablePendingEssayIds(attempt, items, drafts);
+            if (!showableIds.isEmpty()) {
+                Map<UUID, AttemptItem> itemsById = indexItemsById(items);
+                List<AttemptItem> showableItems = items.stream()
+                        .filter(i -> showableIds.contains(i.getId()))
+                        .toList();
+                Map<VersionKey, JsonNode> snapshots = AttemptReviewSupport.loadSnapshots(
+                        showableItems, itemsById, attemptItemRepository, questionSourcePort);
+                preliminaryView = PreliminaryScore.of(attempt, items, drafts, snapshots, baseScoreInput)
+                        .map(PreliminaryScore.Preliminary::toView)
+                        .orElse(null);
+            }
+        }
+
         return new AttemptResultResponse(
                 attempt.getId(),
                 revisionId,
@@ -352,7 +419,10 @@ public class AttemptResultService {
                 vactViews,
                 segmentViews,
                 scoringPresentation,
-                evaluation);
+                evaluation,
+                preliminaryView,
+                essayAiPending,
+                null);
     }
 
     private AttemptEvaluationView buildEvaluation(Attempt attempt, List<AttemptItem> items) {
@@ -489,7 +559,25 @@ public class AttemptResultService {
             partById.put(p.getId(), p);
         }
 
-        ReviewGate gate = AttemptReviewSupport.evaluateReviewGate(attempt, allItems);
+        Map<UUID, EssayAiDraftRecord> showableDraftsByItemId = Map.of();
+        if (attempt.getState() == AttemptState.PENDING_REVIEW
+                && !attempt.isRegrading()
+                && essayAiDraftRepository != null) {
+            List<EssayAiDraftRecord> drafts = loadPendingEssayDrafts(allItems);
+            Set<UUID> showableIds = PreliminaryScore.showablePendingEssayIds(attempt, allItems, drafts);
+            if (!showableIds.isEmpty()) {
+                Map<UUID, EssayAiDraftRecord> map = new HashMap<>(showableIds.size() * 2);
+                for (EssayAiDraftRecord draft : drafts) {
+                    if (draft != null && showableIds.contains(draft.getItemId())) {
+                        map.put(draft.getItemId(), draft);
+                    }
+                }
+                showableDraftsByItemId = map;
+            }
+        }
+
+        ReviewGate gate = AttemptReviewSupport.evaluateReviewGate(
+                attempt, allItems, showableDraftsByItemId.keySet());
         if (!(gate instanceof ReviewGate.Reviewable reviewable)) {
             throw new ConflictException(
                     "REVIEW_NOT_AVAILABLE",
@@ -525,7 +613,13 @@ public class AttemptResultService {
             }
             AttemptPart part = partById.get(item.getPartId());
             itemViews.add(toReviewItemView(
-                    attempt, part, item, snapshot, attachmentsByVersion.get(key), reviewable));
+                    attempt,
+                    part,
+                    item,
+                    snapshot,
+                    attachmentsByVersion.get(key),
+                    reviewable,
+                    showableDraftsByItemId.get(item.getId())));
         }
 
         AggregatedScore agg = ScoreAggregator.aggregate(
@@ -578,7 +672,8 @@ public class AttemptResultService {
             AttemptItem item,
             JsonNode snapshot,
             List<Attachment> resolvedAttachments,
-            ReviewGate.Reviewable reviewable) {
+            ReviewGate.Reviewable reviewable,
+            EssayAiDraftRecord preliminaryDraft) {
         UUID attemptId = attempt.getId();
         String content = sanitizer.rewriteAssetUrls(attemptId, textOrNull(snapshot, "content"));
         List<ReviewAttachmentView> attachments = projectAttachments(attemptId, snapshot, resolvedAttachments);
@@ -604,9 +699,14 @@ public class AttemptResultService {
                 solution = rewriteSolutionAssetUrls(attemptId, rawSolution);
             }
             if (type == QuestionType.ESSAY && item.getOutcome() != ItemOutcome.BLANK) {
-                essayFeedback = projectEssayFeedback(item);
+                essayFeedback = projectEssayFeedback(item, snapshot);
             }
         }
+
+        PreliminaryItemView preliminary = (item.getOutcome() == ItemOutcome.PENDING_REVIEW
+                        && PreliminaryScore.isShowable(preliminaryDraft))
+                ? PreliminaryScore.toItemView(item, preliminaryDraft.getDraft(), snapshot)
+                : null;
 
         return new ReviewItemView(
                 item.getId(),
@@ -631,7 +731,8 @@ public class AttemptResultService {
                 gradingDetail,
                 expectedAnswer,
                 solution,
-                essayFeedback);
+                essayFeedback,
+                preliminary);
     }
 
     private static ReviewGradingDetail projectGradingDetail(AttemptItem item) {
@@ -820,7 +921,7 @@ public class AttemptResultService {
         };
     }
 
-    private ReviewEssayFeedback projectEssayFeedback(AttemptItem item) {
+    private ReviewEssayFeedback projectEssayFeedback(AttemptItem item, JsonNode snapshot) {
         if (item.getEarnedPoints() == null) {
             return null;
         }
@@ -832,19 +933,41 @@ public class AttemptResultService {
                 comment = c;
             }
             if (detail.get("criteria") instanceof List<?> rawList) {
+                Map<String, PreliminaryScore.ScaledCriterion> scaled =
+                        PreliminaryScore.scaledCriteriaById(item.getPointsMax(), snapshot);
                 List<ReviewEssayCriterionScore> parsed = new ArrayList<>(rawList.size());
                 for (Object o : rawList) {
                     if (o instanceof Map<?, ?> m) {
                         String id = m.get("id") != null ? m.get("id").toString() : null;
                         BigDecimal pts = toBigDecimalOrNull(m.get("points"));
                         String critComment = m.get("comment") != null ? m.get("comment").toString() : null;
-                        parsed.add(new ReviewEssayCriterionScore(id, pts, critComment));
+                        PreliminaryScore.ScaledCriterion meta = id != null ? scaled.get(id) : null;
+                        parsed.add(new ReviewEssayCriterionScore(
+                                id, pts, critComment, meta != null ? meta.max() : null));
                     }
                 }
                 criteria = parsed;
             }
         }
         return new ReviewEssayFeedback(item.getEarnedPoints(), comment, criteria);
+    }
+
+    private List<EssayAiDraftRecord> loadPendingEssayDrafts(List<AttemptItem> items) {
+        List<AttemptItem> pendingEssays = PreliminaryScore.pendingEssayItems(items);
+        if (pendingEssays.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> pendingIds = pendingEssays.stream().map(AttemptItem::getId).toList();
+        List<EssayAiDraftRecord> drafts = essayAiDraftRepository.findAllByItemIdIn(pendingIds);
+        return drafts == null ? List.of() : drafts;
+    }
+
+    private static Map<UUID, AttemptItem> indexItemsById(List<AttemptItem> items) {
+        Map<UUID, AttemptItem> byId = new HashMap<>(items.size() * 2);
+        for (AttemptItem item : items) {
+            byId.put(item.getId(), item);
+        }
+        return byId;
     }
 
     /** Rewrites admin/placeholder asset URLs inside solution HTML to solution-assets endpoint (BS §15). */
