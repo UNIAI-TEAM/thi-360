@@ -55,7 +55,6 @@ import vn.unicom.thi360.core.config.SupportContact
 import vn.unicom.thi360.core.network.generated.model.AfterStartChoiceView
 import vn.unicom.thi360.core.network.generated.model.AttemptPrepareResponse
 import vn.unicom.thi360.core.network.generated.model.ListeningPolicyView
-import vn.unicom.thi360.core.network.generated.model.OmittedGroupView
 import vn.unicom.thi360.core.network.generated.model.PreparePartView
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.theme.LocalAppLocale
@@ -1046,13 +1045,6 @@ private fun StructureCard(
                 statusColors = statusColors,
             )
         }
-
-        if (response.omittedGroups.isNotEmpty()) {
-            OmittedGroupsBox(
-                groups = response.omittedGroups,
-                locale = locale,
-            )
-        }
     }
 }
 
@@ -1192,46 +1184,6 @@ private fun ListeningPolicyBox(
                     text = fullText,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OmittedGroupsBox(
-    groups: List<OmittedGroupView>,
-    locale: AppLocale,
-) {
-    val colors = Thi360Theme.colors
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = colors.bgPage,
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {}
-            .testTag(PrepareTestTags.OMITTED_GROUPS_SECTION),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.prepare_omittedGroupsLabel),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                color = colors.textSecondary,
-            )
-            groups.forEach { group ->
-                val name = group.name.orEmpty()
-                val pointsSuffix = group.points?.let { pts ->
-                    " · ${stringResource(R.string.prepare_units_points, formatPreparePoints(pts, locale))}"
-                }.orEmpty()
-                Text(
-                    text = "• $name$pointsSuffix",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMuted,
                 )
             }
         }

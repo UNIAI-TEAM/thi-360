@@ -46,7 +46,6 @@
     <string name="prepare_listeningPolicy_maxPlays">Mỗi tệp âm thanh được nghe tối đa %1$d lần.</string>
     <string name="prepare_listeningPolicy_noSeek">Không có thanh tua, không tạm dừng và không đổi tốc độ phát.</string>
 
-    <string name="prepare_omittedGroupsLabel">Nhóm tự luận tạm lược khỏi đề tự động:</string>
 
     <string name="prepare_afterStartChoices_title">Lựa chọn sẽ gặp trong bài</string>
     <string name="prepare_afterStartChoices_chooseSubjects" tools:ignore="PluralsCandidate">chọn đúng %1$d trong %2$d môn</string>

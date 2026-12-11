@@ -30,12 +30,12 @@ const rules = [
   [/^Thi360\/Features\/History\/UI\/HistoryScreen\.swift$/, 'history'],
   [/^Thi360\/Features\/Orders\/UI\/OrderDetailView\.swift$/, 'order'],
   [/^Thi360\/Features\/Result\/(?:Domain\/ResultModels|UI\/ResultView)\.swift$|^Thi360Tests\/(?:AttemptEngine\/SaveResultTests|Player\/PlayerRouteTests)\.swift$/, 'result'],
-  [/^Thi360\/Features\/Prepare\/(?:PrepareAPI|PrepareDomain|PrepareViewModel|StartCommand|StartContextStore|Waiting\/WaitingRetry)\.swift$|^Thi360Tests\/Prepare\/(?:AutoRetryTestSupport|PrepareViewTests|WaitingPollerTests)\.swift$/, 'prepare'],
+  [/^Thi360\/Features\/Prepare\/(?:PrepareAPI|PrepareDomain|PrepareSectionsView|PrepareViewModel|StartCommand|StartContextStore|Waiting\/WaitingRetry)\.swift$|^Thi360\/Resources\/Prepare\.xcstrings$|^Thi360Tests\/Prepare\/(?:AutoRetryTestSupport|PrepareViewTests|WaitingPollerTests)\.swift$/, 'prepare'],
   [/^Thi360\/Shell\/Routes\/(?:AppRoute|AppRouteView|AppRouter\+Open|OrderRoutes|ResultRoutes|SupportRoutes)\.swift$|^Thi360UITests\/Base\/(?:PrivacyShieldPortalRoutesUITests|TabBackStackUITests)\.swift$/, 'routes'],
   [/^Thi360Tests\/Session\/ContractFixturesTests\.swift$/, 'support prepare network result'],
 ];
-const fixture = /^(?:support-[\w-]+|evidence-[\w-]+|attempts-start-409-preparation-stale|entitlements-prepare-[\w-]+)\.json$/;
-const schemas = new Set('PagePublicMessage VisibleFile MessageReceipt SourceRef SupportIntakeState CreateTicket PageTicketReceipt AttemptPrepareResponse AddMessage AttemptResultResponse SupportUploadStatus TicketReceipt StartAttemptRequest TicketView PublicMessage PageTicketView'.split(' '));
+const fixture = /^(?:support-[\w-]+|evidence-[\w-]+|attempts-start-409-preparation-stale|entitlements-prepare-[\w-]+|storefront-products-detail-[\w-]+)\.json$/;
+const schemas = new Set('PagePublicMessage VisibleFile MessageReceipt SourceRef SupportIntakeState CreateTicket PageTicketReceipt AttemptPrepareResponse AddMessage AttemptResultResponse SupportUploadStatus TicketReceipt StartAttemptRequest TicketView PublicMessage PageTicketView ProductDetail OmittedGroupView OmittedEssayGroup'.split(' '));
 const changedKeys = (a,b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => !equal(a[k], b[k]));
 const revisionExample = /^api\/attempts-result-200-(?:compensated|scored|system-fault|vact|zero-score)\.json$/;
 function addsOfficialRevision(pair) {
@@ -87,7 +87,7 @@ export function select(paths, readPair) {
         add('support prepare');
       } else if (/^evidence\/(?:\.gitattributes|sample\.(?:jpeg|pdf|png))$/.test(rel)) add('support');
       else if (revisionExample.test(rel) && addsOfficialRevision(readPair(file))) add('result resultExamples history');
-      else if (rel.startsWith('api/') && fixture.test(rel.slice(4))) add(rel.startsWith('api/attempts-') || rel.startsWith('api/entitlements-')?'prepare':'support');
+      else if (rel.startsWith('api/') && fixture.test(rel.slice(4))) add(rel.startsWith('api/attempts-') || rel.startsWith('api/entitlements-') || rel.startsWith('api/storefront-products-detail-')?'prepare':'support');
       else return {fallback:file};
     }
   }

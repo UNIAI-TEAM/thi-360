@@ -216,7 +216,7 @@ final class PrepareViewTests: XCTestCase {
     }
 
     func testStructureBlock() throws {
-        // Plan A6 derivation: reverses `parts` order, appends unknown `answerFormats` code, sets `listeningPolicy` (`maxPlays: null, seekable: false`), and sets `omittedGroups` on certified `free-navigation` fixture.
+        // Plan A6 derivation: reverses `parts` order, appends unknown `answerFormats` code, and sets `listeningPolicy` (`maxPlays: null, seekable: false`) on certified `free-navigation` fixture.
         let (_, freeResp) = try PrepareTestFixtures.mutatePrepare(variant: "free-navigation") { root in
             root["timing"] = "PER_PART"
             root["navigationMode"] = "FREE"
@@ -228,10 +228,6 @@ final class PrepareViewTests: XCTestCase {
             root["parts"] = parts
             root["answerFormats"] = ["SINGLE_CHOICE", "MATCHING", "CUSTOM_FORMAT_X"]
             root["listeningPolicy"] = ["maxPlays": NSNull(), "seekable": false]
-            root["omittedGroups"] = [
-                ["name": "Nhóm tự luận có điểm", "points": 2.5],
-                ["name": "Nhóm tự luận không điểm", "points": NSNull()]
-            ]
         }
 
         do {
@@ -255,8 +251,6 @@ final class PrepareViewTests: XCTestCase {
                 s.listeningBody,
                 "Mỗi tệp âm thanh được nghe tối đa 2 lần. Không có thanh tua, không tạm dừng và không đổi tốc độ phát."
             )
-            XCTAssertEqual(s.omittedGroupsLabel, "Nhóm tự luận tạm lược khỏi đề tự động:")
-            XCTAssertEqual(s.omittedGroups, ["Nhóm tự luận có điểm · 2,5 điểm", "Nhóm tự luận không điểm"])
 
             let (window, _) = PrepareViewInspector.host(ScrollView { section })
             let (_, png) = try HostedViewInspector.renderPNG(window: window, size: CGSize(width: 390, height: 844))
@@ -267,17 +261,44 @@ final class PrepareViewTests: XCTestCase {
         let (_, perPartEmptyBlocks) = try PrepareTestFixtures.mutatePrepare(variant: "per-part") { root in
             root["answerFormats"] = []
             root["listeningPolicy"] = NSNull()
-            root["omittedGroups"] = []
         }
         let sPerPart = PrepareStructureSection(response: perPartEmptyBlocks, locale: .vi).rendered
         XCTAssertEqual(sPerPart.timingTitle, "Tính giờ từng phần")
         XCTAssertNil(sPerPart.answerFormatsLabel)
         XCTAssertNil(sPerPart.listeningTitle)
-        XCTAssertNil(sPerPart.omittedGroupsLabel)
 
         let shared = try PrepareTestFixtures.loadPrepareResponse(variant: "shared")
         let sShared = PrepareStructureSection(response: shared, locale: .vi).rendered
         XCTAssertEqual(sShared.timingTitle, "Một đồng hồ chung cho cả bài")
+    }
+
+    func testEssayGroupListedAsPart() throws {
+        let (_, essayResp) = try PrepareTestFixtures.mutatePrepare(variant: "shared") { root in
+            root["parts"] = [
+                [
+                    "partCode": "P1",
+                    "ord": 0,
+                    "name": "Phần I · Đọc hiểu",
+                    "required": true,
+                    "questionCount": 20,
+                    "maxPoints": 120
+                ],
+                [
+                    "partCode": "P2",
+                    "ord": 1,
+                    "name": "Phần IV · Viết",
+                    "required": true,
+                    "questionCount": 1,
+                    "maxPoints": 30
+                ]
+            ]
+            root["answerFormats"] = ["SINGLE_CHOICE", "ESSAY"]
+        }
+        let section = PrepareStructureSection(response: essayResp, locale: .vi)
+        let rendered = section.rendered
+        XCTAssertEqual(rendered.parts.count, 2)
+        XCTAssertEqual(rendered.parts[1].name, "Phần IV · Viết")
+        XCTAssertTrue(rendered.parts[1].metrics.contains("1 câu"), "Writing part must show its essay question count")
     }
 
     func testAfterStartChoices() throws {

@@ -25,3 +25,26 @@ test('unknown variants, changed scores, invalid revisions and replaced revisions
     [example('scored'),{...before,officialRevisionId:null},after],
   ]) assert.deepEqual(select([file],()=>pair(old,newer)),{fallback:file});
 });
+test('maps Prepare view, string catalog, storefront detail fixture, and removed essay schemas without fallback',()=>{
+  const oldSpec={paths:{},components:{schemas:{
+    AttemptPrepareResponse:{properties:{omittedGroups:{type:'array'}}},
+    ProductDetail:{properties:{omittedEssayGroups:{type:'array'}}},
+    OmittedGroupView:{type:'object'},
+    OmittedEssayGroup:{type:'object'},
+  }}};
+  const newSpec={paths:{},components:{schemas:{
+    AttemptPrepareResponse:{properties:{}},
+    ProductDetail:{properties:{}},
+  }}};
+  const oldFixture={code:'EXAM-1',omittedEssayGroups:[]};
+  const newFixture={code:'EXAM-1'};
+  const scope=select([
+    'apps/ios/Thi360/Features/Prepare/PrepareSectionsView.swift',
+    'apps/ios/Thi360/Resources/Prepare.xcstrings',
+    'contracts/mobile/openapi-mobile.json',
+    'contracts/mobile/api/storefront-products-detail-200-exam.json',
+  ],(file)=>file.endsWith('openapi-mobile.json')?pair(oldSpec,newSpec):file.endsWith('.json')?pair(oldFixture,newFixture):['','']);
+  assert.equal(scope.fallback,undefined);
+  assert.ok(scope.unit.includes('ContractFixturesTests'));
+  assert.ok(scope.unit.includes('PrepareViewTests'));
+});
