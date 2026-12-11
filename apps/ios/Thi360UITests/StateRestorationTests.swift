@@ -51,12 +51,16 @@ final class StateRestorationTests: XCTestCase {
 
             if app.otherElements["shell.layout.phoneTwoPaneBook"].exists {
                 let leftTabBar = app.otherElements["shell.duo.leftTabBar"]
-                XCTAssertTrue(leftTabBar.waitForExistence(timeout: 5), "iPhone regular book mode must render tab bar in left half")
-                XCTAssertLessThanOrEqual(
-                    leftTabBar.frame.maxX,
-                    app.windows.firstMatch.frame.midX + 2,
-                    "Left tab bar must remain within the left half of the two-pane book layout"
-                )
+                let sideTabBar = app.otherElements["shell.duo.sideTabBar"]
+                let hasTabBar = leftTabBar.waitForExistence(timeout: 5) || sideTabBar.exists
+                XCTAssertTrue(hasTabBar, "iPhone regular book mode must render a tab bar (left half, or side bar where the system places vertical bars)")
+                if leftTabBar.exists {
+                    XCTAssertLessThanOrEqual(
+                        leftTabBar.frame.maxX,
+                        app.windows.firstMatch.frame.midX + 2,
+                        "Left tab bar must remain within the left half of the two-pane book layout"
+                    )
+                }
             }
         } else {
             XCTAssertTrue(

@@ -127,12 +127,13 @@ final class MyExamsWideLayoutTests: XCTestCase {
 
         let myExamsNavs = MyExamsTestStackFactory.findNavigationControllers(in: duoController)
         XCTAssertEqual(myExamsNavs.count, 1, "MyExams on iPhone Duo unfolded must span both panes with 1 NavigationStack")
-        XCTAssertEqual(try XCTUnwrap(myExamsNavs.first?.view.bounds.width), duoSize.width, accuracy: 2.0)
+        // Simulator mở ngang có thể đặt cửa sổ theo kích thước scene, không theo duoSize; so với cửa sổ thật.
+        XCTAssertEqual(try XCTUnwrap(myExamsNavs.first?.view.bounds.width), duoWindow.bounds.width, accuracy: 2.0)
 
         duoRouter.switchTab(.history)
         HostedViewInspector.settle(window: duoWindow, seconds: 0.2)
         let historyNavs = MyExamsTestStackFactory.findNavigationControllers(in: duoController)
         XCTAssertEqual(historyNavs.count, 1, "History on iPhone Duo unfolded must span both panes with 1 NavigationStack")
-        XCTAssertEqual(try XCTUnwrap(historyNavs.first?.view.bounds.width), duoSize.width, accuracy: 2.0)
+        XCTAssertEqual(try XCTUnwrap(historyNavs.first?.view.bounds.width), duoWindow.bounds.width, accuracy: 2.0)
     }
 }

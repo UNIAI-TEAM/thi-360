@@ -42,7 +42,14 @@ struct AdaptiveShellView: View {
                 case .iPadSidebar:
                     iPadSidebarShell
                 case .phoneTwoPaneBook:
-                    phoneTwoPaneBookShell(totalWidth: proxy.size.width, fullWidthClass: widthClass)
+                    ToolbarVerticalEdgeReader { verticalBarEdge in
+                        phoneTwoPaneBookShell(
+                            totalWidth: proxy.size.width,
+                            fullWidthClass: widthClass,
+                            verticalBarEdge: verticalBarEdge,
+                            safeAreaInsets: proxy.safeAreaInsets
+                        )
+                    }
                 }
             }
             .environment(\.shellWidth, widthClass)
@@ -209,7 +216,35 @@ struct AdaptiveShellView: View {
     }
 
     @ViewBuilder
-    private func phoneTwoPaneBookShell(totalWidth: CGFloat, fullWidthClass: ShellWidth) -> some View {
+    private func phoneTwoPaneBookShell(
+        totalWidth: CGFloat,
+        fullWidthClass: ShellWidth,
+        verticalBarEdge: HorizontalEdge?,
+        safeAreaInsets: EdgeInsets
+    ) -> some View {
+        let showsBottomTabBar = verticalBarEdge == nil
+        let spansBothPanes = destinationSpansBothPanesOnPhoneBook(router.selectedDestination)
+        let showsSideTabBar = !spansBothPanes || router.path(for: router.selectedDestination).isEmpty
+        phoneTwoPaneBookPanes(
+            totalWidth: totalWidth,
+            fullWidthClass: fullWidthClass,
+            showsBottomTabBar: showsBottomTabBar
+        )
+        .duoSideTabBar(
+            edge: verticalBarEdge,
+            isVisible: showsSideTabBar,
+            safeAreaInsets: safeAreaInsets
+        ) {
+            duoTabBar(axis: .vertical)
+        }
+    }
+
+    @ViewBuilder
+    private func phoneTwoPaneBookPanes(
+        totalWidth: CGFloat,
+        fullWidthClass: ShellWidth,
+        showsBottomTabBar: Bool
+    ) -> some View {
         let halfWidth = Self.phoneBookHalfPaneWidth(totalWidth: totalWidth)
         let halfWidthClass = Self.phoneBookHalfPaneShellWidth(
             horizontalSizeClass: effectiveSizeClass,
@@ -233,9 +268,9 @@ struct AdaptiveShellView: View {
                     }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if router.path(for: router.selectedDestination).isEmpty {
+                if showsBottomTabBar, router.path(for: router.selectedDestination).isEmpty {
                     HStack(spacing: 0) {
-                        duoLeftTabBar
+                        duoTabBar(axis: .horizontal)
                             .padding(.horizontal, 12)
                             .padding(.top, 8)
                             .padding(.bottom, 12)
@@ -258,11 +293,13 @@ struct AdaptiveShellView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    duoLeftTabBar
-                        .padding(.horizontal, 12)
-                        .padding(.top, 8)
-                        .padding(.bottom, 12)
-                        .background(palette.bgPageColor)
+                    if showsBottomTabBar {
+                        duoTabBar(axis: .horizontal)
+                            .padding(.horizontal, 12)
+                            .padding(.top, 8)
+                            .padding(.bottom, 12)
+                            .background(palette.bgPageColor)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.bgPageColor)
@@ -643,8 +680,9 @@ struct AdaptiveShellView: View {
         }
     }
 
-    private var duoLeftTabBar: some View {
-        DuoLeftTabBar(
+    private func duoTabBar(axis: Axis) -> some View {
+        DuoTabBar(
+            axis: axis,
             selectedDestination: router.selectedDestination,
             locale: preferences.locale,
             onSelect: { destination in
@@ -654,7 +692,11 @@ struct AdaptiveShellView: View {
     }
 }
 
-private struct DuoLeftTabBar: View {
+/// Thanh điều hướng tự vẽ của bố cục hai nửa trên iPhone Duo.
+/// `.horizontal`: nằm ở đáy nửa trái (thiết bị không có thanh dọc).
+/// `.vertical`: nằm ở mép mà hệ thống dành cho thanh dọc (`toolbarVerticalEdge`), chỉ hiện biểu tượng.
+private struct DuoTabBar: View {
+    let axis: Axis
     let selectedDestination: Destination
     let locale: AppLocale
     let onSelect: (Destination) -> Void
@@ -663,8 +705,13 @@ private struct DuoLeftTabBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var indicatorNamespace
 
+    static let verticalBarWidth: CGFloat = 60
+
     var body: some View {
-        HStack(spacing: 4) {
+        let layout = axis == .horizontal
+            ? AnyLayout(HStackLayout(spacing: 4))
+            : AnyLayout(VStackLayout(spacing: 4))
+        layout {
             ForEach(Destination.allCases) { destination in
                 let isSelected = selectedDestination == destination
                 let title = ShellStrings.text(destination.titleKey, locale: locale)
@@ -675,10 +722,12 @@ private struct DuoLeftTabBar: View {
                     VStack(spacing: 3) {
                         Image(systemName: destination.symbolName)
                             .font(.system(size: 17, weight: isSelected ? .semibold : .regular))
-                        Text(title)
-                            .font(.caption2.weight(isSelected ? .semibold : .medium))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                        if axis == .horizontal {
+                            Text(title)
+                                .font(.caption2.weight(isSelected ? .semibold : .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
                     }
                     .foregroundStyle(isSelected ? palette.primaryTextColor : palette.textMutedColor)
                     .animation(Motion.colorAnimation(reduceMotion: reduceMotion), value: isSelected)
@@ -692,10 +741,12 @@ private struct DuoLeftTabBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(title)
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                 .accessibilityIdentifier(destination.accessibilityIdentifier)
             }
         }
+        .frame(width: axis == .vertical ? Self.verticalBarWidth - 8 : nil)
         .animation(
             Motion.resolve(Motion.snappy, reduceMotion: reduceMotion, fallback: Motion.fast),
             value: selectedDestination
@@ -711,7 +762,7 @@ private struct DuoLeftTabBar: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(ShellStrings.text("shell.nav.label", locale: locale))
-        .accessibilityIdentifier("shell.duo.leftTabBar")
+        .accessibilityIdentifier(axis == .horizontal ? "shell.duo.leftTabBar" : "shell.duo.sideTabBar")
     }
 
     @ViewBuilder
@@ -723,6 +774,72 @@ private struct DuoLeftTabBar: View {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(palette.primaryContainerColor)
                 .matchedGeometryEffect(id: "duoTabActivePill", in: indicatorNamespace)
+        }
+    }
+}
+
+/// Đọc `toolbarVerticalEdge` (iOS 27.1+). Trên hệ điều hành cũ hơn luôn trả `nil`,
+/// nghĩa là không có thanh dọc và giữ bố cục cũ.
+private struct ToolbarVerticalEdgeReader<Content: View>: View {
+    @ViewBuilder let content: (HorizontalEdge?) -> Content
+
+    var body: some View {
+        if #available(iOS 27.1, *) {
+            ToolbarVerticalEdgeReader27(content: content)
+        } else {
+            content(nil)
+        }
+    }
+}
+
+@available(iOS 27.1, *)
+private struct ToolbarVerticalEdgeReader27<Content: View>: View {
+    @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
+    let content: (HorizontalEdge?) -> Content
+
+    var body: some View {
+        content(toolbarVerticalEdge)
+    }
+}
+
+private extension View {
+    /// Đặt thanh điều hướng dọc ở mép `edge`. Nếu vùng an toàn ở mép đó đủ rộng
+    /// (iPhone Duo dành sẵn vùng này cho thanh trạng thái và thanh dọc) thì thanh nằm trong vùng đó,
+    /// không lấn nội dung; nếu không, thêm một cột riêng bằng `safeAreaInset`.
+    /// Thanh bám phía dưới, cùng chỗ thanh tab hệ thống ở màn ngoài, để vị trí không đổi khi mở máy.
+    @ViewBuilder
+    func duoSideTabBar<Bar: View>(
+        edge: HorizontalEdge?,
+        isVisible: Bool,
+        safeAreaInsets: EdgeInsets,
+        @ViewBuilder bar: () -> Bar
+    ) -> some View {
+        if let edge {
+            let inset = edge == .leading ? safeAreaInsets.leading : safeAreaInsets.trailing
+            let edgeSet: Edge.Set = edge == .leading ? .leading : .trailing
+            let alignment: Alignment = edge == .leading ? .leading : .trailing
+            if inset >= DuoTabBar.verticalBarWidth {
+                overlay(alignment: alignment) {
+                    if isVisible {
+                        bar()
+                            .frame(width: inset)
+                            .padding(.bottom, 12)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                            .ignoresSafeArea(.container, edges: edgeSet)
+                    }
+                }
+            } else {
+                safeAreaInset(edge: edge, spacing: 0) {
+                    if isVisible {
+                        bar()
+                            .frame(width: DuoTabBar.verticalBarWidth)
+                            .padding(.bottom, 12)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                    }
+                }
+            }
+        } else {
+            self
         }
     }
 }
