@@ -18,11 +18,11 @@ class AppliedReportDictionaryIT {
         var money = all.stream().filter(d -> d.family().equals("MONEY")).toList();
         assertEquals(java.util.List.of("primary", "excess", "gross", "voucherDiscount", "refund", "net"),
                 money.stream().map(ReportDictionary.Definition::key).toList());
-        assertEquals("v8", ReportDictionary.versionFor(COMMERCE));
+        assertEquals("v9", ReportDictionary.versionFor(COMMERCE));
         assertEquals("v6", ReportDictionary.versionFor(AI));
         assertEquals("v5", ReportDictionary.versionFor(SUPPORT));
         assertEquals("v5", ReportDictionary.versionFor(EXAM_LEARNING));
-        assertTrue(money.stream().allMatch(d -> "v8".equals(d.ruleVersion())));
+        assertTrue(money.stream().allMatch(d -> "v9".equals(d.ruleVersion())));
         var net = money.stream().filter(d -> d.key().equals("net")).findFirst().orElseThrow();
         assertFalse(net.formula().contains("netRefund"));
     }
