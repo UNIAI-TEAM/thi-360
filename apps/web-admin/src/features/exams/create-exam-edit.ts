@@ -21,7 +21,14 @@ export function examToFormValues(exam: ExamDetail): ExamInfoFormValues {
     partCodes: exam.scope === "PART" ? exam.partCodes : [],
     subjectCode: exam.subjectCode ?? "",
     timing: exam.timing,
-    navigationMode: exam.navigationMode ?? defaultNavigationMode(exam.kind, exam.timing, exam.parts.length),
+    navigationMode:
+      exam.navigationMode ??
+      (exam.timing === "PER_PART" && exam.parts.length > 1
+        ? "SEQUENTIAL"
+        : defaultNavigationMode(exam.kind, exam.timing, exam.parts.length, {
+            subjectCode: exam.subjectCode,
+            parts: exam.parts,
+          })),
     sharedDuration: exam.timing === "SHARED" ? exam.durationMinutes : 0,
     maxScore: exam.maxScore,
     buildMode: exam.scope === "SUBJECT" ? exam.buildMode : undefined,

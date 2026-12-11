@@ -368,7 +368,13 @@ function ExamGeneralFormBody({
   const [draftRows, setDraftRows] = useState<OverviewRow[]>(initial.rows);
   const [liveMessage, setLiveMessage] = useState("");
 
-  const initialDefaults = scopeDefaults(initial.template, kindOptionFor(kinds, initial.selection.kind), initial.selection.scope, initial.selection.buildMode);
+  const initialDefaults = scopeDefaults(
+    initial.template,
+    kindOptionFor(kinds, initial.selection.kind),
+    initial.selection.scope,
+    initial.selection.buildMode,
+    initial.selection.subjectCode,
+  );
   const [sharedText, setSharedText] = useState(() => formatShared((baseValues ?? initialDefaults).sharedDuration));
   const [maxScoreText, setMaxScoreText] = useState(() => formatScore((baseValues ?? initialDefaults).maxScore));
 
@@ -403,7 +409,7 @@ function ExamGeneralFormBody({
     [editingSaved, appliedTemplate, templates, kinds, selection],
   );
   const defaults = useMemo(
-    () => scopeDefaults(template, kindOptionFor(kinds, selection.kind), selection.scope, selection.buildMode),
+    () => scopeDefaults(template, kindOptionFor(kinds, selection.kind), selection.scope, selection.buildMode, selection.subjectCode),
     [template, kinds, selection],
   );
 
@@ -607,7 +613,7 @@ function ExamGeneralFormBody({
   const applyScope = (next: ScopeSelection, markDirty = true) => {
     const backToSaved = mode === "edit" && savedScope !== undefined && sameSelection(next, savedScope);
     const loaded = backToSaved ? { selection: next, template: appliedTemplate, rows: [] } : loadDraftScope(next);
-    const nextDefaults = scopeDefaults(loaded.template, kindOptionFor(kinds, next.kind), next.scope, next.buildMode);
+    const nextDefaults = scopeDefaults(loaded.template, kindOptionFor(kinds, next.kind), next.scope, next.buildMode, next.subjectCode);
     const nextValues = backToSaved && baseValues ? baseValues : { ...nextDefaults, yearsConfirmed: false };
     const dirty = markDirty ? ({ shouldDirty: true } as const) : {};
     if (markDirty) setScopeTouched(true);
@@ -716,7 +722,11 @@ function ExamGeneralFormBody({
       cachedSharedDurationRef.current = values.sharedDuration;
     }
     const naturalTiming = template?.timing ?? kindOptionFor(kinds, selection.kind)?.timing ?? "PER_PART";
-    const naturalNav = defaultNavigationMode(selection.kind, naturalTiming, partRowCount);
+    const naturalParts = editingSaved ? (structure?.parts ?? exam?.parts ?? []) : (template?.parts ?? []);
+    const naturalNav = defaultNavigationMode(selection.kind, naturalTiming, partRowCount, {
+      subjectCode: selection.subjectCode || template?.subjectCode || null,
+      parts: naturalParts,
+    });
     const nextTiming = naturalTiming === "SHARED" && naturalNav === "SEQUENTIAL" ? "SHARED" : "PER_PART";
     setValue("navigationMode", "SEQUENTIAL", { shouldDirty: true });
     setValue("timing", nextTiming, { shouldDirty: true, shouldValidate: isSubmitted });

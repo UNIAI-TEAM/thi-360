@@ -68,7 +68,10 @@ export function examFixture(id: string): ExamDetail {
   const exam = data.exams.find((item) => item.id === id);
   if (!exam) throw new Error(`khong co bai mau ${id}`);
   const copy = structuredClone(exam);
-  copy.navigationMode ??= defaultNavigationMode(copy.kind, copy.timing, copy.parts.length);
+  copy.navigationMode ??=
+    copy.timing === "PER_PART" && copy.parts.length > 1
+      ? "SEQUENTIAL"
+      : defaultNavigationMode(copy.kind, copy.timing, copy.parts.length, { subjectCode: copy.subjectCode, parts: copy.parts });
   return copy;
 }
 
@@ -107,7 +110,11 @@ export function toWireExam(exam: ExamDetail): WireDetail {
     partCodes: exam.partCodes ?? (exam.partCode ? [exam.partCode] : []),
     subjectCode: exam.subjectCode ?? undefined,
     timing: exam.timing,
-    navigationMode: exam.navigationMode ?? defaultNavigationMode(exam.kind, exam.timing, exam.parts.length),
+    navigationMode:
+      exam.navigationMode ??
+      (exam.timing === "PER_PART" && exam.parts.length > 1
+        ? "SEQUENTIAL"
+        : defaultNavigationMode(exam.kind, exam.timing, exam.parts.length, { subjectCode: exam.subjectCode, parts: exam.parts })),
     maxScore: exam.maxScore ?? undefined,
     referenceMax: exam.referenceMax ?? undefined,
     practiceScoring: exam.practiceScoring,
@@ -751,10 +758,19 @@ export class ExamsBackend {
     const template = this.latestTemplate(request);
     const kind = kindOption(request.kind);
     const baseTiming: ExamTiming = template?.timing ?? kind?.timing ?? "PER_PART";
-    const timing: ExamTiming = (body.timing as ExamTiming | undefined) ?? baseTiming;
-    const parts = this.buildParts(request, template, timing);
+    const requestedTiming = body.timing as ExamTiming | undefined;
+    const rawParts = this.buildParts(request, template, requestedTiming ?? baseTiming);
     const navigationMode: ExamNavigationMode =
-      (body.navigationMode as ExamNavigationMode | undefined) ?? defaultNavigationMode(request.kind, timing, parts.length);
+      (body.navigationMode as ExamNavigationMode | undefined) ??
+      (requestedTiming === "PER_PART" && rawParts.length > 1
+        ? "SEQUENTIAL"
+        : defaultNavigationMode(request.kind, requestedTiming ?? baseTiming, rawParts.length, {
+            subjectCode: request.subjectCode,
+            parts: rawParts,
+          }));
+    const timing: ExamTiming =
+      requestedTiming ?? (navigationMode === "FREE" && rawParts.length > 1 ? "SHARED" : baseTiming);
+    const parts = timing === "SHARED" ? rawParts.map((part) => ({ ...part, durationMinutes: null })) : rawParts;
     if (parts.length > 1 && timing === "PER_PART" && navigationMode === "FREE") return err(422, "EXAM_NAVIGATION_INVALID");
     if (navigationMode === "FREE" && isMergeLockedByAfterStartChoice(request.kind, parts)) {
       return err(422, "EXAM_MERGE_NOT_ALLOWED");
@@ -891,14 +907,27 @@ export class ExamsBackend {
     }
     const template = scopeChanged ? this.latestTemplate(request) : undefined;
     const baseTiming: ExamTiming = scopeChanged ? (template?.timing ?? kindOption(request.kind)?.timing ?? "PER_PART") : (exam.timing as ExamTiming);
-    const timing: ExamTiming = (body.timing as ExamTiming | undefined) ?? baseTiming;
-    const rawParts = scopeChanged ? regenerateIds(this.buildParts(request, template, timing), slug(exam.id)) : mapExamDetail(exam).parts;
-    const normalizedParts = timing === "SHARED" ? rawParts.map((part) => ({ ...part, durationMinutes: null })) : rawParts;
+    const requestedTiming = body.timing as ExamTiming | undefined;
+    const rawParts = scopeChanged ? regenerateIds(this.buildParts(request, template, requestedTiming ?? baseTiming), slug(exam.id)) : mapExamDetail(exam).parts;
     const navigationMode: ExamNavigationMode =
       (body.navigationMode as ExamNavigationMode | undefined) ??
-      (scopeChanged || body.timing !== undefined
-        ? defaultNavigationMode(request.kind, timing, normalizedParts.length)
-        : ((exam.navigationMode as ExamNavigationMode | undefined) ?? defaultNavigationMode(request.kind, timing, normalizedParts.length)));
+      (scopeChanged
+        ? requestedTiming === "PER_PART" && rawParts.length > 1
+          ? "SEQUENTIAL"
+          : defaultNavigationMode(request.kind, requestedTiming ?? baseTiming, rawParts.length, {
+              subjectCode: request.subjectCode,
+              parts: rawParts,
+            })
+        : ((exam.navigationMode as ExamNavigationMode | undefined) ??
+          (baseTiming === "PER_PART" && rawParts.length > 1
+            ? "SEQUENTIAL"
+            : defaultNavigationMode(request.kind, baseTiming, rawParts.length, {
+                subjectCode: request.subjectCode,
+                parts: rawParts,
+              }))));
+    const timing: ExamTiming =
+      requestedTiming ?? (navigationMode === "FREE" && rawParts.length > 1 ? "SHARED" : baseTiming);
+    const normalizedParts = timing === "SHARED" ? rawParts.map((part) => ({ ...part, durationMinutes: null })) : rawParts;
     if (normalizedParts.length > 1 && timing === "PER_PART" && navigationMode === "FREE") return err(422, "EXAM_NAVIGATION_INVALID");
     if (navigationMode === "FREE" && isMergeLockedByAfterStartChoice(request.kind, normalizedParts)) {
       return err(422, "EXAM_MERGE_NOT_ALLOWED");
@@ -991,10 +1020,16 @@ export class ExamsBackend {
     const parts = this.buildParts(request, template, template.timing);
     const shared = template.timing === "SHARED" ? (template.durationMinutes ?? exam.durationMinutes ?? null) : null;
     const summary = summaryFromParts(parts, shared);
+    const existingMode = (exam.navigationMode as ExamNavigationMode | undefined) ?? "SEQUENTIAL";
+    const reloadedNavigationMode: ExamNavigationMode =
+      isMergeLockedByAfterStartChoice(exam.kind as ExamKind, parts) ||
+      (existingMode === "FREE" && template.timing === "PER_PART" && parts.length > 1)
+        ? "SEQUENTIAL"
+        : existingMode;
     this.touch(exam, {
       templateCode: template.code,
       timing: template.timing,
-      navigationMode: defaultNavigationMode(exam.kind as ExamKind, template.timing, parts.length),
+      navigationMode: reloadedNavigationMode,
       maxScore: template.maxScore ?? exam.maxScore,
       structureYear: template.structureYear ?? undefined,
       matrixYear: template.matrixYear ?? undefined,

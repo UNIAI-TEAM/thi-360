@@ -365,16 +365,46 @@ export function resolveScope(
   return { kind, scope, partCodes, subjectCode, buildMode };
 }
 
-/** Mặc định chế độ điều hướng theo kỳ thi (UNI-3146): THPTQG dùng FREE khi SHARED hoặc ≤ 1 phần; kỳ khác SEQUENTIAL. */
-export function defaultNavigationMode(kind: ExamKind, timing: ExamTiming, partCount: number): ExamNavigationMode {
-  return kind === "THPTQG" && (timing === "SHARED" || partCount <= 1) ? "FREE" : "SEQUENTIAL";
-}
+const DEFAULT_FREE_NON_ENGLISH_KINDS: ReadonlySet<string> = new Set(["SPT", "SP2E", "HSCA"]);
+const ENGLISH_SUBJECT_CODE = "ANH";
 
 interface PartChoiceLike {
   mode?: string;
   participation?: { mode?: string } | null;
   options?: readonly unknown[] | null;
   codeSource?: unknown;
+}
+
+interface PartSubjectLike extends PartChoiceLike {
+  subjectCode?: string | null;
+  sections?: readonly { subjectCode?: string | null }[] | null;
+}
+
+export interface DefaultNavigationOptions {
+  subjectCode?: string | null;
+  parts?: readonly PartSubjectLike[];
+}
+
+function isEnglishSubject(subjectCode: string | null | undefined, parts?: readonly PartSubjectLike[]): boolean {
+  const normalized = subjectCode?.trim().toUpperCase();
+  if (normalized) return normalized === ENGLISH_SUBJECT_CODE;
+  if (!parts || parts.length === 0) return false;
+  let sawSubject = false;
+  for (const part of parts) {
+    const partSubject = part.subjectCode?.trim().toUpperCase();
+    if (partSubject) {
+      sawSubject = true;
+      if (partSubject !== ENGLISH_SUBJECT_CODE) return false;
+    }
+    for (const section of part.sections ?? []) {
+      const sectionSubject = section.subjectCode?.trim().toUpperCase();
+      if (sectionSubject) {
+        sawSubject = true;
+        if (sectionSubject !== ENGLISH_SUBJECT_CODE) return false;
+      }
+    }
+  }
+  return sawSubject;
 }
 
 /** Bất kỳ phần nào có lựa chọn đều chọn nhánh sau khi vào làm bài. */
@@ -390,13 +420,43 @@ export function hasAfterStartChoiceParts(parts: readonly PartChoiceLike[]): bool
 
 /**
  * Khớp ExamNavigationRules.blocksMerge: khóa không gộp khi bài có nhiều hơn 1 phần, có phần tự chọn sau khi vào bài,
- * và kỳ thi không mặc định FREE (THPTQG vẫn mở FREE).
+ * và không thuộc THPTQG (THPTQG vẫn mở FREE).
  */
 export function isMergeLockedByAfterStartChoice(kind: ExamKind, parts: readonly PartChoiceLike[]): boolean {
-  if (parts.length <= 1 || defaultNavigationMode(kind, "SHARED", parts.length) === "FREE") {
+  if (parts.length <= 1 || kind.trim().toUpperCase() === "THPTQG") {
     return false;
   }
   return hasAfterStartChoiceParts(parts);
+}
+
+/**
+ * Mặc định chế độ điều hướng khi tạo bài mới (UNI-3146, UNI-3246):
+ * - SPT, SP2E, HSCA: mặc định FREE (tắt chia phần), trừ môn Tiếng Anh (`ANH`) hoặc bài nhiều phần có phần tự chọn
+ *   sau khi bắt đầu (`isMergeLockedByAfterStartChoice`) thì giữ SEQUENTIAL.
+ * - THPTQG: giữ như cũ (FREE khi SHARED hoặc ≤ 1 phần; SEQUENTIAL khi PER_PART nhiều phần).
+ * - Các kỳ thi khác: SEQUENTIAL.
+ */
+export function defaultNavigationMode(
+  kind: ExamKind,
+  timing: ExamTiming,
+  partCount: number,
+  options?: DefaultNavigationOptions,
+): ExamNavigationMode {
+  const normalizedKind = kind.trim().toUpperCase();
+  if (normalizedKind === "THPTQG") {
+    return timing === "SHARED" || partCount <= 1 ? "FREE" : "SEQUENTIAL";
+  }
+  if (DEFAULT_FREE_NON_ENGLISH_KINDS.has(normalizedKind)) {
+    const parts = options?.parts;
+    if (parts && isMergeLockedByAfterStartChoice(kind, parts)) {
+      return "SEQUENTIAL";
+    }
+    if (isEnglishSubject(options?.subjectCode, parts)) {
+      return "SEQUENTIAL";
+    }
+    return "FREE";
+  }
+  return "SEQUENTIAL";
 }
 
 interface ScopeDefaults {
@@ -412,15 +472,34 @@ export function scopeDefaults(
   kind: ExamKindOption | undefined,
   scope: ApiExamScope,
   buildMode?: ExamBuildMode,
+  subjectCode?: string | null,
 ): ScopeDefaults {
-  const timing = template?.timing ?? kind?.timing ?? "PER_PART";
+  const baseTiming = template?.timing ?? kind?.timing ?? "PER_PART";
   const review = scope === "SUBJECT" && buildMode === "REVIEW";
   const kindCode = kind?.code ?? template?.kind ?? "";
-  const partCount = template?.parts.length ?? 0;
+  const parts = template?.parts ?? [];
+  const partCount = parts.length;
+  const effectiveSubject = subjectCode?.trim() || template?.subjectCode || null;
+  const navigationMode = defaultNavigationMode(kindCode, baseTiming, partCount, {
+    subjectCode: effectiveSubject,
+    parts,
+  });
+  // Khớp ExamNavigationRules.resolve: tắt chia phần (FREE) trên bài nhiều phần đi kèm đồng hồ chung (SHARED).
+  const timing: ExamTiming = navigationMode === "FREE" && partCount > 1 ? "SHARED" : baseTiming;
+  const partDurationSum = parts.reduce(
+    (sum, part) => sum + (part.durationMinutes && part.durationMinutes > 0 ? part.durationMinutes : 0),
+    0,
+  );
+  const sharedDuration =
+    timing === "SHARED"
+      ? baseTiming === "SHARED"
+        ? (template?.durationMinutes ?? 0)
+        : (partDurationSum > 0 ? partDurationSum : (template?.durationMinutes ?? 0))
+      : 0;
   return {
     timing,
-    navigationMode: defaultNavigationMode(kindCode, timing, partCount),
-    sharedDuration: timing === "SHARED" ? (template?.durationMinutes ?? 0) : 0,
+    navigationMode,
+    sharedDuration,
     maxScore: review
       ? (template?.maxScore ?? null)
       : template
@@ -428,7 +507,7 @@ export function scopeDefaults(
         : scope === "PART"
           ? null
           : (kind?.maxScore ?? null),
-    pointsByPart: (template?.parts ?? []).some((part) => part.points !== undefined && part.points !== null),
+    pointsByPart: parts.some((part) => part.points !== undefined && part.points !== null),
   };
 }
 

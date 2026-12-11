@@ -132,6 +132,7 @@ class ExamStructureFieldChainIT extends AbstractIntegrationTest {
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"kind\":\"SPT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\","
+                                + "\"timing\":\"PER_PART\",\"navigationMode\":\"SEQUENTIAL\","
                                 + "\"name\":\"Chuỗi trường mới\",\"code\":\"CHAIN-" + UUID.randomUUID().toString()
                                 .substring(0, 8) + "\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();

@@ -4,6 +4,7 @@ import type { ContentReference } from "@/features/content/types";
 import {
   combinationsForKind,
   createExamInfoSchema,
+  defaultNavigationMode,
   type ExamInfoFormValues,
   type ExamInfoSchemaMessages,
   findTemplate,
@@ -292,8 +293,15 @@ describe("bảy kỳ thi: mẫu nạp vào trang Tạo bài thi và Thông tin c
     expect(physics.expertNote).toBeTruthy();
   });
 
-  it("môn chưa có mẫu: thang điểm mặc định theo kỳ thi", () => {
+  it("môn chưa có mẫu: thang điểm mặc định theo kỳ thi; SPT mặc định FREE trừ ANH là SEQUENTIAL", () => {
     expect(scopeDefaults(undefined, kindOption("SPT"), "SUBJECT")).toEqual({
+      timing: "PER_PART",
+      navigationMode: "FREE",
+      sharedDuration: 0,
+      maxScore: 10,
+      pointsByPart: false,
+    });
+    expect(scopeDefaults(undefined, kindOption("SPT"), "SUBJECT", undefined, "ANH")).toEqual({
       timing: "PER_PART",
       navigationMode: "SEQUENTIAL",
       sharedDuration: 0,
@@ -437,5 +445,73 @@ describe("V-ACT và THPTQG: phạm vi mới và thời lượng bài theo phần
     expect(choiceOnly).toHaveLength(1);
     expect(hasAfterStartChoiceParts(choiceOnly)).toBe(true);
     expect(isMergeLockedByAfterStartChoice("BCA", choiceOnly)).toBe(false);
+  });
+
+  it("UNI-3246: defaultNavigationMode & scopeDefaults — SPT/SP2E/HSCA tắt (FREE) trừ ANH và phần tự chọn sau khi bắt đầu", () => {
+    const fixedParts = [
+      { mode: "FIXED", subjectCode: "TOAN" },
+      { mode: "FIXED", subjectCode: "TOAN" },
+    ];
+    const englishParts = [
+      { mode: "FIXED", subjectCode: "ANH" },
+      { mode: "FIXED", subjectCode: "ANH" },
+    ];
+    const choiceParts = [
+      { mode: "FIXED", subjectCode: "INFORMATICS" },
+      { mode: "CHOICE", participation: { mode: "CHOICE" }, options: [{ code: "CS" }, { code: "ICT" }] },
+    ];
+
+    for (const kind of ["SPT", "SP2E", "HSCA"] as const) {
+      // Môn thường -> FREE
+      expect(defaultNavigationMode(kind, "SHARED", 3, { subjectCode: "TOAN", parts: fixedParts })).toBe("FREE");
+      expect(defaultNavigationMode(kind, "PER_PART", 3, { subjectCode: "TOAN", parts: fixedParts })).toBe("FREE");
+      expect(defaultNavigationMode(kind, "PER_PART", 1, { subjectCode: "VAN" })).toBe("FREE");
+
+      // Môn Tiếng Anh (ANH) -> SEQUENTIAL (cả khi truyền subjectCode lẫn suy từ parts)
+      expect(defaultNavigationMode(kind, "SHARED", 2, { subjectCode: "ANH", parts: englishParts })).toBe("SEQUENTIAL");
+      expect(defaultNavigationMode(kind, "PER_PART", 3, { subjectCode: "anh", parts: englishParts })).toBe("SEQUENTIAL");
+      expect(defaultNavigationMode(kind, "SHARED", 2, { parts: englishParts })).toBe("SEQUENTIAL");
+
+      // Có phần tự chọn mở sau khi bắt đầu trên đề nhiều phần -> khóa gộp và mặc định SEQUENTIAL
+      expect(isMergeLockedByAfterStartChoice(kind, choiceParts)).toBe(true);
+      expect(defaultNavigationMode(kind, "PER_PART", 2, { subjectCode: "INFORMATICS", parts: choiceParts })).toBe("SEQUENTIAL");
+      expect(defaultNavigationMode(kind, "SHARED", 2, { subjectCode: "INFORMATICS", parts: choiceParts })).toBe("SEQUENTIAL");
+    }
+
+    // THPTQG giữ như cũ
+    expect(defaultNavigationMode("THPTQG", "SHARED", 3, { subjectCode: "TOAN" })).toBe("FREE");
+    expect(defaultNavigationMode("THPTQG", "PER_PART", 1, { subjectCode: "ANH" })).toBe("FREE");
+    expect(defaultNavigationMode("THPTQG", "PER_PART", 3, { subjectCode: "TOAN" })).toBe("SEQUENTIAL");
+    expect(defaultNavigationMode("THPTQG", "SHARED", 2, { subjectCode: "INFORMATICS", parts: choiceParts })).toBe("FREE");
+
+    // Các kỳ thi khác giữ SEQUENTIAL
+    for (const kind of ["HSA", "QDA", "BCA", "VACT", "VSAT", "TSA"] as const) {
+      expect(defaultNavigationMode(kind, "SHARED", 3, { subjectCode: "TOAN" })).toBe("SEQUENTIAL");
+      expect(defaultNavigationMode(kind, "PER_PART", 3, { subjectCode: "TOAN" })).toBe("SEQUENTIAL");
+    }
+
+    // SPT nhiều phần (mẫu gốc PER_PART) môn thường -> scopeDefaults chuyển sang FREE + SHARED để không mâu thuẫn
+    const basePart = template("SPT_MATH_2025").parts[0]!;
+    const sptMultiPart: ExamTemplate = {
+      ...structuredClone(template("SPT_MATH_2025")),
+      timing: "PER_PART",
+      durationMinutes: null,
+      subjectCode: "TOAN",
+      parts: [
+        { ...structuredClone(basePart), name: "Phần I", durationMinutes: null },
+        { ...structuredClone(basePart), name: "Phần II", durationMinutes: null },
+      ],
+    };
+    expect(scopeDefaults(sptMultiPart, kindOption("SPT"), "SUBJECT", "STANDARD", "TOAN")).toMatchObject({
+      timing: "SHARED",
+      navigationMode: "FREE",
+      sharedDuration: 0,
+    });
+    expect(
+      scopeDefaults({ ...sptMultiPart, subjectCode: "ANH" }, kindOption("SPT"), "SUBJECT", "STANDARD", "ANH"),
+    ).toMatchObject({
+      timing: "PER_PART",
+      navigationMode: "SEQUENTIAL",
+    });
   });
 });

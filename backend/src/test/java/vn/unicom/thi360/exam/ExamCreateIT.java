@@ -41,7 +41,9 @@ class ExamCreateIT extends AbstractIntegrationTest {
             String code = c[0] + "-" + UUID.randomUUID().toString().substring(0, 8);
             String selection = switch (c[1]) {
                 case "PART" -> ",\"partCode\":\"TOAN\"";
-                case "SUBJECT" -> ",\"subjectCode\":\"TOAN\"";
+                case "SUBJECT" -> "SPT".equals(c[0])
+                        ? ",\"subjectCode\":\"TOAN\",\"durationMinutes\":90"
+                        : ",\"subjectCode\":\"TOAN\"";
                 default -> "";
             };
             mockMvc.perform(post("/api/v1/admin/exams")
@@ -924,6 +926,7 @@ class ExamCreateIT extends AbstractIntegrationTest {
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"kind\":\"SPT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"DIA\",\"name\":\"SPT\","
+                                + "\"durationMinutes\":60,"
                                 + "\"code\":\"SPT-L-" + UUID.randomUUID().toString().substring(0, 8) + "\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
         String id = exam.path("id").asText();
@@ -1165,6 +1168,111 @@ class ExamCreateIT extends AbstractIntegrationTest {
         assertThat(hsaPartMerged.path("timing").asText()).isEqualTo("SHARED");
         assertThat(hsaPartMerged.path("navigationMode").asText()).isEqualTo("FREE");
         assertThat(hsaPartMerged.path("durationMinutes").asInt()).isEqualTo(135);
+    }
+
+    // ------------------------------------------------------------------ UNI-3246: mặc định chia phần theo kỳ thi
+
+    @Test
+    void newExamNavigationModeDefaultsForSptSp2eHscaAndEnglish() throws Exception {
+        // 1. SPT môn thường (Toán, nhiều phần) -> FREE + SHARED; Theo phần 2 phần -> FREE + SHARED
+        var sptToan = postExam("{\"kind\":\"SPT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\","
+                + "\"durationMinutes\":90,\"name\":\"SPT Toan default\",\"code\":\"SPT-T-" + shortId() + "\"}");
+        assertThat(sptToan.path("navigationMode").asText()).isEqualTo("FREE");
+        assertThat(sptToan.path("timing").asText()).isEqualTo("SHARED");
+        assertThat(sptToan.path("durationMinutes").asInt()).isEqualTo(90);
+
+        var sptToanPart = postExam("{\"kind\":\"SPT\",\"scope\":\"PART\",\"subjectCode\":\"TOAN\","
+                + "\"partCodes\":[\"P1\",\"P2\"],\"durationMinutes\":60,\"name\":\"SPT Toan part\","
+                + "\"code\":\"SPT-TP-" + shortId() + "\"}");
+        assertThat(sptToanPart.path("navigationMode").asText()).isEqualTo("FREE");
+        assertThat(sptToanPart.path("timing").asText()).isEqualTo("SHARED");
+
+        // 2. SPT Tiếng Anh (Theo môn & Theo phần) -> SEQUENTIAL + PER_PART
+        var sptAnh = postExam("{\"kind\":\"SPT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"ANH\","
+                + "\"name\":\"SPT Anh default\",\"code\":\"SPT-A-" + shortId() + "\"}");
+        assertThat(sptAnh.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(sptAnh.path("timing").asText()).isEqualTo("PER_PART");
+
+        var sptAnhPart = postExam("{\"kind\":\"SPT\",\"scope\":\"PART\",\"subjectCode\":\"ANH\","
+                + "\"partCodes\":[\"P1\",\"P2\"],\"name\":\"SPT Anh part\",\"code\":\"SPT-AP-" + shortId() + "\"}");
+        assertThat(sptAnhPart.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(sptAnhPart.path("timing").asText()).isEqualTo("PER_PART");
+
+        // 3. SPT Tin học (2 phần, Phần II tự chọn nhánh CS/ICT) -> mặc định hợp lệ SEQUENTIAL, không bị 422;
+        //    gửi rõ FREE vẫn bị chặn 422 EXAM_MERGE_NOT_ALLOWED.
+        var sptInfo = postExam("{\"kind\":\"SPT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"INFORMATICS\","
+                + "\"name\":\"SPT Info default\",\"code\":\"SPT-I-" + shortId() + "\"}");
+        assertThat(sptInfo.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(sptInfo.path("timing").asText()).isEqualTo("PER_PART");
+
+        mockMvc.perform(post("/api/v1/admin/exams").with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\":\"SPT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"INFORMATICS\","
+                                + "\"navigationMode\":\"FREE\",\"durationMinutes\":60,"
+                                + "\"name\":\"SPT Info merge blocked\",\"code\":\"SPT-IB-" + shortId() + "\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EXAM_MERGE_NOT_ALLOWED"));
+
+        // 4. SP2E môn thường -> FREE + SHARED; SP2E Tiếng Anh -> SEQUENTIAL + SHARED
+        var sp2eToan = postExam("{\"kind\":\"SP2E\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\","
+                + "\"name\":\"SP2E Toan default\",\"code\":\"SP2E-T-" + shortId() + "\"}");
+        assertThat(sp2eToan.path("navigationMode").asText()).isEqualTo("FREE");
+        assertThat(sp2eToan.path("timing").asText()).isEqualTo("SHARED");
+        assertThat(sp2eToan.path("durationMinutes").asInt()).isEqualTo(90);
+
+        var sp2eAnh = postExam("{\"kind\":\"SP2E\",\"scope\":\"SUBJECT\",\"subjectCode\":\"ANH\","
+                + "\"name\":\"SP2E Anh default\",\"code\":\"SP2E-A-" + shortId() + "\"}");
+        assertThat(sp2eAnh.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(sp2eAnh.path("timing").asText()).isEqualTo("SHARED");
+
+        // 5. H-SCA môn thường -> FREE + SHARED; H-SCA Tiếng Anh (Theo môn & Theo phần) -> SEQUENTIAL + SHARED
+        var hscaToan = postExam("{\"kind\":\"HSCA\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\","
+                + "\"name\":\"HSCA Toan default\",\"code\":\"HSCA-T-" + shortId() + "\"}");
+        assertThat(hscaToan.path("navigationMode").asText()).isEqualTo("FREE");
+        assertThat(hscaToan.path("timing").asText()).isEqualTo("SHARED");
+        assertThat(hscaToan.path("durationMinutes").asInt()).isEqualTo(90);
+
+        var hscaAnh = postExam("{\"kind\":\"HSCA\",\"scope\":\"SUBJECT\",\"subjectCode\":\"ANH\","
+                + "\"durationMinutes\":60,\"name\":\"HSCA Anh default\",\"code\":\"HSCA-A-" + shortId() + "\"}");
+        assertThat(hscaAnh.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(hscaAnh.path("timing").asText()).isEqualTo("SHARED");
+
+        var hscaAnhPart = postExam("{\"kind\":\"HSCA\",\"scope\":\"PART\",\"subjectCode\":\"ANH\","
+                + "\"partCodes\":[\"P1\",\"P2\"],\"durationMinutes\":60,\"name\":\"HSCA Anh part\","
+                + "\"code\":\"HSCA-AP-" + shortId() + "\"}");
+        assertThat(hscaAnhPart.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(hscaAnhPart.path("timing").asText()).isEqualTo("SHARED");
+
+        // 6. Kỳ thi khác (V-SAT) vẫn mặc định SEQUENTIAL
+        var vsatToan = postExam("{\"kind\":\"VSAT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\","
+                + "\"name\":\"VSAT Toan default\",\"code\":\"VSAT-T-" + shortId() + "\"}");
+        assertThat(vsatToan.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(vsatToan.path("timing").asText()).isEqualTo("SHARED");
+
+        // 7. Bài đã tạo giữ nguyên công tắc hiện có khi sửa thông tin khác
+        var existingSpt = postExam("{\"kind\":\"SPT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\","
+                + "\"timing\":\"PER_PART\",\"navigationMode\":\"SEQUENTIAL\","
+                + "\"name\":\"SPT existing sequential\",\"code\":\"SPT-EX-" + shortId() + "\"}");
+        assertThat(existingSpt.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        var renamedSpt = patchExam(existingSpt.path("id").asText(),
+                "{\"name\":\"SPT existing renamed\",\"expectedRevision\":"
+                        + existingSpt.path("revision").asLong() + "}");
+        assertThat(renamedSpt.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(renamedSpt.path("timing").asText()).isEqualTo("PER_PART");
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode postExam(String jsonBody) throws Exception {
+        return mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonBody))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    }
+
+    private static String shortId() {
+        return UUID.randomUUID().toString().substring(0, 8);
     }
 
     private com.fasterxml.jackson.databind.JsonNode reloadMath(String id, String policy) throws Exception {

@@ -98,9 +98,142 @@ beforeEach(() => {
         scoringDefaults: reference.examKinds[0]!.scoringDefaults,
       });
     }
+    if (!reference.examKinds.some((k) => k.code === "HSCA")) {
+      reference.examKinds.push({
+        code: "HSCA",
+        name: "Đánh giá năng lực chuyên biệt ĐHSP TP.HCM (HSCA)",
+        scopes: ["PART", "SUBJECT"],
+        templateBy: "SUBJECT",
+        timing: "SHARED",
+        maxScore: null,
+        referenceMax: null,
+        practiceScoring: "RAW",
+        scoringDefaults: reference.examKinds[0]!.scoringDefaults,
+      });
+    }
+    if (!reference.subjects.some((s) => s.code === "ANH")) {
+      reference.subjects.push({ code: "ANH", name: "Tiếng Anh (ANH)" });
+    }
+    if (!reference.subjects.some((s) => s.code === "TOAN")) {
+      reference.subjects.push({ code: "TOAN", name: "Toán học (TOAN)" });
+    }
+  };
+  const basePart = FIXTURE_TEMPLATES.find((item) => item.code === "SPT_MATH_2025")!.parts[0]!;
+  const hscaToan: ExamTemplate = {
+    code: "HSCA_SUBJECT_TOAN",
+    kind: "HSCA",
+    scope: "SUBJECT",
+    partCode: null,
+    subjectCode: "TOAN",
+    name: "H-SCA – Toán",
+    structureYear: 2026,
+    matrixYear: 2026,
+    timing: "SHARED",
+    durationMinutes: 90,
+    maxScore: 10,
+    buildMode: "STANDARD",
+    isDefault: true,
+    parts: [
+      { ...structuredClone(basePart), order: 1, name: "Phần 1 · Trắc nghiệm", durationMinutes: null, subjectCode: "TOAN" },
+      { ...structuredClone(basePart), order: 2, name: "Phần 2 · Điền đáp án", durationMinutes: null, subjectCode: "TOAN" },
+    ],
+  };
+  const hscaAnh: ExamTemplate = {
+    code: "HSCA_SUBJECT_ANH",
+    kind: "HSCA",
+    scope: "SUBJECT",
+    partCode: null,
+    subjectCode: "ANH",
+    name: "H-SCA – Tiếng Anh",
+    structureYear: 2026,
+    matrixYear: 2026,
+    timing: "SHARED",
+    durationMinutes: 60,
+    maxScore: 75,
+    buildMode: "STANDARD",
+    isDefault: true,
+    parts: [
+      { ...structuredClone(basePart), order: 1, name: "Nghe", durationMinutes: null, subjectCode: "ANH" },
+      { ...structuredClone(basePart), order: 2, name: "Đọc", durationMinutes: null, subjectCode: "ANH" },
+    ],
+  };
+  const sptToanMulti: ExamTemplate = {
+    code: "SPT_TOAN_MULTI",
+    kind: "SPT",
+    scope: "SUBJECT",
+    partCode: null,
+    subjectCode: "TOAN",
+    name: "SPT – Toán 2 phần",
+    structureYear: 2025,
+    matrixYear: 2025,
+    timing: "PER_PART",
+    durationMinutes: null,
+    maxScore: 7,
+    buildMode: "STANDARD",
+    isDefault: true,
+    parts: [
+      { ...structuredClone(basePart), order: 1, name: "Phần I · Trắc nghiệm", durationMinutes: null, subjectCode: "TOAN" },
+      { ...structuredClone(basePart), order: 2, name: "Phần II · Đúng/Sai", durationMinutes: null, subjectCode: "TOAN" },
+    ],
+  };
+  const sptAnhMulti: ExamTemplate = {
+    code: "SPT_ANH_MULTI",
+    kind: "SPT",
+    scope: "SUBJECT",
+    partCode: null,
+    subjectCode: "ANH",
+    name: "SPT – Tiếng Anh 2 phần",
+    structureYear: 2025,
+    matrixYear: 2025,
+    timing: "PER_PART",
+    durationMinutes: null,
+    maxScore: 8,
+    buildMode: "STANDARD",
+    isDefault: true,
+    parts: [
+      { ...structuredClone(basePart), order: 1, name: "Phần I · Use of English", durationMinutes: null, subjectCode: "ANH" },
+      { ...structuredClone(basePart), order: 2, name: "Phần II · Reading", durationMinutes: null, subjectCode: "ANH" },
+    ],
+  };
+  const sptInfoChoice: ExamTemplate = {
+    code: "SPT_INFORMATICS_CHOICE",
+    kind: "SPT",
+    scope: "SUBJECT",
+    partCode: null,
+    subjectCode: "INFORMATICS",
+    name: "SPT – Tin học",
+    structureYear: 2026,
+    matrixYear: 2026,
+    timing: "PER_PART",
+    durationMinutes: null,
+    maxScore: 7,
+    buildMode: "STANDARD",
+    isDefault: true,
+    parts: [
+      { ...structuredClone(basePart), order: 1, name: "Phần I · Trắc nghiệm", durationMinutes: null, subjectCode: "INFORMATICS" },
+      {
+        ...structuredClone(basePart),
+        order: 2,
+        name: "Phần II · Đúng/Sai",
+        mode: "CHOICE",
+        durationMinutes: null,
+        subjectCode: "INFORMATICS",
+        options: [
+          { kind: "BRANCH", code: "CS", name: "KHMT" },
+          { kind: "BRANCH", code: "ICT", name: "Tin học ứng dụng" },
+        ],
+      },
+    ],
   };
   backend = new ExamsBackend();
-  backend.withWireTemplates([toWireTemplate(tsaFullTemplate())]);
+  backend.withWireTemplates([
+    toWireTemplate(tsaFullTemplate()),
+    toWireTemplate(hscaToan),
+    toWireTemplate(hscaAnh),
+    toWireTemplate(sptToanMulti),
+    toWireTemplate(sptAnhMulti),
+    toWireTemplate(sptInfoChoice),
+  ]);
   backend.install();
 });
 
@@ -278,5 +411,63 @@ describe("UNI-3146: mục 3 Cấu trúc tổng quan — bỏ dòng phụ và cô
       navigationMode: "FREE",
       durationMinutes: 150,
     });
+  }, 20_000);
+
+  it("UNI-3246: H-SCA môn thường mặc định tắt (FREE + SHARED); Tiếng Anh (ANH) mặc định bật (SEQUENTIAL + SHARED) và tắt/bật lại vẫn giữ SHARED", async () => {
+    const user = await renderCreate();
+    await pickKind(user, "HSCA");
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Toán học \(TOAN\)/ }));
+
+    const toanToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(toanToggle).toHaveAttribute("aria-checked", "false");
+    expect(toanToggle).not.toBeDisabled();
+    expect(screen.getByRole("textbox", { name: /^Thời lượng chung/ })).toHaveValue("90");
+
+    // Chuyển sang Tiếng Anh (ANH) -> công tắc mặc định bật (SEQUENTIAL) + giữ SHARED 60 phút
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Tiếng Anh \(ANH\)/ }));
+    const anhToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(anhToggle).toHaveAttribute("aria-checked", "true");
+    expect(anhToggle).not.toBeDisabled();
+    expect(screen.getByRole("textbox", { name: /^Thời lượng chung/ })).toHaveValue("60");
+
+    // Tắt rồi bật lại trên H-SCA ANH vẫn giữ SHARED 60 phút
+    await user.click(anhToggle);
+    expect(anhToggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("textbox", { name: /^Thời lượng chung/ })).toHaveValue("60");
+    await user.click(anhToggle);
+    expect(anhToggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("textbox", { name: /^Thời lượng chung/ })).toHaveValue("60");
+  }, 20_000);
+
+  it("UNI-3246: SPT môn thường mặc định tắt (FREE + SHARED), Tiếng Anh (ANH) mặc định bật (SEQUENTIAL + PER_PART), Tin học tự chọn khóa bật", async () => {
+    const user = await renderCreate();
+    await pickKind(user, "SPT");
+
+    // Chọn Toán (TOAN, 2 phần, mẫu gốc PER_PART) -> tắt công tắc (FREE) + thời lượng chung (SHARED)
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Toán học \(TOAN\)/ }));
+    const toanToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(toanToggle).toHaveAttribute("aria-checked", "false");
+    expect(toanToggle).not.toBeDisabled();
+    expect(screen.getByRole("textbox", { name: /^Thời lượng chung/ })).toBeInTheDocument();
+    expect(screen.queryAllByRole("textbox", { name: /^Thời lượng của/ })).toHaveLength(0);
+
+    // Chuyển sang Tiếng Anh (ANH) -> mặc định bật (SEQUENTIAL) + PER_PART
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Tiếng Anh \(ANH\)/ }));
+    const anhToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(anhToggle).toHaveAttribute("aria-checked", "true");
+    expect(anhToggle).not.toBeDisabled();
+    expect(screen.queryByRole("textbox", { name: /^Thời lượng chung/ })).toBeNull();
+    expect(screen.getAllByRole("textbox", { name: /^Thời lượng của/ })).toHaveLength(2);
+
+    // Chuyển sang Tin học (có phần tự chọn sau khi bắt đầu) -> mặc định bật và khóa công tắc
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Tin học/ }));
+    const infoToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(infoToggle).toHaveAttribute("aria-checked", "true");
+    expect(infoToggle).toBeDisabled();
   }, 20_000);
 });
