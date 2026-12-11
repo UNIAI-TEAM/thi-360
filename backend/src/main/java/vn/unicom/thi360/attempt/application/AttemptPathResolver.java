@@ -564,9 +564,7 @@ public class AttemptPathResolver {
             }
             return sum;
         }
-        return (version != null && (version.omittedGroups() == null || version.omittedGroups().isEmpty()))
-                ? version.maxScore()
-                : null;
+        return version != null ? version.maxScore() : null;
     }
 
     private static boolean coversAllVersionParts(ServingPath path, PublishedVersion version) {

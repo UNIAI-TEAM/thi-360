@@ -94,7 +94,6 @@ final class RowDifficultyGate {
         ResolvedCounts counts = BlockCounts.resolve(located.section(), count);
         Map<String, Integer> taken = new LinkedHashMap<>();
         for (QuestionBlock block : located.section().blocks()) {
-            if (Boolean.TRUE.equals(block.omitted())) continue;
             levels(block.matrix(), counts.of(block.id())).forEach((code, value) -> taken.merge(code, value, RowDifficultyGate::add));
         }
         return new Budget(caps, full, entered, taken);

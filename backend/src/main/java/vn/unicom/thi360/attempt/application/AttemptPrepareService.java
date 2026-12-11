@@ -18,7 +18,6 @@ import vn.unicom.thi360.attempt.api.AttemptPrepareResponse;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.ExamKindView;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.GrantSourceView;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.ListeningPolicyView;
-import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.OmittedGroupView;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.OpenAttemptView;
 import vn.unicom.thi360.attempt.api.AttemptPrepareResponse.SubjectView;
 import vn.unicom.thi360.attempt.api.ScoringPresentation;
@@ -141,10 +140,6 @@ public class AttemptPrepareService {
         GrantSourceView grantSource = desc.grantId() == null
                 ? null
                 : new GrantSourceView(desc.source(), desc.orderCode(), desc.grantedAt());
-        List<OmittedGroupView> omittedGroups =
-                version.omittedGroups().stream()
-                        .map(g -> new OmittedGroupView(g.name(), g.points()))
-                        .toList();
 
         AttemptTiming timing = AttemptTiming.valueOf(version.timing());
         NavigationMode navigationMode =
@@ -178,7 +173,6 @@ public class AttemptPrepareService {
                 desc.attemptsLeft(),
                 serving.status(),
                 openView,
-                omittedGroups,
                 structure.parts(),
                 structure.afterStartChoices(),
                 answerFormats,
@@ -292,9 +286,6 @@ public class AttemptPrepareService {
             }
             Set<String> allowedPartOptionIds = allowedOptions.allowedOptionIdsForPart(part);
             for (BlockSummary block : part.blocks()) {
-                if (block.omitted()) {
-                    continue;
-                }
                 if (allowedOptions.filter()
                         && block.optionId() != null
                         && !allowedPartOptionIds.contains(block.optionId())) {

@@ -364,9 +364,6 @@ public final class ExamStructureValidator {
                 }
             }
         }
-        if (Boolean.TRUE.equals(block.omitted()) && block.questionType() != QuestionType.ESSAY) {
-            invalid("blocks.omitted", "only ESSAY blocks may be omitted");
-        }
     }
 
     private static void validateScope(KnowledgeScope scope, String field) {

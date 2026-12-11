@@ -138,7 +138,7 @@ public class ExamScoringService {
         // Tập hợp quy tắc ghi đè theo dạng câu của đơn vị nguồn (ưu tiên ghi đè cấp phần, rồi cấp môn).
         Map<QuestionType, ScoringEvaluation.EvaluatedCell> sourceByType = new LinkedHashMap<>();
         for (ScoringEvaluation.EvaluatedCell ec : sourceUnit.cells()) {
-            if (ec.cell().omitted() || ec.override() == null) continue;
+            if (ec.override() == null) continue;
             sourceByType.putIfAbsent(ec.cell().questionType(), ec);
         }
 
@@ -163,7 +163,6 @@ public class ExamScoringService {
 
             Set<String> addedKeys = new HashSet<>();
             for (ScoringEvaluation.EvaluatedCell targetCell : targetUnit.cells()) {
-                if (targetCell.cell().omitted()) continue;
                 ScoringEvaluation.EvaluatedCell srcCell = sourceByType.get(targetCell.cell().questionType());
                 if (srcCell == null || srcCell.override() == null) continue;
                 ExamScoringSheet.Override src = srcCell.override();
@@ -597,14 +596,7 @@ public class ExamScoringService {
                 }
             }
             String partId = scope == ExamScoringSheet.OverrideScope.PART ? input.partId() : null;
-            boolean matchesActiveCell = matchesCell(allCells, scope, partId, input.subjectCode(), type, false);
-            if (!matchesActiveCell) {
-                if (matchesCell(allCells, scope, partId, input.subjectCode(), type, true)) {
-                    current.findOverride(scope, partId, input.subjectCode(), type)
-                            .ifPresent(existing -> {
-                                if (seenKeys.add(existing.key())) overrides.add(existing);
-                            });
-                }
+            if (!matchesCell(allCells, scope, partId, input.subjectCode(), type)) {
                 continue;
             }
             String key = ExamScoringSheet.Override.keyOf(scope, partId, input.subjectCode(), type);
@@ -669,15 +661,13 @@ public class ExamScoringService {
     }
 
     private static boolean matchesCell(List<ScoringPositions.Cell> cells, ExamScoringSheet.OverrideScope scope,
-            String partId, String subjectCode, QuestionType type, boolean omitted) {
+            String partId, String subjectCode, QuestionType type) {
         if (scope == ExamScoringSheet.OverrideScope.PART) {
-            return cells.stream().anyMatch(c -> c.omitted() == omitted
-                    && Objects.equals(c.partId(), partId)
+            return cells.stream().anyMatch(c -> Objects.equals(c.partId(), partId)
                     && (subjectCode == null || Objects.equals(c.subjectCode(), subjectCode))
                     && c.questionType() == type);
         }
-        return cells.stream().anyMatch(c -> c.omitted() == omitted
-                && Objects.equals(c.subjectCode(), subjectCode)
+        return cells.stream().anyMatch(c -> Objects.equals(c.subjectCode(), subjectCode)
                 && c.questionType() == type);
     }
 
@@ -686,7 +676,7 @@ public class ExamScoringService {
             String partId, String subjectCode, QuestionType type, ScoringRule baseRule, BigDecimal partTotal) {
         if (scope != ExamScoringSheet.OverrideScope.PART) return null;
         for (ScoringPositions.Cell c : cells) {
-            if (!c.omitted() && Objects.equals(c.partId(), partId)
+            if (Objects.equals(c.partId(), partId)
                     && (subjectCode == null || Objects.equals(c.subjectCode(), subjectCode))
                     && c.questionType() == type && c.requiredCount() > 0) {
                 return ScoringEvaluation.partTotalMaxPerQuestion(c, posByBlock, baseRule, partTotal);
@@ -809,7 +799,6 @@ public class ExamScoringService {
         for (ScoringEvaluation.UnitSummary u : result.units()) {
             for (ScoringEvaluation.EvaluatedCell ec : u.cells()) {
                 unitIdByCellKey.put(cellUniqueId(ec.cell()), u.unitId());
-                if (ec.cell().omitted()) continue;
                 QuestionType qt = ec.cell().questionType();
                 unitsUsingType.computeIfAbsent(qt, ignored -> new LinkedHashSet<>()).add(u.unitId());
                 if (ec.isOverridden()) {
@@ -871,7 +860,7 @@ public class ExamScoringService {
                     c.option() == null ? null : c.option().code(),
                     c.option() == null ? null : c.option().name(),
                     c.questionType().name(), c.requiredCount(), c.onPaperCount(), c.unitsPerQuestion(),
-                    c.omitted(), c.fromCluster(), c.blockIds(),
+                    c.fromCluster(), c.blockIds(),
                     ec.effectiveRule(), ec.kindDefault() == null ? null : ec.kindDefault().rule(),
                     ec.level() == null ? null : ec.level().name(),
                     ec.ruleTemplateCode(),
@@ -946,7 +935,7 @@ public class ExamScoringService {
     }
 
     private static ExamScoringApi.Fingerprint fingerprint(ExamScoringSheet.Fingerprint fp) {
-        return fp == null ? null : new ExamScoringApi.Fingerprint(fp.questionCount(), fp.unitsPerQuestion(), fp.omitted());
+        return fp == null ? null : new ExamScoringApi.Fingerprint(fp.questionCount(), fp.unitsPerQuestion());
     }
 
     private Map<String, Object> auditView(ExamScoringSheet sheet) {

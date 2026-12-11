@@ -125,10 +125,10 @@ public record ExamScoringSheet(
         }
     }
 
-    /** Dấu vân tay cấu trúc của một ô {@code (phần, môn, dạng câu)}: số câu, số ý mỗi câu, bỏ khỏi bài. */
+    /** Dấu vân tay cấu trúc của một ô {@code (phần, môn, dạng câu)}: số câu, số ý mỗi câu. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Fingerprint(Integer questionCount, Integer unitsPerQuestion, Boolean omitted) {
+    public record Fingerprint(Integer questionCount, Integer unitsPerQuestion) {
     }
 
     public Optional<Override> findOverride(OverrideScope scope, String partId, String subjectCode,

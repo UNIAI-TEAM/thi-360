@@ -15,7 +15,7 @@ public record OrderAttentionSummary(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalAttentionOrders,
         @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) OldestWaitingSince oldestWaitingSince
 ) {
-    /** Earliest persisted event that starts each operational wait; omitted for an empty bucket. */
+    /** Earliest persisted event that starts each operational wait; absent for an empty bucket. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record OldestWaitingSince(Instant paidUnfulfilled, Instant paymentUnknownOver24h,
             Instant duplicateUnrefunded, Instant refundUnknown, Instant lateSuccessPending) {}

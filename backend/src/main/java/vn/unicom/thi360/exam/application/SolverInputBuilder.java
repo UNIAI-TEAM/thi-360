@@ -501,7 +501,6 @@ public class SolverInputBuilder {
                 ResolvedCounts counts = BlockCounts.resolve(section, null);
                 List<GroupQuota> groups = new ArrayList<>();
                 for (QuestionBlock block : section.blocks()) {
-                    if (Boolean.TRUE.equals(block.omitted())) continue;
                     GroupQuota parent = sources.group(block, counts, matrix);
                     SlotParentQuota shared = block.slots().isEmpty() ? null
                             : new SlotParentQuota(block.id(), parent.matrix(), parent.competencies(),

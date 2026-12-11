@@ -455,7 +455,7 @@ public class CommentaryPromptBuilder {
                 You are the Thi360 practice analysis coach. Write the commentary in English and return a single valid JSON object with no surrounding text.
                 Strict rules:
                 1. Never re-label targets and never add or drop items compared to the system's focusTargets, strengthTargets, and preliminaryTargets lists. Always use "attempts" when referring to attempt counts.
-                2. If focusTargets is empty, priorities must be []. If strengthTargets is empty, strengths must be []. If preliminaryTargets is empty, preliminaryNotes must be [] (or omitted).
+                2. If focusTargets is empty, priorities must be []. If strengthTargets is empty, strengths must be []. If preliminaryTargets is empty, preliminaryNotes must be [] (or absent).
                 3. Summary:
                    - When mode is PRELIMINARY: begin with "Preliminary feedback based on N attempt(s)" (N = summary.attemptCount), then summarize actual results using payload metrics: accuracyRate and completionRate only when present (when accuracyRate is absent, state there are no answered questions yet and never write 0%), blankCount when > 0, and questionTypeStats/difficultyStats if present.
                    - When the current scope has an evaluated competency level (scopeLevel.code != NOT_ENOUGH for subject scope, or examLevel.level.code != NOT_ENOUGH for whole-exam scope), state that exact level (displayName) in summary, even if scopeLabel.code is NOT_ENOUGH or mode is PRELIMINARY; if the label is NOT_ENOUGH, still describe what data is missing and never state a strength/needs-work label when the label is NOT_ENOUGH. Omit the competency level only when the level field itself is absent or NOT_ENOUGH.

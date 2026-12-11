@@ -139,11 +139,9 @@ final class PreviewCompliance {
             topics(result, "SECTION:" + section.id(), topicQuotas(section, section.topicQuotas()), units, knowledgeById);
             topicMatrix(result, section, units, knowledgeById);
             for (QuestionBlock block : section.blocks()) {
-                if (!Boolean.TRUE.equals(block.omitted())) {
-                    matrix(result, "BLOCK:" + block.id(), block.matrix(), perBlock.getOrDefault(block.id(), List.of()));
-                    topics(result, "BLOCK:" + block.id(), topicQuotas(section, block.topicQuotas()),
-                            perBlock.getOrDefault(block.id(), List.of()), knowledgeById);
-                }
+                matrix(result, "BLOCK:" + block.id(), block.matrix(), perBlock.getOrDefault(block.id(), List.of()));
+                topics(result, "BLOCK:" + block.id(), topicQuotas(section, block.topicQuotas()),
+                        perBlock.getOrDefault(block.id(), List.of()), knowledgeById);
             }
             mapidRules(result, section, picksPerSection.getOrDefault(section.id(), List.of()), picksPerBlock, knowledgeById);
         }

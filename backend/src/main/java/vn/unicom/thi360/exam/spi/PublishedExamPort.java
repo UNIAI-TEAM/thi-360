@@ -43,7 +43,7 @@ public interface PublishedExamPort {
     /**
      * Batch-resolves the part names of {@code PART}-scope exam versions in structure order (joined by {@code ", "}),
      * preferring the requested {@code versionNo > 0} and falling back to the latest serving version. Non-{@code PART}
-     * exams, missing versions, and versions without non-blank part names are omitted from the returned map.
+     * exams, missing versions, and versions without non-blank part names are absent from the returned map.
      */
     default Map<VersionKey, String> loadPartNames(Collection<VersionKey> keys) {
         if (keys == null || keys.isEmpty()) {
@@ -79,7 +79,7 @@ public interface PublishedExamPort {
     /**
      * Batch-resolves the frozen {@code buildMode} ({@code STANDARD} or {@code REVIEW}) of exam versions,
      * preferring the requested {@code versionNo > 0} and falling back to the exam's serving version / exam build mode.
-     * Unknown exams are omitted from the returned map.
+     * Unknown exams are absent from the returned map.
      */
     default Map<VersionKey, String> loadBuildModes(Collection<VersionKey> keys) {
         if (keys == null || keys.isEmpty()) {
@@ -167,7 +167,7 @@ public interface PublishedExamPort {
                             String code, String name, UUID kindItemId, String kindCode, String scope, String partCode,
                             UUID subjectItemId, String buildMode, String timing, Integer durationMinutes,
                             BigDecimal maxScore, BigDecimal referenceMax, String practiceScoring, Listing listing,
-                            List<Part> parts, List<Combination> combinations, List<OmittedGroup> omittedGroups,
+                            List<Part> parts, List<Combination> combinations,
                             List<String> publishedPathIds, List<String> servingPathIds, String instructions,
                             List<String> partCodes, String navigationMode) {
         public PublishedVersion {
@@ -179,34 +179,34 @@ public interface PublishedExamPort {
                                 String code, String name, UUID kindItemId, String kindCode, String scope, String partCode,
                                 UUID subjectItemId, String buildMode, String timing, Integer durationMinutes,
                                 BigDecimal maxScore, BigDecimal referenceMax, String practiceScoring, Listing listing,
-                                List<Part> parts, List<Combination> combinations, List<OmittedGroup> omittedGroups,
+                                List<Part> parts, List<Combination> combinations,
                                 List<String> publishedPathIds, List<String> servingPathIds, String instructions,
                                 List<String> partCodes) {
             this(examId, versionNo, state, status, publishedAt, code, name, kindItemId, kindCode, scope, partCode,
                     subjectItemId, buildMode, timing, durationMinutes, maxScore, referenceMax, practiceScoring, listing,
-                    parts, combinations, omittedGroups, publishedPathIds, servingPathIds, instructions, partCodes, null);
+                    parts, combinations, publishedPathIds, servingPathIds, instructions, partCodes, null);
         }
 
         public PublishedVersion(UUID examId, int versionNo, String state, String status, Instant publishedAt,
                                 String code, String name, UUID kindItemId, String kindCode, String scope, String partCode,
                                 UUID subjectItemId, String buildMode, String timing, Integer durationMinutes,
                                 BigDecimal maxScore, BigDecimal referenceMax, String practiceScoring, Listing listing,
-                                List<Part> parts, List<Combination> combinations, List<OmittedGroup> omittedGroups,
+                                List<Part> parts, List<Combination> combinations,
                                 List<String> publishedPathIds, List<String> servingPathIds, String instructions) {
             this(examId, versionNo, state, status, publishedAt, code, name, kindItemId, kindCode, scope, partCode,
                     subjectItemId, buildMode, timing, durationMinutes, maxScore, referenceMax, practiceScoring, listing,
-                    parts, combinations, omittedGroups, publishedPathIds, servingPathIds, instructions, null, null);
+                    parts, combinations, publishedPathIds, servingPathIds, instructions, null, null);
         }
 
         public PublishedVersion(UUID examId, int versionNo, String state, String status, Instant publishedAt,
                                 String code, String name, UUID kindItemId, String kindCode, String scope, String partCode,
                                 UUID subjectItemId, String buildMode, String timing, Integer durationMinutes,
                                 BigDecimal maxScore, BigDecimal referenceMax, String practiceScoring, Listing listing,
-                                List<Part> parts, List<Combination> combinations, List<OmittedGroup> omittedGroups,
+                                List<Part> parts, List<Combination> combinations,
                                 List<String> publishedPathIds, List<String> servingPathIds) {
             this(examId, versionNo, state, status, publishedAt, code, name, kindItemId, kindCode, scope, partCode,
                     subjectItemId, buildMode, timing, durationMinutes, maxScore, referenceMax, practiceScoring, listing,
-                    parts, combinations, omittedGroups, publishedPathIds, servingPathIds, null, null, null);
+                    parts, combinations, publishedPathIds, servingPathIds, null, null, null);
         }
     }
 
@@ -234,11 +234,10 @@ public interface PublishedExamPort {
      * <p>AD-78: {@code optionId} is the option whose section or option-level blocks carry it, null for a fixed section or
      * a subject-pool section of the part; {@code sectionId} is the frozen section id (null for option-level blocks), so
      * a reader can tell a fixed section from a pool candidate by {@code Part.sections} / {@code Part.subjectPool}, and
-     * never has to add up exclusive options or pool candidates. {@code omitted} marks a group left out of the exam: it
-     * is carried with its configured count and is not part of what a learner answers.
+     * never has to add up exclusive options or pool candidates.
      */
     record BlockSummary(String questionType, int questionCount, String childAnswerType, String optionId,
-                        String sectionId, boolean omitted) { }
+                        String sectionId) { }
 
     /** A display segment (BS 17.3): a heading before position {@code fromPosition}, no clock or score of its own. */
     record Segment(String code, String name, Integer fromPosition, Integer toPosition, Integer commandCount,
@@ -257,9 +256,6 @@ public interface PublishedExamPort {
                        List<CombinationSubject> subjects) { }
 
     record CombinationSubject(String code, String name, int position) { }
-
-    /** An essay group left out of the exam (2B K1): its name and the points the part would have carried. */
-    record OmittedGroup(String name, BigDecimal points) { }
 
     record RequiredGroup(UUID examId, int versionNo, String subjectCode, String name, Set<UUID> nodeIds) {
         public RequiredGroup {

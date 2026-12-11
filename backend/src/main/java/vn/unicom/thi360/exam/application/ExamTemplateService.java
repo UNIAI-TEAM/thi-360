@@ -185,11 +185,11 @@ public class ExamTemplateService {
     }
 
     /**
-     * One summary per template part: the question count per question type of its non-omitted blocks, matching FE
+     * One summary per template part: the question count per question type of its blocks, matching FE
      * {@code partTypeCounts} and {@link vn.unicom.thi360.exam.domain.BlockCounts}. Choice parts inspect the first
      * option unless it is {@code SUBJECT_CHOICE} (whose sections cover more subjects than one paper takes);
      * {@code subjectPool}-only parts and {@code SUBJECT_CHOICE} parts return empty counts, and non-positive counts
-     * (such as unconfigured review placeholders) are omitted.
+     * (such as unconfigured review placeholders) are excluded.
      */
     static List<ExamTemplateResponse.PartSummary> partSummaries(JsonNode structure) {
         List<ExamTemplateResponse.PartSummary> summaries = new ArrayList<>();
@@ -228,7 +228,6 @@ public class ExamTemplateService {
             ExamSection section = SUMMARY_CODEC.read(wrapper).parts().getFirst().sections().getFirst();
             ResolvedCounts resolved = BlockCounts.resolve(section, null);
             for (QuestionBlock block : section.blocks()) {
-                if (Boolean.TRUE.equals(block.omitted())) continue;
                 Integer count = resolved.of(block.id());
                 if (count != null && count > 0) {
                     String type = block.questionType() == null ? "ANY" : block.questionType().name();
@@ -247,7 +246,6 @@ public class ExamTemplateService {
         ExamSection section = SUMMARY_CODEC.read(wrapper).parts().getFirst().sections().getFirst();
         ResolvedCounts resolved = BlockCounts.resolve(section, null);
         for (QuestionBlock block : section.blocks()) {
-            if (Boolean.TRUE.equals(block.omitted())) continue;
             Integer count = resolved.of(block.id());
             if (count != null && count > 0) {
                 String type = block.questionType() == null ? "ANY" : block.questionType().name();

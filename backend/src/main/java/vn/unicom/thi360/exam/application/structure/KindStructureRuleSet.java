@@ -174,7 +174,7 @@ public final class KindStructureRuleSet {
             answerTypes(section, block);
             matrix(section, block, block.matrix());
             childConditions(section, block);
-            if (!Boolean.TRUE.equals(block.omitted())) ranges(section, block);
+            ranges(section, block);
         }
         percentRows(located);
         answerQuotas(located);
@@ -315,7 +315,7 @@ public final class KindStructureRuleSet {
         List<QuestionBlock> percent = section.blocks().stream().filter(b -> b.questionPercent() != null).toList();
         if (percent.isEmpty()) return;
         for (QuestionBlock block : percent) {
-            if (BlockCounts.isSet(block) || Boolean.TRUE.equals(block.omitted()) || block.questionCount() != null
+            if (BlockCounts.isSet(block) || block.questionCount() != null
                     || !rules.rowPercentSubjects().contains(String.valueOf(section.subjectCode()))
                     || section.layoutMode() != SectionLayout.CUSTOM) {
                 save("ROW_PERCENT_NOT_ALLOWED", section, block, "questionPercent");
@@ -324,7 +324,7 @@ public final class KindStructureRuleSet {
         }
         ResolvedCounts counts = BlockCounts.resolve(section, located.count());
         for (QuestionBlock block : section.blocks()) {
-            if (!Boolean.TRUE.equals(block.omitted()) && !BlockCounts.isSet(block)
+            if (!BlockCounts.isSet(block)
                     && BlockCounts.rowForm(block) != RowForm.PERCENT) {
                 save("ROW_FORM_MIXED", section, block, "questionPercent");
                 return;

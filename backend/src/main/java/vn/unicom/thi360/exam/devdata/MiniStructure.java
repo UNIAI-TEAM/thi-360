@@ -173,7 +173,7 @@ final class MiniStructure {
             for (int i = 0; i < list.size(); i++) {
                 QuestionBlock block = list.get(i);
                 Integer current = counts.of(block.id());
-                if (!Boolean.TRUE.equals(block.omitted()) && !BlockCounts.isSet(block)
+                if (!BlockCounts.isSet(block)
                         && !BlockCounts.isRemainder(block) && current != null
                         && block.questionType() == QuestionType.SINGLE_CHOICE) {
                     list.set(i, withCount(block, current + extra));
@@ -204,10 +204,6 @@ final class MiniStructure {
         int units = 0;
         BigDecimal points = BigDecimal.ZERO;
         for (QuestionBlock block : blocks) {
-            if (Boolean.TRUE.equals(block.omitted())) {
-                result.add(block);
-                continue;
-            }
             QuestionBlock shrunk;
             int count;
             Integer resolvedCount = resolved.of(block.id());
@@ -239,6 +235,8 @@ final class MiniStructure {
             units += count;
             if (block.requiredPointsPerQuestion() != null) {
                 points = points.add(block.requiredPointsPerQuestion().multiply(BigDecimal.valueOf(count)));
+            } else if (block.questionType() == QuestionType.ESSAY) {
+                points = points.add(BigDecimal.valueOf(count));
             }
         }
         return new BlocksResult(result, units, points);
@@ -253,6 +251,6 @@ final class MiniStructure {
         return new QuestionBlock(b.id(), b.name(), b.questionType(), questionCount, setCount, setSize,
                 b.knowledgeScope(), null, b.childAnswerType(), b.templateGroupCode(), b.answerTypeLocked(),
                 b.requiredPointsPerQuestion(), b.tagCodes(), b.expectedScoring(), b.shuffleUnits(), b.shuffleEditable(),
-                slots, b.childConditions(), b.itemShape(), b.answerFormats(), b.omitted(), List.of(), null);
+                slots, b.childConditions(), b.itemShape(), b.answerFormats(), List.of(), null);
     }
 }

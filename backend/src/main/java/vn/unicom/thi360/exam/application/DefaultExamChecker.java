@@ -677,7 +677,7 @@ public class DefaultExamChecker implements ExamChecker {
                 if (!readable.test(section.id())) continue;
                 for (QuestionBlock block : section.blocks()) {
                     if (!clock.instant().isBefore(deadline)) return found;
-                    if (Boolean.TRUE.equals(block.omitted()) || block.childConditions().isEmpty()
+                    if (block.childConditions().isEmpty()
                             || block.questionType() != QuestionType.QUESTION_SET) continue;
                     var subject = catalog.findActiveItem("SUBJECT", section.subjectCode());
                     if (subject.isEmpty()) continue;

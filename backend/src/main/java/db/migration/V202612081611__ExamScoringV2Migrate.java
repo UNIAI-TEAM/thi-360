@@ -95,7 +95,6 @@ public class V202612081611__ExamScoringV2Migrate extends BaseJavaMigration {
         ExamStructureDocument applyTo(ExamStructureDocument doc) {
             if (preservedBlockPoints.isEmpty()) return doc;
             return ScoringSync.mapBlocks(doc, block -> {
-                if (Boolean.TRUE.equals(block.omitted())) return block;
                 BigDecimal pts = preservedBlockPoints.get(block.id());
                 return pts == null ? block : ScoringSync.withPoints(block, pts);
             });
@@ -181,7 +180,7 @@ public class V202612081611__ExamScoringV2Migrate extends BaseJavaMigration {
                                     java.math.RoundingMode.HALF_UP).stripTrailingZeros()
                             : rule.maxPerQuestion(pos == null ? cell.unitsPerQuestion() : pos.unitsPerQuestion());
                     rules.add(rule);
-                    if (pos != null && !pos.omitted() && eachMax != null && eachMax.signum() > 0) {
+                    if (pos != null && eachMax != null && eachMax.signum() > 0) {
                         BigDecimal perStructure = pos.block().questionType() == vn.unicom.thi360.questionbank.spi.QuestionType.CLOZE
                                 && pos.unitsPerQuestion() != null && pos.unitsPerQuestion() > 0
                                 ? eachMax.divide(BigDecimal.valueOf(pos.unitsPerQuestion()), 10,

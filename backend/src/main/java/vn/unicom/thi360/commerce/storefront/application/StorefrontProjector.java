@@ -32,7 +32,6 @@ import vn.unicom.thi360.commerce.storefront.api.DetailScoring;
 import vn.unicom.thi360.commerce.storefront.api.ExamKindRef;
 import vn.unicom.thi360.commerce.storefront.api.IntRange;
 import vn.unicom.thi360.commerce.storefront.api.LocalizedName;
-import vn.unicom.thi360.commerce.storefront.api.OmittedEssayGroup;
 import vn.unicom.thi360.commerce.storefront.api.ProductCard;
 import vn.unicom.thi360.commerce.storefront.api.ProductDetail;
 import vn.unicom.thi360.commerce.storefront.api.SubjectAnswerTypes;
@@ -136,7 +135,6 @@ public class StorefrontProjector {
                 listing.objectives(), listing.audience(), detailParts(views, paths), choices(views, subjectsByCode),
                 new DetailScoring(version.timing(), version.maxScore(), version.referenceMax(),
                         version.practiceScoring()),
-                version.omittedGroups().stream().map(g -> new OmittedEssayGroup(g.name(), g.points())).toList(),
                 new DetailBenefits(listing.benefitAiExplanation(), listing.benefitStrengthWeakness(),
                         listing.benefitNote()));
 
@@ -336,14 +334,14 @@ public class StorefrontProjector {
     }
 
     /**
-     * Answer-type rows of the blocks given (TM 10.1): merged by type and child type, counts summed. A block left out of
-     * the exam (omitted) and a block with no type (a review exam's "any") say nothing the learner answers.
+     * Answer-type rows of the blocks given (TM 10.1): merged by type and child type, counts summed. A block with no
+     * type (a review exam's "any") says nothing the learner answers.
      */
     private static List<AnswerTypeGroup> answerTypes(List<BlockSummary> blocks) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         Map<String, BlockSummary> first = new LinkedHashMap<>();
         for (BlockSummary block : blocks) {
-            if (block.omitted() || block.questionType() == null) {
+            if (block.questionType() == null) {
                 continue;
             }
             String key = block.questionType() + "|" + (block.childAnswerType() == null ? "" : block.childAnswerType());

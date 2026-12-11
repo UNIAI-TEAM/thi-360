@@ -121,7 +121,7 @@ public final class ExamStructureOps {
                 b.childAnswerType(), b.templateGroupCode(), b.answerTypeLocked(),
                 b.requiredPointsPerQuestion(), b.tagCodes(), b.expectedScoring(), b.shuffleUnits(),
                 b.shuffleEditable(), b.slots(), b.childConditions(), b.itemShape(), b.answerFormats(),
-                b.omitted(), mapTopicQuotas(b.topicQuotas(), blockIds), null, b.questionPercent(),
+                mapTopicQuotas(b.topicQuotas(), blockIds), null, b.questionPercent(),
                 b.setCountRange(), b.setSizeRange(), b.positionRow(), b.topicLabel());
     }
 
@@ -266,7 +266,7 @@ public final class ExamStructureOps {
                 b.requiredPointsPerQuestion(), b.tagCodes(), b.expectedScoring(), b.shuffleUnits(),
                 stored != null && Boolean.TRUE.equals(stored.shuffleEditable()),
                 b.slots(), b.childConditions(), b.itemShape(), b.answerFormats(),
-                b.omitted(), b.topicQuotas(), null, b.questionPercent(), b.setCountRange(), b.setSizeRange(),
+                b.topicQuotas(), null, b.questionPercent(), b.setCountRange(), b.setSizeRange(),
                 b.positionRow(), b.topicLabel());
     }
 }
