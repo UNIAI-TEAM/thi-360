@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, cn, EmptyState, Input, focusRing, SectionTitle, Skeleton } from "@thi360/ui";
 import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
-import { Compass, FileText, Package, Search, TriangleAlert } from "lucide-react";
+import { FileText, Package, Search, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -248,14 +248,6 @@ export function MyExamsView({
             title={t("sectionTitle")}
             count={t("examCount", { count: items.length })}
             className="flex-wrap"
-            action={
-              <Button asChild variant="primary" className="h-11">
-                <Link href="/exams">
-                  <Compass aria-hidden />
-                  {t("exploreExams")}
-                </Link>
-              </Button>
-            }
           />
 
           {ownedCards.length > 0 && (

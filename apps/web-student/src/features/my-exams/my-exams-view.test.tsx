@@ -108,7 +108,7 @@ describe("MyExamsView · 4 trạng thái AC-17 & AC-18", () => {
     expect(screen.getByRole("link", { name: "Khám phá bài thi" })).toHaveAttribute("href", "/exams");
   });
 
-  it("có dữ liệu hiện mục Bài đã mua, số lượng, nút Khám phá bài thi cạnh tiêu đề và khối Đang kiểm tra ở trên", async () => {
+  it("có dữ liệu hiện mục Bài đã mua, số lượng, không lặp nút Khám phá bài thi, và khối Đang kiểm tra ở trên", async () => {
     renderWithProviders(
       <MyExamsView
         session={STUDENT_SESSION}
@@ -118,10 +118,8 @@ describe("MyExamsView · 4 trạng thái AC-17 & AC-18", () => {
 
     expect(await screen.findByRole("heading", { name: "Bài đã mua" })).toBeInTheDocument();
     expect(screen.getByText("2 bài")).toBeInTheDocument();
-    const exploreButton = screen.getByRole("link", { name: "Khám phá bài thi" });
-    expect(exploreButton).toHaveAttribute("href", "/exams");
-    expect(exploreButton).toHaveClass("bg-primary-fill", "text-on-primary", "h-11");
-    expect(exploreButton).not.toHaveClass("border-primary-200");
+    // Thanh trên cùng đã có nút Khám phá, mục Bài đã mua không lặp lại (UNI-3221)
+    expect(screen.queryByRole("link", { name: "Khám phá bài thi" })).not.toBeInTheDocument();
 
     const checkingHeading = screen.getByRole("heading", { name: "Đang kiểm tra" });
     const ownedCardHeading = screen.getByRole("heading", { name: "Đề thi thử ĐGNL HSA số 3" });
