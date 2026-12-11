@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, cn, focusRing, FormField, Input, Label, StatusChip, Textarea } from "@thi360/ui";
+import { Button, Card, cn, focusRing, formatDateTime, FormField, Input, Label, StatusChip, Textarea } from "@thi360/ui";
 import { countWords } from "@thi360/ui/question";
 import { RichTextView } from "@thi360/ui/rich-text";
 import { CircleCheckBig, History, Lock, RefreshCw, RotateCcw, Save, UserCheck } from "lucide-react";
@@ -263,7 +263,7 @@ export function ReadOnlyGradingCard({
             {reason === "claimedByOther" && active?.lastActivityAt && (
               <p className="text-caption text-text-muted tabular-nums">
                 {t("claim.lastActivity", {
-                  time: format.dateTime(new Date(active.lastActivityAt), "dateTime"),
+                  time: formatDateTime(active.lastActivityAt),
                 })}
               </p>
             )}
@@ -690,7 +690,7 @@ export function FinalizedGradingCard({
               <div className="flex gap-1">
                 <dt>{t("summary.gradedAt")}</dt>
                 <dd className="m-0 font-medium text-text tabular-nums">
-                  {format.dateTime(new Date(active.finalizedAt), "dateTime")}
+                  {formatDateTime(active.finalizedAt)}
                 </dd>
               </div>
             )}
@@ -762,7 +762,7 @@ export function GradingHistoryCard({
               {entry.finalizedAt && (
                 <p className="text-caption text-text-muted tabular-nums">
                   {t("finalizedAt", {
-                    time: format.dateTime(new Date(entry.finalizedAt), "dateTime"),
+                    time: formatDateTime(entry.finalizedAt),
                   })}
                 </p>
               )}

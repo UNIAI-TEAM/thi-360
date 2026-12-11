@@ -16,6 +16,8 @@ import {
   cn,
   focusRing,
   focusRingInset,
+  formatDateTime,
+  formatTime,
   useCardMode,
 } from "@thi360/ui";
 import { ArrowLeft, Clock, ShieldCheck, TriangleAlert } from "lucide-react";
@@ -42,9 +44,7 @@ import {
 } from "./api";
 import {
   focusAfterDialogUnmount,
-  formatDateTime,
   formatOrderSupportSummary,
-  formatTimeOnly,
   hasUnsettledPayment,
   mapHistoryActorKey,
   mapOrderActionError,
@@ -458,7 +458,7 @@ export function OrderDetailView({
                     <span className="text-text-secondary">
                       {orderQuery.dataUpdatedAt > 0
                         ? t("staleDescription", {
-                            time: formatTimeOnly(new Date(orderQuery.dataUpdatedAt).toISOString()),
+                            time: formatTime(orderQuery.dataUpdatedAt),
                           })
                         : t("staleDescriptionNoTime")}
                     </span>

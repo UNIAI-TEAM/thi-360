@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, cn, focusRing, FormField, Input, Select } from "@thi360/ui";
+import { Button, Card, cn, DateField, focusRing, formatDate, FormField, Input, Select } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 import { Search, X } from "lucide-react";
@@ -121,12 +121,12 @@ export function GradingFiltersBar({
     },
     filters.from && {
       key: "from",
-      label: chip(t("from"), filters.from),
+      label: chip(t("from"), formatDate(filters.from) || filters.from),
       clear: { from: "" },
     },
     filters.to && {
       key: "to",
-      label: chip(t("to"), filters.to),
+      label: chip(t("to"), formatDate(filters.to) || filters.to),
       clear: { to: "" },
     },
   ];
@@ -214,26 +214,24 @@ export function GradingFiltersBar({
 
             <FormField label={t("from")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
               {(controlProps) => (
-                <Input
+                <DateField
                   {...controlProps}
-                  type="date"
                   name="from"
                   value={filters.from}
                   max={filters.to || undefined}
-                  onChange={(event) => onChange({ from: event.target.value })}
+                  onChange={(next) => onChange({ from: next })}
                 />
               )}
             </FormField>
 
             <FormField label={t("to")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
               {(controlProps) => (
-                <Input
+                <DateField
                   {...controlProps}
-                  type="date"
                   name="to"
                   value={filters.to}
                   min={filters.from || undefined}
-                  onChange={(event) => onChange({ to: event.target.value })}
+                  onChange={(next) => onChange({ to: next })}
                 />
               )}
             </FormField>

@@ -5,13 +5,15 @@ import {
   Card,
   cn,
   focusRing,
+  formatDateTime,
+  formatTime,
   FormField,
   Input,
   Select,
   Switch,
 } from "@thi360/ui";
 import { AlertCircle, Check, Info, KeyRound, Plug, RefreshCw } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Controller, type Control, type FieldErrors, type UseFormSetValue, useWatch } from "react-hook-form";
 import {
   API_STYLES,
@@ -91,7 +93,6 @@ export function ConnectionPanel({
   onDiscard,
 }: ConnectionPanelProps) {
   const t = useTranslations("aiConfig");
-  const format = useFormatter();
 
   const globalEnabled = useWatch({ control, name: "enabled" });
   const mainDraft = useWatch({ control, name: "connections.MAIN" });
@@ -226,19 +227,11 @@ export function ConnectionPanel({
   })();
 
   const formattedUpdatedAt = savedConfig.updatedAt
-    ? format.dateTime(new Date(savedConfig.updatedAt), {
-        day: "2-digit",
-        month: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
+    ? formatDateTime(savedConfig.updatedAt)
     : null;
 
   const formattedModelsLoadedAt = modelState.loadedAt
-    ? format.dateTime(new Date(modelState.loadedAt), {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
+    ? formatTime(modelState.loadedAt)
     : null;
 
   const probeFailureDetails = (() => {

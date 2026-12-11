@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   EmptyState,
+  formatDateTime,
   ListCard,
   Pagination,
   StatusChip,
@@ -16,7 +17,6 @@ import { History } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useMemo } from "react";
 import { type AuditEvent, type UsersApiDeps, USERS_QUERY_KEYS } from "../api";
-import { formatUserDateTime } from "../utils";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { resolveAuditActionLabel, useAuditActionLabels } from "@/lib/audit-labels";
 import { useListUrlState } from "@/lib/list-url-state";
@@ -86,7 +86,7 @@ export function UserHistoryTab({ userId, listUserAuditEvents }: UserHistoryTabPr
         enableSorting: false,
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-text-secondary tabular-nums">
-            {formatUserDateTime(row.original.occurredAt)}
+            {formatDateTime(row.original.occurredAt, { fallback: "—" })}
           </span>
         ),
       },
@@ -133,7 +133,7 @@ export function UserHistoryTab({ userId, listUserAuditEvents }: UserHistoryTabPr
       render: (event) => (
         <ListCard
           title={actionLabel(event.action)}
-          caption={formatUserDateTime(event.occurredAt)}
+          caption={formatDateTime(event.occurredAt, { fallback: "—" })}
           status={<OutcomeChip outcome={event.outcome} />}
           meta={[
             { label: t("history.actor"), value: event.actorUsername ?? t("history.systemActor") },

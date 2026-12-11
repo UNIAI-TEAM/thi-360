@@ -13,6 +13,7 @@ import {
   type StatusTone,
   Table,
   type TableCards,
+  formatDateTime,
 } from "@thi360/ui";
 import {
   BookOpen,
@@ -80,14 +81,8 @@ function formatAttemptShortId(attemptId: string): string {
   return attemptId.slice(0, 8).toUpperCase();
 }
 
-function formatAttemptDateTime(
-  iso: string | null | undefined,
-  format: ReturnType<typeof useFormatter>,
-): string {
-  if (!iso) return "—";
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return "—";
-  return format.dateTime(parsed, "dateTime");
+function formatAttemptDateTime(iso: string | null | undefined): string {
+  return formatDateTime(iso, { fallback: "—" });
 }
 
 function formatAttemptScore(
@@ -377,7 +372,7 @@ export function LearningProfileTab({
         enableSorting: false,
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-text-secondary tabular-nums">
-            {formatAttemptDateTime(row.original.startedAt, format)}
+            {formatAttemptDateTime(row.original.startedAt)}
           </span>
         ),
       },
@@ -419,7 +414,7 @@ export function LearningProfileTab({
             meta={[
               {
                 label: t("learning.attemptsTable.columns.startedAt"),
-                value: formatAttemptDateTime(item.startedAt, format),
+                value: formatAttemptDateTime(item.startedAt),
               },
               {
                 label: t("learning.attemptsTable.columns.score"),

@@ -1,5 +1,4 @@
 import type { StatusTone } from "@thi360/ui";
-import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import type {
   PracticeAnalysisLabel,
   PracticeAnalysisPracticePlan,
@@ -38,19 +37,6 @@ export interface LevelChipData {
   wilsonLower?: number;
   wilsonUpper?: number;
 }
-
-const SHORT_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "2-digit",
-  timeZone: APP_TIME_ZONE,
-});
-
-const FULL_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  timeZone: APP_TIME_ZONE,
-});
 
 export function isKnownLabelCode(code: string | undefined): code is KnownLabelCode {
   return (
@@ -121,26 +107,6 @@ export function formatAnalysisPercent(rate: number | null | undefined, locale: s
     maximumFractionDigits: 1,
   }).format(pct);
   return `${formatted}%`;
-}
-
-export function formatShortDate(iso: string | undefined): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const parts = Object.fromEntries(
-    SHORT_DATE_FORMAT.formatToParts(date).map((part) => [part.type, part.value]),
-  );
-  return `${parts.day}/${parts.month}`;
-}
-
-export function formatFullDate(iso: string | undefined): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const parts = Object.fromEntries(
-    FULL_DATE_FORMAT.formatToParts(date).map((part) => [part.type, part.value]),
-  );
-  return `${parts.day}/${parts.month}/${parts.year}`;
 }
 
 export interface MissingStrandSummary {

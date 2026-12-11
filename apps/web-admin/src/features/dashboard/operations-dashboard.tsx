@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Select } from "@thi360/ui";
+import { formatDate, Select } from "@thi360/ui";
 import { ArrowUpRight, CalendarDays } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
@@ -47,8 +47,6 @@ export function OperationsDashboard({ permissions }: { permissions: ReadonlySet<
   ];
   const metric = metrics.includes(choice) ? choice : metrics[0];
   const source = metric && isSalesMetric(metric) ? receipts : attempts;
-  const date = (day: string) => new Date(day + "T12:00:00Z");
-  const shortDate = new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
   const value = metric ? metricValue(report.current, metric) : null;
   const delta = metric ? metricChange(value, metricValue(report.previous, metric), metric) : null;
   const signed = new Intl.NumberFormat(locale, { signDisplay: "exceptZero", maximumFractionDigits: 1 });
@@ -58,7 +56,7 @@ export function OperationsDashboard({ permissions }: { permissions: ReadonlySet<
       <header className={s.heading}>
         <div>
           <p className={s.today}><CalendarDays aria-hidden size={15} /><time dateTime={today}>
-            {new Intl.DateTimeFormat(locale, { dateStyle: "full", timeZone: "UTC" }).format(date(today))}
+            {formatDate(today)}
           </time></p>
           <h1>{t("title")}</h1>
         </div>
@@ -72,7 +70,7 @@ export function OperationsDashboard({ permissions }: { permissions: ReadonlySet<
         {metric && <div className={s.column}>
           <section className={s.report} aria-labelledby="report-title">
             <div className={s.reportHead}><h2 id="report-title" tabIndex={-1}>{t("reportTitle")}</h2>
-              <span>{shortDate.formatRange(date(report.first), date(report.end))}</span>
+              <span>{`${formatDate(report.first)} – ${formatDate(report.end)}`}</span>
             </div>
             <div className={s.heroMetric} aria-live="polite">
               <span>{t(metric)}</span>

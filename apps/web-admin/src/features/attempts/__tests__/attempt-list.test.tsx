@@ -112,8 +112,8 @@ describe("AttemptListView", () => {
     // Nhập user, exam, from, to
     await userEvent.type(screen.getByLabelText("Học viên"), "nguyenminhanh");
     await userEvent.type(screen.getByLabelText("Bài thi"), "HSA số 3");
-    await userEvent.type(screen.getByLabelText("Từ ngày"), "2026-11-14");
-    await userEvent.type(screen.getByLabelText("Đến ngày"), "2026-11-17");
+    await userEvent.type(screen.getByLabelText("Từ ngày"), "14/11/2026");
+    await userEvent.type(screen.getByLabelText("Đến ngày"), "17/11/2026");
 
     await waitFor(() => {
       expect(window.location.search).toContain("state=PENDING_REVIEW");

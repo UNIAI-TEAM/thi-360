@@ -807,7 +807,7 @@ describe("LearningProfileTab (LP / UNI-2743 / UNI-3192)", () => {
 
     expect(within(attTable).getByText("85.5 / 100")).toBeInTheDocument();
     expect(within(attTable).getByText("0 / 100")).toBeInTheDocument();
-    expect(within(attTable).getByText("20/11/2026, 10:15")).toBeInTheDocument();
+    expect(within(attTable).getByText("20/11/2026 10:15")).toBeInTheDocument();
     expect(within(attTable).getByText("Awaiting grading")).toBeInTheDocument();
     expect(within(entTable).getByText("Active")).toBeInTheDocument();
     expect(within(practiceTable).getByText("42 / 50")).toBeInTheDocument();

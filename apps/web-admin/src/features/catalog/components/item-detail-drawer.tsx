@@ -11,6 +11,7 @@ import {
   DrawerHeader,
   DrawerTitle,
   EmptyState,
+  formatDateTime,
   Pagination,
   Skeleton,
   StatusChip,
@@ -20,7 +21,7 @@ import {
   TabsTrigger,
 } from "@thi360/ui";
 import { Ban, FolderTree, History, Layers, Link2, TriangleAlert } from "lucide-react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import {
   catalogQueryKeys,
@@ -176,12 +177,8 @@ function ItemDetailBody({
     [versionsQuery.data],
   );
 
-  const format = useFormatter();
-
   function formatDate(iso: string): string {
-    const parsed = new Date(iso);
-    if (Number.isNaN(parsed.getTime())) return iso;
-    return format.dateTime(parsed, "dateTime");
+    return formatDateTime(iso) || iso;
   }
 
   function resolveActorLabel(event: AuditEventResponse): string {

@@ -219,14 +219,14 @@ describe("OrderListView (AC-1, AC-2, AC-18, AC-19)", () => {
 
     await user.click(screen.getByRole("button", { name: /^Bộ lọc/ }));
     const fromInput = screen.getByLabelText("Từ ngày");
-    await user.type(fromInput, "2026-11-21");
+    await user.type(fromInput, "21/11/2026");
 
     await waitFor(() => {
       expect(seenQueries.some((q) => q.from === "2026-11-20T17:00:00.000Z")).toBe(true);
     });
 
     const toInput = screen.getByLabelText("Đến ngày");
-    await user.type(toInput, "2026-11-21");
+    await user.type(toInput, "21/11/2026");
 
     await waitFor(() => {
       expect(seenQueries.some((q) => q.to === "2026-11-21T17:00:00.000Z")).toBe(true);

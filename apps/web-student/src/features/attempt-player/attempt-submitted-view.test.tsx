@@ -117,7 +117,7 @@ describe("AttemptSubmittedView", () => {
 
     // 3 ô tóm tắt: Nộp lúc, Thời gian làm bài, Đã trả lời
     expect(within(main).getByText("Nộp lúc")).toBeInTheDocument();
-    expect(within(main).getByText("15:17 · 07/12/2026")).toBeInTheDocument();
+    expect(within(main).getByText("07/12/2026 15:17")).toBeInTheDocument();
 
     expect(within(main).getByText("Thời gian làm bài")).toBeInTheDocument();
     expect(within(main).getByText("7 phút")).toBeInTheDocument();
@@ -214,7 +214,7 @@ describe("AttemptSubmittedView", () => {
     );
 
     expect(screen.getByText("Bài thi FULL")).toBeInTheDocument();
-    expect(screen.getByText("15:30 · 07/12/2026")).toBeInTheDocument();
+    expect(screen.getByText("07/12/2026 15:30")).toBeInTheDocument();
     expect(screen.getByText("20 phút")).toBeInTheDocument();
     expect(screen.getByText("1/5 câu")).toBeInTheDocument();
   });
@@ -246,7 +246,7 @@ describe("AttemptSubmittedView", () => {
         finishedAt="2026-12-07T09:05:00Z"
       />,
     );
-    expect(screen.getByText("16:05 · 07/12/2026")).toBeInTheDocument();
+    expect(screen.getByText("07/12/2026 16:05")).toBeInTheDocument();
     expect(screen.getByText("1 giờ 5 phút")).toBeInTheDocument();
     expect(screen.getByText("—")).toBeInTheDocument();
   });

@@ -206,9 +206,11 @@ test.describe("QA Core Flow — AC-6: Chấm tự luận BCA ẩn danh tới SCO
             );
           }),
           (async () => {
+            const [yyyy, mm, dd] = today.split("-");
+            const todayDisplay = `${dd}/${mm}/${yyyy}`;
             await adminPage.getByLabel("Bài thi").fill("BCA");
-            await adminPage.getByLabel("Từ ngày").fill(today);
-            await adminPage.getByLabel("Đến ngày").fill(today);
+            await adminPage.getByLabel("Từ ngày").fill(todayDisplay);
+            await adminPage.getByLabel("Đến ngày").fill(todayDisplay);
           })(),
         ]);
         expect(filteredRes.ok(), `GET /admin/grading/items filtered: ${filteredRes.status()}`).toBe(true);

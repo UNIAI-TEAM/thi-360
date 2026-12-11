@@ -104,8 +104,8 @@ describe("GradingListView", () => {
     // Lọc ngày from/to + tìm kiếm bài thi + URL sync.
     const fromInput = screen.getByLabelText("Từ ngày");
     const toInput = screen.getByLabelText("Đến ngày");
-    await userEvent.type(fromInput, "2026-11-01");
-    await userEvent.type(toInput, "2026-11-20");
+    await userEvent.type(fromInput, "01/11/2026");
+    await userEvent.type(toInput, "20/11/2026");
     await userEvent.type(screen.getByLabelText("Bài thi"), "BCA Ngữ văn");
 
     await waitFor(() => {

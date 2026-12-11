@@ -26,6 +26,7 @@ import {
   Tooltip,
   cn,
   focusRing,
+  formatDateTime,
 } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
@@ -63,7 +64,7 @@ import { FILTER_FORM, FILTER_SEARCH, FILTER_SELECT } from "@/features/users/comp
 import { getBundle } from "../api";
 
 import { resolveBundleErrorMessage } from "../errors";
-import { formatBundleDateTime, formatNumber, formatVnd } from "../format";
+import { formatNumber, formatVnd } from "../format";
 import { useBundlesListQuery, useExamKindOptionsQuery } from "../queries";
 import type { BundleStatusFilter, BundleSummaryResponse } from "../types";
 import {
@@ -395,7 +396,7 @@ export function BundleListView() {
                   className="hidden text-text-muted @max-[74rem]:inline"
                 >
                   {t("list.summary.updatedAt", {
-                    date: formatBundleDateTime(b.updatedAt, locale),
+                    date: formatDateTime(b.updatedAt),
                   })}
                 </span>
               </div>
@@ -480,7 +481,7 @@ export function BundleListView() {
             data-col="updatedAt"
             className="whitespace-nowrap text-caption text-text-secondary tabular-nums"
           >
-            {formatBundleDateTime(row.original.updatedAt, locale)}
+            {formatDateTime(row.original.updatedAt)}
           </span>
         ),
       },
@@ -538,7 +539,7 @@ export function BundleListView() {
             },
             {
               label: t("list.columns.updatedAt"),
-              value: formatBundleDateTime(bundle.updatedAt, locale),
+              value: formatDateTime(bundle.updatedAt),
             },
           ]}
         >

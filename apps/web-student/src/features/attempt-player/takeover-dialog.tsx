@@ -10,18 +10,11 @@ import {
   DialogTitle,
   cn,
   focusRing,
+  formatDateTime,
 } from "@thi360/ui";
 import { AlertTriangle, MonitorSmartphone } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { ListReturnLink } from "@/components/list-return-link";
-
-function formatLastSeenAt(value: string, format: ReturnType<typeof useFormatter>): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return format.dateTime(parsed, "dateTime");
-}
 
 export interface TakeoverDialogProps {
   open: boolean;
@@ -42,7 +35,6 @@ export function TakeoverDialog({
 }: TakeoverDialogProps) {
   const t = useTranslations("attempt.takeover");
   const dialogT = useTranslations("attempt.dialogs");
-  const format = useFormatter();
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && !isSubmitting) onCancel(); }}>
@@ -61,7 +53,7 @@ export function TakeoverDialog({
           {lastSeenAt ? (
             <p>
               {t("lastSeenLabel")}:{" "}
-              <time dateTime={lastSeenAt}>{formatLastSeenAt(lastSeenAt, format)}</time>
+              <time dateTime={lastSeenAt}>{formatDateTime(lastSeenAt) || lastSeenAt}</time>
             </p>
           ) : null}
           <p>{t("noteClock")}</p>

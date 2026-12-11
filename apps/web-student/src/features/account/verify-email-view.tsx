@@ -7,6 +7,7 @@ import {
   Button,
   cn,
   EmptyState,
+  formatDateTime,
   FormField,
   Input,
   LiveStatus,
@@ -16,7 +17,7 @@ import {
 } from "@thi360/ui";
 import { validateCallbackUrl } from "@thi360/web-kit/redirect";
 import { AlertCircle, CheckCircle2, Clock, TriangleAlert } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -62,7 +63,6 @@ export function VerifyEmailView({
 }) {
   const t = useTranslations("account.verifyEmail");
   const common = useTranslations("common");
-  const format = useFormatter();
   const searchParams = useSearchParams();
   const continueUrl = validateCallbackUrl(searchParams.get("callbackUrl")) ?? "/home";
 
@@ -264,12 +264,7 @@ export function VerifyEmailView({
             <Clock aria-hidden className="mt-0.5 size-4.5 shrink-0" />
             <span>
               {t("dailyLimit", {
-                time: format.dateTime(new Date(dailyLimitUntil), {
-                  day: "numeric",
-                  month: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }),
+                time: formatDateTime(dailyLimitUntil),
               })}
             </span>
           </div>

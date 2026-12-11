@@ -1,10 +1,10 @@
+import { formatDateTime, isoToVietnamDateTimeLocal, vietnamDateTimeLocalToIso } from "@thi360/ui";
 import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
 
 import en from "@/messages/en.json";
 import vi from "@/messages/vi.json";
 
-import { formatPromotionDateTime, isoToVietnamDatetimeLocal, vietnamDatetimeLocalToIso } from "../datetime";
 import { resolvePromotionErrorMessage } from "../errors";
 import { formatDiscountSummary, formatNumber, formatVnd } from "../format";
 
@@ -46,27 +46,25 @@ describe("promotion format & datetime locale handling (vi, en, en-GB)", () => {
     ).toBe("-30% (tối đa 50.000 đ)");
   });
 
-  it("formatPromotionDateTime định dạng theo en-GB (ngày/tháng/năm, giờ:phút) ở múi giờ Việt Nam", () => {
+  it("formatDateTime định dạng thống nhất dd/MM/yyyy HH:mm ở múi giờ Việt Nam", () => {
     const iso = "2026-11-17T03:30:00Z";
-    expect(formatPromotionDateTime(iso, "en-GB")).toBe("17/11/2026, 10:30");
-    expect(formatPromotionDateTime(iso, "en")).toBe("17/11/2026, 10:30");
-    expect(formatPromotionDateTime(iso, "vi")).toBe("10:30 17/11/2026");
+    expect(formatDateTime(iso)).toBe("17/11/2026 10:30");
   });
 
-  it("isoToVietnamDatetimeLocal và vietnamDatetimeLocalToIso chuyển đổi đúng UTC+7, nhận giây và chặn ngày ảo", () => {
-    expect(isoToVietnamDatetimeLocal("2026-11-20T01:00:00.000Z")).toBe("2026-11-20T08:00");
-    expect(isoToVietnamDatetimeLocal(null)).toBe("");
-    expect(isoToVietnamDatetimeLocal("not-a-date")).toBe("");
+  it("isoToVietnamDateTimeLocal và vietnamDateTimeLocalToIso chuyển đổi đúng UTC+7, nhận giây và chặn ngày ảo", () => {
+    expect(isoToVietnamDateTimeLocal("2026-11-20T01:00:00.000Z")).toBe("2026-11-20T08:00");
+    expect(isoToVietnamDateTimeLocal(null)).toBe("");
+    expect(isoToVietnamDateTimeLocal("not-a-date")).toBe("");
 
-    expect(vietnamDatetimeLocalToIso("2026-11-20T08:00")).toBe("2026-11-20T01:00:00.000Z");
-    expect(vietnamDatetimeLocalToIso("2026-11-20T02:15")).toBe("2026-11-19T19:15:00.000Z");
-    expect(vietnamDatetimeLocalToIso("2026-11-20T08:00:00")).toBe("2026-11-20T01:00:00.000Z");
-    expect(vietnamDatetimeLocalToIso("2026-11-20T08:00:45.250")).toBe("2026-11-20T01:00:45.250Z");
+    expect(vietnamDateTimeLocalToIso("2026-11-20T08:00")).toBe("2026-11-20T01:00:00.000Z");
+    expect(vietnamDateTimeLocalToIso("2026-11-20T02:15")).toBe("2026-11-19T19:15:00.000Z");
+    expect(vietnamDateTimeLocalToIso("2026-11-20T08:00:00")).toBe("2026-11-20T01:00:00.000Z");
+    expect(vietnamDateTimeLocalToIso("2026-11-20T08:00:45.250")).toBe("2026-11-20T01:00:45.250Z");
 
     // Chặn rollover dương lịch (31/02 -> null, 29/02 năm không nhuận -> null)
-    expect(vietnamDatetimeLocalToIso("2026-02-31T10:00")).toBeNull();
-    expect(vietnamDatetimeLocalToIso("2026-02-29T10:00")).toBeNull();
-    expect(vietnamDatetimeLocalToIso("2024-02-29T10:00")).toBe("2024-02-29T03:00:00.000Z");
+    expect(vietnamDateTimeLocalToIso("2026-02-31T10:00")).toBeNull();
+    expect(vietnamDateTimeLocalToIso("2026-02-29T10:00")).toBeNull();
+    expect(vietnamDateTimeLocalToIso("2024-02-29T10:00")).toBe("2024-02-29T03:00:00.000Z");
   });
 
   it("resolvePromotionErrorMessage chỉ xếp TypeError vào NETWORK, Error thường vào GENERIC", () => {

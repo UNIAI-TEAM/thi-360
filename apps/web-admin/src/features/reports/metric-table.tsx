@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { Table, type TableProps } from "@thi360/ui";
+import { Table, formatDate, type TableProps } from "@thi360/ui";
 import { cashColumns, type Saved, type Summary, type T } from "./model";
 
 type GridRow = { id: string; cells: ReactNode[] };
@@ -115,7 +115,7 @@ export function ReportRows({
       heads={[t("metric"), t("businessDate")]}
       rows={saved.rows.map((row) => [
         t(row.metric.toLowerCase()),
-        row.businessDate,
+        formatDate(row.businessDate) || row.businessDate,
       ])}
     />
   );

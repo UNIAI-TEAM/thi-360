@@ -245,7 +245,7 @@ for (const viewport of viewports) {
             const filters = main.getByRole("button", { name: t.filters, exact: true });
             await filters.click();
             await expect(filters).toHaveAttribute("aria-expanded", "true");
-            await expect(main.locator('input[type="date"]').first()).toBeVisible();
+            await expect(main.getByPlaceholder("dd/mm/yyyy").first()).toBeVisible();
           }
           await expectFits(page);
           await capture(page, `admin-orders-${sample}`);

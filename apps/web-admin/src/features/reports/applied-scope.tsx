@@ -1,20 +1,16 @@
-import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
+import { formatDate, formatDateTimeWithSeconds } from "@thi360/ui";
 import type { Mode, Saved, T } from "./model";
 
-export function ReportTime({ iso, locale, t }: { iso: string; locale: string; t: T }) {
+export function ReportTime({ iso, t }: { iso: string; t: T }) {
   return (
-    <time dateTime={iso}>
-      {new Intl.DateTimeFormat(locale, {
-        dateStyle: "medium",
-        timeStyle: "medium",
-        timeZone: APP_TIME_ZONE,
-      }).format(new Date(iso))} ({t("vietnamTime")})
+    <time dateTime={iso} className="tabular-nums">
+      {formatDateTimeWithSeconds(iso) || iso} ({t("vietnamTime")})
     </time>
   );
 }
 
-function SourceCuts({ saved, mode, locale, t }: {
-  saved: Saved; mode: Mode; locale: string; t: T;
+function SourceCuts({ saved, mode, t }: {
+  saved: Saved; mode: Mode; t: T;
 }) {
   const selected = mode === "cash" ? "commerce" : mode === "received" ? "TICKET_RECEIVED"
     : mode === "resolved" ? "TICKET_RESOLVED" : null;
@@ -31,7 +27,7 @@ function SourceCuts({ saved, mode, locale, t }: {
           <dt className="text-text-muted">{name}{ordinal && /^\d+$/.test(ordinal) ? " · " + ordinal : ""}</dt>
           <dd className="flex flex-wrap gap-x-2">
             {cut.watermark != null && <span>{t("sourceVersion")}: {cut.watermark}</span>}
-            {cut.asOf ? <ReportTime iso={cut.asOf} locale={locale} t={t} />
+            {cut.asOf ? <ReportTime iso={cut.asOf} t={t} />
               : (cut.watermark == null || feed === "commerce") && <span>{t("noSourceCut")}</span>}
           </dd>
         </div>;
@@ -41,10 +37,9 @@ function SourceCuts({ saved, mode, locale, t }: {
 }
 
 /** Both the result and its export preview describe the retained filter. */
-export function AppliedScope({ saved, mode, locale, t }: {
+export function AppliedScope({ saved, mode, t }: {
   saved: Saved;
   mode: Mode;
-  locale: string;
   t: T;
 }) {
   const { filter, asOf } = saved.summary;
@@ -53,9 +48,11 @@ export function AppliedScope({ saved, mode, locale, t }: {
     productType: filter?.product?.type, productId: filter?.product?.id,
     voucherId: filter?.voucherId, ...filter?.dimensions,
   }).filter(([, value]) => value != null && value !== "");
+  const fromLabel = filter?.fromDate ? (formatDate(filter.fromDate) || filter.fromDate) : "";
+  const toLabel = filter?.toDate ? (formatDate(filter.toDate) || filter.toDate) : "";
   return (
     <div className="grid gap-2 rounded-lg bg-subtle p-4 wrap-anywhere">
-      <p className="font-semibold">{t(saved.group)} · {filter?.fromDate} — {filter?.toDate}</p>
+      <p className="font-semibold">{t(saved.group)} · {fromLabel} — {toLabel}</p>
       <p>{t("level")}: {mode === "totals" ? t(mode) : t("detailRows") + " · " + t(mode)}</p>
       {dimensions.length > 0 && <dl className="flex flex-wrap gap-x-4 gap-y-1">
         {dimensions.map(([key, value]) => (
@@ -67,8 +64,8 @@ export function AppliedScope({ saved, mode, locale, t }: {
           </div>
         ))}
       </dl>}
-      {asOf && <p>{t("cut")}: <ReportTime iso={asOf} locale={locale} t={t} /></p>}
-      <details><summary className="cursor-pointer text-label font-medium text-primary-text">{t("sourceCuts")}</summary><SourceCuts saved={saved} mode={mode} locale={locale} t={t} /></details>
+      {asOf && <p>{t("cut")}: <ReportTime iso={asOf} t={t} /></p>}
+      <details><summary className="cursor-pointer text-label font-medium text-primary-text">{t("sourceCuts")}</summary><SourceCuts saved={saved} mode={mode} t={t} /></details>
     </div>
   );
 }

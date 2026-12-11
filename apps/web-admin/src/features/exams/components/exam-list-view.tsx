@@ -9,6 +9,7 @@ import {
   cn,
   EmptyState,
   focusRing,
+  formatDateTime,
   FormField,
   Input,
   Label,
@@ -24,7 +25,7 @@ import {
   type TableCards,
 } from "@thi360/ui";
 import { FileText, Plus, Search, TriangleAlert } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Fragment, useCallback, useId, useMemo, useRef, useState } from "react";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
@@ -194,7 +195,6 @@ const CREATE_EXAM_HREF = "/exams/new";
 export function ExamListView() {
   const t = useTranslations("exams");
   const common = useTranslations("common");
-  const format = useFormatter();
   const permissions = usePermissions();
   const canModify = !permissions.isLoading && permissions.can("EXAM.MODIFY");
   const unpublishedId = useId();
@@ -285,7 +285,7 @@ export function ExamListView() {
               : "list.structureValue";
         return t(key, { questions: exam.totalQuestions, minutes: exam.durationMinutes });
       },
-      updatedText: (exam: ExamSummary) => format.dateTime(new Date(exam.updatedAt), "dateTime"),
+      updatedText: (exam: ExamSummary) => formatDateTime(exam.updatedAt),
       choiceText: (exam: ExamSummary): string | null => {
         if (exam.scope === "PART") return exam.partCodes.length > 0 ? exam.partCodes.map(partNameFor(exam.kind)).join(", ") : null;
         const options = [
@@ -297,7 +297,7 @@ export function ExamListView() {
         return [subjectText, options].filter(Boolean).join(" · ") || null;
       },
     }),
-    [t, format, partNameFor, lookup],
+    [t, partNameFor, lookup],
   );
 
   const columns = useMemo<ColumnDef<ExamSummary>[]>(

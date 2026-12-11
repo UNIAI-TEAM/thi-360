@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
   EmptyState,
+  formatDateTime,
   LiveStatus,
   notify,
   Skeleton,
@@ -20,7 +21,7 @@ import {
 } from "@thi360/ui";
 import { ArrowRightLeft, Eye, History, Info, Lock, Pencil, RotateCcw, TriangleAlert } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { RichTextView } from "@thi360/ui/rich-text";
@@ -223,7 +224,6 @@ function VersionItem({
   onMarkReady: () => void;
 }) {
   const t = useTranslations("questions.versions");
-  const format = useFormatter();
   const isLatest = version.version === latestVersion;
   const titleId = `question-version-${version.version}`;
   return (
@@ -251,7 +251,7 @@ function VersionItem({
       <p className="text-caption text-text-muted">
         {t("meta", {
           name: version.savedBy.name,
-          at: format.dateTime(new Date(version.savedAt), "dateTime"),
+          at: formatDateTime(version.savedAt),
         })}
         {" · "}
         {version.attemptCount > 0 ? t("attempts", { count: version.attemptCount }) : t("noAttempts")}

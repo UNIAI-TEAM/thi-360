@@ -1,8 +1,8 @@
 "use client";
 
-import { Button, buttonVariants, Card, cn, focusRing } from "@thi360/ui";
+import { Button, buttonVariants, Card, cn, focusRing, formatDateTime } from "@thi360/ui";
 import { ArrowRight, Check, CircleX, Copy, Download, Upload } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { type RefObject, useId } from "react";
 import type { ContentReference } from "@/features/content/types";
@@ -31,7 +31,6 @@ export interface ResultStepProps {
 /** Bước 4: kết quả nhập (bản vẽ `NhapCauHoiKetQua`). */
 export function ResultStep({ result, reference, headingRef, onRestart, onAnnounce }: ResultStepProps) {
   const t = useTranslations("questionImport");
-  const format = useFormatter();
   const progressId = useId();
   const downloadErrors = useErrorReportDownload(reference);
   const imported = result.createdCount + result.newVersionCount;
@@ -50,7 +49,7 @@ export function ResultStep({ result, reference, headingRef, onRestart, onAnnounc
           <p className="text-caption text-text-muted">
             {t("result.meta", {
               user: result.importedBy.name,
-              time: format.dateTime(new Date(result.importedAt), "dateTime"),
+              time: formatDateTime(result.importedAt),
               seconds: Math.max(1, Math.round(result.durationMs / 1000)),
             })}
           </p>

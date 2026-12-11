@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Skeleton } from "@thi360/ui";
+import { Badge, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, formatDateTime, Skeleton } from "@thi360/ui";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { sortedParts } from "../check";
@@ -70,7 +70,7 @@ function DetailBody({ examId, version }: { examId: string; version: number }) {
     <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 scroll-shadows-y">
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg bg-subtle px-3.5 py-3 text-body">
         <dt className="text-text-muted">{t("columns.publishedAt")}</dt>
-        <dd className="m-0 text-text">{row.publishedAt ? format.dateTime(new Date(row.publishedAt), "dateTime") : "—"}</dd>
+        <dd className="m-0 text-text">{formatDateTime(row.publishedAt, { fallback: "—" })}</dd>
         <dt className="text-text-muted">{t("columns.publishedBy")}</dt>
         <dd className="m-0 text-text">{row.publishedBy?.name ?? "—"}</dd>
         <dt className="text-text-muted">{t("columns.paths")}</dt>

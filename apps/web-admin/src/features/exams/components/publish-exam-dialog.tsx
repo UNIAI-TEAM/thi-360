@@ -11,12 +11,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  formatDateTime,
   FormField,
   Skeleton,
   Textarea,
 } from "@thi360/ui";
 import { ArrowRight, ArrowUp, TriangleAlert } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -151,7 +152,6 @@ function PublishForm({
   onPublished: (response: PublishExamResponse) => void;
 }) {
   const t = useTranslations("exams.publish");
-  const format = useFormatter();
   const pathNode = usePathNode(exam.id);
   const issueNode = useIssueNode();
   const publish = usePublishExam(exam.id);
@@ -327,7 +327,7 @@ function PublishForm({
             </>
           )}
           <dt className="text-text-muted">{t("summary.check")}</dt>
-          <dd className="m-0 text-text">{format.dateTime(new Date(check.checkedAt), "dateTime")}</dd>
+          <dd className="m-0 text-text">{formatDateTime(check.checkedAt)}</dd>
         </dl>
 
         {yearsIssue && (

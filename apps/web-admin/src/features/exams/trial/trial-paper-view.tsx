@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, cn, focusRing, StatusChip, StickyBar } from "@thi360/ui";
+import { Button, Card, cn, focusRing, formatDateTime, StatusChip, StickyBar } from "@thi360/ui";
 import { TiptapEssayEditor, type EssayEditorLabels } from "@thi360/ui/essay-editor";
 import {
   Question,
@@ -214,8 +214,8 @@ export function TrialPaperView({
     if (!initialExpiresAt) return null;
     const ms = Date.parse(initialExpiresAt);
     if (Number.isNaN(ms)) return null;
-    return format.dateTime(new Date(ms), "dateTime");
-  }, [initialExpiresAt, format]);
+    return formatDateTime(ms);
+  }, [initialExpiresAt]);
 
   const scoring = useMemo(() => extractTrialScoring(paper), [paper]);
 

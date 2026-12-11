@@ -7,6 +7,7 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
+  formatDateTime,
   IconButton,
   ListCard,
   notify,
@@ -174,7 +175,6 @@ function WorkingCopySection({
 }) {
   const t = useTranslations("exams.versions");
   const checkStatus = useTranslations("exams.checkStatus");
-  const format = useFormatter();
   const working = data.workingCopy;
 
   return (
@@ -201,7 +201,7 @@ function WorkingCopySection({
               <div className="flex items-baseline gap-1.5">
                 <dt className="text-text-muted">{t("working.savedAt")}</dt>
                 <dd className="m-0 font-semibold text-text">
-                  {format.dateTime(new Date(working.savedAt), "dateTime")}
+                  {formatDateTime(working.savedAt)}
                 </dd>
               </div>
               <div className="flex items-center gap-1.5">
@@ -218,7 +218,7 @@ function WorkingCopySection({
                     </StatusChip>
                     {working.check.checkedAt && (
                       <span className="text-text-secondary">
-                        {format.dateTime(new Date(working.check.checkedAt), "dateTime")}
+                        {formatDateTime(working.check.checkedAt)}
                       </span>
                     )}
                   </Link>
@@ -369,7 +369,7 @@ function HistorySection({
       </div>
     );
     const publishedAt = (row: ExamVersionRow) =>
-      row.publishedAt ? format.dateTime(new Date(row.publishedAt), "dateTime") : "—";
+      formatDateTime(row.publishedAt, { fallback: "—" });
 
     const columns: ColumnDef<ExamVersionRow>[] = [
       {

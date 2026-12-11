@@ -7,9 +7,11 @@ import {
   CardList,
   CardListItem,
   cn,
+  DateField,
   EmptyState,
   focusRing,
   focusRingInset,
+  formatDateTime,
   Input,
   ListCard,
   ListCardTag,
@@ -45,7 +47,6 @@ import {
 import {
   buildCatalogMap,
   formatAttemptChoices,
-  formatAttemptDateTime,
   formatScoreValue,
   resolveCatalogLabel,
   shouldShowAttemptScore,
@@ -169,7 +170,12 @@ export function AttemptHistoryView({
     [searchParamsKey],
   );
   const [inputQ, setInputQ] = useState(filterState.q);
+  const [inputFrom, setInputFrom] = useState(filterState.from);
+  const [inputTo, setInputTo] = useState(filterState.to);
+  const [dateResetKey, setDateResetKey] = useState(0);
   const pushedQRef = useRef(filterState.q);
+  const pushedFromRef = useRef(filterState.from);
+  const pushedToRef = useRef(filterState.to);
   const latestFilterStateRef = useRef(filterState);
   useEffect(() => {
     latestFilterStateRef.current = filterState;
@@ -184,6 +190,14 @@ export function AttemptHistoryView({
       latestFilterStateRef.current = next;
       if (patch.q !== undefined) {
         pushedQRef.current = next.q;
+      }
+      if (patch.from !== undefined) {
+        pushedFromRef.current = next.from;
+        setInputFrom(next.from);
+      }
+      if (patch.to !== undefined) {
+        pushedToRef.current = next.to;
+        setInputTo(next.to);
       }
       const qs = toHistorySearchString(next);
       router.replace(qs ? `/history?${qs}` : "/history", { scroll: options?.scroll ?? false });
@@ -217,9 +231,28 @@ export function AttemptHistoryView({
     }
   }, [filterState.q]);
 
+  useEffect(() => {
+    if (filterState.from !== pushedFromRef.current) {
+      pushedFromRef.current = filterState.from;
+      setInputFrom(filterState.from);
+    }
+  }, [filterState.from]);
+
+  useEffect(() => {
+    if (filterState.to !== pushedToRef.current) {
+      pushedToRef.current = filterState.to;
+      setInputTo(filterState.to);
+    }
+  }, [filterState.to]);
+
   const clearAllFilters = useCallback(() => {
     pushedQRef.current = "";
+    pushedFromRef.current = "";
+    pushedToRef.current = "";
     setInputQ("");
+    setInputFrom("");
+    setInputTo("");
+    setDateResetKey((count) => count + 1);
     latestFilterStateRef.current = {
       q: "",
       kind: "",
@@ -311,7 +344,7 @@ export function AttemptHistoryView({
   }, [filterState.examId, items]);
 
   const staleUpdatedText = historyQuery.dataUpdatedAt
-    ? formatAttemptDateTime(new Date(historyQuery.dataUpdatedAt).toISOString())
+    ? formatDateTime(historyQuery.dataUpdatedAt) || null
     : null;
 
   return (
@@ -332,7 +365,7 @@ export function AttemptHistoryView({
               <ul>{items.filter(item => item.action !== "CONTINUE" && item.attemptId).map(item =>
                 <li key={item.attemptId}><Link className="inline-flex min-h-11 items-center text-primary-text underline"
                   href={composeLink("ATTEMPT", item.attemptId!, `/history?${searchParamsKey}#support-${item.attemptId}`)}>
-                  <span data-exam-content>{item.examName}</span> · {formatAttemptDateTime(item.startedAt)}
+                  <span data-exam-content>{item.examName}</span> · {formatDateTime(item.startedAt)}
                 </Link></li>)}</ul>
             </details>}
         </header>
@@ -470,14 +503,14 @@ export function AttemptHistoryView({
                   <label htmlFor="history-from" className="text-caption font-medium text-text-secondary">
                     {t("filters.from")}
                   </label>
-                  <Input
+                  <DateField
                     id="history-from"
-                    type="date"
                     size="lg"
-                    max={filterState.to || undefined}
-                    value={filterState.from}
-                    onChange={(e) => updateQuery({ from: e.target.value, page: 1 })}
-                    className={touchFieldText}
+                    max={inputTo || undefined}
+                    value={inputFrom}
+                    resetKey={dateResetKey}
+                    onChange={(next) => updateQuery({ from: next, page: 1 })}
+                    inputClassName={touchFieldText}
                   />
                 </div>
 
@@ -485,14 +518,14 @@ export function AttemptHistoryView({
                   <label htmlFor="history-to" className="text-caption font-medium text-text-secondary">
                     {t("filters.to")}
                   </label>
-                  <Input
+                  <DateField
                     id="history-to"
-                    type="date"
                     size="lg"
-                    min={filterState.from || undefined}
-                    value={filterState.to}
-                    onChange={(e) => updateQuery({ to: e.target.value, page: 1 })}
-                    className={touchFieldText}
+                    min={inputFrom || undefined}
+                    value={inputTo}
+                    resetKey={dateResetKey}
+                    onChange={(next) => updateQuery({ to: next, page: 1 })}
+                    inputClassName={touchFieldText}
                   />
                 </div>
 
@@ -695,7 +728,7 @@ export function AttemptHistoryView({
                       );
                       const scoreVal = item.displayScore ?? item.rawScore ?? 0;
                       const maxVal = item.scaleMax ?? item.maxScore;
-                      const started = formatAttemptDateTime(item.startedAt);
+                      const started = formatDateTime(item.startedAt) || null;
                       const href = resolveAttemptHref(item);
                       const isContinue = item.action === "CONTINUE";
                       const scoreText =
@@ -827,7 +860,7 @@ export function AttemptHistoryView({
                           );
                           const scoreVal = item.displayScore ?? item.rawScore ?? 0;
                           const maxVal = item.scaleMax ?? item.maxScore;
-                          const started = formatAttemptDateTime(item.startedAt);
+                          const started = formatDateTime(item.startedAt) || null;
                           const href = resolveAttemptHref(item);
 
                           return (

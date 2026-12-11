@@ -7,6 +7,7 @@ import {
   cn,
   EmptyState,
   focusRing,
+  formatDateTime,
   IconButton,
   ListCard,
   ListCardTag,
@@ -224,9 +225,7 @@ export function AttemptListView({ deps }: AttemptListViewProps) {
         header: () => <span data-col="startedAt">{t("list.table.startedAt")}</span>,
         cell: ({ row }) => (
           <span data-col="startedAt" className="text-caption whitespace-nowrap text-text tabular-nums">
-            {row.original.startedAt
-              ? format.dateTime(new Date(row.original.startedAt), "dateTime")
-              : "—"}
+            {formatDateTime(row.original.startedAt, { fallback: "—" })}
           </span>
         ),
       },
@@ -239,7 +238,7 @@ export function AttemptListView({ deps }: AttemptListViewProps) {
           return (
             <div data-col="finishedAt" className="flex flex-col gap-0.5">
               <span className="whitespace-nowrap text-text tabular-nums">
-                {item.finishedAt ? format.dateTime(new Date(item.finishedAt), "dateTime") : "—"}
+                {formatDateTime(item.finishedAt, { fallback: "—" })}
               </span>
               {reason && <span className="text-caption text-text-muted">{reason}</span>}
             </div>
@@ -350,7 +349,7 @@ export function AttemptListView({ deps }: AttemptListViewProps) {
                 : []),
               {
                 label: t("list.table.startedAt"),
-                value: item.startedAt ? format.dateTime(new Date(item.startedAt), "dateTime") : "—",
+                value: formatDateTime(item.startedAt, { fallback: "—" }),
               },
               ...(item.finishedAt || reason
                 ? [
@@ -358,7 +357,7 @@ export function AttemptListView({ deps }: AttemptListViewProps) {
                       label: t("list.table.finishedAt"),
                       value: [
                         item.finishedAt
-                          ? format.dateTime(new Date(item.finishedAt), "dateTime")
+                          ? formatDateTime(item.finishedAt, { fallback: "—" })
                           : "—",
                         reason,
                       ]

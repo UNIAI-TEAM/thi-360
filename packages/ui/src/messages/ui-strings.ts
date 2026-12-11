@@ -31,6 +31,48 @@ export interface UiStrings {
     filterLabel: string;
     noMatch: string;
   };
+  /** Ô nhập ngày (`DateField`) và ngày giờ (`DateTimeField`) dạng `dd/mm/yyyy`. */
+  dateField: {
+    datePlaceholder: string;
+    dateTimePlaceholder: string;
+    openCalendar: string;
+    calendarDialogLabel: string;
+    previousMonth: string;
+    nextMonth: string;
+    previousYear: string;
+    nextYear: string;
+    today: string;
+    now: string;
+    clear: string;
+    done: string;
+    timeLabel: string;
+    hourLabel: string;
+    minuteLabel: string;
+    monthNames: readonly [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    weekdayShort: readonly [string, string, string, string, string, string, string];
+    weekdayFull: readonly [string, string, string, string, string, string, string];
+    monthYear: (monthIndex: number, year: number) => string;
+    requiredError: string;
+    invalidDateError: string;
+    invalidDateTimeError: string;
+    minDateError: (minFormatted: string) => string;
+    maxDateError: (maxFormatted: string) => string;
+    minDateTimeError: (minFormatted: string) => string;
+    maxDateTimeError: (maxFormatted: string) => string;
+  };
   toaster: {
     containerAriaLabel: string;
     closeButtonAriaLabel: string;
@@ -243,6 +285,55 @@ export const UI_STRINGS_VI: UiStrings = {
     filterPlaceholder: "Lọc…",
     filterLabel: "Lọc danh sách",
     noMatch: "Không có mục khớp",
+  },
+  dateField: {
+    datePlaceholder: "dd/mm/yyyy",
+    dateTimePlaceholder: "dd/mm/yyyy HH:mm",
+    openCalendar: "Mở lịch chọn ngày",
+    calendarDialogLabel: "Chọn ngày",
+    previousMonth: "Tháng trước",
+    nextMonth: "Tháng sau",
+    previousYear: "Năm trước",
+    nextYear: "Năm sau",
+    today: "Hôm nay",
+    now: "Bây giờ",
+    clear: "Xóa",
+    done: "Xong",
+    timeLabel: "Giờ (24 giờ)",
+    hourLabel: "Giờ",
+    minuteLabel: "Phút",
+    monthNames: [
+      "Tháng 1",
+      "Tháng 2",
+      "Tháng 3",
+      "Tháng 4",
+      "Tháng 5",
+      "Tháng 6",
+      "Tháng 7",
+      "Tháng 8",
+      "Tháng 9",
+      "Tháng 10",
+      "Tháng 11",
+      "Tháng 12",
+    ],
+    weekdayShort: ["T2", "T3", "T4", "T5", "T6", "T7", "CN"],
+    weekdayFull: [
+      "Thứ Hai",
+      "Thứ Ba",
+      "Thứ Tư",
+      "Thứ Năm",
+      "Thứ Sáu",
+      "Thứ Bảy",
+      "Chủ Nhật",
+    ],
+    monthYear: (monthIndex, year) => `Tháng ${monthIndex + 1}, ${year}`,
+    requiredError: "Vui lòng nhập ngày.",
+    invalidDateError: "Ngày không hợp lệ (dd/mm/yyyy).",
+    invalidDateTimeError: "Ngày giờ không hợp lệ (dd/mm/yyyy HH:mm).",
+    minDateError: (minFormatted) => `Ngày không được trước ${minFormatted}.`,
+    maxDateError: (maxFormatted) => `Ngày không được sau ${maxFormatted}.`,
+    minDateTimeError: (minFormatted) => `Thời điểm không được trước ${minFormatted}.`,
+    maxDateTimeError: (maxFormatted) => `Thời điểm không được sau ${maxFormatted}.`,
   },
   toaster: {
     containerAriaLabel: "Thông báo",
@@ -500,6 +591,55 @@ export const UI_STRINGS_EN: UiStrings = {
     filterPlaceholder: "Filter…",
     filterLabel: "Filter list",
     noMatch: "No matching items",
+  },
+  dateField: {
+    datePlaceholder: "dd/mm/yyyy",
+    dateTimePlaceholder: "dd/mm/yyyy HH:mm",
+    openCalendar: "Open calendar",
+    calendarDialogLabel: "Choose date",
+    previousMonth: "Previous month",
+    nextMonth: "Next month",
+    previousYear: "Previous year",
+    nextYear: "Next year",
+    today: "Today",
+    now: "Now",
+    clear: "Clear",
+    done: "Done",
+    timeLabel: "Time (24h)",
+    hourLabel: "Hour",
+    minuteLabel: "Minute",
+    monthNames: [
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
+    ],
+    weekdayShort: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+    weekdayFull: [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Sunday",
+    ],
+    monthYear: (monthIndex, year) => `${UI_STRINGS_EN.dateField.monthNames[monthIndex]} ${year}`,
+    requiredError: "Please enter a date.",
+    invalidDateError: "Invalid date (dd/mm/yyyy).",
+    invalidDateTimeError: "Invalid date and time (dd/mm/yyyy HH:mm).",
+    minDateError: (minFormatted) => `Date must not be before ${minFormatted}.`,
+    maxDateError: (maxFormatted) => `Date must not be after ${maxFormatted}.`,
+    minDateTimeError: (minFormatted) => `Date and time must not be before ${minFormatted}.`,
+    maxDateTimeError: (maxFormatted) => `Date and time must not be after ${maxFormatted}.`,
   },
   toaster: {
     containerAriaLabel: "Notifications",

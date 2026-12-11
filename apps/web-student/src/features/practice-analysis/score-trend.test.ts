@@ -141,7 +141,7 @@ describe("buildProgressChartModel · AC-5", () => {
       noAnsweredItems: true,
       rateLabel: "—",
     });
-    expect(subjectModel.noAnsweredDates).toEqual(["01/12"]);
+    expect(subjectModel.noAnsweredDates).toEqual(["01/12/2026"]);
     expect(subjectModel.milestoneEvents).toHaveLength(1);
     expect(subjectModel.milestoneEvents[0]?.milestone).toMatchObject({
       targetCode: "TOAN",
@@ -174,9 +174,9 @@ describe("ScoreTrend component · AC-5", () => {
     expect(svg.querySelectorAll("circle")).toHaveLength(3);
     expect(screen.getByText("Mốc đổi nhãn")).toBeInTheDocument();
     expect(
-      screen.getByText("20/11 · Toán: Chưa đủ dữ liệu → Chưa có điểm nổi bật."),
+      screen.getByText("20/11/2026 · Toán: Chưa đủ dữ liệu → Chưa có điểm nổi bật."),
     ).toBeInTheDocument();
-    expect(screen.getByText("01/12: chưa có câu đã trả lời; không vẽ điểm.")).toBeInTheDocument();
+    expect(screen.getByText("01/12/2026: chưa có câu đã trả lời; không vẽ điểm.")).toBeInTheDocument();
     expect(container.textContent).toContain("—");
 
     const topicSelect = screen.getByLabelText("Xem mốc đổi nhãn theo");
@@ -184,7 +184,7 @@ describe("ScoreTrend component · AC-5", () => {
     await user.click(screen.getByRole("option", { name: "Cấp số cộng" }));
 
     expect(
-      screen.getByText("20/11 · Cấp số cộng: Chưa đủ dữ liệu → Cần củng cố."),
+      screen.getByText("20/11/2026 · Cấp số cộng: Chưa đủ dữ liệu → Cần củng cố."),
     ).toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Checkbox, FormField, Select } from "@thi360/ui";
+import { Checkbox, formatDate, FormField, Select } from "@thi360/ui";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useId, useState } from "react";
@@ -25,10 +25,8 @@ export function formatMetric(metric: Metric, amount: number | null, locale: stri
   return amount.toLocaleString(locale);
 }
 
-export function shortDay(day: string, locale: string) {
-  return new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(
-    new Date(day + "T12:00:00Z"),
-  );
+export function shortDay(day: string) {
+  return formatDate(day) || day;
 }
 
 export function TrendPanel({
@@ -152,14 +150,14 @@ export function TrendPanel({
           v !== null && (report.days === 7 || report.dates[i] === day) ? (
             <circle key={i} cx={x(i)} cy={y(v)} r="3" fill="var(--dashboard-series)">
               <title>
-                {shortDay(report.dates[i]!, locale)} · {number(v)}
+                {shortDay(report.dates[i]!)} · {number(v)}
               </title>
             </circle>
           ) : null,
         )}
       </svg>
         <div className={styles.dateTicks} aria-hidden="true">
-          {[0, 1, 2, 3].map((n) => <span key={n}>{shortDay(report.dates[Math.round((report.days - 1) * n / 3)]!, locale)}</span>)}
+          {[0, 1, 2, 3].map((n) => <span key={n}>{shortDay(report.dates[Math.round((report.days - 1) * n / 3)]!)}</span>)}
         </div>
       </div>}
       <details className={styles.details} open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
@@ -168,7 +166,7 @@ export function TrendPanel({
         <FormField label={t("chooseDay")} className="min-w-36">
           {(field) => (
             <Select {...field} value={day || "all"} onValueChange={(value) => select(value === "all" ? "" : value)}
-              options={[{ value: "all", label: t("allDays") }, ...report.dates.map((d) => ({ value: d, label: shortDay(d, locale) }))]} />
+              options={[{ value: "all", label: t("allDays") }, ...report.dates.map((d) => ({ value: d, label: shortDay(d) }))]} />
           )}
         </FormField>
         <Link href={link(day || report.first, day || report.end)}>
@@ -178,7 +176,7 @@ export function TrendPanel({
       {day && (
         <div aria-live="polite">
           <h3>
-            {shortDay(day, locale)} · {number(values[report.dates.indexOf(day)] ?? null)}
+            {shortDay(day)} · {number(values[report.dates.indexOf(day)] ?? null)}
           </h3>
           {entries.length === 0 ? (
             <p className={styles.muted}>{t("empty")}</p>
@@ -208,13 +206,13 @@ export function TrendPanel({
                 <tr key={d}>
                   <td>
                     <button className={styles.chartDay} aria-pressed={d === day} onClick={() => select(d)}>
-                      {shortDay(d, locale)}
+                      {shortDay(d)}
                     </button>
                   </td>
                   <td>{number(values[i] ?? null)}</td>
                   {compare && (
                     <td>
-                      {shortDay(shiftDay(d, -report.days), locale)} · {number(previous[i] ?? null)}
+                      {shortDay(shiftDay(d, -report.days))} · {number(previous[i] ?? null)}
                     </td>
                   )}
                 </tr>

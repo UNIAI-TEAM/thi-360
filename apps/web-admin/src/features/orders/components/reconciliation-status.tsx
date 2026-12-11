@@ -3,9 +3,9 @@
 import { AlertCircle, CheckCircle2, RefreshCw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
-import { Button, Skeleton } from "@thi360/ui";
+import { Button, Skeleton, formatDate, formatDateTime } from "@thi360/ui";
 
-import { formatNumber, formatOrderDate, formatOrderDateTime } from "../format";
+import { formatNumber } from "../format";
 import { useLatestReconciliationReportQuery } from "../queries";
 
 /**
@@ -60,8 +60,8 @@ export function ReconciliationStatus() {
       )}
       <span>
         {t("summary", {
-          date: formatOrderDate(report.reportDate, locale),
-          time: formatOrderDateTime(report.generatedAt, locale),
+          date: formatDate(report.reportDate) || report.reportDate,
+          time: formatDateTime(report.generatedAt),
         })}
       </span>
       <span aria-hidden="true">·</span>

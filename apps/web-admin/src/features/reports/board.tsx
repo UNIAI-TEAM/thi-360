@@ -2,7 +2,21 @@
 import { useId, useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getReportDictionary, ReportHttpError } from "@thi360/api-client";
-import { Button, Card, CollapsibleChevron, ExpandablePanel, NavTabs, NavTab, PageHeader } from "@thi360/ui";
+import {
+  Button,
+  Card,
+  CollapsibleChevron,
+  DateField,
+  ExpandablePanel,
+  FormField,
+  NavTabs,
+  NavTab,
+  PageHeader,
+  VIETNAM_TIME_ZONE,
+  formatDate,
+  getVietnamTodayIso,
+  shiftIsoDate,
+} from "@thi360/ui";
 import { useLocale, useTranslations } from "next-intl";
 import { Printer, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
@@ -25,9 +39,9 @@ import { AppliedScope, ReportTime } from "./applied-scope";
 import { ExportDialog } from "./export-dialog";
 
 import { FilterInput, FilterSelect } from "@/components/list-filter/filter-fields";
-import { FILTER_FORM } from "@/features/users/components/list-filters";
+import { FILTER_FORM, FILTER_SELECT } from "@/features/users/components/list-filters";
 
-const zone = "Asia/Ho_Chi_Minh";
+const zone = VIETNAM_TIME_ZONE;
 type GroupDraft = {mode?: Mode; dimension?: string; extra?: Record<string,string>};
 export function Board() {
   const session = useSession(),
@@ -96,16 +110,12 @@ function BoardContent({
     retry: false,
     gcTime: 0,
   });
-  const [today] = useState(() =>
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone: zone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date()),
-  );
+  const [today] = useState(() => getVietnamTodayIso());
+  const defaultFrom = shiftIsoDate(today, -6);
   const [draftFrom, setFrom] = useState<string>(),
     [draftTo, setTo] = useState<string>();
+  const [fromError, setFromError] = useState<string | null>(null),
+    [toError, setToError] = useState<string | null>(null);
   const advancedId = useId();
   const [advancedOpen,setAdvancedOpen] = useState(false);
   const [drafts, setDrafts] = useState<Partial<Record<Group,GroupDraft>>>({});
@@ -162,7 +172,7 @@ function BoardContent({
   const groups = Array.from(
     new Set(dict.data?.flatMap((d) => (d.group ? [d.group] : []))),
   );
-  // Entering /reports with nothing chosen opens the first tab with its defaults (today), like a tab click.
+  // Entering /reports with nothing chosen opens the first tab with its default 7-day range (today - 6 through today).
   const firstGroup = groups[0];
   useEffect(() => {
     if (!snapshot && requestedGroup === null && firstGroup)
@@ -171,7 +181,7 @@ function BoardContent({
   // A tab opens a new report, not a different filter over the previous snapshot.
   const target = groups.find(g => g === requestedGroup);
   const opening = !snapshot && requestedGroup !== null;
-  const tabFrom = periodFrom ?? today, tabTo = periodTo ?? today;
+  const tabFrom = periodFrom ?? defaultFrom, tabTo = periodTo ?? today;
   const opened = useQuery({
     queryKey: ["report-tab", owner, requestedGroup, tabFrom, tabTo],
     queryFn: async () => {
@@ -280,20 +290,24 @@ function BoardContent({
     <section className="flex w-full min-w-0 flex-col gap-5 text-text">
       <PageHeader title={t("title")} description={t("intro")}/>
       <Card padding="md" className="@container">
-          <form aria-label={t("filters")} className="flex flex-col gap-3" onSubmit={event=>{event.preventDefault();void applyDraft();}}>
+          <form aria-label={t("filters")} className="flex flex-col gap-3" onSubmit={event=>{event.preventDefault();if (fromError || toError || !from || !to || from > to) { event.currentTarget.reportValidity(); return; } void applyDraft();}}>
             {groups.length > 0 && <NavTabs aria-label={t("group")} className="w-fit max-w-full rounded-lg bg-subtle p-1 [&_ul]:m-0 [&_ul]:flex-wrap [&_ul]:overflow-visible [&_ul]:p-0">
               {groups.map(g => <NavTab key={g} asChild current={g===group} className="px-3.5 aria-[current=page]:bg-surface aria-[current=page]:shadow-sm">
                 <Link scroll={false} prefetch={false} href={"/reports?" + new URLSearchParams({group:g, from, to})}
                   onClick={event => {
                     const form = event.currentTarget.closest("form");
-                    if (!from || !to || from > to) { event.preventDefault(); form?.reportValidity(); }
+                    if (fromError || toError || !from || !to || from > to) { event.preventDefault(); form?.reportValidity(); }
                   }}>{t(g)}</Link>
               </NavTab>)}
             </NavTabs>}
             {requestedGroup!==null && dict.isSuccess && !group && <p role="alert">{t("denied")}</p>}
             <div className={FILTER_FORM}>
-              <FilterInput label={t("from")} type="date" required value={from} max={to} onChange={e=>setFrom(e.target.value)}/>
-              <FilterInput label={t("to")} type="date" required value={to} min={from} onChange={e=>setTo(e.target.value)}/>
+              <FormField label={t("from")} className={FILTER_SELECT + " @3xl:min-w-40"}>
+                {(field) => <DateField {...field} required value={from} max={to} onChange={setFrom} onValidityChange={setFromError} />}
+              </FormField>
+              <FormField label={t("to")} className={FILTER_SELECT + " @3xl:min-w-40"}>
+                {(field) => <DateField {...field} required value={to} min={from} onChange={setTo} onValidityChange={setToError} />}
+              </FormField>
               {(group==="COMMERCE"||group==="AI")&&<FilterSelect label={t(group==="AI"?"feature":"platform")}
                 value={dimension} onChange={setDimension} options={[{value:"",label:t("all")},
                   ...(group==="AI"?["EXPLANATION","STRENGTH_WEAKNESS"]:["WEB","APP","UNKNOWN"]).map(value=>({value,label:t(value)}))]}/>}
@@ -330,8 +344,8 @@ function BoardContent({
             <p className="text-label font-semibold text-text-muted">{t("title")}</p>
             <h2 className="text-h1 font-semibold">{t(showingRows ? result.group : "applied")}</h2>
             {showingRows && result.summary.filter && <div className="space-y-1 text-label text-text-muted">
-              <p><b>{t("period")}: </b><ReportPeriod from={result.summary.filter.fromDate} to={result.summary.filter.toDate} locale={locale} /> · {t(selected)}</p>
-              {result.summary.asOf && <p>{t("cut")}: <ReportTime iso={result.summary.asOf} locale={locale} t={t} /></p>}
+              <p><b>{t("period")}: </b><ReportPeriod from={result.summary.filter.fromDate} to={result.summary.filter.toDate} /> · {t(selected)}</p>
+              {result.summary.asOf && <p>{t("cut")}: <ReportTime iso={result.summary.asOf} t={t} /></p>}
             </div>}
           </div>
           {snapshot && permissions.includes("REPORT.EXPORT") && !saved.isError && !dict.isError && !issue &&
@@ -339,7 +353,7 @@ function BoardContent({
               {showingRows && selected === "totals" &&
                 <Button type="button" variant="secondary" onClick={() => window.print()}><Printer aria-hidden="true" />{t("print")}</Button>}
               <ExportDialog key={snapshot + ":" + selected} client={client}
-                saved={saved.isFetching || busy ? undefined : result} mode={selected} locale={locale} t={t} onFailure={denied} />
+                saved={saved.isFetching || busy ? undefined : result} mode={selected} t={t} onFailure={denied} />
             </div>}
         </header>
         <div className="space-y-5 p-5 @2xl:p-7">
@@ -369,7 +383,7 @@ function BoardContent({
             <div className="flex flex-wrap items-start justify-between gap-4 border-t border-border pt-4">
               <details className="min-w-0">
                 <summary className="cursor-pointer font-medium text-primary-text">{t("filters")}</summary>
-                <AppliedScope saved={result} mode={selected} locale={locale} t={t} />
+                <AppliedScope saved={result} mode={selected} t={t} />
               </details>
             </div>
           </>
@@ -380,11 +394,10 @@ function BoardContent({
   );
 }
 
-function ReportPeriod({from,to,locale}: {from?:string;to?:string;locale:string}) {
+function ReportPeriod({from,to}: {from?:string;to?:string}) {
   const date = (value?:string) => {
     if (!value) return null;
-    const day = new Date(value + "T00:00:00Z");
-    return <time dateTime={value}>{new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeZone:"UTC"}).format(day)}</time>;
+    return <time dateTime={value}>{formatDate(value) || value}</time>;
   };
   return <span>{date(from)}{to && from !== to && <> – {date(to)}</>}</span>;
 }

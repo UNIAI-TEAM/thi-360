@@ -87,7 +87,7 @@ it("renders human-readable summary without leaking raw codes and groups technica
   expect(summaryCard).toHaveTextContent("platform");
   expect(summaryCard).toHaveTextContent("Quản trị nền tảng");
   expect(summaryCard).toHaveTextContent("Thành công");
-  expect(summaryCard).toHaveTextContent("17:12:14 08/12/2026");
+  expect(summaryCard).toHaveTextContent("08/12/2026 17:12:14");
   expect(summaryCard).not.toHaveTextContent("CLASS_GRANT_CREATED");
   expect(summaryCard).not.toHaveTextContent("commerce");
   expect(summaryCard).not.toHaveTextContent("GRANT");
