@@ -86,7 +86,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         JsonNode exportedPaths = exportedRoot.path("paths");
         OpenApiExportIT.assertEvidenceDownload(exportedPaths.required("/api/v1/me/support/files/{id}/content"));
         OpenApiExportIT.assertEvidenceUpload(exportedPaths);
-        assertThat(MOBILE_OPERATIONS).hasSize(64);
+        assertThat(MOBILE_OPERATIONS).hasSize(62);
         JsonNode intake = exportedPaths.required("/api/v1/me/support/intake-state").required("get");
         assertThat(intake.required("operationId").asText()).isEqualTo("getMySupportIntakeState");
         assertThat(intake.at("/responses/200/content/application~1json/schema/$ref").asText())
@@ -110,6 +110,9 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertThat(exportedPaths.has("/api/v1/auth/refresh")).isFalse();
         assertThat(exportedPaths.has("/api/v1/auth/logout")).isFalse();
         assertThat(exportedPaths.has("/api/v1/public/storefront/covers/{assetId}")).isFalse();
+        assertThat(exportedPaths.has("/api/v1/me/price-quote")).isFalse();
+        assertThat(exportedPaths.path("/api/v1/me/orders").has("post")).isFalse();
+        assertThat(exportedPaths.has("/api/v1/me/orders/{code}/pay")).isFalse();
         assertThat(exportedPaths.path("/api/v1/me/profile").has("patch")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/avatar").has("put")).isTrue();
         assertThat(exportedPaths.path("/api/v1/me/avatar").has("delete")).isTrue();
@@ -192,7 +195,6 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertAnswerValueUsesDiscriminatorRef(exportedRoot);
         assertAiBlockStateUsesDiscriminatorRef(exportedRoot);
         assertAttemptQuestionBodyUsesDiscriminatorWithoutCycle(schemas);
-        assertOrderPriceChangedQuoteIsOptional(schemas);
 
         Path targetOut = Path.of("target", "openapi-mobile.json");
         Files.createDirectories(targetOut.getParent());
@@ -222,12 +224,10 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void committedContractMakesOrderPriceChangedQuoteOptionalWithLfEndings() throws IOException {
+    void committedContractUsesLfEndings() throws IOException {
         Path committedPath = MobileFixtureCertifier.contractsMobileDir().resolve("openapi-mobile.json");
         String content = Files.readString(committedPath, StandardCharsets.UTF_8);
         assertThat(content).doesNotContain("\r");
-        assertOrderPriceChangedQuoteIsOptional(
-                objectMapper.readTree(content).path("components").path("schemas"));
     }
 
     private JsonNode readCommittedMobileContract() throws IOException {
@@ -271,6 +271,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
             }
             targetPaths.set(pathKey, targetPathItem);
         }
+        rewriteRemovedOrderPriceChangedResponses(targetPaths);
         filtered.set("paths", targetPaths);
 
         if (fullSpec.has("tags") && fullSpec.get("tags").isArray()) {
@@ -314,7 +315,6 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         JsonNode schemasNode = filteredSpec.path("components").get("schemas");
         if (schemasNode instanceof ObjectNode schemas) {
             normalizeAttemptQuestionBody(schemas);
-            normalizeOrderPriceChangedResponse(schemas);
         }
     }
 
@@ -441,11 +441,27 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         }
     }
 
-    private static void normalizeOrderPriceChangedResponse(ObjectNode schemas) {
-        JsonNode node = schemas.get("OrderPriceChangedResponse");
-        if (node instanceof ObjectNode schema && schema.get("required") instanceof ArrayNode required) {
-            schema.set("required", removeStringElement(required, "quote"));
-        }
+    /**
+     * UNI-3215 / T15 (plan B6): {@code OrderExceptionAdvice} gắn phản hồi 409 {@code OrderPriceChangedResponse}
+     * cho toàn bộ {@code OrderController}, nhưng sau khi bỏ {@code createMyOrder} các thao tác còn lại chỉ trả
+     * {@code ApiError} khi 409 (ví dụ {@code ORDER_NOT_PENDING}). Chuẩn hoá lại về {@code ApiError} để bộ lọc
+     * tự loại các schema báo giá và tạo đơn không còn được dùng.
+     */
+    private static void rewriteRemovedOrderPriceChangedResponses(ObjectNode targetPaths) {
+        String orderPriceChangedRef = SCHEMA_REF_PREFIX + "OrderPriceChangedResponse";
+        String apiErrorRef = SCHEMA_REF_PREFIX + "ApiError";
+        targetPaths.properties().forEach(pathEntry -> pathEntry.getValue().properties().forEach(methodEntry -> {
+            JsonNode content = methodEntry.getValue().path("responses").path("409").path("content");
+            if (content instanceof ObjectNode contentObj) {
+                contentObj.properties().forEach(mediaEntry -> {
+                    JsonNode schema = mediaEntry.getValue().get("schema");
+                    if (schema instanceof ObjectNode schemaObj
+                            && orderPriceChangedRef.equals(schemaObj.path("$ref").asText())) {
+                        schemaObj.put("$ref", apiErrorRef);
+                    }
+                });
+            }
+        }));
     }
 
     private static ArrayNode removeStringElement(ArrayNode source, String target) {
@@ -647,17 +663,6 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         }
     }
 
-    private static void assertOrderPriceChangedQuoteIsOptional(JsonNode schemas) {
-        JsonNode schema = schemas.path("OrderPriceChangedResponse");
-        assertThat(schema.isObject()).as("OrderPriceChangedResponse must exist").isTrue();
-        assertThat(schema.path("properties").path("quote").path("$ref").asText())
-                .isEqualTo(SCHEMA_REF_PREFIX + "PriceQuote");
-        assertThat(schema.path("required"))
-                .extracting(JsonNode::asText)
-                .containsExactlyInAnyOrder("code", "fieldErrors", "message")
-                .doesNotContain("quote");
-    }
-
     private static Set<String> collectReachableSchemas(JsonNode root, JsonNode allSchemas) {
         Set<String> visited = new LinkedHashSet<>();
         Deque<String> queue = new ArrayDeque<>();
@@ -758,10 +763,8 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/public/storefront/products", List.of("get"));
         ops.put("/api/v1/public/storefront/products/{code}", List.of("get"));
         ops.put("/api/v1/me/exam-access/query", List.of("post"));
-        ops.put("/api/v1/me/price-quote", List.of("post"));
-        ops.put("/api/v1/me/orders", List.of("get", "post"));
+        ops.put("/api/v1/me/orders", List.of("get"));
         ops.put("/api/v1/me/orders/{code}", List.of("get"));
-        ops.put("/api/v1/me/orders/{code}/pay", List.of("post"));
         ops.put("/api/v1/me/orders/{code}/cancel", List.of("post"));
         ops.put("/api/v1/public/payments/vnpay/return", List.of("get"));
         ops.put("/api/v1/me/exams", List.of("get"));
