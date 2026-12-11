@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -772,53 +773,35 @@ internal fun StatsRatioBar(
     val blank = (stats.blankCount ?: 0).coerceAtLeast(0)
     val total = (stats.totalCount ?: (correct + partial + wrong + pending + blank)).coerceAtLeast(1)
 
+    // Cùng kiểu thanh Điểm từng phần trên web (UNI-3149): mỗi đoạn bo tròn, cách nhau một khe nhỏ,
+    // Sai đỏ nhạt; phần bỏ trống để lộ nền thanh.
+    val segments = listOf(
+        correct to statusColors.success,
+        partial to statusColors.warning,
+        wrong to colors.dangerText.copy(alpha = 0.3f),
+        pending to statusColors.info,
+    ).filter { it.first > 0 }
+    val remainder = (total - correct - partial - wrong - pending).coerceAtLeast(0)
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(8.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(CircleShape)
             .background(colors.bgSubtle),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (correct > 0) {
+        segments.forEach { (count, color) ->
             Box(
                 modifier = Modifier
-                    .weight(correct.toFloat() / total.toFloat())
+                    .weight(count.toFloat() / total.toFloat())
                     .height(8.dp)
-                    .background(statusColors.success),
+                    .clip(CircleShape)
+                    .background(color),
             )
         }
-        if (partial > 0) {
-            Box(
-                modifier = Modifier
-                    .weight(partial.toFloat() / total.toFloat())
-                    .height(8.dp)
-                    .background(statusColors.warning),
-            )
-        }
-        if (wrong > 0) {
-            Box(
-                modifier = Modifier
-                    .weight(wrong.toFloat() / total.toFloat())
-                    .height(8.dp)
-                    .background(colors.dangerText),
-            )
-        }
-        if (pending > 0) {
-            Box(
-                modifier = Modifier
-                    .weight(pending.toFloat() / total.toFloat())
-                    .height(8.dp)
-                    .background(statusColors.info),
-            )
-        }
-        val remainder = (total - correct - partial - wrong - pending).coerceAtLeast(0)
         if (remainder > 0) {
-            Box(
-                modifier = Modifier
-                    .weight(remainder.toFloat() / total.toFloat())
-                    .height(8.dp)
-                    .background(colors.borderStrong),
-            )
+            Spacer(modifier = Modifier.weight(remainder.toFloat() / total.toFloat()))
         }
     }
 }

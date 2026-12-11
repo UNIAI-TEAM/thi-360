@@ -180,7 +180,7 @@ private struct ReviewRouteHostView: View {
         if let partIndex = location.partIndex {
             vm.selectPart(at: partIndex)
         }
-        vm.selectGroup(id: location.groupId)
+        vm.focusGroup(id: location.groupId)
     }
 }
 

@@ -265,26 +265,25 @@ struct ResultProportionBar: View {
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
 
+    /// Cùng kiểu thanh Điểm từng phần trên web (UNI-3149): mỗi đoạn bo tròn, cách nhau một khe nhỏ, Sai đỏ nhạt.
+    private static let gap: CGFloat = 2
+
     var body: some View {
+        let segments: [(count: Int, color: Color)] = [
+            (correct, statusPalette.successColor),
+            (partial, statusPalette.warningColor),
+            (wrong, statusPalette.dangerSolidColor.opacity(0.3)),
+            (pending, statusPalette.infoColor)
+        ].filter { $0.count > 0 }
         let denom = max(1, CGFloat(total))
         GeometryReader { proxy in
-            let width = max(proxy.size.width, 0)
-            HStack(spacing: 0) {
-                if correct > 0 {
-                    statusPalette.successColor
-                        .frame(width: width * CGFloat(correct) / denom)
-                }
-                if partial > 0 {
-                    statusPalette.warningColor
-                        .frame(width: width * CGFloat(partial) / denom)
-                }
-                if wrong > 0 {
-                    statusPalette.dangerSolidColor
-                        .frame(width: width * CGFloat(wrong) / denom)
-                }
-                if pending > 0 {
-                    statusPalette.infoColor
-                        .frame(width: width * CGFloat(pending) / denom)
+            let gaps = Self.gap * CGFloat(max(segments.count - 1, 0))
+            let usable = max(proxy.size.width - gaps, 0)
+            HStack(spacing: Self.gap) {
+                ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                    Capsule()
+                        .fill(segment.color)
+                        .frame(width: usable * CGFloat(segment.count) / denom)
                 }
                 Spacer(minLength: 0)
             }

@@ -104,6 +104,39 @@ final class ReviewGridTests: XCTestCase {
         XCTAssertEqual(sink.nodes["review.palette.nextButton"]?.isEnabled, false)
     }
 
+    func testFocusGroupFromAnalysisSelectsAndScrollsOnce() throws {
+        let payload = try ResultTestFixtures.decodeReviewPayload(variant: "full-solution")
+        let model = ReviewMapper.map(payload)
+        let setGroup = try XCTUnwrap(model.groups.last)
+
+        let vm = try makeViewModel(model: model)
+        let (window, _, _, _) = ResultViewTestHelper.host(
+            ReviewView(
+                viewModel: vm,
+                locale: .vi,
+                onBackToResult: {},
+                onGoMyExams: {},
+                onGoHistory: {},
+                autoLoadOnAppear: false
+            ),
+            size: CGSize(width: 390, height: 844),
+            sizeClass: .compact,
+            shellWidth: .narrow
+        )
+        defer { window.isHidden = true }
+
+        vm.focusGroup(id: setGroup.id)
+        XCTAssertEqual(vm.activeGroupId, setGroup.id)
+        XCTAssertEqual(vm.pendingScrollGroupId, setGroup.id)
+
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        XCTAssertEqual(vm.activeGroupId, setGroup.id)
+        XCTAssertNil(vm.pendingScrollGroupId, "Danh sách phải cuộn tới câu được mở rồi xoá yêu cầu cuộn")
+
+        vm.focusGroup(id: "khong-co-cau-nay")
+        XCTAssertNil(vm.pendingScrollGroupId)
+    }
+
     func testWideTwoPaneLayoutOnIpadAndDuoUnfolded() throws {
         let payload = try ResultTestFixtures.decodeReviewPayload(variant: "full-solution")
         let model = ReviewMapper.map(payload)

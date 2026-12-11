@@ -52,7 +52,7 @@ actor CatalogOptionsCache {
     ) {
         self.init(ttlSeconds: ttlSeconds, clock: clock) { type in
             do {
-                let output = try await apiClient.publicClient.getOptions(
+                let output = try await apiClient.authenticatedClient.getOptions(
                     query: .init(group: type.rawValue)
                 )
                 switch output {

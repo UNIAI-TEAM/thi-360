@@ -516,6 +516,19 @@ struct ReviewView: View {
         .accessibilityIdentifier("review.emptyPart.card")
     }
 
+    /// Cuộn tới câu được mở từ nơi khác, sau khi danh sách đã dựng xong.
+    @MainActor
+    private func scrollToPendingGroup(proxy: ScrollViewProxy) async {
+        guard let target = viewModel.pendingScrollGroupId else { return }
+        await Task.yield()
+        try? await Task.sleep(for: .milliseconds(150))
+        guard !Task.isCancelled, viewModel.pendingScrollGroupId == target else { return }
+        Motion.withAnimation(reduceMotion: reduceMotion, Motion.base) {
+            proxy.scrollTo(target, anchor: .top)
+        }
+        viewModel.consumePendingScroll()
+    }
+
     private func narrowSingleColumnContent(
         groups: [ReviewGroup],
         availableWidth: CGFloat
@@ -530,6 +543,9 @@ struct ReviewView: View {
                         .padding(16)
                 }
                 .accessibilityIdentifier("review.questions.scroll")
+                .task(id: viewModel.pendingScrollGroupId) {
+                    await scrollToPendingGroup(proxy: proxy)
+                }
             }
             .accessibilityIdentifier("review.layout.narrow")
             .resultProbe(id: "review.layout.narrow", label: "narrow")
@@ -556,6 +572,9 @@ struct ReviewView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .accessibilityIdentifier("review.questions.scroll")
+                .task(id: viewModel.pendingScrollGroupId) {
+                    await scrollToPendingGroup(proxy: proxy)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 12)

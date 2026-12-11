@@ -10,6 +10,8 @@ final class ReviewViewModel {
     private(set) var loadState: LoadState<ReviewModel> = .loading
     private(set) var selectedPartIndex: Int = 0
     private(set) var activeGroupId: String?
+    /// Câu cần cuộn tới một lần khi màn mở từ nơi khác (ví dụ "Xem câu liên quan" ở Phân tích).
+    private(set) var pendingScrollGroupId: String?
     private(set) var isFetching: Bool = false
     private(set) var aiStates: [String: AiBlockState<AiExplanationContent>] = [:]
     private(set) var expandedAiItemIds: Set<String> = []
@@ -286,6 +288,17 @@ final class ReviewViewModel {
     func selectGroup(id: String) {
         guard currentPartGroups.contains(where: { $0.id == id }) else { return }
         activeGroupId = id
+    }
+
+    /// Chọn câu và yêu cầu danh sách cuộn tới câu đó.
+    func focusGroup(id: String) {
+        guard currentPartGroups.contains(where: { $0.id == id }) else { return }
+        activeGroupId = id
+        pendingScrollGroupId = id
+    }
+
+    func consumePendingScroll() {
+        pendingScrollGroupId = nil
     }
 
     @discardableResult
