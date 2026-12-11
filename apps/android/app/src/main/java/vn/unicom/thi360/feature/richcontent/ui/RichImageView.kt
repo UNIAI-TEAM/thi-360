@@ -271,13 +271,12 @@ private sealed interface RichImageLoadState {
 @Composable
 internal fun RichImageView(
     image: RichInline.Image,
-    sizing: RichImageSizing,
+    figureWidth: FigureWidth,
     zoomable: Boolean,
     captionText: String?,
     assets: AttemptAssetSource?,
     palette: RichContentPalette,
     modifier: Modifier = Modifier,
-    contentAlignment: Alignment = Alignment.Center,
 ) {
     var retryToken by remember(image.ref) { mutableIntStateOf(0) }
     var loadState by remember(image.ref) {
@@ -311,23 +310,14 @@ internal fun RichImageView(
         }
     }
 
-    val errorWidthFraction = when (sizing) {
-        is RichImageSizing.Figure -> sizing.width.widthFraction
-        RichImageSizing.Intrinsic -> 1f
-    }
-    val boxAlignment = when (sizing) {
-        is RichImageSizing.Figure -> Alignment.Center
-        RichImageSizing.Intrinsic -> contentAlignment
-    }
-
+    val sizing = RichImageSizing.Figure(figureWidth)
     Box(
         modifier = modifier.fillMaxWidth(),
-        contentAlignment = boxAlignment,
+        contentAlignment = Alignment.Center,
     ) {
         when (val state = loadState) {
             RichImageLoadState.Loading -> {
                 val loadingDesc = image.alt.ifBlank { stringResource(R.string.richcontent_image_loading) }
-                val placeholderCorner = if (sizing is RichImageSizing.Intrinsic) 6.dp else 8.dp
                 Box(
                     modifier = RichImageSizeModifier(
                         sizing = sizing,
@@ -336,9 +326,9 @@ internal fun RichImageView(
                         intrinsicWidthPx = null,
                         intrinsicHeightPx = null,
                     )
-                        .clip(RoundedCornerShape(placeholderCorner))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(palette.quoteBackground)
-                        .border(1.dp, palette.border, RoundedCornerShape(placeholderCorner))
+                        .border(1.dp, palette.border, RoundedCornerShape(8.dp))
                         .semantics { contentDescription = loadingDesc }
                         .testTag(RichContentTestTags.IMAGE_LOADING),
                 )
@@ -407,7 +397,7 @@ internal fun RichImageView(
                 val failedText = stringResource(R.string.richcontent_image_load_failed)
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth(errorWidthFraction)
+                        .fillMaxWidth(figureWidth.widthFraction)
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(palette.quoteBackground)
@@ -595,7 +585,7 @@ internal fun RichImageZoomDialog(
 }
 
 @Composable
-private fun BrokenImageIcon(color: Color, modifier: Modifier = Modifier) {
+internal fun BrokenImageIcon(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val stroke = Stroke(width = size.minDimension * 0.08f, cap = StrokeCap.Round)
         val inset = size.minDimension * 0.12f

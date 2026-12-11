@@ -399,10 +399,6 @@ internal sealed interface ParagraphSegment {
         val formula: RichInline.Formula,
         val result: FormulaRenderResult,
     ) : ParagraphSegment
-
-    data class InlineImage(
-        val image: RichInline.Image,
-    ) : ParagraphSegment
 }
 
 internal data class BuiltSpannable(
@@ -783,7 +779,7 @@ internal object RichInlineLayoutPlanner {
             )
             singleTextBuilt = if (segments.size == 1) {
                 val only = segments[0]
-                if (only is ParagraphSegment.TextRun && only.inlines.none { it is RichInline.Slot }) {
+                if (only is ParagraphSegment.TextRun && only.inlines.none { it is RichInline.Slot || it is RichInline.Image }) {
                     buildSpannable(
                         inlines = only.inlines,
                         preRenderedFormulas = only.preRenderedFormulas,
@@ -906,11 +902,6 @@ internal object RichInlineLayoutPlanner {
 
         for (inline in inlines) {
             when (inline) {
-                is RichInline.Image -> {
-                    flushRun(trimTrailing = true)
-                    segments += ParagraphSegment.InlineImage(inline)
-                    afterBlockBreak = true
-                }
                 is RichInline.Formula -> {
                     val result = FormulaRenderCache.render(formulaEngine, inline, textSizePx, textColorArgb)
                     val itemWidthPx = when (result) {

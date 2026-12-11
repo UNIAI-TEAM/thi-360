@@ -212,12 +212,18 @@ final class ReviewSnapshotTests: XCTestCase {
             try await Task.sleep(nanoseconds: 250_000_000)
             window.layoutIfNeeded()
 
-            let formulaView = try XCTUnwrap(
-                RecoveryViewTestHelper.findViews(ofType: UIImageView.self, in: controller.view)
-                    .first { $0.accessibilityLabel == "review-formula" }
-            )
+            var formulaAttachment: InlineImageTextAttachment?
+            for tv in RecoveryViewTestHelper.findViews(ofType: RichTextKitTextView.self, in: controller.view) {
+                guard let attr = tv.attributedText else { continue }
+                attr.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attr.length)) { value, _, _ in
+                    if let att = value as? InlineImageTextAttachment, att.accessibilityLabel == "review-formula" {
+                        formulaAttachment = att
+                    }
+                }
+            }
+            let resolvedAttachment = try XCTUnwrap(formulaAttachment, "Expected inline review-formula attachment")
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            let hasRGBA = formulaView.backgroundColor?.getRed(&r, green: &g, blue: &b, alpha: &a) ?? false
+            let hasRGBA = resolvedAttachment.plateColor?.getRed(&r, green: &g, blue: &b, alpha: &a) ?? false
             if mode == .dark {
                 XCTAssertTrue(hasRGBA && a > 0.95 && r > 0.95 && g > 0.95 && b > 0.95, "Review dark mode must show white plate for transparent dark-ink formula")
             } else {

@@ -175,14 +175,13 @@ struct RichImageView: View {
     static let figureMinHeight: CGFloat = 24
 
     let imageData: RichImageData
-    let sizing: RichImageSizing
+    let widthSpec: FigureImageWidth
     let zoomable: Bool
     let captionText: String?
     let assets: AttemptAssetSource?
     let tokens: RichContentTokens
     let locale: AppLocale
     let availableWidth: CGFloat
-    let horizontalAlignment: HorizontalAlignment
 
     @State private var loadState: RichImageLoadState
     @State private var inkTone: ImageInkTone?
@@ -193,24 +192,22 @@ struct RichImageView: View {
 
     init(
         imageData: RichImageData,
-        sizing: RichImageSizing,
+        widthSpec: FigureImageWidth,
         zoomable: Bool,
         captionText: String?,
         assets: AttemptAssetSource?,
         tokens: RichContentTokens,
         locale: AppLocale,
-        availableWidth: CGFloat,
-        horizontalAlignment: HorizontalAlignment = .center
+        availableWidth: CGFloat
     ) {
         self.imageData = imageData
-        self.sizing = sizing
+        self.widthSpec = widthSpec
         self.zoomable = zoomable
         self.captionText = captionText
         self.assets = assets
         self.tokens = tokens
         self.locale = locale
         self.availableWidth = availableWidth
-        self.horizontalAlignment = horizontalAlignment
 
         if case .blocked = imageData.ref {
             _loadState = State(initialValue: .failed)
@@ -311,32 +308,8 @@ struct RichImageView: View {
         }
     }
 
-    private var errorWidth: CGFloat {
-        let clampedAvailable = max(availableWidth, 1)
-        switch sizing {
-        case let .figure(widthSpec):
-            return max(floor(clampedAvailable * widthSpec.columnFraction), 1)
-        case .intrinsic:
-            return max(floor(clampedAvailable), 1)
-        }
-    }
-
-    private var containerAlignment: Alignment {
-        switch sizing {
-        case .figure:
-            return .center
-        case .intrinsic:
-            return Alignment(horizontal: horizontalAlignment, vertical: .center)
-        }
-    }
-
-    private var loadedCornerRadius: CGFloat {
-        switch sizing {
-        case .figure:
-            return 8
-        case .intrinsic:
-            return plateColor != nil ? 4 : 0
-        }
+    private var targetWidth: CGFloat {
+        max(floor(max(availableWidth, 1) * widthSpec.columnFraction), 1)
     }
 
     private var toneCacheKey: String {
@@ -347,7 +320,7 @@ struct RichImageView: View {
         inkTone.flatMap { tokens.imagePlateUIColor(for: $0) }
     }
 
-    private static func makeToneCacheKey(attemptId: String?, ref: AttemptAssetRef) -> String {
+    static func makeToneCacheKey(attemptId: String?, ref: AttemptAssetRef) -> String {
         let scope = attemptId ?? "standalone"
         switch ref {
         case let .attempt(assetId):
@@ -361,7 +334,7 @@ struct RichImageView: View {
 
     var body: some View {
         contentBody
-            .frame(maxWidth: availableWidth, alignment: containerAlignment)
+            .frame(maxWidth: availableWidth, alignment: .center)
             .task(id: "\(imageData.ref.hashValue)-\(retryNonce)") {
                 await performLoad()
             }
@@ -390,7 +363,7 @@ struct RichImageView: View {
 
         case let .loaded(uiImage):
             let displaySize = Self.resolvedDisplaySize(
-                sizing: sizing,
+                sizing: .figure(widthSpec),
                 availableWidth: availableWidth,
                 attributeWidth: imageData.width,
                 attributeHeight: imageData.height,
@@ -411,7 +384,7 @@ struct RichImageView: View {
                         )
                         .allowsHitTesting(false)
                         .frame(width: displaySize.width, height: displaySize.height)
-                        .clipShape(RoundedRectangle(cornerRadius: loadedCornerRadius, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.caption.weight(.semibold))
@@ -439,7 +412,7 @@ struct RichImageView: View {
                     plateColor: plateColor
                 )
                 .frame(width: displaySize.width, height: displaySize.height)
-                .clipShape(RoundedRectangle(cornerRadius: loadedCornerRadius, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityIdentifier("richContent.image.static")
             }
 
@@ -448,34 +421,32 @@ struct RichImageView: View {
                 alt: imageData.alt,
                 errorMessage: RichContentStrings.imageLoadError(locale: locale),
                 tokens: tokens,
-                targetWidth: errorWidth,
+                targetWidth: targetWidth,
                 onRetry: {
                     guard !isLoadingInFlight, !isRetryQueued else { return }
                     isRetryQueued = true
                     retryNonce += 1
                 }
             )
-            .frame(width: errorWidth)
+            .frame(width: targetWidth)
         }
     }
 
     @ViewBuilder
     private var loadingPlaceholder: some View {
         let placeholderSize = Self.resolvedDisplaySize(
-            sizing: sizing,
+            sizing: .figure(widthSpec),
             availableWidth: availableWidth,
             attributeWidth: imageData.width,
             attributeHeight: imageData.height,
             intrinsicPixelSize: nil
         )
-        let cornerRadius: CGFloat = sizing == .intrinsic ? 6 : 8
 
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(tokens.brand.bgSubtleColor)
             .frame(width: placeholderSize.width, height: placeholderSize.height)
             .overlay {
                 ProgressView()
-                    .scaleEffect(min(placeholderSize.width, placeholderSize.height) < 24 ? 0.65 : 1.0)
                     .tint(tokens.brand.textMutedColor)
             }
     }

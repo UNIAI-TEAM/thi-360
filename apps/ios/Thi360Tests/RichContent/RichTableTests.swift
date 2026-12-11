@@ -244,9 +244,17 @@ final class RichTableTests: XCTestCase {
         )
         defer { window.isHidden = true }
 
-        let tableImages = RecoveryViewTestHelper.findViews(ofType: UIImageView.self, in: controller.view)
-            .filter { $0.accessibilityLabel == "Ảnh trong ô bảng" }
-        XCTAssertFalse(tableImages.isEmpty, "Legacy plain <table> cell must mount UIImageView for inline <img>")
+        var tableInlineImages: [InlineImageTextAttachment] = []
+        for tv in RecoveryViewTestHelper.findViews(ofType: RichTextKitTextView.self, in: controller.view) {
+            guard let attr = tv.attributedText else { continue }
+            attr.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attr.length)) { value, _, _ in
+                if let att = value as? InlineImageTextAttachment, att.accessibilityLabel == "Ảnh trong ô bảng" {
+                    tableInlineImages.append(att)
+                }
+            }
+        }
+        XCTAssertFalse(tableInlineImages.isEmpty, "Legacy plain <table> cell must mount InlineImageTextAttachment for inline <img>")
+        XCTAssertEqual(tableInlineImages.first?.loadState, .loaded)
 
         let formulaScrolls = RecoveryViewTestHelper.findViews(ofType: HorizontalFormulaScrollView.self, in: controller.view)
         let wideCellFormulaScroll = try XCTUnwrap(

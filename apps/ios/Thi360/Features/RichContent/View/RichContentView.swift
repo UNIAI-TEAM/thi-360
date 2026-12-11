@@ -133,7 +133,7 @@ struct RichParagraphView: View {
             ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
                 switch segment.kind {
                 case let .textRun(runInlines):
-                    RichTextKitParagraphRepresentable(
+                    RichInlineTextRunView(
                         inlines: runInlines,
                         baseSize: baseSize,
                         textStyle: textStyle,
@@ -144,8 +144,10 @@ struct RichParagraphView: View {
                         blankNumbers: blankNumbers,
                         mode: mode,
                         tokens: tokens,
+                        assets: assets,
                         formulaEngine: formulaEngine,
                         slots: slots,
+                        locale: locale,
                         availableWidth: availableWidth
                     )
                 case let .overflowFormula(formula):
@@ -155,18 +157,6 @@ struct RichParagraphView: View {
                         formulaEngine: formulaEngine,
                         availableWidth: availableWidth,
                         centered: formula.display == .block
-                    )
-                case let .inlineImage(imageData):
-                    RichImageView(
-                        imageData: imageData,
-                        sizing: .intrinsic,
-                        zoomable: false,
-                        captionText: nil,
-                        assets: assets,
-                        tokens: tokens,
-                        locale: locale,
-                        availableWidth: availableWidth,
-                        horizontalAlignment: horizontalAlignment
                     )
                 }
             }
@@ -362,7 +352,7 @@ struct RichBlockView: View {
             VStack(alignment: .center, spacing: 8) {
                 RichImageView(
                     imageData: image,
-                    sizing: .figure(width),
+                    widthSpec: width,
                     zoomable: zoomable,
                     captionText: captionPlain,
                     assets: assets,

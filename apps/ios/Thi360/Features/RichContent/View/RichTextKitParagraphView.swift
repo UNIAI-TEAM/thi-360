@@ -87,6 +87,72 @@ final class FormulaTextAttachment: NSTextAttachment {
     }
 }
 
+enum InlineImageAttachmentState: Equatable, Sendable {
+    case loading
+    case loaded
+    case failed
+}
+
+enum InlineImageResolvedState: Equatable, @unchecked Sendable {
+    case loading
+    case loaded(UIImage, ImageInkTone?)
+    case failed
+
+    static func == (lhs: InlineImageResolvedState, rhs: InlineImageResolvedState) -> Bool {
+        switch (lhs, rhs) {
+        case (.loading, .loading), (.failed, .failed):
+            return true
+        case let (.loaded(lImg, lTone), .loaded(rImg, rTone)):
+            return lImg === rImg && lTone == rTone
+        default:
+            return false
+        }
+    }
+}
+
+final class InlineImageTextAttachment: NSTextAttachment {
+    let imageData: RichImageData
+    let displaySize: CGSize
+    let loadState: InlineImageAttachmentState
+    let plateColor: UIColor?
+    let errorMessage: String?
+
+    init(
+        imageData: RichImageData,
+        renderedImage: UIImage,
+        displaySize: CGSize,
+        baseFont: UIFont,
+        loadState: InlineImageAttachmentState,
+        plateColor: UIColor? = nil,
+        errorMessage: String? = nil
+    ) {
+        self.imageData = imageData
+        self.displaySize = displaySize
+        self.loadState = loadState
+        self.plateColor = plateColor
+        self.errorMessage = errorMessage
+        super.init(data: nil, ofType: nil)
+        self.image = renderedImage
+        let yOffset = -((displaySize.height - baseFont.capHeight) / 2)
+        self.bounds = CGRect(x: 0, y: yOffset, width: displaySize.width, height: displaySize.height)
+        let trimmedAlt = imageData.alt.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch loadState {
+        case .loading, .loaded:
+            self.accessibilityLabel = trimmedAlt
+        case .failed:
+            if let errorMessage, !errorMessage.isEmpty {
+                self.accessibilityLabel = trimmedAlt.isEmpty ? errorMessage : "\(trimmedAlt). \(errorMessage)"
+            } else {
+                self.accessibilityLabel = trimmedAlt
+            }
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+}
+
 final class SlotTextAttachment: NSTextAttachment {
     static let utiType = "vn.unicom.thi360.richcontent.slot"
 
@@ -369,7 +435,6 @@ struct RichParagraphSegment: Equatable {
     enum Kind: Equatable {
         case textRun([RichInline])
         case overflowFormula(Formula)
-        case inlineImage(RichImageData)
     }
     let kind: Kind
 }
@@ -394,10 +459,6 @@ enum RichInlineBuilder {
 
         for inline in inlines {
             switch inline {
-            case let .image(imageData):
-                flush()
-                segments.append(RichParagraphSegment(kind: .inlineImage(imageData)))
-
             case let .formula(formula):
                 if formula.display == .block {
                     flush()
@@ -448,7 +509,10 @@ enum RichInlineBuilder {
         traitCollection: UITraitCollection,
         formulaEngine: any FormulaEngine,
         slotHostPool: RichSlotHostPool,
-        maxAttachmentWidth: CGFloat
+        maxAttachmentWidth: CGFloat,
+        assets: AttemptAssetSource? = nil,
+        inlineImages: [AttemptAssetRef: InlineImageResolvedState] = [:],
+        locale: AppLocale = .vi
     ) -> (attributed: NSAttributedString, accessibilityText: String, hasSlots: Bool) {
         let output = NSMutableAttributedString()
         var a11yParts: [String] = []
@@ -575,8 +639,66 @@ enum RichInlineBuilder {
                 output.append(attrStr)
                 a11yParts.append("[\(id)]")
 
-            case .image:
-                break
+            case let .image(imageData):
+                let resolvedState: InlineImageResolvedState = {
+                    if let explicit = inlineImages[imageData.ref] {
+                        return explicit
+                    }
+                    if case .blocked = imageData.ref {
+                        return .failed
+                    }
+                    if let assets,
+                       let cached = assets.cachedData(for: imageData.ref),
+                       let uiImage = UIImage(data: cached)
+                    {
+                        let key = RichImageView.makeToneCacheKey(attemptId: assets.attemptId, ref: imageData.ref)
+                        return .loaded(uiImage, ImageInkToneCache.shared.cachedTone(forKey: key))
+                    }
+                    return assets == nil ? .failed : .loading
+                }()
+
+                let attachmentMaxWidth = max(floor(maxAttachmentWidth), 1)
+                let scale = max(traitCollection.displayScale, 2.0)
+                let attachment: InlineImageTextAttachment
+                switch resolvedState {
+                case .loading:
+                    attachment = makeLoadingInlineImageAttachment(
+                        imageData: imageData,
+                        baseFont: baseFont,
+                        tokens: tokens,
+                        maxWidth: attachmentMaxWidth,
+                        scale: scale
+                    )
+                case let .loaded(uiImage, inkTone):
+                    attachment = makeLoadedInlineImageAttachment(
+                        imageData: imageData,
+                        image: uiImage,
+                        inkTone: inkTone,
+                        baseFont: baseFont,
+                        tokens: tokens,
+                        maxWidth: attachmentMaxWidth,
+                        scale: scale
+                    )
+                case .failed:
+                    attachment = makeFailedInlineImageAttachment(
+                        imageData: imageData,
+                        baseFont: baseFont,
+                        tokens: tokens,
+                        locale: locale,
+                        maxWidth: attachmentMaxWidth,
+                        scale: scale
+                    )
+                }
+
+                let attrStr = NSMutableAttributedString(attachment: attachment)
+                attrStr.addAttributes(
+                    [.font: baseFont, .paragraphStyle: paragraphStyle],
+                    range: NSRange(location: 0, length: 1)
+                )
+                output.append(attrStr)
+                if let label = attachment.accessibilityLabel, !label.isEmpty {
+                    a11yParts.append(label)
+                }
             }
         }
 
@@ -740,6 +862,159 @@ enum RichInlineBuilder {
         return attachment
     }
 
+    private static func makeLoadedInlineImageAttachment(
+        imageData: RichImageData,
+        image: UIImage,
+        inkTone: ImageInkTone?,
+        baseFont: UIFont,
+        tokens: RichContentTokens,
+        maxWidth: CGFloat,
+        scale: CGFloat
+    ) -> InlineImageTextAttachment {
+        let displaySize = RichImageView.resolvedDisplaySize(
+            sizing: .intrinsic,
+            availableWidth: maxWidth,
+            attributeWidth: imageData.width,
+            attributeHeight: imageData.height,
+            intrinsicPixelSize: RichImageView.pixelSize(of: image)
+        )
+        let plateColor = inkTone.flatMap { tokens.imagePlateUIColor(for: $0) }
+        let renderedImage: UIImage
+        if let plateColor {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = scale
+            format.opaque = false
+            renderedImage = UIGraphicsImageRenderer(size: displaySize, format: format).image { _ in
+                let rect = CGRect(origin: .zero, size: displaySize)
+                let path = UIBezierPath(roundedRect: rect, cornerRadius: 4)
+                plateColor.setFill()
+                path.fill()
+                image.draw(in: rect)
+            }
+        } else {
+            renderedImage = image
+        }
+        return InlineImageTextAttachment(
+            imageData: imageData,
+            renderedImage: renderedImage,
+            displaySize: displaySize,
+            baseFont: baseFont,
+            loadState: .loaded,
+            plateColor: plateColor
+        )
+    }
+
+    private static func makeLoadingInlineImageAttachment(
+        imageData: RichImageData,
+        baseFont: UIFont,
+        tokens: RichContentTokens,
+        maxWidth: CGFloat,
+        scale: CGFloat
+    ) -> InlineImageTextAttachment {
+        let size = RichImageView.resolvedDisplaySize(
+            sizing: .intrinsic,
+            availableWidth: maxWidth,
+            attributeWidth: imageData.width,
+            attributeHeight: imageData.height,
+            intrinsicPixelSize: nil
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
+            let path = UIBezierPath(roundedRect: rect, cornerRadius: 6)
+            tokens.subtleUIColor.setFill()
+            path.fill()
+            tokens.borderUIColor.setStroke()
+            path.lineWidth = 1
+            path.stroke()
+        }
+        return InlineImageTextAttachment(
+            imageData: imageData,
+            renderedImage: image,
+            displaySize: size,
+            baseFont: baseFont,
+            loadState: .loading
+        )
+    }
+
+    private static func makeFailedInlineImageAttachment(
+        imageData: RichImageData,
+        baseFont: UIFont,
+        tokens: RichContentTokens,
+        locale: AppLocale,
+        maxWidth: CGFloat,
+        scale: CGFloat
+    ) -> InlineImageTextAttachment {
+        let errorMessage = RichContentStrings.imageLoadError(locale: locale)
+        let trimmedAlt = imageData.alt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayText = trimmedAlt.isEmpty ? errorMessage : trimmedAlt
+
+        let badgeFont = UIFont.systemFont(ofSize: max(baseFont.pointSize * 0.78, 12), weight: .regular)
+        let textAttrs: [NSAttributedString.Key: Any] = [
+            .font: badgeFont,
+            .foregroundColor: tokens.textSecondaryUIColor
+        ]
+        let iconSide: CGFloat = 14
+        let padX: CGFloat = 6
+        let padY: CGFloat = 4
+        let iconGap: CGFloat = 4
+        let maxTextWidth = max(maxWidth - padX * 2 - iconSide - iconGap, 24)
+        let rawTextSize = (displayText as NSString).size(withAttributes: textAttrs)
+        let textWidth = min(ceil(rawTextSize.width), maxTextWidth)
+        let textHeight = ceil(rawTextSize.height)
+        let width = min(max(padX * 2 + iconSide + iconGap + textWidth, 32), max(maxWidth, 32))
+        let height = max(max(textHeight, iconSide) + padY * 2, 24)
+        let size = CGSize(width: width, height: height)
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
+            let path = UIBezierPath(roundedRect: rect, cornerRadius: 6)
+            tokens.subtleUIColor.setFill()
+            path.fill()
+            tokens.borderStrongUIColor.setStroke()
+            path.lineWidth = 1
+            path.stroke()
+
+            let iconRect = CGRect(
+                x: padX,
+                y: (size.height - iconSide) / 2,
+                width: iconSide,
+                height: iconSide
+            )
+            if let symbol = UIImage(systemName: "photo.badge.exclamationmark")?
+                .withTintColor(tokens.textMutedUIColor, renderingMode: .alwaysOriginal)
+            {
+                symbol.draw(in: iconRect)
+            }
+
+            let textRect = CGRect(
+                x: padX + iconSide + iconGap,
+                y: (size.height - textHeight) / 2,
+                width: max(size.width - (padX * 2 + iconSide + iconGap), 1),
+                height: textHeight
+            )
+            let para = NSMutableParagraphStyle()
+            para.lineBreakMode = .byTruncatingTail
+            var drawAttrs = textAttrs
+            drawAttrs[.paragraphStyle] = para
+            (displayText as NSString).draw(in: textRect, withAttributes: drawAttrs)
+        }
+
+        return InlineImageTextAttachment(
+            imageData: imageData,
+            renderedImage: image,
+            displaySize: size,
+            baseFont: baseFont,
+            loadState: .failed,
+            errorMessage: errorMessage
+        )
+    }
+
     private static func extractPlainText(_ inlines: [RichInline]) -> String {
         inlines.map { item in
             switch item {
@@ -755,6 +1030,122 @@ enum RichInlineBuilder {
     }
 }
 
+struct RichInlineTextRunView: View {
+    let inlines: [RichInline]
+    let baseSize: CGFloat
+    let textStyle: UIFont.TextStyle
+    let textColor: UIColor
+    let alignment: NSTextAlignment
+    let lineSpacing: CGFloat
+    let tabularDigits: Bool
+    let blankNumbers: [Int]
+    var mode: RichContentMode = .answering
+    let tokens: RichContentTokens
+    let assets: AttemptAssetSource?
+    let formulaEngine: any FormulaEngine
+    let slots: [String: () -> AnyView]
+    let locale: AppLocale
+    let availableWidth: CGFloat
+
+    @State private var inlineImages: [AttemptAssetRef: InlineImageResolvedState] = [:]
+
+    private struct LoadIdentity: Equatable {
+        let refs: [AttemptAssetRef]
+        let assetSourceId: ObjectIdentifier?
+    }
+
+    private var uniqueImageRefs: [AttemptAssetRef] {
+        var seen = Set<AttemptAssetRef>()
+        var ordered: [AttemptAssetRef] = []
+        for inline in inlines {
+            if case let .image(data) = inline, seen.insert(data.ref).inserted {
+                ordered.append(data.ref)
+            }
+        }
+        return ordered
+    }
+
+    var body: some View {
+        let refs = uniqueImageRefs
+        let loadId = LoadIdentity(refs: refs, assetSourceId: assets.map { ObjectIdentifier($0) })
+        RichTextKitParagraphRepresentable(
+            inlines: inlines,
+            baseSize: baseSize,
+            textStyle: textStyle,
+            textColor: textColor,
+            alignment: alignment,
+            lineSpacing: lineSpacing,
+            tabularDigits: tabularDigits,
+            blankNumbers: blankNumbers,
+            mode: mode,
+            tokens: tokens,
+            assets: assets,
+            inlineImages: inlineImages,
+            formulaEngine: formulaEngine,
+            slots: slots,
+            locale: locale,
+            availableWidth: availableWidth
+        )
+        .task(id: loadId) {
+            guard !refs.isEmpty else { return }
+            await loadInlineImages(refs)
+        }
+    }
+
+    @MainActor
+    private func loadInlineImages(_ refs: [AttemptAssetRef]) async {
+        let source = assets
+        let activeRefSet = Set(refs)
+        for key in Array(inlineImages.keys) where !activeRefSet.contains(key) {
+            inlineImages.removeValue(forKey: key)
+        }
+        await withTaskGroup(of: (AttemptAssetRef, InlineImageResolvedState).self) { group in
+            for ref in refs {
+                if case .blocked = ref {
+                    inlineImages[ref] = .failed
+                    continue
+                }
+                guard let source else {
+                    inlineImages[ref] = .failed
+                    continue
+                }
+                let toneKey = RichImageView.makeToneCacheKey(attemptId: source.attemptId, ref: ref)
+                if let cachedData = source.cachedData(for: ref),
+                   let cachedImage = UIImage(data: cachedData)
+                {
+                    if let cachedTone = ImageInkToneCache.shared.cachedTone(forKey: toneKey) {
+                        inlineImages[ref] = .loaded(cachedImage, cachedTone)
+                        continue
+                    }
+                    inlineImages[ref] = .loaded(cachedImage, nil)
+                    group.addTask {
+                        let tone = await ImageInkToneCache.shared.tone(for: cachedImage, cacheKey: toneKey)
+                        return (ref, .loaded(cachedImage, tone))
+                    }
+                    continue
+                }
+                inlineImages[ref] = .loading
+                group.addTask {
+                    do {
+                        let data = try await source.load(ref)
+                        guard let image = UIImage(data: data) else {
+                            return (ref, .failed)
+                        }
+                        let tone = await ImageInkToneCache.shared.tone(for: image, cacheKey: toneKey)
+                        return (ref, .loaded(image, tone))
+                    } catch {
+                        return (ref, .failed)
+                    }
+                }
+            }
+            for await (ref, state) in group {
+                guard !Task.isCancelled else { return }
+                inlineImages[ref] = state
+            }
+        }
+    }
+}
+
 struct RichTextKitParagraphRepresentable: UIViewRepresentable {
     let inlines: [RichInline]
     let baseSize: CGFloat
@@ -766,8 +1157,11 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
     let blankNumbers: [Int]
     var mode: RichContentMode = .answering
     let tokens: RichContentTokens
+    var assets: AttemptAssetSource? = nil
+    var inlineImages: [AttemptAssetRef: InlineImageResolvedState] = [:]
     let formulaEngine: any FormulaEngine
     let slots: [String: () -> AnyView]
+    var locale: AppLocale = .vi
     let availableWidth: CGFloat
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -791,6 +1185,9 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
         let slotKeys: [String]
         let formulaEngineType: String
         let formulaEngineObjectId: ObjectIdentifier?
+        let assetSourceObjectId: ObjectIdentifier?
+        let inlineImages: [AttemptAssetRef: InlineImageResolvedState]
+        let locale: AppLocale
     }
 
     final class Coordinator {
@@ -834,7 +1231,10 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
             traitCollection: traits,
             formulaEngine: formulaEngine,
             slotHostPool: context.coordinator.slotPool,
-            maxAttachmentWidth: width
+            maxAttachmentWidth: width,
+            assets: assets,
+            inlineImages: inlineImages,
+            locale: locale
         )
 
         uiView.slotHostPool = context.coordinator.slotPool
@@ -882,7 +1282,10 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
             widthHalfPt: Int((width * 2).rounded()),
             slotKeys: slots.keys.sorted(),
             formulaEngineType: String(reflecting: type(of: formulaEngine)),
-            formulaEngineObjectId: engineObjectId
+            formulaEngineObjectId: engineObjectId,
+            assetSourceObjectId: assets.map { ObjectIdentifier($0) },
+            inlineImages: inlineImages,
+            locale: locale
         )
     }
 

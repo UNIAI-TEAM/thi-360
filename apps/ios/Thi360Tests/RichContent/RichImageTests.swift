@@ -199,13 +199,180 @@ final class RichImageTests: XCTestCase {
         try await Task.sleep(nanoseconds: 150_000_000)
         window.layoutIfNeeded()
 
-        let inlineImageView = try XCTUnwrap(
-            RecoveryViewTestHelper.findViews(ofType: UIImageView.self, in: controller.view)
-                .first { $0.accessibilityLabel == "Công thức nhỏ" },
-            "Expected loaded inline UIImageView"
+        let textViews = RecoveryViewTestHelper.findViews(ofType: RichTextKitTextView.self, in: controller.view)
+        XCTAssertEqual(textViews.count, 1, "Inline image must render inside RichTextKitTextView, not a separate segment")
+        let tv = try XCTUnwrap(textViews.first)
+        let attachment = try XCTUnwrap(
+            findInlineImageAttachments(in: tv).first { $0.accessibilityLabel == "Công thức nhỏ" },
+            "Expected loaded InlineImageTextAttachment"
         )
-        XCTAssertEqual(inlineImageView.bounds.width, 23, accuracy: 2.0, "Inline 23×41 image must render at ~23pt width")
-        XCTAssertEqual(inlineImageView.bounds.height, 41, accuracy: 2.0, "Inline 23×41 image must render at ~41pt height")
+        XCTAssertEqual(attachment.loadState, .loaded)
+        XCTAssertEqual(attachment.bounds.width, 23, accuracy: 0.5, "Inline 23×41 image must render at 23pt width")
+        XCTAssertEqual(attachment.bounds.height, 41, accuracy: 0.5, "Inline 23×41 image must render at 41pt height")
+    }
+
+    func testInlineImageStaysInFlowWithSurroundingTextAndClampsWideImage() async throws {
+        let smallId = "9b8f8b1f-9b8f-4b8f-9b8f-9b8f8b8f8b01"
+        let wideId = "9b8f8b1f-9b8f-4b8f-9b8f-9b8f8b8f8b02"
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        let smallPNG = UIGraphicsImageRenderer(size: CGSize(width: 23, height: 41), format: format).image { ctx in
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 23, height: 41))
+        }.pngData()!
+        let widePNG = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 400), format: format).image { ctx in
+            UIColor.systemBlue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 800, height: 400))
+        }.pngData()!
+
+        RecordingAssetURLProtocol.reset()
+        RecordingAssetURLProtocol.handler = { req in
+            let path = req.url?.path ?? ""
+            let payload = path.hasSuffix("/\(wideId)") ? widePNG : smallPNG
+            let response = HTTPURLResponse(
+                url: req.url!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "image/png"]
+            )!
+            return (response, payload)
+        }
+
+        let source = makeAssetSource()
+        defer { source.purgeAll() }
+        _ = try await source.load(.attempt(assetId: smallId))
+        _ = try await source.load(.attempt(assetId: wideId))
+
+        let smallHtml = #"<p>x = <img src="/api/v1/admin/question-assets/\#(smallId)" alt="phân số" data-asset-id="\#(smallId)"> .</p>"#
+        let smallDoc = RichHTMLParser.parse(smallHtml)
+        guard case let .paragraph(smallInlines) = smallDoc.blocks.first else {
+            return XCTFail("Expected single paragraph block")
+        }
+
+        // Inline image must NOT split into separate paragraph segments.
+        let segments = RichInlineBuilder.segmentInlines(
+            smallInlines,
+            availableWidth: 350,
+            pointSize: 17,
+            textColor: .label,
+            formulaEngine: SwaTexFormulaEngine.shared
+        )
+        XCTAssertEqual(segments.count, 1, "Paragraph 'x = [img] .' must stay a single textRun segment")
+
+        let tokens = RichContentTokens(brand: .defaultLight, status: .light, colorScheme: .light)
+        let traits = UITraitCollection(traitsFrom: [
+            UITraitCollection(preferredContentSizeCategory: .large),
+            UITraitCollection(displayScale: 2.0)
+        ])
+        let slotPool = RichSlotHostPool()
+        let builtSmall = RichInlineBuilder.buildAttributedString(
+            from: smallInlines,
+            baseSize: 17,
+            textStyle: .body,
+            textColor: tokens.textUIColor,
+            alignment: .left,
+            lineSpacing: 4,
+            tabularDigits: false,
+            blankNumbers: [],
+            tokens: tokens,
+            traitCollection: traits,
+            formulaEngine: SwaTexFormulaEngine.shared,
+            slotHostPool: slotPool,
+            maxAttachmentWidth: 350,
+            assets: source,
+            locale: .vi
+        )
+
+        XCTAssertEqual(builtSmall.attributed.string, "x = \u{FFFC} .", "Attachment must sit inline between 'x = ' and ' .'")
+        XCTAssertEqual(builtSmall.accessibilityText, "x = phân số .", "Accessibility text must include alt inline")
+
+        let smallAttachment = try XCTUnwrap(
+            builtSmall.attributed.attribute(.attachment, at: 4, effectiveRange: nil) as? InlineImageTextAttachment,
+            "Expected InlineImageTextAttachment at index 4"
+        )
+        XCTAssertEqual(smallAttachment.loadState, .loaded)
+        XCTAssertEqual(smallAttachment.bounds.width, 23, accuracy: 0.01)
+        XCTAssertEqual(smallAttachment.bounds.height, 41, accuracy: 0.01)
+        let baseFont = RichDynamicTypeFont.scaledFont(baseSize: 17, style: [], textStyle: .body, traitCollection: traits)
+        XCTAssertEqual(
+            smallAttachment.bounds.origin.y,
+            -((41 - baseFont.capHeight) / 2),
+            accuracy: 0.5,
+            "Inline image must be vertically centered with surrounding text"
+        )
+
+        // Wide 800×400 inline image inside a 350pt column clamps to 350×175 while staying inline in the attributed string.
+        let wideHtml = #"<p>x = <img src="/api/v1/admin/question-assets/\#(wideId)" alt="hình rộng" data-asset-id="\#(wideId)"> .</p>"#
+        let wideDoc = RichHTMLParser.parse(wideHtml)
+        guard case let .paragraph(wideInlines) = wideDoc.blocks.first else {
+            return XCTFail("Expected single paragraph block for wide image")
+        }
+        let builtWide = RichInlineBuilder.buildAttributedString(
+            from: wideInlines,
+            baseSize: 17,
+            textStyle: .body,
+            textColor: tokens.textUIColor,
+            alignment: .left,
+            lineSpacing: 4,
+            tabularDigits: false,
+            blankNumbers: [],
+            tokens: tokens,
+            traitCollection: traits,
+            formulaEngine: SwaTexFormulaEngine.shared,
+            slotHostPool: slotPool,
+            maxAttachmentWidth: 350,
+            assets: source,
+            locale: .vi
+        )
+        XCTAssertEqual(builtWide.attributed.string, "x = \u{FFFC} .")
+        let wideAttachment = try XCTUnwrap(
+            builtWide.attributed.attribute(.attachment, at: 4, effectiveRange: nil) as? InlineImageTextAttachment
+        )
+        XCTAssertEqual(wideAttachment.bounds.width, 350, accuracy: 0.01)
+        XCTAssertEqual(wideAttachment.bounds.height, 175, accuracy: 0.01)
+
+        // Failed / blocked inline image renders compact error attachment with alt text.
+        let blockedHtml = #"<p>x = <img src="https://evil.example/a.png" alt="ảnh lỗi"> .</p>"#
+        let blockedDoc = RichHTMLParser.parse(blockedHtml)
+        guard case let .paragraph(blockedInlines) = blockedDoc.blocks.first else {
+            return XCTFail("Expected single paragraph block for blocked image")
+        }
+        let builtBlocked = RichInlineBuilder.buildAttributedString(
+            from: blockedInlines,
+            baseSize: 17,
+            textStyle: .body,
+            textColor: tokens.textUIColor,
+            alignment: .left,
+            lineSpacing: 4,
+            tabularDigits: false,
+            blankNumbers: [],
+            tokens: tokens,
+            traitCollection: traits,
+            formulaEngine: SwaTexFormulaEngine.shared,
+            slotHostPool: slotPool,
+            maxAttachmentWidth: 350,
+            assets: source,
+            locale: .vi
+        )
+        XCTAssertEqual(builtBlocked.attributed.string, "x = \u{FFFC} .")
+        let failedAttachment = try XCTUnwrap(
+            builtBlocked.attributed.attribute(.attachment, at: 4, effectiveRange: nil) as? InlineImageTextAttachment
+        )
+        XCTAssertEqual(failedAttachment.loadState, .failed)
+        XCTAssertTrue(failedAttachment.accessibilityLabel?.contains("ảnh lỗi") == true)
+        XCTAssertLessThan(failedAttachment.bounds.width, 350)
+    }
+
+    private func findInlineImageAttachments(in textView: RichTextKitTextView) -> [InlineImageTextAttachment] {
+        guard let attr = textView.attributedText else { return [] }
+        var found: [InlineImageTextAttachment] = []
+        attr.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attr.length)) { value, _, _ in
+            if let attachment = value as? InlineImageTextAttachment {
+                found.append(attachment)
+            }
+        }
+        return found
     }
 
     func testMediumIs70PercentCentered() async throws {

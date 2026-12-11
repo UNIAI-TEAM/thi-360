@@ -369,7 +369,7 @@ private fun RichBlockItem(
             ) {
                 RichImageView(
                     image = block.image,
-                    sizing = RichImageSizing.Figure(block.width),
+                    figureWidth = block.width,
                     zoomable = block.zoomable,
                     captionText = captionPlain,
                     assets = assets,
@@ -1012,24 +1012,30 @@ private fun RichParagraphSegmentItem(
             )
         }
 
-        is ParagraphSegment.InlineImage -> {
-            val inlineAlignment = when (gravity) {
-                Gravity.CENTER_HORIZONTAL -> Alignment.Center
-                Gravity.END -> Alignment.CenterEnd
-                else -> Alignment.CenterStart
-            }
-            RichImageView(
-                image = segment.image,
-                sizing = RichImageSizing.Intrinsic,
-                zoomable = false,
-                captionText = null,
-                assets = assets,
-                palette = palette,
-                contentAlignment = inlineAlignment,
-            )
-        }
-
         is ParagraphSegment.TextRun -> {
+            val hasInlineImages = remember(segment.inlines) {
+                segment.inlines.any { it is RichInline.Image }
+            }
+            if (hasInlineImages) {
+                RichInlineImageParagraph(
+                    segment = segment,
+                    assets = assets,
+                    slots = slots,
+                    effectiveBlankNumbers = effectiveBlankNumbers,
+                    formulaEngine = formulaEngine,
+                    palette = palette,
+                    textSizeSp = textSizeSp,
+                    textSizePx = textSizePx,
+                    textColorArgb = textColorArgb,
+                    forceBold = forceBold,
+                    gravity = gravity,
+                    tabularNums = tabularNums,
+                    lineSpacingMultiplier = lineSpacingMultiplier,
+                    insideTableCell = insideTableCell,
+                )
+                return
+            }
+
             val activeSlots = remember(segment.inlines, slots) {
                 if (slots.isEmpty()) {
                     emptyList()

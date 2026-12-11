@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -46,13 +47,19 @@ import vn.unicom.thi360.core.ui.TransparentImageContrast
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetSource
 import vn.unicom.thi360.feature.richcontent.formula.SourceBoxFormulaEngine
 import vn.unicom.thi360.feature.richcontent.model.FigureWidth
+import vn.unicom.thi360.feature.richcontent.model.RichBlock
 import vn.unicom.thi360.feature.richcontent.parser.RichHtmlParser
+import vn.unicom.thi360.feature.richcontent.ui.INLINE_CONTENT_ANNOTATION_TAG
 import vn.unicom.thi360.feature.richcontent.ui.INLINE_IMAGE_PLACEHOLDER_HEIGHT_DP
 import vn.unicom.thi360.feature.richcontent.ui.INLINE_IMAGE_PLACEHOLDER_WIDTH_DP
 import vn.unicom.thi360.feature.richcontent.ui.LocalFormulaEngine
+import vn.unicom.thi360.feature.richcontent.ui.ParagraphSegment
+import vn.unicom.thi360.feature.richcontent.ui.RichContentPalette
 import vn.unicom.thi360.feature.richcontent.ui.RichContentTestTags
 import vn.unicom.thi360.feature.richcontent.ui.RichContentView
 import vn.unicom.thi360.feature.richcontent.ui.RichImageSizing
+import vn.unicom.thi360.feature.richcontent.ui.RichInlineLayoutPlanner
+import vn.unicom.thi360.feature.richcontent.ui.buildInlineAnnotatedParagraph
 import vn.unicom.thi360.feature.richcontent.ui.resolveRichImageSizeDp
 import vn.unicom.thi360.testing.ContractFixtureIndex
 import vn.unicom.thi360.testing.PortalTestHarness
@@ -348,6 +355,190 @@ class RichImageTest {
                 release.countDown()
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun inlineImageStaysInSingleAnnotatedStringAndSameLineWithSurroundingText() {
+        val assetId = "88888888-4444-4111-8111-111111111111"
+        val attemptId = "att-inline-flow"
+        val tinyPng = createSyntheticPng(
+            width = 23,
+            height = 41,
+            backgroundArgb = AndroidColor.TRANSPARENT,
+            centerArgb = AndroidColor.BLACK,
+        )
+        val html = """<p>x = <img src="/api/v1/me/attempts/$attemptId/assets/$assetId" data-asset-id="$assetId" alt="phân số"> .</p>"""
+        val doc = RichHtmlParser.parse(html)
+        val paragraph = doc.blocks.single() as RichBlock.Paragraph
+
+        // Verify AnnotatedString places InlineTextContent right between "x = " and " .".
+        val built = buildInlineAnnotatedParagraph(
+            inlines = paragraph.inlines,
+            effectiveBlankNumbers = emptyList(),
+            textSizeSp = 16f,
+        )
+        assertEquals("x = phân số .", built.annotatedString.text)
+        val inlineAnnotations = built.annotatedString.getStringAnnotations(
+            tag = INLINE_CONTENT_ANNOTATION_TAG,
+            start = 0,
+            end = built.annotatedString.length,
+        )
+        assertEquals(1, inlineAnnotations.size)
+        val imageEntry = built.images.single()
+        assertEquals(imageEntry.id, inlineAnnotations.single().item)
+        assertEquals("x = ", built.annotatedString.text.substring(0, inlineAnnotations.single().start))
+        assertEquals(" .", built.annotatedString.text.substring(inlineAnnotations.single().end))
+
+        // Verify planner keeps paragraph as a single TextRun segment (no inline image segment split).
+        lateinit var segments: List<ParagraphSegment>
+        PortalTestHarness.create(initialTokens = testTokens()) {
+            respond("GET", "/api/v1/me/attempts/$attemptId/assets/$assetId") {
+                MockResponse()
+                    .setResponseCode(200)
+                    .addHeader("Content-Type", "image/png")
+                    .setBody(Buffer().write(tinyPng))
+            }
+        }.use { harness ->
+            val assetSource = AttemptAssetSource(
+                attemptId = attemptId,
+                baseUrl = harness.server.url("/"),
+                client = harness.stack.authenticatedOkHttpClient,
+                cacheDir = cacheDir,
+            )
+
+            composeRule.setContent {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                    val palette = RichContentPalette.current()
+                    segments = RichInlineLayoutPlanner.splitIntoSegments(
+                        inlines = paragraph.inlines,
+                        availableWidthPx = 700,
+                        textSizePx = 32f,
+                        palette = palette,
+                        density = 2f,
+                        formulaEngine = SourceBoxFormulaEngine(),
+                    )
+                    CompositionLocalProvider(LocalFormulaEngine provides SourceBoxFormulaEngine()) {
+                        Box(modifier = Modifier.width(350.dp)) {
+                            RichContentView(document = doc, assets = assetSource)
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag(RichContentTestTags.IMAGE_CONTENT).assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+
+            assertEquals("Paragraph 'x = [img] .' must stay 1 segment", 1, segments.size)
+            assertTrue(segments.single() is ParagraphSegment.TextRun)
+            assertEquals(
+                "Rendered tree must have 1 paragraph node containing inline image",
+                1,
+                composeRule.onAllNodes(hasTestTag(RichContentTestTags.PARAGRAPH)).fetchSemanticsNodes().size,
+            )
+
+            val paraBounds = composeRule.onNodeWithTag(RichContentTestTags.PARAGRAPH).getUnclippedBoundsInRoot()
+            val imgBounds = composeRule.onNodeWithTag(RichContentTestTags.IMAGE_CONTENT).getUnclippedBoundsInRoot()
+
+            assertEquals("Inline 23×41 image width must be ~23dp", 23f, (imgBounds.right - imgBounds.left).value, 1.5f)
+            assertEquals("Inline 23×41 image height must be ~41dp", 41f, (imgBounds.bottom - imgBounds.top).value, 1.5f)
+            assertTrue(
+                "Inline image must follow 'x = ' on the same line (img.left=${imgBounds.left}, para.left=${paraBounds.left})",
+                imgBounds.left > paraBounds.left + 8.dp,
+            )
+            val paraHeightDp = (paraBounds.bottom - paraBounds.top).value
+            assertTrue(
+                "Single line 'x = [23x41] .' must not wrap into stacked lines (paraHeightDp=$paraHeightDp)",
+                paraHeightDp in 39f..56f,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun inlineWideImageInSentenceClampsToColumnWidthInsideSingleParagraph() {
+        val assetId = "88888888-5555-4111-8111-111111111111"
+        val attemptId = "att-inline-wide-flow"
+        val widePng = createSyntheticPng(
+            width = 800,
+            height = 400,
+            backgroundArgb = AndroidColor.WHITE,
+            centerArgb = AndroidColor.BLACK,
+        )
+        val html = """<p>x = <img src="/api/v1/me/attempts/$attemptId/assets/$assetId" data-asset-id="$assetId" alt="hình rộng"> .</p>"""
+        val doc = RichHtmlParser.parse(html)
+
+        PortalTestHarness.create(initialTokens = testTokens()) {
+            respond("GET", "/api/v1/me/attempts/$attemptId/assets/$assetId") {
+                MockResponse()
+                    .setResponseCode(200)
+                    .addHeader("Content-Type", "image/png")
+                    .setBody(Buffer().write(widePng))
+            }
+        }.use { harness ->
+            val assetSource = AttemptAssetSource(
+                attemptId = attemptId,
+                baseUrl = harness.server.url("/"),
+                client = harness.stack.authenticatedOkHttpClient,
+                cacheDir = cacheDir,
+            )
+
+            composeRule.setContent {
+                Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                    CompositionLocalProvider(LocalFormulaEngine provides SourceBoxFormulaEngine()) {
+                        Box(modifier = Modifier.width(350.dp)) {
+                            RichContentView(document = doc, assets = assetSource)
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag(RichContentTestTags.IMAGE_CONTENT).assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+
+            assertEquals(
+                1,
+                composeRule.onAllNodes(hasTestTag(RichContentTestTags.PARAGRAPH)).fetchSemanticsNodes().size,
+            )
+            val imgBounds = composeRule.onNodeWithTag(RichContentTestTags.IMAGE_CONTENT).getUnclippedBoundsInRoot()
+            assertEquals("Wide inline image must clamp to 350dp", 350f, (imgBounds.right - imgBounds.left).value, 1.5f)
+            assertEquals("Wide inline image must preserve 2:1 ratio", 175f, (imgBounds.bottom - imgBounds.top).value, 1.5f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-xhdpi")
+    fun inlineFailedImageShowsCompactErrorWithAltInsideParagraph() {
+        val html = """<p>x = <img src="https://evil.example/bad.png" alt="ảnh lỗi"> .</p>"""
+        val doc = RichHtmlParser.parse(html)
+
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                CompositionLocalProvider(LocalFormulaEngine provides SourceBoxFormulaEngine()) {
+                    Box(modifier = Modifier.width(350.dp)) {
+                        RichContentView(document = doc, assets = null)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            1,
+            composeRule.onAllNodes(hasTestTag(RichContentTestTags.PARAGRAPH)).fetchSemanticsNodes().size,
+        )
+        composeRule.onNodeWithTag(RichContentTestTags.IMAGE_ERROR).assertIsDisplayed()
+        val errBounds = composeRule.onNodeWithTag(RichContentTestTags.IMAGE_ERROR).getUnclippedBoundsInRoot()
+        assertTrue("Inline error badge must stay compact", (errBounds.right - errBounds.left).value < 350f)
+        composeRule.onNodeWithText("ảnh lỗi").assertIsDisplayed()
     }
 
     @Test
