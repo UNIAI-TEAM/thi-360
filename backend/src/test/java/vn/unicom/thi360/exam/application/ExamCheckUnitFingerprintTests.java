@@ -216,7 +216,7 @@ class ExamCheckUnitFingerprintTests {
         var block = new vn.unicom.thi360.exam.domain.QuestionBlock(
                 "blk-1", "Câu đơn", vn.unicom.thi360.questionbank.spi.QuestionType.SINGLE_CHOICE,
                 50, null, null, null, null, null, null, false, BigDecimal.ONE, List.of(), null,
-                true, false, List.of(), List.of(), null, List.of(),List.of(), null);
+                true, false, List.of(), List.of(), null, List.of(), List.of(), null);
         var legacySection = new ExamSection("sec-hsa-toan", "TOAN", 50, null, answerQuotas, matrix, null,
                 List.of(block));
         var tree = mapper.valueToTree(legacySection);
@@ -241,7 +241,7 @@ class ExamCheckUnitFingerprintTests {
         var identity = fingerprint.calculate(
                 "TOAN", List.of(legacySection), List.of(), fixedConfig, 1L, emptyCatalog, List.of());
         assertThat(identity.fingerprint())
-                .isEqualTo("6e68ecde12257358209ea71bb28103f50eb39263a1731f802dc58e18b817ee94");
+                .isEqualTo("7975c519ea5024734ea68de43268e7efe2804e32f8c02803f9781bccc6eb5848");
     }
 
     private ExamSection sectionWithTopicMatrix(String id, String subject, String rowName, UUID nodeId,
@@ -313,9 +313,9 @@ class ExamCheckUnitFingerprintTests {
                         .calculate("LY", List.of(sec), List.of(), tsaConfig, 1L, catalog, List.of()));
     }
 
-    /** The unit fingerprint of {@code section("sec-toan", "Toán", 10)} for a kind without rules, taken on base 18a684ed. */
+    /** The unit fingerprint of {@code section("sec-toan", "Toán", 10)} for a kind without rules (UNI-3254: QuestionBlock without omitted). */
     private static final String BASE_TOAN_FINGERPRINT =
-            "252679712fe288d155cdb4dcf34db1397ebe2f5ee1254dfa11df675890729d3e";
+            "182b74a939b5d01996594b5166fcdedefc8baa58f5f7990b7539b247a8383030";
 
     private ExamCheckUnitFingerprint withRules(ExamKindStructureRules rules) {
         ExamKindProfileRepository profiles = mock(ExamKindProfileRepository.class);

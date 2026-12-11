@@ -223,18 +223,18 @@ class ShortageLabelTest {
     }
 
     @Test
-    void omittedRowBeforePositionRowDoesNotShiftPosition() {
-        ExamSection math = new ExamSection("sec-toan", "TOAN", 4, null, null, null, null, List.of(
+    void essayRowBeforePositionRowShiftsPosition() {
+        ExamSection math = new ExamSection("sec-toan", "TOAN", 9, null, null, null, null, List.of(
                 singleBlock("b-1", "Dòng 1", 3),
-                omittedBlock("b-omit", "Dòng bỏ qua", 5),
-                positionRow("b-pos", "Vị trí 4")));
-        Plan plan = singlePartPlan(partOf("p-math", "Tư duy Toán học", 4, List.of(math), List.of()));
+                essayBlock("b-essay", "Tự luận", 5),
+                positionRow("b-pos", "Vị trí 9")));
+        Plan plan = singlePartPlan(partOf("p-math", "Tư duy Toán học", 9, List.of(math), List.of()));
         PathResult result = new PathResult(
                 DUMMY_PATH, SolveStatus.INVALID, SolveReason.INSUFFICIENT_SOURCE,
                 "TOAN", "b-pos", List.of(), List.of(), null);
 
         assertThat(PaperGenerationPlan.shortage(plan, result, SUBJECT_NAMES))
-                .contains(new Shortage(0, "sec-toan", "b-pos", new Label("Tư duy Toán học", null, 3, 4)));
+                .contains(new Shortage(0, "sec-toan", "b-pos", new Label("Tư duy Toán học", null, 3, 9)));
     }
 
     @Test
@@ -484,9 +484,9 @@ class ShortageLabelTest {
                 null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
     }
 
-    private static QuestionBlock omittedBlock(String id, String name, int count) {
+    private static QuestionBlock essayBlock(String id, String name, int count) {
         return new QuestionBlock(
-                id, name, QuestionType.SINGLE_CHOICE, count, null, null, null, null, null, null, null,
-                BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
+                id, name, QuestionType.ESSAY, count, null, null, null, null, null, null, null,
+                BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null);
     }
 }
