@@ -2,10 +2,14 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
+  Badge,
   Button,
   CardList,
   CardListItem,
+  cn,
   EmptyState,
+  focusRing,
+  focusRingInset,
   Input,
   ListCard,
   ListCardTag,
@@ -14,11 +18,8 @@ import {
   Select,
   Skeleton,
   StatusChip,
-  cn,
-  focusRing,
-  focusRingInset,
-  useCardMode,
   type StatusTone,
+  useCardMode,
 } from "@thi360/ui";
 import {
   Search,
@@ -316,12 +317,12 @@ export function AttemptHistoryView({
   return (
     <>
       <header className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-h1 font-bold text-text">{t("pageTitle")}</h1>
             {isStudent && !isHistoryOffline && historyQuery.data && (
-              <span role="status" className="text-label font-medium text-text-muted tabular-nums">
+              <Badge role="status" className="tabular-nums">
                 {t("count", { count: historyQuery.data.totalItems })}
-              </span>
+              </Badge>
             )}
           </div>
           <p className="text-body text-text-secondary">{t("subtitle")}</p>

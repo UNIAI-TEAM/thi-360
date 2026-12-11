@@ -2012,14 +2012,14 @@
   "workspace": {
     "skip": "Đến nội dung",
     "orders": {
-      "ledger": "Sổ giao dịch",
       "filter": "Lọc theo trạng thái đơn",
       "all": "Tất cả trạng thái",
       "noMatch": "Chưa có đơn với trạng thái này",
       "summary": "Tổng tiền các đơn trên trang",
       "paid": "Đã thanh toán",
       "pending": "Còn chờ thanh toán",
-      "onPage": "{count} đơn · Trang {page}"
+      "count": "{count} đơn",
+      "onPage": "{count} đơn · trang {page}"
     }
   },
   "support": {
