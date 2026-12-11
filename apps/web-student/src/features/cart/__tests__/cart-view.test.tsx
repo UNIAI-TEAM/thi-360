@@ -1084,4 +1084,190 @@ describe("CartView", () => {
     expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
     expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
   });
+
+  it("R4-1 (RV4-reopen): mở lại /cart cùng QueryClient và cùng đầu vào cảnh báo khi giá đổi, không cảnh báo khi giá không đổi", async () => {
+    const user = userEvent.setup();
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+
+    let phase: "initial" | "changed" | "unchanged" = "initial";
+    let releaseReopen!: (quote: CartQuote) => void;
+    const requestQuote = vi.fn<CartQuoteAction>(() => {
+      if (phase === "changed") {
+        return new Promise<CartQuote>((resolve) => {
+          releaseReopen = resolve;
+        });
+      }
+      return Promise.resolve(phase === "unchanged" ? QUOTE_AC9_CHANGED : QUOTE_AC7);
+    });
+
+    const initial = renderWithProviders(
+      <CartView loadCurrentSession={async () => STUDENT_SESSION} requestQuote={requestQuote} />,
+    );
+    expect(await screen.findByText("2 × 80.000 đ")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+    const sharedClient = initial.client;
+    initial.unmount();
+
+    phase = "changed";
+    const reopenedChanged = renderWithProviders(
+      <CartView loadCurrentSession={async () => STUDENT_SESSION} requestQuote={requestQuote} />,
+      { client: sharedClient },
+    );
+    await waitFor(() => expect(requestQuote).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("2 × 80.000 đ")).toBeInTheDocument();
+
+    await act(async () => {
+      releaseReopen(QUOTE_AC9_CHANGED);
+    });
+    expect(await screen.findByText("2 × 90.000 đ")).toBeInTheDocument();
+    expect(screen.getAllByText("Giá đã thay đổi")).toHaveLength(2);
+    expect(screen.getByText("Giá cũ 160.000 đ → Giá mới 180.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("Giá cũ 300.000 đ → Giá mới 280.000 đ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+    reopenedChanged.unmount();
+
+    phase = "unchanged";
+    renderWithProviders(
+      <CartView loadCurrentSession={async () => STUDENT_SESSION} requestQuote={requestQuote} />,
+      { client: sharedClient },
+    );
+    await waitFor(() => expect(requestQuote).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText("2 × 90.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+  });
+
+  it("R4-1 (RV4-return-key): đổi số lượng 2 → 3 → 2 quay lại đầu vào đã có cache không cảnh báo sai, sau đó refetch cùng đầu vào đổi giá phải cảnh báo", async () => {
+    const user = userEvent.setup();
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+
+    const first = QUOTE_AC7.lines[0]!;
+    const qty3Quote: CartQuote = {
+      ...QUOTE_AC7,
+      lines: [
+        {
+          ...first,
+          quantity: 3,
+          units: Array.from({ length: 3 }, (_, idx) => ({ ...first.units[0]!, ordinal: idx + 1 })),
+          groups: [{ ...first.groups[0]!, count: 3 }],
+          lineTotalVnd: 240_000,
+        },
+        QUOTE_AC7.lines[1]!,
+      ],
+      totals: { listVnd: 600_000, promotionVnd: 60_000, voucherVnd: 0, amountDueVnd: 540_000 },
+      quoteFingerprint: "fp-qty3-normal",
+    };
+    const sameQty2ChangedAgain: CartQuote = {
+      ...QUOTE_AC9_CHANGED,
+      lines: [
+        QUOTE_AC9_CHANGED.lines[0]!,
+        {
+          ...QUOTE_AC9_CHANGED.lines[1]!,
+          units: [
+            {
+              ...QUOTE_AC9_CHANGED.lines[1]!.units[0]!,
+              promotion: { id: "promo-b-40k", name: "Giam 40k", discountVnd: 40_000 },
+              amountDueVnd: 260_000,
+            },
+          ],
+          groups: [{ count: 1, listPriceVnd: 300_000, promotionId: "promo-b-40k", priceAfterPromotionVnd: 260_000 }],
+          lineTotalVnd: 260_000,
+        },
+      ],
+      totals: { listVnd: 500_000, promotionVnd: 60_000, voucherVnd: 0, amountDueVnd: 440_000 },
+      quoteFingerprint: "fp-qty2-b-260k",
+    };
+
+    let phase: "initial" | "return" | "refetch" = "initial";
+    let releaseReturn!: (quote: CartQuote) => void;
+    const requestQuote = vi.fn<CartQuoteAction>((req) => {
+      if (req.lines[0]!.quantity === 3) return Promise.resolve(qty3Quote);
+      if (phase === "return") {
+        return new Promise<CartQuote>((resolve) => {
+          releaseReturn = resolve;
+        });
+      }
+      return Promise.resolve(phase === "refetch" ? sameQty2ChangedAgain : QUOTE_AC7);
+    });
+
+    const { client } = renderWithProviders(
+      <CartView loadCurrentSession={async () => STUDENT_SESSION} requestQuote={requestQuote} />,
+    );
+    expect(await screen.findByText("2 × 80.000 đ")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Tăng số lượng De thi thu A" }));
+    expect(await screen.findByText("3 × 80.000 đ")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+
+    phase = "return";
+    await user.click(screen.getByRole("button", { name: "Giảm số lượng De thi thu A" }));
+    await waitFor(() => expect(requestQuote).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+
+    await act(async () => {
+      releaseReturn(QUOTE_AC9_CHANGED);
+    });
+    expect(await screen.findByText("2 × 90.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+
+    phase = "refetch";
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["cart", "quote"] });
+    });
+    expect(await screen.findByText("440.000 đ")).toBeInTheDocument();
+    expect(screen.getAllByText("Giá đã thay đổi")).toHaveLength(1);
+    expect(screen.getByText("Giá cũ 280.000 đ → Giá mới 260.000 đ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+  });
+
+  it("R4-1 (cô lập tài khoản): đổi tài khoản trên cùng QueryClient với cùng mã sản phẩm không mang mốc đổi giá của tài khoản trước", async () => {
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+    const sessionB: StudentSession = { ...STUDENT_SESSION, id: "account-B", username: "student02" };
+    let cartB = emptyCart(sessionB.id);
+    cartB = addLineToCart(cartB, "EXAM-A").state;
+    cartB = addLineToCart(cartB, "EXAM-A").state;
+    cartB = addLineToCart(cartB, "BUNDLE-B").state;
+    writeCart(cartB);
+
+    let activeSession: StudentSession = STUDENT_SESSION;
+    const requestQuote = vi.fn<CartQuoteAction>(async () =>
+      activeSession.id === sessionB.id ? QUOTE_AC9_CHANGED : QUOTE_AC7,
+    );
+
+    const viewA = renderWithProviders(
+      <CartView loadCurrentSession={async () => activeSession} requestQuote={requestQuote} />,
+    );
+    expect(await screen.findByText("2 × 80.000 đ")).toBeInTheDocument();
+    const sharedClient = viewA.client;
+    viewA.unmount();
+
+    activeSession = sessionB;
+    sharedClient.setQueryData(["session", "me"], sessionB);
+    renderWithProviders(
+      <CartView loadCurrentSession={async () => activeSession} requestQuote={requestQuote} />,
+      { client: sharedClient },
+    );
+
+    expect(await screen.findByText("2 × 90.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+  });
 });
