@@ -145,6 +145,12 @@ export {
 } from "./components/status-chip";
 export { StatusPage, type StatusPageProps } from "./components/status-page";
 export {
+  StickyBar,
+  type StickyBarPadding,
+  type StickyBarProps,
+  type StickyBarSurface,
+} from "./components/sticky-bar";
+export {
   ChatBubble,
   SupportChatThread,
   type ChatBubbleProps,

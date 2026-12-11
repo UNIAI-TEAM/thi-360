@@ -236,72 +236,80 @@ export function ListingForm({ exam, listing, canEdit, onConflict, onSaved }: Lis
   };
 
   return (
-    <div className="@container">
-      <div className="grid grid-cols-1 items-start gap-6 @5xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <form
-          id={formId}
-          aria-label={t("formLabel")}
-          noValidate
-          onSubmit={(event) => void submitWithIntent(fromReview ? "review" : "continue")(event)}
-          className="flex min-w-0 flex-col gap-4"
-        >
-          <EditorStepToolbar
-            testId="listing-toolbar"
-            start={
-              <p className="flex flex-wrap gap-x-3 gap-y-1 text-caption text-text-muted">
-                {listing.updatedAt && <span>{t("updatedAt", { time: format.dateTime(new Date(listing.updatedAt), "dateTime") })}</span>}
-                <span>{t("effectNote")}</span>
-              </p>
-            }
-          >
-            <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleBack}>
-              <ArrowLeft aria-hidden />
-              {t("back")}
+    <div className="flex min-w-0 flex-col gap-5">
+      <EditorStepToolbar
+        testId="listing-toolbar"
+        step="listing"
+        saveStatus={
+          canEdit
+            ? save.isPending
+              ? { state: "saving" }
+              : hasUnsavedChanges
+                ? { state: "unsaved" }
+                : { state: "saved", savedAt: listing.updatedAt }
+            : null
+        }
+        note={t("effectNote")}
+      >
+        <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleBack}>
+          <ArrowLeft aria-hidden />
+          {t("back")}
+        </Button>
+        {canEdit ? (
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={save.isPending && activeSubmitIntent === "exit"}
+              disabled={save.isPending || cover.uploading}
+              onClick={handleSaveDraftAndExit}
+            >
+              <Save aria-hidden />
+              {t("saveDraftAndExit")}
             </Button>
-            {canEdit ? (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  loading={save.isPending && activeSubmitIntent === "exit"}
-                  disabled={save.isPending || cover.uploading}
-                  onClick={handleSaveDraftAndExit}
-                >
-                  <Save aria-hidden />
-                  {t("saveDraftAndExit")}
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  loading={save.isPending && activeSubmitIntent !== "exit"}
-                  disabled={cover.uploading}
-                >
-                  {fromReview ? t("saveAndReturnReview") : t("continueToReview")}
-                  <ArrowRight aria-hidden />
-                </Button>
-              </>
-            ) : (
-              <Button asChild size="sm">
-                <Link href={examTabHref(exam.id, "review")}>
-                  {t("continueToReview")}
-                  <ArrowRight aria-hidden />
-                </Link>
-              </Button>
+            <Button
+              type="submit"
+              form={formId}
+              size="sm"
+              loading={save.isPending && activeSubmitIntent !== "exit"}
+              disabled={cover.uploading}
+            >
+              {fromReview ? t("saveAndReturnReview") : t("continueToReview")}
+              <ArrowRight aria-hidden />
+            </Button>
+          </>
+        ) : (
+          <Button asChild size="sm">
+            <Link href={examTabHref(exam.id, "review")}>
+              {t("continueToReview")}
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        )}
+      </EditorStepToolbar>
+
+      <div className="@container">
+        <div className="grid grid-cols-1 items-start gap-6 @5xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <form
+            id={formId}
+            aria-label={t("formLabel")}
+            noValidate
+            onSubmit={(event) => void submitWithIntent(fromReview ? "review" : "continue")(event)}
+            className="flex min-w-0 flex-col gap-4"
+          >
+            {!canEdit && (
+              <p role="note" className="flex items-start gap-2 rounded-lg border border-border bg-subtle px-3.5 py-2.5 text-body text-text-secondary">
+                <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
+                {t("readOnly")}
+              </p>
             )}
-          </EditorStepToolbar>
-          {!canEdit && (
-            <p role="note" className="flex items-start gap-2 rounded-lg border border-border bg-subtle px-3.5 py-2.5 text-body text-text-secondary">
-              <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
-              {t("readOnly")}
-            </p>
-          )}
-          {submitError && (
-            <p role="alert" className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-body text-danger">
-              <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-              {submitError}
-            </p>
-          )}
+            {submitError && (
+              <p role="alert" className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-body text-danger">
+                <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                {submitError}
+              </p>
+            )}
 
           <Section id="intro" index={1} title={t("sections.intro")}>
             <ListingCover value={cover} fallbackLabel={exam.code} readOnly={!canEdit} />
@@ -429,12 +437,13 @@ export function ListingForm({ exam, listing, canEdit, onConflict, onSaved }: Lis
               {(controlProps) => <Textarea {...controlProps} rows={2} maxLength={LISTING_LIMITS.benefitNote} disabled={disabled} {...register("benefitNote")} />}
             </FormField>
           </Section>
-        </form>
+          </form>
 
-        <aside aria-labelledby="listing-preview-title" className="flex min-w-0 flex-col gap-3 @5xl:sticky @5xl:top-4">
-          <ListingCardPreview exam={exam} terms={terms} coverUrl={cover.cover?.url ?? null} listing={listing} />
-          <ListingCheckSummary examId={exam.id} issues={listing.checkIssues} />
-        </aside>
+          <aside aria-labelledby="listing-preview-title" className="flex min-w-0 flex-col gap-3 @5xl:sticky @5xl:top-20">
+            <ListingCardPreview exam={exam} terms={terms} coverUrl={cover.cover?.url ?? null} listing={listing} />
+            <ListingCheckSummary examId={exam.id} issues={listing.checkIssues} />
+          </aside>
+        </div>
       </div>
 
       {canEdit && (

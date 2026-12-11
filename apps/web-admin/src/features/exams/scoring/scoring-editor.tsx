@@ -249,11 +249,17 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
       {/* Thanh công cụ bước 3 */}
       <EditorStepToolbar
         testId="scoring-toolbar"
-        start={
-          <p className="text-caption text-text-muted">
-            {t("effectNote")}
-          </p>
+        step="scoring"
+        saveStatus={
+          canEdit
+            ? save.isPending
+              ? { state: "saving" }
+              : dirty
+                ? { state: "unsaved" }
+                : { state: "saved" }
+            : null
         }
+        note={t("effectNote")}
       >
         <Button
           type="button"

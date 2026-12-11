@@ -291,3 +291,36 @@
     }
   }
 }
+
+/*
+ * Thanh dính dùng chung (`StickyBar`, UNI-3228): đặt `container-type: scroll-state` cùng tên vùng chứa
+ * `sticky-bar` lên vỏ `position: sticky`, chỉ bật bóng `var(--shadow-md)` lên `[data-slot="sticky-bar-inner"]`
+ * khi đang dính:
+ *   - Tầng 1 (trình duyệt hỗ trợ scroll-state): `@container sticky-bar scroll-state(stuck: top)`.
+ *   - Tầng 2 (fallback mọi trình duyệt & kiểm thử): `[data-stuck="true"]` do `IntersectionObserver` gắn.
+ * Tôn trọng `prefers-reduced-motion` cho chuyển tiếp bóng.
+ */
+@utility sticky-bar-shell {
+  container-type: scroll-state;
+  container-name: sticky-bar;
+
+  & > [data-slot="sticky-bar-inner"] {
+    transition: box-shadow var(--duration-fast) var(--ease-out);
+  }
+
+  &[data-stuck="true"] > [data-slot="sticky-bar-inner"] {
+    box-shadow: var(--shadow-md);
+  }
+
+  @container sticky-bar scroll-state(stuck: top) {
+    & > [data-slot="sticky-bar-inner"] {
+      box-shadow: var(--shadow-md);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & > [data-slot="sticky-bar-inner"] {
+      transition: none;
+    }
+  }
+}

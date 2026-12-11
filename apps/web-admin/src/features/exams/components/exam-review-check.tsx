@@ -15,6 +15,7 @@ import {
   LiveStatus,
   Skeleton,
   StatusChip,
+  StickyBar,
   Table,
   Tabs,
   TabsContent,
@@ -118,6 +119,8 @@ interface ExamReviewCheckProps {
   onBusyChange?: (busy: boolean) => void;
   /** Yêu cầu nhảy tới vị trí lỗi từ thanh công cụ (ví dụ bấm lý do khoá nút Công bố). */
   jumpRequest?: CheckJumpRequest | null;
+  /** Chiều cao thanh công cụ phía trên để đồng bộ ngưỡng dính của thanh tóm tắt. */
+  stickyTop?: number;
 }
 
 function countBlockingErrors(result: ExamCheckResult): number {
@@ -133,6 +136,7 @@ export function ExamReviewCheck({
   onAutoRecheckStarted,
   onBusyChange,
   jumpRequest = null,
+  stickyTop = 0,
 }: ExamReviewCheckProps) {
   const t = useTranslations("exams.review");
   // Tránh `GET /check` chạy song song và ghi đè kết quả mới của `POST /check` khi vào từ `?recheck=1`.
@@ -277,6 +281,7 @@ export function ExamReviewCheck({
         showActions={active}
         focusFirstErrorNonce={focusFirstErrorNonce}
         jumpRequest={active ? jumpRequest : null}
+        stickyTop={stickyTop}
         onAnnounce={setLiveMessage}
       />
     );
@@ -311,6 +316,7 @@ interface CheckResultViewProps {
   showActions: boolean;
   focusFirstErrorNonce: number;
   jumpRequest: CheckJumpRequest | null;
+  stickyTop: number;
   onAnnounce: (message: string) => void;
 }
 
@@ -335,6 +341,7 @@ function CheckResultView({
   showActions,
   focusFirstErrorNonce,
   jumpRequest,
+  stickyTop,
   onAnnounce,
 }: CheckResultViewProps) {
   const t = useTranslations("exams.review");
@@ -343,7 +350,7 @@ function CheckResultView({
   const highlight = useCheckHighlight();
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const summaryBarRef = useRef<HTMLDivElement>(null);
+  const summaryBarRef = useRef<HTMLElement>(null);
   const staleNoticeRef = useRef<HTMLDivElement>(null);
   const errorsSectionRef = useRef<HTMLElement>(null);
   const errorsHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -586,83 +593,88 @@ function CheckResultView({
         </ExamEditorActions>
       )}
 
-      {/* Thanh tóm tắt dính ở đầu vùng kết quả — thay thế dòng tóm tắt cũ */}
-      <div
+      {/* Thanh tóm tắt dính ở đầu vùng kết quả — dùng StickyBar nền đặc, liền mép ngay dưới thanh bước */}
+      <StickyBar
         ref={summaryBarRef}
         role="region"
         data-testid="review-sticky-summary"
         aria-label={t("stickySummary.label")}
-        className="sticky top-[var(--review-sticky-top,0px)] z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface/95 px-3 py-2.5 shadow-xs backdrop-blur-xs sm:px-4"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          {totalErrors > 0 ? (
-            <SummaryChip tone="danger" onClick={() => jumpTo("errors")}>
-              <CircleX aria-hidden className="size-3.5 shrink-0" />
-              <span>{t("stickySummary.blockingErrors", { count: totalErrors })}</span>
-            </SummaryChip>
-          ) : stale ? (
-            <SummaryChip tone="warning" onClick={() => jumpTo("stale")}>
-              <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
-              <span>{t("needsRecheckChip")}</span>
-            </SummaryChip>
-          ) : listingUnchecked ? (
-            <SummaryChip tone="warning" onClick={() => jumpTo("listing")}>
-              <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
-              <span>{t("stickySummary.listingUnchecked")}</span>
-            </SummaryChip>
-          ) : unconfirmed.length === 0 ? (
-            <StatusChip tone="success">{t("stickySummary.passed")}</StatusChip>
-          ) : null}
+        bleed
+        padding="compact"
+        topOffset={stickyTop > 0 ? `var(--review-sticky-top, ${stickyTop}px)` : "var(--review-sticky-top, 0px)"}
+        className="z-10"
+        start={
+          <div className="flex flex-wrap items-center gap-2">
+            {totalErrors > 0 ? (
+              <SummaryChip tone="danger" onClick={() => jumpTo("errors")}>
+                <CircleX aria-hidden className="size-3.5 shrink-0" />
+                <span>{t("stickySummary.blockingErrors", { count: totalErrors })}</span>
+              </SummaryChip>
+            ) : stale ? (
+              <SummaryChip tone="warning" onClick={() => jumpTo("stale")}>
+                <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+                <span>{t("needsRecheckChip")}</span>
+              </SummaryChip>
+            ) : listingUnchecked ? (
+              <SummaryChip tone="warning" onClick={() => jumpTo("listing")}>
+                <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+                <span>{t("stickySummary.listingUnchecked")}</span>
+              </SummaryChip>
+            ) : unconfirmed.length === 0 ? (
+              <StatusChip tone="success">{t("stickySummary.passed")}</StatusChip>
+            ) : null}
 
-          {unconfirmed.length > 0 && (
-            <SummaryChip tone="warning" onClick={() => jumpTo("unconfirmed")}>
-              <CircleHelp aria-hidden className="size-3.5 shrink-0" />
-              <span>{t("stickySummary.unconfirmed", { count: unconfirmed.length })}</span>
-            </SummaryChip>
-          )}
-
-          {totalWarnings > 0 && (
-            <SummaryChip tone="warning" onClick={() => jumpTo("warnings")}>
-              <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
-              <span>{t("stickySummary.warnings", { count: totalWarnings })}</span>
-            </SummaryChip>
-          )}
-
-          {states && states.length > 0 && (
-            <SummaryChip
-              tone={checkedSubjects === states.length ? "success" : "neutral"}
-              onClick={() => jumpTo("sectionStates")}
-            >
-              {checkedSubjects === states.length && <CircleCheck aria-hidden className="size-3.5 shrink-0" />}
-              <span>{t("stickySummary.subjects", { checked: checkedSubjects, total: states.length })}</span>
-            </SummaryChip>
-          )}
-
-          {result.paths.length > 0 && (
-            <SummaryChip
-              tone={validPaths === result.paths.length ? "success" : "neutral"}
-              onClick={() => jumpTo("paths")}
-            >
-              {validPaths === result.paths.length && <CircleCheck aria-hidden className="size-3.5 shrink-0" />}
-              <span>{t("stickySummary.paths", { valid: validPaths, total: result.paths.length })}</span>
-            </SummaryChip>
-          )}
-        </div>
-
-        {totalErrors > 0 && (
-          <div className="flex shrink-0 items-center gap-2">
-            {activeErrorIndex >= 0 && (
-              <span className="text-caption font-medium text-text-muted tabular-nums" aria-hidden="true">
-                {activeErrorIndex + 1}/{totalErrors}
-              </span>
+            {unconfirmed.length > 0 && (
+              <SummaryChip tone="warning" onClick={() => jumpTo("unconfirmed")}>
+                <CircleHelp aria-hidden className="size-3.5 shrink-0" />
+                <span>{t("stickySummary.unconfirmed", { count: unconfirmed.length })}</span>
+              </SummaryChip>
             )}
-            <Button type="button" variant="secondary" size="sm" onClick={handleNextError}>
-              {t("stickySummary.nextError")}
-              <ArrowDown aria-hidden />
-            </Button>
+
+            {totalWarnings > 0 && (
+              <SummaryChip tone="warning" onClick={() => jumpTo("warnings")}>
+                <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+                <span>{t("stickySummary.warnings", { count: totalWarnings })}</span>
+              </SummaryChip>
+            )}
+
+            {states && states.length > 0 && (
+              <SummaryChip
+                tone={checkedSubjects === states.length ? "success" : "neutral"}
+                onClick={() => jumpTo("sectionStates")}
+              >
+                {checkedSubjects === states.length && <CircleCheck aria-hidden className="size-3.5 shrink-0" />}
+                <span>{t("stickySummary.subjects", { checked: checkedSubjects, total: states.length })}</span>
+              </SummaryChip>
+            )}
+
+            {result.paths.length > 0 && (
+              <SummaryChip
+                tone={validPaths === result.paths.length ? "success" : "neutral"}
+                onClick={() => jumpTo("paths")}
+              >
+                {validPaths === result.paths.length && <CircleCheck aria-hidden className="size-3.5 shrink-0" />}
+                <span>{t("stickySummary.paths", { valid: validPaths, total: result.paths.length })}</span>
+              </SummaryChip>
+            )}
           </div>
-        )}
-      </div>
+        }
+        end={
+          totalErrors > 0 ? (
+            <>
+              {activeErrorIndex >= 0 && (
+                <span className="text-caption font-medium text-text-muted tabular-nums" aria-hidden="true">
+                  {activeErrorIndex + 1}/{totalErrors}
+                </span>
+              )}
+              <Button type="button" variant="secondary" size="sm" onClick={handleNextError}>
+                {t("stickySummary.nextError")}
+                <ArrowDown aria-hidden />
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
 
       {hasNotice && (
         <div

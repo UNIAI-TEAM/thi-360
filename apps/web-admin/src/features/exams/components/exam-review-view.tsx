@@ -91,7 +91,7 @@ export function ExamReviewView({ examId }: { examId: string }) {
   const examQuery = useExam(examId);
   const checkQuery = useExamCheck(examId);
   const publishReasonId = useId();
-  const toolbarRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLElement>(null);
   const [toolbarHeight, setToolbarHeight] = useState(0);
   const [publishOpen, setPublishOpen] = useState(false);
   const [checkBusy, setCheckBusy] = useState(false);
@@ -276,7 +276,7 @@ export function ExamReviewView({ examId }: { examId: string }) {
   };
 
   const stickyStyle =
-    toolbarHeight > 0 ? ({ "--review-sticky-top": `${toolbarHeight + 8}px` } as CSSProperties) : undefined;
+    toolbarHeight > 0 ? ({ "--review-sticky-top": `${toolbarHeight}px` } as CSSProperties) : undefined;
 
   return (
     <div style={stickyStyle}>
@@ -284,8 +284,8 @@ export function ExamReviewView({ examId }: { examId: string }) {
         <EditorStepToolbar
           toolbarRef={toolbarRef}
           testId="review-toolbar"
-          // Đệm ngang hẹp ở màn nhỏ: hai tab tiếng Anh (~325px) phải vừa một hàng ở 390px mà không cuộn ngang.
-          className="px-2 py-2 sm:px-5"
+          step="review"
+          innerClassName="py-2"
           start={
             <TabsList aria-label={t("tabs.label")}>
               <TabsTrigger value="check" className="gap-1.5">
@@ -338,6 +338,7 @@ export function ExamReviewView({ examId }: { examId: string }) {
             onBusyChange={setCheckBusy}
             onPreview={openPreview}
             jumpRequest={jumpRequest}
+            stickyTop={toolbarHeight}
           />
         </TabsContent>
         <TabsContent value="preview" forceMount className="mt-5 data-[state=inactive]:hidden">

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, cn, focusRing, StatusChip } from "@thi360/ui";
+import { Button, Card, cn, focusRing, StatusChip, StickyBar } from "@thi360/ui";
 import { TiptapEssayEditor, type EssayEditorLabels } from "@thi360/ui/essay-editor";
 import {
   Question,
@@ -224,8 +224,11 @@ export function TrialPaperView({
       style={headerHeight > 0 ? ({ "--attempt-sticky-top": `${headerHeight + 16}px` } as CSSProperties) : undefined}
       className="@container flex flex-col gap-5"
     >
-      <header ref={headerRef} className="sticky top-0 z-20 -mx-[var(--gutter,1rem)] border-b border-border bg-surface/95 px-[var(--gutter,1rem)] py-3 backdrop-blur-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <StickyBar
+        as="header"
+        ref={headerRef}
+        bleed
+        start={
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <Button
               type="button"
@@ -249,8 +252,9 @@ export function TrialPaperView({
               <StatusChip tone="neutral">{t("versionBadge", { version: paper.versionNo })}</StatusChip>
             )}
           </div>
-
-          <div className="flex flex-wrap items-center gap-3">
+        }
+        end={
+          <>
             <span className="text-caption text-text-secondary tabular-nums">
               {t("progress", {
                 answered: format.number(answeredCount),
@@ -266,16 +270,18 @@ export function TrialPaperView({
               <Send aria-hidden />
               {t("submitButton")}
             </Button>
+          </>
+        }
+        footer={
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-text-muted">
+            <span>{t("untimedNotice")}</span>
+            {paper.durationMinutes != null && (
+              <span>{t("referenceDuration", { minutes: format.number(paper.durationMinutes) })}</span>
+            )}
+            {expiresLabel && <span>{t("retentionNotice", { time: expiresLabel })}</span>}
           </div>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-text-muted">
-          <span>{t("untimedNotice")}</span>
-          {paper.durationMinutes != null && (
-            <span>{t("referenceDuration", { minutes: format.number(paper.durationMinutes) })}</span>
-          )}
-          {expiresLabel && <span>{t("retentionNotice", { time: expiresLabel })}</span>}
-        </div>
-      </header>
+        }
+      />
 
       {submitError && (
         <div

@@ -615,8 +615,9 @@ describe("Thông tin chung: bảng Cấu trúc tổng quan (UNI-2751)", () => {
       expect(countOf(MATH)).toHaveValue("40");
 
       const form = screen.getByRole("form", { name: "Thông tin bài thi" });
-      expect(form).toContainElement(screen.getByTestId("general-toolbar"));
-      const discard = within(screen.getByTestId("general-toolbar")).getByRole("button", { name: "Hoàn tác" });
+      const toolbar = screen.getByTestId("general-toolbar");
+      expect(toolbar.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const discard = within(toolbar).getByRole("button", { name: "Hoàn tác" });
       expect(discard).toBeEnabled();
       await user.click(discard);
       expect(countOf(MATH)).toHaveValue("45");

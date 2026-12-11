@@ -51,21 +51,17 @@ export interface ExamStructureStatusStripProps {
   load: SummaryLoad;
   local: { allocated: number; total: number; missing: number };
   statusNote: string;
-  hasUnsavedChanges: boolean;
-  unsavedLabel: string;
   issueCount: number;
   canOpenOverview: boolean;
   onOpenOverview: () => void;
 }
 
-/** Thanh trạng thái gọn 1 dòng ở đầu khung Cấu trúc: báo tiến độ phân bổ câu toàn bài và trạng thái lưu. */
+/** Thanh trạng thái gọn 1 dòng ở đầu khung Cấu trúc: báo tiến độ phân bổ câu toàn bài. */
 export function ExamStructureStatusStrip({
   summary,
   load,
   local,
   statusNote,
-  hasUnsavedChanges,
-  unsavedLabel,
   issueCount,
   canOpenOverview,
   onOpenOverview,
@@ -94,7 +90,6 @@ export function ExamStructureStatusStrip({
           <span>{t("headline", headline)}</span>
         </p>
       )}
-      {hasUnsavedChanges && <StatusChip tone="warning">{unsavedLabel}</StatusChip>}
       {issueCount > 0 && <StatusChip tone="warning">{structureT("needsCompletionChip")}</StatusChip>}
       <span className="text-caption text-text-muted">{statusNote}</span>
       {load === "unavailable" && <span className="text-caption text-text-muted">· {t("unavailable")}</span>}

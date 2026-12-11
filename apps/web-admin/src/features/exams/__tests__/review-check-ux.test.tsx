@@ -483,7 +483,7 @@ describe("UNI-3219: thanh tóm tắt dính, chip cuộn+focus+highlight và nút
     const viewWrapper = toolbar.closest("[style*='--review-sticky-top']") as HTMLElement;
 
     expect(viewWrapper).not.toBeNull();
-    expect(viewWrapper.style.getPropertyValue("--review-sticky-top")).toBe("132px");
+    expect(viewWrapper.style.getPropertyValue("--review-sticky-top")).toBe("124px");
     expect(checkRoot.style.getPropertyValue("--review-summary-height")).toBe("76px");
     expect(checkRoot.style.getPropertyValue("--review-scroll-margin")).toBe(
       "calc(var(--review-sticky-top, 0px) + 76px + 16px)",
@@ -500,7 +500,7 @@ describe("UNI-3219: thanh tóm tắt dính, chip cuộn+focus+highlight và nút
       }
     });
 
-    expect(viewWrapper.style.getPropertyValue("--review-sticky-top")).toBe("176px");
+    expect(viewWrapper.style.getPropertyValue("--review-sticky-top")).toBe("168px");
     expect(checkRoot.style.getPropertyValue("--review-summary-height")).toBe("112px");
     expect(checkRoot.style.getPropertyValue("--review-scroll-margin")).toBe(
       "calc(var(--review-sticky-top, 0px) + 112px + 16px)",
