@@ -5,19 +5,19 @@ import {
   Badge,
   Button,
   Card,
+  cn,
   ListCard,
   StatusChip,
   Table,
   Tabs,
-  TabsContent,
   TabsList,
   TabsTrigger,
   type TableCards,
 } from "@thi360/ui";
-import { ArrowRight, CircleCheck, CircleX, Eye } from "lucide-react";
+import { ArrowRight, CircleHelp, CircleX } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { Fragment, useId, useMemo, useState } from "react";
+import { Fragment, type RefObject, useId, useMemo, useState } from "react";
 import {
   buildUnitRows,
   collectCheckIssues,
@@ -38,177 +38,389 @@ import type { ExamDetail, ExamPart, ExamQuota, ExamSectionState, StructureCombin
 import { examTabHref, withFromReview } from "../editor-tabs";
 import { reviewRowHref } from "../review-row-location";
 import { ExamQuotaDeviationHint, ExamQuotaScopePrefix } from "./exam-quota-deviation";
-import { listingErrorCount, listingFieldHref, listingWarningCount } from "./exam-review-listing";
+import {
+  CHECK_ERROR_HIGHLIGHT_CLASSES,
+  CHECK_HIGHLIGHT_CLASSES,
+  CHECK_SCROLL_MARGIN_CLASS,
+  CollapsibleCheckSection,
+} from "./exam-review-collapsible";
+import {
+  listingFieldHref,
+  ListingIssueList,
+  ListingPassedSection,
+  ListingUnavailableSection,
+  ManualGradingSection,
+} from "./exam-review-listing";
 import { ExamName, labelBeforeName, richNodes, useIssueNode, useLookup } from "./exam-review-shared";
 import { SECTION_STATE_TONES } from "./exam-structure-list";
 
 export interface ExamReviewFindingsProps {
   exam: ExamDetail;
   result: ExamCheckResult;
-  onPreview?: (pathId: string | null) => void;
+  grouping?: IssueGrouping;
+  onGroupingChange?: (grouping: IssueGrouping) => void;
+  onReloadListing: () => void;
+  reloadingListing: boolean;
+  warningsOpen: boolean;
+  onWarningsOpenChange: (open: boolean) => void;
+  listingOpen: boolean;
+  onListingOpenChange: (open: boolean) => void;
+  sectionStatesOpen: boolean;
+  onSectionStatesOpenChange: (open: boolean) => void;
+  unitTableOpen: boolean;
+  onUnitTableOpenChange: (open: boolean) => void;
+  errorsSectionRef?: RefObject<HTMLElement | null>;
+  errorsHeadingRef?: RefObject<HTMLHeadingElement | null>;
+  unconfirmedSectionRef?: RefObject<HTMLElement | null>;
+  unconfirmedHeadingRef?: RefObject<HTMLHeadingElement | null>;
+  warningsSectionRef?: RefObject<HTMLElement | null>;
+  warningsHeadingRef?: RefObject<HTMLHeadingElement | null>;
+  listingSectionRef?: RefObject<HTMLElement | null>;
+  listingHeadingRef?: RefObject<HTMLHeadingElement | null>;
+  sectionStatesSectionRef?: RefObject<HTMLElement | null>;
+  sectionStatesHeadingRef?: RefObject<HTMLHeadingElement | null>;
+  unitTableSectionRef?: RefObject<HTMLElement | null>;
+  unitTableHeadingRef?: RefObject<HTMLHeadingElement | null>;
 }
 
-export function ExamReviewFindings({ exam, result, onPreview }: ExamReviewFindingsProps) {
-  const t = useTranslations("exams.review.findings");
-  const tReview = useTranslations("exams.review");
-  const tListing = useTranslations("exams.review.listing");
-  const [grouping, setGrouping] = useState<IssueGrouping>("subject");
-  const structure = useExamStructure(exam.id);
-  const issues = useMemo(() => collectCheckIssues(result), [result]);
-  const { errors, unconfirmed, warnings } = useMemo(() => splitBySeverity(issues), [issues]);
+/** Kết quả đánh giá xem các khối chi tiết có toàn bộ đạt hay cần tự mở sẵn. */
+export function computeFindingsAttention(
+  exam: Pick<ExamDetail, "parts">,
+  result: ExamCheckResult,
+  combinations: readonly StructureCombination[],
+) {
+  const issues = collectCheckIssues(result);
+  const { errors, unconfirmed, warnings } = splitBySeverity(issues);
   const states = result.sectionStates ?? null;
-  const checked = states?.filter((item) => item.state === "CHECKED").length ?? 0;
-  const listingErrors = listingErrorCount(result.listingCheck);
-  const listingWarnings = listingWarningCount(result.listingCheck);
-  // Máy chủ không trả nhóm Thông tin bán: chưa biết có lỗi chặn hay không, nên không báo "Công bố được".
-  const listingUnchecked = result.listingCheck == null;
-  const stale = result.stale || exam.check.status === "NEEDS_RECHECK";
-  const totalErrors = errors.length + listingErrors;
-  const totalWarnings = warnings.length + listingWarnings;
-  const blocked = stale || totalErrors > 0 || unconfirmed.length > 0 || listingUnchecked;
-
-  const headline = stale
-    ? t("staleHeadline")
-    : errors.length > 0 && listingErrors > 0
-      ? t("bothBlocked", { structure: errors.length, listing: listingErrors })
-      : errors.length > 0
-        ? t("blocked", { count: errors.length })
-        : unconfirmed.length > 0
-          ? t("unconfirmedHeadline", { count: unconfirmed.length })
-          : listingErrors > 0
-            ? t("structureValidListingBlocked", { count: listingErrors })
-            : listingUnchecked
-              ? t("listingUnconfirmed")
-              : t("passed");
-
-  return (
-    <section aria-labelledby="review-findings-title" className="flex flex-col gap-4">
-      <h2 id="review-findings-title" className="text-h3 font-bold text-text">
-        {t("title")}
-      </h2>
-
-      <div
-        role="status"
-        className={`flex flex-wrap items-start justify-between gap-3 rounded-lg border p-4 ${blocked ? "border-danger/30 bg-danger-bg" : "border-success/30 bg-success-bg"}`}
-      >
-        <div className="flex min-w-0 flex-1 items-start gap-3">
-          {blocked ? (
-            <CircleX aria-hidden className="mt-0.5 size-5 shrink-0 text-danger" />
-          ) : (
-            <CircleCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-success" />
-          )}
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="font-semibold text-text">{headline}</p>
-            <p className="text-body text-text-secondary">
-              {totalWarnings > 0 ? t("warningsNote", { count: totalWarnings }) : t("noWarnings")}
-              {issues.length > 0 && ` ${t("openHint")}`}
-              {listingErrors > 0 && (
-                <>
-                  {" "}
-                  <Link href={listingFieldHref(exam.id)} className="rounded-sm font-medium text-primary-text hover:underline">
-                    {tListing("edit")}
-                  </Link>
-                </>
-              )}
-            </p>
-          </div>
-        </div>
-        {onPreview && (
-          <Button type="button" variant="outline" size="sm" onClick={() => onPreview(null)}>
-            <Eye aria-hidden />
-            {tReview("previewButton")}
-          </Button>
-        )}
-      </div>
-
-      <dl aria-label={t("countersLabel")} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Counter label={t("counters.errors")} value={String(totalErrors)} tone={totalErrors > 0 ? "danger" : null} />
-        <Counter label={t("counters.warnings")} value={String(totalWarnings)} tone={totalWarnings > 0 ? "warning" : null} />
-        <Counter
-          label={t("counters.unconfirmed")}
-          value={String(unconfirmed.length)}
-          tone={unconfirmed.length > 0 ? "warning" : null}
-        />
-        {states && (
-          <Counter
-            label={t("counters.sections")}
-            value={t("counters.sectionsValue", { checked, total: states.length })}
-            tone={null}
-          />
-        )}
-      </dl>
-
-      {issues.length > 0 && (
-        <Tabs variant="segmented" value={grouping} onValueChange={(value) => setGrouping(value as IssueGrouping)}>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-label font-semibold text-text-secondary" id="review-findings-grouping">
-              {t("groupBy.label")}
-            </span>
-            <TabsList aria-labelledby="review-findings-grouping" className="max-w-xs">
-              <TabsTrigger value="subject">{t("groupBy.subject")}</TabsTrigger>
-              <TabsTrigger value="code">{t("groupBy.code")}</TabsTrigger>
-            </TabsList>
-          </div>
-          {(["subject", "code"] as const).map((by) => (
-            <TabsContent key={by} value={by} className="flex flex-col gap-5">
-              <IssueList
-                exam={exam}
-                issues={errors}
-                grouping={by}
-                severity="errors"
-                parts={structure.data?.parts}
-                quotas={structure.data?.examQuotas}
-                combinations={structure.data?.combinations}
-              />
-              <IssueList
-                exam={exam}
-                issues={unconfirmed}
-                grouping={by}
-                severity="unconfirmed"
-                parts={structure.data?.parts}
-                quotas={structure.data?.examQuotas}
-                combinations={structure.data?.combinations}
-              />
-              <IssueList
-                exam={exam}
-                issues={warnings}
-                grouping={by}
-                severity="warnings"
-                parts={structure.data?.parts}
-                quotas={structure.data?.examQuotas}
-                combinations={structure.data?.combinations}
-              />
-            </TabsContent>
-          ))}
-        </Tabs>
-      )}
-
-      {states && states.length > 0 && <SectionStates states={states} />}
-      {states && (
-        <UnitTable exam={exam} states={states} issues={issues} combinations={structure.data?.combinations ?? []} />
-      )}
-    </section>
+  const sectionStatesAllPassed = Boolean(
+    states &&
+      states.length > 0 &&
+      states.every((item) => item.state === "CHECKED") &&
+      !issues.some((issue) => issue.subjectCode !== null),
   );
+  const unitRows = states ? buildUnitRows(exam, combinations, states, issues) : [];
+  const unitTableAllPassed = Boolean(
+    unitRows.length > 0 &&
+      unitRows.every((row) => row.errors === 0 && row.warnings === 0 && (row.state === null || row.state === "CHECKED")) &&
+      unconfirmed.length === 0,
+  );
+  return {
+    issues,
+    errors,
+    unconfirmed,
+    warnings,
+    states,
+    unitRows,
+    sectionStatesAllPassed,
+    unitTableAllPassed,
+  };
 }
 
-function Counter({ label, value, tone }: { label: string; value: string; tone: "danger" | "warning" | null }) {
+export function ExamReviewFindings({
+  exam,
+  result,
+  grouping: controlledGrouping,
+  onGroupingChange,
+  onReloadListing,
+  reloadingListing,
+  warningsOpen,
+  onWarningsOpenChange,
+  listingOpen,
+  onListingOpenChange,
+  sectionStatesOpen,
+  onSectionStatesOpenChange,
+  unitTableOpen,
+  onUnitTableOpenChange,
+  errorsSectionRef,
+  errorsHeadingRef,
+  unconfirmedSectionRef,
+  unconfirmedHeadingRef,
+  warningsSectionRef,
+  warningsHeadingRef,
+  listingSectionRef,
+  listingHeadingRef,
+  sectionStatesSectionRef,
+  sectionStatesHeadingRef,
+  unitTableSectionRef,
+  unitTableHeadingRef,
+}: ExamReviewFindingsProps) {
+  const t = useTranslations("exams.review.findings");
+  const tListing = useTranslations("exams.review.listing");
+  const [uncontrolledGrouping, setUncontrolledGrouping] = useState<IssueGrouping>("subject");
+  const grouping = controlledGrouping ?? uncontrolledGrouping;
+  const setGrouping = onGroupingChange ?? setUncontrolledGrouping;
+  const structure = useExamStructure(exam.id);
+  const combinations = useMemo(() => structure.data?.combinations ?? [], [structure.data?.combinations]);
+
+  const {
+    errors,
+    unconfirmed,
+    warnings,
+    states,
+    unitRows,
+    sectionStatesAllPassed,
+    unitTableAllPassed,
+  } = useMemo(
+    () => computeFindingsAttention(exam, result, combinations),
+    [exam, result, combinations],
+  );
+
+  const listingErrorIssues = useMemo(
+    () => (result.listingCheck?.issues ?? []).filter((item) => item.severity === "ERROR"),
+    [result.listingCheck],
+  );
+  const listingWarningIssues = useMemo(
+    () => (result.listingCheck?.issues ?? []).filter((item) => item.severity === "WARNING"),
+    [result.listingCheck],
+  );
+  const totalErrors = errors.length + listingErrorIssues.length;
+  const totalWarnings = warnings.length + listingWarningIssues.length;
+  const hasManualWarnings = warnings.some((item) => item.code === "MANUAL_GRADING_REQUIRED");
+
+  const showGroupingInErrors = errors.length > 0;
+  const showGroupingInUnconfirmed = !showGroupingInErrors && unconfirmed.length > 0;
+  const showGroupingInWarnings = !showGroupingInErrors && !showGroupingInUnconfirmed && warnings.length > 0;
+
   return (
-    <div className="flex flex-col gap-0.5 rounded-lg border border-border bg-surface p-3">
-      <dt className="text-caption text-text-muted">{label}</dt>
-      <dd
-        className={`m-0 text-h3 font-bold tabular-nums ${tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-text"}`}
-      >
-        {value}
-      </dd>
+    <div className="flex flex-col gap-5">
+      {/* 1. Lỗi · chặn công bố: gộp Cấu trúc và Thông tin bán vào một danh sách, nhóm theo nguồn */}
+      {totalErrors > 0 && (
+        <section
+          id="review-blocking-errors"
+          ref={errorsSectionRef}
+          data-testid="findings-errors"
+          aria-labelledby="review-blocking-errors-title"
+          className={cn(
+            CHECK_SCROLL_MARGIN_CLASS,
+            "overflow-hidden rounded-lg border border-danger/35 bg-surface",
+            CHECK_HIGHLIGHT_CLASSES,
+          )}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-danger/25 bg-danger-bg/60 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <CircleX aria-hidden className="size-5 shrink-0 text-danger" />
+              <h2
+                id="review-blocking-errors-title"
+                ref={errorsHeadingRef}
+                tabIndex={-1}
+                className={cn(CHECK_SCROLL_MARGIN_CLASS, "m-0 text-title font-semibold text-danger outline-hidden")}
+              >
+                {t("errorsTitle", { count: totalErrors })}
+              </h2>
+            </div>
+            {showGroupingInErrors && <GroupingControl grouping={grouping} onChange={setGrouping} />}
+          </div>
+          <div className="flex flex-col gap-5 p-4">
+            {errors.length > 0 && (
+              <div className="flex flex-col gap-3" data-testid="findings-source-structure">
+                <h3 className="m-0 text-label font-semibold text-text">
+                  {t("sources.structure", { count: errors.length })}
+                </h3>
+                <GroupedStructureIssues
+                  exam={exam}
+                  issues={errors}
+                  grouping={grouping}
+                  blocking
+                  parts={structure.data?.parts}
+                  quotas={structure.data?.examQuotas}
+                  combinations={combinations}
+                />
+              </div>
+            )}
+            {listingErrorIssues.length > 0 && (
+              <div className="flex flex-col gap-3" data-testid="findings-source-listing">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="m-0 text-label font-semibold text-text">
+                    {t("sources.listing", { count: listingErrorIssues.length })}
+                  </h3>
+                  <Link
+                    href={listingFieldHref(exam.id)}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-sm text-label font-semibold whitespace-nowrap text-primary-text hover:underline"
+                  >
+                    {tListing("edit")}
+                    <ArrowRight aria-hidden className="size-4" />
+                  </Link>
+                </div>
+                <ListingIssueList examId={exam.id} issues={listingErrorIssues} blocking />
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Nhóm Thông tin bán chưa tính được: vẫn chặn công bố nên đặt ngay vùng đầu */}
+      {result.listingCheck == null && (
+        <ListingUnavailableSection
+          onReload={onReloadListing}
+          reloading={reloadingListing}
+          sectionRef={listingSectionRef}
+        />
+      )}
+
+      {/* Vấn đề chưa xác nhận (không gộp vào lỗi chặn, vẫn chặn công bố) */}
+      {unconfirmed.length > 0 && (
+        <section
+          id="review-unconfirmed"
+          ref={unconfirmedSectionRef}
+          data-testid="findings-unconfirmed"
+          aria-labelledby="review-unconfirmed-title"
+          className={cn(
+            CHECK_SCROLL_MARGIN_CLASS,
+            "overflow-hidden rounded-lg border border-warning/35 bg-surface",
+            CHECK_HIGHLIGHT_CLASSES,
+          )}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warning/25 bg-warning-bg/50 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <CircleHelp aria-hidden className="size-5 shrink-0 text-warning" />
+              <h2
+                id="review-unconfirmed-title"
+                ref={unconfirmedHeadingRef}
+                tabIndex={-1}
+                className={cn(CHECK_SCROLL_MARGIN_CLASS, "m-0 text-title font-semibold text-warning outline-hidden")}
+              >
+                {t("unconfirmedTitle", { count: unconfirmed.length })}
+              </h2>
+            </div>
+            {showGroupingInUnconfirmed && <GroupingControl grouping={grouping} onChange={setGrouping} />}
+          </div>
+          <div className="p-4">
+            <GroupedStructureIssues
+              exam={exam}
+              issues={unconfirmed}
+              grouping={grouping}
+              blocking={false}
+              parts={structure.data?.parts}
+              quotas={structure.data?.examQuotas}
+              combinations={combinations}
+            />
+          </div>
+        </section>
+      )}
+
+      {/* 2. Cảnh báo · không chặn công bố: mặc định thu gọn một dòng "N cảnh báo · Xem" */}
+      {totalWarnings > 0 && (
+        <CollapsibleCheckSection
+          id="review-warnings"
+          titleId="review-warnings-title"
+          testId="findings-warnings"
+          tone="warning"
+          title={t("warningsHeader")}
+          open={warningsOpen}
+          onOpenChange={onWarningsOpenChange}
+          expandLabel={t("warningsCollapsedAction", { count: totalWarnings })}
+          collapseLabel={t("warningsExpandedAction", { count: totalWarnings })}
+          headingRef={warningsHeadingRef}
+          sectionRef={warningsSectionRef}
+        >
+          <div className="flex flex-col gap-4">
+            {showGroupingInWarnings && <GroupingControl grouping={grouping} onChange={setGrouping} />}
+            {warnings.length > 0 && (
+              <div className="flex flex-col gap-3">
+                {listingWarningIssues.length > 0 && (
+                  <h3 className="m-0 text-label font-semibold text-text">
+                    {t("sources.structure", { count: warnings.length })}
+                  </h3>
+                )}
+                <GroupedStructureIssues
+                  exam={exam}
+                  issues={warnings}
+                  grouping={grouping}
+                  blocking={false}
+                  parts={structure.data?.parts}
+                  quotas={structure.data?.examQuotas}
+                  combinations={combinations}
+                />
+              </div>
+            )}
+            {listingWarningIssues.length > 0 && (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="m-0 text-label font-semibold text-text">
+                    {t("sources.listing", { count: listingWarningIssues.length })}
+                  </h3>
+                  <Link
+                    href={listingFieldHref(exam.id)}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-sm text-label font-semibold whitespace-nowrap text-primary-text hover:underline"
+                  >
+                    {tListing("edit")}
+                    <ArrowRight aria-hidden className="size-4" />
+                  </Link>
+                </div>
+                <ListingIssueList examId={exam.id} issues={listingWarningIssues} blocking={false} />
+              </div>
+            )}
+            {hasManualWarnings && <ManualGradingSection exam={exam} result={result} />}
+          </div>
+        </CollapsibleCheckSection>
+      )}
+
+      {/* 3. Khối Thông tin bán gọn khi không có lỗi chặn (không lặp lỗi đã ở danh sách 1) */}
+      {result.listingCheck != null && listingErrorIssues.length === 0 && (
+        <ListingPassedSection
+          exam={exam}
+          group={result.listingCheck}
+          open={listingOpen}
+          onOpenChange={onListingOpenChange}
+          headingRef={listingHeadingRef}
+          sectionRef={listingSectionRef}
+        />
+      )}
+
+      {/* 4. Trạng thái từng môn & Theo mã và phần: thu gọn khi tất cả đạt, tự mở khi có lỗi/cảnh báo */}
+      {states && states.length > 0 && (
+        <SectionStates
+          states={states}
+          allPassed={sectionStatesAllPassed}
+          open={sectionStatesOpen}
+          onOpenChange={onSectionStatesOpenChange}
+          headingRef={sectionStatesHeadingRef}
+          sectionRef={sectionStatesSectionRef}
+        />
+      )}
+      {states && unitRows.length > 0 && (
+        <UnitTable
+          rows={unitRows}
+          allPassed={unitTableAllPassed}
+          open={unitTableOpen}
+          onOpenChange={onUnitTableOpenChange}
+          headingRef={unitTableHeadingRef}
+          sectionRef={unitTableSectionRef}
+        />
+      )}
     </div>
   );
 }
 
-function IssueList({
+function GroupingControl({
+  grouping,
+  onChange,
+}: {
+  grouping: IssueGrouping;
+  onChange: (value: IssueGrouping) => void;
+}) {
+  const t = useTranslations("exams.review.findings");
+  const labelId = useId();
+  return (
+    <Tabs variant="segmented" value={grouping} onValueChange={(value) => onChange(value as IssueGrouping)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-caption font-semibold text-text-secondary" id={labelId}>
+          {t("groupBy.label")}
+        </span>
+        <TabsList aria-labelledby={labelId} className="max-w-xs">
+          <TabsTrigger value="subject">{t("groupBy.subject")}</TabsTrigger>
+          <TabsTrigger value="code">{t("groupBy.code")}</TabsTrigger>
+        </TabsList>
+      </div>
+    </Tabs>
+  );
+}
+
+function GroupedStructureIssues({
   exam,
   issues,
   grouping,
-  severity,
+  blocking,
   parts,
   quotas,
   combinations,
@@ -216,7 +428,7 @@ function IssueList({
   exam: ExamDetail;
   issues: CheckIssue[];
   grouping: IssueGrouping;
-  severity: "errors" | "unconfirmed" | "warnings";
+  blocking: boolean;
   parts?: readonly ExamPart[];
   quotas?: readonly ExamQuota[];
   combinations?: readonly StructureCombination[];
@@ -225,51 +437,48 @@ function IssueList({
   const lookup = useLookup();
   const groups = useMemo(() => groupIssues(issues, grouping), [issues, grouping]);
   if (issues.length === 0) return null;
-  const headingId = `review-findings-${severity}-${grouping}`;
-  const tone = severity === "errors" ? "text-danger" : "text-warning";
+
   return (
-    <div className="flex flex-col gap-3" data-testid={`findings-${severity}`}>
-      <h3 id={headingId} className={`text-label font-semibold ${tone}`}>
-        {t(`${severity}Title`, { count: issues.length })}
-      </h3>
-      <ul aria-labelledby={headingId} className="flex flex-col gap-3">
-        {groups.map((group) => (
-          <li key={group.key} className="flex flex-col gap-2">
-            <span className="text-label font-semibold text-text">
-              {group.value === null
-                ? t(grouping === "subject" ? "wholeExam" : "noCode")
-                : grouping === "subject"
-                  ? lookup.subject(group.value)
-                  : t("codeGroup", { code: group.value })}
-            </span>
-            <ul className="flex flex-col gap-2">
-              {group.issues.map((issue) => (
-                <IssueRow
-                  key={`${group.key}:${issue.key}`}
-                  exam={exam}
-                  issue={issue}
-                  parts={parts}
-                  quotas={quotas}
-                  combinations={combinations}
-                />
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul className="m-0 flex list-none flex-col gap-3 p-0">
+      {groups.map((group) => (
+        <li key={group.key} className="flex flex-col gap-2">
+          <span className="text-label font-semibold text-text">
+            {group.value === null
+              ? t(grouping === "subject" ? "wholeExam" : "noCode")
+              : grouping === "subject"
+                ? lookup.subject(group.value)
+                : t("codeGroup", { code: group.value })}
+          </span>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {group.issues.map((issue) => (
+              <IssueRow
+                key={`${group.key}:${issue.key}`}
+                exam={exam}
+                issue={issue}
+                blocking={blocking}
+                parts={parts}
+                quotas={quotas}
+                combinations={combinations}
+              />
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 function IssueRow({
   exam,
   issue,
+  blocking,
   parts,
   quotas,
   combinations,
 }: {
   exam: ExamDetail;
   issue: CheckIssue;
+  blocking: boolean;
   parts?: readonly ExamPart[];
   quotas?: readonly ExamQuota[];
   combinations?: readonly StructureCombination[];
@@ -303,10 +512,19 @@ function IssueRow({
   const affected = issue.affectedCodes ?? [];
   const tone = issue.severity === "ERROR" ? "border-danger/30" : "border-warning/30";
   return (
-    <li className={`flex flex-col gap-1.5 rounded-lg border bg-surface p-3 ${tone}`}>
+    <li
+      tabIndex={blocking ? -1 : undefined}
+      data-blocking-error-item={blocking ? `structure:${issue.key}` : undefined}
+      className={cn(
+        CHECK_SCROLL_MARGIN_CLASS,
+        "flex flex-col gap-1.5 rounded-lg border bg-surface p-3 outline-hidden",
+        tone,
+        blocking && CHECK_ERROR_HIGHLIGHT_CLASSES,
+      )}
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p id={messageId} className="text-body text-text">
+          <p id={messageId} className="m-0 text-body text-text">
             {isQuotaDeviation && (
               <ExamQuotaScopePrefix
                 quota={matchedQuota}
@@ -349,7 +567,7 @@ function IssueRow({
         )}
       </div>
       {location.length > 0 && (
-        <p className="text-caption text-text-muted">
+        <p className="m-0 text-caption text-text-muted">
           {richNodes(t, "location", {
             where: location.map((part, index) => (
               <Fragment key={index}>
@@ -361,7 +579,7 @@ function IssueRow({
         </p>
       )}
       {affected.length > 0 && (
-        <p className="flex flex-wrap items-center gap-1.5 text-caption text-text-muted">
+        <p className="m-0 flex flex-wrap items-center gap-1.5 text-caption text-text-muted">
           <span>{t("affected")}</span>
           {affected.map((code) => (
             <Badge key={code}>{code}</Badge>
@@ -372,15 +590,41 @@ function IssueRow({
   );
 }
 
-function SectionStates({ states }: { states: readonly ExamSectionState[] }) {
+function SectionStates({
+  states,
+  allPassed,
+  open,
+  onOpenChange,
+  headingRef,
+  sectionRef,
+}: {
+  states: readonly ExamSectionState[];
+  allPassed: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+  sectionRef?: RefObject<HTMLElement | null>;
+}) {
   const t = useTranslations("exams.review.findings");
   const tState = useTranslations("exams.structure.list.state");
   const lookup = useLookup();
   const subjects = [...new Set(states.map((item) => item.subjectCode ?? ""))];
+
   return (
-    <div className="flex flex-col gap-2">
-      <h3 className="text-label font-semibold text-text">{t("unitsTitle")}</h3>
-      <ul className="flex flex-wrap gap-2">
+    <CollapsibleCheckSection
+      id="review-section-states"
+      titleId="review-section-states-title"
+      tone={allPassed ? "success" : "neutral"}
+      title={t("unitsTitle")}
+      summary={allPassed ? t("allSubjectsValid", { count: subjects.length }) : undefined}
+      open={open}
+      onOpenChange={onOpenChange}
+      expandLabel={t("viewDetails")}
+      collapseLabel={t("collapseDetails")}
+      headingRef={headingRef}
+      sectionRef={sectionRef}
+    >
+      <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
         {subjects.map((code) => {
           const state = worstSectionState(states.filter((item) => (item.subjectCode ?? "") === code));
           if (!state) return null;
@@ -392,7 +636,7 @@ function SectionStates({ states }: { states: readonly ExamSectionState[] }) {
           );
         })}
       </ul>
-    </div>
+    </CollapsibleCheckSection>
   );
 }
 
@@ -406,23 +650,23 @@ function CountCell({ value, tone, none }: { value: number; tone: string; none: s
 }
 
 function UnitTable({
-  exam,
-  states,
-  issues,
-  combinations,
+  rows,
+  allPassed,
+  open,
+  onOpenChange,
+  headingRef,
+  sectionRef,
 }: {
-  exam: ExamDetail;
-  states: readonly ExamSectionState[];
-  issues: readonly CheckIssue[];
-  combinations: Parameters<typeof buildUnitRows>[1];
+  rows: readonly UnitRow[];
+  allPassed: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+  sectionRef?: RefObject<HTMLElement | null>;
 }) {
   const t = useTranslations("exams.review.findings");
   const tState = useTranslations("exams.structure.list.state");
   const lookup = useLookup();
-  const rows = useMemo(
-    () => buildUnitRows(exam, combinations, states, issues),
-    [exam, combinations, states, issues],
-  );
 
   const { columns, cards } = useMemo(() => {
     const subjects = (row: UnitRow) => row.subjectCodes.map(lookup.subject).join(" → ");
@@ -468,20 +712,30 @@ function UnitTable({
     return { columns, cards };
   }, [t, tState, lookup]);
 
-  if (rows.length === 0) return null;
   return (
-    <div className="flex flex-col gap-2">
-      <h3 className="text-label font-semibold text-text">{t("partsTitle")}</h3>
-      <Card padding="none" className="overflow-hidden">
+    <CollapsibleCheckSection
+      id="review-unit-table"
+      titleId="review-unit-table-title"
+      tone={allPassed ? "success" : "neutral"}
+      title={t("partsTitle")}
+      summary={allPassed ? t("allUnitsValid", { count: rows.length }) : undefined}
+      open={open}
+      onOpenChange={onOpenChange}
+      expandLabel={t("viewDetails")}
+      collapseLabel={t("collapseDetails")}
+      headingRef={headingRef}
+      sectionRef={sectionRef}
+    >
+      <Card padding="none" className="overflow-hidden border-0 shadow-none">
         <Table
           aria-label={t("partsTitle")}
           columns={columns}
-          data={rows}
+          data={[...rows]}
           getRowId={(row) => row.key}
           empty={null}
           cards={cards}
         />
       </Card>
-    </div>
+    </CollapsibleCheckSection>
   );
 }

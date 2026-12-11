@@ -339,7 +339,8 @@ describe("review summary", () => {
     }).install();
     renderWithProviders(<ExamReviewCheck exam={{ ...mapExamDetail(examDetailWire()), parts: [part] }} onPreview={() => {}} />);
     const heading = await screen.findByRole("heading", { name: "Các nhóm kiểm tra" });
-    await waitFor(() => expect(heading.parentElement).toHaveTextContent(R2));
-    expect(heading.parentElement).toHaveTextContent(R1);
+    const section = heading.closest("section")!;
+    await waitFor(() => expect(section).toHaveTextContent(R2));
+    expect(section).toHaveTextContent(R1);
   });
 });

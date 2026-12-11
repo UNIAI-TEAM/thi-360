@@ -560,6 +560,8 @@ describe("AC-5 (TSA AC 89): bài TSA FULL Toán 39 câu -> 99 câu, 145 phút", 
     new FakeServer().on("GET", `${EXAM_PATH}/check`, { status: 200, body: checkWire }).install();
 
     renderWithProviders(<ExamReviewCheck exam={mapExamDetail(tsa39Detail)} onPreview={() => {}} active />);
+    const pathsSection = await screen.findByRole("region", { name: "Kết quả theo đường lựa chọn" });
+    await user.click(within(pathsSection).getByRole("button", { expanded: false }));
     expect(await screen.findByText("99 câu · 145 phút")).toBeInTheDocument();
   });
 });

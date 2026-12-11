@@ -76,15 +76,17 @@ async function errorsList() {
 }
 
 describe("Kiểm tra: lỗi và cảnh báo tách riêng", () => {
-  it("lỗi chặn công bố và cảnh báo nằm ở hai danh sách, kèm số đếm và câu kết luận", async () => {
+  it("lỗi chặn công bố và cảnh báo nằm ở hai danh sách, cảnh báo thu gọn mặc định, kèm chip tóm tắt dính", async () => {
     renderCheck(new FakeServer().on("GET", `${EXAM_PATH}/check`, { status: 200, body: wire([...ERRORS, ...WARNINGS]) }));
 
-    expect(await screen.findByText("Cấu trúc có 3 lỗi · Chưa thể công bố")).toBeInTheDocument();
-    expect(screen.getByText(/2 cảnh báo không chặn công bố\./)).toBeInTheDocument();
+    const sticky = await screen.findByTestId("review-sticky-summary");
+    expect(within(sticky).getByText("3 lỗi chặn công bố")).toBeInTheDocument();
+    expect(within(sticky).getByText("2 cảnh báo")).toBeInTheDocument();
     const errors = await errorsList();
     const warnings = within(screen.getByTestId("findings-warnings"));
     expect(errors.getByText("Lỗi · chặn công bố (3)")).toBeInTheDocument();
-    expect(warnings.getByText("Cảnh báo · không chặn công bố (2)")).toBeInTheDocument();
+    expect(warnings.getByText("Cảnh báo · không chặn công bố")).toBeInTheDocument();
+    expect(warnings.getByRole("button", { expanded: false })).toHaveTextContent("2 cảnh báo · Xem");
     // Cảnh báo không lẫn vào danh sách lỗi, lỗi không lẫn vào danh sách cảnh báo.
     expect(errors.queryByText("COMBINATION_LIST_CHANGED")).not.toBeInTheDocument();
     expect(warnings.queryByText("SECTION_INCOMPLETE")).not.toBeInTheDocument();
@@ -122,10 +124,10 @@ describe("Kiểm tra: lỗi và cảnh báo tách riêng", () => {
     expect(screen.getByTestId("findings-warnings")).toBeInTheDocument();
   });
 
-  it("máy chủ không trả listingCheck: không báo công bố được, dùng dòng chưa kết luận", async () => {
+  it("máy chủ không trả listingCheck: không báo công bố được, dùng chip chưa kiểm tra Thông tin bán", async () => {
     renderCheck(new FakeServer().on("GET", `${EXAM_PATH}/check`, { status: 200, body: { ...wire(WARNINGS), listingCheck: null } }));
 
-    expect(await screen.findByText("Chưa kết luận được: chưa kiểm tra được Thông tin bán.")).toBeInTheDocument();
+    expect(await screen.findByText("Chưa kiểm tra Thông tin bán")).toBeInTheDocument();
     expect(screen.queryByText("Công bố được. Không có lỗi chặn.")).not.toBeInTheDocument();
   });
 
@@ -133,7 +135,7 @@ describe("Kiểm tra: lỗi và cảnh báo tách riêng", () => {
     const unconfirmed = issue({ key: "u1", code: "OVERLAP_UNCONFIRMED", severity: "UNCONFIRMED", group: "OVERLAP", subjectCode: "MATH" });
     renderCheck(new FakeServer().on("GET", `${EXAM_PATH}/check`, { status: 200, body: wire([unconfirmed]) }));
 
-    expect(await screen.findByText(/Chưa kết luận được: 1 vấn đề chưa xác nhận/)).toBeInTheDocument();
+    expect(await screen.findByText("1 chưa xác nhận")).toBeInTheDocument();
     expect(screen.getByTestId("findings-unconfirmed")).toBeInTheDocument();
     expect(screen.queryByTestId("findings-errors")).not.toBeInTheDocument();
   });
@@ -199,8 +201,8 @@ describe("Kiểm tra: trạng thái từng môn và bảng theo mã, theo phần
   it("chip trạng thái từng môn và số lỗi, cảnh báo theo phần", async () => {
     renderCheck(new FakeServer().on("GET", `${EXAM_PATH}/check`, { status: 200, body: wire([...ERRORS, ...WARNINGS], states) }));
 
-    expect(await screen.findByText("Môn đã kiểm tra")).toBeInTheDocument();
-    expect(screen.getByText("0/1")).toBeInTheDocument();
+    const sticky = await screen.findByTestId("review-sticky-summary");
+    expect(within(sticky).getByText("môn 0/1")).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: "Theo mã và phần" });
     const row = within(table).getByText("Part 1").closest("tr")!;
     expect(within(row).getByText("Chưa hoàn tất")).toBeInTheDocument();
@@ -330,10 +332,10 @@ describe("Kiểm tra: trạng thái từng môn và bảng theo mã, theo phần
 });
 
 describe("Kiểm tra: tiếng Anh", () => {
-  it("câu kết luận và nhãn nhóm theo ngôn ngữ en", async () => {
+  it("chip tóm tắt và nhãn nhóm theo ngôn ngữ en", async () => {
     renderCheck(new FakeServer().on("GET", `${EXAM_PATH}/check`, { status: 200, body: wire(ERRORS) }), "en");
 
-    expect(await screen.findByText("Structure has 3 errors · Cannot publish yet")).toBeInTheDocument();
+    expect(await screen.findByText("3 blocking errors")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Code" })).toBeInTheDocument();
   });
 });

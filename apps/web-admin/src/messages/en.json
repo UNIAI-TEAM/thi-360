@@ -6105,7 +6105,31 @@
       "tabs": {
         "label": "Check and preview",
         "check": "Configuration check",
-        "preview": "Preview paper"
+        "preview": "Preview paper",
+        "blockingErrorsSr": "{count, plural, one {# blocking error} other {# blocking errors}}"
+      },
+      "stickySummary": {
+        "label": "Check result summary",
+        "blockingErrors": "{count, plural, one {# blocking error} other {# blocking errors}}",
+        "passed": "Ready to publish. No blocking errors.",
+        "listingUnchecked": "Listing not checked",
+        "unconfirmed": "{count, number} unconfirmed",
+        "warnings": "{count, plural, one {# warning} other {# warnings}}",
+        "subjects": "subjects {checked, number}/{total, number}",
+        "paths": "choice paths {valid, number}/{total, number}",
+        "nextError": "Next error",
+        "errorPositionLive": "Focused blocking error {current, number} of {total, number}"
+      },
+      "publishBlocked": {
+        "checking": "Checking configuration…",
+        "unchecked": "Cannot publish yet: configuration not checked",
+        "stale": "Cannot publish yet: needs recheck",
+        "both": "Cannot publish yet: {structure, number} Structure and {listing, number} Listing errors",
+        "structure": "Cannot publish yet: {count, plural, one {# error} other {# errors}} in Structure",
+        "listing": "Cannot publish yet: {count, plural, one {# error} other {# errors}} in Listing",
+        "unconfirmed": "Cannot publish yet: {count, plural, one {# unconfirmed issue} other {# unconfirmed issues}}",
+        "listingUnchecked": "Cannot publish yet: Listing could not be checked",
+        "invalidPaths": "Cannot publish yet: some choice paths are not valid"
       },
       "run": "Check configuration",
       "rerun": "Check again",
@@ -6174,6 +6198,7 @@
       "issueWithPath": "{path}: {issue}",
       "paths": {
         "title": "Results by choice path",
+        "allValidSummary": "All {count, plural, one {# choice path is} other {# choice paths are}} valid",
         "description": "Every choice path open to learners is checked, not only the first one.",
         "tableLabel": "Check results of {count, plural, one {# choice path} other {# choice paths}}",
         "empty": "This exam has no choice path yet",
@@ -6203,6 +6228,7 @@
       },
       "selections": {
         "title": "{path}: results for each subject set the learner can pick",
+        "allValidSummary": "All {count, plural, one {# subject set case is} other {# subject set cases are}} valid",
         "summary": "{total, plural, one {# case} other {# cases}}: {valid, number} valid, {invalid, number} invalid, {unconfirmed, number} unconfirmed.",
         "rule": "Learners pick {choose, number} subjects. Two subjects of the same group (natural or social) get {high, number} questions each and the other subject gets {low, number}. When all {choose, number} subjects are in one group, one of them gets {low, number}: that subject set has {choose, number} splits and every split is checked.",
         "tableLabel": "Check results for each subject set",
@@ -6215,18 +6241,10 @@
       },
       "findings": {
         "affected": "Affected codes:",
-        "blocked": "Structure has {count, plural, one {# error} other {# errors}} · Cannot publish yet",
+        "allSubjectsValid": "All {count, plural, one {# subject is} other {# subjects are}} valid",
+        "allUnitsValid": "All {count, plural, one {# item is} other {# items are}} valid",
         "codeGroup": "Code {code}",
-        "listingBlocked": "Structure valid · Listing has {count, plural, one {# error} other {# errors}} · Cannot publish yet",
-        "listingUnconfirmed": "Not conclusive: the listing could not be checked.",
-        "counters": {
-          "errors": "Errors",
-          "sections": "Subjects checked",
-          "sectionsValue": "{checked, number}/{total, number}",
-          "unconfirmed": "Unconfirmed",
-          "warnings": "Warnings"
-        },
-        "countersLabel": "Issue counts",
+        "collapseDetails": "Hide details",
         "errorsTitle": "Errors · block publishing ({count, number})",
         "groupBy": {
           "code": "Code",
@@ -6235,15 +6253,14 @@
         },
         "location": "Location: {where}",
         "noCode": "Not tied to a code",
-        "noWarnings": "No warnings.",
         "none": "–",
         "open": "Open the problem",
         "openAria": "Open the problem: {issue}",
-        "openHint": "Select Open the problem to go to the exact place in the Structure step.",
         "partsTitle": "By code and part",
-        "passed": "Ready to publish. No blocking errors.",
-        "title": "Errors and warnings",
-        "unconfirmedHeadline": "Not conclusive: {count, plural, one {# issue} other {# issues}} could not be confirmed within the processing limit.",
+        "sources": {
+          "listing": "Listing ({count, number})",
+          "structure": "Structure ({count, number})"
+        },
         "unconfirmedTitle": "Unconfirmed ({count, number})",
         "unitCode": "Code {code}",
         "unitColumns": {
@@ -6254,26 +6271,20 @@
           "warnings": "Warnings"
         },
         "unitsTitle": "Status of each subject",
-        "warningsNote": "{count, plural, one {# warning does} other {# warnings do}} not block publishing.",
-        "warningsTitle": "Warnings · do not block publishing ({count, number})",
-        "wholeExam": "Whole exam",
-        "staleHeadline": "Needs recheck · Draft or question source changed · Cannot publish yet",
-        "structureValidListingBlocked": "Structure valid · Listing has {count, plural, one {# error} other {# errors}} · Cannot publish yet",
-        "bothBlocked": "Structure has {structure, plural, one {# error} other {# errors}} · Listing has {listing, plural, one {# error} other {# errors}} · Cannot publish yet"
+        "viewDetails": "View details",
+        "warningsCollapsedAction": "{count, plural, one {# warning} other {# warnings}} · View",
+        "warningsExpandedAction": "{count, plural, one {# warning} other {# warnings}} · Hide",
+        "warningsHeader": "Warnings · do not block publishing",
+        "wholeExam": "Whole exam"
       },
       "listing": {
         "title": "Listing",
+        "allPassedSummary": "All {count, plural, one {# item is} other {# items are}} valid",
+        "passedWithWarningsSummary": "Ready to publish · {passed, number}/{total, number} passed ({warnings, plural, one {# warning} other {# warnings}})",
         "description": "Checked separately against the working copy when the tab opens, not from the saved configuration check. Publishing checks it again.",
         "edit": "Edit listing",
-        "status": {
-          "PASS": "Passed",
-          "WARN": "{count, plural, one {# warning} other {# warnings}}",
-          "FAIL": "{count, plural, one {# error} other {# errors}}"
-        },
         "rowStatus": {
-          "pass": "Passed",
-          "error": "Error",
-          "warning": "Warning"
+          "pass": "Passed"
         },
         "rows": {
           "price": {
@@ -6331,6 +6342,7 @@
       },
       "groups": {
         "title": "Check groups",
+        "allValidSummary": "All {count, plural, one {# check group} other {# check groups}} passed",
         "passed": "Passed",
         "issues": "{count, plural, one {# issue} other {# issues}}",
         "name": {
@@ -6454,7 +6466,6 @@
       },
       "publishFirst": "Publish exam",
       "publishUpdate": "Publish update",
-      "previewButton": "Preview exam",
       "backToListing": "Back",
       "needsRecheckChip": "Needs recheck"
     },
@@ -7136,7 +7147,7 @@
         },
         "remaining": "{picked, number} of {choose, number} subjects picked. Pick all {choose, number} to generate a paper.",
         "split": "Questions per subject: {list}.",
-        "splitSeeded": "All {choose, number} subjects are in one group: one of them gets {low, number} questions, chosen by the seed of the run. Select Generate a new trial paper to try another split.",
+        "splitSeeded": "All {choose, number} subjects are in one group: one of them gets {low, number} questions, chosen randomly for each generation. Select Generate a new trial paper to try another split.",
         "full": "All {choose, number} subjects picked. Clear one to switch to another subject."
       },
       "checks": {
@@ -7242,14 +7253,14 @@
       },
       "keep": {
         "change": "Change code, regenerate {parts}",
-        "note": "The trial paper uses {from}. Switching to {to} keeps {kept} (questions {keptFirst, number}–{keptLast, number}) and only regenerates {regenerated} (questions {regeneratedFirst, number}–{regeneratedLast, number}). Generate a new trial paper regenerates the whole exam with a new seed."
+        "note": "The trial paper uses {from}. Switching to {to} keeps {kept} (questions {keptFirst, number}–{keptLast, number}) and only regenerates {regenerated} (questions {regeneratedFirst, number}–{regeneratedLast, number}). Generate a new trial paper regenerates the whole exam with a new random selection."
       },
       "order": {
         "showOriginal": "Show original order",
         "showShuffled": "Show shuffled order"
       },
-      "originalOrderNote": "Showing the original order: questions as the solver picked them, options as authored. The real paper uses the order shuffled by the seed.",
-      "resultMeta": "{questions, plural, one {# question} other {# questions}} · seed {seed} · {retention} · questions are logged as preview, no attempt is used",
+      "originalOrderNote": "Showing the original order: questions as the solver picked them, options as authored. The real paper uses a randomly shuffled order.",
+      "resultMeta": "{questions, plural, one {# question} other {# questions}} · {retention} · questions are logged as preview, no attempt is used",
       "resultTitle": "Trial paper · {label}",
       "retention": "kept for {minutes, number} minutes{state, select, left { ({left, number} min left)} expired { (expired)} other {}}",
       "retentionExtended": "extended until {time}{state, select, left { ({left, number} min left)} expired { (expired)} other {}}",

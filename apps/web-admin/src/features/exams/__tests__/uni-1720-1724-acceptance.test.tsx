@@ -170,13 +170,18 @@ describe("UNI-1720 §6: kịch bản nghiệm thu luồng 4 bước & lưu nháp
       </SessionProvider>,
     );
 
-    expect(await screen.findByText("Cấu trúc hợp lệ · Thông tin bán có 3 lỗi · Chưa thể công bố")).toBeInTheDocument();
+    const sticky = await screen.findByTestId("review-sticky-summary");
+    expect(within(sticky).getByText("3 lỗi chặn công bố")).toBeInTheDocument();
+    expect(screen.getByTestId("publish-blocked-reason")).toHaveTextContent("Chưa công bố được: 3 lỗi ở Thông tin bán");
+    expect(screen.getByTestId("review-check-tab-badge")).toHaveTextContent("3");
     const previewButtons = screen.getAllByRole("button", { name: "Xem trước đề" });
     expect(previewButtons.length).toBeGreaterThanOrEqual(1);
     for (const btn of previewButtons) expect(btn).toBeEnabled();
     expect(screen.getByRole("button", { name: "Công bố bài thi" })).toBeDisabled();
 
-    const listingGroup = within(document.getElementById("review-listing")!);
+    // Lỗi Thông tin bán nằm ngay trong khối Lỗi · chặn công bố (không lặp ở khối riêng bên dưới).
+    expect(document.getElementById("review-listing")).toBeNull();
+    const listingGroup = within(screen.getByTestId("findings-source-listing"));
     const fixLinks = listingGroup.getAllByRole("link", { name: /^Đến chỗ sửa / });
     expect(fixLinks.map((link) => link.getAttribute("href"))).toEqual([
       `/exams/${EXAM_ID}/listing?field=listPriceVnd&from=review`,

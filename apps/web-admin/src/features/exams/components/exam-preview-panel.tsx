@@ -385,7 +385,6 @@ export function ExamPreviewPanel({
               <p className="text-body text-text-secondary">
                 {t("resultMeta", {
                   questions: data.paper.totalQuestions,
-                  seed: data.seed,
                   retention: extendedExpiresAt
                     ? t("retentionExtended", {
                         time: format.dateTime(new Date(extendedExpiresAt), "dateTime"),

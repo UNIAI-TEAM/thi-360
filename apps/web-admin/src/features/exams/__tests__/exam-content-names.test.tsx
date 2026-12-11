@@ -91,6 +91,10 @@ describe("tab Kiểm tra bản en: tên của mẫu nằm trong data-exam-conten
       messages: en,
     });
     await screen.findByRole("heading", { name: "Details by block" });
+    const warningsSection = screen.queryByTestId("findings-warnings");
+    if (warningsSection) {
+      await user.click(within(warningsSection).getByRole("button", { expanded: false }));
+    }
     await user.click(screen.getByRole("button", { name: "Show details by block" }));
     return view;
   }

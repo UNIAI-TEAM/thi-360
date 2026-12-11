@@ -369,7 +369,9 @@ describe("Tích hợp ExamStructureView (Tab 2) và ExamReviewCheck (Tab 3)", ()
       { locale: "en", messages: en },
     );
 
-    const warnings = within(await screen.findByTestId("findings-warnings"));
+    const warningsSection = await screen.findByTestId("findings-warnings");
+    await userEvent.click(within(warningsSection).getByRole("button", { expanded: false }));
+    const warnings = within(warningsSection);
     const link = await warnings.findByRole("link", { name: /^Go to quota/ });
     expect(link).toHaveAttribute("href", `/exams/${EXAM_ID}/structure?exam=1&quota=q-sci-grade&from=review`);
     await waitFor(() => expect(warnings.getByTestId("exam-quota-deviation-hint")).toHaveTextContent("in the Grade table"));

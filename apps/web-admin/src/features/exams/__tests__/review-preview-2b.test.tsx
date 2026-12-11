@@ -679,7 +679,7 @@ describe("BCA đổi mã trên cùng đề thử", () => {
     expect(
       await screen.findByText(
         byTextContent(
-          "Đề thử đang dùng CA1. Đổi sang CA2 giữ nguyên Part 1, Part 2 (câu 1–65), chỉ sinh lại Part 3 (câu 66–80). Sinh đề thử mới sinh lại cả bài với hạt giống mới.",
+          "Đề thử đang dùng CA1. Đổi sang CA2 giữ nguyên Part 1, Part 2 (câu 1–65), chỉ sinh lại Part 3 (câu 66–80). Sinh đề thử mới sinh lại cả bài theo cách chọn ngẫu nhiên mới.",
         ),
       ),
     ).toBeInTheDocument();

@@ -1,22 +1,26 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { Badge, Button, Card, EmptyState, ListCard, StatusChip, Table, type StatusTone, type TableCards } from "@thi360/ui";
+import { Badge, Button, Card, cn, EmptyState, ListCard, StatusChip, Table, type TableCards } from "@thi360/ui";
 import { ArrowRight, CircleAlert, CircleCheck, PenLine, RefreshCw, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useMemo } from "react";
+import { type RefObject, useMemo } from "react";
 import { collectCheckIssues, findBlockContext } from "../check";
 import { examTabHref, withFromReview } from "../editor-tabs";
 import { LISTING_CHECK_ROWS, useListingIssueText } from "../listing/issue-text";
 import type { ExamCheckResult, ListingCheckGroup, ListingCheckIssue } from "../review-types";
 import type { ExamDetail } from "../types";
+import {
+  CHECK_ERROR_HIGHLIGHT_CLASSES,
+  CHECK_HIGHLIGHT_CLASSES,
+  CHECK_SCROLL_MARGIN_CLASS,
+  CollapsibleCheckSection,
+} from "./exam-review-collapsible";
 import { domId, IconLink, labelAfterName, labelBeforeName, structureHref, useLookup } from "./exam-review-shared";
 
-const REVIEW_LISTING_ANCHOR = "review-listing";
+export const REVIEW_LISTING_ANCHOR = "review-listing";
 const REVIEW_MANUAL_ANCHOR = "review-manual-grading";
-
-const LISTING_TONE: Record<ListingCheckGroup["status"], StatusTone> = { PASS: "success", WARN: "warning", FAIL: "danger" };
 
 /** Số lỗi chặn công bố của nhóm Thông tin bán; thiếu nhóm (máy chủ chưa tính được) là 0. */
 export function listingErrorCount(group: ListingCheckGroup | null | undefined): number {
@@ -35,145 +39,182 @@ export function listingFieldHref(examId: string, field?: string | null): string 
   return withFromReview(target);
 }
 
-/** Chip tổng của nhóm: "Đạt", "n cảnh báo" hoặc "n lỗi". */
-function useListingStatusText() {
-  const t = useTranslations("exams.review.listing.status");
-  return (group: ListingCheckGroup): string =>
-    group.status === "PASS"
-      ? t("PASS")
-      : group.status === "FAIL"
-        ? t("FAIL", { count: listingErrorCount(group) })
-        : t("WARN", { count: group.issues.length });
-}
-
-interface ListingCheckSectionProps {
-  exam: ExamDetail;
-  group: ListingCheckGroup | null | undefined;
-  /** Tải lại kết quả kiểm tra khi nhóm chưa tính được. */
-  onReload: () => void;
-  reloading: boolean;
-}
-
-export function ListingCheckSection({ exam, group, onReload, reloading }: ListingCheckSectionProps) {
+/** Tên hiển thị của trường Thông tin bán ứng với một vấn đề. */
+export function useListingFieldName() {
   const t = useTranslations("exams.review.listing");
+  return (field: string | null): string => {
+    const matched = field ? LISTING_CHECK_ROWS.find((row) => row.field === field) : undefined;
+    return matched ? t(`rows.${matched.id}.name`) : t("title");
+  };
+}
+
+/** Danh sách lỗi hoặc cảnh báo Thông tin bán hiển thị trong khối Lỗi chặn / Cảnh báo, giữ đúng hành động "Đến chỗ sửa". */
+export function ListingIssueList({
+  examId,
+  issues,
+  blocking,
+}: {
+  examId: string;
+  issues: readonly ListingCheckIssue[];
+  blocking: boolean;
+}) {
+  const tListing = useTranslations("exams.review.listing");
   const issueText = useListingIssueText();
-  const statusText = useListingStatusText();
+  const fieldNameOf = useListingFieldName();
 
-  if (!group) {
-    return (
-      <section id={REVIEW_LISTING_ANCHOR} aria-label={t("title")}>
-        <Card>
-          <EmptyState
-            headingLevel={2}
-            icon={<TriangleAlert />}
-            title={t("unavailableTitle")}
-            description={t("unavailable")}
-            action={
-              <Button variant="secondary" onClick={onReload} loading={reloading}>
-                <RefreshCw />
-                {t("retry")}
-              </Button>
-            }
-          />
-        </Card>
-      </section>
-    );
-  }
-
-  const covered = new Set<ListingCheckIssue>();
-  const rows = LISTING_CHECK_ROWS.map((row) => {
-    const issue = group.issues.find((item) => item.field === row.field);
-    if (issue) covered.add(issue);
-    return { id: row.id, field: row.field, issue };
-  });
-  const extras = group.issues.filter((issue) => !covered.has(issue));
+  if (issues.length === 0) return null;
 
   return (
-    <section id={REVIEW_LISTING_ANCHOR} aria-labelledby={`${REVIEW_LISTING_ANCHOR}-title`} className="overflow-hidden rounded-lg border border-border bg-surface">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-border p-4">
-        <div className="min-w-0 flex-1 basis-96">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id={`${REVIEW_LISTING_ANCHOR}-title`} className="text-h3 font-bold text-text">
-              {t("title")}
-            </h2>
-            <StatusChip tone={LISTING_TONE[group.status]}>{statusText(group)}</StatusChip>
-          </div>
-          <p className="mt-0.5 text-body text-text-muted">{t("description")}</p>
-        </div>
-        <Link
-          href={listingFieldHref(exam.id)}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-sm font-semibold whitespace-nowrap text-primary-text hover:underline"
-        >
-          {t("edit")}
-          <ArrowRight aria-hidden className="size-4" />
-        </Link>
-      </div>
-      <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(26rem,100%),1fr))] gap-x-6 px-4 py-0">
-        {rows.map(({ id, field, issue }) => (
-          <ListingRow
-            key={id}
-            name={t(`rows.${id}.name`)}
-            issue={issue}
-            detail={issue ? issueText(issue) : t(`rows.${id}.pass`)}
-            fixHref={issue ? listingFieldHref(exam.id, field) : undefined}
-          />
-        ))}
-        {extras.map((issue) => (
-          <ListingRow
+    <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      {issues.map((issue) => {
+        const name = fieldNameOf(issue.field);
+        const detail = issueText(issue);
+        const fixHref = listingFieldHref(examId, issue.field);
+        return (
+          <li
             key={issue.key}
-            name={t("title")}
-            issue={issue}
-            detail={issueText(issue)}
-            fixHref={listingFieldHref(exam.id, issue.field)}
-          />
-        ))}
-      </ul>
+            tabIndex={blocking ? -1 : undefined}
+            data-blocking-error-item={blocking ? `listing:${issue.key}` : undefined}
+            className={cn(
+              CHECK_SCROLL_MARGIN_CLASS,
+              "flex flex-col gap-1.5 rounded-lg border bg-surface p-3 outline-hidden",
+              blocking ? cn("border-danger/30", CHECK_ERROR_HIGHLIGHT_CLASSES) : "border-warning/30",
+            )}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                {blocking ? (
+                  <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
+                ) : (
+                  <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+                )}
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-label font-semibold text-text">{name}</span>
+                  <p className="m-0 text-body text-text-secondary tabular-nums">{detail}</p>
+                </div>
+              </div>
+              <Button asChild variant="link" size="sm">
+                <Link href={fixHref} aria-label={tListing("fixFieldAria", { field: name })}>
+                  {tListing("fixField")}
+                  <ArrowRight aria-hidden />
+                </Link>
+              </Button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Trạng thái không tính được nhóm Thông tin bán (chặn công bố, nằm ở vùng đầu). */
+export function ListingUnavailableSection({
+  onReload,
+  reloading,
+  sectionRef,
+}: {
+  onReload: () => void;
+  reloading: boolean;
+  sectionRef?: RefObject<HTMLElement | null>;
+}) {
+  const t = useTranslations("exams.review.listing");
+  return (
+    <section
+      id={REVIEW_LISTING_ANCHOR}
+      ref={sectionRef}
+      tabIndex={-1}
+      aria-label={t("title")}
+      className={cn(CHECK_SCROLL_MARGIN_CLASS, "rounded-lg outline-hidden", CHECK_HIGHLIGHT_CLASSES)}
+    >
+      <Card>
+        <EmptyState
+          headingLevel={2}
+          icon={<TriangleAlert />}
+          title={t("unavailableTitle")}
+          description={t("unavailable")}
+          action={
+            <Button variant="secondary" onClick={onReload} loading={reloading}>
+              <RefreshCw />
+              {t("retry")}
+            </Button>
+          }
+        />
+      </Card>
     </section>
   );
 }
 
-function ListingRow({
-  name,
-  issue,
-  detail,
-  fixHref,
+/**
+ * Khối "Thông tin bán" gọn khi không có lỗi chặn công bố:
+ * - Mặc định thu gọn một dòng xanh (trạng thái đạt).
+ * - Khi có lỗi chặn, các lỗi đã nằm ở danh sách "Lỗi · chặn công bố" — không lặp lại ở đây.
+ */
+export function ListingPassedSection({
+  exam,
+  group,
+  open,
+  onOpenChange,
+  headingRef,
+  sectionRef,
 }: {
-  name: string;
-  issue: ListingCheckIssue | undefined;
-  detail: string;
-  fixHref?: string;
+  exam: ExamDetail;
+  group: ListingCheckGroup;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+  sectionRef?: RefObject<HTMLElement | null>;
 }) {
-  const t = useTranslations("exams.review.listing.rowStatus");
-  const tListing = useTranslations("exams.review.listing");
-  const state = !issue ? "pass" : issue.severity === "ERROR" ? "error" : "warning";
-  const tone: StatusTone = state === "pass" ? "success" : state === "error" ? "danger" : "warning";
+  const t = useTranslations("exams.review.listing");
+  const tFindings = useTranslations("exams.review.findings");
+
+  const passedRows = LISTING_CHECK_ROWS.filter(
+    (row) => !group.issues.some((item) => item.field === row.field),
+  );
+  const warnings = listingWarningCount(group);
+
   return (
-    <li className="flex items-start gap-3 border-b border-border py-3">
-      {state === "pass" ? (
-        <CircleCheck aria-hidden className="mt-0.5 size-[18px] shrink-0 text-success" />
-      ) : state === "error" ? (
-        <CircleAlert aria-hidden className="mt-0.5 size-[18px] shrink-0 text-danger" />
-      ) : (
-        <TriangleAlert aria-hidden className="mt-0.5 size-[18px] shrink-0 text-warning" />
-      )}
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-text">{name}</span>
-            <StatusChip tone={tone}>{t(state)}</StatusChip>
-          </div>
-          {fixHref && (
-            <Button asChild variant="link" size="sm" className="h-auto p-0">
-              <Link href={fixHref} aria-label={tListing("fixFieldAria", { field: name })}>
-                {tListing("fixField")}
-                <ArrowRight aria-hidden className="size-4" />
-              </Link>
-            </Button>
-          )}
-        </div>
-        <p className="text-body text-text-muted tabular-nums">{detail}</p>
-      </div>
-    </li>
+    <CollapsibleCheckSection
+      id={REVIEW_LISTING_ANCHOR}
+      titleId={`${REVIEW_LISTING_ANCHOR}-title`}
+      tone="success"
+      title={t("title")}
+      summary={
+        warnings > 0
+          ? t("passedWithWarningsSummary", { passed: passedRows.length, total: LISTING_CHECK_ROWS.length, warnings })
+          : t("allPassedSummary", { count: LISTING_CHECK_ROWS.length })
+      }
+      open={open}
+      onOpenChange={onOpenChange}
+      expandLabel={tFindings("viewDetails")}
+      collapseLabel={tFindings("collapseDetails")}
+      headingRef={headingRef}
+      sectionRef={sectionRef}
+      headerAction={
+        <Link
+          href={listingFieldHref(exam.id)}
+          className="inline-flex min-h-9 items-center gap-1 rounded-sm px-1 text-label font-semibold whitespace-nowrap text-primary-text hover:underline"
+        >
+          {t("edit")}
+          <ArrowRight aria-hidden className="size-4" />
+        </Link>
+      }
+    >
+      <p className="mb-2 text-body text-text-muted">{t("description")}</p>
+      <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(26rem,100%),1fr))] gap-x-6 p-0">
+        {passedRows.map(({ id }) => (
+          <li key={id} className="flex items-start gap-3 border-b border-border py-3 last:border-b-0">
+            <CircleCheck aria-hidden className="mt-0.5 size-[18px] shrink-0 text-success" />
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-text">{t(`rows.${id}.name`)}</span>
+                <StatusChip tone="success">{t("rowStatus.pass")}</StatusChip>
+              </div>
+              <p className="m-0 text-body text-text-muted">{t(`rows.${id}.pass`)}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </CollapsibleCheckSection>
   );
 }
 
@@ -274,15 +315,15 @@ export function ManualGradingSection({ exam, result }: { exam: ExamDetail; resul
       className="overflow-hidden rounded-lg border border-warning/30 bg-surface"
     >
       <div className="flex items-start gap-3 border-b border-warning/30 bg-warning-bg p-4">
-        <PenLine aria-hidden className="mt-1 size-[22px] shrink-0 text-warning" />
+        <PenLine aria-hidden className="mt-1 size-[20px] shrink-0 text-warning" />
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 id={`${REVIEW_MANUAL_ANCHOR}-title`} className="text-h3 font-bold text-text">
+            <h3 id={`${REVIEW_MANUAL_ANCHOR}-title`} className="text-title font-semibold text-text">
               {t("title")}
-            </h2>
+            </h3>
             <StatusChip tone="warning">{t("tag")}</StatusChip>
           </div>
-          <p className="text-body text-text-secondary">{t("description")}</p>
+          <p className="m-0 text-body text-text-secondary">{t("description")}</p>
         </div>
       </div>
       <Table

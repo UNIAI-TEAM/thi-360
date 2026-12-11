@@ -112,6 +112,7 @@ describe.each(["vi", "en"] as const)("nhãn đường theo cấu trúc (%s)", (l
     renderWithProviders(<ExamReviewCheck exam={mapExamDetail(examDetailWire())} onPreview={() => {}} active />, options);
 
     const paths = await screen.findByRole("region", { name: lang === "en" ? "Results by choice path" : "Kết quả theo đường lựa chọn" });
+    await user.click(within(paths).getByRole("button", { expanded: false }));
     const table = within(paths).getAllByRole("table")[0]!;
     await vi.waitFor(() => expect(table.textContent).toContain(expected.QD02));
     for (const code of ["QD02", "QD01"] as const) expectLocalized(table.textContent ?? "", code);
