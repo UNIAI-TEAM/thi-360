@@ -1,6 +1,8 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithProviders } from "@/test/render";
+import { QuestionBodyView } from "../components/question-detail-body";
 import { QuestionEditorView } from "../components/question-editor-view";
 import { renderEn, rich, seedQuestion, storedQuestion } from "./editor-test-kit";
 
@@ -20,14 +22,67 @@ function seedEssay(gradingGuide: string) {
   });
 }
 
-describe("trinh soan Tu luan: khong con diem toi da cua cau (UNI-3061)", () => {
-  it("khong hien diem toi da hay o Diem; goi y tieu chi noi diem dat o bai thi", async () => {
+describe("trinh soan Tu luan: ty trong tieu chi (R-6, E-17) va khong con diem cau (UNI-3061)", () => {
+  it("hien nhan Weight va goi y ty trong o tieng Anh; khong hien diem toi da hay o Points", async () => {
+    const user = userEvent.setup();
     const id = await seedEssay("Guide");
     renderEn(<QuestionEditorView mode="edit" questionId={id} />);
     expect(await screen.findByText("Graded by hand")).toBeInTheDocument();
     expect(screen.queryByText(/^Maximum/)).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /^Points/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/The question points are set in the exam's Scoring step/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Weight sets each criterion's share of the question score. In an exam, a criterion's maximum score = question points × weight ÷ total weight.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add criterion" }));
+    expect(screen.getByText("Weight")).toBeInTheDocument();
+    const weightInput = screen.getByRole("textbox", { name: "Criterion 1 weight" });
+    await user.type(weightInput, "1.5");
+    expect(screen.getByText("Total weight 1.5")).toBeInTheDocument();
+  });
+
+  it("hien nhan Ty trong va dung nguyen van goi y R-6 o tieng Viet", async () => {
+    const user = userEvent.setup();
+    const id = await seedEssay("Huong dan");
+    renderWithProviders(<QuestionEditorView mode="edit" questionId={id} />);
+    expect(await screen.findByText("Chấm tay")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Tỷ trọng quyết định phần điểm của mỗi tiêu chí. Khi câu vào bài, điểm tối đa của tiêu chí = điểm câu trong bài × tỷ trọng ÷ tổng tỷ trọng.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Thêm tiêu chí" }));
+    expect(screen.getByText("Tỷ trọng")).toBeInTheDocument();
+    const weightInput = screen.getByRole("textbox", { name: "Tỷ trọng tiêu chí 1" });
+    await user.type(weightInput, "2");
+    expect(screen.getByText("Tổng tỷ trọng 2")).toBeInTheDocument();
+  });
+
+  it("chi tiet cau tu luan ghi ty trong, khong ghi diem o ca vi va en", async () => {
+    const id = await seedQuestion("ESSAY", (values) => {
+      values.body.gradingGuide = "<p>Huong dan</p>";
+      values.body.rubric = [
+        { id: "r1", description: "<p>Mo bai</p>", points: "1" },
+        { id: "r2", description: "<p>Than bai</p>", points: "2,5" },
+      ];
+    });
+    const question = storedQuestion(id);
+
+    const viewVi = renderWithProviders(<QuestionBodyView question={question} />);
+    const rubricVi = screen.getByRole("list");
+    expect(within(rubricVi).getByText("Tỷ trọng 1")).toBeInTheDocument();
+    expect(within(rubricVi).getByText("Tỷ trọng 2,5")).toBeInTheDocument();
+    expect(within(rubricVi).queryByText(/điểm/i)).not.toBeInTheDocument();
+    viewVi.unmount();
+
+    renderEn(<QuestionBodyView question={question} />);
+    const rubricEn = screen.getByRole("list");
+    expect(within(rubricEn).getByText("Weight 1")).toBeInTheDocument();
+    expect(within(rubricEn).getByText("Weight 2.5")).toBeInTheDocument();
+    expect(within(rubricEn).queryByText(/points?/i)).not.toBeInTheDocument();
   });
 });
 

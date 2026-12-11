@@ -10,7 +10,7 @@ import { ClozePassage } from "../components/cloze-passage";
 import { optionLetter, statementLetter } from "../components/question-editor-shared";
 import type { QuestionDetail } from "../types";
 import { countWords, emptyAnswer, type PartResult, type PartState, type PreviewAnswer, type QuestionResult } from "./grading";
-import { roundScore, useScoreFormat } from "./score-format";
+import { useScoreFormat } from "./score-format";
 
 /**
  * Bài làm thử của một câu theo giao diện học viên (UniNote PBI-03 mục 8.5): đề bài, ngữ liệu, thứ tự câu con và
@@ -533,7 +533,7 @@ function EssayCompare({ body, text }: { body: Extract<QuestionDetail["body"], { 
               <span className="font-semibold">{index + 1}.</span>
               <RichTextView className="min-w-0 flex-1 wrap-break-word" html={criterion.description} />
               <span className="text-caption font-semibold text-text-secondary">
-                {t("criterionPoints", { points: scoreText(criterion.points), value: roundScore(criterion.points) })}
+                {t("criterionPoints", { points: scoreText(criterion.points) })}
               </span>
             </li>
           ))}

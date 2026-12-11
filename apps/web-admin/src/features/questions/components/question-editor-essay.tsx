@@ -19,9 +19,7 @@ import { RichTextField } from "./question-editor-rich-field";
 
 /**
  * Hướng dẫn chấm câu Tự luận (UNI-2599 mục 2.1, chấm tay): tiêu chí chấm thêm, xóa, đổi thứ tự được, mỗi tiêu chí có
- * điểm gợi ý cho người chấm; điểm tối đa của câu đặt ở bước Thiết lập điểm của bài thi (UNI-3061). Bài làm mẫu và số chữ
- * gợi ý không bắt buộc. Dùng cho câu
- * đơn và câu con của câu chùm (đọc hiểu Ngữ văn).
+ * tỷ trọng quy đổi theo điểm câu trong bài (R-6, E-17). Bài làm mẫu và số chữ gợi ý không bắt buộc.
  */
 export function EssayEditor({ prefix }: { prefix: BodyPath }) {
   const t = useTranslations("questions.editor.essay");
@@ -158,7 +156,10 @@ function CriterionRow({
             name={`${prefix}.rubric.${index}.description`}
           />
         </div>
-        <div className="flex w-24 shrink-0 flex-col">
+        <div className="flex w-24 shrink-0 flex-col gap-1">
+          <label htmlFor={`${inputId}-points`} className="text-caption font-medium text-text-secondary">
+            {t("weightLabel")}
+          </label>
           <Input
             id={`${inputId}-points`}
             inputMode="decimal"

@@ -3859,7 +3859,7 @@
           "CHEM_EQUATION": "Chemical equation"
         },
         "noRubric": "No rubric yet.",
-        "points": "{value, plural, one {{points} point} other {{points} points}}",
+        "points": "Weight {points}",
         "sampleAnswer": "Sample answer"
       }
     },
@@ -4152,7 +4152,7 @@
         "childTypeUnsupported": "This sub-question type is no longer supported in a Question set. Remove this sub-question before saving.",
         "gradingGuideRequired": "Enter the grading guide.",
         "criterionRequired": "Enter the criterion description.",
-        "criterionPointsInvalid": "Criterion points must be a number greater than 0.",
+        "criterionPointsInvalid": "Criterion weight must be a number greater than 0.",
         "wordLimitInvalid": "The length must be a whole number greater than 0.",
         "server": {
           "QUESTION_CONTENT_UNSAFE": "The content has parts that are not allowed (formatting or images outside the allowed list). Remove them and save again.",
@@ -4221,15 +4221,16 @@
         "gradingGuide": "Grading guide",
         "gradingGuideHint": "Required. Graders see it while grading; learners do not.",
         "rubricLegend": "Rubric (optional)",
-        "rubricHint": "Each criterion has a description and suggested points for the grader. The question points are set in the exam's Scoring step.",
+        "rubricHint": "Weight sets each criterion's share of the question score. In an exam, a criterion's maximum score = question points × weight ÷ total weight.",
         "descriptionLabel": "Criterion {number} description",
-        "pointsLabel": "Criterion {number} points",
+        "weightLabel": "Weight",
+        "pointsLabel": "Criterion {number} weight",
         "rowName": "criterion {number}",
         "add": "Add criterion",
         "added": "Added criterion {number}.",
         "removed": "Removed criterion {number}.",
         "moved": "Moved criterion {number} to position {position}.",
-        "totalOnly": "Criteria total {total}",
+        "totalOnly": "Total weight {total}",
         "sampleAnswer": "Sample answer",
         "sampleAnswerHint": "Optional. Graders see it while grading; learners do not.",
         "wordLimit": "Suggested length (words)",
@@ -4552,7 +4553,7 @@
         "noSample": "This question has no sample answer.",
         "guide": "Grading guide",
         "noGuide": "This question has no grading guide.",
-        "criterionPoints": "{value, plural, one {{points} point} other {{points} points}}"
+        "criterionPoints": "Weight {points}"
       },
       "result": {
         "title": "Trial grading result",

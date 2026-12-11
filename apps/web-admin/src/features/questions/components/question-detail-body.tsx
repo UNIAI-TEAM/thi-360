@@ -190,7 +190,7 @@ export function AnswersView({ body }: { body: QuestionBody }) {
                       html={criterion.description || t("noContent")}
                     />
                     <span className="shrink-0 text-caption font-semibold text-text-secondary">
-                      {t("points", { points: formatDisplayScore(format, criterion.points), value: roundScoreForDisplay(criterion.points) })}
+                      {t("points", { points: formatDisplayScore(format, criterion.points) })}
                     </span>
                   </li>
                 ))}
@@ -312,7 +312,6 @@ export function describeBody(
           (criterion, index) =>
             `${index + 1}. ${questionHtmlText(criterion.description)} (${t("points", {
               points: formatScore ? formatScore(criterion.points) : roundScoreForDisplay(criterion.points),
-              value: roundScoreForDisplay(criterion.points),
             })})`,
         ),
         ...(body.sampleAnswer ? [`${t("sampleAnswer")}: ${questionHtmlText(body.sampleAnswer)}`] : []),
