@@ -49,21 +49,28 @@ public class GraderDirectoryService implements GraderDirectory {
             )
             """;
 
+    private static final String APP_CANDIDATE_SELECT = """
+            SELECT u.id,
+                   u.full_name,
+                   u.email,
+                   COALESCE(u.email_normalized, LOWER(u.username)) AS sort_key
+            FROM identity.user_account u
+            WHERE
+            """ + ELIGIBLE_APP_PREDICATE;
+
+    private static final String ADMIN_CANDIDATE_SELECT = """
+            SELECT p.id,
+                   COALESCE(NULLIF(BTRIM(p.full_name), ''), p.username) AS full_name,
+                   NULL::text AS email,
+                   LOWER(p.username) AS sort_key
+            FROM identity.platform_admin p
+            """;
+
     private static final String SEARCH_UNFILTERED_SQL = """
             SELECT id, full_name, email FROM (
-                SELECT u.id,
-                       u.full_name,
-                       u.email,
-                       COALESCE(u.email_normalized, LOWER(u.username)) AS sort_key
-                FROM identity.user_account u
-                WHERE
-            """ + ELIGIBLE_APP_PREDICATE + """
+            """ + APP_CANDIDATE_SELECT + """
                 UNION ALL
-                SELECT p.id,
-                       COALESCE(NULLIF(BTRIM(p.full_name), ''), p.username) AS full_name,
-                       NULL::text AS email,
-                       LOWER(p.username) AS sort_key
-                FROM identity.platform_admin p
+            """ + ADMIN_CANDIDATE_SELECT + """
             ) candidates
             ORDER BY LOWER(full_name) ASC, sort_key ASC, id ASC
             LIMIT ?
@@ -71,21 +78,11 @@ public class GraderDirectoryService implements GraderDirectory {
 
     private static final String SEARCH_FILTERED_SQL = """
             SELECT id, full_name, email FROM (
-                SELECT u.id,
-                       u.full_name,
-                       u.email,
-                       COALESCE(u.email_normalized, LOWER(u.username)) AS sort_key
-                FROM identity.user_account u
-                WHERE
-            """ + ELIGIBLE_APP_PREDICATE + """
+            """ + APP_CANDIDATE_SELECT + """
                   AND (LOWER(u.full_name) LIKE ? ESCAPE '\\'
                        OR (u.email_normalized IS NOT NULL AND u.email_normalized LIKE ? ESCAPE '\\'))
                 UNION ALL
-                SELECT p.id,
-                       COALESCE(NULLIF(BTRIM(p.full_name), ''), p.username) AS full_name,
-                       NULL::text AS email,
-                       LOWER(p.username) AS sort_key
-                FROM identity.platform_admin p
+            """ + ADMIN_CANDIDATE_SELECT + """
                 WHERE LOWER(p.username) LIKE ? ESCAPE '\\'
                    OR (p.full_name IS NOT NULL AND LOWER(p.full_name) LIKE ? ESCAPE '\\')
             ) candidates

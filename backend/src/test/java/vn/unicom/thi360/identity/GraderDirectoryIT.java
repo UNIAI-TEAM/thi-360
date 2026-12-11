@@ -124,9 +124,19 @@ class GraderDirectoryIT extends AbstractIntegrationTest {
                 .extracting(GraderCandidate::userId)
                 .containsExactly(adminWithName);
 
+        assertThat(graderDirectory.search(null, 100))
+                .extracting(GraderCandidate::userId)
+                .contains(adminWithName, adminFallback);
+
         assertThat(graderDirectory.isEligible(adminWithName)).isTrue();
         assertThat(graderDirectory.isEligible(adminFallback)).isTrue();
         assertThat(graderDirectory.isEligible(Ids.newId())).isFalse();
+
+        Optional<MaskIdentity> adminMask = graderDirectory.maskIdentity(adminWithName);
+        assertThat(adminMask).isPresent();
+        assertThat(adminMask.get().fullName()).isEqualTo("Nguyen Admin " + tag);
+        assertThat(adminMask.get().email()).isNull();
+        assertThat(adminMask.get().username()).isEqualTo("padmin.named." + tag);
     }
 
     @Test
