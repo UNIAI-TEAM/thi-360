@@ -552,7 +552,7 @@ function BulkImportBatchContent({
       }
       if (typeof item.password === "string" && item.password.length > 0) {
         return (
-          <span className="inline-block max-w-52 font-mono break-all whitespace-pre-wrap text-text">
+          <span className="inline-block max-w-52 break-all whitespace-pre-wrap text-text">
             {item.password}
           </span>
         );

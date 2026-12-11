@@ -207,7 +207,7 @@ function PresetCard({
             </span>
           )}
         </span>
-        <span className="mt-0.5 block font-mono text-caption text-text-muted">
+        <span className="mt-0.5 block text-caption text-text-muted tabular-nums">
           {tokens.primaryFill} · {tokens.accent500}
         </span>
       </span>
@@ -400,7 +400,7 @@ function CustomColorField({
             spellCheck={false}
             autoCapitalize="none"
             autoCorrect="off"
-            className="font-mono uppercase"
+            className="uppercase tabular-nums"
           />
         </div>
       )}

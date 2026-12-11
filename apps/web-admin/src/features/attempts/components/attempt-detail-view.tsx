@@ -523,7 +523,7 @@ function AttemptMetadataCard({
           <dd className="m-0 font-medium text-text">
             {editSessionCode ? (
               <>
-                <span className="font-mono">{editSessionCode}</span>
+                <span className="tabular-nums">{editSessionCode}</span>
                 {attempt.editSessionSeenAt && (
                   <span className="font-normal text-text-muted">
                     {" "}
@@ -1035,7 +1035,7 @@ function AttemptTimelineSection({
                       <span className="inline-flex h-5.5 items-center rounded-full border border-border px-2 text-caption text-text-muted">
                         {t.rich("detail.sessionBadge", {
                           code: sessionCode,
-                          mono: (chunks) => <span className="font-mono">{chunks}</span>,
+                          mono: (chunks) => <span className="tabular-nums">{chunks}</span>,
                         })}
                       </span>
                     )}

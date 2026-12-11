@@ -97,7 +97,7 @@ export default function MathSelectionPanel({ editor, target, openDialog }: Selec
           aria-invalid={invalid}
           dir="ltr"
           spellCheck={false}
-          className="h-8 min-w-40 flex-1 font-mono text-caption"
+          className="h-8 min-w-40 flex-1 text-caption"
         />
         <Button type="button" size="sm" variant="outline" onClick={openDialog}>
           <Pencil aria-hidden />

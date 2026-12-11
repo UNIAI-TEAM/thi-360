@@ -108,7 +108,7 @@ export function PromotionRedemptionsCard({
         header: t("redemptions.columns.orderCode"),
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="font-mono text-caption wrap-anywhere text-text">
+          <span className="text-caption wrap-anywhere text-text tabular-nums">
             {row.original.orderCode ?? row.original.orderId.slice(0, 8)}
           </span>
         ),

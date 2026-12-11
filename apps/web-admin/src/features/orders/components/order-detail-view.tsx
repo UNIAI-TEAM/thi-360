@@ -322,7 +322,7 @@ export function OrderDetailView({ code }: { code: string }) {
             <span className="text-sm font-medium text-text" data-exam-content>
               {row.original.examName}
             </span>
-            <span className="font-mono text-xs text-text-secondary" data-exam-content>
+            <span className="text-xs text-text-secondary tabular-nums" data-exam-content>
               {row.original.examCode}
             </span>
           </div>
@@ -362,12 +362,12 @@ export function OrderDetailView({ code }: { code: string }) {
               {item ? (
                 <span className="text-xs font-medium text-text">
                   <span data-exam-content>{item.examName}</span>{" "}
-                  <span className="font-mono text-text-secondary" data-exam-content>
+                  <span className="text-text-secondary tabular-nums" data-exam-content>
                     ({item.examCode})
                   </span>
                 </span>
               ) : null}
-              <span className="block max-w-[260px] font-mono text-xs wrap-anywhere text-text">
+              <span className="block max-w-[260px] text-xs wrap-anywhere text-text tabular-nums">
                 {row.original.entitlementId}
               </span>
             </div>
@@ -420,13 +420,13 @@ export function OrderDetailView({ code }: { code: string }) {
           const bankMeta = [payment.bankCode, payment.cardType].filter(Boolean).join(" · ");
           return (
             <div className="flex max-w-[190px] min-w-0 flex-col gap-0.5">
-              <span className="font-mono text-xs font-semibold wrap-anywhere text-text">
+              <span className="text-xs font-semibold wrap-anywhere text-text tabular-nums">
                 #{formatAttemptSeq(payment.attemptSeq)} · {payment.lookupCode ?? t("dialogs.refund.lookupUnavailable")}
               </span>
               {payment.vnpTransactionNo ? (
                 <span className="text-caption wrap-anywhere text-text-secondary">
                   {t("detail.payments.vnpayTxnNo")}:{" "}
-                  <span className="font-mono">{payment.vnpTransactionNo}</span>
+                  <span className="tabular-nums">{payment.vnpTransactionNo}</span>
                 </span>
               ) : null}
               {bankMeta ? <span className="text-caption text-text-secondary">{bankMeta}</span> : null}
@@ -529,7 +529,7 @@ export function OrderDetailView({ code }: { code: string }) {
         cell: ({ row }) => {
           const { refund } = row.original;
           return (
-            <div className="flex max-w-[165px] min-w-0 flex-col gap-0.5 font-mono text-xs text-text">
+            <div className="flex max-w-[165px] min-w-0 flex-col gap-0.5 text-xs text-text tabular-nums">
               <span className="wrap-anywhere">{refund.paymentTxnRef}</span>
               {refund.externalRef ? (
                 <span className="text-caption wrap-anywhere text-text-secondary">
@@ -815,7 +815,7 @@ export function OrderDetailView({ code }: { code: string }) {
           <span>{t("detail.banners.replacedByOrder", { code: order.replacedByOrderCode })}</span>
           <Link
             href={`/orders/${encodeURIComponent(order.replacedByOrderCode)}`}
-            className={cn("font-mono text-sm font-semibold text-primary-text hover:underline", focusRing)}
+            className={cn("text-sm font-semibold text-primary-text tabular-nums hover:underline", focusRing)}
           >
             {order.replacedByOrderCode}
           </Link>
@@ -927,7 +927,7 @@ export function OrderDetailView({ code }: { code: string }) {
                 {order.productType === "BUNDLE" ? <Badge>{t("bundle.badge")}</Badge> : null}
               </dd>
               <dd className="text-caption text-text-secondary tabular-nums">
-                <span className="font-mono">{order.productCode}</span>
+                <span className="tabular-nums">{order.productCode}</span>
                 {order.productType === "BUNDLE" && order.bundleVersionNo != null
                   ? ` · v${order.bundleVersionNo}`
                   : ""}
@@ -1044,7 +1044,7 @@ export function OrderDetailView({ code }: { code: string }) {
                   <ListCard
                     title={<span data-exam-content>{item.examName}</span>}
                     caption={
-                      <span data-exam-content className="font-mono">
+                      <span data-exam-content className="tabular-nums">
                         {item.examCode}
                       </span>
                     }
@@ -1090,12 +1090,12 @@ export function OrderDetailView({ code }: { code: string }) {
                 const item = bundleItemByExamId.get(grant.examId);
                 return (
                   <ListCard
-                    title={<span className="font-mono text-xs wrap-anywhere">{grant.entitlementId}</span>}
+                    title={<span className="text-xs wrap-anywhere tabular-nums">{grant.entitlementId}</span>}
                     caption={
                       item ? (
                         <span>
                           <span data-exam-content>{item.examName}</span>{" "}
-                          <span className="font-mono" data-exam-content>
+                          <span className="tabular-nums" data-exam-content>
                             ({item.examCode})
                           </span>
                         </span>
@@ -1154,7 +1154,7 @@ export function OrderDetailView({ code }: { code: string }) {
                 return (
                   <ListCard
                     title={
-                      <span className="font-mono text-xs font-semibold wrap-anywhere">
+                      <span className="text-xs font-semibold wrap-anywhere tabular-nums">
                         #{formatAttemptSeq(payment.attemptSeq)} · {payment.lookupCode ?? t("dialogs.refund.lookupUnavailable")}
                       </span>
                     }
@@ -1258,7 +1258,7 @@ export function OrderDetailView({ code }: { code: string }) {
                 return (
                   <ListCard
                     title={
-                      <span className="font-mono text-xs font-semibold wrap-anywhere">
+                      <span className="text-xs font-semibold wrap-anywhere tabular-nums">
                         {refund.paymentTxnRef}
                       </span>
                     }

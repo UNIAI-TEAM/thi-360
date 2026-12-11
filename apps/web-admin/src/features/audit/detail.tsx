@@ -273,7 +273,7 @@ function Receipt({
               <div key={item.key} className="flex flex-col gap-1">
                 <dt className="text-caption text-text-muted">{item.label}</dt>
                 <dd className="flex items-start justify-between gap-2">
-                  <code className="min-w-0 font-mono text-caption wrap-anywhere text-text-secondary sm:text-body">
+                  <code className="min-w-0 text-caption wrap-anywhere text-text-secondary tabular-nums sm:text-body">
                     {item.value}
                   </code>
                   <IconButton

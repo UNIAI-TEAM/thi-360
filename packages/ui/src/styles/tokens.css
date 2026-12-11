@@ -314,3 +314,16 @@
   --color-neutral: #a9b2ba;
   --color-neutral-bg: #1e262c;
 }
+
+/*
+ * Toàn bộ web chỉ dùng một font Be Vietnam Pro (UNI-3248): ghi đè preflight của Tailwind
+ * vốn gán font riêng cho code/kbd/samp/pre để mọi thẻ đều kế thừa font giao diện.
+ */
+@layer base {
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: inherit;
+  }
+}

@@ -309,7 +309,7 @@ export function PartChoiceView({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     {code ? (
-                      <span className="rounded bg-subtle px-1.5 py-0.5 font-mono text-caption font-semibold text-text-secondary">
+                      <span className="rounded bg-subtle px-1.5 py-0.5 text-caption font-semibold text-text-secondary tabular-nums">
                         {code}
                       </span>
                     ) : null}

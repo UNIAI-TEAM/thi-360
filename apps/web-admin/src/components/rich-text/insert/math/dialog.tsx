@@ -183,7 +183,7 @@ export default function MathInsertDialog({ editor, open, onOpenChange, editing }
               placeholder={t("latexPlaceholder")}
               aria-invalid={check.status === "error" || check.status === "placeholder"}
               aria-describedby={check.status === "error" || check.status === "placeholder" ? errorId : undefined}
-              className="min-h-0 font-mono text-caption"
+              className="min-h-0 text-caption"
             />
             <div id={errorId} role="status" className="min-h-5 text-caption text-danger">
               <LatexErrorText check={check} />

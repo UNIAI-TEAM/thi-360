@@ -827,7 +827,7 @@ export function BundleForm({
                         {item.name ?? item.code ?? item.examId}
                       </span>
                       {item.code && (
-                        <span data-exam-content className="ml-1 font-mono text-text-secondary">
+                        <span data-exam-content className="ml-1 text-text-secondary tabular-nums">
                           ({item.code})
                         </span>
                       )}
@@ -958,7 +958,7 @@ export function BundleForm({
                     spellCheck={false}
                     disabled={isReadOnly}
                     placeholder={t("form.fields.codePlaceholder")}
-                    className="font-mono"
+                    className="tabular-nums"
                     {...register("code")}
                   />
                 )}
@@ -1164,7 +1164,7 @@ export function BundleForm({
                                     </label>
                                   }
                                   caption={
-                                    <span data-exam-content className="font-mono">
+                                    <span data-exam-content className="tabular-nums">
                                       {candidate.code}
                                     </span>
                                   }
@@ -1295,7 +1295,7 @@ export function BundleForm({
                                       )}
                                     </span>
                                     <span className="text-caption wrap-break-word text-text-muted">
-                                      <span data-exam-content className="font-mono">
+                                      <span data-exam-content className="tabular-nums">
                                         {candidate.code}
                                       </span>
                                       {candidate.listPriceVnd != null && (
@@ -1376,7 +1376,7 @@ export function BundleForm({
                           <BundleItemSaleChip saleState={item.saleState} />
                         </div>
                         <span className="text-caption text-text-muted">
-                          <span data-exam-content className="font-mono">
+                          <span data-exam-content className="tabular-nums">
                             {item.code}
                           </span>
                           {" · "}

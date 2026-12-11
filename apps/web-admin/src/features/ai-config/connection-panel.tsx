@@ -469,7 +469,6 @@ export function ConnectionPanel({
                       }
                       autoComplete="off"
                       spellCheck={false}
-                      className="font-mono"
                     />
                   )}
                 </FormField>
@@ -499,7 +498,6 @@ export function ConnectionPanel({
                       placeholder={apiKeyPlaceholder}
                       autoComplete="new-password"
                       spellCheck={false}
-                      className="font-mono"
                     />
                   )}
                 </FormField>
@@ -552,7 +550,6 @@ export function ConnectionPanel({
                       placeholder={t("fields.modelManualPlaceholder")}
                       autoComplete="off"
                       spellCheck={false}
-                      className="font-mono"
                     />
                   )
                 }

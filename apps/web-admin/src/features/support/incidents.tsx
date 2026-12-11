@@ -443,7 +443,7 @@ function IncidentRows({
               </Link>
               {displayCode && (
                 <span className="inline-flex items-center gap-1 text-caption text-text-muted">
-                  <span className="font-mono text-text-secondary">{displayCode}</span>
+                  <span className="text-text-secondary tabular-nums">{displayCode}</span>
                   <CopyIdButton
                     value={displayCode}
                     label={t("copyId", { target: t("incidentId") })}
@@ -565,7 +565,7 @@ function IncidentRows({
                   />
                 ) : undefined
               }
-              caption={displayCode ? <span className="font-mono">{displayCode}</span> : undefined}
+              caption={displayCode ? <span className="tabular-nums">{displayCode}</span> : undefined}
               status={
                 <>
                   <StatusChip tone={incidentStatusTone(status)}>

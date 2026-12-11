@@ -7,8 +7,6 @@ import viMessages from "@/messages/vi.json";
 import { renderWithProviders } from "@/test/render";
 import LandingPage from "./page";
 
-vi.mock("next/font/google", () => ({ Lora: () => ({ variable: "test-title-accent" }) }));
-
 vi.mock("@/features/session/api", async () => {
   const actual = await vi.importActual<typeof SessionApi>("@/features/session/api");
   return { ...actual, loadOptionalSession: async () => null };

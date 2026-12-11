@@ -129,7 +129,7 @@ export function GradingListView({ deps }: GradingListViewProps) {
                     focusRing,
                   )}
                 >
-                  <span className="font-mono">#{attemptCode}</span> ·{" "}
+                  <span className="tabular-nums">#{attemptCode}</span> ·{" "}
                   {t("list.questionNo", { number: item.displayNo ?? 0 })}
                 </Link>
                 {item.regrading && (
@@ -237,7 +237,7 @@ export function GradingListView({ deps }: GradingListViewProps) {
           <ListCard
             title={
               <ListCardTitleLink linkComponent={Link} href={gradingItemHref(itemId)}>
-                <span className="font-mono">#{attemptCode}</span> ·{" "}
+                <span className="tabular-nums">#{attemptCode}</span> ·{" "}
                 {t("list.questionNo", { number: item.displayNo ?? 0 })}
               </ListCardTitleLink>
             }

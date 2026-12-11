@@ -309,7 +309,7 @@ function QueueRows({
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-text-muted">
                 {displayCode && (
                   <>
-                    <span className="font-mono text-text-secondary">{displayCode}</span>
+                    <span className="text-text-secondary tabular-nums">{displayCode}</span>
                     <span aria-hidden>·</span>
                   </>
                 )}
@@ -321,7 +321,7 @@ function QueueRows({
                       title={item.sourceLabel}
                       className={cn(
                         "max-w-44 truncate text-text-secondary",
-                        item.sourceKind === "ORDER" && "font-mono",
+                        item.sourceKind === "ORDER" && "tabular-nums",
                       )}
                     >
                       {item.sourceLabel}

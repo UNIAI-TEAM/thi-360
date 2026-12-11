@@ -195,4 +195,10 @@ describe("tokens.css cỡ chữ theo cỡ chữ của người dùng", () => {
       }
     }
   });
+
+  it("chỉ dùng một font Be Vietnam Pro và cho code/kbd/samp/pre kế thừa font giao diện (UNI-3248)", () => {
+    const fontTokens = [...light].filter(([name]) => name.startsWith("--font-"));
+    expect(fontTokens.map(([name]) => name)).toEqual(["--font-sans"]);
+    expect(css).toMatch(/@layer base\s*\{\s*code,\s*kbd,\s*samp,\s*pre\s*\{\s*font-family:\s*inherit;\s*\}\s*\}/);
+  });
 });

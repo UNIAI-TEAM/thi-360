@@ -263,7 +263,7 @@ export default function TableInsertDialog({ editor, open, onOpenChange }: Insert
                             "h-9 min-w-24 rounded-none border-0 bg-transparent px-2",
                             isHeader && "font-semibold",
                             !isHeader && numericCols.has(col) && (merge?.colSpan ?? 1) === 1 && "text-right",
-                            cell.rich && "font-mono text-caption",
+                            cell.rich && "text-caption",
                           )}
                           onChange={(event) => update(setCellText(draft, row, col, event.target.value))}
                           onFocus={() => setSelection({ anchor: { row, col }, focus: { row, col } })}

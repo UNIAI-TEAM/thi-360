@@ -224,18 +224,18 @@ export function Branch({
                   <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <div className="flex flex-col gap-0.5">
                       <dt className="text-text-muted">{t("targetId")}</dt>
-                      <dd className="font-mono wrap-anywhere text-text-secondary">{dest.id}</dd>
+                      <dd className="wrap-anywhere text-text-secondary tabular-nums">{dest.id}</dd>
                     </div>
                     <div className="flex flex-col gap-0.5">
                       <dt className="text-text-muted">{t("evidenceId")}</dt>
-                      <dd className="font-mono wrap-anywhere text-text-secondary">
+                      <dd className="wrap-anywhere text-text-secondary tabular-nums">
                         {edge.evidenceId}
                       </dd>
                     </div>
                     {dest.version !== undefined && (
                       <div className="flex flex-col gap-0.5">
                         <dt className="text-text-muted">{t("version")}</dt>
-                        <dd className="font-mono text-text-secondary">v{dest.version}</dd>
+                        <dd className="text-text-secondary tabular-nums">v{dest.version}</dd>
                       </div>
                     )}
                   </dl>

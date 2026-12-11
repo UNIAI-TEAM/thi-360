@@ -132,7 +132,7 @@ function FaultDialogBody({
           )}
           <div className="flex flex-col gap-0.5">
             <dt className="text-caption text-text-muted">{t("evidenceLabel")}</dt>
-            <dd className="m-0 break-all font-mono text-caption">{attempt.faultEvidenceId}</dd>
+            <dd className="m-0 break-all text-caption tabular-nums">{attempt.faultEvidenceId}</dd>
           </div>
           {failedParts.length > 0 && (
             <div className="flex flex-col gap-0.5">
