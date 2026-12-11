@@ -74,6 +74,8 @@ public class Exam {
     private int questionCount;
     @Column(name = "has_essay", nullable = false)
     private boolean hasEssay;
+    @Column(name = "ai_essay_draft", nullable = false)
+    private boolean aiEssayDraft;
     @Column(name = "has_english_option", nullable = false)
     private boolean hasEnglishOption;
     @Column(name = "combination_count", nullable = false)
@@ -154,6 +156,8 @@ public class Exam {
     public boolean isHasUnpublishedChanges() { return hasUnpublishedChanges; }
     public int getQuestionCount() { return questionCount; }
     public boolean isHasEssay() { return hasEssay; }
+    public boolean isAiEssayDraft() { return aiEssayDraft; }
+    public void setAiEssayDraft(boolean aiEssayDraft) { this.aiEssayDraft = aiEssayDraft; }
     public boolean isHasEnglishOption() { return hasEnglishOption; }
     public int getCombinationCount() { return combinationCount; }
     public Instant getCreatedAt() { return createdAt; }

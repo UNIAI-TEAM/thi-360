@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import vn.unicom.thi360.attempt.domain.grading.GradingRound;
 
 /**
  * Manual essay grade claim, draft, or finalized score for an {@link AttemptItem} (LT §4, §9.2, F17).
@@ -63,6 +64,31 @@ public class EssayGrade {
 
     @Column(name = "superseded_by")
     private UUID supersededBy;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "round")
+    private GradingRound round;
+
+    @Column(name = "regrade_case_id")
+    private UUID regradeCaseId;
+
+    @Column(name = "sla_start_at")
+    private Instant slaStartAt;
+
+    @Column(name = "due_at")
+    private Instant dueAt;
+
+    @Column(name = "previous_final_id")
+    private UUID previousFinalId;
+
+    @Column(name = "ai_output_id")
+    private UUID aiOutputId;
+
+    @Column(name = "ai_points", precision = 10, scale = 4)
+    private BigDecimal aiPoints;
+
+    @Column(name = "matches_ai")
+    private Boolean matchesAi;
 
     @Version
     @Column(name = "version", nullable = false)
@@ -267,6 +293,38 @@ public class EssayGrade {
 
     public UUID getSupersededBy() {
         return supersededBy;
+    }
+
+    public GradingRound getRound() {
+        return round;
+    }
+
+    public UUID getRegradeCaseId() {
+        return regradeCaseId;
+    }
+
+    public Instant getSlaStartAt() {
+        return slaStartAt;
+    }
+
+    public Instant getDueAt() {
+        return dueAt;
+    }
+
+    public UUID getPreviousFinalId() {
+        return previousFinalId;
+    }
+
+    public UUID getAiOutputId() {
+        return aiOutputId;
+    }
+
+    public BigDecimal getAiPoints() {
+        return aiPoints;
+    }
+
+    public Boolean getMatchesAi() {
+        return matchesAi;
     }
 
     public Long getVersion() {
