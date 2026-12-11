@@ -187,6 +187,8 @@ struct ExamTextField: UIViewRepresentable {
     let textColor: UIColor
     let placeholderColor: UIColor
     let controller: ExamTextFieldController?
+    /// Nhãn nút đóng bàn phím trên thanh phía trên bàn phím (bàn phím số không có phím Return).
+    var dismissTitle: String?
     let onCommittedChange: (String) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -226,6 +228,18 @@ struct ExamTextField: UIViewRepresentable {
 
         @objc func editingChanged(_ textField: UITextField) {
             emitCommittedIfReady(textField)
+        }
+
+        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            textField.resignFirstResponder()
+            return true
+        }
+
+        weak var activeField: UITextField?
+        var dismissItem: UIBarButtonItem?
+
+        @objc func dismissKeyboard(_ sender: Any?) {
+            activeField?.resignFirstResponder()
         }
 
         func textFieldDidBeginEditing(_ textField: UITextField) {
@@ -289,6 +303,32 @@ struct ExamTextField: UIViewRepresentable {
         uiView.removeKeyboardAvoidance()
     }
 
+    private func configureDismissBar(_ field: ExamUITextField, coordinator: Coordinator) {
+        guard let dismissTitle, !isReadOnly else {
+            if field.inputAccessoryView != nil {
+                field.inputAccessoryView = nil
+                coordinator.dismissItem = nil
+            }
+            return
+        }
+        if let item = coordinator.dismissItem {
+            item.title = dismissTitle
+            return
+        }
+        let item = UIBarButtonItem(
+            title: dismissTitle,
+            style: .done,
+            target: coordinator,
+            action: #selector(Coordinator.dismissKeyboard(_:))
+        )
+        item.accessibilityIdentifier = "\(accessibilityIdentifierText).dismissKeyboard"
+        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+        bar.items = [UIBarButtonItem(systemItem: .flexibleSpace), item]
+        bar.sizeToFit()
+        coordinator.dismissItem = item
+        field.inputAccessoryView = bar
+    }
+
     private func configure(_ field: ExamUITextField, coordinator: Coordinator) {
         field.onDidUnmarkText = { [weak coordinator, weak field] in
             guard let coordinator, let field else { return }
@@ -296,6 +336,9 @@ struct ExamTextField: UIViewRepresentable {
         }
         field.isReadOnly = isReadOnly
         field.scrollIntoViewOnKeyboard = scrollIntoViewOnKeyboard
+        field.returnKeyType = .done
+        coordinator.activeField = field
+        configureDismissBar(field, coordinator: coordinator)
         if scrollIntoViewOnKeyboard {
             field.installKeyboardAvoidanceIfNeeded()
         } else {

@@ -167,6 +167,7 @@ struct PlayerContent: View {
                 }
             }
             .coordinateSpace(name: "player.content.scroll")
+            .scrollDismissesKeyboard(.interactively)
             .onScrollPhaseChange { oldPhase, newPhase in
                 switch newPhase {
                 case .interacting, .decelerating:

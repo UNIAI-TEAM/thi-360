@@ -130,6 +130,7 @@ struct ClozeQuestionView<Attachments: View>: View {
                             textColor: UIColor(hex: brandPalette.text),
                             placeholderColor: UIColor(hex: brandPalette.textMuted),
                             controller: nil,
+                            dismissTitle: QuestionStrings.text("question.keyboardDone", locale: locale),
                             onCommittedChange: { nextText in
                                 var updated = currentBlanks
                                 updated[blank.id] = nextText

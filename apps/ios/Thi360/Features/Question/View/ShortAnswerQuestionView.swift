@@ -93,6 +93,7 @@ struct ShortAnswerQuestionView<Attachments: View>: View {
                         textColor: UIColor(hex: brandPalette.text),
                         placeholderColor: UIColor(hex: brandPalette.textMuted),
                         controller: fieldController,
+                        dismissTitle: QuestionStrings.text("question.keyboardDone", locale: locale),
                         onCommittedChange: { nextText in
                             onAnswer(AnswerValues.shortAnswer(text: nextText))
                         }
