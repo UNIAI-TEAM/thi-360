@@ -1269,5 +1269,91 @@ describe("CartView", () => {
     expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
     expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
     expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+    expect(sharedClient.getQueryData(["cart", "acknowledged", STUDENT_SESSION.id])).toBeUndefined();
+  });
+
+  it("R5-1 (RV5-gc): giữ trang mở quá 300000 ms rồi remount cùng đầu vào cảnh báo khi giá đổi và không cảnh báo khi giá không đổi", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const runReopenAfterFiveMinutes = async (reopenQuote: CartQuote) => {
+      seedCart([
+        ["EXAM-A", 2],
+        ["BUNDLE-B", 1],
+      ]);
+      let current = QUOTE_AC7;
+      const requestQuote = vi.fn<CartQuoteAction>(async () => current);
+      let initial: ReturnType<typeof renderWithProviders> | undefined;
+      let reopened: ReturnType<typeof renderWithProviders> | undefined;
+
+      try {
+        await act(async () => {
+          initial = renderWithProviders(
+            <CartView loadCurrentSession={async () => STUDENT_SESSION} requestQuote={requestQuote} />,
+          );
+          await vi.advanceTimersByTimeAsync(50);
+        });
+        for (let i = 0; i < 10 && !screen.queryByText("2 × 80.000 đ"); i += 1) {
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(50);
+          });
+        }
+        expect(screen.getByText("2 × 80.000 đ")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+
+        const sharedClient = initial!.client;
+        const baselineKey = ["cart", "acknowledged", STUDENT_SESSION.id] as const;
+        const baselineEntry = sharedClient.getQueryCache().find({ queryKey: baselineKey, exact: true });
+        expect(baselineEntry?.gcTime).toBe(Number.POSITIVE_INFINITY);
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(300_001);
+        });
+        expect(sharedClient.getQueryData(baselineKey)).toBeDefined();
+
+        initial!.unmount();
+        current = reopenQuote;
+        await act(async () => {
+          reopened = renderWithProviders(
+            <CartView loadCurrentSession={async () => STUDENT_SESSION} requestQuote={requestQuote} />,
+            { client: sharedClient },
+          );
+          await vi.advanceTimersByTimeAsync(50);
+        });
+        for (let i = 0; i < 10 && requestQuote.mock.calls.length < 2; i += 1) {
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(50);
+          });
+        }
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(50);
+        });
+
+        expect(requestQuote).toHaveBeenCalledTimes(2);
+        expect(requestQuote.mock.calls[1]).toEqual(requestQuote.mock.calls[0]);
+        if (reopenQuote === QUOTE_AC9_CHANGED) {
+          expect(screen.getByText("2 × 90.000 đ")).toBeInTheDocument();
+          expect(screen.getAllByText("Giá đã thay đổi")).toHaveLength(2);
+          expect(screen.getByText("Giá cũ 160.000 đ → Giá mới 180.000 đ")).toBeInTheDocument();
+          expect(screen.getByText("Giá cũ 300.000 đ → Giá mới 280.000 đ")).toBeInTheDocument();
+          expect(screen.getByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
+          expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+        } else {
+          expect(screen.getByText("2 × 80.000 đ")).toBeInTheDocument();
+          expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+          expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+          expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+        }
+      } finally {
+        reopened?.unmount();
+        initial?.unmount();
+        initial?.client.clear();
+      }
+    };
+
+    try {
+      await runReopenAfterFiveMinutes(QUOTE_AC9_CHANGED);
+      await runReopenAfterFiveMinutes(QUOTE_AC7);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

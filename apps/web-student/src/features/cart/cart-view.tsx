@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, cn, ConfirmDialog, EmptyState, Skeleton } from "@thi360/ui";
 import { ArrowLeft, RefreshCw, ShoppingCart, TriangleAlert, X } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -48,8 +48,26 @@ const NO_PRICE_CHANGE: PriceChangeState = {
   changedLines: new Map(),
 };
 
+const ACKNOWLEDGED_QUERY_PREFIX = ["cart", "acknowledged"] as const;
+
 function acknowledgedQuoteQueryKey(accountId: string) {
-  return ["cart", "acknowledged", accountId] as const;
+  return [...ACKNOWLEDGED_QUERY_PREFIX, accountId] as const;
+}
+
+function writeAcknowledgedBaseline(
+  queryClient: QueryClient,
+  accountId: string,
+  baseline: AcknowledgedQuote | null,
+) {
+  const queryKey = acknowledgedQuoteQueryKey(accountId);
+  if (!baseline) {
+    queryClient.removeQueries({ queryKey, exact: true });
+    return;
+  }
+  if (queryClient.getQueryDefaults(ACKNOWLEDGED_QUERY_PREFIX).gcTime !== Number.POSITIVE_INFINITY) {
+    queryClient.setQueryDefaults(ACKNOWLEDGED_QUERY_PREFIX, { gcTime: Number.POSITIVE_INFINITY });
+  }
+  queryClient.setQueryData(queryKey, baseline);
 }
 
 function compareQuotePriceChange(
@@ -129,12 +147,15 @@ function StudentCartBody({
   const [pendingRemove, setPendingRemove] = useState<PendingRemove | null>(null);
 
   useEffect(() => {
-    if (acknowledged) {
-      queryClient.setQueryData(acknowledgedKey, acknowledged);
-    } else {
-      queryClient.removeQueries({ queryKey: acknowledgedKey, exact: true });
-    }
-  }, [acknowledged, acknowledgedKey, queryClient]);
+    queryClient.removeQueries({
+      queryKey: ACKNOWLEDGED_QUERY_PREFIX,
+      predicate: (query) => query.queryKey[2] !== accountId,
+    });
+  }, [accountId, queryClient]);
+
+  useEffect(() => {
+    writeAcknowledgedBaseline(queryClient, accountId, acknowledged);
+  }, [accountId, acknowledged, queryClient]);
 
   const effectiveVoucherCode = lines.length === 0 ? "" : appliedVoucherCode;
   const currentLinesKey = useMemo(() => serializeCartLines(lines), [lines]);
@@ -215,7 +236,7 @@ function StudentCartBody({
   function handleAcceptNewPrice() {
     if (!quoteQuery.data || quoteQuery.isError) return;
     const next = { requestKey: currentRequestKey, quote: quoteQuery.data };
-    queryClient.setQueryData(acknowledgedKey, next);
+    writeAcknowledgedBaseline(queryClient, accountId, next);
     setAcknowledged(next);
   }
 
@@ -368,6 +389,7 @@ export function CartView({
   requestQuote?: CartQuoteAction;
 }) {
   const t = useTranslations("cart");
+  const queryClient = useQueryClient();
 
   const sessionQuery = useQuery({
     queryKey: SESSION_QUERY_KEY,
@@ -377,6 +399,12 @@ export function CartView({
 
   const session = sessionQuery.data ?? null;
   const isStudent = session?.access === "EXAM";
+
+  useEffect(() => {
+    if (sessionQuery.isError || (!sessionQuery.isLoading && (!isStudent || !session))) {
+      queryClient.removeQueries({ queryKey: ACKNOWLEDGED_QUERY_PREFIX });
+    }
+  }, [isStudent, queryClient, session, sessionQuery.isError, sessionQuery.isLoading]);
 
   const headerAccount: HeaderAccount = session
     ? { kind: "user", session }
