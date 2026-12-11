@@ -25,14 +25,14 @@ describe("soan cau Tu luan", () => {
     if (!section) throw new Error("no grading section");
     expect(within(section).getByText("Graded by hand")).toBeInTheDocument();
     // Tiêu chí chấm là tùy chọn (D20): biểu mẫu mới chưa có tiêu chí, hướng dẫn chấm là bắt buộc.
-    expect(within(section).queryByText(/Criteria total/)).not.toBeInTheDocument();
+    expect(within(section).queryByText(/Total weight/)).not.toBeInTheDocument();
 
     await user.click(within(section).getByRole("button", { name: "Add criterion" }));
     const first = within(section).getByRole("textbox", { name: "Criterion 1 description" });
     expect(first).toHaveFocus();
     rich(first).set("<p>Lap luan</p>");
-    await user.type(within(section).getByRole("textbox", { name: "Criterion 1 points" }), "0,5");
-    expect(within(section).getByText("Criteria total 0.5")).toBeInTheDocument();
+    await user.type(within(section).getByRole("textbox", { name: "Criterion 1 weight" }), "0,5");
+    expect(within(section).getByText("Total weight 0.5")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /^Points/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Save draft" }));
@@ -52,7 +52,7 @@ describe("soan cau Tu luan", () => {
     );
     await user.click(screen.getByRole("button", { name: "Delete criterion 4" }));
     expect(screen.queryByRole("textbox", { name: "Criterion 4 description" })).not.toBeInTheDocument();
-    expect(screen.getByText(/^Criteria total \d/)).toBeInTheDocument();
+    expect(screen.getByText(/^Total weight \d/)).toBeInTheDocument();
   });
 });
 
