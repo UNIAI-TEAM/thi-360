@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
@@ -22,12 +23,17 @@ import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
 import vn.unicom.thi360.commerce.fulfillment.application.RefundProgress;
+import vn.unicom.thi360.commerce.order.domain.OrderState;
+import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
+import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.ReserveRequest;
 import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderLineSnapshot;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderSnapshot;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
 
 /**
@@ -124,20 +130,20 @@ class FulfillmentServiceIT extends AbstractIntegrationTest {
                 5, PromotionScope.ALL);
 
         // AC-29: đơn PAID mang RESERVED promotion_redemption cùng option_codes, benefits đầy đủ.
-        var order1 = fixtures.insertPaidOrder(buyer, product, 150_000L, Instant.now());
-        jdbc.update("""
-                UPDATE commerce.purchase_order
-                SET promotion_id = ?, promotion_discount_vnd = 50000, discount_applied = 'PROMOTION_ONLY',
-                    option_codes = ARRAY['OPT-X', 'OPT-Y']::text[],
-                    benefits = '{"aiExplanation":true,"strengthWeakness":false}'::jsonb
-                WHERE id = ?
-                """, autoPromo.getId(), order1.id());
-        jdbc.update("""
-                UPDATE commerce.purchase_order_item
-                SET option_codes = ARRAY['OPT-X', 'OPT-Y']::text[],
-                    benefits = '{"aiExplanation":true,"strengthWeakness":false}'::jsonb
-                WHERE order_id = ?
-                """, order1.id());
+        Instant paidAt = Instant.now();
+        var order1 = fixtures.insertOrder(buyer, new OrderSnapshot(
+                OrderState.PAID,
+                PaymentMethod.VNPAY,
+                List.of(OrderLineSnapshot.exam(
+                        product, 1, 4, autoPromo.getId(), 50_000L, 0L,
+                        List.of("OPT-X", "OPT-Y"),
+                        Map.of("aiExplanation", true, "strengthWeakness", false))),
+                null,
+                null,
+                paidAt,
+                null,
+                paidAt));
+        fixtures.insertStubPayment(order1, 1, 150_000L, PaymentState.SUCCEEDED);
         promotionRedemptionService.reserveForOrder(
                 buyer.id(), order1.id(), order1.code(), List.of(new ReserveRequest(autoPromo.getId(), 50_000L)));
         when(refundProgress.hasNonRejectedRefund(any())).thenReturn(false);
@@ -172,9 +178,20 @@ class FulfillmentServiceIT extends AbstractIntegrationTest {
                 .isEqualTo(1);
 
         // AC-40: mua thêm lần thứ 2 cùng (buyer, product) giữ nguyên 1 dòng entitlement với attempts_total cộng dồn và 2 grant.
-        var order2 = fixtures.insertPaidOrder(buyer, product, 200_000L, Instant.now());
-        jdbc.update("UPDATE commerce.purchase_order SET attempts_granted = 3 WHERE id = ?", order2.id());
-        jdbc.update("UPDATE commerce.purchase_order_item SET attempts_granted = 3 WHERE order_id = ?", order2.id());
+        Instant paidAt2 = Instant.now();
+        var order2 = fixtures.insertOrder(buyer, new OrderSnapshot(
+                OrderState.PAID,
+                PaymentMethod.VNPAY,
+                List.of(OrderLineSnapshot.exam(
+                        product, 1, 3, null, 0L, 0L,
+                        List.of("OPT-A"),
+                        Map.of("aiExplanation", true))),
+                null,
+                null,
+                paidAt2,
+                null,
+                paidAt2));
+        fixtures.insertStubPayment(order2, 1, 200_000L, PaymentState.SUCCEEDED);
 
         assertThat(fulfillmentService.fulfill(order2.id())).isTrue();
 

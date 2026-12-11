@@ -36,6 +36,8 @@ import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.DatedPaymentFixture;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderLineSnapshot;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderSnapshot;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
 import vn.unicom.thi360.support.PublishedExamSetSupport;
@@ -93,10 +95,17 @@ class DeskBrowserIT extends SupportHttpFixture {
         var product = new CommerceTestFixtures.StoredTestProduct(exam,null,examCode,"Desk exam",
                 exams.findServing(exam).orElseThrow().version().versionNo(),100_000,1);
         var purchase = tx.execute(s -> {
-            var order = fixtures.insertStubOrder(buyer,product,OrderState.PENDING_PAYMENT,PaymentMethod.VNPAY,100_000,null,null);
-            // The generic commerce sample has OPT-A. This BCA purchase grants the actual CA2 option.
-            assertThat(jdbc.update("UPDATE commerce.purchase_order SET option_codes=ARRAY['CA2'] WHERE id=?",order.id())).isOne();
-            assertThat(jdbc.update("UPDATE commerce.purchase_order_item SET option_codes=ARRAY['CA2'] WHERE order_id=?",order.id())).isOne();
+            var order = fixtures.insertOrder(buyer, new OrderSnapshot(
+                    OrderState.PENDING_PAYMENT,
+                    PaymentMethod.VNPAY,
+                    List.of(OrderLineSnapshot.exam(
+                            product, 1, product.attemptsGranted(), null, 0L, 0L,
+                            List.of("CA2"), Map.of("aiExplanation", true))),
+                    null,
+                    null,
+                    null,
+                    null,
+                    Instant.now()));
             var payment = fixtures.insertStubPayment(order,1,100_000,PaymentState.CREATED);
             // The historical order and payment predate the historical notification.
             var created=java.sql.Timestamp.from(Instant.parse("2020-12-31T09:25:00Z"));

@@ -109,10 +109,10 @@ class EntitlementGrantServiceIT extends EntitlementIntegrationTest {
         UUID secondOrder = newId();
 
         GrantOrderResult.Line first = grantService.grantForOrder(order(firstOrder, userId,
-                new GrantLine(examId, 1, 2, List.of("OPT-A", "OPT-B"), Map.of("aiExplanation", true))))
+                new GrantLine(null, examId, 1, 2, List.of("OPT-A", "OPT-B"), Map.of("aiExplanation", true))))
                 .lines().get(0);
         GrantOrderResult.Line second = grantService.grantForOrder(order(secondOrder, userId,
-                new GrantLine(examId, 2, 3, List.of("OPT-C"), Map.of("aiExplanation", false))))
+                new GrantLine(null, examId, 2, 3, List.of("OPT-C"), Map.of("aiExplanation", false))))
                 .lines().get(0);
 
         assertThat(second.entitlementId()).isEqualTo(first.entitlementId());

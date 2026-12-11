@@ -49,6 +49,9 @@ import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionAudienceRepos
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionScopeItemRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderLineSnapshot;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderSnapshot;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.VoucherSnapshot;
 import vn.unicom.thi360.shared.ids.Ids;
 
 public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
@@ -229,14 +232,26 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
                 null, null, false, PromotionScope.ALL, PromotionAudienceType.ALL);
         Promotion exhaustedVoucher = fixtures.createVoucher(
                 "EXH", DiscountType.AMOUNT, 20_000L, null, 1, null, false, PromotionScope.ALL, PromotionAudienceType.ALL);
-        var exhaustedOrder = fixtures.insertStubOrder(
-                otherBuyer, product, OrderState.PAID, PaymentMethod.VNPAY, 180_000L, null, now);
+        var exhaustedOrder = fixtures.insertOrder(otherBuyer, new OrderSnapshot(
+                OrderState.PAID,
+                PaymentMethod.VNPAY,
+                List.of(OrderLineSnapshot.exam(
+                        product, 1, product.attemptsGranted(), null, 0L, 20_000L,
+                        List.of("OPT-A"), Map.of("aiExplanation", true))),
+                new VoucherSnapshot(exhaustedVoucher.getId(), exhaustedVoucher.getCode(), 20_000L),
+                null, now, null, now));
         redemptionService.reserve(exhaustedVoucher.getId(), otherBuyer.id(), exhaustedOrder.id(), 20_000L);
 
         Promotion userLimitVoucher = fixtures.createVoucher(
                 "ULM", DiscountType.AMOUNT, 20_000L, null, 10, 1, false, PromotionScope.ALL, PromotionAudienceType.ALL);
-        var userLimitOrder = fixtures.insertStubOrder(
-                buyer, product, OrderState.PAID, PaymentMethod.VNPAY, 180_000L, null, now);
+        var userLimitOrder = fixtures.insertOrder(buyer, new OrderSnapshot(
+                OrderState.PAID,
+                PaymentMethod.VNPAY,
+                List.of(OrderLineSnapshot.exam(
+                        product, 1, product.attemptsGranted(), null, 0L, 20_000L,
+                        List.of("OPT-A"), Map.of("aiExplanation", true))),
+                new VoucherSnapshot(userLimitVoucher.getId(), userLimitVoucher.getCode(), 20_000L),
+                null, now, null, now));
         redemptionService.reserve(userLimitVoucher.getId(), buyer.id(), userLimitOrder.id(), 20_000L);
 
         Promotion wrongScopeVoucher = fixtures.createVoucher(

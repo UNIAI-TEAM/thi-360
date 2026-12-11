@@ -5,6 +5,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -13,7 +14,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -66,30 +69,106 @@ abstract class LedgerPostgresFixture {
         return order(free, null);
     }
     protected UUID order(boolean free, String creationChannel) {
+        return insertOrderSnapshot(UUID.randomUUID(), free, creationChannel, null, List.of(), null, 0L);
+    }
+
+    protected UUID bundleOrder(UUID buyerId, UUID bundleId, List<UUID> childExamIds) {
+        return insertOrderSnapshot(buyerId, false, null, bundleId, childExamIds, null, 0L);
+    }
+
+    protected UUID voucherOrder(UUID buyerId, UUID voucherId, long voucherDiscountVnd) {
+        return insertOrderSnapshot(buyerId, false, null, null, List.of(), voucherId, voucherDiscountVnd);
+    }
+
+    private UUID insertOrderSnapshot(
+            UUID buyerId,
+            boolean free,
+            String creationChannel,
+            UUID bundleId,
+            List<UUID> childExamIds,
+            UUID voucherId,
+            long voucherDiscountVnd) {
         UUID id = UUID.randomUUID();
+        UUID examId = bundleId == null ? UUID.randomUUID() : null;
+        Integer examVersionNo = bundleId == null ? 1 : null;
+        String productType = bundleId == null ? "EXAM" : "BUNDLE";
+        long listPrice = 120000L;
+        long promoDiscount = free ? listPrice : 0L;
+        long voucherDiscount = free ? 0L : voucherDiscountVnd;
+        long amountDue = listPrice - promoDiscount - voucherDiscount;
+        String discountApplied = promoDiscount > 0 ? "PROMOTION_ONLY"
+                : (voucherDiscount > 0 ? "VOUCHER_ONLY" : "NONE");
         boolean hasResultView = Boolean.TRUE.equals(db.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1 FROM information_schema.columns
                     WHERE table_schema='commerce' AND table_name='purchase_order' AND column_name='result_view'
                 )
                 """, Boolean.class));
-        db.update(hasResultView
-                ? """
-                INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
-                    exam_id,exam_version_no,product_code,product_name,list_price_vnd,discount_applied,amount_due_vnd,
-                    attempts_granted,result_view,payment_method,state,paid_at,created_at,updated_at,creation_channel)
-                VALUES (?,?,?,'ledger','Ledger','EXAM',?,1,?,'Example',120000,'NONE',?,1,
-                    'FULL_SOLUTION',?,?,?,?,?,?)
-                """
-                : """
-                INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
-                    exam_id,exam_version_no,product_code,product_name,list_price_vnd,discount_applied,amount_due_vnd,
-                    attempts_granted,payment_method,state,paid_at,created_at,updated_at,creation_channel)
-                VALUES (?,?,?,'ledger','Ledger','EXAM',?,1,?,'Example',120000,'NONE',?,1,
-                    ?,?,?,?,?,?)
-                """, id, id.toString(), UUID.randomUUID(), UUID.randomUUID(), id.toString(), free ? 0 : 120000,
-                free ? "FREE" : "VNPAY", free ? "PAID" : "PENDING_PAYMENT", free ? Timestamp.from(T) : null,
-                Timestamp.from(T.minusSeconds(1)), Timestamp.from(T), creationChannel);
+        boolean hasLines = Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM information_schema.tables
+                    WHERE table_schema='commerce' AND table_name='purchase_order_line'
+                )
+                """, Boolean.class));
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        tx.executeWithoutResult(status -> {
+            UUID promotionId = null;
+            if (free) {
+                promotionId = UUID.randomUUID();
+                db.update("""
+                        INSERT INTO commerce.promotion(id,kind,name,discount_type,discount_value,
+                            starts_at,ends_at,scope,status,created_at,updated_at)
+                        VALUES (?,'AUTO','Ledger Free 100%','PERCENT',100,now()-interval '1 day',now()+interval '1 day',
+                            'ALL','ACTIVE',now(),now())
+                        """, promotionId);
+            }
+            db.update(hasResultView
+                    ? """
+                    INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
+                        exam_id,exam_version_no,bundle_id,product_code,product_name,list_price_vnd,
+                        promotion_id,promotion_discount_vnd,voucher_id,voucher_discount_vnd,discount_applied,amount_due_vnd,
+                        attempts_granted,result_view,payment_method,state,paid_at,created_at,updated_at,creation_channel)
+                    VALUES (?,?,?,'ledger','Ledger',?,?,?,?,?,'Example',?,?,?,?,?,?,?,1,
+                        'FULL_SOLUTION',?,?,?,?,?,?)
+                    """
+                    : """
+                    INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
+                        exam_id,exam_version_no,bundle_id,product_code,product_name,list_price_vnd,
+                        promotion_id,promotion_discount_vnd,voucher_id,voucher_discount_vnd,discount_applied,amount_due_vnd,
+                        attempts_granted,payment_method,state,paid_at,created_at,updated_at,creation_channel)
+                    VALUES (?,?,?,'ledger','Ledger',?,?,?,?,?,'Example',?,?,?,?,?,?,?,1,
+                        ?,?,?,?,?,?)
+                    """,
+                    id, id.toString(), buyerId, productType, examId, examVersionNo, bundleId, id.toString(),
+                    listPrice, promotionId, promoDiscount, voucherId, voucherDiscount, discountApplied, amountDue,
+                    free ? "FREE" : "VNPAY", free ? "PAID" : "PENDING_PAYMENT",
+                    free ? Timestamp.from(T) : null,
+                    Timestamp.from(T.minusSeconds(1)), Timestamp.from(T), creationChannel);
+            if (hasLines) {
+                UUID lineId = UUID.randomUUID();
+                db.update("""
+                        INSERT INTO commerce.purchase_order_line(
+                            id,order_id,position,product_type,exam_id,exam_version_no,bundle_id,
+                            product_code,product_name,option_codes,benefits,quantity,attempts_per_unit,created_at)
+                        VALUES (?,?,1,?,?,?,?,?,'Example','{}'::text[],'{}'::jsonb,1,1,?)
+                        """, lineId, id, productType, examId, examVersionNo, bundleId, id.toString(),
+                        Timestamp.from(T.minusSeconds(1)));
+                db.update("""
+                        INSERT INTO commerce.purchase_order_unit(
+                            id,line_id,order_id,ordinal,list_price_vnd,promotion_id,promotion_discount_vnd,
+                            voucher_discount_vnd,amount_due_vnd)
+                        VALUES (?,?,?,1,?,?,?,?,?)
+                        """, UUID.randomUUID(), lineId, id, listPrice, promotionId, promoDiscount, voucherDiscount, amountDue);
+                for (int i = 0; i < childExamIds.size(); i++) {
+                    UUID child = childExamIds.get(i);
+                    db.update("""
+                            INSERT INTO commerce.purchase_order_item(
+                                id,order_id,order_line_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted,position)
+                            VALUES (?,?,?,?,1,?,'Same name',1,?)
+                            """, UUID.randomUUID(), id, lineId, child, child.toString(), i + 1);
+                }
+            }
+        });
         return id;
     }
     protected void history(UUID order, String from, String to, String reason, Instant at) {

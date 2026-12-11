@@ -14,6 +14,9 @@ import vn.unicom.thi360.commerce.payment.application.PaymentOutcomeApplier;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderLineSnapshot;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderSnapshot;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.VoucherSnapshot;
 import vn.unicom.thi360.reporting.ledger.CashLedgerImporter;
 
 class ReportVoucherDiscountIT extends ExportHttpFixture {
@@ -40,13 +43,18 @@ class ReportVoucherDiscountIT extends ExportHttpFixture {
         var combinedOrder = createPaidOrder(commerce, buyer, product, 70_000, autoPromo, 20_000, voucherPaid, "VC1", 30_000, "COMBINED");
 
         // 3. Free order thanks to 100% voucher (120k voucher discount -> 0 paid, FREE_ORDER_PAID)
-        var freeWithVoucher = commerce.insertStubOrder(buyer, product, OrderState.PAID, PaymentMethod.FREE,
-                0, null, Instant.now());
-        db.update("""
-                UPDATE commerce.purchase_order
-                SET voucher_id=?, voucher_code='VCFREE', voucher_discount_vnd=120000, discount_applied='VOUCHER_ONLY'
-                WHERE id=?
-                """, voucherFree, freeWithVoucher.id());
+        Instant freePaidAt = Instant.now();
+        var freeWithVoucher = commerce.insertOrder(buyer, new OrderSnapshot(
+                OrderState.PAID,
+                PaymentMethod.FREE,
+                List.of(OrderLineSnapshot.exam(
+                        product, 1, product.attemptsGranted(), null, 0L, 120_000L,
+                        List.of("OPT-A"), Map.of("aiExplanation", true))),
+                new VoucherSnapshot(voucherFree, "VCFREE", 120_000L),
+                null,
+                freePaidAt,
+                null,
+                freePaidAt));
         db.update("""
                 INSERT INTO commerce.order_history(id,order_id,from_state,to_state,actor,reason,at)
                 VALUES (?, ?, NULL, 'PAID', 'LEARNER', 'FREE_ORDER_PAID', now())
@@ -56,13 +64,18 @@ class ReportVoucherDiscountIT extends ExportHttpFixture {
         var autoPromoOnly = createPaidOrder(commerce, buyer, promoOnlyProduct, 90_000, autoPromo, 30_000, null, null, 0, "PROMOTION_ONLY");
 
         // 5. Pending order with voucher -> not counted
-        var pendingVoucher = commerce.insertStubOrder(buyer, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
-                70_000, Instant.now().plusSeconds(3600), null);
-        db.update("""
-                UPDATE commerce.purchase_order
-                SET voucher_id=?, voucher_code='VC1', voucher_discount_vnd=50000, discount_applied='VOUCHER_ONLY'
-                WHERE id=?
-                """, voucherPaid, pendingVoucher.id());
+        Instant pendingNow = Instant.now();
+        var pendingVoucher = commerce.insertOrder(buyer, new OrderSnapshot(
+                OrderState.PENDING_PAYMENT,
+                PaymentMethod.VNPAY,
+                List.of(OrderLineSnapshot.exam(
+                        product, 1, product.attemptsGranted(), null, 0L, 50_000L,
+                        List.of("OPT-A"), Map.of("aiExplanation", true))),
+                new VoucherSnapshot(voucherPaid, "VC1", 50_000L),
+                pendingNow.plusSeconds(3600),
+                null,
+                null,
+                pendingNow));
         db.update("""
                 INSERT INTO commerce.order_history(id,order_id,from_state,to_state,actor,reason,at)
                 VALUES (?, ?, NULL, 'PENDING_PAYMENT', 'LEARNER', 'ORDER_CREATED', now())
@@ -168,14 +181,19 @@ class ReportVoucherDiscountIT extends ExportHttpFixture {
             CommerceTestFixtures.LearnerAccount buyer, CommerceTestFixtures.StoredTestProduct product,
             long amountDue, UUID promotionId, long promoDiscount, UUID voucherId, String voucherCode,
             long voucherDiscount, String discountApplied) {
-        var order = commerce.insertStubOrder(buyer, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
-                amountDue, Instant.now().plusSeconds(3600), null);
-        db.update("""
-                UPDATE commerce.purchase_order
-                SET promotion_id=?, promotion_discount_vnd=?, voucher_id=?, voucher_code=?,
-                    voucher_discount_vnd=?, discount_applied=?
-                WHERE id=?
-                """, promotionId, promoDiscount, voucherId, voucherCode, voucherDiscount, discountApplied, order.id());
+        Instant now = Instant.now();
+        var voucher = voucherId == null ? null : new VoucherSnapshot(voucherId, voucherCode, voucherDiscount);
+        var order = commerce.insertOrder(buyer, new OrderSnapshot(
+                OrderState.PENDING_PAYMENT,
+                PaymentMethod.VNPAY,
+                List.of(OrderLineSnapshot.exam(
+                        product, 1, product.attemptsGranted(), promotionId, promoDiscount, voucherDiscount,
+                        List.of("OPT-A"), Map.of("aiExplanation", true))),
+                voucher,
+                now.plusSeconds(3600),
+                null,
+                null,
+                now));
         var pay = commerce.insertStubPayment(order, 1, amountDue, PaymentState.CREATED);
         assertEquals("00", payments.applyIpnOutcome(pay.id(), order.id(),
                 Map.of("vnp_ResponseCode", "00", "vnp_TransactionStatus", "00"), Map.of()).rspCode());

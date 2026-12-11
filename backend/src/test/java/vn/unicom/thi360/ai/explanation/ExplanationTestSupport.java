@@ -252,12 +252,14 @@ public final class ExplanationTestSupport {
         UUID orderId = Ids.newId();
         String orderCode = "AIX-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
         CommerceTestFixtures.insertMinimalStubOrder(jdbc, orderId, ownerId, examId, orderCode);
+        UUID orderLineId = CommerceTestFixtures.lineIdsOf(jdbc, orderId).getFirst();
         Map<String, Object> benefits = aiExplanationBenefit
                 ? Map.of("aiExplanation", true)
                 : Map.of("aiExplanation", false);
         GrantOrderResult.Line line = grantService
                 .grantForOrder(new GrantOrderCommand(
-                        orderId, orderCode, ownerId, List.of(new GrantLine(examId, 1, 2, List.of(), benefits))))
+                        orderId, orderCode, ownerId,
+                        List.of(new GrantLine(orderLineId, examId, 1, 2, List.of(), benefits))))
                 .lines()
                 .getFirst();
 

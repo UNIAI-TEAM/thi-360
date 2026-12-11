@@ -74,20 +74,11 @@ class CashLedgerCalendarIT extends CashLedgerReadFixture {
 
     @Test
     void distinctBuyersOrdersFreeVouchersAndBundlesKeepTheirOriginalIds() {
-        UUID a = order(false), b = order(false), pending = order(false), free = order(true);
         UUID buyer = UUID.randomUUID(), bundle = UUID.randomUUID(), child1 = UUID.randomUUID(), child2 = UUID.randomUUID();
         db.update("""
                 INSERT INTO commerce.bundle(id,code,code_normalized,name,exam_kind_item_id,created_at,updated_at)
                 VALUES (?,'B1','b1','Same name',?,now(),now())
                 """, bundle, UUID.randomUUID());
-        db.update("UPDATE commerce.purchase_order SET user_id=?,product_type='BUNDLE',exam_id=NULL,exam_version_no=NULL,bundle_id=? WHERE id=?",
-                buyer, bundle, a);
-        for (var child : List.of(child1, child2)) {
-            db.update("""
-                    INSERT INTO commerce.purchase_order_item(id,order_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted)
-                    VALUES (?,?,?,1,?,'Same name',1)
-                    """, UUID.randomUUID(), a, child, child.toString());
-        }
         UUID voucher = UUID.randomUUID();
         db.update("""
                 INSERT INTO commerce.promotion(id,kind,name,code,code_normalized,discount_type,discount_value,
@@ -95,8 +86,9 @@ class CashLedgerCalendarIT extends CashLedgerReadFixture {
                 VALUES (?,'VOUCHER','Ledger','LESS','less','AMOUNT',40000,now(),now()+interval '1 day',false,
                     'ALL','ALL','ACTIVE',now(),now())
                 """, voucher);
-        db.update("UPDATE commerce.purchase_order SET user_id=?,voucher_id=?,voucher_discount_vnd=40000,amount_due_vnd=80000 WHERE id=?",
-                buyer, voucher, b);
+        UUID a = bundleOrder(buyer, bundle, List.of(child1, child2));
+        UUID b = voucherOrder(buyer, voucher, 40_000L);
+        UUID pending = order(false), free = order(true);
         history(pending, null, "PENDING_PAYMENT", "ORDER_CREATED", T);
         history(free, null, "PAID", "FREE_ORDER_PAID", T);
         pay(a, T);
