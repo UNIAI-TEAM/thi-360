@@ -3859,7 +3859,7 @@
           "CHEM_EQUATION": "Phương trình hóa học"
         },
         "noRubric": "Chưa có tiêu chí chấm.",
-        "points": "{points} điểm",
+        "points": "Tỷ trọng {points}",
         "sampleAnswer": "Bài làm mẫu"
       }
     },
@@ -4152,7 +4152,7 @@
         "childTypeUnsupported": "Dạng câu con này không còn được hỗ trợ trong Bộ câu hỏi. Hãy xóa câu con này trước khi lưu.",
         "gradingGuideRequired": "Nhập hướng dẫn chấm.",
         "criterionRequired": "Nhập mô tả tiêu chí.",
-        "criterionPointsInvalid": "Điểm tiêu chí phải là số lớn hơn 0.",
+        "criterionPointsInvalid": "Tỷ trọng tiêu chí phải là số lớn hơn 0.",
         "wordLimitInvalid": "Số chữ phải là số nguyên lớn hơn 0.",
         "server": {
           "QUESTION_CONTENT_UNSAFE": "Nội dung có phần không được phép (định dạng hoặc ảnh ngoài danh sách cho phép). Hãy xóa phần đó rồi lưu lại.",
@@ -4221,15 +4221,16 @@
         "gradingGuide": "Hướng dẫn chấm",
         "gradingGuideHint": "Bắt buộc. Người chấm xem khi chấm; học viên không thấy.",
         "rubricLegend": "Tiêu chí chấm (không bắt buộc)",
-        "rubricHint": "Mỗi tiêu chí có mô tả và điểm gợi ý cho người chấm. Điểm của câu đặt ở bước Thiết lập điểm của bài thi.",
+        "rubricHint": "Tỷ trọng quyết định phần điểm của mỗi tiêu chí. Khi câu vào bài, điểm tối đa của tiêu chí = điểm câu trong bài × tỷ trọng ÷ tổng tỷ trọng.",
         "descriptionLabel": "Mô tả tiêu chí {number}",
-        "pointsLabel": "Điểm tiêu chí {number}",
+        "weightLabel": "Tỷ trọng",
+        "pointsLabel": "Tỷ trọng tiêu chí {number}",
         "rowName": "tiêu chí {number}",
         "add": "Thêm tiêu chí",
         "added": "Đã thêm tiêu chí {number}.",
         "removed": "Đã xóa tiêu chí {number}.",
         "moved": "Đã chuyển tiêu chí {number} tới vị trí {position}.",
-        "totalOnly": "Tổng điểm tiêu chí {total}",
+        "totalOnly": "Tổng tỷ trọng {total}",
         "sampleAnswer": "Bài làm mẫu",
         "sampleAnswerHint": "Không bắt buộc. Người chấm xem khi chấm; học viên không thấy.",
         "wordLimit": "Số chữ gợi ý",
@@ -4552,7 +4553,7 @@
         "noSample": "Câu chưa có bài làm mẫu.",
         "guide": "Hướng dẫn chấm",
         "noGuide": "Câu chưa có hướng dẫn chấm.",
-        "criterionPoints": "{points} điểm"
+        "criterionPoints": "Tỷ trọng {points}"
       },
       "result": {
         "title": "Kết quả chấm thử",
