@@ -90,7 +90,7 @@ class DeskBrowserIT extends SupportHttpFixture {
         AttemptTestFixtures.ensureDsBuilt(context);
         String examCode = "DS-BCA-FULL-MINI";
         UUID exam = AttemptTestFixtures.dsExamId(jdbc,examCode);
-        var fixtures = new CommerceTestFixtures(jdbc,mapper,catalog,promotions,testSecuritySupport);
+        var fixtures = new CommerceTestFixtures(jdbc,mapper,catalog,promotions,testSecuritySupport,tx.getTransactionManager());
         var buyer = new CommerceTestFixtures.LearnerAccount(account.getId(),account.getUsername(),"Fixture Student",null);
         var product = new CommerceTestFixtures.StoredTestProduct(exam,null,examCode,"Desk exam",
                 exams.findServing(exam).orElseThrow().version().versionNo(),100_000,1);
@@ -184,7 +184,7 @@ class DeskBrowserIT extends SupportHttpFixture {
     record PendingGrant(UUID order, UUID ticket) {}
 
     private PendingGrant pendingGrant(Session learner) throws Exception {
-        var fixtures=new CommerceTestFixtures(jdbc,mapper,catalog,promotions,testSecuritySupport);
+        var fixtures=new CommerceTestFixtures(jdbc,mapper,catalog,promotions,testSecuritySupport,tx.getTransactionManager());
         var buyer=new CommerceTestFixtures.LearnerAccount(account.getId(),account.getUsername(),"Pending grant learner",null);
         var product=fixtures.insertOnSaleProduct("HSA",150_000,1);
         var order=fixtures.insertStubOrder(buyer,product,OrderState.PENDING_PAYMENT,PaymentMethod.VNPAY,150_000,null,null);

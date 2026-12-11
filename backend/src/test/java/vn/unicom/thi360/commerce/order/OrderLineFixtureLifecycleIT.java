@@ -8,11 +8,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
@@ -43,6 +47,7 @@ class OrderLineFixtureLifecycleIT extends AbstractIntegrationTest {
     @Autowired private CatalogLookup catalogLookup;
     @Autowired private PromotionRepository promotionRepository;
     @Autowired private EntitlementGrantService entitlementGrantService;
+    @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private TransactionTemplate txTemplate;
     @Autowired private SecurityProperties securityProperties;
 
@@ -50,7 +55,8 @@ class OrderLineFixtureLifecycleIT extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
+        fixtures = new CommerceTestFixtures(
+                jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport, transactionManager);
     }
 
     @AfterEach
@@ -166,6 +172,117 @@ class OrderLineFixtureLifecycleIT extends AbstractIntegrationTest {
         assertThatThrownBy(() -> fixtures.insertPaidOrder(buyer2, examC, 150_000L, now))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("insertOrder");
+    }
+
+    @Test
+    void outerJpaRollbackRevertsMarkerAndSnapshotRows() {
+        assertThat(transactionManager).isInstanceOf(JpaTransactionManager.class);
+        var buyer = fixtures.createLearner();
+        var examA = fixtures.insertOnSaleProduct("HSA", 120_000L, 2);
+        var examB = fixtures.insertOnSaleProduct("QDA", 140_000L, 2);
+        var legacyFixtures = new CommerceTestFixtures(
+                jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
+
+        AtomicReference<UUID> markerWithTm = new AtomicReference<>();
+        AtomicReference<UUID> orderWithTm = new AtomicReference<>();
+        txTemplate.executeWithoutResult(status -> {
+            markerWithTm.set(fixtures.createClassRoom());
+            var order = fixtures.insertOrder(buyer, new OrderSnapshot(
+                    OrderState.PAID,
+                    PaymentMethod.VNPAY,
+                    List.of(OrderLineSnapshot.exam(examA)),
+                    null, null, Instant.now(), null, Instant.now()));
+            orderWithTm.set(order.id());
+            status.setRollbackOnly();
+        });
+
+        assertThat(countBy("classroom.class_room", "id", markerWithTm.get())).isZero();
+        assertThat(countBy("commerce.purchase_order", "id", orderWithTm.get())).isZero();
+        assertThat(countBy("commerce.purchase_order_line", "order_id", orderWithTm.get())).isZero();
+        assertThat(countBy("commerce.purchase_order_unit", "order_id", orderWithTm.get())).isZero();
+        assertThat(countBy("commerce.purchase_order_item", "order_id", orderWithTm.get())).isZero();
+
+        AtomicReference<UUID> markerLegacy = new AtomicReference<>();
+        AtomicReference<UUID> orderLegacy = new AtomicReference<>();
+        UUID minimalOrderId = UUID.randomUUID();
+        txTemplate.executeWithoutResult(status -> {
+            markerLegacy.set(fixtures.createClassRoom());
+            var order = legacyFixtures.insertOrder(buyer, new OrderSnapshot(
+                    OrderState.PAID,
+                    PaymentMethod.VNPAY,
+                    List.of(OrderLineSnapshot.exam(examB)),
+                    null, null, Instant.now(), null, Instant.now()));
+            orderLegacy.set(order.id());
+            CommerceTestFixtures.insertMinimalStubOrder(jdbc, minimalOrderId, buyer.id(), examB.examId(), null);
+            status.setRollbackOnly();
+        });
+
+        assertThat(countBy("classroom.class_room", "id", markerLegacy.get())).isZero();
+        assertThat(countBy("commerce.purchase_order", "id", orderLegacy.get())).isZero();
+        assertThat(countBy("commerce.purchase_order_line", "order_id", orderLegacy.get())).isZero();
+        assertThat(countBy("commerce.purchase_order_unit", "order_id", orderLegacy.get())).isZero();
+        assertThat(countBy("commerce.purchase_order_item", "order_id", orderLegacy.get())).isZero();
+        assertThat(countBy("commerce.purchase_order", "id", minimalOrderId)).isZero();
+        assertThat(countBy("commerce.purchase_order_line", "order_id", minimalOrderId)).isZero();
+        assertThat(countBy("commerce.purchase_order_unit", "order_id", minimalOrderId)).isZero();
+    }
+
+    @Test
+    void midSnapshotFailureRollsBackAtomicallyAndDeferredTriggersRunAtCommit() {
+        var buyer = fixtures.createLearner();
+        var examA = fixtures.insertOnSaleProduct("HSA", 200_000L, 2);
+        var examB = fixtures.insertOnSaleProduct("QDA", 150_000L, 2);
+        var validPromo = fixtures.createAutoPromotion(
+                "MidFail Auto 20k", DiscountType.AMOUNT, 20_000L, null,
+                Instant.now().minusSeconds(600), Instant.now().plusSeconds(3600),
+                10, PromotionScope.ALL);
+        UUID missingPromotionId = UUID.randomUUID();
+
+        OrderSnapshot failingSnapshot = new OrderSnapshot(
+                OrderState.PAID,
+                PaymentMethod.VNPAY,
+                List.of(
+                        OrderLineSnapshot.exam(
+                                examA, 1, 2, validPromo.getId(), 20_000L, 0L,
+                                List.of("OPT-A"), Map.of("aiExplanation", true)),
+                        OrderLineSnapshot.exam(
+                                examB, 1, 2, missingPromotionId, 10_000L, 0L,
+                                List.of("OPT-A"), Map.of("aiExplanation", true))),
+                null, null, Instant.now(), null, Instant.now());
+
+        assertThatThrownBy(() -> fixtures.insertOrder(buyer, failingSnapshot))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(countBy("commerce.purchase_order", "user_id", buyer.id())).isZero();
+        assertThat(countBy("commerce.purchase_order_line", "exam_id", examA.examId())).isZero();
+        assertThat(countBy("commerce.purchase_order_line", "exam_id", examB.examId())).isZero();
+        assertThat(countBy("commerce.purchase_order_unit", "promotion_id", validPromo.getId())).isZero();
+        assertThat(countBy("commerce.purchase_order_item", "exam_id", examA.examId())).isZero();
+        assertThat(countBy("commerce.purchase_order_item", "exam_id", examB.examId())).isZero();
+
+        AtomicReference<UUID> committedOrderId = new AtomicReference<>();
+        txTemplate.executeWithoutResult(status -> {
+            var order = fixtures.insertOrder(buyer, new OrderSnapshot(
+                    OrderState.PAID,
+                    PaymentMethod.VNPAY,
+                    List.of(OrderLineSnapshot.exam(
+                            examA, 1, 2, validPromo.getId(), 20_000L, 0L,
+                            List.of("OPT-A"), Map.of("aiExplanation", true))),
+                    null, null, Instant.now(), null, Instant.now()));
+            committedOrderId.set(order.id());
+        });
+        assertOrderMatches(committedOrderId.get(), 200_000L, 20_000L, 0L, 180_000L, "PROMOTION_ONLY", 1, 1, 1);
+
+        assertThatThrownBy(() -> txTemplate.executeWithoutResult(status -> {
+            var order = fixtures.insertOrder(buyer, new OrderSnapshot(
+                    OrderState.PAID,
+                    PaymentMethod.VNPAY,
+                    List.of(OrderLineSnapshot.exam(examB)),
+                    null, null, Instant.now(), null, Instant.now()));
+            jdbc.update("DELETE FROM commerce.purchase_order_unit WHERE order_id = ?", order.id());
+        })).isInstanceOf(Exception.class);
+
+        assertThat(countBy("commerce.purchase_order_line", "exam_id", examB.examId())).isZero();
     }
 
     private enum TeardownMode {

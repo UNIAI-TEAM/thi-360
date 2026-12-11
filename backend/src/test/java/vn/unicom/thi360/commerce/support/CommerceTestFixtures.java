@@ -3,6 +3,10 @@ package vn.unicom.thi360.commerce.support;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
+import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -14,7 +18,10 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
@@ -59,6 +66,7 @@ public class CommerceTestFixtures {
     private final CatalogLookup catalogLookup;
     private final PromotionRepository promotionRepository;
     private final TestSecuritySupport securitySupport;
+    private final PlatformTransactionManager transactionManager;
 
     private final List<UUID> userIds = new ArrayList<>();
     private final List<UUID> examIds = new ArrayList<>();
@@ -73,11 +81,22 @@ public class CommerceTestFixtures {
             CatalogLookup catalogLookup,
             PromotionRepository promotionRepository,
             TestSecuritySupport securitySupport) {
+        this(jdbc, mapper, catalogLookup, promotionRepository, securitySupport, null);
+    }
+
+    public CommerceTestFixtures(
+            JdbcTemplate jdbc,
+            ObjectMapper mapper,
+            CatalogLookup catalogLookup,
+            PromotionRepository promotionRepository,
+            TestSecuritySupport securitySupport,
+            PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.catalogLookup = catalogLookup;
         this.promotionRepository = promotionRepository;
         this.securitySupport = securitySupport;
+        this.transactionManager = transactionManager;
     }
 
     public LearnerAccount createLearner() {
@@ -363,7 +382,7 @@ public class CommerceTestFixtures {
         UUID voucherId = voucher == null ? null : voucher.id();
         String voucherCode = voucher == null ? null : voucher.code();
 
-        runInTx(jdbc, () -> {
+        runInTx(jdbc, transactionManager, () -> {
             jdbc.update("""
                     INSERT INTO commerce.purchase_order
                         (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
@@ -775,9 +794,54 @@ public class CommerceTestFixtures {
     }
 
     private static void runInTx(JdbcTemplate jdbc, Runnable action) {
+        runInTx(jdbc, null, action);
+    }
+
+    private static void runInTx(JdbcTemplate jdbc, PlatformTransactionManager transactionManager, Runnable action) {
+        if (transactionManager != null) {
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> action.run());
+            return;
+        }
         DataSource dataSource = Objects.requireNonNull(jdbc.getDataSource(), "JdbcTemplate has no DataSource");
-        TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
-        tx.executeWithoutResult(status -> action.run());
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            executeInsideActiveTransaction(dataSource, action);
+            return;
+        }
+        new TransactionTemplate(new DataSourceTransactionManager(dataSource))
+                .executeWithoutResult(status -> action.run());
+    }
+
+    private static void executeInsideActiveTransaction(DataSource dataSource, Runnable action) {
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            Savepoint savepoint = connection.getAutoCommit() ? null : connection.setSavepoint();
+            try {
+                action.run();
+                if (savepoint != null) {
+                    releaseSavepointQuietly(connection, savepoint);
+                }
+            } catch (Throwable ex) {
+                if (savepoint != null) {
+                    try {
+                        connection.rollback(savepoint);
+                    } catch (SQLException rollbackEx) {
+                        ex.addSuppressed(rollbackEx);
+                    }
+                }
+                throw ex;
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Cannot participate in active transaction", ex);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    private static void releaseSavepointQuietly(Connection connection, Savepoint savepoint) throws SQLException {
+        try {
+            connection.releaseSavepoint(savepoint);
+        } catch (SQLFeatureNotSupportedException ignored) {
+        }
     }
 
     public static void deleteStubOrder(JdbcTemplate jdbc, UUID orderId) {

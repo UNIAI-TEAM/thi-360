@@ -46,7 +46,8 @@ class OrderLineConstraintsIT extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
+        fixtures = new CommerceTestFixtures(
+                jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport, txManager);
     }
 
     @AfterEach
