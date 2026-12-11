@@ -76,6 +76,16 @@ class IdentityMaskTest {
                         "Em là Nguyễn Văn Ẩn, ẩn mình trong bài.",
                         "Em là [đã ẩn], [đã ẩn] mình trong bài."),
                 Arguments.of(
+                        "Existing placeholder in input is not masked inside when username matches inner word",
+                        new MaskIdentity("Nguyễn Văn Ẩn", "an@example.com", "ẩn"),
+                        "[đã ẩn]; ẩn",
+                        "[đã ẩn]; [đã ẩn]"),
+                Arguments.of(
+                        "Existing NFD placeholder in input is preserved when username matches first inner word",
+                        new MaskIdentity("Nguyễn Văn Đã", "da@example.com", "đã"),
+                        Normalizer.normalize("[đã ẩn]; đã", Normalizer.Form.NFD),
+                        "[đã ẩn]; [đã ẩn]"),
+                Arguments.of(
                         "Rejected overlapping prefix does not skip valid whole-word match immediately after",
                         new MaskIdentity("an an", null, null),
                         "ban an an",

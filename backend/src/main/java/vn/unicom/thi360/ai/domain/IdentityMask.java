@@ -27,6 +27,7 @@ public final class IdentityMask {
 
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFC);
         boolean[] masked = new boolean[normalized.length()];
+        markExistingPlaceholders(normalized, masked);
         List<Span> spans = new ArrayList<>();
 
         for (Target target : targets) {
@@ -66,6 +67,15 @@ public final class IdentityMask {
         }
         out.append(normalized, cursor, normalized.length());
         return out.toString();
+    }
+
+    private static void markExistingPlaceholders(String normalized, boolean[] masked) {
+        int index = normalized.indexOf(REPLACEMENT);
+        while (index >= 0) {
+            int end = index + REPLACEMENT.length();
+            Arrays.fill(masked, index, end, true);
+            index = normalized.indexOf(REPLACEMENT, end);
+        }
     }
 
     private static List<Target> collectTargets(MaskIdentity id) {

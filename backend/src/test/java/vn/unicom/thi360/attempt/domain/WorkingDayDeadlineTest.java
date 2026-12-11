@@ -45,20 +45,30 @@ class WorkingDayDeadlineTest {
                         1,
                         "2026-12-07T23:30:00+07:00"),
                 Arguments.of(
-                        "Friday 00:00 + 1 -> Monday 00:00",
+                        "Friday 00:00 + 1 -> Saturday 00:00 (24h of Friday complete)",
                         "2026-12-04T00:00:00+07:00",
                         1,
-                        "2026-12-07T00:00:00+07:00"),
+                        "2026-12-05T00:00:00+07:00"),
+                Arguments.of(
+                        "Friday 00:00:01 + 1 -> Monday 00:00:01 (remaining 1s spills into Monday)",
+                        "2026-12-04T00:00:01+07:00",
+                        1,
+                        "2026-12-07T00:00:01+07:00"),
+                Arguments.of(
+                        "Friday 00:00 + 2 -> Tuesday 00:00",
+                        "2026-12-04T00:00:00+07:00",
+                        2,
+                        "2026-12-08T00:00:00+07:00"),
                 Arguments.of(
                         "Saturday 00:00 + 1 -> Tuesday 00:00",
                         "2026-12-05T00:00:00+07:00",
                         1,
                         "2026-12-08T00:00:00+07:00"),
                 Arguments.of(
-                        "Monday 00:00 + 5 -> next Monday 00:00",
+                        "Monday 00:00 + 5 -> Saturday 00:00 (120h of Mon-Fri complete)",
                         "2026-12-07T00:00:00+07:00",
                         5,
-                        "2026-12-14T00:00:00+07:00"),
+                        "2026-12-12T00:00:00+07:00"),
                 Arguments.of(
                         "UTC Friday 18:00 (= VN Saturday 01:00) + 3 -> VN Thursday 00:00",
                         "2026-12-04T18:00:00Z",
@@ -98,6 +108,21 @@ class WorkingDayDeadlineTest {
         Instant expected = OffsetDateTime.parse(expectedIso).toInstant();
 
         assertThat(WorkingDayDeadline.due(start, workingDays, VN)).isEqualTo(expected);
+    }
+
+    @Test
+    void fridayMidnightPlusOneIsOverdueOnSaturday() {
+        Instant start = OffsetDateTime.parse("2026-12-04T00:00:00+07:00").toInstant();
+        Instant due = WorkingDayDeadline.due(start, 1, VN);
+
+        Instant saturdayMidnight = OffsetDateTime.parse("2026-12-05T00:00:00+07:00").toInstant();
+        Instant saturdayJustAfter = OffsetDateTime.parse("2026-12-05T00:00:01+07:00").toInstant();
+        Instant saturdayTenAm = OffsetDateTime.parse("2026-12-05T10:00:00+07:00").toInstant();
+
+        assertThat(due).isEqualTo(saturdayMidnight);
+        assertThat(saturdayMidnight.isAfter(due)).isFalse();
+        assertThat(saturdayJustAfter.isAfter(due)).isTrue();
+        assertThat(saturdayTenAm.isAfter(due)).isTrue();
     }
 
     @Test
