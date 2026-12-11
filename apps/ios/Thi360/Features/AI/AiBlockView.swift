@@ -3,6 +3,8 @@ import SwiftUI
 struct AiBlockView<Content: Equatable & Sendable, BodyContent: View, HeaderAction: View>: View {
     let state: AiBlockState<Content>
     let title: String
+    var titleBadge: String? = nil
+    var titleBadgeProbeId: String? = nil
     let locale: AppLocale
     var isOpen: Bool = true
     var showNoBenefitCard: Bool = false
@@ -21,6 +23,8 @@ struct AiBlockView<Content: Equatable & Sendable, BodyContent: View, HeaderActio
     init(
         state: AiBlockState<Content>,
         title: String,
+        titleBadge: String? = nil,
+        titleBadgeProbeId: String? = nil,
         locale: AppLocale,
         isOpen: Bool = true,
         showNoBenefitCard: Bool = false,
@@ -34,6 +38,8 @@ struct AiBlockView<Content: Equatable & Sendable, BodyContent: View, HeaderActio
     ) {
         self.state = state
         self.title = title
+        self.titleBadge = titleBadge
+        self.titleBadgeProbeId = titleBadgeProbeId
         self.locale = locale
         self.isOpen = isOpen
         self.showNoBenefitCard = showNoBenefitCard
@@ -105,6 +111,20 @@ struct AiBlockView<Content: Equatable & Sendable, BodyContent: View, HeaderActio
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                         .resultProbe(id: "\(probePrefix).title", label: title)
+                }
+
+                if let titleBadge, !titleBadge.isEmpty {
+                    let badgeId = titleBadgeProbeId ?? "\(probePrefix).titleBadge"
+                    Text(titleBadge)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.textSecondaryColor)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(palette.bgSubtleColor))
+                        .overlay(Capsule().strokeBorder(palette.borderColor, lineWidth: 1))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier(badgeId)
+                        .resultProbe(id: badgeId, label: titleBadge, value: "neutral")
                 }
 
                 if state.isUpdatingPrevious {

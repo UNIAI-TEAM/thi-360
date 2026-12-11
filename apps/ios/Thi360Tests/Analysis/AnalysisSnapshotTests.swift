@@ -405,6 +405,9 @@ final class AnalysisSnapshotTests: XCTestCase {
             XCTAssertNotNil(sSink.nodes["analysis.progress.trend"])
             XCTAssertNotNil(sSink.nodes["analysis.commentary.trend"])
             XCTAssertNotNil(sSink.nodes["analysis.commentary.priority.0.practicePlan"])
+            XCTAssertNil(sSink.nodes["analysis.commentary.preliminaryBadge"])
+            XCTAssertNil(sSink.nodes["analysis.commentary.preliminarySubtitle"])
+            XCTAssertNil(sSink.nodes["analysis.commentary.preliminaryNotesHeading"])
             if locale == .vi {
                 XCTAssertEqual(sSink.nodes["analysis.stats.topic.BAI-HS.level"]?.label, "Khá · 72% (khoảng 52–86%)")
                 XCTAssertEqual(
@@ -629,6 +632,9 @@ final class AnalysisSnapshotTests: XCTestCase {
         XCTAssertNil(legacyShot.sink.nodes["analysis.progress.trend"])
         XCTAssertNil(legacyShot.sink.nodes["analysis.commentary.trend"])
         XCTAssertNil(legacyShot.sink.nodes["analysis.commentary.priority.0.practicePlan"])
+        XCTAssertNil(legacyShot.sink.nodes["analysis.commentary.preliminaryBadge"])
+        XCTAssertNil(legacyShot.sink.nodes["analysis.commentary.preliminarySubtitle"])
+        XCTAssertNil(legacyShot.sink.nodes["analysis.commentary.preliminaryNotesHeading"])
         XCTAssertFalse(
             legacyShot.sink.allRecordedStrings.contains {
                 $0.range(of: #"(?<![0-9])0%"#, options: .regularExpression) != nil
@@ -798,6 +804,308 @@ final class AnalysisSnapshotTests: XCTestCase {
                 )
             }
         }
+    }
+
+    private func englishPreliminaryCommentaryOutput() -> AiOutput<AnalysisCommentaryContent> {
+        let content = AnalysisCommentaryContent(
+            summary: "Preliminary commentary based on 1 attempt: you answered 9/17 questions correctly (53%), completed 15/17, and left 2 blank. Limits went well while Arithmetic Progression had more mistakes.",
+            priorities: [],
+            strengths: [],
+            notEnoughData: AnalysisCommentaryNotEnoughData(
+                whatIsMissing: "28 more new questions and 2 more attempts are needed for an official Mathematics evaluation.",
+                recommendedNextStep: "Complete 2 more full Mathematics attempts."
+            ),
+            trend: nil,
+            preliminary: true,
+            preliminaryNotes: [
+                AnalysisCommentaryPreliminaryNote(
+                    targetKind: .topic,
+                    targetId: "00000000-0000-7000-8300-000000000102",
+                    targetName: "Arithmetic Progression",
+                    group: .lower,
+                    focus: "Arithmetic Progression had the lowest early result in this attempt.",
+                    evidence: "2/6 correct (33%), 4 wrong, across 1 attempt",
+                    observation: #"Mistakes occurred when finding the general term \(u_n = u_1 + (n - 1)d\)."#,
+                    nextAction: "Review the 4 incorrect questions from this attempt, then complete another Mathematics test."
+                ),
+                AnalysisCommentaryPreliminaryNote(
+                    targetKind: .topic,
+                    targetId: "00000000-0000-7000-8300-000000000103",
+                    targetName: "Limits",
+                    group: .higher,
+                    focus: "Limits had the highest early accuracy in this attempt.",
+                    evidence: "5/6 correct (83%), 1 wrong, across 1 attempt",
+                    observation: "Sequence limit questions were all correct; the single mistake was on a one-sided function limit.",
+                    nextAction: "Keep practicing steadily and pay attention to one-sided limits."
+                )
+            ]
+        )
+        return AiOutput(
+            id: "a3b2c1d0-0000-4000-8000-000000000301",
+            createdAt: FlexibleISO8601DateTranscoder.parse("2026-12-11T03:15:00Z"),
+            createdAtRaw: "2026-12-11T03:15:00Z",
+            content: content,
+            underReview: false
+        )
+    }
+
+    private func mixedStandardCommentaryOutput(locale: AppLocale) -> AiOutput<AnalysisCommentaryContent> {
+        let content: AnalysisCommentaryContent = locale == .en
+            ? AnalysisCommentaryContent(
+                summary: "Mathematics has enough data for an official review, while English has early results.",
+                priorities: [
+                    AnalysisCommentaryPriority(
+                        targetKind: .topic,
+                        targetId: "00000000-0000-7000-8300-000000000102",
+                        focus: "Arithmetic Progression",
+                        evidence: "10/25 correct across 3 attempts.",
+                        observation: "Miscounts the step index.",
+                        whyPriority: "Marked Needs work in Mathematics.",
+                        nextAction: "Write out the formula before substituting.",
+                        selfCheck: "Verify the 5th term with d = 3."
+                    )
+                ],
+                strengths: [],
+                notEnoughData: nil,
+                trend: "Across 4 attempts, accuracy moved up by +12 percentage points.",
+                preliminary: false,
+                preliminaryNotes: [
+                    AnalysisCommentaryPreliminaryNote(
+                        targetKind: .subject,
+                        targetId: "00000000-0000-7000-8200-000000000203",
+                        targetName: "English",
+                        group: .lower,
+                        focus: "Early results for English.",
+                        evidence: "4/10 correct (40%), 6 wrong, across 1 attempt",
+                        observation: "Most mistakes were in reading comprehension.",
+                        nextAction: "Complete 2 more attempts including English."
+                    )
+                ]
+            )
+            : AnalysisCommentaryContent(
+                summary: "Môn Toán học đã đủ dữ liệu đánh giá chính thức, còn môn Tiếng Anh mới có kết quả bước đầu.",
+                priorities: [
+                    AnalysisCommentaryPriority(
+                        targetKind: .topic,
+                        targetId: "00000000-0000-7000-8300-000000000102",
+                        focus: "Cấp số cộng",
+                        evidence: "Đúng 10/25 câu qua 3 lượt làm.",
+                        observation: "Hay nhầm chỉ số số hạng.",
+                        whyPriority: "Thuộc nhãn Cần củng cố ở môn Toán học.",
+                        nextAction: "Viết rõ công thức trước khi thay số.",
+                        selfCheck: "Kiểm lại số hạng thứ 5 với d = 3."
+                    )
+                ],
+                strengths: [],
+                notEnoughData: nil,
+                trend: "Qua 4 lượt làm, tỷ lệ đúng tăng +12 điểm %.",
+                preliminary: false,
+                preliminaryNotes: [
+                    AnalysisCommentaryPreliminaryNote(
+                        targetKind: .subject,
+                        targetId: "00000000-0000-7000-8200-000000000203",
+                        targetName: "Tiếng Anh",
+                        group: .lower,
+                        focus: "Kết quả bước đầu môn Tiếng Anh.",
+                        evidence: "Đúng 4/10 câu (40%), sai 6 câu, qua 1 lượt làm",
+                        observation: "Sai chủ yếu ở phần đọc hiểu.",
+                        nextAction: "Làm thêm 2 lượt có môn Tiếng Anh."
+                    )
+                ]
+            )
+
+        return AiOutput(
+            id: "a3b2c1d0-0000-4000-8000-000000000302",
+            createdAt: FlexibleISO8601DateTranscoder.parse("2026-12-11T03:20:00Z"),
+            createdAtRaw: "2026-12-11T03:20:00Z",
+            content: content,
+            underReview: false
+        )
+    }
+
+    func testCr3PreliminaryAndMixedCommentarySnapshotsInLightDarkViAndEn() throws {
+        let notEnoughModel = try decodeAnalysisFixture("practice-analysis-200-not-enough.json")
+        let subjectEnoughModel = try decodeCr1Analysis("subject-enough.json")
+        let viPreliminaryOutput = try decodeCr1Commentary("commentary-v3-preliminary.json")
+        let commentaryV2 = try decodeCr1Commentary("commentary-v2.json")
+        let commentarySize = CGSize(width: 390, height: 1500)
+
+        for locale in [AppLocale.vi, AppLocale.en] {
+            let preliminaryOutput = locale == .vi ? viPreliminaryOutput : englishPreliminaryCommentaryOutput()
+            let vmPreliminary = AnalysisViewModel(api: StubAnalysisAPI())
+            vmPreliminary.setStateForTesting(
+                AnalysisViewState(
+                    loadState: .loaded(value: notEnoughModel, stale: false),
+                    selectedKindCode: "HSA",
+                    selectedSubjectItemId: nil,
+                    selectedRange: .d90,
+                    commentaryState: .ready(output: preliminaryOutput)
+                )
+            )
+            let preliminaryScreen = AnalysisScreen(
+                viewModel: vmPreliminary,
+                locale: locale,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                fixedContentWidth: 310,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            )
+
+            let prelimLight = try captureSnapshot(
+                name: "cr3-commentary-preliminary-\(locale.rawValue)-light",
+                view: preliminaryScreen,
+                size: commentarySize,
+                style: .light,
+                palette: .defaultLight,
+                statusPalette: .light
+            )
+            let prelimDark = try captureSnapshot(
+                name: "cr3-commentary-preliminary-\(locale.rawValue)-dark",
+                view: preliminaryScreen,
+                size: commentarySize,
+                style: .dark,
+                palette: .defaultDark,
+                statusPalette: .dark
+            )
+            XCTAssertNotEqual(prelimLight.png, prelimDark.png)
+
+            let pSink = prelimLight.sink
+            let badgeNode = try XCTUnwrap(pSink.nodes["analysis.commentary.preliminaryBadge"])
+            XCTAssertEqual(badgeNode.value, "neutral")
+            let subtitleNode = try XCTUnwrap(pSink.nodes["analysis.commentary.preliminarySubtitle"])
+            let summaryNode = try XCTUnwrap(pSink.nodes["analysis.commentary.summary"])
+            let headingNode = try XCTUnwrap(pSink.nodes["analysis.commentary.preliminaryNotesHeading"])
+            let note0Title = try XCTUnwrap(pSink.nodes["analysis.commentary.preliminaryNote.0.targetName"])
+            let note0Focus = try XCTUnwrap(pSink.nodes["analysis.commentary.preliminaryNote.0.focus"])
+            let note0Evidence = try XCTUnwrap(pSink.nodes["analysis.commentary.preliminaryNote.0.evidence"])
+            let note0Observation = try XCTUnwrap(pSink.nodes["analysis.commentary.preliminaryNote.0.observation"])
+            let note0NextAction = try XCTUnwrap(pSink.nodes["analysis.commentary.preliminaryNote.0.nextAction"])
+            let note1Title = try XCTUnwrap(pSink.nodes["analysis.commentary.preliminaryNote.1.targetName"])
+            let note1Evidence = try XCTUnwrap(pSink.nodes["analysis.commentary.preliminaryNote.1.evidence"])
+            let missingNode = try XCTUnwrap(pSink.nodes["analysis.commentary.whatIsMissing"])
+
+            XCTAssertFalse(note0Focus.label.isEmpty)
+            XCTAssertLessThan(subtitleNode.frame.minY, summaryNode.frame.minY)
+            XCTAssertLessThan(summaryNode.frame.minY, headingNode.frame.minY)
+            XCTAssertLessThan(headingNode.frame.minY, note0Title.frame.minY)
+            XCTAssertLessThan(note0Title.frame.minY, note1Title.frame.minY)
+            XCTAssertLessThan(note1Title.frame.minY, missingNode.frame.minY)
+
+            if locale == .vi {
+                XCTAssertEqual(badgeNode.label, "Sơ bộ")
+                XCTAssertEqual(subtitleNode.label, "Dựa trên kết quả đã làm, chưa đủ dữ liệu để đánh giá chính thức.")
+                XCTAssertEqual(headingNode.label, "Nhận xét sơ bộ")
+                XCTAssertEqual(note0Title.label, "Cấp số cộng")
+                XCTAssertEqual(note0Evidence.label, "Kết quả: Đúng 2/6 câu (33%), sai 4 câu, qua 1 lượt làm")
+                XCTAssertTrue(note0Observation.label.hasPrefix("Quan sát: "))
+                XCTAssertTrue(note0NextAction.label.hasPrefix("Nên làm: "))
+                XCTAssertEqual(note1Title.label, "Giới hạn")
+                XCTAssertEqual(note1Evidence.label, "Kết quả: Đúng 5/6 câu (83%), sai 1 câu, qua 1 lượt làm")
+            } else {
+                XCTAssertEqual(badgeNode.label, "Preliminary")
+                XCTAssertEqual(subtitleNode.label, "Based on your results so far; not enough data for a full evaluation yet.")
+                XCTAssertEqual(headingNode.label, "Preliminary notes")
+                XCTAssertEqual(note0Title.label, "Arithmetic Progression")
+                XCTAssertEqual(note0Evidence.label, "Result: 2/6 correct (33%), 4 wrong, across 1 attempt")
+                XCTAssertTrue(note0Observation.label.hasPrefix("Observation: "))
+                XCTAssertTrue(note0NextAction.label.hasPrefix("Next step: "))
+                XCTAssertEqual(note1Title.label, "Limits")
+                let commentaryStrings = pSink.nodes
+                    .filter { $0.key.hasPrefix("analysis.commentary.") }
+                    .map(\.value.label)
+                    .joined(separator: " ")
+                XCTAssertFalse(
+                    Self.containsVietnameseDiacritics(commentaryStrings),
+                    "English preliminary commentary leaked Vietnamese text: \(commentaryStrings)"
+                )
+            }
+
+            let vmMixed = AnalysisViewModel(api: StubAnalysisAPI())
+            vmMixed.setStateForTesting(
+                AnalysisViewState(
+                    loadState: .loaded(value: subjectEnoughModel, stale: false),
+                    selectedKindCode: "HSA",
+                    selectedSubjectItemId: "00000000-0000-7000-8200-000000000201",
+                    selectedRange: .d90,
+                    commentaryState: .ready(output: mixedStandardCommentaryOutput(locale: locale))
+                )
+            )
+            let mixedScreen = AnalysisScreen(
+                viewModel: vmMixed,
+                locale: locale,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                fixedContentWidth: 310,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            )
+
+            let mixedLight = try captureSnapshot(
+                name: "cr3-commentary-mixed-\(locale.rawValue)-light",
+                view: mixedScreen,
+                size: CGSize(width: 390, height: 1800),
+                style: .light,
+                palette: .defaultLight,
+                statusPalette: .light
+            )
+            let mixedDark = try captureSnapshot(
+                name: "cr3-commentary-mixed-\(locale.rawValue)-dark",
+                view: mixedScreen,
+                size: CGSize(width: 390, height: 1800),
+                style: .dark,
+                palette: .defaultDark,
+                statusPalette: .dark
+            )
+            XCTAssertNotEqual(mixedLight.png, mixedDark.png)
+
+            let mSink = mixedLight.sink
+            XCTAssertNil(mSink.nodes["analysis.commentary.preliminaryBadge"])
+            XCTAssertNil(mSink.nodes["analysis.commentary.preliminarySubtitle"])
+            let mixedSummary = try XCTUnwrap(mSink.nodes["analysis.commentary.summary"])
+            let mixedPriority = try XCTUnwrap(mSink.nodes["analysis.commentary.priority.0.focus"])
+            let mixedNotesHeading = try XCTUnwrap(mSink.nodes["analysis.commentary.preliminaryNotesHeading"])
+            let mixedNoteTitle = try XCTUnwrap(mSink.nodes["analysis.commentary.preliminaryNote.0.targetName"])
+            let mixedTrend = try XCTUnwrap(mSink.nodes["analysis.commentary.trend"])
+
+            XCTAssertLessThan(mixedSummary.frame.minY, mixedPriority.frame.minY)
+            XCTAssertLessThan(mixedPriority.frame.minY, mixedNotesHeading.frame.minY)
+            XCTAssertLessThan(mixedNotesHeading.frame.minY, mixedNoteTitle.frame.minY)
+            XCTAssertLessThan(mixedNoteTitle.frame.minY, mixedTrend.frame.minY)
+        }
+
+        let vmUpdatingOld = AnalysisViewModel(api: StubAnalysisAPI())
+        vmUpdatingOld.setStateForTesting(
+            AnalysisViewState(
+                loadState: .loaded(value: subjectEnoughModel, stale: false),
+                selectedKindCode: "HSA",
+                selectedSubjectItemId: "00000000-0000-7000-8200-000000000201",
+                selectedRange: .d90,
+                commentaryState: .generating(previous: commentaryV2)
+            )
+        )
+        let updatingOldShot = try captureSnapshot(
+            name: "cr3-commentary-updating-previous-vi-light",
+            view: AnalysisScreen(
+                viewModel: vmUpdatingOld,
+                locale: .vi,
+                showsNavigationTitle: false,
+                autoLoadOnAppear: false,
+                fixedContentWidth: 310,
+                onOpenPrepare: { _ in },
+                onOpenReviewItem: { _, _ in },
+                onOpenStorefront: { _ in }
+            ),
+            size: commentarySize,
+            style: .light,
+            palette: .defaultLight,
+            statusPalette: .light
+        )
+        XCTAssertNil(updatingOldShot.sink.nodes["analysis.commentary.preliminaryBadge"])
+        XCTAssertNil(updatingOldShot.sink.nodes["analysis.commentary.preliminarySubtitle"])
+        XCTAssertNotNil(updatingOldShot.sink.nodes["analysis.commentary.updatingBadge"])
     }
 
     private func captureSnapshot<V: View>(
