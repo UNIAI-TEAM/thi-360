@@ -24,6 +24,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import vn.unicom.thi360.ai.application.task.LeasedTaskWriter.FailedTask;
 import vn.unicom.thi360.ai.application.task.LeasedTaskWriter.OutputDraft;
 import vn.unicom.thi360.ai.application.task.LeasedTaskWriter.ReserveOutcome;
 import vn.unicom.thi360.ai.application.task.MediaStepCoordinator.MediaStepPayload;
@@ -238,13 +239,13 @@ public class AiTaskWorker implements DisposableBean {
         StoredAiConfig config = configRepository.load();
         Optional<ResolvedTarget> resolvedTarget = targetResolver.resolve(config, kind.connectionRole());
         if (resolvedTarget.isEmpty()) {
-            leasedWriter.failTask(token, task.feature(), Failure.PROVIDER_UNAVAILABLE, Instant.now(clock));
+            failTask(token, task, Failure.PROVIDER_UNAVAILABLE, Instant.now(clock));
             return;
         }
 
         MediaStepPayload payload = mediaCoordinator.loadMediaStepPayload(task);
         if (payload instanceof MediaStepPayload.SourceUnavailable) {
-            leasedWriter.failTask(token, task.feature(), Failure.SOURCE_UNAVAILABLE, Instant.now(clock));
+            failTask(token, task, Failure.SOURCE_UNAVAILABLE, Instant.now(clock));
             return;
         }
 
@@ -252,7 +253,7 @@ public class AiTaskWorker implements DisposableBean {
         ResolvedTarget target = resolvedTarget.get();
         ModelGateway gateway = modelGatewayProvider.getIfAvailable();
         if (gateway == null) {
-            leasedWriter.failTask(token, task.feature(), Failure.PROVIDER_UNAVAILABLE, Instant.now(clock));
+            failTask(token, task, Failure.PROVIDER_UNAVAILABLE, Instant.now(clock));
             return;
         }
 
@@ -272,7 +273,7 @@ public class AiTaskWorker implements DisposableBean {
                 return;
             }
             if (reserved instanceof ReserveOutcome.BudgetExhausted) {
-                leasedWriter.failTask(token, task.feature(), lastFailure, Instant.now(clock));
+                failTask(token, task, lastFailure, Instant.now(clock));
                 return;
             }
 
@@ -290,7 +291,7 @@ public class AiTaskWorker implements DisposableBean {
                 if (text == null || text.isBlank()) {
                     modelCallRepository.recordResult(
                             call.callId(), "INVALID_RESULT", effectiveModel, ok.usage(), null, null, finishedAt);
-                    leasedWriter.failTask(token, task.feature(), Failure.INVALID_RESULT, finishedAt);
+                    failTask(token, task, Failure.INVALID_RESULT, finishedAt);
                     return;
                 }
                 modelCallRepository.recordResult(
@@ -306,7 +307,7 @@ public class AiTaskWorker implements DisposableBean {
                 Failure mapped = "INVALID_RESULT".equals(dbOutcome)
                         ? Failure.INVALID_RESULT
                         : Failure.PROVIDER_UNAVAILABLE;
-                leasedWriter.failTask(token, task.feature(), mapped, finishedAt);
+                failTask(token, task, mapped, finishedAt);
                 return;
             }
             CallOutcome.Retryable retryable = (CallOutcome.Retryable) outcome;
@@ -321,7 +322,7 @@ public class AiTaskWorker implements DisposableBean {
     private <C, O> void executeMainTask(TaskRow task, LeaseToken token, ExecutionHook hook) {
         Optional<TaskSpec<?, ?>> foundSpec = specRegistry.find(task.feature());
         if (foundSpec.isEmpty()) {
-            leasedWriter.failTask(token, task.feature(), Failure.PROVIDER_UNAVAILABLE, Instant.now(clock));
+            failTask(token, task, Failure.PROVIDER_UNAVAILABLE, Instant.now(clock));
             return;
         }
         TaskSpec<C, O> spec = (TaskSpec<C, O>) foundSpec.get();
@@ -329,13 +330,13 @@ public class AiTaskWorker implements DisposableBean {
         StoredAiConfig config = configRepository.load();
         Optional<ResolvedTarget> resolvedTarget = targetResolver.resolve(config, ConnectionRole.MAIN);
         if (resolvedTarget.isEmpty()) {
-            leasedWriter.failTask(token, task.feature(), Failure.PROVIDER_UNAVAILABLE, Instant.now(clock));
+            failTask(token, task, Failure.PROVIDER_UNAVAILABLE, Instant.now(clock));
             return;
         }
 
         Optional<C> loadedContext = spec.loadContext(task);
         if (loadedContext.isEmpty()) {
-            leasedWriter.failTask(token, task.feature(), Failure.SOURCE_UNAVAILABLE, Instant.now(clock));
+            failTask(token, task, Failure.SOURCE_UNAVAILABLE, Instant.now(clock));
             return;
         }
         C context = loadedContext.get();
@@ -349,7 +350,7 @@ public class AiTaskWorker implements DisposableBean {
             prep = mediaCoordinator.prepareForMainTask(spec.requiredMedia(context));
         }
         if (prep instanceof Preparation.SourceUnavailable) {
-            leasedWriter.failTask(token, task.feature(), Failure.SOURCE_UNAVAILABLE, Instant.now(clock));
+            failTask(token, task, Failure.SOURCE_UNAVAILABLE, Instant.now(clock));
             return;
         }
 
@@ -358,7 +359,7 @@ public class AiTaskWorker implements DisposableBean {
         ResolvedTarget target = resolvedTarget.get();
         ModelGateway gateway = modelGatewayProvider.getIfAvailable();
         if (gateway == null) {
-            leasedWriter.failTask(token, task.feature(), Failure.PROVIDER_UNAVAILABLE, Instant.now(clock));
+            failTask(token, task, Failure.PROVIDER_UNAVAILABLE, Instant.now(clock));
             return;
         }
 
@@ -379,7 +380,7 @@ public class AiTaskWorker implements DisposableBean {
                 return;
             }
             if (reserved instanceof ReserveOutcome.BudgetExhausted) {
-                leasedWriter.failTask(token, task.feature(), lastFailure, Instant.now(clock));
+                failTask(token, task, lastFailure, Instant.now(clock));
                 return;
             }
 
@@ -399,7 +400,7 @@ public class AiTaskWorker implements DisposableBean {
                             task.feature(), task.id(), abbreviate(invalid.reason()));
                     modelCallRepository.recordResult(
                             call.callId(), "INVALID_RESULT", effectiveModel, ok.usage(), null, null, finishedAt);
-                    leasedWriter.failTask(token, task.feature(), Failure.INVALID_RESULT, finishedAt);
+                    failTask(token, task, Failure.INVALID_RESULT, finishedAt);
                     return;
                 }
                 O output = ((ParseResult.Valid<O>) parsed).output();
@@ -407,7 +408,7 @@ public class AiTaskWorker implements DisposableBean {
                 if (contentMap == null || !ContentGuard.isSafeContent(contentMap)) {
                     modelCallRepository.recordResult(
                             call.callId(), "INVALID_RESULT", effectiveModel, ok.usage(), null, null, finishedAt);
-                    leasedWriter.failTask(token, task.feature(), Failure.INVALID_RESULT, finishedAt);
+                    failTask(token, task, Failure.INVALID_RESULT, finishedAt);
                     return;
                 }
                 modelCallRepository.recordResult(
@@ -436,7 +437,7 @@ public class AiTaskWorker implements DisposableBean {
                 Failure mapped = "INVALID_RESULT".equals(dbOutcome)
                         ? Failure.INVALID_RESULT
                         : Failure.PROVIDER_UNAVAILABLE;
-                leasedWriter.failTask(token, task.feature(), mapped, finishedAt);
+                failTask(token, task, mapped, finishedAt);
                 return;
             }
             CallOutcome.Retryable retryable = (CallOutcome.Retryable) outcome;
@@ -445,6 +446,15 @@ public class AiTaskWorker implements DisposableBean {
                     call.callId(), dbOutcome, null, null, retryable.httpStatus(), retryable.providerCode(), finishedAt);
             lastFailure = "TIMEOUT".equals(dbOutcome) ? Failure.TIMEOUT : Failure.PROVIDER_UNAVAILABLE;
         }
+    }
+
+    private void failTask(LeaseToken token, TaskRow task, Failure failure, Instant now) {
+        leasedWriter.failTask(token, task, failure, now, this::notifySpecFailed);
+    }
+
+    private void notifySpecFailed(FailedTask failed) {
+        specRegistry.find(failed.feature()).ifPresent(
+                spec -> spec.onFailed(failed.resultKey(), failed.subject(), failed.failure()));
     }
 
     private CallOutcome safeCall(ModelGateway gateway, ResolvedTarget target, ModelRequest request) {

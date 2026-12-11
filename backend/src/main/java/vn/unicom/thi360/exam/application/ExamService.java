@@ -31,6 +31,7 @@ import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.catalog.spi.CatalogStatus;
 import vn.unicom.thi360.exam.api.CreateExamRequest;
 import vn.unicom.thi360.exam.api.DuplicateExamRequest;
+import vn.unicom.thi360.exam.api.ExamAiEssayDraftResponse;
 import vn.unicom.thi360.exam.api.ExamCheckSummary;
 import vn.unicom.thi360.exam.api.ExamDetailResponse;
 import vn.unicom.thi360.exam.api.ExamOverviewRequest;
@@ -942,6 +943,21 @@ public class ExamService {
                 .after(after)
                 .build());
         return getExamDetail(examId);
+    }
+
+    @Transactional
+    public ExamAiEssayDraftResponse setAiEssayDraft(UUID examId, boolean enabled) {
+        Exam exam = examRepository.findByIdAndDeletedAtIsNullForUpdate(examId)
+                .orElseThrow(() -> examNotFound(examId));
+        boolean before = exam.isAiEssayDraft();
+        exam.setAiEssayDraft(enabled);
+        examRepository.flush();
+        auditRecorder.record(AuditEvent.builder("EXAM", "EXAM_AI_ESSAY_DRAFT_CHANGED")
+                .target("EXAM", exam.getId().toString(), exam.getCode())
+                .before(Map.of("aiEssayDraft", before))
+                .after(Map.of("aiEssayDraft", enabled))
+                .build());
+        return new ExamAiEssayDraftResponse(exam.isAiEssayDraft());
     }
 
     /** Update overview numbers without replacing configured blocks or quotas. */
@@ -1966,7 +1982,8 @@ public class ExamService {
                 exam.getInstructions(),
                 doc.parts(),
                 versions,
-                exam.getRevision() == null ? 0L : exam.getRevision());
+                exam.getRevision() == null ? 0L : exam.getRevision(),
+                exam.isAiEssayDraft());
     }
 
     private String subjectCodeOf(UUID subjectItemId) {

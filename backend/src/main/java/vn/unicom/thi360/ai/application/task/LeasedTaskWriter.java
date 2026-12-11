@@ -67,6 +67,9 @@ public class LeasedTaskWriter {
         public static final CompleteResult LOST_LEASE = new CompleteResult(false, false, null);
     }
 
+    public record FailedTask(
+            TaskFeature feature, String resultKey, Map<String, Object> subject, Failure failure) {}
+
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final AiTaskRecorder aiTaskRecorder;
@@ -390,6 +393,27 @@ public class LeasedTaskWriter {
     }
 
     public int failTask(LeaseToken token, TaskFeature feature, Failure failure, Instant now) {
+        return failTask(token, feature, null, null, failure, now, null);
+    }
+
+    public int failTask(
+            LeaseToken token,
+            TaskRow task,
+            Failure failure,
+            Instant now,
+            Consumer<FailedTask> onFailed) {
+        Objects.requireNonNull(task, "task must not be null");
+        return failTask(token, task.feature(), task.resultKey(), task.subject(), failure, now, onFailed);
+    }
+
+    private int failTask(
+            LeaseToken token,
+            TaskFeature feature,
+            String resultKey,
+            Map<String, Object> subject,
+            Failure failure,
+            Instant now,
+            Consumer<FailedTask> onFailed) {
         Objects.requireNonNull(token, "token must not be null");
         Objects.requireNonNull(feature, "feature must not be null");
         Objects.requireNonNull(failure, "failure must not be null");
@@ -424,10 +448,17 @@ public class LeasedTaskWriter {
                         toAuditFailure(failure));
             }
 
+            if (onFailed != null
+                    && feature != TaskFeature.IMAGE_DESCRIPTION
+                    && feature != TaskFeature.AUDIO_TRANSCRIPT
+                    && resultKey != null) {
+                onFailed.accept(new FailedTask(feature, resultKey, subject == null ? Map.of() : subject, failure));
+            }
+
             if (feature == TaskFeature.IMAGE_DESCRIPTION || feature == TaskFeature.AUDIO_TRANSCRIPT) {
                 List<WaitingTask> waiters = jdbcTemplate.query(
                         """
-                        SELECT w.task_id, t.feature, t.lease_epoch
+                        SELECT w.task_id, t.feature, t.lease_epoch, t.result_key, t.subject::text AS subject_json
                         FROM ai.task_wait w
                         JOIN ai.task t ON t.id = w.task_id
                         WHERE w.step_id = ?
@@ -437,7 +468,9 @@ public class LeasedTaskWriter {
                         (rs, rowNum) -> new WaitingTask(
                                 rs.getObject("task_id", UUID.class),
                                 TaskFeature.valueOf(rs.getString("feature")),
-                                rs.getLong("lease_epoch")),
+                                rs.getLong("lease_epoch"),
+                                rs.getString("result_key"),
+                                readJsonMap(rs.getString("subject_json"))),
                         token.taskId());
 
                 jdbcTemplate.update("DELETE FROM ai.task_wait WHERE step_id = ?", token.taskId());
@@ -465,6 +498,10 @@ public class LeasedTaskWriter {
                                     AiTask.State.FAILED,
                                     queuedFailureAuditVersion(waiter.leaseEpoch()),
                                     toAuditFailure(failure));
+                        }
+                        if (onFailed != null && waiter.resultKey() != null) {
+                            onFailed.accept(new FailedTask(
+                                    waiter.feature(), waiter.resultKey(), waiter.subject(), failure));
                         }
                     }
                 }
@@ -525,6 +562,7 @@ public class LeasedTaskWriter {
         return switch (feature) {
             case EXPLANATION -> AiTask.Feature.EXPLANATION;
             case STRENGTH_WEAKNESS -> AiTask.Feature.STRENGTH_WEAKNESS;
+            case ESSAY_DRAFT -> AiTask.Feature.ESSAY_DRAFT;
             case IMAGE_DESCRIPTION, AUDIO_TRANSCRIPT -> null;
         };
     }
@@ -558,7 +596,25 @@ public class LeasedTaskWriter {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> readJsonMap(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Map.of();
+        }
+        try {
+            Map<String, Object> parsed = objectMapper.readValue(raw, Map.class);
+            return parsed == null ? Map.of() : parsed;
+        } catch (JsonProcessingException ex) {
+            return Map.of();
+        }
+    }
+
     private record TaskLeaseSnapshot(String state, long leaseEpoch, int callsSent) {}
 
-    private record WaitingTask(UUID taskId, TaskFeature feature, long leaseEpoch) {}
+    private record WaitingTask(
+            UUID taskId,
+            TaskFeature feature,
+            long leaseEpoch,
+            String resultKey,
+            Map<String, Object> subject) {}
 }

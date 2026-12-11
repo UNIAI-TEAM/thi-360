@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import vn.unicom.thi360.ai.domain.AiBlockState;
+import vn.unicom.thi360.ai.domain.Failure;
 import vn.unicom.thi360.ai.domain.MediaAssetRef;
 import vn.unicom.thi360.ai.domain.MediaTexts;
 import vn.unicom.thi360.ai.domain.ModelRequest;
@@ -74,6 +75,8 @@ public interface TaskSpec<C, O> {
     boolean stillCurrent(TaskRow row);
 
     default void onPublished(TaskRow row, UUID outputId, O output) {}
+
+    default void onFailed(String resultKey, Map<String, Object> subject, Failure failure) {}
 
     default Optional<AiBlockState.Output> findShowablePrevious(C context, AiOutputRepository outputs) {
         return Optional.empty();

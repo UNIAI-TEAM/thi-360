@@ -33,7 +33,6 @@ import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.api.PageQuery;
 import vn.unicom.thi360.shared.api.ApiError;
 import vn.unicom.thi360.shared.api.PageResponse;
-import vn.unicom.thi360.shared.api.NotImplementedStubException;
 import vn.unicom.thi360.shared.security.RequirePermission;
 
 @Tag(name = "Exam", description = "Bài thi, cấu trúc và mẫu")
@@ -141,7 +140,7 @@ public class ExamAdminController {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     public ExamAiEssayDraftResponse aiEssayDraft(
             @PathVariable UUID id, @Valid @RequestBody UpdateExamAiEssayDraftRequest request) {
-        throw new NotImplementedStubException();
+        return exams.setAiEssayDraft(id, Boolean.TRUE.equals(request.enabled()));
     }
 
     @DeleteMapping("/exams/{id}")
