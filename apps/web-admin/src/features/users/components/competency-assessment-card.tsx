@@ -307,10 +307,11 @@ export function CompetencyAssessmentCard({
             >
               {t("learning.assessment.examKindLabel")}
             </label>
-            <div className="w-52 max-w-full">
+            <div className="w-80 max-w-full">
               <Select
                 id={`assessment-kind-${userId}`}
                 size="md"
+                className="[&>span:first-child]:truncate"
                 searchable={false}
                 options={kindOptions}
                 value={activeKindCode}
