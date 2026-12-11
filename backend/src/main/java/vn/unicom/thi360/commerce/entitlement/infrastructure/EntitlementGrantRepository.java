@@ -12,6 +12,8 @@ import vn.unicom.thi360.commerce.entitlement.domain.EntitlementGrant;
 
 public interface EntitlementGrantRepository extends JpaRepository<EntitlementGrant, UUID> {
 
+    Optional<EntitlementGrant> findByOrderLineIdAndExamId(UUID orderLineId, UUID examId);
+
     Optional<EntitlementGrant> findByOrderIdAndExamId(UUID orderId, UUID examId);
 
     Optional<EntitlementGrant> findByCompensationAttemptId(UUID compensationAttemptId);
