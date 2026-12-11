@@ -100,6 +100,54 @@ export function ticketStateTone(state: string | undefined): StatusTone {
   return "neutral";
 }
 
+export function canModifySupport(user: Desk["user"]): boolean {
+  if (!user) return false;
+  return user.realm === "MASTER" || user.permissions.includes("SUPPORT.MODIFY");
+}
+
+export function incidentStatusTone(status: "OPEN" | "CLOSED" | undefined): StatusTone {
+  return status === "CLOSED" ? "neutral" : "warning";
+}
+
+export const OUTAGE_THRESHOLD_MS = 48 * 60 * 60 * 1000;
+
+export function formatIncidentDuration(
+  lostAt: string | undefined | null,
+  restoredAt: string | undefined | null,
+  t: Desk["t"],
+): { text: string; meetsThreshold: boolean } | null {
+  if (!lostAt || !restoredAt) return null;
+  const lostMs = Date.parse(lostAt);
+  const restoredMs = Date.parse(restoredAt);
+  if (!Number.isFinite(lostMs) || !Number.isFinite(restoredMs) || restoredMs < lostMs) return null;
+  const diffMs = restoredMs - lostMs;
+  const totalMinutes = Math.round(diffMs / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  let text: string;
+  if (hours > 0 && minutes > 0) {
+    text = t("incidentDurationHoursMinutes", { hours, minutes });
+  } else if (hours > 0) {
+    text = t("incidentDurationHoursOnly", { hours });
+  } else {
+    text = t("incidentDurationMinutesOnly", { minutes });
+  }
+  return { text, meetsThreshold: diffMs >= OUTAGE_THRESHOLD_MS };
+}
+
+export function formatIncidentWindowText(
+  lostAt: string | undefined | null,
+  restoredAt: string | undefined | null,
+  t: Desk["t"],
+): string | null {
+  const from = lostAt ? formatShortVietnamDateTime(lostAt) : null;
+  const to = restoredAt ? formatShortVietnamDateTime(restoredAt) : null;
+  if (from && to) return `${from} – ${to}`;
+  if (from) return t("incidentWindowStartOnly", { from });
+  if (to) return t("incidentWindowEndOnly", { to });
+  return null;
+}
+
 export function formatQueueLabel(
   queueCode: string | undefined | null,
   defaultIntake: boolean | undefined,

@@ -4,11 +4,13 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -95,6 +97,25 @@ public class ClassroomLookupPortImpl implements ClassroomLookupPort {
                 .distinct()
                 .sorted()
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ClassroomInfo> searchNonDeleted(String query, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 100));
+        var pageable = PageRequest.of(0, safeLimit);
+        List<ClassRoom> rows;
+        if (query == null || query.isBlank()) {
+            rows = classRoomRepository.findRecentNonDeleted(pageable);
+        } else {
+            String escaped = query.strip()
+                    .toLowerCase(Locale.ROOT)
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_");
+            rows = classRoomRepository.searchNonDeleted("%" + escaped + "%", pageable);
+        }
+        return rows.stream().map(ClassroomLookupPortImpl::toInfo).toList();
     }
 
     private static ClassroomInfo toInfo(ClassRoom room) {

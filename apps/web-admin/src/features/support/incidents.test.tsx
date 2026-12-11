@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import * as api from "@thi360/api-client";
 import { BreadcrumbLeafProvider, useBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { isActivePath, NAVIGATION, resolveBreadcrumb } from "@/lib/navigation";
@@ -289,4 +290,193 @@ it("remembers /support/incidents cursor URL and restores it in Incident detail b
     "href",
     "/support/incidents?cursor=page-2",
   );
+});
+
+it("filters incidents by status, creates an incident via dialog, and remembers status filter", async () => {
+  sessionState.session.permissions = ["SUPPORT.VIEW", "SUPPORT.MODIFY"];
+  const listSpy = vi.spyOn(api, "listSupportIncidents").mockResolvedValue({
+    total: 1,
+    items: [
+      {
+        incidentId: "01a25ed2-0010-7000-8000-000000000010",
+        code: "SC261211OPN001",
+        title: "Sự cố đang mở",
+        status: "OPEN",
+        revision: 0,
+        createdAt: "2026-12-11T01:00:00Z",
+        lostAt: "2026-12-09T01:00:00Z",
+        restoredAt: "2026-12-11T03:00:00Z",
+        platformFaultConfirmed: true,
+        queueCode: "NH-EB5AD7",
+        defaultIntakeQueue: true,
+        linkedTicketCount: 2,
+        scopeCount: 1,
+      },
+    ],
+  });
+  vi.spyOn(api, "listSupportIncidentQueues").mockResolvedValue([
+    { queueId: "01a25ed2-0010-7000-8000-000000000099", code: "NH-EB5AD7", defaultIntake: true },
+  ]);
+  const createSpy = vi
+    .spyOn(api, "createSupportIncident")
+    .mockResolvedValue({ incidentId: "01a25ed2-0010-7000-8000-000000000088" });
+
+  const user = userEvent.setup();
+  renderWithProviders(<Incidents />);
+
+  expect(await screen.findByText("Sự cố đang mở")).toBeVisible();
+  expect(screen.getByText("Lỗi nền tảng")).toBeVisible();
+
+  // Switch status filter to CLOSED
+  await user.click(screen.getByRole("radio", { name: "Đã đóng" }));
+  await waitFor(() =>
+    expect(listSpy).toHaveBeenLastCalledWith(expect.anything(), { status: "CLOSED", size: 30 }),
+  );
+  expect(readRememberedListHref("/support/incidents")).toBe("/support/incidents?status=CLOSED");
+
+  // Open Create Incident dialog and submit
+  await user.click(screen.getByRole("button", { name: "Tạo sự cố" }));
+  const dialog = await screen.findByRole("dialog");
+  await user.type(within(dialog).getByLabelText(/Tiêu đề sự cố/), "Sự cố mới tạo từ danh sách");
+  await user.click(within(dialog).getByRole("button", { name: "Tạo sự cố" }));
+
+  await waitFor(() =>
+    expect(createSpy).toHaveBeenCalledWith(expect.anything(), {
+      queueId: "01a25ed2-0010-7000-8000-000000000099",
+      title: "Sự cố mới tạo từ danh sách",
+    }),
+  );
+});
+
+it("manages incident details, searchable scope, platform fault confirmation, batch assess and history", async () => {
+  sessionState.session.permissions = ["SUPPORT.VIEW", "SUPPORT.MODIFY"];
+  const incId = "01a25ed2-0020-7000-8000-000000000020";
+  const classId = "01a25ed2-0020-7000-8000-000000000021";
+  const ticketId = "01a25ed2-0020-7000-8000-000000000022";
+
+  const baseDetail: Awaited<ReturnType<typeof api.getSupportIncident>> = {
+    incident: {
+      incidentId: incId,
+      code: "SC261211MGT020",
+      title: "Gián đoạn hệ thống thi",
+      status: "OPEN",
+      revision: 1,
+      createdAt: "2026-12-10T01:00:00Z",
+      lostAt: "2026-12-08T01:00:00Z",
+      restoredAt: "2026-12-10T03:00:00Z",
+      platformFaultConfirmed: false,
+      queueCode: "NH-EB5AD7",
+      defaultIntakeQueue: true,
+      linkedTicketCount: 1,
+      scopeCount: 1,
+      creatorName: "Nguyễn Văn Hỗ Trợ",
+      creatorUsername: "support.vn",
+      creatorRealm: "APP",
+    },
+    scopes: [
+      {
+        scopeId: classId,
+        code: "HSA-K1",
+        name: "Lớp luyện thi HSA K1",
+        active: true,
+        deleted: false,
+        addedAt: "2026-12-10T02:00:00Z",
+      },
+    ],
+    history: [
+      {
+        changeId: "01a25ed2-0020-7000-8000-000000000030",
+        revision: 0,
+        action: "CREATED",
+        occurredAt: "2026-12-10T01:00:00Z",
+        actorName: "Nguyễn Văn Hỗ Trợ",
+        actorUsername: "support.vn",
+        actorRealm: "APP",
+        details: { title: "Gián đoạn hệ thống thi" } as unknown as Record<string, never>,
+      },
+    ],
+    ticketIds: [ticketId],
+    tickets: [
+      {
+        ticketId,
+        code: "HT261210MGT022",
+        summary: "Không vào được bài thi",
+        category: "ATTEMPT",
+        state: "IN_PROGRESS",
+      },
+    ],
+  };
+
+  const getSpy = vi.spyOn(api, "getSupportIncident").mockResolvedValue(baseDetail);
+  vi.spyOn(api, "listSupportIncidentScopeOptions").mockResolvedValue([
+    { scopeId: classId, code: "HSA-K1", name: "Lớp luyện thi HSA K1", active: true },
+    {
+      scopeId: "01a25ed2-0020-7000-8000-000000000023",
+      code: "TSA-K2",
+      name: "Lớp luyện thi TSA K2",
+      active: true,
+    },
+  ]);
+
+  const confirmSpy = vi.spyOn(api, "setSupportIncidentPlatformFault").mockResolvedValue({
+    ...baseDetail,
+    incident: {
+      ...baseDetail.incident!,
+      revision: 2,
+      platformFaultConfirmed: true,
+      platformFaultConfirmedAt: "2026-12-10T04:00:00Z",
+      platformFaultConfirmedByName: "Nguyễn Văn Hỗ Trợ",
+    },
+  });
+
+  const batchSpy = vi.spyOn(api, "assessIncidentOutageEntitlements").mockResolvedValue({
+    incidentId: incId,
+    incidentRevision: 3,
+    totalLinkedTickets: 1,
+    ticketsEvaluated: 1,
+    ticketsSkippedResolved: 0,
+    ticketsSkippedNoOwner: 0,
+    ticketsWithNoGrants: 0,
+    totalGrantsEvaluated: 2,
+    appliedCount: 1,
+    alreadyAppliedCount: 0,
+    unchangedCount: 1,
+    unchangedReasons: [{ reason: "UNBOUNDED", count: 1 }],
+  });
+
+  const user = userEvent.setup();
+  renderWithProviders(<Incident id={incId} />);
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Gián đoạn hệ thống thi" })).toBeVisible();
+  expect(screen.getByText("HSA-K1 · Lớp luyện thi HSA K1")).toBeVisible();
+  expect(screen.getByText("Đã tạo sự cố")).toBeVisible();
+  expect(document.body).not.toHaveTextContent(incId);
+  expect(document.body).not.toHaveTextContent(classId);
+
+  // Confirm platform fault via ConfirmDialog (never window.confirm)
+  await user.click(screen.getByRole("button", { name: "Xác nhận lỗi nền tảng" }));
+  const confirmDialog = await screen.findByRole("dialog");
+  await user.click(within(confirmDialog).getByRole("button", { name: "Xác nhận lỗi nền tảng" }));
+
+  await waitFor(() =>
+    expect(confirmSpy).toHaveBeenCalledWith(expect.anything(), incId, {
+      expectedRevision: 1,
+      confirmed: true,
+    }),
+  );
+
+  // Run batch assessment via ConfirmDialog and see summary
+  getSpy.mockResolvedValue({
+    ...baseDetail,
+    incident: { ...baseDetail.incident!, revision: 3, platformFaultConfirmed: true },
+  });
+  await user.click(screen.getByRole("button", { name: "Xét gia hạn cho tất cả phiếu" }));
+  const batchDialog = await screen.findByRole("dialog");
+  await user.click(within(batchDialog).getByRole("button", { name: "Chạy xét gia hạn" }));
+
+  await waitFor(() => expect(batchSpy).toHaveBeenCalledWith(expect.anything(), incId, 2));
+  expect(await screen.findByText("Kết quả xét gia hạn hàng loạt")).toBeVisible();
+  expect(
+    screen.getByText(/Quyền thi không giới hạn thời hạn bắt đầu nên không cần gia hạn: 1 quyền/),
+  ).toBeVisible();
 });

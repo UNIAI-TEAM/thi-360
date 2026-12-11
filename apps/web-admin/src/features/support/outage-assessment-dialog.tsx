@@ -14,10 +14,14 @@ import {
   FormField,
   Select,
   Skeleton,
+  StatusChip,
+  cn,
+  focusRing,
   toast,
   type SelectOption,
 } from "@thi360/ui";
-import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, Info } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { formatEventTime } from "@/features/audit/event-time";
 import { denied, type Desk } from "./shared";
@@ -260,6 +264,22 @@ function OutageAssessmentDialogBody({
   const formattedRestoredAt = formatDeadline(restoredAt);
   const formattedCreatedAt = formatDeadline(incidentCreatedAt);
 
+  const incidentFaultConfirmed = grantsQuery.data?.incidentPlatformFaultConfirmed;
+  const incidentScopeCount = grantsQuery.data?.incidentScopeCount ?? 0;
+  const incidentConfirmedAt = formatDeadline(grantsQuery.data?.incidentPlatformFaultConfirmedAt);
+  const missingConfirmationParts: string[] = [];
+  if (grantsQuery.data && !incidentFaultConfirmed) {
+    if (!grantsQuery.data.incidentLostAt || !grantsQuery.data.incidentRestoredAt) {
+      missingConfirmationParts.push(t("outageIncidentMissingWindow"));
+    }
+    if (incidentScopeCount < 1) {
+      missingConfirmationParts.push(t("outageIncidentMissingScopes"));
+    }
+  }
+  const incidentHref = incident
+    ? "/support/incidents/" + encodeURIComponent(incident.incidentId)
+    : null;
+
   const incidentTimeText =
     formattedLostAt && formattedRestoredAt
       ? t("outageIncidentWindow", { from: formattedLostAt, to: formattedRestoredAt })
@@ -358,17 +378,74 @@ function OutageAssessmentDialogBody({
 
         <div className="flex flex-col gap-4">
           {incident && (
-            <div className="space-y-1 rounded-lg border border-border bg-subtle/60 px-3.5 py-2.5">
-              <div className="text-caption font-medium text-text-muted">
-                {t("outageLinkedIncident")}
+            <div className="space-y-1.5 rounded-lg border border-border bg-subtle/60 px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-caption font-medium text-text-muted">
+                  {t("outageLinkedIncident")}
+                </span>
+                {incidentFaultConfirmed === true && (
+                  <StatusChip tone="success">{t("incidentFaultConfirmed")}</StatusChip>
+                )}
+                {incidentFaultConfirmed === false && (
+                  <StatusChip tone="warning">{t("incidentFaultUnconfirmed")}</StatusChip>
+                )}
               </div>
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-body">
-                <span className="font-mono font-medium text-text">{incident.code}</span>
+                {incidentHref ? (
+                  <Link
+                    href={incidentHref}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-sm font-mono font-medium text-primary-text hover:underline",
+                      focusRing,
+                    )}
+                  >
+                    <span>{incident.code}</span>
+                    <ExternalLink aria-hidden className="size-3.5" />
+                  </Link>
+                ) : (
+                  <span className="font-mono font-medium text-text">{incident.code}</span>
+                )}
                 <span className="font-medium text-text">{incident.title}</span>
               </div>
               {incidentTimeText && (
                 <p className="text-caption text-text-secondary tabular-nums">{incidentTimeText}</p>
               )}
+              {incidentFaultConfirmed === true && incidentConfirmedAt && (
+                <p className="text-caption text-text-muted tabular-nums">
+                  {t("incidentFaultConfirmed")} · {incidentConfirmedAt}
+                </p>
+              )}
+            </div>
+          )}
+
+          {incident && incidentFaultConfirmed === false && (
+            <div
+              role="note"
+              className="flex items-start gap-2.5 rounded-lg border border-warning/40 bg-warning-bg px-3.5 py-2.5 text-caption text-warning"
+            >
+              <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <div className="space-y-1">
+                <p className="font-medium">{t("outageIncidentUnconfirmedWarning")}</p>
+                {missingConfirmationParts.length > 0 && (
+                  <p>
+                    {t("outageIncidentMissingDetailsHint", {
+                      missing: missingConfirmationParts.join(", "),
+                    })}
+                  </p>
+                )}
+                {incidentHref && (
+                  <Link
+                    href={incidentHref}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-sm font-semibold underline underline-offset-2",
+                      focusRing,
+                    )}
+                  >
+                    <span>{t("outageOpenIncidentPage")}</span>
+                    <ExternalLink aria-hidden className="size-3.5" />
+                  </Link>
+                )}
+              </div>
             </div>
           )}
 

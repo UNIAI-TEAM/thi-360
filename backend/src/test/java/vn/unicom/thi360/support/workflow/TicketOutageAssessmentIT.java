@@ -80,6 +80,9 @@ class TicketOutageAssessmentIT extends SupportHttpFixture {
         assertThat(body.required("incidentId").asText()).isEqualTo(incident.toString());
         assertThat(body.required("incidentCode").asText()).startsWith("SC");
         assertThat(body.required("incidentTitle").asText()).isEqualTo("Gián đoạn toàn hệ thống");
+        assertThat(body.required("incidentStatus").asText()).isEqualTo("OPEN");
+        assertThat(body.required("incidentPlatformFaultConfirmed").asBoolean()).isFalse();
+        assertThat(body.required("incidentScopeCount").asInt()).isZero();
         assertThat(Instant.parse(body.required("incidentLostAt").asText())).isEqualTo(lostAt);
         assertThat(Instant.parse(body.required("incidentRestoredAt").asText())).isEqualTo(restoredAt);
         assertThat(body.required("grants")).hasSize(1);

@@ -24,6 +24,7 @@ import vn.unicom.thi360.shared.api.NotFoundException;
 import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.security.RequirePermission;
 import vn.unicom.thi360.support.intake.spi.SupportCaseChanges;
+import vn.unicom.thi360.support.workflow.WorkflowCommands.IncidentStatus;
 import vn.unicom.thi360.support.workflow.spi.OutageEntitlementAdjustments;
 import vn.unicom.thi360.support.workflow.spi.OutageEntitlementAdjustments.Result;
 import vn.unicom.thi360.support.workflow.spi.OutageEntitlementGrantReader;
@@ -42,14 +43,27 @@ class TicketOutageAssessment {
             UUID incidentId,
             String incidentCode,
             String incidentTitle,
+            IncidentStatus incidentStatus,
             Instant incidentCreatedAt,
             Instant incidentLostAt,
             Instant incidentRestoredAt,
+            boolean incidentPlatformFaultConfirmed,
+            Instant incidentPlatformFaultConfirmedAt,
+            int incidentScopeCount,
             List<GrantOption> grants) {}
 
     private record TicketRow(UUID queueId, UUID ownerId, String category, UUID sourceId, UUID incidentId) {}
 
-    private record IncidentRow(UUID id, String code, String title, Instant createdAt) {}
+    private record IncidentRow(
+            UUID id,
+            String code,
+            String title,
+            IncidentStatus status,
+            Instant createdAt,
+            Instant lostAt,
+            Instant restoredAt,
+            Instant platformFaultConfirmedAt,
+            int scopeCount) {}
 
     private final SupportCaseChanges tickets;
     private final OperationsAccess access;
@@ -108,12 +122,35 @@ class TicketOutageAssessment {
         IncidentRow incident = null;
         if (row.incidentId() != null) {
             incident = db.query(
-                            "SELECT id, code, title, created_at FROM support.incident WHERE id = ?",
+                            """
+                            SELECT i.id,
+                                   i.code,
+                                   i.title,
+                                   i.status,
+                                   i.created_at,
+                                   i.lost_at,
+                                   i.restored_at,
+                                   i.platform_fault_confirmed_at,
+                                   (SELECT count(*) FROM support.incident_scope s WHERE s.incident_id = i.id) AS scope_count
+                            FROM support.incident i
+                            WHERE i.id = ?
+                            """,
                             (rs, n) -> new IncidentRow(
                                     rs.getObject("id", UUID.class),
                                     rs.getString("code"),
                                     rs.getString("title"),
-                                    rs.getObject("created_at", OffsetDateTime.class).toInstant()),
+                                    IncidentStatus.valueOf(rs.getString("status")),
+                                    rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                                    rs.getObject("lost_at", OffsetDateTime.class) == null
+                                            ? null
+                                            : rs.getObject("lost_at", OffsetDateTime.class).toInstant(),
+                                    rs.getObject("restored_at", OffsetDateTime.class) == null
+                                            ? null
+                                            : rs.getObject("restored_at", OffsetDateTime.class).toInstant(),
+                                    rs.getObject("platform_fault_confirmed_at", OffsetDateTime.class) == null
+                                            ? null
+                                            : rs.getObject("platform_fault_confirmed_at", OffsetDateTime.class).toInstant(),
+                                    rs.getInt("scope_count")),
                             row.incidentId())
                     .stream()
                     .findFirst()
@@ -127,6 +164,10 @@ class TicketOutageAssessment {
 
         Instant lostAt = snapshot.window() == null ? null : snapshot.window().lostAt();
         Instant restoredAt = snapshot.window() == null ? null : snapshot.window().restoredAt();
+        if (lostAt == null && incident != null) {
+            lostAt = incident.lostAt();
+            restoredAt = incident.restoredAt();
+        }
         if (lostAt == null && row.incidentId() != null) {
             var recorded = db.query("""
                     SELECT decision->>'lostAt' AS lost_at, decision->>'restoredAt' AS restored_at
@@ -145,9 +186,13 @@ class TicketOutageAssessment {
                 incident == null ? null : incident.id(),
                 incident == null ? null : incident.code(),
                 incident == null ? null : incident.title(),
+                incident == null ? null : incident.status(),
                 incident == null ? null : incident.createdAt(),
                 lostAt,
                 restoredAt,
+                incident != null && incident.platformFaultConfirmedAt() != null,
+                incident == null ? null : incident.platformFaultConfirmedAt(),
+                incident == null ? 0 : incident.scopeCount(),
                 snapshot.grants());
     }
 
@@ -193,8 +238,33 @@ class TicketOutageAssessment {
         if (current.resolved() || current.version() != request.expectedVersion()) {
             throw new ConflictException("SUPPORT_VERSION_CONFLICT");
         }
-        var decision = adjustments.adjust(current.ownerId(), grant, incident);
-        var change = workflow.apply(ticket, new WorkflowCommands.Investigation(current.version(), decision.reason()));
+        return executeAssessment(ticket, incident, grant, current.ownerId(), current.version());
+    }
+
+    /**
+     * Reuses the exact single-ticket assessment pipeline for incident batch execution.
+     * Caller must hold the incident lock and have verified incident-level modify authority.
+     */
+    Receipt assessGrantForLinkedTicket(UUID ticket, UUID incident, UUID grant)
+            throws JsonProcessingException {
+        var session = access.currentSession();
+        var current = tickets.lock(ticket);
+        var queues = access.queues(session, OperationsAccess.QueueAction.MODIFY);
+        if (session.realm() != Realm.MASTER && !queues.contains(current.queueId())) {
+            throw new NotFoundException("NOT_FOUND", null);
+        }
+        authority.requireModify(current.queueId(), new QueueCommandGuard.SourceOnly());
+        if (current.resolved()) {
+            throw new ConflictException("SUPPORT_TICKET_RESOLVED");
+        }
+        return executeAssessment(ticket, incident, grant, current.ownerId(), current.version());
+    }
+
+    private Receipt executeAssessment(
+            UUID ticket, UUID incident, UUID grant, UUID ownerId, long expectedVersion)
+            throws JsonProcessingException {
+        var decision = adjustments.adjust(ownerId, grant, incident);
+        var change = workflow.apply(ticket, new WorkflowCommands.Investigation(expectedVersion, decision.reason()));
         db.update(
                 """
                 INSERT INTO support.ticket_outage_assessment(change_id,ticket_id,incident_id,requested_grant_id,expected_version,decision)
@@ -204,7 +274,7 @@ class TicketOutageAssessment {
                 ticket,
                 incident,
                 grant,
-                current.version(),
+                expectedVersion,
                 json.writeValueAsString(decision));
         return new Receipt(change.transitionId(), change.version(), decision);
     }
