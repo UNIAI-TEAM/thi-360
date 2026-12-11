@@ -70,7 +70,7 @@ import { examTabHref, isFromReview, reviewReturnHref } from "../editor-tabs";
 import { EXAMS_QUERY_KEYS } from "../keys";
 import { useCreateExam, useExamStructure, useExamTemplates, useSuggestedExamCode } from "../queries";
 import { EXAM_CHECK_TONE, EXAM_STATUS_TONE } from "../status";
-import type { ExamDetail, ExamNavigationMode, ExamStructure, ExamTemplate } from "../types";
+import type { ExamDetail, ExamNavigationMode, ExamStructure, ExamTemplate, ExamTiming } from "../types";
 import { GenerateCodeButton, KindSelect, TemplateNotes, useExamInfoSchema, useKindLabel, usePartNames } from "./create-exam-fields";
 import { CreateExamScopeFields } from "./create-exam-scope-fields";
 import { type CreateExamIssue, CreateExamSummaryPanel, focusField } from "./create-exam-summary";
@@ -635,10 +635,55 @@ function ExamGeneralFormBody({
       next.subjectCode,
       preservedNavigationMode,
     );
-    const nextValues =
-      backToSaved && baseValues && manualNavigationMode === null
-        ? baseValues
-        : { ...nextDefaults, yearsConfirmed: backToSaved && baseValues ? baseValues.yearsConfirmed : false };
+    const nextValues = (() => {
+      if (!backToSaved || !baseValues) {
+        return { ...nextDefaults, yearsConfirmed: false };
+      }
+      if (manualNavigationMode === null) {
+        return baseValues;
+      }
+      const savedParts = structure?.parts ?? exam?.parts ?? [];
+      const savedPartCount = savedParts.length;
+      const savedMergeLocked = isMergeLockedByAfterStartChoice(next.kind, savedParts);
+      const targetMode: ExamNavigationMode =
+        manualNavigationMode === "FREE" && savedMergeLocked ? "SEQUENTIAL" : manualNavigationMode;
+      if (targetMode === baseValues.navigationMode) {
+        return baseValues;
+      }
+      if (targetMode === "FREE") {
+        const nextTiming: ExamTiming = savedPartCount > 1 ? "SHARED" : baseValues.timing;
+        const savedPartSum = savedParts.reduce(
+          (sum, part) => sum + (part.durationMinutes && part.durationMinutes > 0 ? part.durationMinutes : 0),
+          0,
+        );
+        const nextShared =
+          nextTiming === "SHARED"
+            ? baseValues.timing === "SHARED" && baseValues.sharedDuration > 0
+              ? baseValues.sharedDuration
+              : savedPartSum > 0
+                ? savedPartSum
+                : nextDefaults.sharedDuration
+            : 0;
+        return {
+          ...baseValues,
+          navigationMode: "FREE" as const,
+          timing: nextTiming,
+          sharedDuration: nextShared,
+        };
+      }
+      const naturalTiming = appliedTemplate?.timing ?? kindOptionFor(kinds, next.kind)?.timing ?? "PER_PART";
+      const naturalNav = defaultNavigationMode(next.kind, naturalTiming, savedPartCount, {
+        subjectCode: next.subjectCode || appliedTemplate?.subjectCode || null,
+        parts: savedParts,
+      });
+      const nextTiming: ExamTiming = naturalTiming === "SHARED" && naturalNav === "SEQUENTIAL" ? "SHARED" : "PER_PART";
+      return {
+        ...baseValues,
+        navigationMode: "SEQUENTIAL" as const,
+        timing: nextTiming,
+        sharedDuration: nextTiming === "SHARED" ? baseValues.sharedDuration : 0,
+      };
+    })();
     const dirty = markDirty ? ({ shouldDirty: true } as const) : {};
     if (markDirty) setScopeTouched(true);
     cachedPartDurationsRef.current = {};

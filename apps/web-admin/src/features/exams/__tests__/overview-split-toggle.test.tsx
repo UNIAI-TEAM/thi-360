@@ -632,4 +632,78 @@ describe("UNI-3146: mục 3 Cấu trúc tổng quan — bỏ dòng phụ và cô
       timing: "SHARED",
     });
   }, 25_000);
+
+  it("UNI-3246 R2: chế độ sửa bấm công tắc rồi đổi môn và quay lại môn gốc giữ nguyên thời lượng/điểm riêng của bài và gửi đúng PATCH", async () => {
+    const base = backend.app("ex-hsa-f-001");
+    // Mẫu HSCA_SUBJECT_TOAN trong fixture có 90 phút / 10 điểm; tạo bài đã lưu với giá trị riêng 120 phút / 15 điểm
+    const customExam: ExamDetail = {
+      ...base,
+      id: "ex-hsca-edit-back-saved",
+      code: "HSCA-BACK-01",
+      name: "H-SCA Toán tùy chỉnh",
+      status: "DRAFT",
+      servingVersion: null,
+      kind: "HSCA",
+      scope: "SUBJECT",
+      subjectCode: "TOAN",
+      timing: "SHARED",
+      durationMinutes: 120,
+      maxScore: 15,
+      navigationMode: "SEQUENTIAL",
+      templateCode: "HSCA_SUBJECT_TOAN",
+      parts: base.parts.slice(0, 2).map((part, index) => ({
+        ...part,
+        id: `back-p-${index + 1}`,
+        name: index === 0 ? "Phần 1 · Trắc nghiệm" : "Phần 2 · Điền đáp án",
+        mode: "FIXED",
+        participation: { mode: "ALL", choose: null },
+        options: [],
+        durationMinutes: null,
+        maxPoints: null,
+      })),
+    };
+    backend.seedExam(customExam);
+
+    const user = userEvent.setup();
+    renderExamsUi(
+      <ExamEditorLayout>
+        <ExamGeneralForm mode="edit" exam={customExam} />
+      </ExamEditorLayout>,
+    );
+
+    await waitFor(() => expect(screen.getByRole("combobox", { name: /^Môn/ })).toHaveTextContent(/Toán học \(TOAN\)/));
+    const toggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("textbox", { name: /^Thời lượng chung/ })).toHaveValue("120");
+    expect(screen.getByRole("textbox", { name: /^Điểm tối đa/ })).toHaveValue("15");
+
+    // 1. Tắt công tắc (SEQUENTIAL -> FREE), giữ 120 phút / 15 điểm
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("textbox", { name: /^Thời lượng chung/ })).toHaveValue("120");
+
+    // 2. Đổi môn sang Vật lí (LY, mẫu 60 phút / 10 điểm) rồi quay lại môn gốc Toán (TOAN) mà chưa lưu
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Vật lí \(LY\)/ }));
+    expect(await screen.findByTestId("overview-split-parts-switch")).toHaveAttribute("aria-checked", "false");
+
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Toán học \(TOAN\)/ }));
+
+    // 3. Quay lại môn gốc: vẫn giữ lựa chọn thủ công FREE VÀ giữ nguyên 120 phút / 15 điểm riêng của bài (không lấy 90/10 của mẫu)
+    expect(await screen.findByTestId("overview-split-parts-switch")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("textbox", { name: /^Thời lượng chung/ })).toHaveValue("120");
+    expect(screen.getByRole("textbox", { name: /^Điểm tối đa/ })).toHaveValue("15");
+
+    // 4. Lưu -> gửi PATCH với navigationMode FREE, timing SHARED, durationMinutes 120, maxScore 15 (không hỏi nạp lại cấu trúc)
+    await user.click(screen.getAllByRole("button", { name: SUBMIT })[0]!);
+    await waitFor(() => expect(backend.calls("PATCH", `${EXAMS_PATH}/${customExam.id}`)).toHaveLength(1));
+    expect(backend.calls("PATCH", `${EXAMS_PATH}/${customExam.id}`)[0]!.body).toMatchObject({
+      subjectCode: "TOAN",
+      navigationMode: "FREE",
+      timing: "SHARED",
+      durationMinutes: 120,
+      maxScore: 15,
+    });
+  }, 25_000);
 });
