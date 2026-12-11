@@ -25,6 +25,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.unicom.thi360.attempt.api.EssayCriterionInput;
+import vn.unicom.thi360.attempt.api.EssayCriterionScoreView;
 import vn.unicom.thi360.attempt.api.EssayGradeView;
 import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.attempt.api.FinalizeEssayResponse;
@@ -906,12 +907,17 @@ public class EssayGradingService {
         boolean claimExpired = g.getSupersededBy() == null
                 && g.getState() == EssayGradeState.DRAFT
                 && g.getLastActivityAt().isBefore(idleCutoff);
+        List<EssayCriterionScoreView> criteriaViews = g.getCriteria() == null
+                ? null
+                : g.getCriteria().stream()
+                        .map(c -> new EssayCriterionScoreView(c.id(), c.points(), c.comment()))
+                        .toList();
         return new EssayGradeView(
                 g.getId(),
                 g.getAttemptItemId(),
                 g.getGraderId(),
                 graderName,
-                g.getCriteria(),
+                criteriaViews,
                 g.getPoints(),
                 g.getComment(),
                 g.getGradingGuideVersion(),

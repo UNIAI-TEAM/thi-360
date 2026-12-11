@@ -5,7 +5,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import vn.unicom.thi360.attempt.domain.EssayCriterionScore;
 import vn.unicom.thi360.attempt.domain.EssayGradeState;
 
 @Schema(name = "EssayGradeView", description = "Bản chấm tự luận (nháp hoặc chính thức) kèm phiên bản khóa lạc quan")
@@ -14,7 +13,7 @@ public record EssayGradeView(
         UUID attemptItemId,
         UUID graderId,
         String graderName,
-        List<EssayCriterionScore> criteria,
+        List<EssayCriterionScoreView> criteria,
         BigDecimal points,
         String comment,
         Integer gradingGuideVersion,

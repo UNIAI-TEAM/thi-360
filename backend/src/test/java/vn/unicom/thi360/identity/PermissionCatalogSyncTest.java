@@ -39,7 +39,7 @@ import vn.unicom.thi360.shared.security.SessionAuthzResolver;
 
 class PermissionCatalogSyncTest extends AbstractIntegrationTest {
 
-    private static final int SYSTEM_ADMIN_DEFAULT_COUNT = 27;
+    private static final int SYSTEM_ADMIN_DEFAULT_COUNT = 28;
 
     @Autowired
     private PermissionRepository permissionRepository;
@@ -82,11 +82,11 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
             Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY,
             Permissions.ATTEMPT_VIEW, Permissions.ATTEMPT_COMPENSATE);
 
-    /** Các grant của content_admin ngoài hai quyền danh mục: 5 của đợt 2 và 3 của đợt 3. */
+    /** Các grant của content_admin ngoài hai quyền danh mục: 5 của đợt 2, 3 của đợt 3 và GRADING.MANAGE. */
     private static final String[] CONTENT_ADMIN_ADDED = {
         Permissions.QUESTION_VIEW, Permissions.QUESTION_MODIFY,
         Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY, Permissions.EXAM_PUBLISH,
-        Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.ATTEMPT_VIEW
+        Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.GRADING_MANAGE, Permissions.ATTEMPT_VIEW
     };
 
     @Test
@@ -151,11 +151,14 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
         assertSystemRole("system_admin", Access.MANAGE, SYSTEM_ADMIN_DEFAULT_COUNT);
         assertThat(codesOfRole("system_admin")).doesNotContain(
                 Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY, Permissions.REPORT_VIEW, Permissions.REPORT_EXPORT);
-        assertSystemRole("content_admin", Access.MANAGE, 10,
+        assertSystemRole("content_admin", Access.MANAGE, 11,
                 Permissions.CATALOG_VIEW, Permissions.CATALOG_MODIFY,
                 Permissions.QUESTION_VIEW, Permissions.QUESTION_MODIFY,
                 Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY, Permissions.EXAM_PUBLISH,
-                Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.ATTEMPT_VIEW);
+                Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.GRADING_MANAGE,
+                Permissions.ATTEMPT_VIEW);
+        assertSystemRole("grader", Access.MANAGE, 2,
+                Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY);
         assertSystemRole(
                 "operations",
                 Access.MANAGE,
@@ -183,7 +186,7 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
         String[] addedCodes = CONTENT_ADMIN_ADDED;
         Role contentAdmin = roleRepository.findByCodeNormalized("content_admin").orElseThrow();
         UUID roleId = contentAdmin.getId();
-        assertThat(rolePermissionRepository.findAllByIdRoleId(roleId)).hasSize(10);
+        assertThat(rolePermissionRepository.findAllByIdRoleId(roleId)).hasSize(11);
 
         // Nhánh thử khác xóa khóa một lần; một sync bảo đảm nó tồn tại lại trước khi đọc.
         // Trên DB mới outcome chuẩn vẫn là "skipped" vì 7 mặc định đã đủ.
@@ -356,8 +359,8 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
                     .map(PermissionEntity::getCode)
                     .collect(Collectors.toSet());
             assertThat(contentCodes).contains(newCodes)
-                    .contains(Permissions.CATALOG_VIEW, Permissions.CATALOG_MODIFY)
-                    .hasSize(10);
+                    .contains(Permissions.CATALOG_VIEW, Permissions.CATALOG_MODIFY, Permissions.GRADING_MANAGE)
+                    .hasSize(11);
 
             // Grant bị tháo tay KHÔNG bị khôi phục
             assertThat(adminCodes).doesNotContain(removedCode);
@@ -412,9 +415,10 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
         try {
             jdbcTemplate.update("DELETE FROM shared.system_setting WHERE key = ?", upgradeKey);
             deleteWave3PermissionRows();
+            deletePermissionRow(Permissions.GRADING_MANAGE);
             removeGrants(roleId, CONTENT_ADMIN_ADDED);
             assertThat(rolePermissionRepository.findAllByIdRoleId(roleId)).hasSize(2);
-            assertThat(permissionRepository.count()).isEqualTo(Permission.values().length - 9L);
+            assertThat(permissionRepository.count()).isEqualTo(Permission.values().length - 10L);
 
             permissionCatalogSync.sync();
 
@@ -427,8 +431,9 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
                     .collect(Collectors.toSet());
             assertThat(codes).contains(addedCodes)
                     .contains(Permissions.CATALOG_VIEW, Permissions.CATALOG_MODIFY)
-                    .contains(Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.ATTEMPT_VIEW)
-                    .hasSize(10);
+                    .contains(Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.GRADING_MANAGE,
+                            Permissions.ATTEMPT_VIEW)
+                    .hasSize(11);
             assertThat(permissionRepository.count()).isEqualTo(Permission.values().length);
             // Khóa ghi kết quả "applied" và snapshot authz của người dùng content_admin bị xóa.
             // jsonb trả về text đã chuẩn hóa (": ") nên phải parse JSON, không so text thô.
@@ -443,10 +448,10 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
 
             // Chạy lại: không thêm link trùng, không đụng lại khóa.
             permissionCatalogSync.sync();
-            assertThat(rolePermissionRepository.findAllByIdRoleId(roleId)).hasSize(10);
+            assertThat(rolePermissionRepository.findAllByIdRoleId(roleId)).hasSize(11);
             assertThat(jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM identity.role_permission WHERE role_id = ?",
-                    Long.class, roleId)).isEqualTo(10L);
+                    Long.class, roleId)).isEqualTo(11L);
 
             // Vai trò đã bị tùy biến: gỡ cố ý một grant đã gán + thêm một grant ngoài mặc định
             // -> các lần sync sau không khôi phục, không gỡ (khóa một lần đã chốt).
@@ -489,6 +494,7 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
         try {
             jdbcTemplate.update("DELETE FROM shared.system_setting WHERE key = ?", upgradeKey);
             deleteWave3PermissionRows();
+            deletePermissionRow(Permissions.GRADING_MANAGE);
             removeGrants(roleId, CONTENT_ADMIN_ADDED);
             jdbcTemplate.update(
                     "INSERT INTO identity.role_permission (role_id, permission_id, granted_at)"
@@ -499,7 +505,8 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
 
             assertThat(codesOfRole("content_admin")).containsExactlyInAnyOrder(
                     Permissions.CATALOG_VIEW, Permissions.CATALOG_MODIFY, Permissions.USER_VIEW,
-                    Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.ATTEMPT_VIEW);
+                    Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.GRADING_MANAGE,
+                    Permissions.ATTEMPT_VIEW);
             JsonNode marker = objectMapper.readTree(jdbcTemplate.queryForObject(
                     "SELECT value::text FROM shared.system_setting WHERE key = ?",
                     String.class, upgradeKey));
@@ -678,6 +685,14 @@ class PermissionCatalogSyncTest extends AbstractIntegrationTest {
         Set<String> codes = new HashSet<>(codesOfRole(normalizedRoleCode));
         codes.retainAll(WAVE3_CODES);
         return codes;
+    }
+
+    private void deletePermissionRow(String code) {
+        jdbcTemplate.update(
+                "DELETE FROM identity.role_permission WHERE permission_id IN"
+                        + " (SELECT id FROM identity.permission WHERE code = ?)",
+                code);
+        jdbcTemplate.update("DELETE FROM identity.permission WHERE code = ?", code);
     }
 
     private void deleteWave3PermissionRows() {

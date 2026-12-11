@@ -61,7 +61,62 @@ public record AttemptReviewResponse(
             ReviewGradingDetail gradingDetail,
             ReviewExpectedAnswer expectedAnswer,
             String solution,
-            ReviewEssayFeedback essayFeedback) {}
+            ReviewEssayFeedback essayFeedback,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(nullable = true)
+            AttemptResultResponse.PreliminaryItemView preliminary) {
+
+        public ReviewItemView(
+                UUID itemId,
+                UUID partId,
+                String partCode,
+                UUID parentItemId,
+                Integer displayNo,
+                int ord,
+                int unitCount,
+                String sectionId,
+                String componentCode,
+                QuestionType questionType,
+                String content,
+                List<ReviewAttachmentView> attachments,
+                ReviewQuestionBody body,
+                AnswerValue studentAnswer,
+                List<String> optionOrder,
+                BigDecimal pointsMax,
+                BigDecimal earnedPoints,
+                ItemOutcome outcome,
+                boolean flagged,
+                ReviewGradingDetail gradingDetail,
+                ReviewExpectedAnswer expectedAnswer,
+                String solution,
+                ReviewEssayFeedback essayFeedback) {
+            this(
+                    itemId,
+                    partId,
+                    partCode,
+                    parentItemId,
+                    displayNo,
+                    ord,
+                    unitCount,
+                    sectionId,
+                    componentCode,
+                    questionType,
+                    content,
+                    attachments,
+                    body,
+                    studentAnswer,
+                    optionOrder,
+                    pointsMax,
+                    earnedPoints,
+                    outcome,
+                    flagged,
+                    gradingDetail,
+                    expectedAnswer,
+                    solution,
+                    essayFeedback,
+                    null);
+        }
+    }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(
@@ -159,5 +214,16 @@ public record AttemptReviewResponse(
             List<ReviewEssayCriterionScore> criteria) {}
 
     @Schema(name = "AttemptReviewEssayCriterionScore")
-    public record ReviewEssayCriterionScore(String id, BigDecimal points, String comment) {}
+    public record ReviewEssayCriterionScore(
+            String id,
+            BigDecimal points,
+            String comment,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(nullable = true)
+            BigDecimal max) {
+
+        public ReviewEssayCriterionScore(String id, BigDecimal points, String comment) {
+            this(id, points, comment, null);
+        }
+    }
 }

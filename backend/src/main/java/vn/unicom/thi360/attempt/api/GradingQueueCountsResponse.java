@@ -7,4 +7,11 @@ public record GradingQueueCountsResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long waiting,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long inProgress,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long done,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long total) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long total,
+        @Schema(nullable = true) Long overdue,
+        @Schema(nullable = true) Long myOverdue) {
+
+    public GradingQueueCountsResponse(long waiting, long inProgress, long done, long total) {
+        this(waiting, inProgress, done, total, null, null);
+    }
+}
