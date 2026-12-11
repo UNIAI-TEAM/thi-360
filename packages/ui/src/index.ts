@@ -102,6 +102,7 @@ export {
 } from "./components/form-field";
 export { IconButton, type IconButtonProps } from "./components/icon-button";
 export { Input, type InputProps } from "./components/input";
+export { QuantityStepper, type QuantityStepperProps } from "./components/quantity-stepper";
 export { Label, type LabelProps } from "./components/label";
 export { DetailHeader, type DetailHeaderProps } from "./components/detail-header";
 export { PageHeader, type PageHeaderProps } from "./components/page-header";
