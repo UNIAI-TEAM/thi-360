@@ -254,7 +254,7 @@ function QuestionContextSection({
         title={tQuestion("drawer.questionSection")}
         action={
           <div className="flex flex-wrap items-center gap-1.5">
-            {code && <Badge className="font-mono">{code}</Badge>}
+            {code && <Badge className="tabular-nums">{code}</Badge>}
             {question.versionNo != null && (
               <Badge>{tQuestion("versionShort", { version: question.versionNo })}</Badge>
             )}

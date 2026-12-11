@@ -181,7 +181,7 @@ export function BundleEditPage({ bundleId }: { bundleId: string }) {
           />
         }
         description={
-          <span data-exam-content className="font-mono">
+          <span data-exam-content className="tabular-nums">
             {detail.code}
           </span>
         }

@@ -183,7 +183,7 @@ export function OrderBuyersView() {
                   <Link
                     key={ord.orderId}
                     href={`/orders/${encodeURIComponent(ord.orderCode)}`}
-                    className={cn("font-mono text-xs text-primary-text hover:underline", focusRing)}
+                    className={cn("text-xs text-primary-text tabular-nums hover:underline", focusRing)}
                   >
                     {ord.orderCode}
                   </Link>
@@ -463,7 +463,7 @@ export function OrderBuyersView() {
                                 key={ord.orderId}
                                 href={`/orders/${encodeURIComponent(ord.orderCode)}`}
                                 className={cn(
-                                  "relative z-1 inline-flex items-center rounded border border-border bg-subtle px-2 py-1 font-mono text-xs text-primary-text hover:underline pointer-coarse:min-h-11",
+                                  "relative z-1 inline-flex items-center rounded border border-border bg-subtle px-2 py-1 text-xs text-primary-text tabular-nums hover:underline pointer-coarse:min-h-11",
                                   focusRing,
                                 )}
                               >

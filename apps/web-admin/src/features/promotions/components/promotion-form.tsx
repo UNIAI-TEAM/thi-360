@@ -665,7 +665,7 @@ export function PromotionForm({
                         autoCapitalize="characters"
                         spellCheck={false}
                         placeholder={t("form.fields.codePlaceholder")}
-                        className="font-mono uppercase"
+                        className="uppercase tabular-nums"
                         name={field.name}
                         ref={field.ref}
                         value={field.value}

@@ -241,7 +241,7 @@ export function SupportThread({
         }
         description={
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-text-muted">
-            <span className="font-mono font-medium text-text tabular-nums">{formattedCode}</span>
+            <span className="font-medium text-text tabular-nums">{formattedCode}</span>
             <span aria-hidden className="text-text-muted">·</span>
             <span>
               {t("received")}: <Stamp value={ticket.receivedAt} />

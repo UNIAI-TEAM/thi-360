@@ -605,7 +605,7 @@ function CaseFile({
             textValue: `${code} ${title}`.trim(),
             label: (
               <span className="flex min-w-0 items-center gap-2">
-                {code && <span className="font-mono text-caption text-text-muted">{code}</span>}
+                {code && <span className="text-caption text-text-muted tabular-nums">{code}</span>}
                 <span className="truncate text-text">{title}</span>
               </span>
             ),
@@ -623,7 +623,7 @@ function CaseFile({
         textValue: `${code} ${title}`,
         label: (
           <span className="flex min-w-0 items-center gap-2">
-            <span className="font-mono text-caption text-text-muted">{code}</span>
+            <span className="text-caption text-text-muted tabular-nums">{code}</span>
             <span className="truncate text-text">{title}</span>
           </span>
         ),
@@ -1035,7 +1035,7 @@ function CaseFile({
         description={
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-body text-text-secondary">
             <span className="inline-flex items-center gap-1">
-              <span className="font-mono font-medium text-text">{ticketCode}</span>
+              <span className="font-medium text-text tabular-nums">{ticketCode}</span>
               <CopyIdButton
                 value={ticketCode}
                 label={t("copyId", { target: t("code") })}
@@ -1177,7 +1177,7 @@ function CaseFile({
               <div className="flex flex-col gap-0.5">
                 <dt className="text-caption text-text-muted">{t("code")}</dt>
                 <dd className="inline-flex items-center gap-1">
-                  <span className="font-mono font-medium text-text">{ticketCode}</span>
+                  <span className="font-medium text-text tabular-nums">{ticketCode}</span>
                   <CopyIdButton
                     value={ticketCode}
                     label={t("copyId", { target: t("code") })}
@@ -1236,7 +1236,7 @@ function CaseFile({
                     {source?.kind === "ORDER" && user?.permissions.includes("ORDER.VIEW") ? (
                       <>
                         {record.destination?.label && (
-                          <span className="font-mono text-caption text-text-secondary">
+                          <span className="text-caption text-text-secondary tabular-nums">
                             {record.destination.label}
                           </span>
                         )}
@@ -1290,7 +1290,7 @@ function CaseFile({
                       href={"/support/incidents/" + encodeURIComponent(record.incident.incidentId)}
                       className="inline-flex flex-wrap items-center gap-1.5 text-label font-medium text-primary-text hover:underline"
                     >
-                      <span className="font-mono text-caption">{record.incident.code}</span>
+                      <span className="text-caption tabular-nums">{record.incident.code}</span>
                       <span>{record.incident.title}</span>
                     </Link>
                   </dd>
@@ -1477,7 +1477,7 @@ function CaseFile({
                             >
                               {h.incidentCode ? (
                                 <>
-                                  <span className="font-mono">{h.incidentCode}</span>
+                                  <span className="tabular-nums">{h.incidentCode}</span>
                                   {h.incidentTitle && <span>· {h.incidentTitle}</span>}
                                 </>
                               ) : (

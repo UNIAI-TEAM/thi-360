@@ -342,7 +342,7 @@ export function ExamScopePicker({
                         <span data-exam-content className="font-medium text-text">
                           {exam.name}
                         </span>
-                        <span data-exam-content className="ml-2 font-mono text-caption text-text-muted">
+                        <span data-exam-content className="ml-2 text-caption text-text-muted tabular-nums">
                           {exam.code}
                         </span>
                       </span>

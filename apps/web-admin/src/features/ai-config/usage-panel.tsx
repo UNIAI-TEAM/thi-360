@@ -64,7 +64,7 @@ export function UsagePanel({
         header: t("usage.columns.model"),
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="font-mono text-caption text-text-secondary">
+          <span className="text-caption text-text-secondary tabular-nums">
             {row.original.model || t("usage.notApplicable")}
           </span>
         ),

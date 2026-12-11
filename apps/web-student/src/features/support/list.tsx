@@ -386,7 +386,7 @@ export function SupportList({
                           </>
                         )}
                         <span className="inline-flex items-center gap-1">
-                          <span className="font-mono text-text-secondary tabular-nums">
+                          <span className="text-text-secondary tabular-nums">
                             {row.code ? displayCode : `#${displayCode}`}
                           </span>
                           <button

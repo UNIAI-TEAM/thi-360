@@ -257,7 +257,7 @@ export function PromotionListView() {
                 </span>
               </Link>
               {item.code && (
-                <span data-exam-content className="font-mono text-caption wrap-anywhere text-text-muted">
+                <span data-exam-content className="text-caption wrap-anywhere text-text-muted tabular-nums">
                   {item.code}
                 </span>
               )}
@@ -392,7 +392,7 @@ export function PromotionListView() {
               <span data-exam-content>{item.name}</span>
             </ListCardTitleLink>
           }
-          caption={item.code ? <span data-exam-content className="font-mono">{item.code}</span> : undefined}
+          caption={item.code ? <span data-exam-content className="tabular-nums">{item.code}</span> : undefined}
           status={<PromotionStatusChip status={item.status} state={item.state} />}
           tags={
             <>

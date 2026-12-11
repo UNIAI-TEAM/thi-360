@@ -364,7 +364,7 @@ export function OrderListView() {
             <div className="flex flex-col gap-1">
               <Link
                 href={`/orders/${encodeURIComponent(item.code)}`}
-                className={cn("font-mono text-xs font-semibold text-primary-text hover:underline", focusRing)}
+                className={cn("text-xs font-semibold text-primary-text tabular-nums hover:underline", focusRing)}
               >
                 {item.code}
               </Link>
@@ -424,7 +424,7 @@ export function OrderListView() {
                 </span>
                 {isBundle ? <Badge>{t("bundle.badge")}</Badge> : null}
               </div>
-              <span className="font-mono text-caption wrap-anywhere text-text-secondary">
+              <span className="text-caption wrap-anywhere text-text-secondary tabular-nums">
                 {item.productCode}
               </span>
               {isBundle && sortedItems.length > 0 ? (
@@ -794,7 +794,7 @@ export function OrderListView() {
                         linkComponent={Link}
                         href={`/orders/${encodeURIComponent(row.code)}`}
                       >
-                        <span className="font-mono">{row.code}</span>
+                        <span className="tabular-nums">{row.code}</span>
                       </ListCardTitleLink>
                     }
                     caption={

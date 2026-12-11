@@ -156,7 +156,7 @@ describe("Bundle orders display in /orders and /orders/[code] (AC-9)", () => {
     expect(await screen.findByText("Đơn hàng DH-BUNDLE-001")).toBeInTheDocument();
     expect(screen.getByText("Bộ đề")).toBeInTheDocument();
     const bundleCode = screen.getByText("BO-SP2E-001");
-    expect(bundleCode).toHaveClass("font-mono");
+    expect(bundleCode).toHaveClass("tabular-nums");
     expect(bundleCode.parentElement).toHaveTextContent("BO-SP2E-001 · v2");
     expect(screen.getByRole("link", { name: "Mở bộ đề" })).toHaveAttribute(
       "href",

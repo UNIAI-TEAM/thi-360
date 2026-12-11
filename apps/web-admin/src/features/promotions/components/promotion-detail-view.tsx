@@ -490,7 +490,7 @@ export function PromotionDetailView({ promotionId }: { promotionId: string }) {
               {detail.kind === "VOUCHER" && detail.code && (
                 <div className="flex flex-col gap-1">
                   <dt className="text-caption text-text-muted">{t("detail.info.code")}</dt>
-                  <dd data-exam-content className="font-mono font-semibold wrap-anywhere text-text">
+                  <dd data-exam-content className="font-semibold wrap-anywhere text-text tabular-nums">
                     {detail.code}
                   </dd>
                 </div>

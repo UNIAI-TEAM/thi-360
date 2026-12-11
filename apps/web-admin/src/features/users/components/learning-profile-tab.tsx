@@ -230,7 +230,7 @@ export function LearningProfileTab({
                 {primaryLabel}
               </span>
               {secondaryCode && (
-                <span data-exam-content="" className="font-mono text-caption wrap-anywhere text-text-muted tabular-nums">
+                <span data-exam-content="" className="text-caption wrap-anywhere text-text-muted tabular-nums">
                   {secondaryCode}
                 </span>
               )}
@@ -300,7 +300,7 @@ export function LearningProfileTab({
             title={<span data-exam-content="" className="line-clamp-2">{primaryLabel}</span>}
             caption={
               secondaryCode ? (
-                <span data-exam-content="" className="font-mono tabular-nums">
+                <span data-exam-content="" className="tabular-nums">
                   {secondaryCode}
                 </span>
               ) : undefined
@@ -350,7 +350,7 @@ export function LearningProfileTab({
                   {t("learning.attemptNumber", { number: format.number(row.original.attemptNo) })}
                 </span>
               )}
-              <span className="font-mono text-caption text-text-muted tabular-nums">{shortId}</span>
+              <span className="text-caption text-text-muted tabular-nums">{shortId}</span>
             </div>
           );
         },
@@ -408,10 +408,10 @@ export function LearningProfileTab({
                   <>
                     {t("learning.attemptNumber", { number: format.number(item.attemptNo) })}
                     {" · "}
-                    <span className="font-mono">{shortId}</span>
+                    <span>{shortId}</span>
                   </>
                 ) : (
-                  <span className="font-mono">{shortId}</span>
+                  <span>{shortId}</span>
                 )}
               </span>
             }

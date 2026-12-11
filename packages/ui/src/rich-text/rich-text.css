@@ -207,7 +207,6 @@
   border-radius: var(--radius-sm);
   background: var(--color-warning-bg);
   color: var(--color-warning);
-  font-family: ui-monospace, monospace;
   font-size: 0.8125em;
 }
 

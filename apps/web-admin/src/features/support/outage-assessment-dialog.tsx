@@ -217,7 +217,7 @@ function OutageAssessmentDialogBody({
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span className="font-medium text-text">{examName}</span>
                   {examCode && (
-                    <span className="font-mono text-caption text-text-muted">{examCode}</span>
+                    <span className="text-caption text-text-muted tabular-nums">{examCode}</span>
                   )}
                   {grant.suggested && (
                     <Badge className="px-1.5 py-0">{t("outageSuggestedBadge")}</Badge>
@@ -395,7 +395,7 @@ function OutageAssessmentDialogBody({
                   <Link
                     href={incidentHref}
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-sm font-mono font-medium text-primary-text hover:underline",
+                      "inline-flex items-center gap-1 rounded-sm font-medium text-primary-text tabular-nums hover:underline",
                       focusRing,
                     )}
                   >
@@ -403,7 +403,7 @@ function OutageAssessmentDialogBody({
                     <ExternalLink aria-hidden className="size-3.5" />
                   </Link>
                 ) : (
-                  <span className="font-mono font-medium text-text">{incident.code}</span>
+                  <span className="font-medium text-text tabular-nums">{incident.code}</span>
                 )}
                 <span className="font-medium text-text">{incident.title}</span>
               </div>

@@ -157,7 +157,7 @@ export function AttemptListView({ deps }: AttemptListViewProps) {
             <Link
               href={attemptDetailHref(attemptId)}
               className={cn(
-                "inline-block w-fit rounded-sm font-mono text-label font-semibold whitespace-nowrap text-primary-text hover:underline",
+                "inline-block w-fit rounded-sm text-label font-semibold whitespace-nowrap text-primary-text tabular-nums hover:underline",
                 focusRing,
               )}
             >
@@ -320,7 +320,7 @@ export function AttemptListView({ deps }: AttemptListViewProps) {
           <ListCard
             title={
               <ListCardTitleLink linkComponent={Link} href={attemptDetailHref(attemptId)}>
-                <span className="font-mono">{code}</span>
+                <span className="tabular-nums">{code}</span>
               </ListCardTitleLink>
             }
             caption={learner || undefined}

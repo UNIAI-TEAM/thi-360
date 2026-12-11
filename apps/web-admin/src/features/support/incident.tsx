@@ -764,7 +764,7 @@ export function Incident({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-text-secondary">
             {incident.code && (
               <span className="inline-flex items-center gap-1">
-                <span className="font-mono text-text">{incident.code}</span>
+                <span className="text-text tabular-nums">{incident.code}</span>
                 <CopyIdButton
                   value={incident.code}
                   label={t("copyId", { target: t("incidentId") })}
@@ -1059,7 +1059,7 @@ export function Incident({ id }: { id: string }) {
                             {title}
                           </ListCardTitleLink>
                         }
-                        caption={<span className="font-mono">{code}</span>}
+                        caption={<span className="tabular-nums">{code}</span>}
                         status={
                           row.state ? (
                             <StatusChip tone={ticketStateTone(row.state)}>

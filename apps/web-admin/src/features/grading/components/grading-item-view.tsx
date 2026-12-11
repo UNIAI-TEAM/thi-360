@@ -275,7 +275,7 @@ function ItemHeader({
       }
     >
       <dl className="m-0 flex flex-wrap gap-x-6 gap-y-2 text-body">
-        <SummaryItem label={t("detail.summary.attemptCode")} value={`#${attemptCode}`} mono />
+        <SummaryItem label={t("detail.summary.attemptCode")} value={`#${attemptCode}`} tabular />
         {kindLabel && <SummaryItem label={t("detail.summary.kind")} value={kindLabel} />}
         {detail.submittedAt && (
           <SummaryItem
@@ -301,16 +301,16 @@ function ItemHeader({
 function SummaryItem({
   label,
   value,
-  mono = false,
+  tabular = false,
 }: {
   label: string;
   value: string;
-  mono?: boolean;
+  tabular?: boolean;
 }) {
   return (
     <div className="flex items-baseline gap-1.5">
       <dt className="text-text-muted">{label}</dt>
-      <dd className={cn("m-0 font-semibold text-text", mono && "font-mono")}>{value}</dd>
+      <dd className={cn("m-0 font-semibold text-text", tabular && "tabular-nums")}>{value}</dd>
     </div>
   );
 }
