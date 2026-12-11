@@ -236,6 +236,62 @@ class PromotionRedemptionIT extends PromotionIntegrationTest {
         assertThat(count(promotionRow(voucher.getId()), "used_count")).isEqualTo(1);
     }
 
+    @Test
+    void reserveRequestUnits() {
+        Instant now = Instant.now();
+        Promotion auto = saveAuto(10, PromotionStatus.ACTIVE,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null);
+        jdbc.update("UPDATE commerce.promotion SET per_user_limit = 4 WHERE id = ?", auto.getId());
+        long rev = auto.getRevision();
+
+        ReserveRequest singleArgCtor = new ReserveRequest(auto.getId(), 10_000L);
+        ReserveRequest fourArgUnitOne = new ReserveRequest(auto.getId(), 1, 10_000L, null);
+        assertThat(singleArgCtor).isEqualTo(fourArgUnitOne);
+        assertThat(new ReserveRequest(auto.getId(), 10_000L, rev))
+                .isEqualTo(new ReserveRequest(auto.getId(), 1, 10_000L, rev));
+
+        UUID user1 = UUID.randomUUID();
+        UUID order1 = stubOrder(user1, "DH-U-1");
+        List<RedemptionView> r1 = redemptionService.reserveForOrder(
+                user1, order1, "DH-U-1",
+                List.of(new ReserveRequest(auto.getId(), 3, 30_000L, rev)));
+        assertThat(r1).hasSize(1);
+        assertThat(r1.getFirst().units()).isEqualTo(3);
+        assertThat(count(promotionRow(auto.getId()), "used_count")).isEqualTo(1);
+        var dbRow1 = jdbc.queryForMap(
+                "SELECT user_id, order_id, units FROM commerce.promotion_redemption WHERE promotion_id = ? AND order_id = ?",
+                auto.getId(), order1);
+        assertThat(dbRow1.get("user_id")).isEqualTo(user1);
+        assertThat(dbRow1.get("order_id")).isEqualTo(order1);
+        assertThat(((Number) dbRow1.get("units")).intValue()).isEqualTo(3);
+
+        // 3 + 2 > 4 rejected with VOUCHER_USER_LIMIT
+        UUID order2 = stubOrder(user1, "DH-U-2");
+        assertThatThrownBy(() -> redemptionService.reserveForOrder(
+                user1, order2, "DH-U-2",
+                List.of(new ReserveRequest(auto.getId(), 2, 20_000L, rev))))
+                .isInstanceOf(BusinessRuleException.class)
+                .extracting(e -> ((BusinessRuleException) e).getCode())
+                .isEqualTo("VOUCHER_USER_LIMIT");
+
+        // 3 + 1 == 4 succeeds with 2-arg single-unit constructor
+        List<RedemptionView> r2 = redemptionService.reserveForOrder(
+                user1, order2, "DH-U-2",
+                List.of(new ReserveRequest(auto.getId(), 10_000L)));
+        assertThat(r2).hasSize(1);
+        assertThat(r2.getFirst().units()).isEqualTo(1);
+        assertThat(count(promotionRow(auto.getId()), "used_count")).isEqualTo(2);
+
+        // Mismatched revision with 4-arg constructor still throws PromotionRevisionChangedException
+        UUID user2 = UUID.randomUUID();
+        UUID order3 = stubOrder(user2, "DH-U-3");
+        assertThatThrownBy(() -> redemptionService.reserveForOrder(
+                user2, order3, "DH-U-3",
+                List.of(new ReserveRequest(auto.getId(), 2, 20_000L, rev + 99))))
+                .isInstanceOf(PromotionRevisionChangedException.class);
+        assertThat(count(promotionRow(auto.getId()), "used_count")).isEqualTo(2);
+    }
+
     private Promotion saveAuto(
             Integer totalLimit, PromotionStatus status, Instant startsAt, Instant endsAt, Instant deletedAt) {
         Instant now = Instant.now();

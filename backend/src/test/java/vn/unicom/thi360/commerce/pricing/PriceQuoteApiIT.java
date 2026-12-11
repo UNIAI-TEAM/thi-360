@@ -439,17 +439,18 @@ class PriceQuoteApiIT extends AbstractIntegrationTest {
         assertThat(flooredAuto.path("finalPrice").asLong()).isEqualTo(5_000L);
         assertThat(flooredAuto.path("promotion").path("discountVnd").asLong()).isEqualTo(5_000L);
 
-        // Voucher dropping 10,000 -> 4,999 becomes 0 VND; 10,000 -> 5,000 stays 5,000 VND
+        // D-10 (ĐT 29): voucher dropping 10,000 -> 4,999 raises back to minAmount 5,000 VND (voucher = 5,000);
+        // 10,000 -> 5,000 stays 5,000 VND
         Promotion belowMinVoucher = saveVoucher("E26Z" + shortToken(), DiscountType.AMOUNT, 5_001L, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null, false,
                 PromotionScope.EXAM, PromotionAudienceType.ALL, PromotionStatus.ACTIVE, null);
         scopeItemRepository.saveAndFlush(
                 PromotionScopeItem.forExam(Ids.newId(), belowMinVoucher.getId(), voucherProduct.examId()));
 
-        JsonNode zeroedQuote = quoteSuccess(userId, voucherProduct.code(), belowMinVoucher.getCode(), null, null);
-        assertThat(zeroedQuote.path("discountApplied").asText()).isEqualTo("VOUCHER_ONLY");
-        assertThat(zeroedQuote.path("finalPrice").asLong()).isZero();
-        assertThat(zeroedQuote.path("voucher").path("discountVnd").asLong()).isEqualTo(10_000L);
+        JsonNode flooredVoucherQuote = quoteSuccess(userId, voucherProduct.code(), belowMinVoucher.getCode(), null, null);
+        assertThat(flooredVoucherQuote.path("discountApplied").asText()).isEqualTo("VOUCHER_ONLY");
+        assertThat(flooredVoucherQuote.path("finalPrice").asLong()).isEqualTo(5_000L);
+        assertThat(flooredVoucherQuote.path("voucher").path("discountVnd").asLong()).isEqualTo(5_000L);
 
         Promotion exactMinVoucher = saveVoucher("E26M" + shortToken(), DiscountType.AMOUNT, 5_000L, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null, false,

@@ -25,13 +25,14 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartPricingResult;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartQuoteCommand;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.DiscountApplied;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.PricedProduct;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteCalculation;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteRequest;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartQuoteVoucher.VoucherState;
+import vn.unicom.thi360.exam.spi.ExamEventTopics;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.identity.spi.Permissions;
-import vn.unicom.thi360.shared.api.BusinessRuleException;
 import vn.unicom.thi360.shared.security.TestSecurity.SimulatedPrincipal;
 
 /**
@@ -186,18 +187,20 @@ class BundlePromotionIT extends AbstractBundleIT {
         createPromo(voucherReq, auth);
 
         UUID buyer = UUID.randomUUID();
-        QuoteCalculation quoteA = priceCalculator.calculateQuote(
-                new QuoteRequest(PricedProduct.forBundle(bundleA, hsaId, 200_000L), buyer, voucherCode));
-        assertThat(quoteA.finalPrice()).isEqualTo(150_000L);
+        emitExamEvent(ExamEventTopics.PUBLISHED, e1.examId, 1);
+        CartPricingResult quoteA = priceCalculator.quoteCart(new CartQuoteCommand(
+                buyer, List.of(new CartLineRequest(codeA, 1)), voucherCode, null, null, null));
+        assertThat(quoteA.voucherState()).isEqualTo(VoucherState.APPLIED);
+        assertThat(quoteA.pricing().amountDueVnd()).isEqualTo(150_000L);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> priceCalculator.calculateQuote(
-                new QuoteRequest(PricedProduct.forBundle(bundleB, hsaId, 250_000L), buyer, voucherCode)))
-                .isInstanceOfSatisfying(BusinessRuleException.class,
-                        ex -> assertThat(ex.getCode()).isEqualTo("VOUCHER_NOT_APPLICABLE"));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> priceCalculator.calculateQuote(
-                new QuoteRequest(new PricedProduct(e1.examId, hsaId, 79_000L), buyer, voucherCode)))
-                .isInstanceOfSatisfying(BusinessRuleException.class,
-                        ex -> assertThat(ex.getCode()).isEqualTo("VOUCHER_NOT_APPLICABLE"));
+        CartPricingResult quoteB = priceCalculator.quoteCart(new CartQuoteCommand(
+                buyer, List.of(new CartLineRequest(codeB, 1)), voucherCode, null, null, null));
+        assertThat(quoteB.unavailableCodes()).isEmpty();
+        assertThat(quoteB.voucherState()).isEqualTo(VoucherState.NOT_APPLICABLE);
+        CartPricingResult quoteE1 = priceCalculator.quoteCart(new CartQuoteCommand(
+                buyer, List.of(new CartLineRequest(e1.code, 1)), voucherCode, null, null, null));
+        assertThat(quoteE1.unavailableCodes()).isEmpty();
+        assertThat(quoteE1.voucherState()).isEqualTo(VoucherState.NOT_APPLICABLE);
 
         // 4b. Endpoint học viên POST /api/v1/me/price-quote nhận mã bộ đề như mã bài thi
         UUID learnerId = createActiveLearner();
@@ -251,10 +254,10 @@ class BundlePromotionIT extends AbstractBundleIT {
         examVoucherReq.put("audience", "ALL");
         examVoucherReq.put("combinable", false);
         createPromo(examVoucherReq, auth);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> priceCalculator.calculateQuote(
-                new QuoteRequest(PricedProduct.forBundle(bundleA, hsaId, 200_000L), buyer, examVoucherCode)))
-                .isInstanceOfSatisfying(BusinessRuleException.class,
-                        ex -> assertThat(ex.getCode()).isEqualTo("VOUCHER_NOT_APPLICABLE"));
+        CartPricingResult examVoucherQuote = priceCalculator.quoteCart(new CartQuoteCommand(
+                buyer, List.of(new CartLineRequest(codeA, 1)), examVoucherCode, null, null, null));
+        assertThat(examVoucherQuote.unavailableCodes()).isEmpty();
+        assertThat(examVoucherQuote.voucherState()).isEqualTo(VoucherState.NOT_APPLICABLE);
 
         String allVoucherCode = "VALL" + shortToken();
         Map<String, Object> allVoucherReq = autoPromoPayload("Voucher Toàn Sàn", 35_000L, "ALL", Map.of());
@@ -263,12 +266,12 @@ class BundlePromotionIT extends AbstractBundleIT {
         allVoucherReq.put("audience", "ALL");
         allVoucherReq.put("combinable", false);
         createPromo(allVoucherReq, auth);
-        QuoteCalculation allVoucherQuote = priceCalculator.calculateQuote(
-                new QuoteRequest(PricedProduct.forBundle(bundleA, hsaId, 200_000L), buyer, allVoucherCode));
-        assertThat(allVoucherQuote.finalPrice()).isEqualTo(165_000L);
+        CartPricingResult allVoucherQuote = priceCalculator.quoteCart(new CartQuoteCommand(
+                buyer, List.of(new CartLineRequest(codeA, 1)), allVoucherCode, null, null, null));
+        assertThat(allVoucherQuote.pricing().amountDueVnd()).isEqualTo(165_000L);
         assertThat(allVoucherQuote.discountApplied()).isEqualTo(DiscountApplied.VOUCHER_ONLY);
-        assertThat(allVoucherQuote.voucher()).isNotNull();
-        assertThat(allVoucherQuote.voucher().code()).isEqualTo(allVoucherCode);
+        assertThat(allVoucherQuote.appliedVoucher()).isNotNull();
+        assertThat(allVoucherQuote.appliedVoucher().code()).isEqualTo(allVoucherCode);
 
         // scope = ALL auto (giảm 60k) thắng BUNDLE 30k & EXAM_KIND 20k trên bundleB -> 250k - 60k = 190k.
         createPromo(autoPromoPayload("KM Toàn Sàn 60k", 60_000L, "ALL", Map.of()), auth);

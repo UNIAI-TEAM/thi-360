@@ -18,6 +18,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionStatus;
 import vn.unicom.thi360.commerce.promotion.domain.RedemptionState;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
+import vn.unicom.thi360.shared.ids.Ids;
 
 /**
  * AC-7, AC-8: Concurrency invariants on {@code PromotionRedemptionService#reserve}.
@@ -164,5 +165,64 @@ class PromotionRedemptionConcurrencyIT extends PromotionIntegrationTest {
                     String.class, cnfOrder);
             assertThat(states).containsExactly(RedemptionState.CONFIRMED.name(), RedemptionState.CONFIRMED.name());
         }
+    }
+
+    @Test
+    void autoPerUserUnitsUnderConcurrency() throws Exception {
+        Instant now = Instant.now();
+        UUID autoId = trackPromotion(Ids.newId());
+        promotionRepository.saveAndFlush(Promotion.auto(
+                autoId, "Deal Limit 1", null, DiscountType.PERCENT, 100, null,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), 10,
+                PromotionScope.ALL, PromotionStatus.ACTIVE, now, null, null));
+        jdbc.update("UPDATE commerce.promotion SET per_user_limit = 1 WHERE id = ?", autoId);
+
+        UUID sameUser = UUID.randomUUID();
+        UUID order1 = stubOrder(sameUser, "DH-AUTO-C1");
+        UUID order2 = stubOrder(sameUser, "DH-AUTO-C2");
+        List<Callable<List<RedemptionView>>> tasks = List.of(
+                () -> redemptionService.reserveForOrder(
+                        sameUser, order1, "DH-AUTO-C1", List.of(new ReserveRequest(autoId, 1, 50_000L, null))),
+                () -> redemptionService.reserveForOrder(
+                        sameUser, order2, "DH-AUTO-C2", List.of(new ReserveRequest(autoId, 1, 50_000L, null))));
+
+        List<Outcome<List<RedemptionView>>> outcomes = raceAll(tasks);
+        List<Outcome<List<RedemptionView>>> successes = outcomes.stream().filter(o -> o.error() == null).toList();
+        List<Outcome<List<RedemptionView>>> failures = outcomes.stream().filter(o -> o.error() != null).toList();
+
+        assertThat(successes).hasSize(1);
+        assertThat(failures).hasSize(1);
+        assertThat(failures.getFirst().error()).isInstanceOf(BusinessRuleException.class);
+        assertThat(((BusinessRuleException) failures.getFirst().error()).getCode()).isEqualTo("VOUCHER_USER_LIMIT");
+        assertThat(count(promotionRow(autoId), "used_count")).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COALESCE(SUM(units), 0) FROM commerce.promotion_redemption WHERE promotion_id = ? AND user_id = ?",
+                Long.class, autoId, sameUser)).isEqualTo(1L);
+
+        // Multi-unit budget: per_user_limit = 3, two concurrent orders each requesting 2 units -> exactly 1 succeeds
+        UUID multiAutoId = trackPromotion(Ids.newId());
+        promotionRepository.saveAndFlush(Promotion.auto(
+                multiAutoId, "Deal Limit 3", null, DiscountType.AMOUNT, 25_000L, null,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), 10,
+                PromotionScope.ALL, PromotionStatus.ACTIVE, now, null, null));
+        jdbc.update("UPDATE commerce.promotion SET per_user_limit = 3 WHERE id = ?", multiAutoId);
+
+        UUID multiOrder1 = stubOrder(sameUser, "DH-AUTO-M1");
+        UUID multiOrder2 = stubOrder(sameUser, "DH-AUTO-M2");
+        List<Outcome<List<RedemptionView>>> multiOutcomes = raceAll(List.of(
+                () -> redemptionService.reserveForOrder(
+                        sameUser, multiOrder1, "DH-AUTO-M1", List.of(new ReserveRequest(multiAutoId, 2, 50_000L, null))),
+                () -> redemptionService.reserveForOrder(
+                        sameUser, multiOrder2, "DH-AUTO-M2", List.of(new ReserveRequest(multiAutoId, 2, 50_000L, null)))));
+        assertThat(multiOutcomes.stream().filter(o -> o.error() == null).toList()).hasSize(1);
+        assertThat(multiOutcomes.stream().filter(o -> o.error() != null).toList())
+                .hasSize(1)
+                .allSatisfy(o -> {
+                    assertThat(o.error()).isInstanceOf(BusinessRuleException.class);
+                    assertThat(((BusinessRuleException) o.error()).getCode()).isEqualTo("VOUCHER_USER_LIMIT");
+                });
+        assertThat(jdbc.queryForObject(
+                "SELECT COALESCE(SUM(units), 0) FROM commerce.promotion_redemption WHERE promotion_id = ? AND user_id = ?",
+                Long.class, multiAutoId, sameUser)).isEqualTo(2L);
     }
 }
