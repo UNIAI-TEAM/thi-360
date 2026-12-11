@@ -63,7 +63,6 @@ export function MetricTable({
             <td role="cell" className="text-end tabular-nums">{numeric && m.value != null
               ? <strong>{(d.unit === "VND" ? money : number).format(m.value)}</strong>
               : noMatches ? "—" : t(d.group === "AI" && m?.availability === "SOURCE_UNAVAILABLE" ? "aiSourceUnavailable" : m?.availability ?? "unavailable")}
-              {m?.availability === "CONFIRMED_ZERO" && <small className="block text-text-muted">{t("CONFIRMED_ZERO")}</small>}
             </td>
             <td role="cell" className="report-note text-label text-text-muted"><p>{t("help_" + key)}</p>
       {m?.reason && t(m.reason) !== t("unspecified") && !numeric && !(d.group === "AI" && m.reason === "AI_TASK") && <p>{t(m.reason)}</p>}
