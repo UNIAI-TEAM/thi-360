@@ -17,7 +17,7 @@ import vn.unicom.thi360.identity.spi.Permissions;
 @Transactional(readOnly = true)
 public class GraderDirectoryService implements GraderDirectory {
 
-    private static final String ELIGIBLE_PREDICATE = """
+    private static final String ELIGIBLE_APP_PREDICATE = """
             u.status = 2
             AND u.deleted_at IS NULL
             AND EXISTS (
@@ -49,14 +49,47 @@ public class GraderDirectoryService implements GraderDirectory {
             )
             """;
 
-    private static final String SEARCH_BASE_SQL = """
-            SELECT u.id, u.full_name, u.email
-            FROM identity.user_account u
-            WHERE
-            """ + ELIGIBLE_PREDICATE;
+    private static final String SEARCH_UNFILTERED_SQL = """
+            SELECT id, full_name, email FROM (
+                SELECT u.id,
+                       u.full_name,
+                       u.email,
+                       COALESCE(u.email_normalized, LOWER(u.username)) AS sort_key
+                FROM identity.user_account u
+                WHERE
+            """ + ELIGIBLE_APP_PREDICATE + """
+                UNION ALL
+                SELECT p.id,
+                       COALESCE(NULLIF(BTRIM(p.full_name), ''), p.username) AS full_name,
+                       NULL::text AS email,
+                       LOWER(p.username) AS sort_key
+                FROM identity.platform_admin p
+            ) candidates
+            ORDER BY LOWER(full_name) ASC, sort_key ASC, id ASC
+            LIMIT ?
+            """;
 
-    private static final String SEARCH_ORDER_LIMIT = """
-            ORDER BY LOWER(u.full_name) ASC, COALESCE(u.email_normalized, '') ASC, u.id ASC
+    private static final String SEARCH_FILTERED_SQL = """
+            SELECT id, full_name, email FROM (
+                SELECT u.id,
+                       u.full_name,
+                       u.email,
+                       COALESCE(u.email_normalized, LOWER(u.username)) AS sort_key
+                FROM identity.user_account u
+                WHERE
+            """ + ELIGIBLE_APP_PREDICATE + """
+                  AND (LOWER(u.full_name) LIKE ? ESCAPE '\\'
+                       OR (u.email_normalized IS NOT NULL AND u.email_normalized LIKE ? ESCAPE '\\'))
+                UNION ALL
+                SELECT p.id,
+                       COALESCE(NULLIF(BTRIM(p.full_name), ''), p.username) AS full_name,
+                       NULL::text AS email,
+                       LOWER(p.username) AS sort_key
+                FROM identity.platform_admin p
+                WHERE LOWER(p.username) LIKE ? ESCAPE '\\'
+                   OR (p.full_name IS NOT NULL AND LOWER(p.full_name) LIKE ? ESCAPE '\\')
+            ) candidates
+            ORDER BY LOWER(full_name) ASC, sort_key ASC, id ASC
             LIMIT ?
             """;
 
@@ -66,7 +99,13 @@ public class GraderDirectoryService implements GraderDirectory {
                 FROM identity.user_account u
                 WHERE u.id = ?
                   AND
-            """ + ELIGIBLE_PREDICATE + ")";
+            """ + ELIGIBLE_APP_PREDICATE + """
+            ) OR EXISTS (
+                SELECT 1
+                FROM identity.platform_admin p
+                WHERE p.id = ?
+            )
+            """;
 
     private static final String MASK_USER_SQL =
             "SELECT full_name, email, username FROM identity.user_account WHERE id = ?";
@@ -91,16 +130,18 @@ public class GraderDirectoryService implements GraderDirectory {
                 ? null
                 : "%" + trimmed.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
 
-        String sql = pattern == null
-                ? SEARCH_BASE_SQL + " " + SEARCH_ORDER_LIMIT
-                : SEARCH_BASE_SQL
-                        + " AND (LOWER(u.full_name) LIKE ? ESCAPE '\\'"
-                        + " OR (u.email_normalized IS NOT NULL AND u.email_normalized LIKE ? ESCAPE '\\')) "
-                        + SEARCH_ORDER_LIMIT;
-
+        String sql = pattern == null ? SEARCH_UNFILTERED_SQL : SEARCH_FILTERED_SQL;
         Object[] args = pattern == null
                 ? new Object[] {Permissions.GRADING_MODIFY, Permissions.GRADING_MODIFY, capped}
-                : new Object[] {Permissions.GRADING_MODIFY, Permissions.GRADING_MODIFY, pattern, pattern, capped};
+                : new Object[] {
+                        Permissions.GRADING_MODIFY,
+                        Permissions.GRADING_MODIFY,
+                        pattern,
+                        pattern,
+                        pattern,
+                        pattern,
+                        capped
+                };
 
         List<GraderCandidate> results = jdbcTemplate.query(
                 sql,
@@ -122,7 +163,8 @@ public class GraderDirectoryService implements GraderDirectory {
                 Boolean.class,
                 userId,
                 Permissions.GRADING_MODIFY,
-                Permissions.GRADING_MODIFY);
+                Permissions.GRADING_MODIFY,
+                userId);
         return Boolean.TRUE.equals(eligible);
     }
 

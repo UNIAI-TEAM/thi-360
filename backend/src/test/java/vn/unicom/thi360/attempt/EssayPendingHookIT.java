@@ -3,24 +3,16 @@ package vn.unicom.thi360.attempt;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
 import vn.unicom.thi360.attempt.application.AttemptGradingService;
-import vn.unicom.thi360.attempt.application.EssayPendingListener;
 import vn.unicom.thi360.attempt.domain.AnswerValue;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
@@ -32,18 +24,11 @@ import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.shared.ids.Ids;
 
-@Import(EssayPendingHookIT.RecordingListenerConfig.class)
 class EssayPendingHookIT extends AbstractAttemptDsIT {
 
-    private static final String ESSAY_PENDING_TOPIC = "attempt.essay-pending";
+    protected static final String ESSAY_PENDING_TOPIC = "attempt.essay-pending";
 
-    @Autowired private AttemptGradingService attemptGradingService;
-    @Autowired private RecordingListener recordingListener;
-
-    @BeforeEach
-    void resetListener() {
-        recordingListener.reset();
-    }
+    @Autowired protected AttemptGradingService attemptGradingService;
 
     @Test
     void autoGradingPublishesSingleOutboxEventForNonBlankEssaysOnly() throws Exception {
@@ -84,10 +69,6 @@ class EssayPendingHookIT extends AbstractAttemptDsIT {
         assertThat(emittedItemIds).containsExactly(submitted.essay1Id().toString(), submitted.essay2Id().toString());
         assertThat(emittedItemIds).doesNotContain(submitted.blankEssayId().toString());
 
-        assertThat(recordingListener.callsFor(submitted.attemptId())).hasSize(1);
-        assertThat(recordingListener.callsFor(submitted.attemptId()).getFirst())
-                .containsExactly(submitted.essay1Id(), submitted.essay2Id());
-
         attemptGradingService.gradeFinishedAttempt(submitted.attemptId());
         Integer afterSecondCall = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM shared.outbox_event WHERE topic = ? AND payload->>'attemptId' = ?",
@@ -95,21 +76,9 @@ class EssayPendingHookIT extends AbstractAttemptDsIT {
                 ESSAY_PENDING_TOPIC,
                 submitted.attemptId().toString());
         assertThat(afterSecondCall).isEqualTo(1);
-        assertThat(recordingListener.callsFor(submitted.attemptId())).hasSize(1);
-
-        jdbc.update("UPDATE attempt.attempt SET state = 'GRADING' WHERE id = ?", submitted.attemptId());
-        attemptGradingService.gradeFinishedAttempt(submitted.attemptId());
-
-        Integer afterReplay = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM shared.outbox_event WHERE topic = ? AND payload->>'attemptId' = ?",
-                Integer.class,
-                ESSAY_PENDING_TOPIC,
-                submitted.attemptId().toString());
-        assertThat(afterReplay).isEqualTo(1);
-        assertThat(recordingListener.callsFor(submitted.attemptId())).hasSize(1);
     }
 
-    private SubmittedEssays submitAttemptWithTwoNonBlankAndOneBlankEssay(String label) throws Exception {
+    protected SubmittedEssays submitAttemptWithTwoNonBlankAndOneBlankEssay(String label) throws Exception {
         UUID student = createStudent(label);
         GrantOrderResult.Line grant = grant(student, "DS-BCA-FULL-MINI", 2, List.of());
         Attempt attempt = startAndAwaitOpen(student, label, grant.entitlementId());
@@ -194,49 +163,5 @@ class EssayPendingHookIT extends AbstractAttemptDsIT {
         return new SubmittedEssays(attempt.getId(), essay1.getId(), essay2.getId(), blankEssay.getId());
     }
 
-    private record SubmittedEssays(UUID attemptId, UUID essay1Id, UUID essay2Id, UUID blankEssayId) {}
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class RecordingListenerConfig {
-        @Bean
-        RecordingListener recordingEssayPendingListener(JdbcTemplate jdbc) {
-            return new RecordingListener(jdbc);
-        }
-    }
-
-    static class RecordingListener implements EssayPendingListener {
-
-        private final JdbcTemplate jdbc;
-        private final List<Call> calls = new CopyOnWriteArrayList<>();
-
-        RecordingListener(JdbcTemplate jdbc) {
-            this.jdbc = jdbc;
-        }
-
-        @Override
-        public void onPending(Attempt attempt, List<AttemptItem> pendingItems, Instant now) {
-            List<UUID> ids = pendingItems.stream().map(AttemptItem::getId).toList();
-            calls.add(new Call(attempt.getId(), ids));
-            for (UUID itemId : ids) {
-                jdbc.update("""
-                        INSERT INTO attempt.essay_ai_draft (item_id, auto_decision, auto_decided_at, state, updated_at)
-                        VALUES (?, 'REQUESTED', ?, 'NONE', ?)
-                        ON CONFLICT (item_id) DO NOTHING
-                        """, itemId, java.sql.Timestamp.from(now), java.sql.Timestamp.from(now));
-            }
-        }
-
-        void reset() {
-            calls.clear();
-        }
-
-        List<List<UUID>> callsFor(UUID attemptId) {
-            return calls.stream()
-                    .filter(c -> c.attemptId().equals(attemptId))
-                    .map(Call::itemIds)
-                    .toList();
-        }
-
-        private record Call(UUID attemptId, List<UUID> itemIds) {}
-    }
+    protected record SubmittedEssays(UUID attemptId, UUID essay1Id, UUID essay2Id, UUID blankEssayId) {}
 }

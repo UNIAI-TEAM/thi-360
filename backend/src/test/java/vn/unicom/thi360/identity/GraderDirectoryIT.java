@@ -26,6 +26,7 @@ class GraderDirectoryIT extends AbstractIntegrationTest {
 
     private final List<UUID> createdUserIds = new ArrayList<>();
     private final List<UUID> createdRoleIds = new ArrayList<>();
+    private final List<UUID> createdPlatformAdminIds = new ArrayList<>();
 
     @AfterEach
     void cleanup() {
@@ -40,6 +41,10 @@ class GraderDirectoryIT extends AbstractIntegrationTest {
             jdbc.update("DELETE FROM identity.role WHERE id = ?", roleId);
         }
         createdRoleIds.clear();
+        for (UUID adminId : createdPlatformAdminIds) {
+            jdbc.update("DELETE FROM identity.platform_admin WHERE id = ?", adminId);
+        }
+        createdPlatformAdminIds.clear();
     }
 
     @Test
@@ -94,6 +99,37 @@ class GraderDirectoryIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void platformAdminIsSearchableAndEligibleWithoutUserAccount() {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        UUID adminWithName = createPlatformAdmin("padmin.named." + tag, "Nguyen Admin " + tag);
+        UUID adminFallback = createPlatformAdmin("nguyen.fallback." + tag, "   ");
+
+        List<GraderCandidate> byQuery = graderDirectory.search("nguyen", 50);
+        assertThat(byQuery)
+                .anySatisfy(c -> {
+                    assertThat(c.userId()).isEqualTo(adminWithName);
+                    assertThat(c.fullName()).isEqualTo("Nguyen Admin " + tag);
+                    assertThat(c.email()).isNull();
+                })
+                .anySatisfy(c -> {
+                    assertThat(c.userId()).isEqualTo(adminFallback);
+                    assertThat(c.fullName()).isEqualTo("nguyen.fallback." + tag);
+                    assertThat(c.email()).isNull();
+                });
+
+        List<GraderCandidate> byTag = graderDirectory.search(tag, 50);
+        assertThat(byTag).extracting(GraderCandidate::userId)
+                .containsExactly(adminWithName, adminFallback);
+        assertThat(graderDirectory.search(tag, 1))
+                .extracting(GraderCandidate::userId)
+                .containsExactly(adminWithName);
+
+        assertThat(graderDirectory.isEligible(adminWithName)).isTrue();
+        assertThat(graderDirectory.isEligible(adminFallback)).isTrue();
+        assertThat(graderDirectory.isEligible(Ids.newId())).isFalse();
+    }
+
+    @Test
     void maskIdentityReturnsFullNameEmailAndUsername() {
         String tag = UUID.randomUUID().toString().substring(0, 8);
         String email = "mask." + tag + "@student.local";
@@ -105,6 +141,16 @@ class GraderDirectoryIT extends AbstractIntegrationTest {
         assertThat(found.get().email()).isEqualTo(email);
         assertThat(found.get().username()).isNotBlank();
         assertThat(graderDirectory.maskIdentity(Ids.newId())).isEmpty();
+    }
+
+    private UUID createPlatformAdmin(String username, String fullName) {
+        UUID adminId = Ids.newId();
+        createdPlatformAdminIds.add(adminId);
+        jdbc.update("""
+                INSERT INTO identity.platform_admin (id, username, full_name)
+                VALUES (?, ?, ?)
+                """, adminId, username, fullName);
+        return adminId;
     }
 
     private UUID createRole(String code, int access, int status, String permissionCode) {
