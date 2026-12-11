@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.unicom.thi360.commerce.admin.application.AdminOrderQueryService;
 import vn.unicom.thi360.commerce.admin.application.LateSuccessReviewService;
 import vn.unicom.thi360.commerce.admin.application.OrderRecoverService;
+import vn.unicom.thi360.commerce.admin.application.OrderReviewResolveService;
 import vn.unicom.thi360.commerce.admin.domain.AdminPaymentStatus;
 import vn.unicom.thi360.commerce.admin.domain.AdminRefundStatus;
 import vn.unicom.thi360.commerce.admin.domain.OrderAttentionType;
@@ -60,14 +61,17 @@ public class AdminOrderController {
     private final AdminOrderQueryService queryService;
     private final OrderRecoverService recoverService;
     private final LateSuccessReviewService lateSuccessReviewService;
+    private final OrderReviewResolveService orderReviewResolveService;
 
     public AdminOrderController(
             AdminOrderQueryService queryService,
             OrderRecoverService recoverService,
-            LateSuccessReviewService lateSuccessReviewService) {
+            LateSuccessReviewService lateSuccessReviewService,
+            OrderReviewResolveService orderReviewResolveService) {
         this.queryService = Objects.requireNonNull(queryService);
         this.recoverService = Objects.requireNonNull(recoverService);
         this.lateSuccessReviewService = Objects.requireNonNull(lateSuccessReviewService);
+        this.orderReviewResolveService = Objects.requireNonNull(orderReviewResolveService);
     }
 
     @Operation(operationId = "getOrderReceipts", summary = "Giá trị đơn đã thu theo ngày ghi nhận và sản phẩm")
@@ -179,5 +183,20 @@ public class AdminOrderController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody LateSuccessReviewRequest request) {
         return lateSuccessReviewService.reviewLateSuccess(code, paymentId, idempotencyKey, request);
+    }
+
+    @Operation(operationId = "resolveOrderReview", summary = "Xác nhận đã xử lý xong và bỏ cờ cần rà soát trên đơn hàng")
+    @ApiResponse(responseCode = "200", description = "Đã bỏ cờ cần rà soát",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = AdminOrderDetailResponse.class)))
+    @ApiResponse(responseCode = "400", description = "VALIDATION_FAILED")
+    @ApiResponse(responseCode = "404", description = "ORDER_NOT_FOUND")
+    @ApiResponse(responseCode = "409", description = "ORDER_REVIEW_NOT_FLAGGED")
+    @RequirePermission(Permissions.ORDER_RECOVER)
+    @PostMapping(value = "/orders/{code}/review/resolve", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public AdminOrderDetailResponse resolveReview(
+            @PathVariable String code,
+            @Valid @RequestBody ResolveOrderReviewRequest request) {
+        return orderReviewResolveService.resolveReview(code, request);
     }
 }

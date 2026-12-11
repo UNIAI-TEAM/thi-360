@@ -396,6 +396,12 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
         this.updatedAt = Objects.requireNonNull(now, "now must not be null");
     }
 
+    public void clearNeedsReview(Instant now) {
+        this.needsReview = false;
+        this.reviewReason = null;
+        this.updatedAt = Objects.requireNonNull(now, "now must not be null");
+    }
+
     public static Map<String, Object> copyNonNullEntries(Map<String, Object> source) {
         if (source == null || source.isEmpty()) {
             return Map.of();

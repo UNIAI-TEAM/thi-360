@@ -14,6 +14,7 @@ import {
   markRefundFailed,
   queryRefund,
   recoverOrderFulfillment,
+  resolveOrderReview,
   reviewLateSuccessPayment,
 } from "./api";
 import { orderKeys } from "./keys";
@@ -24,6 +25,7 @@ import type {
   MarkRefundFailedRequest,
   OrdersListQueryParams,
   RecoverOrderRequest,
+  ResolveOrderReviewRequest,
 } from "./types";
 
 export function useAdminOrdersListQuery(params: OrdersListQueryParams) {
@@ -126,6 +128,19 @@ export function useReviewLateSuccessMutation(code: string) {
       void queryClient.invalidateQueries({ queryKey: orderKeys.lists() });
       void queryClient.invalidateQueries({ queryKey: orderKeys.attention() });
       void queryClient.invalidateQueries({ queryKey: orderKeys.buyersAll() });
+    },
+  });
+}
+
+export function useResolveOrderReviewMutation(code: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ResolveOrderReviewRequest) => resolveOrderReview(code, body),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(orderKeys.detail(code), updated);
+      void queryClient.invalidateQueries({ queryKey: orderKeys.detail(code) });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.attention() });
     },
   });
 }

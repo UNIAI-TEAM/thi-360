@@ -60,6 +60,7 @@ import {
 } from "./order-status-chips";
 import { OriginalRefundDisclosure } from "./original-refund-disclosure";
 import { RefundDialog } from "./refund-dialog";
+import { ResolveReviewDialog } from "./resolve-review-dialog";
 
 const KNOWN_REVIEW_REASONS = new Set([
   "FULFILLMENT_EXHAUSTED",
@@ -154,7 +155,9 @@ function refundGatewayMessageClass(state: string): string {
 
 function historyDotTone(toState: string, reason: string | null | undefined): TimelineTone {
   const code = reason?.split(":")[0] ?? "";
-  if (toState === "FULFILLED" || code === "PAYMENT_SUCCEEDED") return "success";
+  if (toState === "FULFILLED" || code === "PAYMENT_SUCCEEDED" || code === "ORDER_REVIEW_RESOLVED") {
+    return "success";
+  }
   if (code.includes("REJECTED") || code.includes("FAILED") || code.includes("MISMATCH")) {
     return "danger";
   }
@@ -175,6 +178,7 @@ function auditDotTone(action: string, outcome: string): TimelineTone {
   if (
     action === "ENTITLEMENT_GRANTED" ||
     action === "ORDER_FULFILLED_MANUALLY" ||
+    action === "ORDER_REVIEW_RESOLVED" ||
     action === "PAYMENT_SUCCEEDED" ||
     action === "REFUND_SUCCEEDED"
   ) {
@@ -211,6 +215,7 @@ export function OrderDetailView({ code }: { code: string }) {
   const detailQuery = useAdminOrderDetailQuery(code);
 
   const [fulfillOpen, setFulfillOpen] = useState(false);
+  const [resolveReviewOpen, setResolveReviewOpen] = useState(false);
   const [lateSuccessPaymentId, setLateSuccessPaymentId] = useState<string | null>(null);
   const [refundPaymentId, setRefundPaymentId] = useState<string | null>(null);
 
@@ -861,20 +866,32 @@ export function OrderDetailView({ code }: { code: string }) {
       {order.needsReview ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-warning/40 bg-warning-bg px-4 py-3 text-sm text-text"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning-bg px-4 py-3 text-sm text-text"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-          <div className="flex flex-col gap-0.5">
-            <span className="font-semibold">{t("detail.banners.needsReviewTitle")}</span>
-            <span
-              className="text-xs text-text-secondary"
-              data-exam-content={reviewReasonIsRaw || undefined}
-            >
-              {reviewReasonFormatted
-                ? t("detail.banners.needsReviewBody", { reason: reviewReasonFormatted })
-                : t("detail.banners.needsReviewTitle")}
-            </span>
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+            <div className="flex flex-col gap-0.5">
+              <span className="font-semibold">{t("detail.banners.needsReviewTitle")}</span>
+              <span
+                className="text-xs text-text-secondary"
+                data-exam-content={reviewReasonIsRaw || undefined}
+              >
+                {reviewReasonFormatted
+                  ? t("detail.banners.needsReviewBody", { reason: reviewReasonFormatted })
+                  : t("detail.banners.needsReviewTitle")}
+              </span>
+            </div>
           </div>
+          {canRecover ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setResolveReviewOpen(true)}
+            >
+              {t("detail.actions.resolveReview")}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -1374,6 +1391,16 @@ export function OrderDetailView({ code }: { code: string }) {
           open={fulfillOpen}
           onOpenChange={setFulfillOpen}
           order={order}
+        />
+      ) : null}
+
+      {canRecover && (order.needsReview || resolveReviewOpen) ? (
+        <ResolveReviewDialog
+          open={resolveReviewOpen}
+          onOpenChange={setResolveReviewOpen}
+          order={order}
+          reviewReasonLabel={reviewReasonFormatted}
+          reviewReasonIsRaw={reviewReasonIsRaw}
         />
       ) : null}
 

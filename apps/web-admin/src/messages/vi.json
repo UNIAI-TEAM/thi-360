@@ -2116,6 +2116,7 @@
       "ORDER_PAYMENT_CREATED": "Khởi tạo giao dịch thanh toán",
       "ORDER_REFUNDED_BEFORE_FULFILLMENT": "Hoàn tiền trước khi cấp quyền",
       "ORDER_REPLACED": "Thay thế đơn hàng",
+      "ORDER_REVIEW_RESOLVED": "Xác nhận đã xử lý cờ cần rà soát",
       "PAYMENT_EXCESS_RECEIVED": "Ghi nhận khoản thanh toán dư",
       "PAYMENT_LATE_SUCCESS_ACCEPTED": "Chấp nhận tiền về muộn",
       "PAYMENT_LATE_SUCCESS_PENDING": "Tiền về muộn chờ đối soát",
@@ -2182,6 +2183,7 @@
         "refund": "Hoàn tiền",
         "refundAria": "Hoàn tiền giao dịch lần {seq} ({txnRef})",
         "refundPendingTooltip": "Có lần hoàn đang chạy",
+        "resolveReview": "Đã xử lý xong",
         "reviewLateSuccess": "Xử lý tiền về muộn",
         "reviewLateSuccessAria": "Xử lý tiền về muộn giao dịch lần {seq} ({txnRef})",
         "viewBuyerOrders": "Xem đơn của người mua"
@@ -2418,6 +2420,21 @@
         "unknownRefundId": "Mã yêu cầu hoàn tiền: {id}",
         "verifiedClaim": "Căn cứ đã đối chiếu"
       },
+      "resolveReview": {
+        "alreadyResolvedError": "Cờ cần rà soát của đơn hàng này đã được xử lý trước đó. Dữ liệu đã được làm mới.",
+        "confirm": "Xác nhận đã xử lý",
+        "currentReasonLabel": "Lý do gắn cờ hiện tại: {reason}",
+        "description": "Xác nhận vận hành đã kiểm tra xong và gỡ cờ cần rà soát cho đơn {code}. Hệ thống sẽ lưu lý do, mã chứng từ vào lịch sử đơn và nhật ký kiểm toán.",
+        "evidenceLabel": "Mã đối soát / Chứng từ",
+        "evidencePlaceholder": "Ví dụ: VNPAY-DS-20261211-001",
+        "evidenceRequired": "Vui lòng nhập mã đối soát hoặc chứng từ.",
+        "reasonLabel": "Lý do xử lý",
+        "reasonPlaceholder": "Ghi rõ kết quả kiểm tra và căn cứ gỡ cờ cần rà soát...",
+        "reasonRequired": "Vui lòng nhập lý do xử lý.",
+        "resolvedNotice": "Đơn hàng này hiện không còn cờ cần rà soát.",
+        "successToast": "Đã gỡ cờ cần rà soát cho đơn {code}.",
+        "title": "Xác nhận đã xử lý xong"
+      },
       "submitting": "Đang xử lý..."
     },
     "errors": {
@@ -2434,6 +2451,7 @@
       "ORDER_NOT_FOUND": "Không tìm thấy đơn hàng.",
       "ORDER_PAYMENT_NOT_FOUND": "Không tìm thấy giao dịch thanh toán trên đơn hàng.",
       "ORDER_RECOVERY_NOT_ALLOWED": "Đơn hàng không ở trạng thái cho phép tiếp tục cấp quyền.",
+      "ORDER_REVIEW_NOT_FLAGGED": "Đơn hàng hiện không có cờ cần rà soát.",
       "RATE_LIMITED": "Bạn thao tác quá nhanh. Vui lòng chờ giây lát rồi thử lại.",
       "REFUND_ACTIVE_EXISTS": "Giao dịch này đang có yêu cầu hoàn tiền chưa kết thúc.",
       "REFUND_AMOUNT_EXCEEDED": "Số tiền hoàn vượt quá hạn mức còn lại có thể hoàn.",
@@ -2506,6 +2524,7 @@
       "ORDER_FULFILLED": "{hasDetail, select, yes {Đơn hàng đã cấp quyền thi ({detail})} other {Đơn hàng đã cấp quyền thi}}",
       "ORDER_REFUNDED": "{hasDetail, select, yes {Đơn hàng đã hoàn tiền ({detail})} other {Đơn hàng đã hoàn tiền}}",
       "ORDER_REPLACED": "{hasDetail, select, yes {Đơn hàng đã được thay thế ({detail})} other {Đơn hàng đã được thay thế}}",
+      "ORDER_REVIEW_RESOLVED": "{hasDetail, select, yes {Đã xử lý cờ cần rà soát ({detail})} other {Đã xử lý cờ cần rà soát}}",
       "PAYMENT_ATTEMPT_CREATED": "{hasDetail, select, yes {Khởi tạo giao dịch thanh toán ({detail})} other {Khởi tạo giao dịch thanh toán}}",
       "PAYMENT_FAILED": "{hasDetail, select, yes {Giao dịch thanh toán thất bại ({detail})} other {Giao dịch thanh toán thất bại}}",
       "PAYMENT_SUCCEEDED": "{hasDetail, select, yes {Thanh toán thành công ({detail})} other {Thanh toán thành công}}",
@@ -3233,6 +3252,7 @@
       "LOGIN_FAILED": "Đăng nhập thất bại",
       "LOGOUT": "Đăng xuất",
       "ORDER_FULFILLED_MANUALLY": "Tiếp tục cấp quyền thủ công",
+      "ORDER_REVIEW_RESOLVED": "Xác nhận đã xử lý cờ cần rà soát",
       "PASSWORD_CHANGED": "Đổi mật khẩu",
       "PAYMENT_LATE_SUCCESS_ACCEPTED": "Chấp nhận tiền về muộn và cấp quyền",
       "PAYMENT_LATE_SUCCESS_REJECTED": "Chuyển tiền về muộn sang hoàn tiền",
