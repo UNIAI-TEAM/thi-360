@@ -310,10 +310,8 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
 
         assertThat(root.path("userId").asText()).isEqualTo(studentA.toString());
         assertThat(root.path("dataAvailable").asBoolean()).isTrue();
-        assertThat(root.path("assessments").isArray()).isTrue();
-        assertThat(root.path("assessments")).isEmpty();
-        assertThat(root.path("practice").isArray()).isTrue();
-        assertThat(root.path("practice")).isEmpty();
+        assertThat(root.has("assessments")).isFalse();
+        assertThat(root.has("practice")).isFalse();
         assertThat(root.path("supportRequests").isArray()).isTrue();
         assertThat(root.path("supportRequests")).isEmpty();
 
@@ -348,7 +346,8 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
         assertThat(activeNode.path("attemptsReserved").asInt()).isEqualTo(1);
         assertThat(activeNode.path("attemptsRevoked").asInt()).isEqualTo(0);
         assertThat(activeNode.path("attemptsLeft").asInt()).isEqualTo(1);
-        assertThat(activeNode.path("status").asText()).isEqualTo("ACTIVE");
+        // UNI-3192 Bổ sung 1: reserved attempt (IN_PROGRESS) takes precedence over remaining attempts -> IN_USE.
+        assertThat(activeNode.path("status").asText()).isEqualTo("IN_USE");
 
         JsonNode inUseNode = entsById.get(inUseEnt.entitlementId());
         assertThat(inUseNode.path("examId").asText()).isEqualTo(vactToanId.toString());
@@ -424,6 +423,8 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
         assertThat(scoredPosNode.path("examName").asText()).isEqualTo("HSA theo phần Toán (thu nhỏ)");
         assertThat(scoredPosNode.path("examKindCode").asText()).isEqualTo("HSA");
         assertThat(scoredPosNode.path("scope").asText()).isEqualTo("PART");
+        assertThat(scoredPosNode.path("practice").isBoolean()).isTrue();
+        assertThat(scoredPosNode.path("practice").asBoolean()).isFalse();
         assertThat(scoredPosNode.path("attemptNo").asInt()).isEqualTo(1);
         assertThat(scoredPosNode.path("status").asText()).isEqualTo("SCORED");
         assertThat(scoredPosNode.path("startedAt").asText()).isEqualTo(scoredPosDb.getStartedAt().toString());
@@ -502,9 +503,75 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
                     .andExpect(jsonPath("$.dataAvailable").value(false))
                     .andExpect(jsonPath("$.entitlements").isEmpty())
                     .andExpect(jsonPath("$.attempts").isEmpty())
-                    .andExpect(jsonPath("$.assessments").isEmpty())
-                    .andExpect(jsonPath("$.practice").isEmpty())
+                    .andExpect(jsonPath("$.assessments").doesNotExist())
+                    .andExpect(jsonPath("$.practice").doesNotExist())
                     .andExpect(jsonPath("$.supportRequests").isEmpty());
+        }
+    }
+
+    @Test
+    void practiceFlagReflectsExamBuildModeReviewVsStandard() throws Exception {
+        UUID studentId = createStudent("lp-review-flag");
+        UUID standardExamId = AttemptTestFixtures.dsExamId(jdbc, "DS-HSA-PART-MATH-MINI");
+        UUID reviewExamId = Ids.newId();
+        UUID hsaKindId = jdbc.queryForObject(
+                "SELECT kind_item_id FROM exam.exam WHERE id = ?", UUID.class, standardExamId);
+        UUID toanSubjectId = jdbc.queryForObject(
+                "SELECT id FROM catalog.catalog_item WHERE code = 'TOAN' LIMIT 1", UUID.class);
+        UUID standardAttemptId = Ids.newId();
+        UUID reviewAttemptId = Ids.newId();
+        String reviewCode = "REV-MATH-" + suffix();
+        try {
+            jdbc.update(
+                    """
+                    INSERT INTO exam.exam (
+                        id, code, code_normalized, name, kind_item_id, scope, subject_item_id,
+                        build_mode, timing, duration_minutes, max_score, practice_scoring,
+                        status, serving_version, check_status
+                    )
+                    VALUES (?, ?, ?, 'Ôn tập Toán · HSA', ?, 'SUBJECT', ?,
+                            'REVIEW', 'SHARED', 60, 50, 'LINEAR', 'PUBLISHED', 1, 'VALID')
+                    """,
+                    reviewExamId,
+                    reviewCode,
+                    reviewCode.toLowerCase(),
+                    hsaKindId,
+                    toanSubjectId);
+            jdbc.update(
+                    """
+                    INSERT INTO exam.exam_version (
+                        id, exam_id, version_no, config, parts, published_path_ids, serving_path_ids,
+                        check_run_id, state, status, published_at, published_by
+                    )
+                    VALUES (?, ?, 1,
+                            '{"buildMode":"REVIEW","scope":"SUBJECT","kindCode":"HSA"}'::jsonb,
+                            '{"parts":[]}'::jsonb, ARRAY['p1']::text[], ARRAY['p1']::text[],
+                            ?, 'SERVING', 'PUBLISHED', now(), ?)
+                    """,
+                    Ids.newId(),
+                    reviewExamId,
+                    Ids.newId(),
+                    studentId);
+
+            insertSyntheticTerminalAttempt(standardAttemptId, studentId, standardExamId, "SCORED", null);
+            insertSyntheticTerminalAttempt(reviewAttemptId, studentId, reviewExamId, "SCORED", null);
+
+            MvcResult res = mockMvc.perform(get("/api/v1/admin/users/{id}/learning", studentId)
+                            .with(asUser(Permissions.USER_LEARNING_VIEW)))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            JsonNode root = objectMapper.readTree(res.getResponse().getContentAsString(StandardCharsets.UTF_8));
+            Map<UUID, JsonNode> byId = new LinkedHashMap<>();
+            for (JsonNode node : root.path("attempts")) {
+                byId.put(UUID.fromString(node.path("attemptId").asText()), node);
+            }
+            assertThat(byId).containsKeys(standardAttemptId, reviewAttemptId);
+            assertThat(byId.get(standardAttemptId).path("practice").asBoolean()).isFalse();
+            assertThat(byId.get(reviewAttemptId).path("practice").asBoolean()).isTrue();
+        } finally {
+            jdbc.update("DELETE FROM attempt.attempt WHERE id IN (?, ?)", standardAttemptId, reviewAttemptId);
+            jdbc.update("DELETE FROM exam.exam_version WHERE exam_id = ?", reviewExamId);
+            jdbc.update("DELETE FROM exam.exam WHERE id = ?", reviewExamId);
         }
     }
 
@@ -733,10 +800,10 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
                         "dataAvailable",
                         "entitlements",
                         "attempts",
-                        "assessments",
-                        "practice",
                         "supportRequests");
         JsonNode learningRespProps = learningRespSchema.path("properties");
+        assertThat(learningRespProps.has("assessments")).isFalse();
+        assertThat(learningRespProps.has("practice")).isFalse();
         assertThat(learningRespProps.path("entitlements").path("items").path("$ref").asText())
                 .isEqualTo("#/components/schemas/StudentLearningEntitlement");
         assertThat(learningRespProps.path("attempts").path("items").path("$ref").asText())
@@ -789,7 +856,7 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
         assertThat(attemptSchema.path("required"))
                 .extracting(JsonNode::asText)
                 .containsExactlyInAnyOrder(
-                        "attemptId", "examId", "examName", "examKindCode", "scope", "status");
+                        "attemptId", "examId", "examName", "examKindCode", "scope", "practice", "status");
         JsonNode attemptProps = attemptSchema.path("properties");
         for (String field : List.of(
                 "attemptId",
@@ -797,6 +864,7 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
                 "examName",
                 "examKindCode",
                 "scope",
+                "practice",
                 "attemptNo",
                 "status",
                 "startedAt",
@@ -807,6 +875,7 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
                     .as("StudentLearningAttempt.%s in openapi.json", field)
                     .isTrue();
         }
+        assertThat(attemptProps.path("practice").path("type").asText()).isEqualTo("boolean");
         assertThat(attemptProps.path("attemptNo").path("type"))
                 .extracting(JsonNode::asText)
                 .containsExactlyInAnyOrder("integer", "null");
@@ -835,6 +904,8 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
                 .contains("dataAvailable: boolean;")
                 .contains("entitlements: components[\"schemas\"][\"StudentLearningEntitlement\"][];")
                 .contains("attempts: components[\"schemas\"][\"StudentLearningAttempt\"][];")
+                .doesNotContain("assessments:")
+                .doesNotContain("practice:")
                 .doesNotContain("entitlements: Record<string, never>[]")
                 .doesNotContain("attempts: Record<string, never>[]");
 
@@ -856,6 +927,7 @@ class AdminUserLearningIT extends AbstractIntegrationTest {
                 .contains("examName: string;")
                 .contains("examKindCode: string;")
                 .contains("scope: string;")
+                .contains("practice: boolean;")
                 .contains("attemptNo?: number | null;")
                 .contains("startedAt?: string | null;")
                 .contains("finishedAt?: string | null;")

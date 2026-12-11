@@ -3462,6 +3462,36 @@
       "title": "Lịch sử thay đổi"
     },
     "learning": {
+      "assessment": {
+        "accuracyRate": "Tỷ lệ đúng",
+        "analyzedAttempts": "Lượt đã phân tích",
+        "errorDescription": "Không tải được dữ liệu đánh giá năng lực. Hãy thử lại.",
+        "errorTitle": "Không tải được đánh giá năng lực",
+        "examKindLabel": "Kỳ thi",
+        "highestScore": "Điểm cao nhất",
+        "latestScore": "Điểm gần nhất",
+        "levels": {
+          "AVERAGE": "Trung bình",
+          "EXCELLENT": "Xuất sắc",
+          "FAIR": "Khá",
+          "GOOD": "Giỏi",
+          "NOT_ENOUGH": "Chưa đủ dữ liệu",
+          "VERY_WEAK": "Rất yếu",
+          "WEAK": "Yếu"
+        },
+        "needsWorkEmpty": "Chưa ghi nhận mục nào cần cải thiện.",
+        "needsWorkTitle": "Cần cải thiện",
+        "progressCount": "{count} lượt",
+        "progressTitle": "Tiến bộ qua các lượt",
+        "sparklineAriaLabel": "Biểu đồ tiến bộ tỷ lệ đúng qua các lượt",
+        "strengthsEmpty": "Chưa đủ dữ liệu để xác định điểm mạnh.",
+        "strengthsTitle": "Điểm mạnh",
+        "trends": {
+          "DECLINING": "Giảm",
+          "FLAT": "Ổn định",
+          "IMPROVING": "Tiến bộ"
+        }
+      },
       "attemptNumber": "Lượt #{number}",
       "attemptStatuses": {
         "GRADING": "Đang chấm",
@@ -3482,7 +3512,7 @@
       },
       "blocks": {
         "assessments": {
-          "description": "Kết quả đánh giá năng lực của học viên sẽ hiển thị tại đây khi module thi được kết nối.",
+          "description": "Học viên chưa có dữ liệu đánh giá năng lực.",
           "title": "Đánh giá năng lực"
         },
         "attempts": {
@@ -3494,7 +3524,7 @@
           "title": "Quyền sử dụng & gói bài thi"
         },
         "practice": {
-          "description": "Lịch sử ôn luyện của học viên sẽ hiển thị tại đây khi module thi được kết nối.",
+          "description": "Học viên chưa có lượt ôn luyện nào.",
           "title": "Lịch sử ôn luyện"
         },
         "supportRequests": {
@@ -3523,6 +3553,9 @@
       },
       "errorDescription": "Không tải được hồ sơ học tập. Hãy thử lại.",
       "errorTitle": "Không tải được hồ sơ học tập",
+      "practiceTable": {
+        "ariaLabel": "Lịch sử ôn luyện của học viên"
+      },
       "tabLabel": "Hồ sơ học tập"
     },
     "list": {

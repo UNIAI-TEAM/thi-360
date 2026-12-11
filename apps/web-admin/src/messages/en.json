@@ -3462,6 +3462,36 @@
       "title": "Change history"
     },
     "learning": {
+      "assessment": {
+        "accuracyRate": "Accuracy",
+        "analyzedAttempts": "Analyzed attempts",
+        "errorDescription": "Could not load competency assessment data. Please try again.",
+        "errorTitle": "Could not load competency assessments",
+        "examKindLabel": "Exam kind",
+        "highestScore": "Highest score",
+        "latestScore": "Latest score",
+        "levels": {
+          "AVERAGE": "Average",
+          "EXCELLENT": "Excellent",
+          "FAIR": "Fair",
+          "GOOD": "Good",
+          "NOT_ENOUGH": "Insufficient data",
+          "VERY_WEAK": "Very weak",
+          "WEAK": "Weak"
+        },
+        "needsWorkEmpty": "No areas needing improvement identified yet.",
+        "needsWorkTitle": "Needs improvement",
+        "progressCount": "{count} attempts",
+        "progressTitle": "Progress across attempts",
+        "sparklineAriaLabel": "Accuracy progress chart across attempts",
+        "strengthsEmpty": "Not enough data to identify strengths yet.",
+        "strengthsTitle": "Strengths",
+        "trends": {
+          "DECLINING": "Declining",
+          "FLAT": "Steady",
+          "IMPROVING": "Improving"
+        }
+      },
       "attemptNumber": "Attempt #{number}",
       "attemptStatuses": {
         "GRADING": "Grading",
@@ -3482,7 +3512,7 @@
       },
       "blocks": {
         "assessments": {
-          "description": "Student competency assessment results will appear here once the exam module is connected.",
+          "description": "This student has no competency assessment data yet.",
           "title": "Competency assessments"
         },
         "attempts": {
@@ -3494,7 +3524,7 @@
           "title": "Entitlements & exam packages"
         },
         "practice": {
-          "description": "Student practice history will appear here once the exam module is connected.",
+          "description": "This student has no practice attempts yet.",
           "title": "Practice history"
         },
         "supportRequests": {
@@ -3523,6 +3553,9 @@
       },
       "errorDescription": "Could not load learning profile. Please try again.",
       "errorTitle": "Could not load learning profile",
+      "practiceTable": {
+        "ariaLabel": "Student practice history"
+      },
       "tabLabel": "Learning profile"
     },
     "list": {

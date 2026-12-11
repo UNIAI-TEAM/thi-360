@@ -86,8 +86,6 @@ class StudentLearningProviderTests {
         assertThat(response.dataAvailable()).isFalse();
         assertThat(response.entitlements()).isEmpty();
         assertThat(response.attempts()).isEmpty();
-        assertThat(response.assessments()).isEmpty();
-        assertThat(response.practice()).isEmpty();
         assertThat(response.supportRequests()).isEmpty();
     }
 
@@ -114,8 +112,6 @@ class StudentLearningProviderTests {
                         0,
                         2,
                         EntitlementLearningStatus.ACTIVE)),
-                List.of(),
-                List.of(),
                 List.of(),
                 List.of()));
         UserAdminService service = createService(userRepo, List.of(provider));
@@ -158,7 +154,7 @@ class StudentLearningProviderTests {
                 ent2, exam2, null, null, EntitlementLearningSource.CLASS,
                 1, 0, 1, 0, 0, EntitlementLearningStatus.IN_USE);
         AttemptItem attemptItem = new AttemptItem(
-                attemptId, exam1, "Exam 1", "HSA", "FULL", 1, AttemptLearningStatus.SCORED,
+                attemptId, exam1, "Exam 1", "HSA", "FULL", false, 1, AttemptLearningStatus.SCORED,
                 NOW, NOW.plusSeconds(1200), new BigDecimal("85.50"), new BigDecimal("150.00"));
 
         // commerce contributes entitlements only; attempt contributes attempts and
@@ -168,16 +164,12 @@ class StudentLearningProviderTests {
                 false,
                 List.of(item1, item2),
                 List.of(),
-                List.of(),
-                List.of(),
                 List.of(Map.of("ticket", "S-0"), Map.of("ticket", "S-00"))));
         StudentLearningProvider attemptProvider = mock(StudentLearningProvider.class);
         when(attemptProvider.loadForUser(userId)).thenReturn(new StudentLearningProvider.StudentLearningData(
                 true,
                 List.of(),
                 List.of(attemptItem),
-                List.of(),
-                List.of(),
                 List.of(Map.of("ticket", "S-1"))));
 
         UserAdminService service = createService(userRepo, List.of(commerceProvider, attemptProvider));
@@ -191,14 +183,13 @@ class StudentLearningProviderTests {
                 "Exam 1",
                 "HSA",
                 "FULL",
+                false,
                 1,
                 AttemptLearningStatus.SCORED,
                 NOW,
                 NOW.plusSeconds(1200),
                 new BigDecimal("85.50"),
                 new BigDecimal("150.00")));
-        assertThat(response.assessments()).isEmpty();
-        assertThat(response.practice()).isEmpty();
         // Both providers fill supportRequests: every entry survives, in provider order.
         assertThat(response.supportRequests()).containsExactly(
                 Map.of("ticket", "S-0"), Map.of("ticket", "S-00"), Map.of("ticket", "S-1"));
@@ -219,16 +210,16 @@ class StudentLearningProviderTests {
         when(userRepo.findById(userId)).thenReturn(Optional.of(activeAccount(userId)));
 
         AttemptItem scoredZero = new AttemptItem(
-                UUID.randomUUID(), examId, "Exam A", "HSA", "PART", 1, AttemptLearningStatus.SCORED,
+                UUID.randomUUID(), examId, "Exam A", "HSA", "PART", false, 1, AttemptLearningStatus.SCORED,
                 NOW, NOW.plusSeconds(60), BigDecimal.ZERO, new BigDecimal("50.00"));
         AttemptItem pendingWithStaleScore = new AttemptItem(
-                UUID.randomUUID(), examId, "Exam A", "BCA", "FULL", 2, AttemptLearningStatus.PENDING_REVIEW,
+                UUID.randomUUID(), examId, "Exam A", "BCA", "FULL", false, 2, AttemptLearningStatus.PENDING_REVIEW,
                 NOW, NOW.plusSeconds(120), new BigDecimal("45.50"), new BigDecimal("100.00"));
         AttemptItem inProgress = new AttemptItem(
-                UUID.randomUUID(), examId, "Exam A", "VACT", "FULL", 3, AttemptLearningStatus.IN_PROGRESS,
+                UUID.randomUUID(), examId, "Exam A", "VACT", "FULL", true, 3, AttemptLearningStatus.IN_PROGRESS,
                 NOW, null, BigDecimal.ZERO, new BigDecimal("1200.00"));
         AttemptItem gradingError = new AttemptItem(
-                UUID.randomUUID(), examId, "Exam A", "HSA", "PART", 4, AttemptLearningStatus.GRADING_ERROR,
+                UUID.randomUUID(), examId, "Exam A", "HSA", "PART", false, 4, AttemptLearningStatus.GRADING_ERROR,
                 NOW, NOW.plusSeconds(180), BigDecimal.ZERO, new BigDecimal("50.00"));
 
         StudentLearningProvider provider = mock(StudentLearningProvider.class);
@@ -236,8 +227,6 @@ class StudentLearningProviderTests {
                 true,
                 List.of(),
                 List.of(scoredZero, pendingWithStaleScore, inProgress, gradingError),
-                List.of(),
-                List.of(),
                 List.of()));
 
         UserAdminService service = createService(userRepo, List.of(provider));
@@ -273,8 +262,6 @@ class StudentLearningProviderTests {
             assertThat(response.dataAvailable()).isFalse();
             assertThat(response.entitlements()).isEmpty();
             assertThat(response.attempts()).isEmpty();
-            assertThat(response.assessments()).isEmpty();
-            assertThat(response.practice()).isEmpty();
             assertThat(response.supportRequests()).isEmpty();
         }
     }
@@ -411,13 +398,12 @@ class StudentLearningProviderTests {
             verifyNoInteractions(publishedExamPort);
 
             assertThat(data.dataAvailable()).isTrue();
+            // purchase (4/1/1/0, left=2) + classGrant (2/0/0/0, left=2) on exam1 merge into one row;
+            // reserved=1 takes precedence -> IN_USE.
             assertThat(data.entitlements()).containsExactly(
                     new EntitlementItem(
                             ent1, exam1, "HSA-01", "HSA Exam 1", EntitlementLearningSource.PURCHASE,
-                            4, 1, 1, 0, 2, EntitlementLearningStatus.ACTIVE),
-                    new EntitlementItem(
-                            ent2, exam1, "HSA-01", "HSA Exam 1", EntitlementLearningSource.CLASS,
-                            2, 0, 0, 0, 2, EntitlementLearningStatus.ACTIVE),
+                            6, 1, 1, 0, 4, EntitlementLearningStatus.IN_USE),
                     new EntitlementItem(
                             ent3, exam2, "VACT-01", "V-ACT Exam 1", EntitlementLearningSource.CLASS,
                             3, 1, 0, 0, 2, EntitlementLearningStatus.ACTIVE));
@@ -497,32 +483,101 @@ class StudentLearningProviderTests {
         @Test
         void computeStatus_coversAllBranchesIncludingPartialRefundExhausted() {
             UUID userId = UUID.randomUUID();
-            UUID examId = UUID.randomUUID();
+            UUID examInUseWithLeft = UUID.randomUUID();
+            UUID examInUseNoLeft = UUID.randomUUID();
+            UUID examActive = UUID.randomUUID();
+            UUID examRevoked = UUID.randomUUID();
+            UUID examExhaustedUsed = UUID.randomUUID();
+            UUID examPartialRefund = UUID.randomUUID();
 
-            Entitlement active = mockEntitlement(UUID.randomUUID(), examId, EntitlementSource.PURCHASE, 4, 1, 1, 1);
-            Entitlement inUse = mockEntitlement(UUID.randomUUID(), examId, EntitlementSource.PURCHASE, 3, 1, 1, 1);
-            Entitlement revoked = mockEntitlement(UUID.randomUUID(), examId, EntitlementSource.PURCHASE, 2, 0, 0, 2);
+            Entitlement inUseWithLeft =
+                    mockEntitlement(UUID.randomUUID(), examInUseWithLeft, EntitlementSource.PURCHASE, 4, 1, 1, 1);
+            Entitlement inUseNoLeft =
+                    mockEntitlement(UUID.randomUUID(), examInUseNoLeft, EntitlementSource.PURCHASE, 3, 1, 1, 1);
+            Entitlement active =
+                    mockEntitlement(UUID.randomUUID(), examActive, EntitlementSource.PURCHASE, 4, 1, 0, 1);
+            Entitlement revoked =
+                    mockEntitlement(UUID.randomUUID(), examRevoked, EntitlementSource.PURCHASE, 2, 0, 0, 2);
             Entitlement exhaustedAllUsed =
-                    mockEntitlement(UUID.randomUUID(), examId, EntitlementSource.PURCHASE, 2, 2, 0, 0);
+                    mockEntitlement(UUID.randomUUID(), examExhaustedUsed, EntitlementSource.PURCHASE, 2, 2, 0, 0);
             // R1-4: total=2, used=1, reserved=0, revoked=1, left=0 -> EXHAUSTED (not REVOKED)
             Entitlement partialRefundExhausted =
-                    mockEntitlement(UUID.randomUUID(), examId, EntitlementSource.PURCHASE, 2, 1, 0, 1);
+                    mockEntitlement(UUID.randomUUID(), examPartialRefund, EntitlementSource.PURCHASE, 2, 1, 0, 1);
 
             when(entitlementRepository.findByUserIdOrderByCreatedAtAscIdAsc(userId))
-                    .thenReturn(List.of(active, inUse, revoked, exhaustedAllUsed, partialRefundExhausted));
-            when(examAccessReadRepository.findProductsByExamIds(any()))
-                    .thenReturn(List.of(new ProductRef(examId, "EX-S", "ex-s", SaleState.ON_SALE, "{\"name\":\"Exam S\"}")));
+                    .thenReturn(List.of(
+                            inUseWithLeft, inUseNoLeft, active, revoked, exhaustedAllUsed, partialRefundExhausted));
+            when(examAccessReadRepository.findProductsByExamIds(any())).thenReturn(List.of());
+            when(publishedExamPort.findServing(any())).thenReturn(Optional.empty());
 
             StudentLearningProvider.StudentLearningData data = provider.loadForUser(userId);
 
             assertThat(data.entitlements())
                     .extracting(EntitlementItem::status)
                     .containsExactly(
-                            EntitlementLearningStatus.ACTIVE,
                             EntitlementLearningStatus.IN_USE,
+                            EntitlementLearningStatus.IN_USE,
+                            EntitlementLearningStatus.ACTIVE,
                             EntitlementLearningStatus.REVOKED,
                             EntitlementLearningStatus.EXHAUSTED,
                             EntitlementLearningStatus.EXHAUSTED);
+        }
+
+        @Test
+        void mergesMultipleEntitlementsForSameExamAcrossSourcesAndComputesMergedStatus() {
+            UUID userId = UUID.randomUUID();
+            UUID examActivePlusExhausted = UUID.randomUUID();
+            UUID examInUsePlusActive = UUID.randomUUID();
+            UUID examRevokedPlusActive = UUID.randomUUID();
+            UUID examAllRevoked = UUID.randomUUID();
+            UUID examRevokedPlusExhausted = UUID.randomUUID();
+
+            UUID firstId1 = UUID.randomUUID();
+            UUID firstId2 = UUID.randomUUID();
+            UUID firstId3 = UUID.randomUUID();
+            UUID firstId4 = UUID.randomUUID();
+            UUID firstId5 = UUID.randomUUID();
+
+            List<Entitlement> entitlements = List.of(
+                    // Rush B case: 100/2/0/0 (left 98) + 1/1/0/0 (left 0) -> 101/3/0/0 (left 98) ACTIVE
+                    mockEntitlement(firstId1, examActivePlusExhausted, EntitlementSource.PURCHASE, 100, 2, 0, 0),
+                    mockEntitlement(UUID.randomUUID(), examActivePlusExhausted, EntitlementSource.CLASS, 1, 1, 0, 0),
+                    // IN_USE + ACTIVE -> IN_USE (reserved takes precedence over remaining)
+                    mockEntitlement(firstId2, examInUsePlusActive, EntitlementSource.PURCHASE, 2, 1, 1, 0),
+                    mockEntitlement(UUID.randomUUID(), examInUsePlusActive, EntitlementSource.CLASS, 3, 0, 0, 0),
+                    // REVOKED + ACTIVE -> ACTIVE (revoked not added to left; revoked count kept for sub-label)
+                    mockEntitlement(firstId3, examRevokedPlusActive, EntitlementSource.PURCHASE, 3, 0, 0, 3),
+                    mockEntitlement(UUID.randomUUID(), examRevokedPlusActive, EntitlementSource.CLASS, 2, 0, 0, 0),
+                    // All REVOKED -> REVOKED
+                    mockEntitlement(firstId4, examAllRevoked, EntitlementSource.PURCHASE, 2, 0, 0, 2),
+                    mockEntitlement(UUID.randomUUID(), examAllRevoked, EntitlementSource.CLASS, 1, 0, 0, 1),
+                    // REVOKED + EXHAUSTED -> EXHAUSTED (not all revoked because 1 attempt was used)
+                    mockEntitlement(firstId5, examRevokedPlusExhausted, EntitlementSource.PURCHASE, 2, 0, 0, 2),
+                    mockEntitlement(UUID.randomUUID(), examRevokedPlusExhausted, EntitlementSource.CLASS, 1, 1, 0, 0));
+
+            when(entitlementRepository.findByUserIdOrderByCreatedAtAscIdAsc(userId)).thenReturn(entitlements);
+            when(examAccessReadRepository.findProductsByExamIds(any())).thenReturn(List.of(
+                    new ProductRef(examActivePlusExhausted, "HSA-F-001", "hsa-f-001", SaleState.ON_SALE, "{\"name\":\"Rush B\"}")));
+            when(publishedExamPort.findServing(any())).thenReturn(Optional.empty());
+
+            StudentLearningProvider.StudentLearningData data = provider.loadForUser(userId);
+
+            assertThat(data.entitlements()).containsExactly(
+                    new EntitlementItem(
+                            firstId1, examActivePlusExhausted, "HSA-F-001", "Rush B", EntitlementLearningSource.PURCHASE,
+                            101, 3, 0, 0, 98, EntitlementLearningStatus.ACTIVE),
+                    new EntitlementItem(
+                            firstId2, examInUsePlusActive, null, null, EntitlementLearningSource.PURCHASE,
+                            5, 1, 1, 0, 3, EntitlementLearningStatus.IN_USE),
+                    new EntitlementItem(
+                            firstId3, examRevokedPlusActive, null, null, EntitlementLearningSource.PURCHASE,
+                            5, 0, 0, 3, 2, EntitlementLearningStatus.ACTIVE),
+                    new EntitlementItem(
+                            firstId4, examAllRevoked, null, null, EntitlementLearningSource.PURCHASE,
+                            3, 0, 0, 3, 0, EntitlementLearningStatus.REVOKED),
+                    new EntitlementItem(
+                            firstId5, examRevokedPlusExhausted, null, null, EntitlementLearningSource.PURCHASE,
+                            3, 1, 0, 2, 0, EntitlementLearningStatus.EXHAUSTED));
         }
 
         private static Entitlement mockEntitlement(
@@ -581,8 +636,6 @@ class StudentLearningProviderTests {
                             "dataAvailable",
                             "entitlements",
                             "attempts",
-                            "assessments",
-                            "practice",
                             "supportRequests");
             responseSchemas.forEach((name, schema) -> {
                 assertThat(schema.requiredMode())
@@ -620,7 +673,8 @@ class StudentLearningProviderTests {
             }
 
             Map<String, Schema> attemptSchemas = recordSchemas(StudentLearningAttempt.class);
-            for (String required : List.of("attemptId", "examId", "examName", "examKindCode", "scope", "status")) {
+            for (String required : List.of(
+                    "attemptId", "examId", "examName", "examKindCode", "scope", "practice", "status")) {
                 assertThat(attemptSchemas.get(required).requiredMode())
                         .as("StudentLearningAttempt.%s requiredMode", required)
                         .isEqualTo(Schema.RequiredMode.REQUIRED);

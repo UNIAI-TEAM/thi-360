@@ -3466,7 +3466,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Dữ liệu hồ sơ học tập của học viên (từ module thi, rỗng khi chưa kết nối) */
+        /** Dữ liệu hồ sơ học tập của học viên */
         get: operations["getUserLearning"];
         put?: never;
         post?: never;
@@ -3539,6 +3539,23 @@ export interface paths {
         get: operations["getUserRoles"];
         /** Thay thế toàn bộ vai trò của tài khoản */
         put: operations["updateUserRoles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/practice-analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Đọc kết quả phân tích năng lực luyện thi của một học viên */
+        get: operations["getAdminUserPracticeAnalysis"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -14793,6 +14810,8 @@ export interface components {
             finishedAt?: string | null;
             /** @description Thang điểm tối đa (chỉ có khi trạng thái là SCORED) */
             maxScore?: number | null;
+            /** @description Lượt làm đề ôn tập (build_mode = REVIEW) */
+            practice: boolean;
             /** @description Phạm vi bài thi */
             scope: string;
             /** @description Điểm hiển thị (chỉ có khi trạng thái là SCORED) */
@@ -14862,16 +14881,12 @@ export interface components {
         };
         /** @description Dữ liệu hồ sơ học tập của học viên (quyền sử dụng và lịch sử lượt thi) */
         StudentLearningResponse: {
-            /** @description Kết quả đánh giá năng lực */
-            assessments: Record<string, never>[];
-            /** @description Lịch sử lượt thi */
+            /** @description Lịch sử lượt thi và ôn luyện */
             attempts: components["schemas"]["StudentLearningAttempt"][];
             /** @description Cho biết dữ liệu học tập đã sẵn sàng từ module thi hay chưa */
             dataAvailable: boolean;
             /** @description Quyền sử dụng và gói bài thi */
             entitlements: components["schemas"]["StudentLearningEntitlement"][];
-            /** @description Lịch sử ôn luyện */
-            practice: Record<string, never>[];
             /** @description Yêu cầu hỗ trợ */
             supportRequests: Record<string, never>[];
             /**
@@ -49203,6 +49218,143 @@ export interface operations {
                 };
             };
             /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAdminUserPracticeAnalysis: {
+        parameters: {
+            query?: {
+                /** @description Mã kỳ thi (vd. HSA, QDA, THPTQG). Bỏ trống để chọn kỳ thi có lượt gần nhất */
+                kind?: string;
+                /** @description ID môn học trong danh mục (tùy chọn) */
+                subjectItemId?: string;
+                /** @description Khoảng thời gian (D30, D90, ALL; mặc định D90) */
+                range?: string;
+            };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Số liệu đánh giá năng lực, điểm mạnh, mục cần cải thiện và tiến bộ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PracticeAnalysisResponse"];
+                };
+            };
+            /** @description Tham số lọc không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Thiếu quyền USER.LEARNING_VIEW */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không tìm thấy tài khoản học viên hoặc kỳ thi/môn học */
             404: {
                 headers: {
                     [name: string]: unknown;

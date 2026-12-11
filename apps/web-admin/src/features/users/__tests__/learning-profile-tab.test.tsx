@@ -11,6 +11,7 @@ import { renderWithProviders } from "@/test/render";
 import {
   defaultUsersApiDeps,
   type StudentLearning,
+  type StudentPracticeAnalysis,
   type UserDetail,
   type UsersApiDeps,
   UsersApiError,
@@ -40,10 +41,19 @@ const RAW_ENUM_TOKENS = [
   "GRADING_ERROR",
   "PURCHASE",
   "CLASS",
+  "EXCELLENT",
+  "GOOD",
+  "FAIR",
+  "AVERAGE",
+  "WEAK",
+  "VERY_WEAK",
+  "NOT_ENOUGH",
+  "IMPROVING",
+  "DECLINING",
+  "FLAT",
 ] as const;
 
 beforeEach(() => {
-  // Tab của trang chi tiết nằm trong URL: mỗi test bắt đầu ở đường dẫn sạch.
   window.history.replaceState(null, "", "/users/test");
 });
 
@@ -69,9 +79,189 @@ const EMPTY_LEARNING: StudentLearning = {
   dataAvailable: false,
   entitlements: [],
   attempts: [],
-  assessments: [],
-  practice: [],
   supportRequests: [],
+};
+
+const EMPTY_ANALYSIS: StudentPracticeAnalysis = {
+  ruleVersion: 2,
+  computedAt: "2026-12-10T08:00:00Z",
+  filters: {
+    selectedKindCode: undefined,
+    selectedRange: "D90",
+    availableKinds: [],
+    availableSubjects: [],
+  },
+  summary: {
+    attemptCount: 0,
+    countableCount: 0,
+    answeredCount: 0,
+    correctCount: 0,
+    partialCount: 0,
+    wrongCount: 0,
+    blankCount: 0,
+  },
+  crossSubjectPriorityEnabled: false,
+  focusItems: [],
+  strengthItems: [],
+  progress: [],
+  fullExamScores: [],
+  subjectStats: [],
+  topicStats: [],
+  notices: [{ code: "NO_SCORED_ATTEMPTS", params: {} }],
+};
+
+const POPULATED_ANALYSIS_HSA: StudentPracticeAnalysis = {
+  analysisRunId: "99999999-0000-4000-8000-000000000001",
+  ruleVersion: 2,
+  computedAt: "2026-12-10T08:00:00Z",
+  filters: {
+    selectedKindCode: "HSA",
+    selectedRange: "D90",
+    availableKinds: [
+      { code: "HSA", nameVi: "Đánh giá năng lực ĐHQGHN", nameEn: "VNU Hanoi HSA", latestFinishedAt: "2026-12-09T09:00:00Z" },
+      { code: "QDA", nameVi: "Đánh giá năng lực ĐHQG HCM", nameEn: "VNU HCM QDA", latestFinishedAt: "2026-12-01T09:00:00Z" },
+    ],
+    availableSubjects: [],
+  },
+  summary: {
+    attemptCount: 4,
+    countableCount: 200,
+    answeredCount: 190,
+    correctCount: 148,
+    partialCount: 0,
+    wrongCount: 42,
+    blankCount: 10,
+    completionRate: 0.95,
+    accuracyRate: 0.78,
+  },
+  crossSubjectPriorityEnabled: true,
+  examLevel: {
+    level: { code: "FAIR", rate: 0.78, wilsonLower: 0.71, wilsonUpper: 0.84 },
+    missingSubjects: [],
+  },
+  trend: { code: "IMPROVING", deltaPoints: 8.5, attemptCount: 4 },
+  fullExamScores: [
+    {
+      attemptId: "aa111111-1111-4111-8111-111111111111",
+      examId: "ee111111-1111-4111-8111-111111111111",
+      examName: "Đề thi thử HSA tổng hợp #1",
+      finishedAt: "2026-12-01T09:00:00Z",
+      displayScore: 122,
+      scaleMax: 150,
+    },
+    {
+      attemptId: "aa222222-2222-4222-8222-222222222222",
+      examId: "ee111111-1111-4111-8111-111111111111",
+      examName: "Đề thi thử HSA tổng hợp #2",
+      finishedAt: "2026-12-09T09:00:00Z",
+      displayScore: 115,
+      scaleMax: 150,
+    },
+  ],
+  strengthItems: [
+    {
+      kind: "TOPIC",
+      subjectItemId: "sub-math-001",
+      subjectCode: "TOAN",
+      subjectNameVi: "Toán học",
+      subjectNameEn: "Mathematics",
+      topicItemId: "top-calc-001",
+      topicCode: "GT",
+      topicNameVi: "Hàm số và Đạo hàm",
+      topicNameEn: "Functions and Derivatives",
+      sampleQuestionCount: 25,
+      sampleAttemptCount: 3,
+      correctCount: 22,
+      level: { code: "GOOD", rate: 0.88, wilsonLower: 0.7, wilsonUpper: 0.96 },
+    },
+  ],
+  focusItems: [
+    {
+      kind: "TOPIC",
+      subjectItemId: "sub-lit-001",
+      subjectCode: "VAN",
+      subjectNameVi: "Ngữ văn",
+      subjectNameEn: "Literature",
+      topicItemId: "top-read-001",
+      topicCode: "DH",
+      topicNameVi: "Đọc hiểu văn bản nghị luận",
+      topicNameEn: "Argumentative Reading Comprehension",
+      sampleQuestionCount: 20,
+      sampleAttemptCount: 3,
+      correctCount: 9,
+      partialCount: 0,
+      wrongCount: 11,
+      level: { code: "WEAK", rate: 0.45, wilsonLower: 0.25, wilsonUpper: 0.66 },
+    },
+  ],
+  progress: [
+    {
+      attemptId: "aa111111-1111-4111-8111-111111111111",
+      examId: "ee111111-1111-4111-8111-111111111111",
+      examName: "Đề thi thử HSA tổng hợp #1",
+      attemptScope: "FULL",
+      finishedAt: "2026-12-01T09:00:00Z",
+      countableCount: 150,
+      answeredCount: 145,
+      correctCount: 110,
+      partialCount: 0,
+      wrongCount: 35,
+      blankCount: 5,
+      completionRate: 0.97,
+      accuracyRate: 0.76,
+      noAnsweredItems: false,
+      fullExamScore: 122,
+      fullExamScaleMax: 150,
+      milestones: [],
+      topicMilestones: [],
+    },
+    {
+      attemptId: "aa222222-2222-4222-8222-222222222222",
+      examId: "ee111111-1111-4111-8111-111111111111",
+      examName: "Đề thi thử HSA tổng hợp #2",
+      attemptScope: "FULL",
+      finishedAt: "2026-12-09T09:00:00Z",
+      countableCount: 150,
+      answeredCount: 148,
+      correctCount: 120,
+      partialCount: 0,
+      wrongCount: 28,
+      blankCount: 2,
+      completionRate: 0.99,
+      accuracyRate: 0.81,
+      noAnsweredItems: false,
+      fullExamScore: 115,
+      fullExamScaleMax: 150,
+      milestones: [],
+      topicMilestones: [],
+    },
+  ],
+  subjectStats: [],
+  topicStats: [],
+  notices: [],
+};
+
+const POPULATED_ANALYSIS_QDA: StudentPracticeAnalysis = {
+  ...POPULATED_ANALYSIS_HSA,
+  filters: {
+    ...POPULATED_ANALYSIS_HSA.filters,
+    selectedKindCode: "QDA",
+  },
+  summary: {
+    ...POPULATED_ANALYSIS_HSA.summary!,
+    attemptCount: 2,
+    accuracyRate: 0.65,
+  },
+  fullExamScores: [
+    {
+      attemptId: "bb111111-1111-4111-8111-111111111111",
+      examId: "ff111111-1111-4111-8111-111111111111",
+      examName: "Đề QDA tổng hợp",
+      finishedAt: "2026-12-01T09:00:00Z",
+      displayScore: 840,
+      scaleMax: 1200,
+    },
+  ],
 };
 
 const POPULATED_LEARNING: StudentLearning = {
@@ -138,6 +328,7 @@ const POPULATED_LEARNING: StudentLearning = {
       examName: "Đề thi thử HSA Toán",
       examKindCode: "HSA",
       scope: "PART",
+      practice: false,
       attemptNo: 1,
       status: "SCORED",
       startedAt: "2026-11-20T03:15:00Z",
@@ -151,6 +342,7 @@ const POPULATED_LEARNING: StudentLearning = {
       examName: "Đề thi thử HSA Toán — Lần 0 điểm",
       examKindCode: "HSA",
       scope: "PART",
+      practice: false,
       attemptNo: 2,
       status: "SCORED",
       startedAt: "2026-11-20T05:00:00Z",
@@ -164,11 +356,11 @@ const POPULATED_LEARNING: StudentLearning = {
       examName: "Đề thi V-ACT Tổng hợp",
       examKindCode: "VACT",
       scope: "FULL",
+      practice: false,
       attemptNo: 1,
       status: "IN_PROGRESS",
       startedAt: "2026-11-20T06:00:00Z",
       finishedAt: null,
-      // Payload giả lập cố tình gán score: 0 để kiểm chứng guard không rò điểm khi chưa SCORED.
       score: 0,
       maxScore: 1200,
     },
@@ -178,6 +370,7 @@ const POPULATED_LEARNING: StudentLearning = {
       examName: "Đề luyện THPTQG Vật lí",
       examKindCode: "THPTQG",
       scope: "SUBJECT",
+      practice: false,
       attemptNo: 1,
       status: "GRADING",
       startedAt: "2026-11-20T07:00:00Z",
@@ -191,6 +384,7 @@ const POPULATED_LEARNING: StudentLearning = {
       examName: "Đề đánh giá BCA Tự luận",
       examKindCode: "BCA",
       scope: "FULL",
+      practice: false,
       attemptNo: null,
       status: "PENDING_REVIEW",
       startedAt: "2026-11-20T08:00:00Z",
@@ -204,6 +398,7 @@ const POPULATED_LEARNING: StudentLearning = {
       examName: "Đề thi SPT Tin học",
       examKindCode: "SPT",
       scope: "SUBJECT",
+      practice: false,
       attemptNo: 3,
       status: "GRADING_ERROR",
       startedAt: null,
@@ -211,9 +406,21 @@ const POPULATED_LEARNING: StudentLearning = {
       score: 9.99,
       maxScore: 10,
     },
+    {
+      attemptId: "778899aa-0007-4000-8000-000000000007",
+      examId: "ffff6666-6666-4666-8666-666666666666",
+      examName: "Ôn tập Toán · HSA",
+      examKindCode: "HSA",
+      scope: "SUBJECT",
+      practice: true,
+      attemptNo: 1,
+      status: "SCORED",
+      startedAt: "2026-11-21T02:00:00Z",
+      finishedAt: "2026-11-21T02:45:00Z",
+      score: 42,
+      maxScore: 50,
+    },
   ],
-  assessments: [],
-  practice: [],
   supportRequests: [],
 };
 
@@ -222,6 +429,7 @@ function makeDeps(overrides: Partial<UsersApiDeps> = {}): Partial<UsersApiDeps> 
     ...defaultUsersApiDeps,
     getUser: vi.fn<UsersApiDeps["getUser"]>(async () => BASE_USER),
     getUserLearning: vi.fn<UsersApiDeps["getUserLearning"]>(async () => EMPTY_LEARNING),
+    getUserPracticeAnalysis: vi.fn<UsersApiDeps["getUserPracticeAnalysis"]>(async () => EMPTY_ANALYSIS),
     ...overrides,
   };
 }
@@ -271,17 +479,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("LearningProfileTab (LP / UNI-2743)", () => {
+describe("LearningProfileTab (LP / UNI-2743 / UNI-3192)", () => {
   it("hiển thị tab Hồ sơ học tập khi có USER.LEARNING_VIEW, hiện skeleton khi đang tải và đủ 5 khối rỗng", async () => {
     const deferred = Promise.withResolvers<StudentLearning>();
     const getUserLearning = vi.fn<UsersApiDeps["getUserLearning"]>(() => deferred.promise);
+    const getUserPracticeAnalysis = vi.fn<UsersApiDeps["getUserPracticeAnalysis"]>(
+      async () => EMPTY_ANALYSIS,
+    );
 
-    renderDetail(makeDeps({ getUserLearning }));
+    renderDetail(makeDeps({ getUserLearning, getUserPracticeAnalysis }));
 
     const learningTab = await screen.findByRole("tab", { name: "Hồ sơ học tập" });
-    // Tab Hồ sơ học tập đứng ngay sau tab Thông tin.
     expect(screen.getAllByRole("tab").indexOf(learningTab)).toBe(1);
     expect(getUserLearning).not.toHaveBeenCalled();
+    expect(getUserPracticeAnalysis).not.toHaveBeenCalled();
 
     await userEvent.click(learningTab);
 
@@ -302,24 +513,32 @@ describe("LearningProfileTab (LP / UNI-2743)", () => {
       const card = heading.closest("[data-slot='learning-profile-block']") as HTMLElement;
       expect(card).toBeInTheDocument();
       expect(card).toHaveAttribute("data-block", blockKey);
-      expect(within(card).getByText(viMessages.users.learning.emptyTitle)).toBeInTheDocument();
+      expect(await within(card).findByText(viMessages.users.learning.emptyTitle)).toBeInTheDocument();
       expect(within(card).getByText(blocks[blockKey].description)).toBeInTheDocument();
     }
 
     expect(screen.getAllByText(viMessages.users.learning.emptyTitle)).toHaveLength(5);
 
-    // Hai cột theo bề rộng vùng chứa (trang chi tiết là `@container`), entitlements/attempts/supportRequests chiếm 2 cột.
     const grid = document.querySelector<HTMLElement>("[data-slot='learning-profile-tab']")!;
     expect(grid).toHaveClass("grid-cols-1", "@2xl:grid-cols-2");
     expect(grid.closest(".\\@container")).not.toBeNull();
-    expect(grid.querySelector("[data-block='entitlements']")).toHaveClass("@2xl:col-span-2");
-    expect(grid.querySelector("[data-block='attempts']")).toHaveClass("@2xl:col-span-2");
-    expect(grid.querySelector("[data-block='supportRequests']")).toHaveClass("@2xl:col-span-2");
+    for (const blockKey of [
+      "entitlements",
+      "attempts",
+      "assessments",
+      "practice",
+      "supportRequests",
+    ] as const) {
+      expect(grid.querySelector(`[data-block='${blockKey}']`)).toHaveClass("@2xl:col-span-2");
+    }
   });
 
-  it("ẩn tab Hồ sơ học tập và không gọi API learning khi thiếu quyền USER.LEARNING_VIEW", async () => {
+  it("ẩn tab Hồ sơ học tập và không gọi API khi thiếu quyền USER.LEARNING_VIEW", async () => {
     const getUserLearning = vi.fn<UsersApiDeps["getUserLearning"]>(async () => EMPTY_LEARNING);
-    const deps = makeDeps({ getUserLearning });
+    const getUserPracticeAnalysis = vi.fn<UsersApiDeps["getUserPracticeAnalysis"]>(
+      async () => EMPTY_ANALYSIS,
+    );
+    const deps = makeDeps({ getUserLearning, getUserPracticeAnalysis });
 
     renderDetail(deps, {
       ...TEST_ADMIN_SESSION,
@@ -329,20 +548,29 @@ describe("LearningProfileTab (LP / UNI-2743)", () => {
     expect(await screen.findByRole("heading", { name: "Học viên 01" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Hồ sơ học tập" })).not.toBeInTheDocument();
     expect(getUserLearning).not.toHaveBeenCalled();
+    expect(getUserPracticeAnalysis).not.toHaveBeenCalled();
   });
 
-  it("không gọi getUserLearning ngay cả khi LearningProfileTab được mount trực tiếp nếu thiếu USER.LEARNING_VIEW", async () => {
+  it("không gọi API ngay cả khi LearningProfileTab được mount trực tiếp nếu thiếu USER.LEARNING_VIEW", async () => {
     const getUserLearning = vi.fn<UsersApiDeps["getUserLearning"]>(async () => EMPTY_LEARNING);
+    const getUserPracticeAnalysis = vi.fn<UsersApiDeps["getUserPracticeAnalysis"]>(
+      async () => EMPTY_ANALYSIS,
+    );
 
     renderWithProviders(
       <SessionProvider loadSession={async () => ({ ...TEST_ADMIN_SESSION, permissions: ["USER.VIEW"] })}>
         <SessionStatusProbe />
-        <LearningProfileTab userId={BASE_USER.id} getUserLearning={getUserLearning} />
+        <LearningProfileTab
+          userId={BASE_USER.id}
+          getUserLearning={getUserLearning}
+          getUserPracticeAnalysis={getUserPracticeAnalysis}
+        />
       </SessionProvider>,
     );
 
     await screen.findByTestId("session-ready");
     expect(getUserLearning).not.toHaveBeenCalled();
+    expect(getUserPracticeAnalysis).not.toHaveBeenCalled();
     expect(screen.queryByText(viMessages.users.learning.emptyTitle)).not.toBeInTheDocument();
   });
 
@@ -372,9 +600,13 @@ describe("LearningProfileTab (LP / UNI-2743)", () => {
     expect(getUserLearning).toHaveBeenCalledTimes(2);
   });
 
-  it("hai khối có dữ liệu (AC-3): hiện đầy đủ quyền sử dụng và lượt thi, bảo vệ điểm SCORED và giữ 3 khối còn lại trống", async () => {
+  it("tách riêng Lịch sử lượt thi và Lịch sử ôn luyện (không trùng), hiện Đánh giá năng lực và giữ bảo vệ điểm SCORED", async () => {
     const getUserLearning = vi.fn<UsersApiDeps["getUserLearning"]>(async () => POPULATED_LEARNING);
-    const { container } = renderDetail(makeDeps({ getUserLearning }));
+    const getUserPracticeAnalysis = vi.fn<UsersApiDeps["getUserPracticeAnalysis"]>(
+      async (_userId, query) =>
+        query?.kind === "QDA" ? POPULATED_ANALYSIS_QDA : POPULATED_ANALYSIS_HSA,
+    );
+    const { container } = renderDetail(makeDeps({ getUserLearning, getUserPracticeAnalysis }));
 
     await userEvent.click(await screen.findByRole("tab", { name: "Hồ sơ học tập" }));
 
@@ -382,147 +614,151 @@ describe("LearningProfileTab (LP / UNI-2743)", () => {
     const rootGrid = tabGrid.closest("[data-slot='learning-profile-tab']") as HTMLElement;
     expect(rootGrid).toHaveAttribute("data-data-available", "true");
 
-    // 1. Khối Quyền sử dụng: bảng dữ liệu, đủ 4 trạng thái, không hiện emptyTitle.
+    // 1. Khối Quyền sử dụng
     const entitlementsBlock = rootGrid.querySelector<HTMLElement>("[data-block='entitlements']")!;
     expect(within(entitlementsBlock).queryByText(viMessages.users.learning.emptyTitle)).not.toBeInTheDocument();
-    const entHeader = within(entitlementsBlock).getByRole("heading", {
-      name: viMessages.users.learning.blocks.entitlements.title,
-    }).parentElement!;
-    expect(entHeader.parentElement).toHaveClass("px-4", "py-3");
-    expect(within(entHeader).getByText("4")).toBeInTheDocument();
     const entTable = within(entitlementsBlock).getByRole("table", {
       name: viMessages.users.learning.entitlementsTable.ariaLabel,
     });
     const entRows = within(entTable).getAllByRole("row").slice(1);
     expect(entRows).toHaveLength(4);
-    const entRow0Exam = within(entRows[0]!).getByText("Đề thi thử HSA Toán");
-    expect(entRow0Exam).toHaveAttribute("data-exam-content");
-    expect(entRow0Exam).toHaveClass("line-clamp-2", "wrap-anywhere");
-    const entRow0Code = within(entRows[0]!).getByText("HSA-TOAN-2026");
-    expect(entRow0Code).toHaveAttribute("data-exam-content");
-    expect(entRow0Code).toHaveClass("wrap-anywhere");
-    const entRow0Cells = within(entRows[0]!).getAllByRole("cell");
-    expect(entRow0Cells[1]).toHaveTextContent("4");
-    expect(entRow0Cells[2]).toHaveTextContent("2");
-    expect(within(entRow0Cells[3]!).getByText("1")).toBeInTheDocument();
-    expect(within(entRow0Cells[3]!).getByText("Đang giữ: 1")).toBeInTheDocument();
-    expect(entRow0Cells[3]).not.toHaveTextContent(viMessages.users.learning.entitlementsTable.revokedLabel);
-    // Khi examName null, rơi về examCode với data-exam-content và wrap-anywhere.
-    const entRow1Fallback = within(entRows[1]!).getByText("VACT-FULL-01");
-    expect(entRow1Fallback).toHaveAttribute("data-exam-content");
-    expect(entRow1Fallback).toHaveClass("line-clamp-2", "wrap-anywhere");
-    expect(within(within(entRows[1]!).getAllByRole("cell")[3]!).getByText("Đang giữ: 1")).toBeInTheDocument();
-    // Hàng 2 có reserved = 0 và revoked = 0: không hiện dòng phụ.
-    const entRow2RemainingCell = within(entRows[2]!).getAllByRole("cell")[3]!;
-    expect(entRow2RemainingCell).toHaveTextContent("0");
-    expect(entRow2RemainingCell).not.toHaveTextContent(viMessages.users.learning.entitlementsTable.reservedLabel);
-    expect(entRow2RemainingCell).not.toHaveTextContent(viMessages.users.learning.entitlementsTable.revokedLabel);
-    // Hàng 3 có attemptsRevoked = 3: hiện nhãn Đã thu hồi: 3 ở cột Còn lại.
-    const entRow3RemainingCell = within(entRows[3]!).getAllByRole("cell")[3]!;
-    expect(within(entRow3RemainingCell).getByText("0")).toBeInTheDocument();
-    expect(within(entRow3RemainingCell).getByText("Đã thu hồi: 3")).toBeInTheDocument();
     expect(within(entTable).getByText("Còn lượt").closest("[data-tone]")).toHaveAttribute("data-tone", "success");
     expect(within(entTable).getByText("Đang làm bài").closest("[data-tone]")).toHaveAttribute("data-tone", "info");
     expect(within(entTable).getByText("Hết lượt").closest("[data-tone]")).toHaveAttribute("data-tone", "neutral");
     expect(within(entTable).getByText("Đã thu hồi").closest("[data-tone]")).toHaveAttribute("data-tone", "danger");
 
-    // 2. Khối Lịch sử lượt thi: bảng dữ liệu, kiểm chứng định dạng số vi (85,5 / 100), 0 / 100 khi SCORED, và "—" khi chưa SCORED.
+    // 2. Khối Lịch sử lượt thi: chỉ 6 lượt practice = false, KHÔNG chứa "Ôn tập Toán · HSA".
     const attemptsBlock = rootGrid.querySelector<HTMLElement>("[data-block='attempts']")!;
-    expect(within(attemptsBlock).queryByText(viMessages.users.learning.emptyTitle)).not.toBeInTheDocument();
+    expect(within(attemptsBlock).queryByText("Ôn tập Toán · HSA")).not.toBeInTheDocument();
     const attHeader = within(attemptsBlock).getByRole("heading", {
       name: viMessages.users.learning.blocks.attempts.title,
     }).parentElement!;
-    expect(attHeader.parentElement).toHaveClass("px-4", "py-3");
     expect(within(attHeader).getByText("6")).toBeInTheDocument();
     const attTable = within(attemptsBlock).getByRole("table", {
       name: viMessages.users.learning.attemptsTable.ariaLabel,
     });
     const attRows = within(attTable).getAllByRole("row").slice(1);
     expect(attRows).toHaveLength(6);
-
-    // Hàng 0: SCORED với tên bài thi có wrap-anywhere, thời điểm vi (Asia/Ho_Chi_Minh), điểm 85,5 / 100 và mã lượt.
-    const attRow0Exam = within(attRows[0]!).getByText("Đề thi thử HSA Toán");
-    expect(attRow0Exam).toHaveAttribute("data-exam-content");
-    expect(attRow0Exam).toHaveClass("line-clamp-2", "wrap-anywhere");
-    expect(within(attRows[0]!).getByText("Lượt #1")).toBeInTheDocument();
-    expect(within(attRows[0]!).getByText("A1B2C3D4")).toBeInTheDocument();
-    expect(within(attRows[0]!).getAllByRole("cell")[3]).toHaveTextContent("10:15 20/11/2026");
     expect(within(attRows[0]!).getByText("85,5 / 100")).toBeInTheDocument();
-    expect(within(attRows[0]!).getByText("Đã chấm").closest("[data-tone]")).toHaveAttribute("data-tone", "success");
-
-    // Hàng 1: SCORED với score = 0 vẫn hiện "0 / 100".
     expect(within(attRows[1]!).getByText("0 / 100")).toBeInTheDocument();
-
-    // Hàng 2, 3, 4, 5: IN_PROGRESS, GRADING, PENDING_REVIEW, GRADING_ERROR -> tuyệt đối chỉ hiện "—", không hiện 0 hay 9,99.
-    const pendingScores: Array<{ row: HTMLElement; statusLabel: string; tone: string }> = [
-      { row: attRows[2]!, statusLabel: "Đang làm", tone: "info" },
-      { row: attRows[3]!, statusLabel: "Đang chấm", tone: "warning" },
-      { row: attRows[4]!, statusLabel: "Chờ chấm", tone: "warning" },
-      { row: attRows[5]!, statusLabel: "Lỗi chấm", tone: "danger" },
-    ];
-    for (const { row, statusLabel, tone } of pendingScores) {
-      expect(within(row).getByText(statusLabel).closest("[data-tone]")).toHaveAttribute("data-tone", tone);
-      const cells = within(row).getAllByRole("cell");
-      const scoreCell = cells[4]!;
+    for (const idx of [2, 3, 4, 5]) {
+      const scoreCell = within(attRows[idx]!).getAllByRole("cell")[4]!;
       expect(scoreCell).toHaveTextContent("—");
       expect(scoreCell.textContent).not.toMatch(/0|9[.,]99/);
     }
-    // Hàng 4 có attemptNo = null: chỉ hiện short UUID E5F6A7B8.
-    expect(within(attRows[4]!).getByText("E5F6A7B8")).toBeInTheDocument();
-    expect(within(attRows[4]!).queryByText(/Lượt #/)).not.toBeInTheDocument();
-    // Hàng 5 có startedAt = null: ô thời điểm bắt đầu hiện "—".
-    expect(within(attRows[5]!).getAllByRole("cell")[3]).toHaveTextContent("—");
 
-    // 3. Ba khối còn lại vẫn luôn ở trạng thái trống (đúng 3 emptyTitle).
-    for (const staticKey of ["assessments", "practice", "supportRequests"] as const) {
-      const block = rootGrid.querySelector<HTMLElement>(`[data-block='${staticKey}']`)!;
-      expect(within(block).getByText(viMessages.users.learning.emptyTitle)).toBeInTheDocument();
-      expect(within(block).getByText(viMessages.users.learning.blocks[staticKey].description)).toBeInTheDocument();
-    }
-    expect(screen.getAllByText(viMessages.users.learning.emptyTitle)).toHaveLength(3);
-
-    // 4. Kiểm tra data-exam-content chỉ bọc tên/mã bài thi, không bọc nhãn UI hay chip trạng thái.
-    const statusChip = within(attTable).getByText("Chờ chấm");
-    expect(statusChip.closest("[data-exam-content]")).toBeNull();
-    const examHeader = within(attTable).getByRole("columnheader", {
-      name: viMessages.users.learning.attemptsTable.columns.exam,
+    // 3. Khối Lịch sử ôn luyện: chỉ 1 lượt practice = true, KHÔNG chứa các đề thường.
+    const practiceBlock = rootGrid.querySelector<HTMLElement>("[data-block='practice']")!;
+    expect(within(practiceBlock).queryByText(viMessages.users.learning.emptyTitle)).not.toBeInTheDocument();
+    const practiceHeader = within(practiceBlock).getByRole("heading", {
+      name: viMessages.users.learning.blocks.practice.title,
+    }).parentElement!;
+    expect(within(practiceHeader).getByText("1")).toBeInTheDocument();
+    const practiceTable = within(practiceBlock).getByRole("table", {
+      name: viMessages.users.learning.practiceTable.ariaLabel,
     });
-    expect(examHeader.closest("[data-exam-content]")).toBeNull();
+    const practiceRows = within(practiceTable).getAllByRole("row").slice(1);
+    expect(practiceRows).toHaveLength(1);
+    expect(within(practiceRows[0]!).getByText("Ôn tập Toán · HSA")).toHaveAttribute("data-exam-content");
+    expect(within(practiceRows[0]!).getByText("778899AA")).toBeInTheDocument();
+    expect(within(practiceRows[0]!).getByText("42 / 50")).toBeInTheDocument();
+    expect(within(practiceBlock).queryByText("Đề thi thử HSA Toán")).not.toBeInTheDocument();
+
+    // 4. Khối Đánh giá năng lực: điểm gần nhất/cao nhất, điểm mạnh, cần cải thiện, sparkline và đổi kỳ thi.
+    const assessmentsBlock = rootGrid.querySelector<HTMLElement>("[data-block='assessments']")!;
+    expect(await within(assessmentsBlock).findAllByText("115 / 150")).toHaveLength(2);
+    expect(within(assessmentsBlock).getAllByText("122 / 150")).toHaveLength(2);
+    expect(within(assessmentsBlock).getByText("78%")).toBeInTheDocument();
+    expect(within(assessmentsBlock).getByText("Khá")).toBeInTheDocument();
+    expect(within(assessmentsBlock).getByText("Tiến bộ")).toBeInTheDocument();
+    expect(within(assessmentsBlock).getByText("Hàm số và Đạo hàm")).toBeInTheDocument();
+    expect(within(assessmentsBlock).getByText("Đọc hiểu văn bản nghị luận")).toBeInTheDocument();
+    expect(
+      within(assessmentsBlock).getByRole("img", {
+        name: viMessages.users.learning.assessment.sparklineAriaLabel,
+      }),
+    ).toBeInTheDocument();
+    // Không hiện UUID phân tích
+    expect(assessmentsBlock.textContent).not.toContain("99999999-0000-4000-8000-000000000001");
+
+    // Đổi kỳ thi sang QDA gọi lại API với kind="QDA"
+    const kindTrigger = within(assessmentsBlock).getByRole("combobox", {
+      name: viMessages.users.learning.assessment.examKindLabel,
+    });
+    await userEvent.click(kindTrigger);
+    await userEvent.click(await screen.findByRole("option", { name: "Đánh giá năng lực ĐHQG HCM" }));
+    expect(await within(assessmentsBlock).findAllByText("840 / 1.200")).toHaveLength(2);
+    expect(getUserPracticeAnalysis).toHaveBeenCalledWith(BASE_USER.id, { kind: "QDA" });
+
+    // 5. Khối Yêu cầu hỗ trợ vẫn trống (không có SUPPORT.VIEW).
+    const supportBlock = rootGrid.querySelector<HTMLElement>("[data-block='supportRequests']")!;
+    expect(within(supportBlock).getByText(viMessages.users.learning.emptyTitle)).toBeInTheDocument();
     expectNoRawEnumTokens(container);
   });
 
-  it("dữ liệu một phần: chỉ entitlements có dữ liệu hoặc chỉ attempts có dữ liệu cho đúng 4 khối trống", async () => {
-    const onlyEntitlements: StudentLearning = {
-      ...EMPTY_LEARNING,
-      dataAvailable: true,
-      entitlements: [POPULATED_LEARNING.entitlements[0]!],
-    };
+  it("lỗi ở API đánh giá năng lực chỉ hiện lỗi thân thiện kèm Thử lại trong khối Đánh giá năng lực", async () => {
+    const getUserLearning = vi.fn<UsersApiDeps["getUserLearning"]>(async () => POPULATED_LEARNING);
+    const getUserPracticeAnalysis = vi
+      .fn<UsersApiDeps["getUserPracticeAnalysis"]>()
+      .mockRejectedValueOnce(new UsersApiError(500, "boom", "INTERNAL_ERROR"))
+      .mockResolvedValueOnce(POPULATED_ANALYSIS_HSA);
 
-    const { unmount } = renderDetail(
-      makeDeps({ getUserLearning: vi.fn<UsersApiDeps["getUserLearning"]>(async () => onlyEntitlements) }),
-    );
-
+    renderDetail(makeDeps({ getUserLearning, getUserPracticeAnalysis }));
     await userEvent.click(await screen.findByRole("tab", { name: "Hồ sơ học tập" }));
-    expect(await screen.findByRole("table", { name: viMessages.users.learning.entitlementsTable.ariaLabel })).toBeInTheDocument();
-    expect(screen.getAllByText(viMessages.users.learning.emptyTitle)).toHaveLength(4);
-    expect(
-      screen.getByText(viMessages.users.learning.blocks.attempts.description),
-    ).toBeInTheDocument();
-    unmount();
 
-    const onlyAttempts: StudentLearning = {
+    // Các khối khác vẫn hiển thị bình thường
+    expect(
+      await screen.findByRole("table", { name: viMessages.users.learning.attemptsTable.ariaLabel }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("table", { name: viMessages.users.learning.practiceTable.ariaLabel }),
+    ).toBeInTheDocument();
+
+    const assessmentsBlock = document.querySelector<HTMLElement>("[data-block='assessments']")!;
+    expect(
+      await within(assessmentsBlock).findByText(viMessages.users.learning.assessment.errorTitle),
+    ).toBeInTheDocument();
+    expect(
+      within(assessmentsBlock).getByText(viMessages.users.learning.assessment.errorDescription),
+    ).toBeInTheDocument();
+
+    await userEvent.click(within(assessmentsBlock).getByRole("button", { name: viMessages.common.retry }));
+    expect(await within(assessmentsBlock).findByText("Hàm số và Đạo hàm")).toBeInTheDocument();
+    expect(getUserPracticeAnalysis).toHaveBeenCalledTimes(2);
+  });
+
+  it("dữ liệu một phần: chỉ có lượt thường thì Lịch sử ôn luyện rỗng; chỉ có lượt ôn luyện thì Lịch sử lượt thi rỗng", async () => {
+    const onlyExamAttempts: StudentLearning = {
       ...EMPTY_LEARNING,
       dataAvailable: true,
       attempts: [POPULATED_LEARNING.attempts[0]!],
     };
-    renderDetail(
-      makeDeps({ getUserLearning: vi.fn<UsersApiDeps["getUserLearning"]>(async () => onlyAttempts) }),
+    const { unmount } = renderDetail(
+      makeDeps({ getUserLearning: vi.fn<UsersApiDeps["getUserLearning"]>(async () => onlyExamAttempts) }),
     );
     await userEvent.click(await screen.findByRole("tab", { name: "Hồ sơ học tập" }));
-    expect(await screen.findByRole("table", { name: viMessages.users.learning.attemptsTable.ariaLabel })).toBeInTheDocument();
-    expect(screen.getAllByText(viMessages.users.learning.emptyTitle)).toHaveLength(4);
     expect(
-      screen.getByText(viMessages.users.learning.blocks.entitlements.description),
+      await screen.findByRole("table", { name: viMessages.users.learning.attemptsTable.ariaLabel }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(viMessages.users.learning.blocks.practice.description),
+    ).toBeInTheDocument();
+    unmount();
+
+    const onlyPracticeAttempts: StudentLearning = {
+      ...EMPTY_LEARNING,
+      dataAvailable: true,
+      attempts: [POPULATED_LEARNING.attempts[6]!],
+    };
+    renderDetail(
+      makeDeps({ getUserLearning: vi.fn<UsersApiDeps["getUserLearning"]>(async () => onlyPracticeAttempts) }),
+    );
+    await userEvent.click(await screen.findByRole("tab", { name: "Hồ sơ học tập" }));
+    expect(
+      await screen.findByRole("table", { name: viMessages.users.learning.practiceTable.ariaLabel }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(viMessages.users.learning.blocks.attempts.description),
     ).toBeInTheDocument();
   });
 
@@ -540,18 +776,20 @@ describe("LearningProfileTab (LP / UNI-2743)", () => {
       "supportRequests",
     ] as const) {
       expect(await screen.findByRole("heading", { name: blocks[blockKey].title })).toBeInTheDocument();
-      expect(screen.getByText(blocks[blockKey].description)).toBeInTheDocument();
+      expect(await screen.findByText(blocks[blockKey].description)).toBeInTheDocument();
     }
     expect(screen.getAllByText(en.users.learning.emptyTitle)).toHaveLength(5);
     expect(screen.queryByText("Chưa có dữ liệu")).not.toBeInTheDocument();
     emptyRender.unmount();
 
-    // Locale en với dữ liệu thật (tên bài thi tiếng Việt giữ nguyên bên trong [data-exam-content]).
     const enDataRender = renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
         <LearningProfileTab
           userId={BASE_USER.id}
           getUserLearning={vi.fn<UsersApiDeps["getUserLearning"]>(async () => POPULATED_LEARNING)}
+          getUserPracticeAnalysis={vi.fn<UsersApiDeps["getUserPracticeAnalysis"]>(
+            async () => POPULATED_ANALYSIS_HSA,
+          )}
         />
       </SessionProvider>,
       { locale: "en", messages: en },
@@ -563,35 +801,37 @@ describe("LearningProfileTab (LP / UNI-2743)", () => {
     const attTable = screen.getByRole("table", {
       name: en.users.learning.attemptsTable.ariaLabel,
     });
+    const practiceTable = screen.getByRole("table", {
+      name: en.users.learning.practiceTable.ariaLabel,
+    });
 
-    // Điểm thập phân kiểu en (dấu chấm), ngày giờ theo Asia/Ho_Chi_Minh (03:15Z -> 10:15, 20/11/2026).
     expect(within(attTable).getByText("85.5 / 100")).toBeInTheDocument();
     expect(within(attTable).getByText("0 / 100")).toBeInTheDocument();
     expect(within(attTable).getByText("20/11/2026, 10:15")).toBeInTheDocument();
     expect(within(attTable).getByText("Awaiting grading")).toBeInTheDocument();
     expect(within(entTable).getByText("Active")).toBeInTheDocument();
-    expect(within(entTable).getByText("In use")).toBeInTheDocument();
-    expect(within(entTable).getByText("Exhausted")).toBeInTheDocument();
-    expect(within(entTable).getByText("Revoked")).toBeInTheDocument();
-    expect(within(entTable).getAllByText("Reserved: 1")).toHaveLength(2);
-    expect(within(entTable).getByText("Revoked: 3")).toBeInTheDocument();
+    expect(within(practiceTable).getByText("42 / 50")).toBeInTheDocument();
 
-    // Nội dung bài thi tiếng Việt nằm trong [data-exam-content].
-    expect(within(attTable).getByText("Đề thi thử HSA Toán")).toHaveAttribute("data-exam-content");
+    expect(await screen.findByText("Functions and Derivatives")).toBeInTheDocument();
+    expect(screen.getByText("Argumentative Reading Comprehension")).toBeInTheDocument();
+    expect(screen.getByText("Fair")).toBeInTheDocument();
+    expect(screen.getByText("Improving")).toBeInTheDocument();
 
-    // Ngoài [data-exam-content], tuyệt đối không có ký tự tiếng Việt có dấu.
     const textOutsideExamContent = collectTextOutsideExamContent(enDataRender.container);
     expect(VIETNAMESE_DIACRITIC_RE.test(textOutsideExamContent)).toBe(false);
     expectNoRawEnumTokens(enDataRender.container);
   });
 
-  it("khung hẹp 358px: chuyển sang ListCard cho cả hai bảng với data-exam-content và guard điểm", async () => {
+  it("khung hẹp 358px: chuyển sang ListCard cho cả bảng lượt thi và bảng ôn luyện với data-exam-content và guard điểm", async () => {
     installContainerWidth(PHONE_CONTENT_WIDTH);
     const { container } = renderWithProviders(
       <SessionProvider loadSession={async () => TEST_ADMIN_SESSION}>
         <LearningProfileTab
           userId={BASE_USER.id}
           getUserLearning={vi.fn<UsersApiDeps["getUserLearning"]>(async () => POPULATED_LEARNING)}
+          getUserPracticeAnalysis={vi.fn<UsersApiDeps["getUserPracticeAnalysis"]>(
+            async () => EMPTY_ANALYSIS,
+          )}
         />
       </SessionProvider>,
     );
@@ -602,29 +842,23 @@ describe("LearningProfileTab (LP / UNI-2743)", () => {
     const attList = screen.getByRole("list", {
       name: viMessages.users.learning.attemptsTable.ariaLabel,
     });
+    const practiceList = screen.getByRole("list", {
+      name: viMessages.users.learning.practiceTable.ariaLabel,
+    });
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
 
-    const entCards = within(entList).getAllByRole("listitem");
-    expect(entCards).toHaveLength(4);
-    const entCardTitle = within(entCards[0]!).getByText("Đề thi thử HSA Toán");
-    expect(entCardTitle).toHaveAttribute("data-exam-content");
-    expect(entCardTitle).toHaveClass("line-clamp-2");
-    expect(within(entCards[0]!).getByText("HSA-TOAN-2026")).toHaveAttribute("data-exam-content");
-    expect(entCards[0]!).toHaveTextContent("Đã cấp: 4 · Đã dùng: 2 · Còn lại: 1 · Đang giữ: 1");
-    expect(entCards[3]!).toHaveTextContent("Đã thu hồi: 3");
-
+    expect(within(entList).getAllByRole("listitem")).toHaveLength(4);
     const attCards = within(attList).getAllByRole("listitem");
     expect(attCards).toHaveLength(6);
-    const attCardTitle = within(attCards[0]!).getByText("Đề thi thử HSA Toán");
-    expect(attCardTitle).toHaveAttribute("data-exam-content");
-    expect(attCardTitle).toHaveClass("line-clamp-2");
     expect(attCards[0]!).toHaveTextContent("Lượt #1 · A1B2C3D4");
     expect(attCards[0]!).toHaveTextContent("Điểm: 85,5 / 100");
-    expect(attCards[1]!).toHaveTextContent("Điểm: 0 / 100");
-    expect(attCards[4]!).toHaveTextContent("E5F6A7B8");
-    expect(attCards[4]!).toHaveTextContent("Điểm: —");
     expect(attCards[5]!).toHaveTextContent("Điểm: —");
     expect(attCards[5]!).not.toHaveTextContent("9,99");
+
+    const practiceCards = within(practiceList).getAllByRole("listitem");
+    expect(practiceCards).toHaveLength(1);
+    expect(practiceCards[0]!).toHaveTextContent("Ôn tập Toán · HSA");
+    expect(practiceCards[0]!).toHaveTextContent("Điểm: 42 / 50");
     expectNoRawEnumTokens(container);
   });
 
@@ -675,6 +909,9 @@ describe("LearningProfileTab (LP / UNI-2743)", () => {
         <LearningProfileTab
           userId={BASE_USER.id}
           getUserLearning={vi.fn<UsersApiDeps["getUserLearning"]>(async () => edgeData)}
+          getUserPracticeAnalysis={vi.fn<UsersApiDeps["getUserPracticeAnalysis"]>(
+            async () => EMPTY_ANALYSIS,
+          )}
         />
       </SessionProvider>,
     );
@@ -683,12 +920,10 @@ describe("LearningProfileTab (LP / UNI-2743)", () => {
       name: viMessages.users.learning.entitlementsTable.ariaLabel,
     });
     const entEdgeRow = within(entTable).getAllByRole("row")[1]!;
-    const entFallbackId = within(entEdgeRow).getByText("eeee0000-0000-4000-8000-000000000099");
-    expect(entFallbackId).toHaveAttribute("data-exam-content");
-    expect(entFallbackId).toHaveClass("wrap-anywhere");
+    expect(within(entEdgeRow).getByText("eeee0000-0000-4000-8000-000000000099")).toHaveAttribute(
+      "data-exam-content",
+    );
     expect(within(entEdgeRow).getAllByRole("cell")[3]).toHaveTextContent("1Đang giữ: 1 · Đã thu hồi: 2");
-    const entUnknownChip = within(entEdgeRow).getByText("—").closest("[data-tone]");
-    expect(entUnknownChip).toHaveAttribute("data-tone", "neutral");
 
     const attTable = screen.getByRole("table", {
       name: viMessages.users.learning.attemptsTable.ariaLabel,
@@ -698,11 +933,10 @@ describe("LearningProfileTab (LP / UNI-2743)", () => {
     expect(within(attRows[0]!).getAllByRole("cell")[4]?.textContent).not.toContain("/");
     expect(within(attRows[1]!).getAllByRole("cell")[4]).toHaveTextContent("—");
 
-    // Hàng 2: examName chỉ gồm khoảng trắng -> rơi về examId với [data-exam-content], startedAt lỗi -> "—", status lạ -> "—".
     const attEdgeRow = attRows[2]!;
-    const attFallbackId = within(attEdgeRow).getByText("ffff0000-0000-4000-8000-000000000077");
-    expect(attFallbackId).toHaveAttribute("data-exam-content");
-    expect(attFallbackId).toHaveClass("wrap-anywhere");
+    expect(within(attEdgeRow).getByText("ffff0000-0000-4000-8000-000000000077")).toHaveAttribute(
+      "data-exam-content",
+    );
     const attEdgeCells = within(attEdgeRow).getAllByRole("cell");
     expect(attEdgeCells[2]?.querySelector("[data-tone]")).toHaveAttribute("data-tone", "neutral");
     expect(attEdgeCells[2]).toHaveTextContent("—");

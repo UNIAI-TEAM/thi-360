@@ -1,6 +1,7 @@
 package vn.unicom.thi360.attempt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -22,6 +23,8 @@ import vn.unicom.thi360.attempt.domain.AttemptTiming;
 import vn.unicom.thi360.attempt.domain.EndReason;
 import vn.unicom.thi360.attempt.domain.NavigationMode;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
+import vn.unicom.thi360.exam.spi.PublishedExamPort;
+import vn.unicom.thi360.exam.spi.PublishedExamPort.VersionKey;
 import vn.unicom.thi360.identity.spi.StudentLearningProvider.AttemptItem;
 import vn.unicom.thi360.identity.spi.StudentLearningProvider.AttemptLearningStatus;
 import vn.unicom.thi360.identity.spi.StudentLearningProvider.StudentLearningData;
@@ -47,7 +50,7 @@ class AttemptProvidersTest {
     @Test
     void learningProviderReturnsEmptyWhenNoNonAbortedAttemptsExist() {
         AttemptRepository repo = mock(AttemptRepository.class);
-        AttemptLearningProvider provider = new AttemptLearningProvider(repo);
+        AttemptLearningProvider provider = new AttemptLearningProvider(repo, mock(PublishedExamPort.class));
         UUID userId = UUID.randomUUID();
 
         when(repo.findByUserIdAndStateNotInOrderByStartedAtDescCreatedAtDesc(
@@ -63,7 +66,7 @@ class AttemptProvidersTest {
     @Test
     void learningProviderMapsVisibleAttemptsAndGatesScoresStrictlyToScored() {
         AttemptRepository repo = mock(AttemptRepository.class);
-        AttemptLearningProvider provider = new AttemptLearningProvider(repo);
+        AttemptLearningProvider provider = new AttemptLearningProvider(repo, mock(PublishedExamPort.class));
         UUID userId = UUID.randomUUID();
         UUID inProgressId = UUID.randomUUID();
         UUID scoredLinearId = UUID.randomUUID();
@@ -174,7 +177,7 @@ class AttemptProvidersTest {
     @Test
     void resolveScaleMaxUsesResultScaleMaxDistinctFromReferenceAndAttemptMax() {
         AttemptRepository repo = mock(AttemptRepository.class);
-        AttemptLearningProvider provider = new AttemptLearningProvider(repo);
+        AttemptLearningProvider provider = new AttemptLearningProvider(repo, mock(PublishedExamPort.class));
         UUID userId = UUID.randomUUID();
         UUID examId = UUID.randomUUID();
         Instant now = Instant.parse("2026-11-20T10:00:00Z");
@@ -228,7 +231,7 @@ class AttemptProvidersTest {
     @Test
     void resolveScaleMaxFallsBackToLinearReferenceMaxWhenResultScaleMaxMissingOrMalformed() {
         AttemptRepository repo = mock(AttemptRepository.class);
-        AttemptLearningProvider provider = new AttemptLearningProvider(repo);
+        AttemptLearningProvider provider = new AttemptLearningProvider(repo, mock(PublishedExamPort.class));
         UUID userId = UUID.randomUUID();
         UUID examId = UUID.randomUUID();
         Instant now = Instant.parse("2026-11-20T10:00:00Z");
@@ -280,7 +283,7 @@ class AttemptProvidersTest {
     @Test
     void resolveScaleMaxFallsBackToAttemptMaxScoreForRawOrZeroReferenceMax() {
         AttemptRepository repo = mock(AttemptRepository.class);
-        AttemptLearningProvider provider = new AttemptLearningProvider(repo);
+        AttemptLearningProvider provider = new AttemptLearningProvider(repo, mock(PublishedExamPort.class));
         UUID userId = UUID.randomUUID();
         UUID examId = UUID.randomUUID();
         Instant now = Instant.parse("2026-11-20T10:00:00Z");
@@ -332,7 +335,7 @@ class AttemptProvidersTest {
     @Test
     void scoredAttemptWithoutDisplayScorePairsRawScoreWithAttemptMaxScore() {
         AttemptRepository repo = mock(AttemptRepository.class);
-        AttemptLearningProvider provider = new AttemptLearningProvider(repo);
+        AttemptLearningProvider provider = new AttemptLearningProvider(repo, mock(PublishedExamPort.class));
         UUID userId = UUID.randomUUID();
         UUID examId = UUID.randomUUID();
         Instant now = Instant.parse("2026-11-20T10:00:00Z");
@@ -368,7 +371,7 @@ class AttemptProvidersTest {
     @Test
     void gradingSuppressesScoresAndExcludedStartingAbortedAreFilteredDefensively() {
         AttemptRepository repo = mock(AttemptRepository.class);
-        AttemptLearningProvider provider = new AttemptLearningProvider(repo);
+        AttemptLearningProvider provider = new AttemptLearningProvider(repo, mock(PublishedExamPort.class));
         UUID userId = UUID.randomUUID();
         UUID examId = UUID.randomUUID();
         Instant now = Instant.parse("2026-11-20T10:00:00Z");
@@ -415,5 +418,54 @@ class AttemptProvidersTest {
         StudentLearningData excludedData = provider.loadForUser(excludedOnlyUser);
         assertThat(excludedData.dataAvailable()).isFalse();
         assertThat(excludedData.attempts()).isEmpty();
+    }
+
+    @Test
+    void learningProviderMarksReviewBuildModeAttemptsAsPractice() {
+        AttemptRepository repo = mock(AttemptRepository.class);
+        PublishedExamPort publishedExamPort = mock(PublishedExamPort.class);
+        AttemptLearningProvider provider = new AttemptLearningProvider(repo, publishedExamPort);
+        UUID userId = UUID.randomUUID();
+        UUID standardExamId = UUID.randomUUID();
+        UUID reviewExamId = UUID.randomUUID();
+        UUID unknownExamId = UUID.randomUUID();
+        Instant now = Instant.parse("2026-11-20T10:00:00Z");
+
+        Attempt standardSubject = Attempt.start(
+                UUID.randomUUID(), userId, standardExamId, 1, UUID.randomUUID(), UUID.randomUUID(),
+                "Rush B Toán", UUID.randomUUID(), "HSA", "SUBJECT", null, null,
+                AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
+                201L, UUID.randomUUID(), null,
+                null, new BigDecimal("50.00"), "k-std", now);
+        standardSubject.open(1, now.plusSeconds(5), now.plusSeconds(3605));
+
+        Attempt reviewSubject = Attempt.start(
+                UUID.randomUUID(), userId, reviewExamId, 2, UUID.randomUUID(), UUID.randomUUID(),
+                "Ôn tập Toán · HSA", UUID.randomUUID(), "HSA", "SUBJECT", null, null,
+                AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
+                202L, UUID.randomUUID(), null,
+                null, new BigDecimal("50.00"), "k-rev", now);
+        reviewSubject.open(1, now.plusSeconds(10), now.plusSeconds(3610));
+
+        Attempt missingExam = Attempt.start(
+                UUID.randomUUID(), userId, unknownExamId, 1, UUID.randomUUID(), UUID.randomUUID(),
+                "Unknown BuildMode", UUID.randomUUID(), "HSA", "FULL", null, null,
+                AttemptTiming.SHARED, NavigationMode.SEQUENTIAL, Map.of(),
+                203L, UUID.randomUUID(), null,
+                null, new BigDecimal("150.00"), "k-unk", now);
+        missingExam.open(1, now.plusSeconds(15), now.plusSeconds(3615));
+
+        when(repo.findByUserIdAndStateNotInOrderByStartedAtDescCreatedAtDesc(
+                userId, List.of(AttemptState.STARTING, AttemptState.ABORTED)))
+                .thenReturn(List.of(standardSubject, reviewSubject, missingExam));
+        when(publishedExamPort.loadBuildModes(anyCollection())).thenReturn(Map.of(
+                new VersionKey(standardExamId, 1), "STANDARD",
+                new VersionKey(reviewExamId, 2), "REVIEW"));
+
+        StudentLearningData data = provider.loadForUser(userId);
+        assertThat(data.attempts()).hasSize(3);
+        assertThat(data.attempts().get(0).practice()).isFalse();
+        assertThat(data.attempts().get(1).practice()).isTrue();
+        assertThat(data.attempts().get(2).practice()).isFalse();
     }
 }

@@ -17,12 +17,8 @@ public record StudentLearningResponse(
         boolean dataAvailable,
         @Schema(description = "Quyền sử dụng và gói bài thi", requiredMode = Schema.RequiredMode.REQUIRED)
         List<StudentLearningEntitlement> entitlements,
-        @Schema(description = "Lịch sử lượt thi", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Lịch sử lượt thi và ôn luyện", requiredMode = Schema.RequiredMode.REQUIRED)
         List<StudentLearningAttempt> attempts,
-        @Schema(description = "Kết quả đánh giá năng lực", requiredMode = Schema.RequiredMode.REQUIRED)
-        List<Object> assessments,
-        @Schema(description = "Lịch sử ôn luyện", requiredMode = Schema.RequiredMode.REQUIRED)
-        List<Object> practice,
         @Schema(description = "Yêu cầu hỗ trợ", requiredMode = Schema.RequiredMode.REQUIRED)
         List<Object> supportRequests
 ) {
@@ -30,8 +26,6 @@ public record StudentLearningResponse(
     public StudentLearningResponse {
         entitlements = entitlements == null ? List.of() : List.copyOf(entitlements);
         attempts = attempts == null ? List.of() : List.copyOf(attempts);
-        assessments = assessments == null ? List.of() : List.copyOf(assessments);
-        practice = practice == null ? List.of() : List.copyOf(practice);
         supportRequests = supportRequests == null ? List.of() : List.copyOf(supportRequests);
     }
 
@@ -74,6 +68,8 @@ public record StudentLearningResponse(
             String examKindCode,
             @Schema(description = "Phạm vi bài thi", requiredMode = Schema.RequiredMode.REQUIRED)
             String scope,
+            @Schema(description = "Lượt làm đề ôn tập (build_mode = REVIEW)", requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean practice,
             @Schema(types = {"integer", "null"}, description = "Số thứ tự lượt thi")
             Integer attemptNo,
             @Schema(description = "Trạng thái lượt thi", requiredMode = Schema.RequiredMode.REQUIRED)

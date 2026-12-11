@@ -96,7 +96,7 @@ public class AdminUserController {
 
     @GetMapping("/{id}/learning")
     @RequirePermission(Permissions.USER_LEARNING_VIEW)
-    @Operation(summary = "Dữ liệu hồ sơ học tập của học viên (từ module thi, rỗng khi chưa kết nối)")
+    @Operation(summary = "Dữ liệu hồ sơ học tập của học viên")
     public StudentLearningResponse getUserLearning(@PathVariable UUID id) {
         return userAdminService.getUserLearning(id);
     }

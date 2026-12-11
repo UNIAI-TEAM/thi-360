@@ -257,8 +257,6 @@ class StudentProfileIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.dataAvailable").value(false))
                 .andExpect(jsonPath("$.entitlements", hasSize(0)))
                 .andExpect(jsonPath("$.attempts", hasSize(0)))
-                .andExpect(jsonPath("$.assessments", hasSize(0)))
-                .andExpect(jsonPath("$.practice", hasSize(0)))
                 .andExpect(jsonPath("$.supportRequests", hasSize(0)));
 
         mockMvc.perform(get("/api/v1/admin/users/{id}/learning", studentId)

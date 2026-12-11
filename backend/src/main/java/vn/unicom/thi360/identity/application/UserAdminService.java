@@ -415,8 +415,6 @@ public class UserAdminService {
         boolean dataAvailable = false;
         List<StudentLearningResponse.StudentLearningEntitlement> entitlements = new ArrayList<>();
         List<StudentLearningResponse.StudentLearningAttempt> attempts = new ArrayList<>();
-        List<Object> assessments = new ArrayList<>();
-        List<Object> practice = new ArrayList<>();
         List<Object> supportRequests = new ArrayList<>();
         for (StudentLearningProvider provider : studentLearningProviders) {
             StudentLearningProvider.StudentLearningData data = provider.loadForUser(userId);
@@ -434,8 +432,6 @@ public class UserAdminService {
                     attempts.add(toLearningAttempt(item));
                 }
             }
-            assessments.addAll(data.assessments());
-            practice.addAll(data.practice());
             supportRequests.addAll(data.supportRequests());
         }
         return new StudentLearningResponse(
@@ -443,8 +439,6 @@ public class UserAdminService {
                 dataAvailable,
                 entitlements,
                 attempts,
-                assessments,
-                practice,
                 supportRequests);
     }
 
@@ -474,6 +468,7 @@ public class UserAdminService {
                 item.examName(),
                 item.examKindCode(),
                 item.scope(),
+                item.practice(),
                 item.attemptNo(),
                 item.status(),
                 item.startedAt(),
