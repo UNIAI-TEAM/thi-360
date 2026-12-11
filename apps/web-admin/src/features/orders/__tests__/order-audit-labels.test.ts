@@ -108,6 +108,18 @@ describe("order audit action labels (AC-23)", () => {
       localized: "VNPAY IPN reported a code requiring review (99)",
       rawText: null,
     });
+    expect(
+      formatStructuredOrderReason("ORDER_REVIEW_RESOLVED:VNPAY_IPN_RESPONSE_07:RECON-01", translateVi),
+    ).toEqual({
+      localized: "Đã xử lý cờ cần rà soát (VNPAY_IPN_RESPONSE_07:RECON-01)",
+      rawText: null,
+    });
+    expect(
+      formatStructuredOrderReason("ORDER_REVIEW_RESOLVED:VNPAY_IPN_RESPONSE_07:RECON-01", translateEn),
+    ).toEqual({
+      localized: "Resolved review flag (VNPAY_IPN_RESPONSE_07:RECON-01)",
+      rawText: null,
+    });
     expect(formatStructuredOrderReason("Custom admin note", translateEn)).toEqual({
       localized: null,
       rawText: "Custom admin note",

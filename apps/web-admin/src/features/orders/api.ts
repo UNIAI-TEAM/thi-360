@@ -18,6 +18,7 @@ import type {
   OrdersListQueryParams,
   RecoverOrderRequest,
   RefundResponse,
+  ResolveOrderReviewRequest,
 } from "./types";
 
 const decisionRoute = "/api/v1/admin/orders/{code}/payments/{paymentId}/refund-decisions";
@@ -135,6 +136,24 @@ export async function reviewLateSuccessPayment(
         path: { code, paymentId },
         header: { "Idempotency-Key": idempotencyKey },
       },
+      body,
+    },
+  );
+  if (error || !data) {
+    throw toOrderApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function resolveOrderReview(
+  code: string,
+  body: ResolveOrderReviewRequest,
+): Promise<AdminOrderDetailResponse> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.POST(
+    "/api/v1/admin/orders/{code}/review/resolve",
+    {
+      params: { path: { code } },
       body,
     },
   );

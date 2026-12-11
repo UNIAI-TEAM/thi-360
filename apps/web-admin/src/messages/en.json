@@ -2116,6 +2116,7 @@
       "ORDER_PAYMENT_CREATED": "Created payment attempt",
       "ORDER_REFUNDED_BEFORE_FULFILLMENT": "Refunded order before fulfillment",
       "ORDER_REPLACED": "Replaced order",
+      "ORDER_REVIEW_RESOLVED": "Resolved order review flag",
       "PAYMENT_EXCESS_RECEIVED": "Recorded excess payment",
       "PAYMENT_LATE_SUCCESS_ACCEPTED": "Accepted late-success payment",
       "PAYMENT_LATE_SUCCESS_PENDING": "Late-success payment pending review",
@@ -2182,6 +2183,7 @@
         "refund": "Refund",
         "refundAria": "Refund payment #{seq} ({txnRef})",
         "refundPendingTooltip": "A refund is already in progress",
+        "resolveReview": "Mark as resolved",
         "reviewLateSuccess": "Review late success",
         "reviewLateSuccessAria": "Review late success payment #{seq} ({txnRef})",
         "viewBuyerOrders": "View buyer orders"
@@ -2418,6 +2420,21 @@
         "unknownRefundId": "Refund request ID: {id}",
         "verifiedClaim": "Verified claim"
       },
+      "resolveReview": {
+        "alreadyResolvedError": "This order's review flag has already been resolved. Order data has been refreshed.",
+        "confirm": "Confirm resolution",
+        "currentReasonLabel": "Current review flag: {reason}",
+        "description": "Confirm that operations finished investigating and clear the review flag for order {code}. The reason and evidence reference will be recorded in order history and audit log.",
+        "evidenceLabel": "Reconciliation / evidence ref",
+        "evidencePlaceholder": "For example: VNPAY-DS-20261211-001",
+        "evidenceRequired": "Please enter a reconciliation or evidence reference.",
+        "reasonLabel": "Resolution reason",
+        "reasonPlaceholder": "Document verification findings and rationale for clearing the review flag...",
+        "reasonRequired": "Please enter a resolution reason.",
+        "resolvedNotice": "This order is no longer flagged for review.",
+        "successToast": "Cleared the review flag for order {code}.",
+        "title": "Mark review as resolved"
+      },
       "submitting": "Processing..."
     },
     "errors": {
@@ -2434,6 +2451,7 @@
       "ORDER_NOT_FOUND": "Order not found.",
       "ORDER_PAYMENT_NOT_FOUND": "Payment transaction was not found on this order.",
       "ORDER_RECOVERY_NOT_ALLOWED": "This order cannot be manually fulfilled in its current state.",
+      "ORDER_REVIEW_NOT_FLAGGED": "This order is not currently flagged for review.",
       "RATE_LIMITED": "Too many requests. Wait a moment and try again.",
       "REFUND_ACTIVE_EXISTS": "An active refund request already exists for this payment.",
       "REFUND_AMOUNT_EXCEEDED": "Refund amount exceeds the remaining refundable amount.",
@@ -2506,6 +2524,7 @@
       "ORDER_FULFILLED": "{hasDetail, select, yes {Order fulfilled ({detail})} other {Order fulfilled}}",
       "ORDER_REFUNDED": "{hasDetail, select, yes {Order refunded ({detail})} other {Order refunded}}",
       "ORDER_REPLACED": "{hasDetail, select, yes {Order superseded ({detail})} other {Order superseded}}",
+      "ORDER_REVIEW_RESOLVED": "{hasDetail, select, yes {Resolved review flag ({detail})} other {Resolved review flag}}",
       "PAYMENT_ATTEMPT_CREATED": "{hasDetail, select, yes {Created payment attempt ({detail})} other {Created payment attempt}}",
       "PAYMENT_FAILED": "{hasDetail, select, yes {Payment attempt failed ({detail})} other {Payment attempt failed}}",
       "PAYMENT_SUCCEEDED": "{hasDetail, select, yes {Payment succeeded ({detail})} other {Payment succeeded}}",
@@ -3233,6 +3252,7 @@
       "LOGIN_FAILED": "Failed sign-in",
       "LOGOUT": "Sign out",
       "ORDER_FULFILLED_MANUALLY": "Manually fulfilled order",
+      "ORDER_REVIEW_RESOLVED": "Resolved order review flag",
       "PASSWORD_CHANGED": "Password changed",
       "PAYMENT_LATE_SUCCESS_ACCEPTED": "Late-success payment accepted",
       "PAYMENT_LATE_SUCCESS_REJECTED": "Late-success payment moved to refund",

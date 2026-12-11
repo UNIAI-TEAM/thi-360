@@ -18,6 +18,7 @@ export type AuditEventItem = components["schemas"]["AuditEventItem"];
 export type OrderItemView = components["schemas"]["OrderItemView"];
 export type BuyerInfo = components["schemas"]["BuyerInfo"];
 export type RecoverOrderRequest = components["schemas"]["RecoverOrderRequest"];
+export type ResolveOrderReviewRequest = components["schemas"]["ResolveOrderReviewRequest"];
 export type LateSuccessReviewRequest = components["schemas"]["LateSuccessReviewRequest"];
 export type CreateRefundRequest = components["schemas"]["CreateRefundRequest"];
 export type MarkRefundFailedRequest = components["schemas"]["MarkRefundFailedRequest"];
