@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button, Card, Checkbox, FormField, Input, notify, Textarea } from "@thi360/ui";
-import { ArrowLeft, ArrowRight, CircleAlert, Lock, Save } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleAlert, Info, Lock, Save } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
@@ -249,7 +249,6 @@ export function ListingForm({ exam, listing, canEdit, onConflict, onSaved }: Lis
                 : { state: "saved", savedAt: listing.updatedAt }
             : null
         }
-        note={t("effectNote")}
       >
         <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleBack}>
           <ArrowLeft aria-hidden />
@@ -298,6 +297,14 @@ export function ListingForm({ exam, listing, canEdit, onConflict, onSaved }: Lis
             onSubmit={(event) => void submitWithIntent(fromReview ? "review" : "continue")(event)}
             className="flex min-w-0 flex-col gap-4"
           >
+            <p
+              role="note"
+              data-testid="listing-effect-note"
+              className="flex items-start gap-2 rounded-lg border border-border bg-subtle px-3.5 py-2 text-caption text-text-secondary"
+            >
+              <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-text-muted" />
+              <span>{t("effectNote")}</span>
+            </p>
             {!canEdit && (
               <p role="note" className="flex items-start gap-2 rounded-lg border border-border bg-subtle px-3.5 py-2.5 text-body text-text-secondary">
                 <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />

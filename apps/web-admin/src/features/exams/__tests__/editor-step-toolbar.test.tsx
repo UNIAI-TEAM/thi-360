@@ -168,4 +168,36 @@ describe("EditorStepToolbar (UNI-3228)", () => {
     expect(bar).toHaveAttribute("data-stuck", "true");
     expect(inner).toHaveClass("shadow-md");
   });
+
+  it("hồi quy R1: bước 5 có tab trong vùng trái không bị flex-1 ép hẹp và giữ shrink-0 max-w-full cho nhóm tab", () => {
+    renderLocale(
+      <EditorStepToolbar
+        testId="review-bar"
+        step="review"
+        start={
+          <div role="tablist" aria-label="Review tabs">
+            <button type="button" role="tab" aria-selected="true">
+              Configuration check
+            </button>
+            <button type="button" role="tab" aria-selected="false">
+              Preview paper
+            </button>
+          </div>
+        }
+      >
+        <Button size="sm" variant="secondary">
+          Back
+        </Button>
+        <Button size="sm">Publish exam</Button>
+      </EditorStepToolbar>,
+      "en",
+    );
+
+    const bar = screen.getByTestId("review-bar");
+    const startSlot = bar.querySelector('[data-slot="sticky-bar-start"]') as HTMLElement;
+    const tablist = screen.getByRole("tablist", { name: "Review tabs" });
+
+    expect(startSlot).not.toHaveClass("flex-1");
+    expect(tablist.parentElement).toHaveClass("shrink-0", "max-w-full");
+  });
 });

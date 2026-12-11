@@ -29,13 +29,10 @@ function formatSavedClock(
 export function EditorStepContext({
   step,
   saveStatus,
-  note,
   className,
 }: {
   step: ExamEditorTab;
   saveStatus?: EditorSaveStatus | null;
-  /** Ghi chú phụ ngắn (ví dụ ghi chú hiệu lực ở bước 3/4), chỉ hiện từ màn rộng `lg:` để thanh gọn. */
-  note?: ReactNode;
   className?: string;
 }) {
   const t = useTranslations("exams.editor.toolbar");
@@ -95,7 +92,6 @@ export function EditorStepContext({
           <span>{statusText}</span>
         </span>
       )}
-      {note && <span className="hidden text-caption text-text-muted lg:inline">{note}</span>}
     </div>
   );
 }
@@ -103,12 +99,11 @@ export function EditorStepContext({
 /**
  * Hàng thao tác của các bước 1, 3, 4, 5 trong trình soạn bài thi: dùng chung `StickyBar` (UNI-3228) —
  * nền đặc, liền mép trên hết bề ngang vùng nội dung, chỉ đổ bóng khi đang dính, bên trái hiện ngữ cảnh bước
- * + trạng thái lưu, bên phải giữ các nút theo thứ tự Quay lại → phụ → chính (UNI-2876).
+ * + trạng thái lưu (cùng tab nội dung ở bước 5), bên phải giữ các nút theo thứ tự Quay lại → phụ → chính (UNI-2876).
  */
 export function EditorStepToolbar({
   step,
   saveStatus,
-  note,
   start,
   children,
   footer,
@@ -119,7 +114,6 @@ export function EditorStepToolbar({
 }: {
   step?: ExamEditorTab;
   saveStatus?: EditorSaveStatus | null;
-  note?: ReactNode;
   start?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
@@ -130,12 +124,12 @@ export function EditorStepToolbar({
 }) {
   const startContent =
     step && start ? (
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <EditorStepContext step={step} saveStatus={saveStatus} note={note} />
-        {start}
-      </div>
+      <>
+        <EditorStepContext step={step} saveStatus={saveStatus} />
+        <div className="max-w-full shrink-0">{start}</div>
+      </>
     ) : step ? (
-      <EditorStepContext step={step} saveStatus={saveStatus} note={note} />
+      <EditorStepContext step={step} saveStatus={saveStatus} />
     ) : (
       start
     );

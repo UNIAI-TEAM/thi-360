@@ -101,6 +101,7 @@ describe("StickyBar", () => {
     expect(inner).not.toHaveClass("shadow-md");
 
     expect(outer.querySelector('[data-slot="sticky-bar-start"]')).toHaveTextContent("Bước 1/5");
+    expect(outer.querySelector('[data-slot="sticky-bar-start"]')).not.toHaveClass("flex-1");
     expect(outer.querySelector('[data-slot="sticky-bar-end"]')).toHaveTextContent("Tiếp tục");
     expect(outer).toHaveTextContent("Ghi chú");
   });
@@ -146,16 +147,37 @@ describe("StickyBar", () => {
     expect(onStuckChange).toHaveBeenCalledWith(false);
   });
 
-  it("tìm đúng phần tử cha có overflow-y: auto làm root của IntersectionObserver", () => {
+  it("tìm đúng phần tử cha có overflow-y: auto và cộng padding-top của scrollport vào ngưỡng dính", () => {
     const io = installFakeIntersectionObserver();
 
     render(
-      <div data-testid="scrollport" style={{ overflowY: "auto" }}>
-        <StickyBar data-testid="bar" start={<span>Trái</span>} />
+      <div data-testid="scrollport" style={{ overflowY: "auto", paddingTop: "24px" }}>
+        <StickyBar data-testid="bar" topOffset={0} start={<span>Trái</span>} />
       </div>,
     );
 
+    const bar = screen.getByTestId("bar");
+    const probe = bar.querySelector('[data-slot="sticky-bar-probe"]') as HTMLElement;
     expect(io.instances[0]!.options?.root).toBe(screen.getByTestId("scrollport"));
+    expect(io.instances[0]!.observed[0]).toBe(probe);
+    expect(probe.style.top).toBe("0px");
+    // padding-top 24px + top 0px => dính tại y=24px => rootMargin -25px.
+    expect(io.instances[0]!.options?.rootMargin).toBe("-25px 0px 0px 0px");
+  });
+
+  it("hồi quy R1: offset âm trong scrollport có padding dời đầu dò xuống đúng điểm dính thực (-36 + 24 = -12)", () => {
+    const io = installFakeIntersectionObserver();
+
+    render(
+      <div data-testid="scrollport" style={{ overflowY: "auto", paddingTop: "24px" }}>
+        <StickyBar data-testid="bar" topOffset={-36} start={<span>Đầu trang</span>} />
+      </div>,
+    );
+
+    const bar = screen.getByTestId("bar");
+    const probe = bar.querySelector('[data-slot="sticky-bar-probe"]') as HTMLElement;
+    expect(probe.style.top).toBe("12px");
+    expect(io.instances[0]!.options?.rootMargin).toBe("-1px 0px 0px 0px");
   });
 
   it("hỗ trợ bleed, surface=page, topOffset dạng biến CSS/null, as=header, controlled stuck và ref", () => {
@@ -183,7 +205,7 @@ describe("StickyBar", () => {
     expect(ref.current).toBe(outer);
     expect(outer).toHaveClass("-mx-[var(--gutter,1rem)]");
     expect(outer).toHaveAttribute("data-stuck", "true");
-    expect(outer.style.top).toBe("var(--review-sticky-top, 0px)");
+    expect(outer.style.top).toBe("calc(var(--review-sticky-top, 0px) - var(--main-pad-top, 0px))");
 
     expect(inner).toHaveClass("bg-page", "border-t", "border-t-border", "px-[var(--gutter,1rem)]", "py-2", "shadow-md");
     expect(outer).toHaveTextContent("Tiêu đề");

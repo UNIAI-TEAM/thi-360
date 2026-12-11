@@ -858,6 +858,7 @@ function StructureEditor({
         <StickyBar
           data-testid="structure-toolbar"
           ref={toolbarRef}
+          topOffset="calc(0px - var(--main-pad-top, 0px))"
           start={
             <div className="flex min-w-0 flex-col gap-1">
               <EditorStepContext

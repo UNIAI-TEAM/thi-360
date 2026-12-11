@@ -27,11 +27,12 @@ export interface StickyBarProps extends Omit<HTMLAttributes<HTMLElement>, "child
   /** Nội dung tùy biến thay cho bố cục `start`/`end` (ví dụ bọc `DetailHeader`). */
   children?: ReactNode;
   /**
-   * Khoảng dính từ mép trên vùng cuộn: số px (`0`), biểu thức CSS (`"var(--review-sticky-top, 0px)"`),
+   * Khoảng dính tính từ mép trên thực của vùng cuộn: số px (`0`), biểu thức CSS (`"var(--review-sticky-top, 0px)"`),
    * hoặc `null` để nhường cho lớp `top-*` trong `className` (ví dụ `-top-9 pointer-coarse:-top-14`). Mặc định `0`.
+   * Khi `bleed` bật và `topOffset !== null`, tự trừ `var(--main-pad-top, 0px)` để thanh dính sát mép trên `#main`.
    */
   topOffset?: number | string | null;
-  /** Kéo nền tràn ngang hết lề `--gutter` của vùng nội dung `#main` (mặc định `false`). */
+  /** Kéo nền tràn ngang hết lề `--gutter` của vùng nội dung `#main` và bù `--main-pad-top` để sát mép trên (mặc định `false`). */
   bleed?: boolean;
   /** Token nền đặc: `"surface"` (mặc định) hoặc `"page"`. Không dùng nền bán trong suốt. */
   surface?: StickyBarSurface;
@@ -74,18 +75,27 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
   }
 }
 
-function resolveTopStyle(topOffset: number | string | null | undefined): string | undefined {
+function resolveTopStyle(
+  topOffset: number | string | null | undefined,
+  bleed: boolean,
+): string | undefined {
   if (topOffset === null) return undefined;
-  if (topOffset === undefined) return "0px";
-  return typeof topOffset === "number" ? `${topOffset}px` : topOffset;
+  const raw =
+    topOffset === undefined
+      ? "0px"
+      : typeof topOffset === "number"
+        ? `${topOffset}px`
+        : topOffset;
+  return bleed ? `calc(${raw} - var(--main-pad-top, 0px))` : raw;
 }
 
 /**
  * Thanh dính dùng chung (DESIGN.md, `UNI-3228`):
  * - Nền đặc theo token (`bg-surface` hoặc `bg-page`, đúng sáng/tối), không bán trong suốt, không làm chữ form xuyên qua.
- * - Liền mép ngang vùng chứa (hoặc tràn lề `--gutter` của `#main` khi `bleed`), viền dưới đậm (`border-border-strong`).
+ * - Liền mép ngang vùng chứa (hoặc tràn lề `--gutter` và sát mép trên qua `--main-pad-top` khi `bleed`), viền dưới đậm (`border-border-strong`).
  * - Phẳng ở vị trí ban đầu, chỉ bật `shadow-md` khi đang dính (tầng 1: `@container sticky-bar scroll-state(stuck: top)`;
- *   tầng 2 fallback mọi trình duyệt: `IntersectionObserver` theo đúng vùng cuộn). Tôn trọng `prefers-reduced-motion`.
+ *   tầng 2 fallback mọi trình duyệt: `IntersectionObserver` quan sát đầu dò `1px` theo đúng điểm dính thực
+ *   `rootPaddingTop + topPx` có dấu cho cả scrollport có padding và offset âm). Tôn trọng `prefers-reduced-motion`.
  */
 export function StickyBar({
   as = "div",
@@ -107,6 +117,7 @@ export function StickyBar({
   ...rest
 }: StickyBarProps) {
   const localRef = useRef<HTMLElement | null>(null);
+  const probeRef = useRef<HTMLSpanElement | null>(null);
   const onStuckChangeRef = useRef(onStuckChange);
   onStuckChangeRef.current = onStuckChange;
 
@@ -124,44 +135,73 @@ export function StickyBar({
   useEffect(() => {
     if (controlledStuck !== undefined) return;
     const el = localRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
+    const probeEl = probeRef.current;
+    if (!el || !probeEl || typeof IntersectionObserver === "undefined") return;
 
     const root = getScrollParent(el);
-    let topPx = 0;
-    if (typeof topOffset === "number") {
-      topPx = topOffset;
-    } else {
-      const parsed = Number.parseFloat(getComputedStyle(el).top);
-      topPx = Number.isFinite(parsed) ? parsed : 0;
+    let currentKey = "";
+    let observer: IntersectionObserver | null = null;
+
+    const setupObserver = () => {
+      // Điểm dính thực trong scrollport có padding: `paddingTop + top` (có dấu).
+      // Nếu âm (ví dụ `-top-9` trong `#main`), đặt đầu dò `1px` lùi xuống `-stuckTopOffset` bên trong thanh
+      // để đầu dò chạm mép trên vùng cuộn đúng tại pixel thanh thực sự bị giữ lại.
+      const rootPaddingTop = root ? Number.parseFloat(getComputedStyle(root).paddingTop) || 0 : 0;
+      const computedTop = Number.parseFloat(getComputedStyle(el).top);
+      const topPx = Number.isFinite(computedTop)
+        ? computedTop
+        : typeof topOffset === "number"
+          ? topOffset
+          : 0;
+      const stuckTopOffset = rootPaddingTop + topPx;
+      const probeTop = stuckTopOffset < 0 ? Math.round(-stuckTopOffset) : 0;
+      const rootMarginTop = stuckTopOffset >= 0 ? Math.round(stuckTopOffset) + 1 : 1;
+      const nextKey = `${probeTop}:${rootMarginTop}`;
+      if (nextKey === currentKey && observer) return;
+      currentKey = nextKey;
+
+      observer?.disconnect();
+      probeEl.style.top = `${probeTop}px`;
+
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[entries.length - 1];
+          if (!entry) return;
+          const atTop =
+            entry.rootBounds != null ? entry.boundingClientRect.top <= entry.rootBounds.top : true;
+          const nextStuck = entry.intersectionRatio < 1 && atTop;
+          setInternalStuck((prev) => {
+            if (prev !== nextStuck) {
+              onStuckChangeRef.current?.(nextStuck);
+            }
+            return nextStuck;
+          });
+        },
+        {
+          root,
+          threshold: [1],
+          rootMargin: `-${rootMarginTop}px 0px 0px 0px`,
+        },
+      );
+
+      observer.observe(probeEl);
+    };
+
+    setupObserver();
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (root && typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => setupObserver());
+      resizeObserver.observe(root);
     }
-    const topMargin = Math.max(0, Math.round(topPx)) + 1;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[entries.length - 1];
-        if (!entry) return;
-        const atTop =
-          entry.rootBounds != null ? entry.boundingClientRect.top <= entry.rootBounds.top : true;
-        const nextStuck = entry.intersectionRatio < 1 && atTop;
-        setInternalStuck((prev) => {
-          if (prev !== nextStuck) {
-            onStuckChangeRef.current?.(nextStuck);
-          }
-          return nextStuck;
-        });
-      },
-      {
-        root,
-        threshold: [1],
-        rootMargin: `-${topMargin}px 0px 0px 0px`,
-      },
-    );
+    return () => {
+      observer?.disconnect();
+      resizeObserver?.disconnect();
+    };
+  }, [controlledStuck, topOffset, bleed]);
 
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [controlledStuck, topOffset]);
-
-  const topValue = resolveTopStyle(topOffset);
+  const topValue = resolveTopStyle(topOffset, bleed);
   const mergedStyle: CSSProperties | undefined =
     topValue !== undefined ? { top: topValue, ...style } : style;
 
@@ -180,7 +220,7 @@ export function StickyBar({
           {start && (
             <div
               data-slot="sticky-bar-start"
-              className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"
+              className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1.5"
             >
               {start}
             </div>
@@ -218,12 +258,24 @@ export function StickyBar({
     style: mergedStyle,
   };
 
+  const body = (
+    <>
+      <span
+        ref={probeRef}
+        aria-hidden="true"
+        data-slot="sticky-bar-probe"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px"
+      />
+      <div data-slot="sticky-bar-inner" className={innerClasses}>
+        {innerContent}
+      </div>
+    </>
+  );
+
   if (as === "header") {
     return (
       <header ref={setMergedRef as Ref<HTMLElement>} {...sharedProps}>
-        <div data-slot="sticky-bar-inner" className={innerClasses}>
-          {innerContent}
-        </div>
+        {body}
       </header>
     );
   }
@@ -231,18 +283,14 @@ export function StickyBar({
   if (as === "section") {
     return (
       <section ref={setMergedRef as Ref<HTMLElement>} {...sharedProps}>
-        <div data-slot="sticky-bar-inner" className={innerClasses}>
-          {innerContent}
-        </div>
+        {body}
       </section>
     );
   }
 
   return (
     <div ref={setMergedRef as Ref<HTMLDivElement>} {...sharedProps}>
-      <div data-slot="sticky-bar-inner" className={innerClasses}>
-        {innerContent}
-      </div>
+      {body}
     </div>
   );
 }

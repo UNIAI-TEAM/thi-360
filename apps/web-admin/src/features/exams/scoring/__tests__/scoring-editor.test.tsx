@@ -298,6 +298,10 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     expect(screen.getByTestId("scoring-kind-defaults")).toBeInTheDocument();
     expect(screen.getByTestId("scoring-unit-table-card")).toBeInTheDocument();
     expect(screen.getByTestId("scoring-right-column")).toBeInTheDocument();
+    // Hồi quy R1: ghi chú hiệu lực bước 3 luôn hiện trong nội dung màn hình (không dùng hidden ở màn nhỏ).
+    const effectNote = screen.getByTestId("scoring-effect-note");
+    expect(effectNote).toHaveAttribute("role", "note");
+    expect(effectNote.className).not.toMatch(/\bhidden\b/);
 
     expect(screen.getByTestId("scoring-unit-total")).toHaveTextContent("10 / 10");
     expect(screen.getByTestId("scoring-complete-step3-btn")).toBeEnabled();
