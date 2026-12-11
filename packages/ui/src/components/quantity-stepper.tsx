@@ -12,8 +12,8 @@ export type QuantityStepperProps = {
   onChange: (value: number) => void;
   disabled?: boolean;
   label: string;
-  decrementLabel?: string;
-  incrementLabel?: string;
+  decrementLabel: string;
+  incrementLabel: string;
   size?: "sm" | "md" | "lg";
   id?: string;
   className?: string;
@@ -25,10 +25,33 @@ function clampValue(raw: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, normalized));
 }
 
+// Expand hit area outward on coarse pointers to >=44x44px (DESIGN.md) without overlapping the middle input.
 const SIZE_CLASSES = {
-  sm: { root: "h-9", button: "w-9", input: "w-10" },
-  md: { root: "h-10", button: "w-10", input: "w-11" },
-  lg: { root: "h-12", button: "w-12", input: "w-12" },
+  sm: {
+    root: "h-9",
+    button: "w-9",
+    decrementTouch:
+      "pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1.25 pointer-coarse:after:-left-2.5 pointer-coarse:after:right-0",
+    incrementTouch:
+      "pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1.25 pointer-coarse:after:left-0 pointer-coarse:after:-right-2.5",
+    input: "w-10",
+  },
+  md: {
+    root: "h-10",
+    button: "w-10",
+    decrementTouch:
+      "pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1 pointer-coarse:after:-left-1.25 pointer-coarse:after:right-0",
+    incrementTouch:
+      "pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1 pointer-coarse:after:left-0 pointer-coarse:after:-right-1.25",
+    input: "w-11",
+  },
+  lg: {
+    root: "h-12",
+    button: "w-12",
+    decrementTouch: "",
+    incrementTouch: "",
+    input: "w-12",
+  },
 } as const;
 
 export function QuantityStepper({
@@ -142,13 +165,14 @@ export function QuantityStepper({
     >
       <button
         type="button"
-        aria-label={decrementLabel ?? `Decrease ${label}`}
+        aria-label={decrementLabel}
         disabled={!canDecrement}
         onClick={() => commit(clampedValue - 1)}
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-l-[calc(var(--radius-md)-1px)] border-r border-border text-text-secondary transition-colors hover:bg-subtle hover:text-text disabled:pointer-events-none disabled:opacity-40",
+          "relative inline-flex shrink-0 items-center justify-center rounded-l-[calc(var(--radius-md)-1px)] border-r border-border text-text-secondary transition-colors hover:bg-subtle hover:text-text disabled:pointer-events-none disabled:opacity-40",
           focusRing,
           sizes.button,
+          sizes.decrementTouch,
         )}
       >
         <Minus aria-hidden className="size-4" />
@@ -176,13 +200,14 @@ export function QuantityStepper({
       />
       <button
         type="button"
-        aria-label={incrementLabel ?? `Increase ${label}`}
+        aria-label={incrementLabel}
         disabled={!canIncrement}
         onClick={() => commit(clampedValue + 1)}
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-r-[calc(var(--radius-md)-1px)] border-l border-border text-text-secondary transition-colors hover:bg-subtle hover:text-text disabled:pointer-events-none disabled:opacity-40",
+          "relative inline-flex shrink-0 items-center justify-center rounded-r-[calc(var(--radius-md)-1px)] border-l border-border text-text-secondary transition-colors hover:bg-subtle hover:text-text disabled:pointer-events-none disabled:opacity-40",
           focusRing,
           sizes.button,
+          sizes.incrementTouch,
         )}
       >
         <Plus aria-hidden className="size-4" />
