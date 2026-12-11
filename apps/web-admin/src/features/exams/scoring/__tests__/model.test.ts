@@ -47,7 +47,6 @@ function makeCell(patch: Partial<ScoringCell>): ScoringCell {
     requiredCount: 12,
     onPaperCount: 12,
     unitsPerQuestion: 1,
-    omitted: false,
     fromCluster: false,
     effectiveRule: FIXED_025,
     defaultRule: FIXED_025,

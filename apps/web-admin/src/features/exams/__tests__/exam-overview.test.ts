@@ -81,20 +81,20 @@ describe("Tổng quan bài tính một đường hợp lệ của mỗi phần (
   });
 });
 
-describe("Nhóm tạm bỏ qua không lấy phần số câu của môn (R2-06)", () => {
-  it("nhóm Tự luận 10 câu bị bỏ qua đứng trước nhóm 30 câu của môn 30 câu: môn vẫn tính 30 câu, không phải 20", () => {
+describe("Nhóm Tự luận nằm trong đề được tính đủ câu và điểm (R-15)", () => {
+  it("môn gồm nhóm Tự luận 10 câu và nhóm trắc nghiệm 30 câu: tính đủ 40 câu và điểm tự luận", () => {
     const base = sample("ex-hsa-f-001").parts[0]!;
     const template = base.sections[0]!.blocks[0]!;
     const section: ExamSection = {
       ...base.sections[0]!,
-      questionCount: 30,
+      questionCount: 40,
       blocks: [
-        { ...template, id: "essay", questionType: "ESSAY", questionCount: 10, omitted: true },
+        { ...template, id: "essay", questionType: "ESSAY", questionCount: 10 },
         { ...template, id: "choice", questionType: "SINGLE_CHOICE", questionCount: 30 },
       ],
     };
     const rows = pointsRows([{ ...base, mode: "FIXED", options: [], sections: [section] }]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ count: 30, essayPoints: 0 });
+    expect(rows[0]).toMatchObject({ count: 40, essayPoints: 10 });
   });
 });

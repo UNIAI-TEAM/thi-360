@@ -29,7 +29,7 @@ import { SectionCheckStatusSlot } from "./section-check-status";
 import { StructureSectionCard } from "./structure-section-card";
 import { ReferenceDistributions } from "./subject-allocation-extras";
 import { useSupportsMapidRules } from "../hsa-enforcement";
-import { isLiteratureSection, type rowAddState } from "../literature-rows";
+import type { rowAddState } from "../literature-rows";
 import { groupCountScope, groupEffectiveRules, mapidViewMode } from "../mapid-rules";
 import { useMapidRuleText } from "./mapid-rules-table";
 import { MapidLegacyNotice, MapidSection } from "./mapid-section";
@@ -94,9 +94,6 @@ export function ExamStructureSubjectPanel({
   const count = cases[Math.min(caseIndex, cases.length - 1)] ?? null;
   const varies = cases.length > 1;
   const allocation = subjectAllocation(section, axes, count);
-  // Ngữ văn thêm, xóa dòng: số đã phân bổ ở đầu màn không gồm dòng tạm bỏ qua, như màn danh sách dòng (T-3). Các bảng chỉ tiêu giữ cách tính cũ.
-  const literature = !reviewMode && isLiteratureSection(examKind ?? "", section.subjectCode);
-  const headline = literature ? subjectAllocation({ ...section, blocks: section.blocks.filter((block) => block.omitted !== true) }, axes, count) : allocation;
   const typeLabel = (type: QuestionType) => tContent(`questionType.${type}`);
 
   const declaredTypes = section.answerQuotas?.items.map((item) => item.answerType) ?? [];
@@ -199,20 +196,20 @@ export function ExamStructureSubjectPanel({
           <p role="status" className="flex flex-wrap items-center gap-2 text-body">
             <span className="text-text-muted">{t("allocated")}</span>
             <span className="font-semibold text-text tabular-nums">
-              {headline.count === null
-                ? t("allocatedUnknown", { allocated: headline.allocated })
-                : t("allocatedValue", { allocated: headline.allocated, count: headline.count })}
+              {allocation.count === null
+                ? t("allocatedUnknown", { allocated: allocation.allocated })
+                : t("allocatedValue", { allocated: allocation.allocated, count: allocation.count })}
             </span>
-            {headline.missing !== null && (
-              <StatusChip tone={headline.missing === 0 ? "success" : headline.missing < 0 ? "danger" : "warning"}>
-                {headline.missing === 0
+            {allocation.missing !== null && (
+              <StatusChip tone={allocation.missing === 0 ? "success" : allocation.missing < 0 ? "danger" : "warning"}>
+                {allocation.missing === 0
                   ? t("matches")
-                  : headline.missing > 0
-                    ? tGap("under", { count: headline.missing })
-                    : tGap("over", { count: -headline.missing })}
+                  : allocation.missing > 0
+                    ? tGap("under", { count: allocation.missing })
+                    : tGap("over", { count: -allocation.missing })}
               </StatusChip>
             )}
-            {sourceVerified && headline.missing === 0 && <StatusChip tone="success">{t("sourceEnough")}</StatusChip>}
+            {sourceVerified && allocation.missing === 0 && <StatusChip tone="success">{t("sourceEnough")}</StatusChip>}
           </p>
           {headerAction}
         </div>

@@ -295,7 +295,6 @@ it("UNI-3209: đồng bộ bộ lọc Bài của tôi lên URL, khôi phục khi
     parts: [],
     afterStartChoices: [],
     answerFormats: [],
-    omittedGroups: [],
   };
   renderWithProviders(
     <PrepareView

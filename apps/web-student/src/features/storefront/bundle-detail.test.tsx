@@ -39,7 +39,6 @@ const BUNDLE_DETAIL: ProductDetail = {
   durationMinutes: { min: 210, max: 210 },
   benefits: { aiExplanation: true, strengthWeakness: true },
   choices: [],
-  omittedEssayGroups: [],
   parts: [],
   scoring: {},
   items: [

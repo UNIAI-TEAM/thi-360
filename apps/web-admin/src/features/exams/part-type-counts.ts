@@ -5,7 +5,6 @@ function addSectionBlockCounts(sections: readonly ExamSection[], counts: Map<Typ
   for (const section of sections) {
     const resolved = resolveCounts(section);
     for (const block of section.blocks) {
-      if (block.omitted) continue;
       const type = block.questionType ?? "ANY";
       const count = resolved.of(block.id) ?? 0;
       if (count > 0) counts.set(type, (counts.get(type) ?? 0) + count);
@@ -15,7 +14,6 @@ function addSectionBlockCounts(sections: readonly ExamSection[], counts: Map<Typ
 
 function addDirectBlockCounts(blocks: readonly QuestionBlock[], counts: Map<TypeCount["questionType"], number>): void {
   for (const block of blocks) {
-    if (block.omitted) continue;
     const type = block.questionType ?? "ANY";
     const count = configuredCount(block) ?? 0;
     if (count > 0) counts.set(type, (counts.get(type) ?? 0) + count);

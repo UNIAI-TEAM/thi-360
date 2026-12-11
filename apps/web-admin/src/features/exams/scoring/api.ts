@@ -132,7 +132,6 @@ function mapFingerprint(fp: ApiFingerprint | undefined | null): ScoringFingerpri
   return {
     questionCount: num(fp.questionCount),
     unitsPerQuestion: num(fp.unitsPerQuestion),
-    omitted: fp.omitted ?? false,
   };
 }
 
@@ -199,7 +198,6 @@ function mapCell(c: ApiCell): ScoringCell {
     requiredCount: c.requiredCount ?? 0,
     onPaperCount: c.onPaperCount ?? 0,
     unitsPerQuestion: num(c.unitsPerQuestion),
-    omitted: c.omitted ?? false,
     fromCluster: c.fromCluster ?? false,
     blockIds: c.blockIds ?? [],
     effectiveRule: mapRule(c.effectiveRule),

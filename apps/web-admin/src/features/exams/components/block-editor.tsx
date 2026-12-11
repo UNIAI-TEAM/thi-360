@@ -316,7 +316,6 @@ export function BlockEditor({
             {richNodes(t, "title", { name: <span id={nameId}>{blockNameNode}</span> })}
             {range && <Badge className="font-medium">{tForm("positionRange", { from: range.from, to: range.to, same: range.from === range.to ? "yes" : "no" })}</Badge>}
             {block.questionType === "ESSAY" && <Badge className="font-medium">{t("manualGrading")}</Badge>}
-            {block.omitted === true && <Badge className="font-medium">{tForm("omittedBadge")}</Badge>}
           </h2>
           <p className="pl-3 text-caption text-text-muted">{locationText}</p>
           {block.templateGroupCode && <p className="pl-3 text-caption text-text-muted">{t("fromTemplate")}</p>}

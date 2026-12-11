@@ -1509,7 +1509,6 @@
       "description": "Quyền làm bài không tồn tại hoặc thuộc về tài khoản khác.",
       "title": "Không tìm thấy bài thi trong tài khoản đang đăng nhập"
     },
-    "omittedGroupsLabel": "Nhóm tự luận tạm lược khỏi đề tự động:",
     "optional": "Tự chọn",
     "pageTitle": "Chuẩn bị làm bài",
     "required": "Bắt buộc",
@@ -1917,8 +1916,6 @@
         "answerTypes": "Dạng câu hỏi",
         "essayNote": "Phần tự luận chấm tay. Điểm tổng có sau khi chấm xong.",
         "maxScore": "{score} điểm",
-        "noEssay": "Không có phần tự luận:",
-        "points": "{value} điểm",
         "scoring": "Thang điểm",
         "switching": "Chuyển phần",
         "switchingValue": "Làm tuần tự. Hết giờ hoặc nộp sớm thì phần sau mở ngay; không quay lại phần đã đóng.",

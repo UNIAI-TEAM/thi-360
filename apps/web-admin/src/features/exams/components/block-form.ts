@@ -77,7 +77,6 @@ export function reconcileBlock(block: QuestionBlock): QuestionBlock {
     else delete next.itemShape;
   }
   if (next.answerFormats && !formatApplies(type)) delete next.answerFormats;
-  if (next.omitted && next.questionType !== "ESSAY") delete next.omitted;
   if (!isSetBlock(next)) {
     delete next.slots;
     delete next.setCountRange;

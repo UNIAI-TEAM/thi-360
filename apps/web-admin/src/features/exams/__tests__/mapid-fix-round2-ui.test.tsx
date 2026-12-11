@@ -114,20 +114,20 @@ async function openCountDialog(u: UserEvent) {
   return dialog;
 }
 
-describe("R1-F2: nhóm đã bỏ không là đích của quy tắc", () => {
-  it("hộp thoại không liệt kê nhóm đã bỏ; mẫu số nhóm còn lại không trừ nhóm đó", async () => {
+describe("R1-F2: nhóm tự luận là đích hợp lệ của quy tắc và trừ vào nhóm phần còn lại", () => {
+  it("hộp thoại liệt kê cả nhóm tự luận; mẫu số nhóm phần còn lại trừ số câu cố định", async () => {
     const u = user();
     renderPanel(
       makeSection({
         questionCount: 10,
-        blocks: [block({ id: "b-fixed", name: "Cố định bỏ", questionType: "SINGLE_CHOICE", questionCount: 4, omitted: true }), block({ id: "b-rest", name: "Phần còn lại", questionType: "SINGLE_CHOICE", questionCount: null })],
+        blocks: [block({ id: "b-fixed", name: "Tự luận cố định", questionType: "ESSAY", questionCount: 4 }), block({ id: "b-rest", name: "Phần còn lại", questionType: "SINGLE_CHOICE", questionCount: null })],
       }),
     );
     await u.click(screen.getByTestId("mapid-rule-add"));
     const dialog = dialogOf();
     await u.click(within(within(dialog).getByTestId("mapid-rule-scope")).getByRole("combobox"));
-    expect(screen.queryByRole("option", { name: /^Cố định bỏ/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /^Phần còn lại · lấy phần còn lại \(10 câu\)$/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /^Tự luận cố định/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /^Phần còn lại · lấy phần còn lại \(6 câu\)$/ })).toBeInTheDocument();
   });
 });
 

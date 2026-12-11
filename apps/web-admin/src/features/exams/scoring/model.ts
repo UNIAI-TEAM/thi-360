@@ -482,8 +482,7 @@ export function evaluateLiveCells(scoring: ExamScoring, draft: ScoringDraft): Li
 
     const maxPerQ = maxPerQuestion(effectiveRule, cell.unitsPerQuestion);
     let cellMax: number | null;
-    if (cell.omitted) cellMax = null;
-    else if (inputMode === "PART_TOTAL" && partTotal !== null) cellMax = roundPoints(partTotal);
+    if (inputMode === "PART_TOTAL" && partTotal !== null) cellMax = roundPoints(partTotal);
     else if (maxPerQ !== null) cellMax = roundPoints(maxPerQ * cell.requiredCount);
     else cellMax = null;
 
@@ -511,7 +510,7 @@ export function unitDisplayName(unit: ScoringUnit, subjectName: (code: string) =
 
 export function evaluateLiveUnits(scoring: ExamScoring, liveCells: readonly LiveCell[]): ScoringUnit[] {
   return scoring.units.map((unit) => {
-    const unitCells = liveCells.filter((lc) => lc.cell.unitId === unit.unitId && !lc.cell.omitted);
+    const unitCells = liveCells.filter((lc) => lc.cell.unitId === unit.unitId);
     const hasOverride = unitCells.some((lc) => lc.overridden);
     const needsReview = unitCells.some((lc) => lc.needsReview);
     const missingRuleCount = unitCells.filter((lc) => lc.missing.length > 0).length;
@@ -577,8 +576,7 @@ export function groupUnitsByPart(
   }
   const partByUnit = new Map<string, { partId: string; partName: string; partOrder: number }>();
   for (const unit of units) {
-    const unitCells = cells.filter((c) => c.unitId === unit.unitId && !c.omitted);
-    const source = unitCells.length > 0 ? unitCells : cells.filter((c) => c.unitId === unit.unitId);
+    const source = cells.filter((c) => c.unitId === unit.unitId);
     const distinctParts = new Map<string, { partId: string; partName: string; partOrder: number }>();
     for (const c of source) {
       if (!distinctParts.has(c.partId)) {

@@ -29,8 +29,7 @@ export const MATRIX_FIELDS = {
 /** Lỗi chặn lưu tính từ bản nháp của một môn MT trên danh sách dòng động. */
 export function matrixBlockingIssues(section: ExamSection): BlockingIssue[] {
   const issues: BlockingIssue[] = [];
-  const activeBlocks = section.blocks.filter((block) => !block.omitted);
-  const fixedSetBlocks = activeBlocks.filter((block) => block.questionType === "QUESTION_SET" && !isFlexibleSet(block));
+  const fixedSetBlocks = section.blocks.filter((block) => block.questionType === "QUESTION_SET" && !isFlexibleSet(block));
 
   for (const block of fixedSetBlocks) {
     const { count: rawSets, size: rawSize } = configuredSets(block);

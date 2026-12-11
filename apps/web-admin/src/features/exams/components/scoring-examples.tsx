@@ -31,7 +31,7 @@ export function vsatMatchingPoints(max: number): number[] {
 
 function partBlocks(part: ExamPart): QuestionBlock[] {
   const sections = [...part.sections, ...part.options.flatMap((option) => option.sections), ...(part.subjectPool ?? [])];
-  return [...sections.flatMap((section) => section.blocks), ...part.options.flatMap((option) => option.blocks ?? [])].filter((block) => !block.omitted);
+  return [...sections.flatMap((section) => section.blocks), ...part.options.flatMap((option) => option.blocks ?? [])];
 }
 
 export function scoringTypes(part: ExamPart): Map<QuestionType, number | null> {

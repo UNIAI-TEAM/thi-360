@@ -97,10 +97,10 @@ describe("groupSharesUnder — phần đã chia cho các nhóm", () => {
     expect(groupSharesUnder(section(rules), rules, ["les-hamso"], knowledgeIndex, "set")).toEqual([{ groupId: "short", need: 2 }]);
   });
 
-  it("bỏ nhóm đã bỏ qua (omitted) và quy tắc không có MAPID", () => {
-    const rules = [count("set-hs", "set", ["les-hamso"], "AT_LEAST", 2), count("short-empty", "short", [], "AT_LEAST", 4)];
-    const sec = section(rules, { blocks: [block("short", 10), block("set", 4, { omitted: true }), block("single", 16)] });
-    expect(groupSharesUnder(sec, rules, ["les-hamso"], knowledgeIndex)).toEqual([]);
+  it("bỏ quy tắc không có MAPID và vẫn tính nhóm Tự luận như nhóm bình thường", () => {
+    const rules = [count("essay-hs", "essay", ["les-hamso"], "AT_LEAST", 2), count("short-empty", "short", [], "AT_LEAST", 4)];
+    const sec = section(rules, { blocks: [block("short", 10), block("essay", 4, { questionType: "ESSAY" }), block("single", 16)] });
+    expect(groupSharesUnder(sec, rules, ["les-hamso"], knowledgeIndex)).toEqual([{ groupId: "essay", need: 2 }]);
   });
 });
 

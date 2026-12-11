@@ -379,7 +379,6 @@ describe("Danh sách dòng: tách và lưu", () => {
 
   it.each([
     [{ questionType: "QUESTION_SET", questionCount: 12, setCount: null, setSize: null }, "Dòng không có cỡ chùm cố định"],
-    [{ questionType: "ESSAY", questionCount: 3, omitted: true }, "Dòng đang tạm bỏ qua"],
     [{ questionType: "QUESTION_SET", questionCount: 12, setCount: 4, setSize: 3, slots: [{ index: 1, tagCodes: ["T"] }] }, "Dòng có điều kiện riêng; bỏ điều kiện trước khi tách"],
   ])("splitBlockedWithConstraints: khóa tách kèm lý do", async (fields, reason) => {
     const user = userEvent.setup();

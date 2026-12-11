@@ -270,7 +270,6 @@ function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
       const isScoreIssue =
         issue.code === "PART_POINTS_MISMATCH" ||
         issue.code === "POINTS_TOTAL_MISMATCH" ||
-        issue.code === "SCALE_INCLUDES_EXCLUDED_PART" ||
         (issue.code === "DISPLAY_SEGMENT_MISMATCH" && issue.dimension === "POINTS");
       const values: Record<string, ReactNode> = {
         block: blockText,
@@ -290,8 +289,6 @@ function useIssueTranslate(exam?: Pick<ExamDetail, "parts">, marked = false) {
         available: isScoreIssue ? formatDisplayScore(format, available) : roundForDisplay(available),
         missing: roundForDisplay(Math.max(0, required - available)),
         hasCount: issue.required == null || issue.available == null ? "no" : "yes",
-        excluded: formatDisplayScore(format, issue.excludedPoints ?? 0),
-        hasExcluded: issue.required == null || issue.available == null || issue.excludedPoints == null ? "no" : "yes",
         seconds: issue.timeLimitSeconds ?? 0,
         answerType: issue.answerType ? answerQuotaLabel(issue.answerType, issue.answerFormats ?? []) : "",
         count: issue.subjectCount ?? 0,

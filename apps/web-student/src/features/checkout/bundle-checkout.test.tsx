@@ -52,7 +52,6 @@ const BUNDLE_PRODUCT: ProductDetail = {
   durationMinutes: { min: 210, max: 210 },
   benefits: { aiExplanation: true, strengthWeakness: true, note: "Ưu tiên AI cho cả 3 môn" },
   choices: [],
-  omittedEssayGroups: [],
   parts: [],
   scoring: {},
   items: [

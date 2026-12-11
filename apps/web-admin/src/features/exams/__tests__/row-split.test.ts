@@ -121,11 +121,11 @@ describe("row-split: khi nào được tách (R-7, AC 22, AC 51 e, h)", () => {
     expect(state(referenced, section("s", "ANH", [referenced], { topicQuotas: [{ ...quota, groupIds: ["other"] }] }))).toEqual({ status: "OPEN", units: 4 });
   });
 
-  it("flexibleAndOmittedLocked: chùm cỡ linh hoạt và dòng đang tạm bỏ qua khóa nút tách kèm lý do riêng", () => {
+  it("flexibleLocked: chùm cỡ linh hoạt khóa nút tách; dòng tự luận mở nút tách như dòng bình thường", () => {
     const flexible = setBlock("f", 4, 10, { setCount: null, setSize: null, questionCount: 12 });
     expect(state(flexible)).toEqual({ status: "LOCKED", reason: "rowNoSetSize" });
-    const omitted = block("o", { questionType: "ESSAY", questionCount: 3, omitted: true });
-    expect(state(omitted)).toEqual({ status: "LOCKED", reason: "rowOmitted" });
+    const essay = block("e", { questionType: "ESSAY", questionCount: 3 });
+    expect(state(essay)).toEqual({ status: "OPEN", units: 3 });
   });
 
   it("dòng mang answerTypeLocked từ bản nháp cũ vẫn tách được (UNI-1769)", () => {

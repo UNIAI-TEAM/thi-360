@@ -5642,7 +5642,6 @@
           "set": "Câu chùm",
           "single": "Câu đơn"
         },
-        "omittedBadge": "Tự luận – tạm bỏ qua",
         "positionRange": "{same, select, yes {Câu {from, number}} other {Câu {from, number}–{to, number}}}",
         "positions": {
           "columns": {
@@ -5736,10 +5735,6 @@
         "switches": {
           "alwaysShuffle": "Câu trong nhóm luôn được đảo theo từng đề; nhóm giữ vị trí.",
           "alwaysShuffleSet": "Câu và chùm trong nhóm luôn được đảo; câu con giữ thứ tự.",
-          "omitted": {
-            "description": "Nhóm không vào đề, không tính vào tổng câu và điểm tối đa, không bị kiểm tra nguồn. Tắt để đưa nhóm vào đề và chấm tay.",
-            "label": "Tạm bỏ qua"
-          },
           "shuffle": {
             "description": "Chùm đã chọn đổi vị trí trong nhóm theo từng đề. Câu con trong chùm giữ thứ tự. Chỉ nhóm 5 của Văn HSA và Văn QDA có công tắc này.",
             "label": "Đảo thứ tự các chùm"
@@ -6437,7 +6432,6 @@
         "EXAM_QUOTA_DEVIATION": "Chỉ tiêu cấp bài tham khảo{hasBucket, select, yes { {bucket}} other {}} lệch: tham khảo {required, number}, thực tế {available, number}.",
         "ITEM_SHAPE_SHORTAGE": "Khối {block}: ngân hàng {hasCount, select, yes {chỉ có {available, number} câu} other {chưa đủ câu}} {shapeKind, select, MATCHING {ghép đôi đủ cấu trúc {left, number} ý trái – {right, number} lựa chọn phải} STATEMENTS {có đủ {statements, number} ý} other {đúng hình dạng yêu cầu}}{hasCount, select, yes {, khối cần {required, number} câu} other {}}.",
         "MANUAL_GRADING_REQUIRED": "Khối {block} có câu chấm tay. Điểm tổng hiện sau khi người chấm chấm xong.",
-        "OMITTED_GROUPS_PRESENT": "Khối {block} đang tạm bỏ qua: điểm tối đa của bài đã trừ phần này.",
         "QUESTION_NOT_PLAYABLE": "Khối {block}: câu {codes} thiếu đáp án, thiếu quy tắc chấm hoặc tham chiếu tài nguyên không còn.",
         "REQUIRED_BASIS_UNSUPPORTED": "{block}: phân bố bắt buộc chỉ tính theo số câu; đơn vị lệnh hỏi hoặc điểm chỉ dùng làm phân bố tham khảo.",
         "SECTION_INCOMPLETE": "Môn {subject} chưa hoàn tất cấu hình.",
@@ -6448,7 +6442,6 @@
         "TOPIC_QUOTA_NESTED": "{block}: có chỉ tiêu ở cả chủ đề cha và chủ đề con cùng cấp; chỉ giữ chỉ tiêu ở một cấp.",
         "AUDIO_SHORTAGE": "Khối {block}: nguồn có audio chưa đủ cho dòng{hasCount, select, yes {: cần {required, number}, hiện ghép được {available, number}} other {}}.",
         "POINTS_SHORTAGE": "Khối {block}: nguồn đúng điểm mỗi câu của dòng chưa đủ{hasCount, select, yes {: cần {required, number}, hiện chỉ có {available, number} đúng điểm} other {}}.",
-        "SCALE_INCLUDES_EXCLUDED_PART": "{hasExcluded, select, yes {Thang đang là {required}, tổng điểm của bài là {available}. Chênh {excluded} điểm, đúng bằng điểm của phần đã lược {part}. Đặt thang {available}.} other {Thang điểm đang tính cả điểm của phần đã lược {part}.}}",
         "DISPLAY_SEGMENT_MISMATCH": "{part}: {hasSegment, select, yes {phân đoạn {segment}} other {một phân đoạn}} {dimension, select, COMMANDS {có {available, number} lệnh trong khi khai báo {required, number} lệnh} POINTS {có {available} điểm trong khi khai báo {required} điểm} other {lệch so với giá trị khai báo}}.",
         "STORED_ID_COLLISION": "Id đã lưu \"{id}\" trùng tên giữ chỗ cho chùm trực tiếp của một tùy chọn (id tùy chọn cộng :blocks), nên không đường nào của bài thi này kiểm tra hay công bố được. Hãy đổi tên hoặc tạo lại mục mang id này, rồi kiểm tra lại.",
         "MAPID_RULE_CONFLICT": "{kind, select, GROUP_MINIMUM_ABOVE_GROUP_UNITS {Quy tắc {rules} cần ít nhất {required, number} câu nhưng nhóm chỉ có {available, number} câu.} SUBJECT_EXACT_BELOW_GROUP_MINIMUM {Quy tắc {rules} xung đột: quy tắc toàn môn chỉ cho đúng {available, number} câu, quy tắc của nhóm cần ít nhất {required, number} câu.} GROUP_MINIMUMS_ABOVE_SUBJECT_EXACT {Quy tắc {rules} xung đột: quy tắc toàn môn chỉ cho đúng {available, number} câu, các nhóm cần tổng cộng {required, number} câu.} EXACT_COUNTS_DIFFER {Quy tắc {rules} xung đột: cùng phạm vi nhưng một quy tắc đòi đúng {available, number} câu, quy tắc kia đòi đúng {required, number} câu.} EXACT_BELOW_MINIMUM {Quy tắc {rules} xung đột: cùng phạm vi nhưng một quy tắc chỉ cho đúng {available, number} câu, quy tắc kia cần ít nhất {required, number} câu.} ONLY_IN_GROUP_EXCLUDES_OTHER_GROUP_RULE {Quy tắc {rules} xung đột: MAPID chỉ được xuất hiện ở một nhóm nên nhóm còn lại không thể có ít nhất {required, number} câu thuộc MAPID đó.} GROUP_RULE_OUTSIDE_SUBJECT_SOURCE {Quy tắc {rules} xung đột: MAPID của quy tắc nhóm nằm ngoài nguồn của toàn môn.} SUBJECT_MINIMUM_ABOVE_ONLY_GROUP_UNITS {Quy tắc {rules} xung đột: MAPID chỉ được xuất hiện ở một nhóm có {available, number} câu, nhưng toàn môn cần ít nhất {required, number} câu thuộc MAPID đó.} other {Quy tắc {rules} xung đột, không thể cùng đúng.}}",
@@ -6660,8 +6653,7 @@
         "defaultWas": "Mặc định: {rule}"
       },
       "status": {
-        "review": "Cần kiểm tra lại",
-        "omitted": "Không chấm"
+        "review": "Cần kiểm tra lại"
       },
       "left": {
         "ariaLabel": "Tóm tắt bài thi và danh sách đơn vị",
@@ -7589,8 +7581,6 @@
         "scrollHint": "Bảng cuộn ngang: vuốt để xem các cột còn lại.",
         "blockRowsNote": "Số câu của từng dòng sửa ở bước 2.",
         "choiceNote": "(học viên chọn một lựa chọn)",
-        "omittedLabel": "tạm bỏ qua",
-        "notCounted": "không tính",
         "sumOfSubjects": "tổng các môn",
         "total": "Tổng của bài",
         "sharedDuration": "Thời lượng chung",
@@ -8243,8 +8233,7 @@
           "multiSubject": "Chỉ tiêu nhiều môn chỉ dùng để đối chiếu",
           "promptBasis": "Phân bố theo lệnh hỏi chỉ dùng để đối chiếu",
           "rowHasConditions": "Dòng có điều kiện riêng; bỏ điều kiện trước khi tách",
-          "rowNoSetSize": "Dòng không có cỡ chùm cố định",
-          "rowOmitted": "Dòng đang tạm bỏ qua"
+          "rowNoSetSize": "Dòng không có cỡ chùm cố định"
         }
       },
       "matrix": {

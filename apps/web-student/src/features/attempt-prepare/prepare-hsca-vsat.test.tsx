@@ -42,7 +42,6 @@ function makePrepareFixture(overrides: Partial<AttemptPrepareResponse> = {}): At
     navigationMode: "FREE",
     attemptsLeft: 3,
     servingStatus: "PUBLISHED",
-    omittedGroups: [],
     parts: [
       {
         partCode: "P1",

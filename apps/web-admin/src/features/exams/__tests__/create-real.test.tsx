@@ -82,7 +82,7 @@ const BCA_FULL = template(
 const SPT_MATH = template(
   "SPT_MATH_V1",
   { kindCode: "SPT", subjectCode: "MATH", structureYear: 2025, timing: "SHARED", maxScore: 10 },
-  [part(1, "Toán", 22, null, [section("MATH", 22, [block("Trắc nghiệm", 22), block("Tự luận", 3, { questionType: "ESSAY", omitted: true })])])],
+  [part(1, "Toán", 25, null, [section("MATH", 25, [block("Trắc nghiệm", 22), block("Tự luận", 3, { questionType: "ESSAY" })])])],
 );
 const SP2E_GEO_SUBJECT = template("SP2E_GEOGRAPHY_2026", { kindCode: "SP2E", subjectCode: "GEOGRAPHY", structureYear: 2026 }, [
   part(1, "Phần I", 16, 20, [section("GEOGRAPHY", 16)]),
@@ -342,16 +342,14 @@ describe("trang Tạo bài thi, nhánh thật: đổi lựa chọn sau khi sửa
 });
 
 describe("trang Tạo bài thi, nhánh thật: bảng tổng quan theo kỳ thi", () => {
-  it("SPT Toán: nhóm Tự luận tạm bỏ qua hiện mờ, không có ô nhập, không tính vào tổng; thời lượng chung phải nhập", async () => {
+  it("SPT Toán: nhóm Tự luận nằm trong tổng câu của phần, không còn dòng tạm bỏ qua; thời lượng chung phải nhập", async () => {
     const server = createServer().on("POST", EXAMS_PATH, { status: 201, body: examDetailWire() }).install();
     const user = await renderPage();
     await pickKind(user, "SPT");
-    const omitted = (await screen.findByText("Tự luận")).closest("tr")!;
-    expect(within(omitted).getByText("tạm bỏ qua")).toBeInTheDocument();
-    expect(within(omitted).queryByRole("textbox")).toBeNull();
-    expect(omitted.className).not.toContain("opacity");
+    expect(await screen.findByRole("textbox", { name: /^Số câu của/ })).toHaveValue("25");
+    expect(screen.queryByText(/tạm bỏ qua/i)).toBeNull();
     expect(screen.getAllByRole("textbox", { name: /^Số câu của/ })).toHaveLength(1);
-    expect(within(screen.getByRole("region", { name: "Tóm tắt" })).getByText("Tổng số câu").parentElement).toHaveTextContent("22");
+    expect(within(screen.getByRole("region", { name: "Tóm tắt" })).getByText("Tổng số câu").parentElement).toHaveTextContent("25");
 
     // Mẫu V1 chưa ghi thời lượng: một đồng hồ chung, quản trị viên nhập; ô trống báo câu F-1 của bản vẽ.
     await user.type(name(), "SPT Toán V1");

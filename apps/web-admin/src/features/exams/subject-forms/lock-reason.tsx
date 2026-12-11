@@ -9,8 +9,7 @@ export type LockReasonCode =
   | "promptBasis"
   | "rowHasConditions"
   | "rowHasMapidRules"
-  | "rowNoSetSize"
-  | "rowOmitted";
+  | "rowNoSetSize";
 
 export function LockReason({ code, id, className }: { code: LockReasonCode; id?: string; className?: string }) {
   const t = useTranslations("exams.subjectForm.common.lock");

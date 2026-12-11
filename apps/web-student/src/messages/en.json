@@ -1509,7 +1509,6 @@
       "description": "This exam access does not exist or belongs to a different account.",
       "title": "Exam not found in the signed-in account"
     },
-    "omittedGroupsLabel": "Essay groups temporarily omitted from automatic generation:",
     "optional": "Optional",
     "pageTitle": "Prepare for exam",
     "required": "Required",
@@ -1917,8 +1916,6 @@
         "answerTypes": "Question types",
         "essayNote": "Essay sections are graded by hand. The total score is available once grading is finished.",
         "maxScore": "{score} points",
-        "noEssay": "No essay section:",
-        "points": "{value} points",
         "scoring": "Scoring",
         "switching": "Moving between sections",
         "switchingValue": "Taken in order. When time runs out or you submit early, the next section opens right away; you cannot go back to a closed section.",

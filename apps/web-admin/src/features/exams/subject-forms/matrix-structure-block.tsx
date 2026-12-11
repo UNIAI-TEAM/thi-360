@@ -272,7 +272,7 @@ export function MatrixStructureBlock({
   const tCommon = useTranslations("exams.subjectForm.common.countPercent");
   const mixSwitchId = useId();
 
-  const activeBlocks = useMemo(() => section.blocks.filter((block) => !block.omitted), [section.blocks]);
+  const activeBlocks = section.blocks;
   const structure = structureOf(section);
   const mixed = section.mixBlocks === true;
   const twoColumns = entry.percentEntry === "TWO_COLUMNS";

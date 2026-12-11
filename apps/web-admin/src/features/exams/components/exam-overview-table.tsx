@@ -253,24 +253,6 @@ export function ExamOverviewTable({
               const display = label(row);
               const cellRow = { ...row, label: display };
               const rowNameId = `${tableId}-${row.key}-name`;
-              if (row.kind === "omitted") {
-                return (
-                  <tr key={row.key} className="border-b border-border text-text-muted last:border-b-0">
-                    <td className="px-3 py-2 pl-8">
-                      <span className="me-1">–</span>
-                      <span data-exam-content>{display}</span>
-                      <span className="ms-2 text-caption">{t("omittedLabel")}</span>
-                    </td>
-                    <td className="px-3 py-2 text-end">{row.base.questionCount ?? "—"}</td>
-                    {partPercentColumn && <td className="px-3 py-2 text-end">{t("notCounted")}</td>}
-                    {showPercents && <td className="px-3 py-2 text-end">{t("notCounted")}</td>}
-                    {showDuration && <td className="px-3 py-2 text-end">—</td>}
-                    {showPoints && <td className="px-3 py-2 text-end">{t("notCounted")}</td>}
-                    {commandColumn && <td className="px-3 py-2 text-end">{t("notCounted")}</td>}
-                    {blockMode && <td className="px-3 py-2 text-end">{t("notCounted")}</td>}
-                  </tr>
-                );
-              }
               if (row.kind === "block" && row.block) {
                 const info = row.block;
                 const total = blockSum(row.parentKey ?? "", (item) => item.questions);

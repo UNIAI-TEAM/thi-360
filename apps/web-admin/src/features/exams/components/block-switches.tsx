@@ -15,7 +15,6 @@ export interface BlockSwitchesProps {
 export function BlockSwitches({ block, onChange }: BlockSwitchesProps) {
   const t = useTranslations("exams.structure.blockForm.switches");
   const shuffleId = useId();
-  const omittedId = useId();
   const shuffleEditable = block.shuffleEditable === true;
   const shuffling = block.shuffleUnits !== false;
 
@@ -41,25 +40,6 @@ export function BlockSwitches({ block, onChange }: BlockSwitchesProps) {
         </div>
       ) : (
         shuffling && <p className="text-caption text-text-muted">{t(isSetBlock(block) ? "alwaysShuffleSet" : "alwaysShuffle")}</p>
-      )}
-      {block.questionType === "ESSAY" && (
-        <div className="flex items-start justify-between gap-4 rounded-md border border-border p-4">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span id={`${omittedId}-label`} className="text-label font-semibold text-text">
-              {t("omitted.label")}
-            </span>
-            <span id={`${omittedId}-description`} className="text-caption text-text-muted">
-              {t("omitted.description")}
-            </span>
-          </div>
-          <Switch
-            checked={block.omitted === true}
-            onCheckedChange={(omitted) => onChange({ omitted })}
-            aria-labelledby={`${omittedId}-label`}
-            aria-describedby={`${omittedId}-description`}
-            data-field={blockFieldAnchor(block.id, "omitted")}
-          />
-        </div>
       )}
     </>
   );

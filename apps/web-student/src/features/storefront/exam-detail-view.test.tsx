@@ -110,14 +110,13 @@ describe("ExamDetailView", () => {
     expect(how).toHaveTextContent("60 phút · Một đồng hồ chung cho cả bài. Đồng hồ tính theo máy chủ.");
   });
 
-  it("bài có tự luận: ghi chấm tay, điểm tổng sau khi người chấm xong; nhóm tạm bỏ qua ghi 'Không có phần tự luận'", () => {
+  it("bài có tự luận: ghi chấm tay, điểm tổng sau khi người chấm xong; không còn dòng 'Không có phần tự luận'", () => {
     const withEssay = {
       ...FULL_DETAIL,
       parts: [
         { ...FULL_DETAIL.parts[0]!, answerTypes: [{ questionType: "ESSAY", questionCount: 1 }] },
         FULL_DETAIL.parts[1]!,
       ],
-      omittedEssayGroups: [{ name: "Viet doan van", points: 2 }],
     };
     renderWithProviders(<ExamDetailView product={withEssay} />);
 
@@ -126,7 +125,7 @@ describe("ExamDetailView", () => {
     expect(rights).not.toHaveTextContent("Ngay sau khi chấm xong");
     const how = screen.getByRole("region", { name: "Cách làm và cách chấm" });
     expect(how).toHaveTextContent("Phần tự luận chấm tay");
-    expect(how).toHaveTextContent("Không có phần tự luận: Viet doan van · 2 điểm");
+    expect(how).not.toHaveTextContent(/Không có phần tự luận/i);
   });
 
   it("tự luận chỉ nằm trong môn của một lựa chọn: vẫn ghi 'sau khi người chấm xong' và số câu từng lựa chọn", () => {
