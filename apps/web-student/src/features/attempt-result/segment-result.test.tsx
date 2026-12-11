@@ -211,7 +211,7 @@ describe("kết quả phân đoạn và trạng thái Đúng một phần (AC-12
   });
 
   it("ẩn hoàn toàn khối phân đoạn khi segments rỗng hoặc không có trong payload", async () => {
-    const omittedView = renderWithProviders(
+    const withoutSegmentsView = renderWithProviders(
       <AttemptResultView
         attemptId={ATTEMPT_UUID_VSAT}
         loadCurrentSession={async () => STUDENT_SESSION}
@@ -223,7 +223,7 @@ describe("kết quả phân đoạn và trạng thái Đúng một phần (AC-12
 
     await screen.findByRole("heading", { level: 1, name: "Đề V-SAT Tiếng Anh 25 câu" });
     expect(screen.queryByRole("region", { name: "Điểm theo phân đoạn" })).not.toBeInTheDocument();
-    omittedView.unmount();
+    withoutSegmentsView.unmount();
 
     renderWithProviders(
       <AttemptResultView

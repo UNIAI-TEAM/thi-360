@@ -529,7 +529,7 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
     expect(within(matchRows[1]!).getByText("0,25 / 0,25 điểm")).toBeInTheDocument();
     expect(within(q6Article).queryByText("0,25 / 1 điểm")).not.toBeInTheDocument();
 
-    // 7. ESSAY: real word count computed when omitted ("4 / tối thiểu 200 chữ"), grader comment, criteria table a11y (R1-6, R1-34, R1-45)
+    // 7. ESSAY: real word count computed when absent ("4 / tối thiểu 200 chữ"), grader comment, criteria table a11y (R1-6, R1-34, R1-45)
     const q7Article = document.getElementById("review-item-q7")!;
     expect(within(q7Article).getByText("Một hai ba bốn")).toBeInTheDocument();
     expect(within(q7Article).getByText("4 / tối thiểu 200 chữ")).toBeInTheDocument();
