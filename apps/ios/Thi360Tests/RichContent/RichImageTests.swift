@@ -55,6 +55,159 @@ final class RichImageTests: XCTestCase {
         )
     }
 
+    func testResolvedDisplaySizeForInlineAndFigureImages() throws {
+        // Small inline image (23×41) in 350pt column keeps intrinsic pixel size (1 px = 1 pt)
+        let smallInline = RichImageView.resolvedDisplaySize(
+            sizing: .intrinsic,
+            availableWidth: 350,
+            intrinsicPixelSize: CGSize(width: 23, height: 41)
+        )
+        XCTAssertEqual(smallInline.width, 23, accuracy: 0.01)
+        XCTAssertEqual(smallInline.height, 41, accuracy: 0.01)
+
+        // Oversized inline image (800×400) in 350pt column clamps to column width preserving aspect ratio
+        let wideInline = RichImageView.resolvedDisplaySize(
+            sizing: .intrinsic,
+            availableWidth: 350,
+            intrinsicPixelSize: CGSize(width: 800, height: 400)
+        )
+        XCTAssertEqual(wideInline.width, 350, accuracy: 0.01)
+        XCTAssertEqual(wideInline.height, 175, accuracy: 0.01)
+
+        // HTML width/height attributes take precedence for inline images and still clamp to column width
+        let attrInline = RichImageView.resolvedDisplaySize(
+            sizing: .intrinsic,
+            availableWidth: 350,
+            attributeWidth: 64,
+            attributeHeight: 32,
+            intrinsicPixelSize: CGSize(width: 128, height: 64)
+        )
+        XCTAssertEqual(attrInline.width, 64, accuracy: 0.01)
+        XCTAssertEqual(attrInline.height, 32, accuracy: 0.01)
+
+        let wideAttrInline = RichImageView.resolvedDisplaySize(
+            sizing: .intrinsic,
+            availableWidth: 350,
+            attributeWidth: 700,
+            attributeHeight: 350,
+            intrinsicPixelSize: CGSize(width: 700, height: 350)
+        )
+        XCTAssertEqual(wideAttrInline.width, 350, accuracy: 0.01)
+        XCTAssertEqual(wideAttrInline.height, 175, accuracy: 0.01)
+
+        // Width-only attribute derives height from loaded image aspect ratio
+        let widthOnlyAttr = RichImageView.resolvedDisplaySize(
+            sizing: .intrinsic,
+            availableWidth: 350,
+            attributeWidth: 100,
+            attributeHeight: nil,
+            intrinsicPixelSize: CGSize(width: 400, height: 200)
+        )
+        XCTAssertEqual(widthOnlyAttr.width, 100, accuracy: 0.01)
+        XCTAssertEqual(widthOnlyAttr.height, 50, accuracy: 0.01)
+
+        // Loading placeholder for inline image without attributes stays compact (not full column width)
+        let inlineLoading = RichImageView.resolvedDisplaySize(
+            sizing: .intrinsic,
+            availableWidth: 350,
+            attributeWidth: nil,
+            attributeHeight: nil,
+            intrinsicPixelSize: nil
+        )
+        XCTAssertEqual(inlineLoading.width, RichImageView.inlinePlaceholderWidth, accuracy: 0.01)
+        XCTAssertEqual(inlineLoading.height, RichImageView.inlinePlaceholderHeight, accuracy: 0.01)
+        XCTAssertLessThan(inlineLoading.width, 100)
+
+        // Figure full still fills column width even for a small image
+        let figureFull = RichImageView.resolvedDisplaySize(
+            sizing: .figure(.full),
+            availableWidth: 350,
+            intrinsicPixelSize: CGSize(width: 23, height: 41)
+        )
+        XCTAssertEqual(figureFull.width, 350, accuracy: 0.01)
+        XCTAssertEqual(figureFull.height, 623, accuracy: 1.0)
+
+        // Figure medium and small keep their column fractions
+        let figureMedium = RichImageView.resolvedDisplaySize(
+            sizing: .figure(.medium),
+            availableWidth: 350,
+            intrinsicPixelSize: CGSize(width: 160, height: 100)
+        )
+        XCTAssertEqual(figureMedium.width, 245, accuracy: 0.01)
+
+        let figureSmall = RichImageView.resolvedDisplaySize(
+            sizing: .figure(.small),
+            availableWidth: 350,
+            intrinsicPixelSize: CGSize(width: 160, height: 100)
+        )
+        XCTAssertEqual(figureSmall.width, 140, accuracy: 0.01)
+
+        // pixelSize reads real CGImage pixels rather than scale-divided UIImage.size
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        let baseImage = UIGraphicsImageRenderer(size: CGSize(width: 23, height: 41), format: format).image { ctx in
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 23, height: 41))
+        }
+        let cgImage = try XCTUnwrap(baseImage.cgImage)
+        let scaledImage = UIImage(cgImage: cgImage, scale: 3.0, orientation: .up)
+        XCTAssertEqual(RichImageView.pixelSize(of: scaledImage), CGSize(width: 23, height: 41))
+
+        let rotatedImage = UIImage(cgImage: cgImage, scale: 2.0, orientation: .right)
+        XCTAssertEqual(RichImageView.pixelSize(of: rotatedImage), CGSize(width: 41, height: 23))
+    }
+
+    func testInlineSmallImageRendersAtIntrinsicPixelSizeNotFullWidth() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        let tinyFormulaPNG = UIGraphicsImageRenderer(size: CGSize(width: 23, height: 41), format: format).image { ctx in
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 23, height: 41))
+        }.pngData()!
+
+        RecordingAssetURLProtocol.reset()
+        RecordingAssetURLProtocol.handler = { req in
+            let response = HTTPURLResponse(
+                url: req.url!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "image/png"]
+            )!
+            return (response, tinyFormulaPNG)
+        }
+
+        let source = makeAssetSource()
+        defer { source.purgeAll() }
+        _ = try await source.load(.attempt(assetId: assetId))
+
+        let html = #"<p><img src="/api/v1/admin/question-assets/\#(assetId)" alt="Công thức nhỏ" data-asset-id="\#(assetId)"></p>"#
+        let doc = RichHTMLParser.parse(html)
+        let view = RichContentView(document: doc, assets: source, fixedWidth: 350)
+            .padding(16)
+            .background(BrandPalette.defaultLight.bgSurfaceColor)
+            .environment(\.brandPalette, .defaultLight)
+            .environment(\.statusPalette, .light)
+
+        let (window, controller) = RecoveryViewTestHelper.host(
+            view,
+            size: CGSize(width: 382, height: 200),
+            sizeClass: .compact,
+            themeMode: .light
+        )
+        defer { window.isHidden = true }
+
+        try await Task.sleep(nanoseconds: 150_000_000)
+        window.layoutIfNeeded()
+
+        let inlineImageView = try XCTUnwrap(
+            RecoveryViewTestHelper.findViews(ofType: UIImageView.self, in: controller.view)
+                .first { $0.accessibilityLabel == "Công thức nhỏ" },
+            "Expected loaded inline UIImageView"
+        )
+        XCTAssertEqual(inlineImageView.bounds.width, 23, accuracy: 2.0, "Inline 23×41 image must render at ~23pt width")
+        XCTAssertEqual(inlineImageView.bounds.height, 41, accuracy: 2.0, "Inline 23×41 image must render at ~41pt height")
+    }
+
     func testMediumIs70PercentCentered() async throws {
         let png = samplePNGData()
         RecordingAssetURLProtocol.reset()

@@ -128,7 +128,8 @@ struct RichParagraphView: View {
             formulaEngine: formulaEngine
         )
 
-        VStack(alignment: alignment == .center ? .center : (alignment == .right ? .trailing : .leading), spacing: 6) {
+        let horizontalAlignment: HorizontalAlignment = alignment == .center ? .center : (alignment == .right ? .trailing : .leading)
+        VStack(alignment: horizontalAlignment, spacing: 6) {
             ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
                 switch segment.kind {
                 case let .textRun(runInlines):
@@ -158,13 +159,14 @@ struct RichParagraphView: View {
                 case let .inlineImage(imageData):
                     RichImageView(
                         imageData: imageData,
-                        widthSpec: .full,
+                        sizing: .intrinsic,
                         zoomable: false,
                         captionText: nil,
                         assets: assets,
                         tokens: tokens,
                         locale: locale,
-                        availableWidth: availableWidth
+                        availableWidth: availableWidth,
+                        horizontalAlignment: horizontalAlignment
                     )
                 }
             }
@@ -360,7 +362,7 @@ struct RichBlockView: View {
             VStack(alignment: .center, spacing: 8) {
                 RichImageView(
                     imageData: image,
-                    widthSpec: width,
+                    sizing: .figure(width),
                     zoomable: zoomable,
                     captionText: captionPlain,
                     assets: assets,

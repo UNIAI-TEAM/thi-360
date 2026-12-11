@@ -1,6 +1,11 @@
 import SwiftUI
 import UIKit
 
+enum RichImageSizing: Equatable, Hashable, Sendable {
+    case figure(FigureImageWidth)
+    case intrinsic
+}
+
 enum RichImageLoadState {
     case loading
     case loaded(UIImage)
@@ -164,14 +169,20 @@ private struct RichImageErrorButton: UIViewRepresentable {
 }
 
 struct RichImageView: View {
+    static let inlinePlaceholderWidth: CGFloat = 48
+    static let inlinePlaceholderHeight: CGFloat = 28
+    static let figurePlaceholderHeight: CGFloat = 22
+    static let figureMinHeight: CGFloat = 24
+
     let imageData: RichImageData
-    let widthSpec: FigureImageWidth
+    let sizing: RichImageSizing
     let zoomable: Bool
     let captionText: String?
     let assets: AttemptAssetSource?
     let tokens: RichContentTokens
     let locale: AppLocale
     let availableWidth: CGFloat
+    let horizontalAlignment: HorizontalAlignment
 
     @State private var loadState: RichImageLoadState
     @State private var inkTone: ImageInkTone?
@@ -182,22 +193,24 @@ struct RichImageView: View {
 
     init(
         imageData: RichImageData,
-        widthSpec: FigureImageWidth,
+        sizing: RichImageSizing,
         zoomable: Bool,
         captionText: String?,
         assets: AttemptAssetSource?,
         tokens: RichContentTokens,
         locale: AppLocale,
-        availableWidth: CGFloat
+        availableWidth: CGFloat,
+        horizontalAlignment: HorizontalAlignment = .center
     ) {
         self.imageData = imageData
-        self.widthSpec = widthSpec
+        self.sizing = sizing
         self.zoomable = zoomable
         self.captionText = captionText
         self.assets = assets
         self.tokens = tokens
         self.locale = locale
         self.availableWidth = availableWidth
+        self.horizontalAlignment = horizontalAlignment
 
         if case .blocked = imageData.ref {
             _loadState = State(initialValue: .failed)
@@ -215,8 +228,115 @@ struct RichImageView: View {
         }
     }
 
-    private var targetWidth: CGFloat {
-        max(floor(availableWidth * widthSpec.columnFraction), 1)
+    static func pixelSize(of image: UIImage) -> CGSize? {
+        if let cgImage = image.cgImage, cgImage.width > 0, cgImage.height > 0 {
+            switch image.imageOrientation {
+            case .left, .leftMirrored, .right, .rightMirrored:
+                return CGSize(width: CGFloat(cgImage.height), height: CGFloat(cgImage.width))
+            default:
+                return CGSize(width: CGFloat(cgImage.width), height: CGFloat(cgImage.height))
+            }
+        }
+        let width = image.size.width * image.scale
+        let height = image.size.height * image.scale
+        guard width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    static func resolvedDisplaySize(
+        sizing: RichImageSizing,
+        availableWidth: CGFloat,
+        attributeWidth: Int? = nil,
+        attributeHeight: Int? = nil,
+        intrinsicPixelSize: CGSize? = nil
+    ) -> CGSize {
+        let clampedAvailable = max(availableWidth, 1)
+        let attrW = attributeWidth.flatMap { $0 > 0 ? CGFloat($0) : nil }
+        let attrH = attributeHeight.flatMap { $0 > 0 ? CGFloat($0) : nil }
+        let natSize = intrinsicPixelSize.flatMap { ($0.width > 0 && $0.height > 0) ? $0 : nil }
+
+        switch sizing {
+        case let .figure(widthSpec):
+            let targetWidth = max(floor(clampedAvailable * widthSpec.columnFraction), 1)
+            if let nat = natSize {
+                let ratio = nat.width / nat.height
+                return CGSize(width: targetWidth, height: max(floor(targetWidth / ratio), figureMinHeight))
+            }
+            if let w = attrW, let h = attrH {
+                let ratio = w / h
+                return CGSize(width: targetWidth, height: max(floor(targetWidth / ratio), figureMinHeight))
+            }
+            return CGSize(width: targetWidth, height: figurePlaceholderHeight)
+
+        case .intrinsic:
+            let rawW: CGFloat
+            let rawH: CGFloat
+            var preserveAspectOnClamp = true
+
+            if let w = attrW, let h = attrH {
+                rawW = w
+                rawH = h
+            } else if let w = attrW {
+                rawW = w
+                if let nat = natSize {
+                    rawH = w * (nat.height / nat.width)
+                } else {
+                    rawH = inlinePlaceholderHeight
+                    preserveAspectOnClamp = false
+                }
+            } else if let h = attrH {
+                rawH = h
+                if let nat = natSize {
+                    rawW = h * (nat.width / nat.height)
+                } else {
+                    rawW = inlinePlaceholderWidth
+                    preserveAspectOnClamp = false
+                }
+            } else if let nat = natSize {
+                rawW = nat.width
+                rawH = nat.height
+            } else {
+                rawW = inlinePlaceholderWidth
+                rawH = inlinePlaceholderHeight
+                preserveAspectOnClamp = false
+            }
+
+            if rawW > clampedAvailable {
+                let clampedH = preserveAspectOnClamp && rawW > 0
+                    ? max(rawH * (clampedAvailable / rawW), 1)
+                    : max(rawH, 1)
+                return CGSize(width: clampedAvailable, height: clampedH)
+            }
+            return CGSize(width: max(rawW, 1), height: max(rawH, 1))
+        }
+    }
+
+    private var errorWidth: CGFloat {
+        let clampedAvailable = max(availableWidth, 1)
+        switch sizing {
+        case let .figure(widthSpec):
+            return max(floor(clampedAvailable * widthSpec.columnFraction), 1)
+        case .intrinsic:
+            return max(floor(clampedAvailable), 1)
+        }
+    }
+
+    private var containerAlignment: Alignment {
+        switch sizing {
+        case .figure:
+            return .center
+        case .intrinsic:
+            return Alignment(horizontal: horizontalAlignment, vertical: .center)
+        }
+    }
+
+    private var loadedCornerRadius: CGFloat {
+        switch sizing {
+        case .figure:
+            return 8
+        case .intrinsic:
+            return plateColor != nil ? 4 : 0
+        }
     }
 
     private var toneCacheKey: String {
@@ -241,8 +361,7 @@ struct RichImageView: View {
 
     var body: some View {
         contentBody
-            .frame(width: targetWidth)
-            .frame(maxWidth: availableWidth, alignment: .center)
+            .frame(maxWidth: availableWidth, alignment: containerAlignment)
             .task(id: "\(imageData.ref.hashValue)-\(retryNonce)") {
                 await performLoad()
             }
@@ -270,13 +389,13 @@ struct RichImageView: View {
                 .accessibilityIdentifier("richContent.image.loading")
 
         case let .loaded(uiImage):
-            let aspectRatio: CGFloat = {
-                if uiImage.size.width > 0 && uiImage.size.height > 0 {
-                    return uiImage.size.width / uiImage.size.height
-                }
-                return imageData.aspectRatio ?? 1.5
-            }()
-            let targetHeight = max(floor(targetWidth / aspectRatio), 24)
+            let displaySize = Self.resolvedDisplaySize(
+                sizing: sizing,
+                availableWidth: availableWidth,
+                attributeWidth: imageData.width,
+                attributeHeight: imageData.height,
+                intrinsicPixelSize: Self.pixelSize(of: uiImage)
+            )
 
             if zoomable {
                 Button {
@@ -286,13 +405,13 @@ struct RichImageView: View {
                         RichLoadedUIImageView(
                             image: uiImage,
                             alt: imageData.alt,
-                            targetSize: CGSize(width: targetWidth, height: targetHeight),
+                            targetSize: displaySize,
                             exposesAccessibilityElement: false,
                             plateColor: plateColor
                         )
                         .allowsHitTesting(false)
-                        .frame(width: targetWidth, height: targetHeight)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .frame(width: displaySize.width, height: displaySize.height)
+                        .clipShape(RoundedRectangle(cornerRadius: loadedCornerRadius, style: .continuous))
 
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.caption.weight(.semibold))
@@ -302,7 +421,7 @@ struct RichImageView: View {
                             .padding(8)
                             .accessibilityHidden(true)
                     }
-                    .frame(width: targetWidth, height: targetHeight)
+                    .frame(width: displaySize.width, height: displaySize.height)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -315,12 +434,12 @@ struct RichImageView: View {
                 RichLoadedUIImageView(
                     image: uiImage,
                     alt: imageData.alt,
-                    targetSize: CGSize(width: targetWidth, height: targetHeight),
+                    targetSize: displaySize,
                     exposesAccessibilityElement: true,
                     plateColor: plateColor
                 )
-                .frame(width: targetWidth, height: targetHeight)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(width: displaySize.width, height: displaySize.height)
+                .clipShape(RoundedRectangle(cornerRadius: loadedCornerRadius, style: .continuous))
                 .accessibilityIdentifier("richContent.image.static")
             }
 
@@ -329,31 +448,34 @@ struct RichImageView: View {
                 alt: imageData.alt,
                 errorMessage: RichContentStrings.imageLoadError(locale: locale),
                 tokens: tokens,
-                targetWidth: targetWidth,
+                targetWidth: errorWidth,
                 onRetry: {
                     guard !isLoadingInFlight, !isRetryQueued else { return }
                     isRetryQueued = true
                     retryNonce += 1
                 }
             )
-            .frame(width: targetWidth)
+            .frame(width: errorWidth)
         }
     }
 
     @ViewBuilder
     private var loadingPlaceholder: some View {
-        let placeholderHeight: CGFloat = {
-            if let ratio = imageData.aspectRatio {
-                return max(targetWidth / ratio, 24)
-            }
-            return 22
-        }()
+        let placeholderSize = Self.resolvedDisplaySize(
+            sizing: sizing,
+            availableWidth: availableWidth,
+            attributeWidth: imageData.width,
+            attributeHeight: imageData.height,
+            intrinsicPixelSize: nil
+        )
+        let cornerRadius: CGFloat = sizing == .intrinsic ? 6 : 8
 
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             .fill(tokens.brand.bgSubtleColor)
-            .frame(width: targetWidth, height: placeholderHeight)
+            .frame(width: placeholderSize.width, height: placeholderSize.height)
             .overlay {
                 ProgressView()
+                    .scaleEffect(min(placeholderSize.width, placeholderSize.height) < 24 ? 0.65 : 1.0)
                     .tint(tokens.brand.textMutedColor)
             }
     }

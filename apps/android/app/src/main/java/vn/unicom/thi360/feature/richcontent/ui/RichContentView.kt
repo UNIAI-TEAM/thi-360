@@ -60,7 +60,6 @@ import vn.unicom.thi360.R
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetSource
 import vn.unicom.thi360.feature.richcontent.formula.FormulaEngine
 import vn.unicom.thi360.feature.richcontent.formula.FormulaRenderResult
-import vn.unicom.thi360.feature.richcontent.model.FigureWidth
 import vn.unicom.thi360.feature.richcontent.model.RichBlock
 import vn.unicom.thi360.feature.richcontent.model.RichContentMode
 import vn.unicom.thi360.feature.richcontent.model.RichDocument
@@ -370,7 +369,7 @@ private fun RichBlockItem(
             ) {
                 RichImageView(
                     image = block.image,
-                    figureWidth = block.width,
+                    sizing = RichImageSizing.Figure(block.width),
                     zoomable = block.zoomable,
                     captionText = captionPlain,
                     assets = assets,
@@ -1014,13 +1013,19 @@ private fun RichParagraphSegmentItem(
         }
 
         is ParagraphSegment.InlineImage -> {
+            val inlineAlignment = when (gravity) {
+                Gravity.CENTER_HORIZONTAL -> Alignment.Center
+                Gravity.END -> Alignment.CenterEnd
+                else -> Alignment.CenterStart
+            }
             RichImageView(
                 image = segment.image,
-                figureWidth = FigureWidth.Full,
+                sizing = RichImageSizing.Intrinsic,
                 zoomable = false,
                 captionText = null,
                 assets = assets,
                 palette = palette,
+                contentAlignment = inlineAlignment,
             )
         }
 
