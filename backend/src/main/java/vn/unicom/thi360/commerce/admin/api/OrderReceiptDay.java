@@ -10,15 +10,4 @@ public record OrderReceiptDay(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String productType,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long orders,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long amountVnd,
-        Long dayOrders) {
-
-    public OrderReceiptDay(
-            String day,
-            UUID productId,
-            String productName,
-            String productType,
-            long orders,
-            long amountVnd) {
-        this(day, productId, productName, productType, orders, amountVnd, null);
-    }
-}
+        Long dayOrders) {}
