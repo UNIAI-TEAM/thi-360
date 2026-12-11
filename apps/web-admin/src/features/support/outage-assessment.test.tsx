@@ -62,9 +62,13 @@ function makeGrantsResponse(overrides: Partial<GrantsResponse> = {}): GrantsResp
     incidentId,
     incidentCode: linkedIncident.code,
     incidentTitle: linkedIncident.title,
+    incidentStatus: "OPEN",
     incidentCreatedAt: "2026-12-10T01:00:00Z",
     incidentLostAt: "2026-12-08T01:00:00Z",
     incidentRestoredAt: "2026-12-10T03:00:00Z",
+    incidentPlatformFaultConfirmed: true,
+    incidentPlatformFaultConfirmedAt: "2026-12-10T04:00:00Z",
+    incidentScopeCount: 1,
     grants: [
       {
         grantId: grantSuggestedId,
@@ -458,5 +462,37 @@ describe("Outage extension assessment in support ticket detail", () => {
     expect(dialog.textContent).not.toMatch(
       /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i,
     );
+  });
+
+  it("shows unconfirmed incident warning with missing details and link to incident page", async () => {
+    mockBaseApis(makeTicket(), {
+      grants: makeGrantsResponse({
+        incidentLostAt: undefined,
+        incidentRestoredAt: undefined,
+        incidentPlatformFaultConfirmed: false,
+        incidentPlatformFaultConfirmedAt: undefined,
+        incidentScopeCount: 0,
+      }),
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<Detail id={ticketId} />);
+
+    await user.click(await screen.findByRole("button", { name: "Thêm" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Xét gia hạn do sự cố" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Chưa xác nhận lỗi nền tảng")).toBeVisible();
+    expect(
+      within(dialog).getByText(
+        "Sự cố chưa được xác nhận lỗi nền tảng nên hệ thống sẽ chưa thể gia hạn quyền thi.",
+      ),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByText("Cần bổ sung: khung thời gian gián đoạn, phạm vi lớp bị ảnh hưởng."),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("link", { name: "Mở trang sự cố để cập nhật và xác nhận" }),
+    ).toHaveAttribute("href", `/support/incidents/${incidentId}`);
   });
 });

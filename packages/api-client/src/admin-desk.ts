@@ -6,7 +6,10 @@ const filePath = "/api/v1/admin/support/files/{id}/content";
 const maxFile = 10 * 1024 * 1024;
 const conflicts = ["VERSION_CONFLICT", "SUPPORT_TICKET_RESOLVED", "SUPPORT_INTENT_CONFLICT",
   "SUPPORT_ALREADY_ASSIGNED", "SUPPORT_ALREADY_LINKED", "SUPPORT_NOT_IN_PROGRESS", "SUPPORT_FILE_LIMIT",
-  "SUPPORT_VERSION_CONFLICT"] as const;
+  "SUPPORT_VERSION_CONFLICT", "SUPPORT_INCIDENT_REVISION_CONFLICT", "SUPPORT_INCIDENT_CLOSED",
+  "SUPPORT_INCIDENT_CONFIRMED_REQUIRES_DETAILS", "SUPPORT_INCIDENT_ALREADY_CONFIRMED",
+  "SUPPORT_INCIDENT_INCOMPLETE_FOR_CONFIRMATION", "SUPPORT_INCIDENT_NOT_CONFIRMED",
+  "SUPPORT_INCIDENT_STATUS_UNCHANGED"] as const;
 export class DeskHttpError extends Error {
   constructor(readonly status: number, readonly code?: (typeof conflicts)[number]) {
     super("Support desk request failed (HTTP " + status + ")");
@@ -146,6 +149,21 @@ export async function getDeskSupportFile(c: ApiClient, id: string): Promise<Blob
   return new Blob(parts,{type:mime});
 }
 
+export async function listSupportIncidentQueues(c: ApiClient) {
+  const r = data(await c.GET("/api/v1/admin/support/incidents/queues", { ...init }));
+  return r;
+}
+
+export async function listSupportIncidentScopeOptions(
+  c: ApiClient,
+  query: Query<"listSupportIncidentScopeOptions"> = {},
+) {
+  const r = data(
+    await c.GET("/api/v1/admin/support/incidents/scope-options", { ...init, params: { query } }),
+  );
+  return r;
+}
+
 export async function listSupportIncidents(c: ApiClient, query: Query<"listSupportIncidents"> = {}) {
   const r = data(await c.GET("/api/v1/admin/support/incidents", { ...init, params: { query } }));
   return r;
@@ -155,12 +173,85 @@ export async function createSupportIncident(c: ApiClient, command: S["NewInciden
   const r = data(await c.POST("/api/v1/admin/support/incidents", { ...init, body: {
     queueId: command.queueId,
     title: command.title,
+    ...(command.lostAt ? { lostAt: command.lostAt } : {}),
+    ...(command.restoredAt ? { restoredAt: command.restoredAt } : {}),
+    ...(command.scopeIds ? { scopeIds: command.scopeIds } : {}),
   } }));
   return r;
 }
 
 export async function getSupportIncident(c: ApiClient, id: string) {
   const r = data(await c.GET("/api/v1/admin/support/incidents/{id}", { ...init, params: { path: { id: segment(id) } } }));
+  return r;
+}
+
+export async function updateSupportIncident(c: ApiClient, id: string, command: S["UpdateIncident"]) {
+  const r = data(
+    await c.PATCH("/api/v1/admin/support/incidents/{id}", {
+      ...init,
+      params: { path: { id: segment(id) } },
+      body: {
+        expectedRevision: version(command.expectedRevision),
+        title: command.title,
+        lostAt: command.lostAt,
+        restoredAt: command.restoredAt,
+        scopeIds: command.scopeIds,
+      },
+    }),
+  );
+  return r;
+}
+
+export async function setSupportIncidentPlatformFault(
+  c: ApiClient,
+  id: string,
+  command: S["SetPlatformFault"],
+) {
+  const r = data(
+    await c.POST("/api/v1/admin/support/incidents/{id}/platform-fault", {
+      ...init,
+      params: { path: { id: segment(id) } },
+      body: {
+        expectedRevision: version(command.expectedRevision),
+        confirmed: command.confirmed,
+        ...(command.note ? { note: command.note } : {}),
+      },
+    }),
+  );
+  return r;
+}
+
+export async function updateSupportIncidentStatus(
+  c: ApiClient,
+  id: string,
+  command: S["UpdateIncidentStatus"],
+) {
+  const r = data(
+    await c.POST("/api/v1/admin/support/incidents/{id}/status", {
+      ...init,
+      params: { path: { id: segment(id) } },
+      body: {
+        expectedRevision: version(command.expectedRevision),
+        status: command.status,
+        ...(command.note ? { note: command.note } : {}),
+      },
+    }),
+  );
+  return r;
+}
+
+export async function assessIncidentOutageEntitlements(
+  c: ApiClient,
+  id: string,
+  expectedRevision: number,
+) {
+  const r = data(
+    await c.POST("/api/v1/admin/support/incidents/{id}/outage-assessments", {
+      ...init,
+      params: { path: { id: segment(id) } },
+      body: { expectedRevision: version(expectedRevision) },
+    }),
+  );
   return r;
 }
 
@@ -346,9 +437,19 @@ export async function listTicketOutageGrants(c: ApiClient, ticket: string) {
     ...(r.incidentId ? { incidentId: r.incidentId } : {}),
     ...(r.incidentCode ? { incidentCode: r.incidentCode } : {}),
     ...(r.incidentTitle ? { incidentTitle: r.incidentTitle } : {}),
+    ...(r.incidentStatus ? { incidentStatus: r.incidentStatus } : {}),
     ...(r.incidentCreatedAt ? { incidentCreatedAt: r.incidentCreatedAt } : {}),
     ...(r.incidentLostAt ? { incidentLostAt: r.incidentLostAt } : {}),
     ...(r.incidentRestoredAt ? { incidentRestoredAt: r.incidentRestoredAt } : {}),
+    ...(typeof r.incidentPlatformFaultConfirmed === "boolean"
+      ? { incidentPlatformFaultConfirmed: r.incidentPlatformFaultConfirmed }
+      : {}),
+    ...(r.incidentPlatformFaultConfirmedAt
+      ? { incidentPlatformFaultConfirmedAt: r.incidentPlatformFaultConfirmedAt }
+      : {}),
+    ...(typeof r.incidentScopeCount === "number"
+      ? { incidentScopeCount: r.incidentScopeCount }
+      : {}),
     grants: r.grants ?? [],
   };
 }

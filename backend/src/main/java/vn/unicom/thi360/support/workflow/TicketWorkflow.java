@@ -14,7 +14,6 @@ import vn.unicom.thi360.identity.spi.QueueCommandGuard;
 import vn.unicom.thi360.shared.api.*;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.Realm;
-import vn.unicom.thi360.support.intake.SupportCodeGenerator;
 import vn.unicom.thi360.support.intake.spi.SupportCaseChanges;
 import vn.unicom.thi360.support.workflow.spi.SupportWorkflowSource.Action;
 
@@ -28,7 +27,6 @@ import java.util.*;
 class TicketWorkflow {
     private final JdbcClient db;
     private final SupportCaseChanges cases;
-    private final SupportCodeGenerator codes;
     private final OperationsAccess access;
     private final AuditRecorder audit;
     private final QueueCommandGuard authority;
@@ -38,7 +36,6 @@ class TicketWorkflow {
     TicketWorkflow(
             JdbcClient db,
             SupportCaseChanges cases,
-            SupportCodeGenerator codes,
             OperationsAccess access,
             AuditRecorder audit,
             Clock clock,
@@ -46,7 +43,6 @@ class TicketWorkflow {
             RefundCorrespondence refundClocks) {
         this.db = db;
         this.cases = cases;
-        this.codes = codes;
         this.access = access;
         this.audit = audit;
         this.clock = clock;
@@ -272,31 +268,6 @@ WHERE id=? AND ticket_id=? AND responded_at IS NULL AND received_at<=?
                 .param(2, recipient == null ? null : recipient.realm().name(), Types.VARCHAR)
                 .param(3, id)
                 .update();
-    }
-
-    UUID createIncident(NewIncident command) {
-        var session = access.currentSession();
-        if (session.realm() != Realm.MASTER
-                && !access.queues(session, QueueAction.MODIFY).contains(command.queueId()))
-            throw new NotFoundException(null);
-        authority.requireModify(command.queueId(), new QueueCommandGuard.SourceOnly());
-        var id = Ids.newId();
-        var code = codes.nextIncidentCode();
-        db.sql(
-                        "INSERT INTO"
-                            + " support.incident(id,code,queue_id,created_by,creator_realm,created_at,title)"
-                            + " VALUES (?,?,?,?,?,?,?)")
-                .params(
-                        id,
-                        code,
-                        command.queueId(),
-                        session.principalId(),
-                        session.realm().name(),
-                        Timestamp.from(clock.instant()),
-                        command.title().strip())
-                .update();
-        recordEvent("INCIDENT_CREATED", "INCIDENT", id, id, Map.of());
-        return id;
     }
 
     static final String VISIBLE_INCIDENT =

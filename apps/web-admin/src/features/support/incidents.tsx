@@ -1,37 +1,58 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { listSupportIncidents } from "@thi360/api-client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  createSupportIncident,
+  listSupportIncidentQueues,
+  listSupportIncidents,
+} from "@thi360/api-client";
 import {
   Badge,
   Button,
   Card,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   EmptyState,
+  FormField,
+  Input,
   ListCard,
   ListCardTitleLink,
   PageHeader,
+  Select,
   Skeleton,
+  StatusChip,
   Table,
   Tooltip,
   cn,
   focusRing,
+  toast,
+  type SelectOption,
   type TableProps,
 } from "@thi360/ui";
-import { AlertTriangle, ArrowLeft, ArrowRight } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Plus } from "lucide-react";
 import { useLocale } from "next-intl";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { formatEventTime } from "@/features/audit/event-time";
+import { vietnamDatetimeLocalToIso } from "@/features/promotions/datetime";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
-import { useRememberListUrl } from "@/lib/list-return";
+import { useListUrlState } from "@/lib/list-url-state";
 import {
   CopyIdButton,
+  canModifySupport,
   denied,
+  formatIncidentDuration,
+  formatIncidentWindowText,
   formatQueueLabel,
   formatRelativeTime,
   formatShortVietnamDateTime,
+  incidentStatusTone,
   Notice,
   scopeOptions,
   useDesk,
@@ -42,16 +63,40 @@ import { SupportNavTabs } from "./support-nav-tabs";
 type IncidentsResponse = Awaited<ReturnType<typeof listSupportIncidents>>;
 type IncidentItem = NonNullable<IncidentsResponse["items"]>[number];
 type IncidentRow = IncidentItem & { incidentId: string };
+type IncidentStatusFilter = "OPEN" | "CLOSED" | null;
+
+type IncidentListUrlState = {
+  status: IncidentStatusFilter;
+  cursor: string | null;
+};
 
 const PAGE_SIZE = 30;
 const RELATIVE_TICK_MS = 60_000;
+const INCIDENT_STATUSES = ["OPEN", "CLOSED"] as const;
+
+function parseIncidentListUrl(search: string): IncidentListUrlState {
+  const params = new URLSearchParams(search);
+  const rawStatus = params.get("status");
+  const status: IncidentStatusFilter =
+    rawStatus === "OPEN" || rawStatus === "CLOSED" ? rawStatus : null;
+  const cursor = params.get("cursor")?.trim() || null;
+  return { status, cursor };
+}
+
+function serializeIncidentListUrl(state: IncidentListUrlState): string {
+  const params = new URLSearchParams();
+  if (state.status) params.set("status", state.status);
+  if (state.cursor) params.set("cursor", state.cursor);
+  return params.toString();
+}
 
 function incidentHref(id: string) {
   return "/support/incidents/" + encodeURIComponent(id);
 }
 
-function incidentsPageHref(cursor?: string) {
-  return cursor ? "/support/incidents?cursor=" + encodeURIComponent(cursor) : "/support/incidents";
+function incidentsPageHref(status: IncidentStatusFilter, cursor?: string | null) {
+  const query = serializeIncidentListUrl({ status, cursor: cursor ?? null });
+  return query ? `/support/incidents?${query}` : "/support/incidents";
 }
 
 function formatCreator(row: IncidentRow, t: Desk["t"]): { primary: string; secondary: string | null } {
@@ -124,11 +169,241 @@ function CreatedAtCell({
   );
 }
 
+function OutageWindowCell({
+  lostAt,
+  restoredAt,
+  t,
+}: {
+  lostAt?: string;
+  restoredAt?: string;
+  t: Desk["t"];
+}) {
+  const windowText = formatIncidentWindowText(lostAt, restoredAt, t);
+  const duration = formatIncidentDuration(lostAt, restoredAt, t);
+  if (!windowText) {
+    return <span className="text-caption text-text-muted">{t("incidentWindowUnset")}</span>;
+  }
+  return (
+    <div className="flex min-w-44 flex-col items-start gap-0.5 tabular-nums">
+      <span className="text-body text-text">{windowText}</span>
+      {duration && (
+        <span className="text-caption text-text-muted">
+          {t("incidentDurationHours", { duration: duration.text })}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function CreateIncidentDialog({
+  open,
+  onOpenChange,
+  desk,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  desk: Desk;
+  onCreated: () => void;
+}) {
+  const { client, user, t } = desk;
+  const [selectedQueueId, setSelectedQueueId] = useState("");
+  const [title, setTitle] = useState("");
+  const [lostAtLocal, setLostAtLocal] = useState("");
+  const [restoredAtLocal, setRestoredAtLocal] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  const queuesQuery = useQuery({
+    queryKey: ["desk-incident-queues", user?.realm, user?.id],
+    enabled: open && !!user,
+    retry: false,
+    queryFn: () => listSupportIncidentQueues(client()),
+  });
+
+  const queues = useMemo(() => queuesQuery.data ?? [], [queuesQuery.data]);
+  const defaultQueueId = useMemo(
+    () => queues.find((q) => q.defaultIntake)?.queueId ?? queues[0]?.queueId ?? "",
+    [queues],
+  );
+  const effectiveQueueId = selectedQueueId || defaultQueueId;
+
+  const queueOptions = useMemo<SelectOption[]>(
+    () =>
+      queues
+        .filter((q): q is typeof q & { queueId: string } => Boolean(q.queueId))
+        .map((q) => ({
+          value: q.queueId,
+          label: formatQueueLabel(q.code, q.defaultIntake, t),
+        })),
+    [queues, t],
+  );
+
+  const lostAtIso = lostAtLocal ? vietnamDatetimeLocalToIso(lostAtLocal) : null;
+  const restoredAtIso = restoredAtLocal ? vietnamDatetimeLocalToIso(restoredAtLocal) : null;
+  const windowInvalid = Boolean(
+    lostAtIso && restoredAtIso && Date.parse(lostAtIso) > Date.parse(restoredAtIso),
+  );
+
+  const canSubmit =
+    !submitting &&
+    !queuesQuery.isPending &&
+    Boolean(effectiveQueueId) &&
+    title.trim().length > 0 &&
+    !windowInvalid;
+
+  function resetForm() {
+    setSelectedQueueId("");
+    setTitle("");
+    setLostAtLocal("");
+    setRestoredAtLocal("");
+    setErrorText(null);
+  }
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!canSubmit) return;
+    setSubmitting(true);
+    setErrorText(null);
+    try {
+      await createSupportIncident(client(), {
+        queueId: effectiveQueueId,
+        title: title.trim(),
+        ...(lostAtIso ? { lostAt: lostAtIso } : {}),
+        ...(restoredAtIso ? { restoredAt: restoredAtIso } : {}),
+      });
+      toast.success(t("toastIncidentCreated"));
+      resetForm();
+      onOpenChange(false);
+      onCreated();
+    } catch {
+      setErrorText(t("incidentActionError"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !submitting) {
+          resetForm();
+          onOpenChange(false);
+        }
+      }}
+    >
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle>{t("incidentCreateTitle")}</DialogTitle>
+          <DialogDescription>{t("incidentCreateDescription")}</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          {queuesQuery.isPending ? (
+            <div role="status" aria-busy="true" aria-label={t("incidentQueueLoading")} className="space-y-2">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : queuesQuery.isError ? (
+            <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-caption text-danger">
+              {t("error")}
+            </p>
+          ) : queueOptions.length === 0 ? (
+            <p role="status" className="rounded-lg border border-border bg-subtle/50 px-3 py-2 text-body text-text-muted">
+              {t("incidentQueueEmpty")}
+            </p>
+          ) : (
+            <>
+              <FormField label={t("incidentQueueSelectLabel")} required>
+                {(fieldProps) => (
+                  <Select
+                    {...fieldProps}
+                    disabled={submitting}
+                    value={effectiveQueueId || undefined}
+                    options={queueOptions}
+                    placeholder={t("selectQueuePlaceholder")}
+                    onValueChange={setSelectedQueueId}
+                  />
+                )}
+              </FormField>
+
+              <FormField label={t("incidentTitleLabel")} required>
+                {(fieldProps) => (
+                  <Input
+                    {...fieldProps}
+                    disabled={submitting}
+                    maxLength={160}
+                    placeholder={t("incidentTitlePlaceholder")}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
+                )}
+              </FormField>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField label={t("incidentLostAtLabel")}>
+                  {(fieldProps) => (
+                    <Input
+                      {...fieldProps}
+                      type="datetime-local"
+                      disabled={submitting}
+                      value={lostAtLocal}
+                      onChange={(e) => setLostAtLocal(e.target.value)}
+                    />
+                  )}
+                </FormField>
+                <FormField
+                  label={t("incidentRestoredAtLabel")}
+                  error={windowInvalid ? t("incidentWindowInvalid") : undefined}
+                >
+                  {(fieldProps) => (
+                    <Input
+                      {...fieldProps}
+                      type="datetime-local"
+                      disabled={submitting}
+                      value={restoredAtLocal}
+                      onChange={(e) => setRestoredAtLocal(e.target.value)}
+                    />
+                  )}
+                </FormField>
+              </div>
+            </>
+          )}
+
+          {errorText && (
+            <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-caption text-danger">
+              {errorText}
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={submitting}
+              onClick={() => {
+                resetForm();
+                onOpenChange(false);
+              }}
+            >
+              {t("cancel")}
+            </Button>
+            <Button type="submit" disabled={!canSubmit} loading={submitting}>
+              {t("incidentCreateSubmit")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function IncidentRows({
   items,
   desk,
   loading,
   refreshing,
+  filtered,
   nowMs,
   locale,
 }: {
@@ -136,6 +411,7 @@ function IncidentRows({
   desk: Desk;
   loading: boolean;
   refreshing: boolean;
+  filtered: boolean;
   nowMs: number;
   locale: string;
 }) {
@@ -155,7 +431,7 @@ function IncidentRows({
           const displayCode = item.code?.trim();
           const title = item.title?.trim() || displayCode || t("incident");
           return (
-            <div className="flex min-w-56 max-w-md flex-col items-start gap-1 py-1">
+            <div className="flex min-w-52 max-w-md flex-col items-start gap-1 py-1">
               <Link
                 href={incidentHref(item.incidentId)}
                 className={cn(
@@ -178,6 +454,35 @@ function IncidentRows({
             </div>
           );
         },
+      },
+      {
+        id: "status",
+        header: t("state"),
+        cell: ({ row }) => {
+          const item = row.original;
+          const status = item.status === "CLOSED" ? "CLOSED" : "OPEN";
+          return (
+            <div className="flex flex-col items-start gap-1">
+              <StatusChip tone={incidentStatusTone(status)}>
+                {t(status === "CLOSED" ? "incidentStatusCLOSED" : "incidentStatusOPEN")}
+              </StatusChip>
+              {item.platformFaultConfirmed && (
+                <StatusChip tone="success">{t("incidentFaultShortConfirmed")}</StatusChip>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: "window",
+        header: t("incidentWindowColumn"),
+        cell: ({ row }) => (
+          <OutageWindowCell
+            lostAt={row.original.lostAt}
+            restoredAt={row.original.restoredAt}
+            t={t}
+          />
+        ),
       },
       {
         id: "team",
@@ -234,7 +539,7 @@ function IncidentRows({
           headingLevel={2}
           icon={<AlertTriangle />}
           title={t("incidentsEmptyTitle")}
-          description={t("incidentsEmptyDescription")}
+          description={t(filtered ? "incidentsEmptyFiltered" : "incidentsEmptyDescription")}
         />
       }
       cards={{
@@ -242,6 +547,8 @@ function IncidentRows({
           const displayCode = row.code?.trim();
           const title = row.title?.trim() || displayCode || t("incident");
           const createdShort = row.createdAt ? formatShortVietnamDateTime(row.createdAt) : null;
+          const windowText = formatIncidentWindowText(row.lostAt, row.restoredAt, t);
+          const status = row.status === "CLOSED" ? "CLOSED" : "OPEN";
           return (
             <ListCard
               title={
@@ -260,11 +567,23 @@ function IncidentRows({
               }
               caption={displayCode ? <span className="font-mono">{displayCode}</span> : undefined}
               status={
-                <Badge className="tabular-nums">
-                  {t("incidentTicketCount", { count: row.linkedTicketCount ?? 0 })}
-                </Badge>
+                <>
+                  <StatusChip tone={incidentStatusTone(status)}>
+                    {t(status === "CLOSED" ? "incidentStatusCLOSED" : "incidentStatusOPEN")}
+                  </StatusChip>
+                  {row.platformFaultConfirmed && (
+                    <StatusChip tone="success">{t("incidentFaultShortConfirmed")}</StatusChip>
+                  )}
+                  <Badge className="tabular-nums">
+                    {t("incidentTicketCount", { count: row.linkedTicketCount ?? 0 })}
+                  </Badge>
+                </>
               }
               meta={[
+                {
+                  label: t("incidentWindowColumn"),
+                  value: windowText ?? t("incidentWindowUnset"),
+                },
                 {
                   label: t("teamLabel"),
                   value: formatQueueLabel(row.queueCode, row.defaultIntakeQueue, t),
@@ -284,11 +603,23 @@ export function Incidents() {
   const desk = useDesk();
   const { t, client, user } = desk;
   const locale = useLocale();
-  const searchParams = useSearchParams();
-  const cursor = searchParams.get("cursor")?.trim() || undefined;
+  const queryClient = useQueryClient();
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const { state: urlState, update: updateUrlState } = useListUrlState<IncidentListUrlState>({
+    listPath: "/support/incidents",
+    parse: parseIncidentListUrl,
+    serialize: serializeIncidentListUrl,
+    applyPatch: (current, patch) => ({
+      ...current,
+      ...patch,
+      ...("status" in patch && patch.status !== current.status ? { cursor: null } : {}),
+    }),
+  });
+
+  const { status, cursor } = urlState;
 
   useSetBreadcrumbLeaf(t("tabIncidents"));
-  useRememberListUrl("/support/incidents");
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -297,8 +628,8 @@ export function Incidents() {
   }, []);
 
   const queryKey = useMemo(
-    () => ["desk-incidents", user?.realm, user?.id, cursor ?? ""] as const,
-    [user?.realm, user?.id, cursor],
+    () => ["desk-incidents", user?.realm, user?.id, status ?? "", cursor ?? ""] as const,
+    [user?.realm, user?.id, status, cursor],
   );
 
   const query = useQuery({
@@ -308,10 +639,28 @@ export function Incidents() {
     placeholderData: keepPreviousWhileSameScope(queryKey),
     queryFn: () =>
       listSupportIncidents(client(), {
+        ...(status ? { status } : {}),
         ...(cursor ? { cursor } : {}),
         size: PAGE_SIZE,
       }),
   });
+
+  const handleCreated = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["desk-incidents"] });
+  }, [queryClient]);
+
+  const canModify = canModifySupport(user);
+
+  const statusOptions = useMemo(
+    () => [
+      { value: null, label: t("all") },
+      ...INCIDENT_STATUSES.map((s) => ({
+        value: s,
+        label: t(s === "CLOSED" ? "incidentStatusCLOSED" : "incidentStatusOPEN"),
+      })),
+    ],
+    [t],
+  );
 
   if (desk.loading) {
     return (
@@ -344,14 +693,35 @@ export function Incidents() {
 
   return (
     <section className="flex w-full min-w-0 flex-col gap-5 break-words">
-      <PageHeader title={t("incidentsTitle")} description={t("incidentsDescription")} />
+      <PageHeader
+        title={t("incidentsTitle")}
+        description={t("incidentsDescription")}
+        actions={
+          canModify ? (
+            <Button type="button" onClick={() => setCreateOpen(true)}>
+              <Plus aria-hidden className="size-4" />
+              {t("incidentCreateAction")}
+            </Button>
+          ) : undefined
+        }
+      />
       <SupportNavTabs active="incidents" />
+
+      <Card padding="md">
+        <StatusFilterTabs
+          legend={t("incidentStatusLabel")}
+          value={status}
+          options={statusOptions}
+          onChange={(nextStatus) => updateUrlState({ status: nextStatus })}
+        />
+      </Card>
+
       {isLostAccess || (!items && query.isError) ? (
         <div className="flex flex-wrap items-center gap-3">
           <Notice desk={desk} error={query.error} reload={() => void query.refetch()} />
           {cursor && !isLostAccess && (
             <Button asChild variant="secondary">
-              <Link href={incidentsPageHref()}>
+              <Link href={incidentsPageHref(status)}>
                 <ArrowLeft aria-hidden className="size-4" />
                 {t("firstPage")}
               </Link>
@@ -385,6 +755,7 @@ export function Incidents() {
               desk={desk}
               loading={isInitialLoading}
               refreshing={isRefreshing}
+              filtered={status !== null}
               nowMs={nowMs}
               locale={locale}
             />
@@ -393,7 +764,7 @@ export function Incidents() {
                 <div>
                   {cursor && (
                     <Button asChild variant="secondary">
-                      <Link href={incidentsPageHref()}>
+                      <Link href={incidentsPageHref(status)}>
                         <ArrowLeft aria-hidden className="size-4" />
                         {t("firstPage")}
                       </Link>
@@ -402,7 +773,7 @@ export function Incidents() {
                 </div>
                 {nextCursor && (
                   <Button asChild variant="secondary">
-                    <Link href={incidentsPageHref(nextCursor)}>
+                    <Link href={incidentsPageHref(status, nextCursor)}>
                       {t("next")}
                       <ArrowRight aria-hidden className="size-4" />
                     </Link>
@@ -412,6 +783,15 @@ export function Incidents() {
             )}
           </Card>
         </>
+      )}
+
+      {canModify && (
+        <CreateIncidentDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          desk={desk}
+          onCreated={handleCreated}
+        />
       )}
     </section>
   );

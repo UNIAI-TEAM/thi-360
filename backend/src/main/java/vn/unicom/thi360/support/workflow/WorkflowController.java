@@ -3,6 +3,7 @@ package vn.unicom.thi360.support.workflow;
 import static vn.unicom.thi360.support.workflow.WorkflowCommands.*;
 import static vn.unicom.thi360.support.workflow.WorkflowQueries.*;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import jakarta.validation.Valid;
 
 import org.springframework.web.bind.annotation.*;
@@ -12,6 +13,7 @@ import vn.unicom.thi360.shared.security.Realm;
 import vn.unicom.thi360.shared.security.RequirePermission;
 import vn.unicom.thi360.support.intake.SupportIntake.DeskCategory;
 import vn.unicom.thi360.support.intake.SupportIntake.State;
+import vn.unicom.thi360.support.workflow.IncidentWorkflow.BatchOutageAssessmentResponse;
 
 import java.time.Instant;
 import java.util.List;
@@ -21,12 +23,17 @@ import java.util.UUID;
 @RequestMapping("/api/v1/admin/support")
 class WorkflowController {
     private final TicketWorkflow workflow;
+    private final IncidentWorkflow incidentWorkflow;
     private final WorkflowQueries queries;
     private final RefundCorrespondence correspondence;
 
     WorkflowController(
-            TicketWorkflow workflow, WorkflowQueries queries, RefundCorrespondence correspondence) {
+            TicketWorkflow workflow,
+            IncidentWorkflow incidentWorkflow,
+            WorkflowQueries queries,
+            RefundCorrespondence correspondence) {
         this.workflow = workflow;
+        this.incidentWorkflow = incidentWorkflow;
         this.queries = queries;
         this.correspondence = correspondence;
     }
@@ -152,10 +159,26 @@ class WorkflowController {
         return queries.transferQueues(id);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(operationId = "listSupportIncidentQueues")
+    @GetMapping("/incidents/queues")
+    @RequirePermission({Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY})
+    public List<QueueOption> listSupportIncidentQueues() {
+        return queries.incidentQueues();
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(operationId = "listSupportIncidentScopeOptions")
+    @GetMapping("/incidents/scope-options")
+    @RequirePermission({Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY})
+    public List<IncidentScopeOption> listSupportIncidentScopeOptions(
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "50") int size) {
+        return queries.incidentScopeOptions(q, size);
+    }
+
     @PostMapping("/incidents")
     @RequirePermission({Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY})
     public IncidentCreated createSupportIncident(@Valid @RequestBody NewIncident command) {
-        return new IncidentCreated(workflow.createIncident(command));
+        return new IncidentCreated(incidentWorkflow.createIncident(command));
     }
 
     record IncidentCreated(UUID incidentId) {}
@@ -163,14 +186,51 @@ class WorkflowController {
     @GetMapping("/incidents")
     @RequirePermission(Permissions.SUPPORT_VIEW)
     public Page<Incident> listSupportIncidents(
+            @RequestParam(required = false) IncidentStatus status,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "30") int size) {
-        return queries.incidents(cursor, size);
+        return queries.incidents(status, cursor, size);
     }
 
     @GetMapping("/incidents/{id}")
     @RequirePermission(Permissions.SUPPORT_VIEW)
     public IncidentDetail getSupportIncident(@PathVariable UUID id) {
         return queries.incident(id);
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(operationId = "updateSupportIncident")
+    @PatchMapping("/incidents/{id}")
+    @RequirePermission({Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY})
+    public IncidentDetail updateSupportIncident(
+            @PathVariable UUID id, @Valid @RequestBody UpdateIncident command) {
+        incidentWorkflow.updateIncident(id, command);
+        return queries.incident(id);
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(operationId = "setSupportIncidentPlatformFault")
+    @PostMapping("/incidents/{id}/platform-fault")
+    @RequirePermission({Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY})
+    public IncidentDetail setSupportIncidentPlatformFault(
+            @PathVariable UUID id, @Valid @RequestBody SetPlatformFault command) {
+        incidentWorkflow.setPlatformFault(id, command);
+        return queries.incident(id);
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(operationId = "updateSupportIncidentStatus")
+    @PostMapping("/incidents/{id}/status")
+    @RequirePermission({Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY})
+    public IncidentDetail updateSupportIncidentStatus(
+            @PathVariable UUID id, @Valid @RequestBody UpdateIncidentStatus command) {
+        incidentWorkflow.updateStatus(id, command);
+        return queries.incident(id);
+    }
+
+    @io.swagger.v3.oas.annotations.Operation(operationId = "assessIncidentOutageEntitlements")
+    @PostMapping("/incidents/{id}/outage-assessments")
+    @RequirePermission({Permissions.SUPPORT_VIEW, Permissions.SUPPORT_MODIFY})
+    public BatchOutageAssessmentResponse assessIncidentOutageEntitlements(
+            @PathVariable UUID id, @Valid @RequestBody BatchAssessIncidentOutage command)
+            throws JsonProcessingException {
+        return incidentWorkflow.batchAssessOutage(id, command);
     }
 }

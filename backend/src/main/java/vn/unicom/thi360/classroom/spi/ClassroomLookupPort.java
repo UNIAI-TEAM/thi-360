@@ -15,4 +15,8 @@ public interface ClassroomLookupPort {
     Map<UUID, ClassroomInfo> findByIds(Collection<UUID> classIds);
 
     List<UUID> findActiveMemberUserIds(UUID classId);
+
+    default List<ClassroomInfo> searchNonDeleted(String query, int limit) {
+        return List.of();
+    }
 }
