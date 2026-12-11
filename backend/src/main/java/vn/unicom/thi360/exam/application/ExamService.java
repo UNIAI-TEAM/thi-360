@@ -537,7 +537,7 @@ public class ExamService {
         String baseTiming = template != null && template.getTiming() != null
                 ? template.getTiming() : profile != null ? profile.getTiming() : "PER_PART";
         ExamNavigationRules.Resolved navResolved = ExamNavigationRules.resolve(
-                kindItem.code(), scopeChoice.scope(), doc, baseTiming, null,
+                kindItem.code(), scopeChoice.subjectCode(), doc, baseTiming, null,
                 request.timing(), request.navigationMode(), messages);
         String timing = navResolved.timing();
         String navigationMode = navResolved.navigationMode();
@@ -794,7 +794,7 @@ public class ExamService {
                 String baseTiming = template != null && template.getTiming() != null
                         ? template.getTiming() : profile.getTiming();
                 ExamNavigationRules.Resolved navResolved = ExamNavigationRules.resolve(
-                        kindItem.code(), choice.scope(), doc, baseTiming, null,
+                        kindItem.code(), choice.subjectCode(), doc, baseTiming, exam.getNavigationMode(),
                         request.timing(), request.navigationMode(), messages);
                 String timing = navResolved.timing();
                 Integer partDurationSum = ExamNavigationRules.sumPartDurations(doc);
@@ -845,7 +845,8 @@ public class ExamService {
                 ExamStructureDocument currentDoc = workingDocument(examId);
                 String kindCode = kindCodeOf(exam);
                 ExamNavigationRules.Resolved navResolved = ExamNavigationRules.resolve(
-                        kindCode, exam.getScope(), currentDoc, exam.getTiming(), exam.getNavigationMode(),
+                        kindCode, subjectCodeOf(exam.getSubjectItemId()), currentDoc,
+                        exam.getTiming(), exam.getNavigationMode(),
                         request.timing(), request.navigationMode(), messages);
                 boolean timingChanged = !Objects.equals(navResolved.timing(), exam.getTiming());
                 boolean modeChangedNav = !Objects.equals(navResolved.navigationMode(), exam.getNavigationMode());
@@ -1086,8 +1087,7 @@ public class ExamService {
                 || (ExamNavigationRules.FREE.equals(exam.getNavigationMode())
                         && ExamNavigationRules.PER_PART.equals(exam.getTiming())
                         && doc.parts().size() > 1)) {
-            exam.setNavigationMode(ExamNavigationRules.defaultNavigationMode(
-                    kindCode, exam.getTiming(), doc.parts().size()));
+            exam.setNavigationMode(ExamNavigationRules.SEQUENTIAL);
         }
         if (loadScale == null && !modeChanged && scaleChange.signum() != 0) {
             exam.shiftScale(scaleChange);

@@ -131,7 +131,7 @@ class ExamOverviewIT extends AbstractIntegrationTest {
                         .content(body.replace("P2", "P9").replace(partExamCode, "SPT-M-" + suffix)))
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("EXAM_PART_NOT_FOUND"));
         String subjectBody = body.replace("\"scope\":\"PART\",\"partCode\":\"P2\"",
-                        "\"scope\":\"SUBJECT\"").replace(partExamCode, "SPT-S-" + suffix);
+                        "\"scope\":\"SUBJECT\",\"durationMinutes\":60").replace(partExamCode, "SPT-S-" + suffix);
         var subject = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
                         .with(asUser(Permissions.EXAM_MODIFY)).header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(subjectBody))
