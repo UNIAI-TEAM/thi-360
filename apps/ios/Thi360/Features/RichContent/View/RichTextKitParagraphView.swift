@@ -415,7 +415,12 @@ final class RichTextKitTextView: UITextView {
     weak var slotHostPool: RichSlotHostPool?
     private(set) var attributedTextRebuildCount: Int = 0
     private var lastViewportBounds: CGSize = .zero
-    private var inlineImageRetryButtons: [InlineImageRetryButton] = []
+
+    /// Derived from `subviews` rather than stored: UIKit builds this view through `init(usingTextLayoutManager:)`,
+    /// which skips Swift stored-property initializers, so a stored array would be uninitialized memory.
+    private var inlineImageRetryButtons: [InlineImageRetryButton] {
+        subviews.compactMap { $0 as? InlineImageRetryButton }
+    }
 
     func recordAttributedTextRebuild() {
         attributedTextRebuildCount += 1
@@ -494,22 +499,19 @@ final class RichTextKitTextView: UITextView {
 
     private func layoutInlineImageRetryButtons() {
         var reusable = inlineImageRetryButtons
-        var placed: [InlineImageRetryButton] = []
         for (attachment, frame) in retryableInlineImageFrames() {
             let button: InlineImageRetryButton
             if let index = reusable.firstIndex(where: { $0.attachment === attachment }) {
                 button = reusable.remove(at: index)
             } else {
                 button = InlineImageRetryButton(attachment: attachment)
-                addSubview(button)
             }
             button.frame = frame
-            placed.append(button)
+            addSubview(button)
         }
         for stale in reusable {
             stale.removeFromSuperview()
         }
-        inlineImageRetryButtons = placed
     }
 
     private func retryableInlineImageFrames() -> [(InlineImageTextAttachment, CGRect)] {
