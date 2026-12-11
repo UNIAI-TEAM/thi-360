@@ -6,6 +6,7 @@ struct ScrollToItemRequest: Equatable, Sendable {
 }
 
 private struct VisibleUnitAnchor: Equatable {
+    let partId: PartID
     let itemId: ItemID
     let minY: CGFloat
 }
@@ -20,6 +21,8 @@ private struct VisibleUnitPreferenceKey: PreferenceKey {
 private enum ContentRow: Identifiable {
     case header(id: String, header: UnitGroupHeader)
     case unit(QuestionDisplayUnit)
+    case inlineChoice(partId: PartID)
+    case inlineGeneration(partId: PartID)
 
     var id: String {
         switch self {
@@ -27,6 +30,10 @@ private enum ContentRow: Identifiable {
             return "header::\(id)"
         case let .unit(unit):
             return unit.key
+        case let .inlineChoice(partId):
+            return "choice::\(partId)"
+        case let .inlineGeneration(partId):
+            return "gen::\(partId)"
         }
     }
 }
@@ -39,18 +46,25 @@ struct PlayerContent: View {
     let scrollRequest: ScrollToItemRequest?
     let assets: AttemptAssetSource?
     let formulaEngine: any FormulaEngine
+    let busyNoticeDelay: Duration
     let contentWidth: CGFloat?
     let duoRightPaneQuestionsOnly: Bool
     let onAnswer: (ItemID, AnswerValue) -> Void
     let onFlag: (ItemID, Bool) -> Void
     let onVisibleItemChanged: (PartID, ItemID) -> Void
+    let onSelectChoiceOption: (PartID, String) -> Void
+    let onToggleChoiceSubject: (PartID, String, Int) -> Void
+    let onConfirmPartChoice: (PartID, String, [String]) -> Void
+    let onRetryLoadChoiceOptions: () -> Void
+    let onBackToMyExams: () -> Void
+    let onRetryGeneration: (PartID) -> Void
     let onUnitMaterialized: ((String) -> Void)?
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.playerAttachmentHost) private var attachmentHost
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var lastInitialScrolledPartKey: String?
+    @State private var lastInitialScrolledScopeKey: String?
     @State private var suppressTrackingUntil: Date = .distantPast
     @State private var isUserScrollTracking: Bool = false
     @State private var latestAnchors: [VisibleUnitAnchor] = []
@@ -63,11 +77,18 @@ struct PlayerContent: View {
         scrollRequest: ScrollToItemRequest?,
         assets: AttemptAssetSource?,
         formulaEngine: any FormulaEngine = SwaTexFormulaEngine.shared,
+        busyNoticeDelay: Duration = GenerationPanel.defaultBusyNoticeDelay,
         contentWidth: CGFloat? = nil,
         duoRightPaneQuestionsOnly: Bool = false,
         onAnswer: @escaping (ItemID, AnswerValue) -> Void,
         onFlag: @escaping (ItemID, Bool) -> Void,
         onVisibleItemChanged: @escaping (PartID, ItemID) -> Void,
+        onSelectChoiceOption: @escaping (PartID, String) -> Void = { _, _ in },
+        onToggleChoiceSubject: @escaping (PartID, String, Int) -> Void = { _, _, _ in },
+        onConfirmPartChoice: @escaping (PartID, String, [String]) -> Void = { _, _, _ in },
+        onRetryLoadChoiceOptions: @escaping () -> Void = {},
+        onBackToMyExams: @escaping () -> Void = {},
+        onRetryGeneration: @escaping (PartID) -> Void = { _ in },
         onUnitMaterialized: ((String) -> Void)? = nil
     ) {
         self.attemptId = attemptId
@@ -77,11 +98,18 @@ struct PlayerContent: View {
         self.scrollRequest = scrollRequest
         self.assets = assets
         self.formulaEngine = formulaEngine
+        self.busyNoticeDelay = busyNoticeDelay
         self.contentWidth = contentWidth
         self.duoRightPaneQuestionsOnly = duoRightPaneQuestionsOnly
         self.onAnswer = onAnswer
         self.onFlag = onFlag
         self.onVisibleItemChanged = onVisibleItemChanged
+        self.onSelectChoiceOption = onSelectChoiceOption
+        self.onToggleChoiceSubject = onToggleChoiceSubject
+        self.onConfirmPartChoice = onConfirmPartChoice
+        self.onRetryLoadChoiceOptions = onRetryLoadChoiceOptions
+        self.onBackToMyExams = onBackToMyExams
+        self.onRetryGeneration = onRetryGeneration
         self.onUnitMaterialized = onUnitMaterialized
     }
 
@@ -122,6 +150,14 @@ struct PlayerContent: View {
             for unit in group.units {
                 rows.append(.unit(unit))
             }
+            if let partId = group.partId, !partId.isEmpty, let panelKind = group.inlinePanelKind {
+                switch panelKind {
+                case .choice:
+                    rows.append(.inlineChoice(partId: partId))
+                case .generation:
+                    rows.append(.inlineGeneration(partId: partId))
+                }
+            }
         }
         return rows
     }
@@ -130,6 +166,7 @@ struct PlayerContent: View {
         let mappedAnswers = answerValuesMap
         let flagged = flaggedIds
         let activePartId = ui.activePart?.partId ?? ""
+        let contentScopeKey = ui.isFreeMultiPart ? "\(attemptId)::free" : "\(attemptId)::\(activePartId)"
         let rows = contentRows
 
         QuestionSetStickyHost(
@@ -155,15 +192,55 @@ struct PlayerContent: View {
                                 groupHeader(header)
 
                             case let .unit(unit):
+                                let unitPartId = unit.partId ?? activePartId
                                 unitCard(
                                     unit: unit,
-                                    partId: activePartId,
+                                    partId: unitPartId,
                                     mappedAnswers: mappedAnswers,
                                     flagged: flagged
                                 )
                                 .id(unit.key)
                                 .onAppear {
                                     onUnitMaterialized?(unit.key)
+                                }
+
+                            case let .inlineChoice(partId):
+                                if let panel = ui.inlineChoicePanels[partId] {
+                                    PartChoicePanel(
+                                        panel: panel,
+                                        locale: locale,
+                                        isEmbedded: true,
+                                        onSelectOption: { code in
+                                            if !panel.isLocked {
+                                                onSelectChoiceOption(panel.partId, code)
+                                            }
+                                        },
+                                        onToggleSubject: { code in
+                                            if !panel.isLocked {
+                                                onToggleChoiceSubject(panel.partId, code, panel.requiredSubjectCount)
+                                            }
+                                        },
+                                        onConfirm: {
+                                            if let code = panel.selectedOptionCode, !code.isEmpty {
+                                                onConfirmPartChoice(panel.partId, code, panel.selectedSubjectCodes)
+                                            }
+                                        },
+                                        onRetryLoadOptions: onRetryLoadChoiceOptions,
+                                        onBackToMyExams: onBackToMyExams
+                                    )
+                                    .accessibilityIdentifier("player.inlineChoice.\(partId)")
+                                }
+
+                            case let .inlineGeneration(partId):
+                                if let panel = ui.inlineGenerationPanels[partId] {
+                                    GenerationPanel(
+                                        panel: panel,
+                                        locale: locale,
+                                        busyNoticeDelay: busyNoticeDelay,
+                                        isEmbedded: true,
+                                        onRetry: { onRetryGeneration(panel.partId) }
+                                    )
+                                    .accessibilityIdentifier("player.inlineGeneration.\(partId)")
                                 }
                             }
                         }
@@ -181,11 +258,11 @@ struct PlayerContent: View {
                 case .idle:
                     if (oldPhase == .interacting || oldPhase == .decelerating),
                        Date() >= suppressTrackingUntil,
-                       !activePartId.isEmpty,
-                       let topItem = Self.pickTopVisibleItem(from: latestAnchors),
-                       ui.currentItemId != topItem
+                       let top = Self.pickTopVisibleItem(from: latestAnchors),
+                       !top.partId.isEmpty,
+                       (ui.currentItemId != top.itemId || ui.activePart?.partId != top.partId)
                     {
-                        onVisibleItemChanged(activePartId, topItem)
+                        onVisibleItemChanged(top.partId, top.itemId)
                     }
                     isUserScrollTracking = false
                 default:
@@ -196,20 +273,20 @@ struct PlayerContent: View {
                 latestAnchors = anchors
                 guard isUserScrollTracking,
                       Date() >= suppressTrackingUntil,
-                      !activePartId.isEmpty,
-                      let topItem = Self.pickTopVisibleItem(from: anchors)
+                      let top = Self.pickTopVisibleItem(from: anchors),
+                      !top.partId.isEmpty
                 else {
                     return
                 }
-                if ui.currentItemId != topItem {
-                    onVisibleItemChanged(activePartId, topItem)
+                if ui.currentItemId != top.itemId || ui.activePart?.partId != top.partId {
+                    onVisibleItemChanged(top.partId, top.itemId)
                 }
             }
             .onAppear {
-                scrollToInitialPositionIfNeeded(proxy: proxy, partId: activePartId)
+                scrollToInitialPositionIfNeeded(proxy: proxy, scopeKey: contentScopeKey)
             }
-            .onChange(of: activePartId) { _, newPartId in
-                scrollToInitialPositionIfNeeded(proxy: proxy, partId: newPartId)
+            .onChange(of: contentScopeKey) { _, newScopeKey in
+                scrollToInitialPositionIfNeeded(proxy: proxy, scopeKey: newScopeKey)
             }
             .onChange(of: scrollRequest) { _, request in
                 guard let request else { return }
@@ -221,11 +298,10 @@ struct PlayerContent: View {
         .playerProbe("player.content")
     }
 
-    private func scrollToInitialPositionIfNeeded(proxy: ScrollViewProxy, partId: String) {
-        guard !partId.isEmpty, let target = ui.currentItemId else { return }
-        let partKey = "\(attemptId)::\(partId)"
-        guard lastInitialScrolledPartKey != partKey else { return }
-        lastInitialScrolledPartKey = partKey
+    private func scrollToInitialPositionIfNeeded(proxy: ScrollViewProxy, scopeKey: String) {
+        guard !scopeKey.hasSuffix("::"), let target = ui.currentItemId else { return }
+        guard lastInitialScrolledScopeKey != scopeKey else { return }
+        lastInitialScrolledScopeKey = scopeKey
         if target != ui.allGridCells.first?.itemId {
             performScroll(to: target, proxy: proxy, animated: false)
         }
@@ -288,6 +364,40 @@ struct PlayerContent: View {
         switch header {
         case .none:
             EmptyView()
+
+        case let .part(_, partId, _, name, fromNo, toNo, questionCount):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(palette.primaryTextColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if let fromNo, let toNo, questionCount > 0 {
+                    let range = PlayerStrings.text(
+                        "attempt.subjects.range",
+                        locale: locale,
+                        replacements: ["from": String(fromNo), "to": String(toNo)]
+                    )
+                    let countText = PlayerStrings.plural("attempt.subjects.questionCount", count: questionCount, locale: locale)
+                    Text("\(range) · \(countText)")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.textMutedColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(palette.primaryContainerColor)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(palette.primaryFillColor.opacity(0.35), lineWidth: 1)
+            )
+            .accessibilityElement(children: .combine)
+            .playerProbe("player.group.part.\(partId)", label: name)
 
         case let .segment(key, code, name, fromNo, toNo, commandCount, maxPoints, isUngrouped):
             let title: String = {
@@ -413,7 +523,7 @@ struct PlayerContent: View {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(Array(zip(unit.childItems, children)), id: \.1.id) { rawChild, mappedChild in
                     let childId = mappedChild.id
-                    let childMode = ui.questionMode(for: childId, answers: answers)
+                    let childMode = ui.questionMode(for: childId, partId: partId, answers: answers)
                     singleQuestionCard(
                         item: mappedChild,
                         rawItem: rawChild,
@@ -425,11 +535,13 @@ struct PlayerContent: View {
                         showsAttachments: false
                     )
                     .id(childId)
-                    .background(anchorReader(itemId: childId))
+                    .background(anchorReader(partId: partId, itemId: childId))
                 }
             }
         } else if unit.kind == .questionSet {
-            let anyChildEditable = unit.leafIds.contains { ui.questionMode(for: $0, answers: answers).isAnswering }
+            let anyChildEditable = unit.leafIds.contains {
+                ui.questionMode(for: $0, partId: partId, answers: answers).isAnswering
+            }
             let setMode: QuestionMode = anyChildEditable ? .answering : .locked
             let firstLeafId = unit.leafIds.first ?? unit.key
 
@@ -440,11 +552,11 @@ struct PlayerContent: View {
                     mode: setMode,
                     flaggedIds: flagged,
                     onAnswer: { itemId, value in
-                        guard ui.questionMode(for: itemId, answers: answers).isAnswering else { return }
+                        guard ui.questionMode(for: itemId, partId: partId, answers: answers).isAnswering else { return }
                         onAnswer(itemId, value)
                     },
                     onFlag: { itemId, nextFlag in
-                        guard ui.questionMode(for: itemId, answers: answers).isAnswering else { return }
+                        guard ui.questionMode(for: itemId, partId: partId, answers: answers).isAnswering else { return }
                         onFlag(itemId, nextFlag)
                     },
                     assets: assets,
@@ -467,12 +579,12 @@ struct PlayerContent: View {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(palette.borderColor, lineWidth: 1)
             )
-            .background(anchorReader(itemId: firstLeafId))
+            .background(anchorReader(partId: partId, itemId: firstLeafId))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("player.unit.\(unit.key)")
         } else {
             let itemId = unit.questionItem.id
-            let mode = ui.questionMode(for: itemId, answers: answers)
+            let mode = ui.questionMode(for: itemId, partId: partId, answers: answers)
             singleQuestionCard(
                 item: unit.questionItem,
                 rawItem: unit.parentItem,
@@ -482,7 +594,7 @@ struct PlayerContent: View {
                 flagged: flagged,
                 cardWidth: cardWidth
             )
-            .background(anchorReader(itemId: itemId))
+            .background(anchorReader(partId: partId, itemId: itemId))
         }
     }
 
@@ -577,22 +689,23 @@ struct PlayerContent: View {
         }
     }
 
-    private func anchorReader(itemId: ItemID) -> some View {
+    private func anchorReader(partId: PartID, itemId: ItemID) -> some View {
         GeometryReader { geo in
             Color.clear.preference(
                 key: VisibleUnitPreferenceKey.self,
-                value: [VisibleUnitAnchor(itemId: itemId, minY: geo.frame(in: .named("player.content.scroll")).minY)]
+                value: [VisibleUnitAnchor(partId: partId, itemId: itemId, minY: geo.frame(in: .named("player.content.scroll")).minY)]
             )
         }
     }
 
-    private static func pickTopVisibleItem(from anchors: [VisibleUnitAnchor]) -> ItemID? {
+    private static func pickTopVisibleItem(from anchors: [VisibleUnitAnchor]) -> (partId: PartID, itemId: ItemID)? {
         guard !anchors.isEmpty else { return nil }
         let sorted = anchors.sorted { $0.minY < $1.minY }
         if let firstVisible = sorted.first(where: { $0.minY >= -40 }) {
-            return firstVisible.itemId
+            return (firstVisible.partId, firstVisible.itemId)
         }
-        return sorted.last?.itemId
+        guard let last = sorted.last else { return nil }
+        return (last.partId, last.itemId)
     }
 }
 
@@ -634,7 +747,10 @@ struct DuoPassagePane: View {
             let rangeText = QuestionStrings.questionRangeLabel(from: range.from, to: range.to, locale: locale)
             let caption = QuestionStrings.setPassageCaption(from: range.from, to: range.to, locale: locale)
             let richWidth = paneWidth.map { max($0 - 32, 160) }
-            let anyChildEditable = unit.leafIds.contains { ui.questionMode(for: $0, answers: answers).isAnswering }
+            let unitPartId = unit.partId ?? ui.activePart?.partId
+            let anyChildEditable = unit.leafIds.contains {
+                ui.questionMode(for: $0, partId: unitPartId, answers: answers).isAnswering
+            }
             let setMode: QuestionMode = anyChildEditable ? .answering : .locked
 
             ScrollView {
@@ -654,7 +770,7 @@ struct DuoPassagePane: View {
 
                     if let attachmentHost,
                        PlayerAttachmentContext.hasQuestionSetAttachments(parent: unit.parentItem, children: unit.childItems),
-                       let partId = ui.activePart?.partId
+                       let partId = unitPartId
                     {
                         attachmentHost.attachmentsView(
                             for: PlayerAttachmentContext(

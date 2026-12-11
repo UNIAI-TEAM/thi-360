@@ -745,9 +745,10 @@ class AttemptEngine(
 
     private fun syncPollingAndClock() {
         val activePart = activePart()
+        val pollingPart = resolvePollingPart(currentAttempt, activePart)
         partPolling.sync(
             attempt = currentAttempt,
-            activePart = activePart,
+            activePart = pollingPart,
             isForeground = isForeground,
             isStopped = isStopped ||
                 currentClosedReason != null ||
@@ -755,6 +756,26 @@ class AttemptEngine(
                 currentSessionState is EditSessionState.OpenElsewhere,
         )
         syncClockTicker()
+    }
+
+    private fun resolvePollingPart(
+        attempt: AttemptStateResponse?,
+        activePart: AttemptPartStateView?,
+    ): AttemptPartStateView? {
+        if (attempt?.navigationMode != AttemptStateResponse.NavigationMode.FREE) {
+            return activePart
+        }
+        if (activePart?.state == AttemptPartStateView.State.GENERATING ||
+            (activePart?.state == AttemptPartStateView.State.AWAITING_CHOICE && activePart.choiceDeadlineAt != null)
+        ) {
+            return activePart
+        }
+        val sortedParts = PartSelection.sortedParts(attempt)
+        return sortedParts.firstOrNull { it.state == AttemptPartStateView.State.GENERATING }
+            ?: sortedParts.firstOrNull {
+                it.state == AttemptPartStateView.State.AWAITING_CHOICE && it.choiceDeadlineAt != null
+            }
+            ?: activePart
     }
 
     private fun syncClockTicker() {

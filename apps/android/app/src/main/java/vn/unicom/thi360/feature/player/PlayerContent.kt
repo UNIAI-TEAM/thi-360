@@ -55,6 +55,7 @@ import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.theme.LocalAppLocale
 import vn.unicom.thi360.core.theme.Thi360Theme
+import vn.unicom.thi360.feature.attemptengine.AnswerSyncStatus
 import vn.unicom.thi360.feature.attemptengine.ItemId
 import vn.unicom.thi360.feature.attemptengine.PartId
 import vn.unicom.thi360.feature.question.model.QuestionItem
@@ -80,6 +81,7 @@ private sealed interface PlayerContentRow {
     ) : PlayerContentRow {
         override val contentType: Any
             get() = when (header) {
+                is UnitGroupHeader.Part -> "header:part"
                 is UnitGroupHeader.Segment -> "header:segment"
                 is UnitGroupHeader.Subject -> "header:subject"
                 UnitGroupHeader.None -> "header:none"
@@ -95,6 +97,20 @@ private sealed interface PlayerContentRow {
             item = unit.parentItem,
             childItems = unit.childItems,
         )
+    }
+
+    data class InlineChoice(
+        override val rowKey: String,
+        val partId: PartId,
+    ) : PlayerContentRow {
+        override val contentType: Any = "panel:choice"
+    }
+
+    data class InlineGeneration(
+        override val rowKey: String,
+        val partId: PartId,
+    ) : PlayerContentRow {
+        override val contentType: Any = "panel:generation"
     }
 }
 
@@ -127,13 +143,25 @@ internal fun PlayerContent(
     scrollRequest: ScrollToItemRequest?,
     assets: AttemptAssetSource?,
     formulaEngine: FormulaEngine?,
+    busyNoticeDelayMs: Long,
     onAnswer: (ItemId, AnswerValue) -> Unit,
     onFlag: (ItemId, Boolean) -> Unit,
     onVisibleItemChanged: (PartId, ItemId) -> Unit,
+    onSelectChoiceOption: (PartId, String) -> Unit,
+    onToggleChoiceSubject: (PartId, String, Int) -> Unit,
+    onConfirmPartChoice: (PartId, String, List<String>) -> Unit,
+    onRetryLoadChoiceOptions: () -> Unit,
+    onBackToMyExams: () -> Unit,
+    onRetryGeneration: (PartId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Thi360Theme.colors
     val activePartId = ui.activePartId
+    val contentScopeKey: Any? = if (ui.isFreeMultiPart) {
+        "free::${ui.attempt?.attemptId}"
+    } else {
+        activePartId
+    }
     val attachmentHost = LocalPlayerAttachmentHost.current
     val attempt = ui.attempt
     val resolvedFormulaEngine = formulaEngine ?: rememberDefaultFormulaEngine()
@@ -149,6 +177,28 @@ internal fun PlayerContent(
                 }
                 for (unit in group.units) {
                     add(PlayerContentRow.Unit(rowKey = "unit::${unit.key}", unit = unit))
+                }
+                val panelPartId = group.partId
+                if (panelPartId != null) {
+                    when (group.inlinePanelKind) {
+                        InlinePartPanelKind.Choice -> {
+                            add(
+                                PlayerContentRow.InlineChoice(
+                                    rowKey = "choice::$panelPartId",
+                                    partId = panelPartId,
+                                ),
+                            )
+                        }
+                        InlinePartPanelKind.Generation -> {
+                            add(
+                                PlayerContentRow.InlineGeneration(
+                                    rowKey = "gen::$panelPartId",
+                                    partId = panelPartId,
+                                ),
+                            )
+                        }
+                        null -> Unit
+                    }
                 }
             }
         }
@@ -172,11 +222,12 @@ internal fun PlayerContent(
     }
 
     val listState = rememberLazyListState()
-    var programmaticScrollDepth by remember(activePartId) { mutableIntStateOf(0) }
+    var programmaticScrollDepth by remember(contentScopeKey) { mutableIntStateOf(0) }
     val latestOnVisibleItemChanged by rememberUpdatedState(onVisibleItemChanged)
+    val latestActivePartId by rememberUpdatedState(activePartId)
     val latestRows by rememberUpdatedState(rows)
 
-    LaunchedEffect(activePartId, rows, resolvedFormulaEngine, richPalette, density.density, bodyTextSizePx) {
+    LaunchedEffect(contentScopeKey, rows, resolvedFormulaEngine, richPalette, density.density, bodyTextSizePx) {
         withFrameNanos { }
         withFrameNanos { }
         val startIndex = minOf(2, rows.size)
@@ -227,13 +278,16 @@ internal fun PlayerContent(
         }
     }
 
-    LaunchedEffect(activePartId) {
+    LaunchedEffect(contentScopeKey) {
         val targetId = currentItemIdProvider() ?: return@LaunchedEffect
         val idx = latestRows.indexOfFirst { row ->
             row is PlayerContentRow.Unit && targetId in row.unit.leafIds
         }
         if (idx >= 0) {
-            val scrollIdx = if (idx > 0 && latestRows[idx - 1] is PlayerContentRow.Header) idx - 1 else idx
+            var scrollIdx = idx
+            while (scrollIdx > 0 && latestRows[scrollIdx - 1] is PlayerContentRow.Header) {
+                scrollIdx -= 1
+            }
             programmaticScrollDepth += 1
             try {
                 listState.scrollToItem(scrollIdx)
@@ -250,7 +304,10 @@ internal fun PlayerContent(
             row is PlayerContentRow.Unit && req.itemId in row.unit.leafIds
         }
         if (idx >= 0) {
-            val scrollIdx = if (idx > 0 && currentRows[idx - 1] is PlayerContentRow.Header) idx - 1 else idx
+            var scrollIdx = idx
+            while (scrollIdx > 0 && currentRows[scrollIdx - 1] is PlayerContentRow.Header) {
+                scrollIdx -= 1
+            }
             programmaticScrollDepth += 1
             try {
                 listState.animateScrollToItem(scrollIdx)
@@ -260,8 +317,7 @@ internal fun PlayerContent(
         }
     }
 
-    LaunchedEffect(listState, activePartId) {
-        val partId = activePartId ?: return@LaunchedEffect
+    LaunchedEffect(listState, contentScopeKey) {
         var sawUserScroll = false
         snapshotFlow {
             listState.isScrollInProgress to (programmaticScrollDepth == 0)
@@ -283,8 +339,9 @@ internal fun PlayerContent(
                         .mapNotNull { currentRows.getOrNull(it) as? PlayerContentRow.Unit }
                         .firstOrNull()
                     val leafId = visibleUnit?.unit?.leafItems?.firstOrNull()?.itemId
-                    if (leafId != null) {
-                        latestOnVisibleItemChanged(partId, leafId)
+                    val visiblePartId = visibleUnit?.unit?.partId ?: latestActivePartId
+                    if (leafId != null && visiblePartId != null) {
+                        latestOnVisibleItemChanged(visiblePartId, leafId)
                     }
                 }
             }
@@ -319,6 +376,13 @@ internal fun PlayerContent(
 
                 is PlayerContentRow.Unit -> {
                     val unit = row.unit
+                    val unitPartId = unit.partId ?: activePartId
+                    val unitPartEditable = if (unitPartId != null) {
+                        unitPartId in ui.editablePartIds
+                    } else {
+                        ui.canEdit
+                    }
+                    val unitCanUseAttachments = unitPartEditable && ui.canUseAttachments
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -326,17 +390,19 @@ internal fun PlayerContent(
                     ) {
                         when (val qItem = unit.questionItem) {
                             is QuestionItem.QuestionSet -> {
+                                val setEditable = unitPartEditable &&
+                                    unit.leafIds.any { answers[it]?.sync != AnswerSyncStatus.Locked }
                                 PlayerQuestionSetRow(
                                     unit = unit,
                                     questionItem = qItem,
                                     hasAttachments = row.hasAttachments,
                                     answersSnapshot = answersSnapshot,
-                                    questionMode = ui.questionMode,
-                                    canEdit = ui.canEdit,
-                                    canUseAttachments = ui.canUseAttachments,
+                                    questionMode = if (setEditable) QuestionMode.Answering else QuestionMode.Locked,
+                                    canEdit = setEditable,
+                                    canUseAttachments = setEditable && unitCanUseAttachments,
                                     forceTwoColumn = ui.layout == PlayerLayout.Wide,
                                     attempt = attempt,
-                                    activePartId = activePartId,
+                                    partId = unitPartId,
                                     attachmentHost = attachmentHost,
                                     assets = assets,
                                     formulaEngine = resolvedFormulaEngine,
@@ -348,6 +414,7 @@ internal fun PlayerContent(
                             else -> {
                                 val leafId = unit.parentItem.itemId
                                 val localAns = leafId?.let { answers[it] }
+                                val leafEditable = unitPartEditable && localAns?.sync != AnswerSyncStatus.Locked
                                 PlayerLeafUnitRow(
                                     unit = unit,
                                     questionItem = qItem,
@@ -355,11 +422,11 @@ internal fun PlayerContent(
                                     leafId = leafId,
                                     answer = localAns?.value,
                                     flagged = localAns?.flagged == true,
-                                    questionMode = ui.questionMode,
-                                    canEdit = ui.canEdit,
-                                    canUseAttachments = ui.canUseAttachments,
+                                    questionMode = if (leafEditable) QuestionMode.Answering else QuestionMode.Locked,
+                                    canEdit = leafEditable,
+                                    canUseAttachments = leafEditable && unitCanUseAttachments,
                                     attempt = attempt,
-                                    activePartId = activePartId,
+                                    partId = unitPartId,
                                     attachmentHost = attachmentHost,
                                     assets = assets,
                                     formulaEngine = resolvedFormulaEngine,
@@ -367,6 +434,62 @@ internal fun PlayerContent(
                                     onFlag = onFlag,
                                 )
                             }
+                        }
+                    }
+                }
+
+                is PlayerContentRow.InlineChoice -> {
+                    val panel = ui.inlineChoicePanels[row.partId]
+                    if (panel != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(PlayerTestTags.inlineChoicePanel(row.partId.toString())),
+                        ) {
+                            PartChoicePanel(
+                                panel = panel,
+                                onSelectOption = { code ->
+                                    if (!panel.isLocked) {
+                                        onSelectChoiceOption(panel.partId, code)
+                                    }
+                                },
+                                onToggleSubject = { code ->
+                                    if (!panel.isLocked) {
+                                        onToggleChoiceSubject(panel.partId, code, panel.requiredSubjectCount)
+                                    }
+                                },
+                                onConfirm = {
+                                    val code = panel.selectedOptionCode
+                                    if (!code.isNullOrBlank()) {
+                                        onConfirmPartChoice(
+                                            panel.partId,
+                                            code,
+                                            panel.selectedSubjectCodes,
+                                        )
+                                    }
+                                },
+                                onRetryLoadOptions = onRetryLoadChoiceOptions,
+                                onBackToMyExams = onBackToMyExams,
+                                embedded = true,
+                            )
+                        }
+                    }
+                }
+
+                is PlayerContentRow.InlineGeneration -> {
+                    val panel = ui.inlineGenerationPanels[row.partId]
+                    if (panel != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(PlayerTestTags.inlineGenerationPanel(row.partId.toString())),
+                        ) {
+                            GenerationPanel(
+                                panel = panel,
+                                onRetry = { onRetryGeneration(panel.partId) },
+                                busyNoticeDelayMs = busyNoticeDelayMs,
+                                embedded = true,
+                            )
                         }
                     }
                 }
@@ -388,7 +511,7 @@ private fun PlayerLeafUnitRow(
     canEdit: Boolean,
     canUseAttachments: Boolean,
     attempt: AttemptStateResponse?,
-    activePartId: PartId?,
+    partId: PartId?,
     attachmentHost: PlayerAttachmentHost?,
     assets: AttemptAssetSource?,
     formulaEngine: FormulaEngine,
@@ -412,11 +535,11 @@ private fun PlayerLeafUnitRow(
     val attachmentSlot = if (!hasAttachments || attachmentHost == null || attempt == null) {
         null
     } else {
-        remember(attachmentHost, attempt, activePartId, unit.key, canUseAttachments) {
+        remember(attachmentHost, attempt, partId, unit.key, canUseAttachments) {
             buildAttachmentSlot(
                 host = attachmentHost,
                 attempt = attempt,
-                partId = activePartId,
+                partId = partId,
                 item = unit.parentItem,
                 isReadOnly = !canUseAttachments,
             )
@@ -455,7 +578,7 @@ private fun PlayerQuestionSetRow(
     canUseAttachments: Boolean,
     forceTwoColumn: Boolean,
     attempt: AttemptStateResponse?,
-    activePartId: PartId?,
+    partId: PartId?,
     attachmentHost: PlayerAttachmentHost?,
     assets: AttemptAssetSource?,
     formulaEngine: FormulaEngine,
@@ -504,11 +627,11 @@ private fun PlayerQuestionSetRow(
     val attachmentSlot = if (!hasAttachments || attachmentHost == null || attempt == null) {
         null
     } else {
-        remember(attachmentHost, attempt, activePartId, unit.key, canUseAttachments) {
+        remember(attachmentHost, attempt, partId, unit.key, canUseAttachments) {
             buildAttachmentSlot(
                 host = attachmentHost,
                 attempt = attempt,
-                partId = activePartId,
+                partId = partId,
                 item = unit.parentItem,
                 childItems = unit.childItems,
                 isReadOnly = !canUseAttachments,
@@ -611,6 +734,52 @@ private fun GroupHeaderCard(
     val locale = LocalAppLocale.current
 
     when (header) {
+        is UnitGroupHeader.Part -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(GroupHeaderShape)
+                    .background(colors.primaryContainer)
+                    .border(1.dp, colors.primaryFill.copy(alpha = 0.3f), GroupHeaderShape)
+                    .semantics(mergeDescendants = true) {}
+                    .testTag(PlayerTestTags.partHeader(header.partId.toString()))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = header.name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = colors.primaryText,
+                    modifier = Modifier.semantics { heading() },
+                )
+                if (header.fromDisplayNo != null && header.toDisplayNo != null && header.questionCount > 0) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.attempt_subjects_range,
+                                header.fromDisplayNo,
+                                header.toDisplayNo,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary,
+                        )
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.attempt_subjects_questionCount,
+                                header.questionCount,
+                                header.questionCount,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            }
+        }
+
         is UnitGroupHeader.Segment -> {
             val title = if (header.isUngrouped) {
                 stringResource(R.string.attempt_segments_ungrouped)

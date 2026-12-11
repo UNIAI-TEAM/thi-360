@@ -271,9 +271,11 @@ struct QuestionGridBody: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 groupHeaderView(group.header)
 
-                                LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
-                                    ForEach(group.cells) { cell in
-                                        cellButton(cell)
+                                if !group.cells.isEmpty {
+                                    LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                                        ForEach(group.cells) { cell in
+                                            cellButton(cell)
+                                        }
                                     }
                                 }
                             }
@@ -376,6 +378,15 @@ struct QuestionGridBody: View {
         switch header {
         case .none:
             EmptyView()
+        case let .part(_, _, _, name, _, _, _):
+            if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(name)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(palette.primaryTextColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("player.grid.groupHeader")
+            }
         case let .segment(_, code, name, fromNo, toNo, _, _, isUngrouped):
             let title: String = {
                 if isUngrouped {

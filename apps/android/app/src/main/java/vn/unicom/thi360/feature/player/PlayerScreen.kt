@@ -161,7 +161,11 @@ fun PlayerHost(
                     prev.closed == next.closed &&
                     prev.closedFinishedAt == next.closedFinishedAt
                 val choiceNeedsClock = next.clock.target is CountdownTarget.Choice ||
-                    prev.clock.target is CountdownTarget.Choice
+                    prev.clock.target is CountdownTarget.Choice ||
+                    (next.attempt?.navigationMode == AttemptStateResponse.NavigationMode.FREE &&
+                        next.attempt.parts.orEmpty().any {
+                            it.state == AttemptPartStateView.State.AWAITING_CHOICE && it.choiceDeadlineAt != null
+                        })
                 if (!sameCoreState || choiceNeedsClock) {
                     nonClockEngineState.value = next
                 }
@@ -321,27 +325,15 @@ fun PlayerHost(
     val onToggleCollapse = remember(localUiState) {
         { localUiState.value = localUiState.value.copy(headerCollapsed = !localUiState.value.headerCollapsed) }
     }
-    val onSelectPart = remember(engine, localUiState, pendingVisiblePosition) {
-        { partId: PartId ->
-            pendingVisiblePosition.value = null
-            val currentState = engine.state.value
-            if (currentState.position?.partId != partId) {
-                val targetPart = currentState.attempt?.parts.orEmpty().firstOrNull { it.partId == partId }
-                val firstLeaf = targetPart?.let {
-                    vn.unicom.thi360.feature.attemptengine.PartSelection.leafItems(it).firstOrNull()?.itemId
-                }
-                engine.position(partId, firstLeaf)
-                localUiState.value = localUiState.value.copy(gridFilter = GridFilter.All, gridSheetOpen = false)
-            }
-        }
-    }
     LaunchedEffect(engine, pendingVisiblePosition) {
         pendingVisiblePosition.collectLatest { pending ->
             if (pending == null) return@collectLatest
             delay(POSITION_PERSIST_DEBOUNCE_MS)
-            val currentPos = engine.state.value.position
-            val samePartOrUnset = currentPos == null || currentPos.partId == pending.partId
-            if (samePartOrUnset && (currentPos?.partId != pending.partId || currentPos.itemId != pending.itemId)) {
+            val currentState = engine.state.value
+            val currentPos = currentState.position
+            val isFreeNav = currentState.attempt?.navigationMode == AttemptStateResponse.NavigationMode.FREE
+            val canUpdatePart = isFreeNav || currentPos == null || currentPos.partId == pending.partId
+            if (canUpdatePart && (currentPos?.partId != pending.partId || currentPos.itemId != pending.itemId)) {
                 engine.position(pending.partId, pending.itemId)
             }
             pendingVisiblePosition.compareAndSet(pending, null)
@@ -352,9 +344,11 @@ fun PlayerHost(
             val pending = pendingVisiblePosition.value
             if (pending != null) {
                 pendingVisiblePosition.value = null
-                val currentPos = engine.state.value.position
-                val samePartOrUnset = currentPos == null || currentPos.partId == pending.partId
-                if (samePartOrUnset && (currentPos?.partId != pending.partId || currentPos.itemId != pending.itemId)) {
+                val currentState = engine.state.value
+                val currentPos = currentState.position
+                val isFreeNav = currentState.attempt?.navigationMode == AttemptStateResponse.NavigationMode.FREE
+                val canUpdatePart = isFreeNav || currentPos == null || currentPos.partId == pending.partId
+                if (canUpdatePart && (currentPos?.partId != pending.partId || currentPos.itemId != pending.itemId)) {
                     engine.position(pending.partId, pending.itemId)
                 }
             }
@@ -378,9 +372,10 @@ fun PlayerHost(
         { itemId: ItemId ->
             pendingVisiblePosition.value = null
             val currentState = engine.state.value
-            val partId = currentState.position?.partId ?: currentState.attempt?.parts.orEmpty()
+            val partId = currentState.attempt?.parts.orEmpty()
                 .firstOrNull { p -> p.items.orEmpty().any { it.itemId == itemId } }
                 ?.partId
+                ?: currentState.position?.partId
             if (partId != null) {
                 engine.position(partId, itemId)
             }
@@ -494,7 +489,6 @@ fun PlayerHost(
         onOpenPrepare = onOpenPrepare,
         autoRetryChain = autoRetryChain,
         onToggleCollapse = onToggleCollapse,
-        onSelectPart = onSelectPart,
         onAnswer = onAnswer,
         onFlag = onFlag,
         onVisibleItemChanged = onVisibleItemChanged,
@@ -547,7 +541,6 @@ fun PlayerScreen(
     onOpenPrepare: (String) -> Unit = {},
     autoRetryChain: AutoRetryChain? = null,
     onToggleCollapse: () -> Unit = {},
-    onSelectPart: (PartId) -> Unit = {},
     onAnswer: (ItemId, AnswerValue) -> Unit = { _, _ -> },
     onFlag: (ItemId, Boolean) -> Unit = { _, _ -> },
     onVisibleItemChanged: (PartId, ItemId) -> Unit = { _, _ -> },
@@ -593,13 +586,26 @@ fun PlayerScreen(
             FOLD_SIDEBAR_WIDTH_DP
         }
 
+        val isFreeMultiPart = PlayerUi.isFreeMultiPart(engineState.attempt)
         val activePart = remember(engineState.attempt, engineState.position?.partId) {
             PlayerUi.resolveActivePart(engineState)
         }
-        val unitGroups = remember(activePart) {
-            PlayerUi.buildUnitGroups(activePart)
+        val loadedMetadata = (partChoiceLoad as? LoadState.Loaded)?.value
+        val unitGroupsKey: Any? = if (isFreeMultiPart) engineState.attempt else activePart
+        val unitGroups = remember(unitGroupsKey, loadedMetadata) {
+            PlayerUi.buildUnitGroups(
+                attempt = engineState.attempt,
+                activePart = activePart,
+                metadata = loadedMetadata,
+            )
         }
-        val clockAffectsChoicePanel = activePart?.state == AttemptPartStateView.State.AWAITING_CHOICE
+        val clockAffectsChoicePanel = if (isFreeMultiPart) {
+            engineState.attempt?.parts.orEmpty().any {
+                it.state == AttemptPartStateView.State.AWAITING_CHOICE && it.choiceDeadlineAt != null
+            }
+        } else {
+            activePart?.state == AttemptPartStateView.State.AWAITING_CHOICE
+        }
         val clockKey: Any = if (clockAffectsChoicePanel) engineState.clock else Unit
         val positionAffectsGrid = positionStateOverride == null && (layout == PlayerLayout.Wide || localUi.gridSheetOpen)
         val positionKey: Any? = if (positionAffectsGrid) engineState.position else engineState.position?.partId
@@ -676,8 +682,8 @@ fun PlayerScreen(
 
         val attachmentHost = LocalPlayerAttachmentHost.current
         val activePartId = ui.activePart?.partId
-        LaunchedEffect(attachmentHost, activePartId) {
-            if (activePartId != null) {
+        LaunchedEffect(attachmentHost, activePartId, ui.isFreeMultiPart) {
+            if (!ui.isFreeMultiPart && activePartId != null) {
                 attachmentHost?.onActivePartChanged(activePartId)
             }
         }
@@ -818,7 +824,6 @@ fun PlayerScreen(
                         onBack = handleBackNavigation,
                         onToggleCollapse = onToggleCollapse,
                         onActionClick = handleTopActionClick,
-                        onSelectPart = onSelectPart,
                     )
 
                     Box(
@@ -874,9 +879,16 @@ fun PlayerScreen(
                                         scrollRequest = scrollRequest,
                                         assets = assets,
                                         formulaEngine = formulaEngine,
+                                        busyNoticeDelayMs = busyNoticeDelayMs,
                                         onAnswer = onAnswer,
                                         onFlag = onFlag,
                                         onVisibleItemChanged = onVisibleItemChanged,
+                                        onSelectChoiceOption = onSelectChoiceOption,
+                                        onToggleChoiceSubject = onToggleChoiceSubject,
+                                        onConfirmPartChoice = onConfirmPartChoice,
+                                        onRetryLoadChoiceOptions = onRetryLoadChoiceOptions,
+                                        onBackToMyExams = onBackToMyExams,
+                                        onRetryGeneration = onRetryGeneration,
                                         modifier = Modifier.weight(1f),
                                     )
                                     QuestionGridSidebarSlot(
@@ -898,9 +910,16 @@ fun PlayerScreen(
                                         scrollRequest = scrollRequest,
                                         assets = assets,
                                         formulaEngine = formulaEngine,
+                                        busyNoticeDelayMs = busyNoticeDelayMs,
                                         onAnswer = onAnswer,
                                         onFlag = onFlag,
                                         onVisibleItemChanged = onVisibleItemChanged,
+                                        onSelectChoiceOption = onSelectChoiceOption,
+                                        onToggleChoiceSubject = onToggleChoiceSubject,
+                                        onConfirmPartChoice = onConfirmPartChoice,
+                                        onRetryLoadChoiceOptions = onRetryLoadChoiceOptions,
+                                        onBackToMyExams = onBackToMyExams,
+                                        onRetryGeneration = onRetryGeneration,
                                         modifier = Modifier.weight(1f),
                                     )
                                     if (ui.totalInActivePart > 0) {

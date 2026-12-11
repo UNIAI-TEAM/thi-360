@@ -44,7 +44,6 @@ import vn.unicom.thi360.R
 import vn.unicom.thi360.core.theme.Thi360Motion
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.thi360AnimateContentSize
-import vn.unicom.thi360.feature.attemptengine.PartId
 import vn.unicom.thi360.feature.attemptengine.SaveStatus
 import vn.unicom.thi360.feature.attemptengine.UnsavedReason
 
@@ -59,7 +58,6 @@ internal fun PlayerTopBar(
     onBack: () -> Unit,
     onToggleCollapse: () -> Unit,
     onActionClick: () -> Unit,
-    onSelectPart: (PartId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Thi360Theme.colors
@@ -216,10 +214,7 @@ internal fun PlayerTopBar(
                     }
 
                     if (ui.showPartTabs) {
-                        PartTabs(
-                            tabs = ui.partTabs,
-                            onSelectPart = onSelectPart,
-                        )
+                        PartTabs(tabs = ui.partTabs)
                     }
                 }
             }
