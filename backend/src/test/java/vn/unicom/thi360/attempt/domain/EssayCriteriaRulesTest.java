@@ -56,13 +56,23 @@ class EssayCriteriaRulesTest {
                 TEN_EQUAL_THREE,
                 THREE_IDS);
         assertEquals(Optional.of(EssayCriteriaRules.ESSAY_CRITERIA_INVALID), result);
+
+        // Vượt trần ở c2 (3.337 > 3.33) đồng thời sai bước 0,01.
+        assertEquals(
+                Optional.of(EssayCriteriaRules.ESSAY_CRITERIA_INVALID),
+                EssayCriteriaRules.checkFinal(
+                        List.of(score("c1", "3.333"), score("c2", "3.337"), score("c3", "3.33")),
+                        new BigDecimal("10"),
+                        TEN_EQUAL_THREE,
+                        THREE_IDS));
     }
 
     @Test
     void rejectsCriterionNotMultipleOfHundredthUnit() {
+        // Mọi điểm đều nằm trong trần [3.34, 3.33, 3.33], đúng tổng 9.99 (bội 0,01); chỉ vi phạm bước 0,01.
         Optional<String> result = EssayCriteriaRules.checkFinal(
-                List.of(score("c1", "3.333"), score("c2", "3.337"), score("c3", "3.33")),
-                new BigDecimal("10"),
+                List.of(score("c1", "3.333"), score("c2", "3.33"), score("c3", "3.327")),
+                new BigDecimal("9.99"),
                 TEN_EQUAL_THREE,
                 THREE_IDS);
         assertEquals(Optional.of(EssayCriteriaRules.ESSAY_CRITERIA_INVALID), result);
@@ -128,7 +138,7 @@ class EssayCriteriaRulesTest {
     }
 
     @Test
-    void enforcesTenThousandthUnitAndRejectsFifthDecimal() {
+    void enforcesTenThousandthUnitValidAndCapOverflow() {
         assertTrue(EssayCriteriaRules.checkFinal(
                         List.of(score("c1", "0.0417"), score("c2", "0.0833")),
                         new BigDecimal("0.125"),
@@ -136,6 +146,7 @@ class EssayCriteriaRulesTest {
                         TWO_IDS)
                 .isEmpty());
 
+        // Vượt trần (0.04175 > 0.0417 hoặc 0.08335 > 0.0833) đồng thời sai bước 0,0001.
         assertEquals(
                 Optional.of(EssayCriteriaRules.ESSAY_CRITERIA_INVALID),
                 EssayCriteriaRules.checkFinal(
@@ -144,7 +155,6 @@ class EssayCriteriaRulesTest {
                         EIGHTH_ONE_TWO,
                         TWO_IDS));
 
-        // 0.04165 <= max 0.0417 nhưng sai bước 0,0001.
         assertEquals(
                 Optional.of(EssayCriteriaRules.ESSAY_CRITERIA_INVALID),
                 EssayCriteriaRules.checkFinal(
@@ -152,6 +162,17 @@ class EssayCriteriaRulesTest {
                         new BigDecimal("0.125"),
                         EIGHTH_ONE_TWO,
                         TWO_IDS));
+    }
+
+    @Test
+    void rejectsCriterionNotMultipleOfTenThousandthUnit() {
+        // Mọi điểm đều nằm trong trần [0.0417, 0.0833], đúng tổng 0.1249 (bội 0,0001); chỉ vi phạm bước 0,0001.
+        Optional<String> result = EssayCriteriaRules.checkFinal(
+                List.of(score("c1", "0.04165"), score("c2", "0.08325")),
+                new BigDecimal("0.1249"),
+                EIGHTH_ONE_TWO,
+                TWO_IDS);
+        assertEquals(Optional.of(EssayCriteriaRules.ESSAY_CRITERIA_INVALID), result);
     }
 
     @Test
