@@ -80,6 +80,120 @@ abstract class LedgerPostgresFixture {
         return insertOrderSnapshot(buyerId, false, null, null, List.of(), voucherId, voucherDiscountVnd);
     }
 
+    protected record CartUnitSpec(long listPriceVnd, UUID promotionId, long promotionDiscountVnd, long voucherDiscountVnd) {
+        long amountDueVnd() { return listPriceVnd - promotionDiscountVnd - voucherDiscountVnd; }
+    }
+
+    protected record CartLineSpec(String productType, UUID productId, String productCode, String productName,
+            int attemptsPerUnit, List<CartUnitSpec> units) {
+        long lineTotalVnd() { return units.stream().mapToLong(CartUnitSpec::amountDueVnd).sum(); }
+    }
+
+    protected record CartOrderCreated(UUID orderId, List<UUID> lineIds, Map<UUID, List<UUID>> unitIdsByLine) {}
+
+    protected CartOrderCreated cartOrder(UUID buyerId, boolean free, String creationChannel, UUID voucherId,
+            List<CartLineSpec> lines) {
+        UUID orderId = UUID.randomUUID();
+        var first = lines.getFirst();
+        long listSum = lines.stream().flatMap(l -> l.units().stream()).mapToLong(CartUnitSpec::listPriceVnd).sum();
+        long promoSum = lines.stream().flatMap(l -> l.units().stream()).mapToLong(CartUnitSpec::promotionDiscountVnd).sum();
+        long voucherSum = lines.stream().flatMap(l -> l.units().stream()).mapToLong(CartUnitSpec::voucherDiscountVnd).sum();
+        long amountDue = lines.stream().flatMap(l -> l.units().stream()).mapToLong(CartUnitSpec::amountDueVnd).sum();
+        String discountApplied = promoSum > 0 && voucherSum > 0 ? "COMBINED"
+                : promoSum > 0 ? "PROMOTION_ONLY" : voucherSum > 0 ? "VOUCHER_ONLY" : "NONE";
+        UUID firstExamId = "EXAM".equals(first.productType()) ? first.productId() : null;
+        Integer firstExamVer = "EXAM".equals(first.productType()) ? 1 : null;
+        UUID firstBundleId = "BUNDLE".equals(first.productType()) ? first.productId() : null;
+        var lineIds = new java.util.ArrayList<UUID>();
+        var unitIdsByLine = new HashMap<UUID, List<UUID>>();
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        tx.executeWithoutResult(status -> {
+            for (var l : lines) {
+                if ("BUNDLE".equals(l.productType())) {
+                    db.update("""
+                            INSERT INTO commerce.bundle(id,code,code_normalized,name,exam_kind_item_id,created_at,updated_at)
+                            VALUES (?,?,?,?,?,now(),now()) ON CONFLICT (id) DO NOTHING
+                            """, l.productId(), l.productCode(), l.productCode().toLowerCase(), l.productName(), UUID.randomUUID());
+                }
+            }
+            db.update("""
+                    INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
+                        exam_id,exam_version_no,bundle_id,product_code,product_name,list_price_vnd,
+                        promotion_id,promotion_discount_vnd,voucher_id,voucher_discount_vnd,discount_applied,amount_due_vnd,
+                        attempts_granted,payment_method,state,paid_at,created_at,updated_at,creation_channel)
+                    VALUES (?,?,?,'ledger','Ledger',?,?,?,?,?,?,?,?,?,?,?,?,?,?,
+                        ?,?,?,?,?,?)
+                    """,
+                    orderId, orderId.toString(), buyerId, first.productType(), firstExamId, firstExamVer, firstBundleId,
+                    first.productCode(), first.productName(), listSum, null, promoSum, voucherId, voucherSum,
+                    discountApplied, amountDue, first.attemptsPerUnit(),
+                    free ? "FREE" : "VNPAY", free ? "PAID" : "PENDING_PAYMENT",
+                    free ? Timestamp.from(T) : null,
+                    Timestamp.from(T.minusSeconds(1)), Timestamp.from(T), creationChannel);
+            for (int i = 0; i < lines.size(); i++) {
+                var l = lines.get(i);
+                UUID lineId = UUID.randomUUID();
+                lineIds.add(lineId);
+                UUID examId = "EXAM".equals(l.productType()) ? l.productId() : null;
+                Integer examVer = "EXAM".equals(l.productType()) ? 1 : null;
+                UUID bundleId = "BUNDLE".equals(l.productType()) ? l.productId() : null;
+                db.update("""
+                        INSERT INTO commerce.purchase_order_line(
+                            id,order_id,position,product_type,exam_id,exam_version_no,bundle_id,
+                            product_code,product_name,option_codes,benefits,quantity,attempts_per_unit,created_at)
+                        VALUES (?,?,?,?,?,?,?,?,?,'{}'::text[],'{}'::jsonb,?,?,?)
+                        """, lineId, orderId, i + 1, l.productType(), examId, examVer, bundleId,
+                        l.productCode(), l.productName(), l.units().size(), l.attemptsPerUnit(),
+                        Timestamp.from(T.minusSeconds(1)));
+                var unitIds = new java.util.ArrayList<UUID>();
+                for (int u = 0; u < l.units().size(); u++) {
+                    var spec = l.units().get(u);
+                    UUID unitId = UUID.randomUUID();
+                    unitIds.add(unitId);
+                    db.update("""
+                            INSERT INTO commerce.purchase_order_unit(
+                                id,line_id,order_id,ordinal,list_price_vnd,promotion_id,promotion_discount_vnd,
+                                voucher_discount_vnd,amount_due_vnd)
+                            VALUES (?,?,?,?,?,?,?,?,?)
+                            """, unitId, lineId, orderId, u + 1, spec.listPriceVnd(), spec.promotionId(),
+                            spec.promotionDiscountVnd(), spec.voucherDiscountVnd(), spec.amountDueVnd());
+                }
+                unitIdsByLine.put(lineId, List.copyOf(unitIds));
+            }
+        });
+        return new CartOrderCreated(orderId, List.copyOf(lineIds), Map.copyOf(unitIdsByLine));
+    }
+
+    protected UUID allocateUnitRefund(UUID unitId, UUID refundId, long amountVnd, UUID correctsId, Instant at) {
+        UUID id = UUID.randomUUID();
+        db.update("""
+                INSERT INTO commerce.unit_refund_allocation(id,unit_id,refund_id,amount_vnd,corrects_id,created_at)
+                VALUES (?,?,?,?,?,?)
+                """, id, unitId, refundId, amountVnd, correctsId, Timestamp.from(at));
+        return id;
+    }
+
+    protected UUID insertLineReturn(UUID orderId, UUID lineId, List<Integer> ordinals, long amountVnd,
+            String state, Instant at) {
+        UUID returnId = UUID.randomUUID();
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+        tx.executeWithoutResult(status -> {
+            db.update("""
+                    INSERT INTO commerce.order_line_return(id,order_id,line_id,units,amount_vnd,state,reason,
+                        created_by,created_at,idempotency_key)
+                    VALUES (?,?,?,?,?,?,'fixture',?,?,?)
+                    """, returnId, orderId, lineId, ordinals.size(), amountVnd, state,
+                    UUID.randomUUID(), Timestamp.from(at), returnId.toString());
+            for (int ordinal : ordinals) {
+                db.update("""
+                        INSERT INTO commerce.order_line_return_unit(return_id,line_id,ordinal)
+                        VALUES (?,?,?)
+                        """, returnId, lineId, ordinal);
+            }
+        });
+        return returnId;
+    }
+
     private UUID insertOrderSnapshot(
             UUID buyerId,
             boolean free,
@@ -176,12 +290,16 @@ abstract class LedgerPostgresFixture {
                 UUID.randomUUID(), order, from, to, reason, Timestamp.from(at));
     }
     protected UUID attempt(JdbcTemplate jdbc, UUID order, int n, String state, boolean excess) {
+        return attempt(jdbc, order, n, 120000L, state, excess);
+    }
+
+    protected UUID attempt(JdbcTemplate jdbc, UUID order, int n, long amountVnd, String state, boolean excess) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO commerce.payment(id,order_id,attempt_seq,txn_ref,vnp_create_date,vnp_expire_date,
                     amount_vnd,state,is_duplicate,created_at,updated_at)
-                VALUES (?,?,?,?,'20261201165900','20261201171500',120000,?,?,?,?)
-                """, id, order, n, id.toString(), state, excess, Timestamp.from(T), Timestamp.from(T));
+                VALUES (?,?,?,?,'20261201165900','20261201171500',?,?,?,?,?)
+                """, id, order, n, id.toString(), amountVnd, state, excess, Timestamp.from(T), Timestamp.from(T));
         return id;
     }
     protected void classify(UUID id, boolean excess, String decision) {

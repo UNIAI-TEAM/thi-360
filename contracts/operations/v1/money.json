@@ -58,6 +58,54 @@
         {"paymentId":"TT-I2","bankReportedAt":"2026-12-02T06:01:00Z","initialState":"AFTER_COUNTED"}
       ],
       "deliveryRowIds": ["L-A","L-A","L-R","L-R","L-X1","L-X2","L-X2","L-I1","L-I2","L-I2"]
+    },
+    "multiLineCart": {
+      "orders": [
+        {
+          "id": "DH-CART-1",
+          "personId": "BUYER-CART",
+          "platform": "WEB",
+          "created_at": "2026-12-01T15:00:00Z",
+          "paid_at": "2026-12-01T16:00:00Z",
+          "lines": [
+            {"lineId": "LN-A", "position": 1, "productType": "EXAM", "productId": "EX-A", "quantity": 2, "voucherDiscountVnd": 0},
+            {"lineId": "LN-B", "position": 2, "productType": "BUNDLE", "productId": "BUNDLE-B", "quantity": 1, "voucherDiscountVnd": 0}
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "id": "L-CART-1",
+          "orderId": "DH-CART-1",
+          "kind": "PRIMARY",
+          "paymentId": "TT-CART-1",
+          "vnd": 460000,
+          "confirmedAt": "2026-12-01T16:00:00Z",
+          "lines": [
+            {"lineId": "LN-A", "productType": "EXAM", "productId": "EX-A", "amountVnd": 160000},
+            {"lineId": "LN-B", "productType": "BUNDLE", "productId": "BUNDLE-B", "amountVnd": 300000}
+          ]
+        },
+        {
+          "id": "L-CART-2",
+          "orderId": "DH-CART-1",
+          "kind": "REFUND_PRIMARY",
+          "paymentId": "TT-CART-1",
+          "refundId": "RF-CART-1",
+          "vnd": 80000,
+          "confirmedAt": "2026-12-02T10:00:00Z",
+          "lines": [
+            {"lineId": "LN-A", "productType": "EXAM", "productId": "EX-A", "amountVnd": 80000}
+          ]
+        }
+      ],
+      "expected": {
+        "unfiltered": {"primary": 460000, "refund": 80000, "net": 380000, "quantity": 3, "paidOrders": 1},
+        "byProduct": [
+          {"productType": "EXAM", "productId": "EX-A", "primary": 160000, "refund": 80000, "net": 80000, "quantity": 2},
+          {"productType": "BUNDLE", "productId": "BUNDLE-B", "primary": 300000, "refund": 0, "net": 300000, "quantity": 1}
+        ]
+      }
     }
   },
   "windows": [
