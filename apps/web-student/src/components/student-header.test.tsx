@@ -1,7 +1,8 @@
 import { focusRing } from "@thi360/ui";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { addToCart } from "@/features/cart/cart-lock";
 import enMessages from "@/messages/en.json";
 import { studentContainer } from "@/lib/styles";
 import { renderWithProviders } from "@/test/render";
@@ -326,5 +327,45 @@ describe("StudentHeader", () => {
       "sm:px-4",
       "sm:text-label",
     );
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("học viên thấy biểu tượng giỏ hàng dẫn tới /cart kèm số dòng cập nhật live; khách và quản trị viên không thấy", async () => {
+    nav.pathname = "/home";
+    const guestView = renderWithProviders(<StudentHeader account={{ kind: "guest" }} />);
+    expect(within(screen.getByRole("banner")).queryByRole("link", { name: /Giỏ hàng/ })).toBeNull();
+    guestView.unmount();
+
+    const adminView = renderWithProviders(
+      <StudentHeader account={{ kind: "user", session: { ...STUDENT, access: "MANAGE", permissions: ["USER.VIEW"] } }} />,
+    );
+    expect(within(screen.getByRole("banner")).queryByRole("link", { name: /Giỏ hàng/ })).toBeNull();
+    adminView.unmount();
+
+    const studentView = renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} />);
+    const cartLink = within(screen.getByRole("banner")).getByRole("link", { name: "Giỏ hàng" });
+    expect(cartLink).toHaveAttribute("href", "/cart");
+    expect(cartLink.querySelector("[data-cart-count]")).toBeNull();
+
+    await act(async () => {
+      await addToCart(STUDENT.id, "HSA-01");
+    });
+
+    await waitFor(() => {
+      const updated = within(screen.getByRole("banner")).getByRole("link", { name: "Giỏ hàng (1 sản phẩm)" });
+      expect(updated.querySelector("[data-cart-count]")).toHaveTextContent("1");
+    });
+
+    studentView.unmount();
+    nav.pathname = "/cart";
+    renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} />, {
+      locale: "en",
+      messages: enMessages,
+    });
+    const enCartLink = within(screen.getByRole("banner")).getByRole("link", { name: "Cart (1 item)" });
+    expect(enCartLink).toHaveAttribute("aria-current", "page");
   });
 });

@@ -5,6 +5,7 @@ import { Info, RefreshCw, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { withCallbackUrl } from "@/features/account/account-links";
+import { AddToCartButton } from "@/features/cart/add-to-cart-button";
 import { coarseTextHitArea } from "@/lib/styles";
 import { checkoutPath } from "./access-action";
 import { useExamAccess } from "./exam-access";
@@ -40,7 +41,7 @@ export function BundleBuyPanel({
   const questions = rangeText(product.questionCount, locale);
   const minutes = rangeText(product.durationMinutes, locale);
   const promotion = product.promotion;
-  const checkout = checkoutPath({ code: product.code, versionNo: product.versionNo, price: product.price });
+  const checkout = checkoutPath({ code: product.code });
 
   const accessItems = view.kind === "ready" ? (view.row.items ?? []) : [];
   const ownedItems = accessItems.filter(hasOwnedAttempts);
@@ -149,6 +150,7 @@ export function BundleBuyPanel({
               {t("buyLabel")}
             </Link>
           </Button>
+          <AddToCartButton code={product.code} size="xl" />
           {ownedItems.length > 0 && (
             <div
               role="status"
