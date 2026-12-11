@@ -16,6 +16,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.DifficultyInfo;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.FocusTargetContext;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.PreliminaryTargetContext;
@@ -40,6 +42,9 @@ import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.TargetKind;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.TrendSummary;
 
 public final class CommentarySchemaValidator {
+
+    private static final Logger log = LoggerFactory.getLogger(CommentarySchemaValidator.class);
+
 
     private static final Pattern CODE_FENCE =
             Pattern.compile("^```(?:json)?\\s*\\R([\\s\\S]*?)\\R```\\s*$", Pattern.CASE_INSENSITIVE);
@@ -215,14 +220,13 @@ public final class CommentarySchemaValidator {
                 }
                 TargetKey key = parseTargetKey(item);
                 if (key == null || !expectedPreliminary.containsKey(key) || parsedPreliminary.containsKey(key)) {
-                    return new ParseResult.Invalid<>(
-                            "preliminaryNote targetId invalid, duplicate, or not in preliminaryTargets");
+                    // R-25 (D-32): the system owns the target list; a note for an unknown or repeated
+                    // target is dropped instead of failing the whole commentary.
+                    log.warn("Dropping preliminary note not in preliminaryTargets targetKind={} targetId={}",
+                            item.path("targetKind").asText(""), item.path("targetId").asText(""));
+                    continue;
                 }
                 PreliminaryTargetContext expectedCtx = expectedPreliminary.get(key);
-                String group = requireSafeNonBlank(item, "group");
-                if (group == null || !expectedCtx.target().group().name().equals(group.toUpperCase(Locale.ROOT))) {
-                    return new ParseResult.Invalid<>("preliminaryNote group mismatch for " + key.id());
-                }
                 String focus = requireSafeNonBlank(item, "focus");
                 String observation = requireSafeNonBlank(item, "observation");
                 String nextAction = requireSafeNonBlank(item, "nextAction");
@@ -239,13 +243,6 @@ public final class CommentarySchemaValidator {
                 }
                 parsedPreliminary.put(key, new ParsedPreliminaryNote(focus, observation, nextAction));
             }
-        }
-        if (parsedPreliminary.size() != expectedPreliminary.size()) {
-            return new ParseResult.Invalid<>(
-                    "preliminaryNotes count mismatch: expected "
-                            + expectedPreliminary.size()
-                            + " got "
-                            + parsedPreliminary.size());
         }
 
         NotEnoughDataNote notEnoughData = null;
@@ -284,6 +281,9 @@ public final class CommentarySchemaValidator {
             PreliminaryTarget target = pc.target();
             TargetKey key = pc.targetKey();
             ParsedPreliminaryNote parsed = parsedPreliminary.get(key);
+            if (parsed == null) {
+                continue;
+            }
             String targetName = buildPreliminaryTargetName(context.locale(), target);
             String evidence = buildPreliminaryEvidence(context.locale(), target, context.scope().range());
             orderedNotes.add(new PreliminaryNote(

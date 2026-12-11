@@ -572,7 +572,7 @@ class CommentarySchemaTest {
 
     @Test
     void cr1_ac5_legacyV1OutputRemainsReadableButPromptVersionIs3AndV1MissingFieldsRejectedForV2() throws Exception {
-        assertThat(CommentaryOutput.PROMPT_VERSION).isEqualTo(3);
+        assertThat(CommentaryOutput.PROMPT_VERSION).isEqualTo(4);
 
         String legacyV1Json = """
                 {
@@ -749,7 +749,9 @@ class CommentarySchemaTest {
                   }
                 }
                 """.formatted(TOPIC_A);
-        assertThat(validator.parse(d30ViCtx, missingNote)).isInstanceOf(ParseResult.Invalid.class);
+        // D-32: a missing note only hides that target; the commentary is still published.
+        var missingOut = ((ParseResult.Valid<CommentaryOutput>) validator.parse(d30ViCtx, missingNote)).output();
+        assertThat(missingOut.preliminaryNotes()).extracting(PreliminaryNote::targetId).containsExactly(TOPIC_A);
 
         String extraNote = reversedValidJson.replace(
                 "\"preliminaryNotes\": [",
@@ -764,10 +766,15 @@ class CommentarySchemaTest {
                     "nextAction": "Ôn"
                   },
                 """.formatted(UNKNOWN_TOPIC));
-        assertThat(validator.parse(d30ViCtx, extraNote)).isInstanceOf(ParseResult.Invalid.class);
+        // D-32: a note for a target outside preliminaryTargets is dropped.
+        var extraOut = ((ParseResult.Valid<CommentaryOutput>) validator.parse(d30ViCtx, extraNote)).output();
+        assertThat(extraOut.preliminaryNotes()).hasSize(2)
+                .extracting(PreliminaryNote::targetId).doesNotContain(UNKNOWN_TOPIC);
 
         String swappedGroup = reversedValidJson.replace("\"group\": \"LOWER\"", "\"group\": \"HIGHER\"");
-        assertThat(validator.parse(d30ViCtx, swappedGroup)).isInstanceOf(ParseResult.Invalid.class);
+        // D-32: group always comes from the system, never from the model.
+        var swappedOut = ((ParseResult.Valid<CommentaryOutput>) validator.parse(d30ViCtx, swappedGroup)).output();
+        assertThat(swappedOut.preliminaryNotes()).extracting(PreliminaryNote::group).containsExactly("LOWER", "HIGHER");
 
         String foreignBasisNumber = reversedValidJson.replace("2x + 7 = 15", "3x + 19 = 28");
         assertThat(validator.parse(d30ViCtx, foreignBasisNumber)).isInstanceOf(ParseResult.Invalid.class);
