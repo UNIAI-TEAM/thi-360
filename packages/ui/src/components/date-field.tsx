@@ -124,6 +124,59 @@ function extractIsoDatePart(localOrIso: string | undefined): string | undefined 
   return undefined;
 }
 
+interface DateTimeBound {
+  dateIso: string;
+  compareLocal: string;
+  hasTime: boolean;
+  displayLabel: string;
+}
+
+function parseDateTimeBound(raw: string | undefined, edge: "min" | "max"): DateTimeBound | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  const dateTimeMatch = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::\d{2})?/.exec(trimmed);
+  if (dateTimeMatch) {
+    const dateIso = dateTimeMatch[1]!;
+    const hour = Number(dateTimeMatch[2]);
+    const minute = Number(dateTimeMatch[3]);
+    if (!parseIsoDate(dateIso) || hour > 23 || minute > 59) return undefined;
+    const local = `${dateIso}T${pad2(hour)}:${pad2(minute)}`;
+    return {
+      dateIso,
+      compareLocal: local,
+      hasTime: true,
+      displayLabel: formatDisplayDateTimeFromLocal(local),
+    };
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed) && parseIsoDate(trimmed)) {
+    return {
+      dateIso: trimmed,
+      compareLocal: `${trimmed}T${edge === "min" ? "00:00" : "23:59"}`,
+      hasTime: false,
+      displayLabel: formatDisplayDateFromIso(trimmed),
+    };
+  }
+  return undefined;
+}
+
+function clampIsoDate(iso: string, minIso?: string, maxIso?: string): string {
+  if (minIso && maxIso && minIso > maxIso) return iso;
+  if (minIso && iso < minIso) return minIso;
+  if (maxIso && iso > maxIso) return maxIso;
+  return iso;
+}
+
+function clampLocalDateTime(
+  local: string,
+  minBound?: DateTimeBound,
+  maxBound?: DateTimeBound,
+): string {
+  if (minBound && maxBound && minBound.compareLocal > maxBound.compareLocal) return local;
+  if (minBound && local < minBound.compareLocal) return minBound.compareLocal;
+  if (maxBound && local > maxBound.compareLocal) return maxBound.compareLocal;
+  return local;
+}
+
 interface CalendarGridPopoverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -132,12 +185,12 @@ interface CalendarGridPopoverProps {
   maxIso?: string;
   onSelectIso: (iso: string) => void;
   onToday?: () => void;
+  todayDisabled?: boolean;
   todayLabel: string;
   onClear?: () => void;
   clearLabel: string;
   timeSection?: React.ReactNode;
   footerRight?: React.ReactNode;
-  triggerRef: React.RefObject<HTMLButtonElement | null>;
   trigger: React.ReactNode;
 }
 
@@ -149,12 +202,12 @@ function CalendarGridPopover({
   maxIso,
   onSelectIso,
   onToday,
+  todayDisabled: todayDisabledProp,
   todayLabel,
   onClear,
   clearLabel,
   timeSection,
   footerRight,
-  triggerRef,
   trigger,
 }: CalendarGridPopoverProps) {
   const { dateField: s } = useUiStrings();
@@ -294,7 +347,8 @@ function CalendarGridPopover({
   };
 
   const monthHeading = s.monthYear(viewMonth, viewYear);
-  const todayDisabled = Boolean((minIso && todayIso < minIso) || (maxIso && todayIso > maxIso));
+  const todayDisabled =
+    todayDisabledProp ?? Boolean((minIso && todayIso < minIso) || (maxIso && todayIso > maxIso));
 
   return (
     <Popover.Root open={open} onOpenChange={handleOpenChange} modal={false}>
@@ -314,10 +368,6 @@ function CalendarGridPopover({
             const target = pendingFocusIso.current ?? focusedIso;
             pendingFocusIso.current = null;
             dayButtonRefs.current.get(target)?.focus({ preventScroll: true });
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            triggerRef.current?.focus({ preventScroll: true });
           }}
           className="z-50 w-72 max-w-[calc(100vw-1rem)] origin-(--radix-popover-content-transform-origin) rounded-lg border border-border bg-surface p-3 text-body text-text shadow-md motion-safe:data-[state=open]:animate-popover-in motion-safe:data-[state=closed]:animate-popover-out"
         >
@@ -544,24 +594,34 @@ export function DateField({
   const { dateField: s } = useUiStrings();
   const localErrorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const lastCommittedRef = useRef<string>(value);
+  const lastEmittedRef = useRef<string>(value);
 
+  const [prevPropValue, setPrevPropValue] = useState<string>(value);
+  const [lastEmitted, setLastEmitted] = useState<string>(value);
   const [text, setText] = useState<string>(() => formatDisplayDateFromIso(value));
   const [showError, setShowError] = useState(false);
   const [open, setOpen] = useState(false);
 
-  // Đồng bộ khi prop `value` đổi từ bên ngoài (ví dụ bấm Xóa bộ lọc hoặc tải bản ghi mới).
-  if (value !== lastCommittedRef.current) {
-    lastCommittedRef.current = value;
-    const nextDisplay = formatDisplayDateFromIso(value);
-    if (nextDisplay !== text) {
-      setText(nextDisplay);
-    }
-    if (showError) {
-      setShowError(false);
+  // Chỉ đồng bộ text khi prop `value` thực sự đổi từ bên ngoài (không ghi đè bản đang nhập khi parent cập nhật bất đồng bộ).
+  if (value !== prevPropValue) {
+    setPrevPropValue(value);
+    if (value !== lastEmitted) {
+      setLastEmitted(value);
+      const nextDisplay = formatDisplayDateFromIso(value);
+      if (nextDisplay !== text) {
+        setText(nextDisplay);
+      }
+      if (showError) {
+        setShowError(false);
+      }
     }
   }
+
+  useEffect(() => {
+    if (value === lastEmitted) {
+      lastEmittedRef.current = value;
+    }
+  }, [value, lastEmitted]);
 
   const minIso = extractIsoDatePart(min);
   const maxIso = extractIsoDatePart(max);
@@ -597,14 +657,24 @@ export function DateField({
     onValidityChange?.(validationError);
   }, [validationError, onValidityChange]);
 
-  const commitIso = useCallback(
-    (iso: string, nextDisplay: string) => {
-      lastCommittedRef.current = iso;
-      setText(nextDisplay);
-      setShowError(false);
-      onChange(iso);
+  const emitIso = useCallback(
+    (iso: string) => {
+      if (iso !== lastEmittedRef.current) {
+        lastEmittedRef.current = iso;
+        setLastEmitted(iso);
+        onChange(iso);
+      }
     },
     [onChange],
+  );
+
+  const commitIso = useCallback(
+    (iso: string, nextDisplay: string) => {
+      setText(nextDisplay);
+      setShowError(false);
+      emitIso(iso);
+    },
+    [emitIso],
   );
 
   const handleTextChange = (raw: string) => {
@@ -613,9 +683,8 @@ export function DateField({
     if (error === null) {
       setShowError(false);
     }
-    if (iso !== null && iso !== lastCommittedRef.current) {
-      lastCommittedRef.current = iso;
-      onChange(iso);
+    if (iso !== null) {
+      emitIso(iso);
     }
   };
 
@@ -626,10 +695,7 @@ export function DateField({
       if (normalized !== text) {
         setText(normalized);
       }
-      if (iso !== lastCommittedRef.current) {
-        lastCommittedRef.current = iso;
-        onChange(iso);
-      }
+      emitIso(iso);
     }
     setShowError(Boolean(error));
     onBlur?.();
@@ -645,14 +711,13 @@ export function DateField({
       } else if (iso !== null) {
         setShowError(false);
         setText(formatDisplayDateFromIso(iso));
-        if (iso !== lastCommittedRef.current) {
-          lastCommittedRef.current = iso;
-          onChange(iso);
-        }
+        emitIso(iso);
       }
     }
   };
 
+  const effectiveIso =
+    text.trim() === "" ? "" : (parseDisplayDateToIso(text) ?? (parseIsoDate(value) ? value : ""));
   const inlineError = !hideInlineError && showError && validationError ? validationError : undefined;
   const isInvalid =
     externalInvalid === true || externalInvalid === "true" || Boolean(showError && validationError);
@@ -665,7 +730,7 @@ export function DateField({
           id={id}
           name={name}
           type="text"
-          inputMode="numeric"
+          inputMode="text"
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="none"
@@ -697,7 +762,7 @@ export function DateField({
         <CalendarGridPopover
           open={open}
           onOpenChange={setOpen}
-          selectedIso={parseIsoDate(value) ? value : ""}
+          selectedIso={effectiveIso}
           minIso={minIso}
           maxIso={maxIso}
           onSelectIso={(iso) => {
@@ -711,7 +776,7 @@ export function DateField({
           }}
           todayLabel={s.today}
           onClear={
-            !required && (value || text)
+            !required && (effectiveIso || text)
               ? () => {
                   commitIso("", "");
                   setOpen(false);
@@ -719,10 +784,8 @@ export function DateField({
               : undefined
           }
           clearLabel={s.clear}
-          triggerRef={triggerRef}
           trigger={
             <button
-              ref={triggerRef}
               type="button"
               disabled={disabled}
               aria-label={s.openCalendar}
@@ -815,26 +878,37 @@ export function DateTimeField({
   const hourId = useId();
   const minuteId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const lastCommittedRef = useRef<string>(value);
+  const lastEmittedRef = useRef<string>(value);
 
+  const [prevPropValue, setPrevPropValue] = useState<string>(value);
+  const [lastEmitted, setLastEmitted] = useState<string>(value);
   const [text, setText] = useState<string>(() => formatDisplayDateTimeFromLocal(value));
   const [showError, setShowError] = useState(false);
   const [open, setOpen] = useState(false);
 
-  if (value !== lastCommittedRef.current) {
-    lastCommittedRef.current = value;
-    const nextDisplay = formatDisplayDateTimeFromLocal(value);
-    if (nextDisplay !== text) {
-      setText(nextDisplay);
-    }
-    if (showError) {
-      setShowError(false);
+  // Chỉ đồng bộ text khi prop `value` thực sự đổi từ bên ngoài (không ghi đè bản đang nhập khi parent cập nhật bất đồng bộ).
+  if (value !== prevPropValue) {
+    setPrevPropValue(value);
+    if (value !== lastEmitted) {
+      setLastEmitted(value);
+      const nextDisplay = formatDisplayDateTimeFromLocal(value);
+      if (nextDisplay !== text) {
+        setText(nextDisplay);
+      }
+      if (showError) {
+        setShowError(false);
+      }
     }
   }
 
-  const minIso = extractIsoDatePart(min);
-  const maxIso = extractIsoDatePart(max);
+  useEffect(() => {
+    if (value === lastEmitted) {
+      lastEmittedRef.current = value;
+    }
+  }, [value, lastEmitted]);
+
+  const minBound = useMemo(() => parseDateTimeBound(min, "min"), [min]);
+  const maxBound = useMemo(() => parseDateTimeBound(max, "max"), [max]);
 
   const validateText = useCallback(
     (raw: string): { localValue: string | null; error: string | null } => {
@@ -849,16 +923,25 @@ export function DateTimeField({
       if (!parsedLocal) {
         return { localValue: null, error: s.invalidDateTimeError };
       }
-      const datePart = parsedLocal.slice(0, 10);
-      if (minIso && datePart < minIso) {
-        return { localValue: parsedLocal, error: s.minDateError(formatDisplayDateFromIso(minIso)) };
+      if (minBound && parsedLocal < minBound.compareLocal) {
+        return {
+          localValue: parsedLocal,
+          error: minBound.hasTime
+            ? s.minDateTimeError(minBound.displayLabel)
+            : s.minDateError(minBound.displayLabel),
+        };
       }
-      if (maxIso && datePart > maxIso) {
-        return { localValue: parsedLocal, error: s.maxDateError(formatDisplayDateFromIso(maxIso)) };
+      if (maxBound && parsedLocal > maxBound.compareLocal) {
+        return {
+          localValue: parsedLocal,
+          error: maxBound.hasTime
+            ? s.maxDateTimeError(maxBound.displayLabel)
+            : s.maxDateError(maxBound.displayLabel),
+        };
       }
       return { localValue: parsedLocal, error: null };
     },
-    [required, minIso, maxIso, s],
+    [required, minBound, maxBound, s],
   );
 
   const { error: validationError } = useMemo(() => validateText(text), [validateText, text]);
@@ -868,14 +951,24 @@ export function DateTimeField({
     onValidityChange?.(validationError);
   }, [validationError, onValidityChange]);
 
-  const commitLocal = useCallback(
+  const emitLocal = useCallback(
     (localValue: string) => {
-      lastCommittedRef.current = localValue;
-      setText(formatDisplayDateTimeFromLocal(localValue));
-      setShowError(false);
-      onChange(localValue);
+      if (localValue !== lastEmittedRef.current) {
+        lastEmittedRef.current = localValue;
+        setLastEmitted(localValue);
+        onChange(localValue);
+      }
     },
     [onChange],
+  );
+
+  const commitLocal = useCallback(
+    (localValue: string) => {
+      setText(formatDisplayDateTimeFromLocal(localValue));
+      setShowError(false);
+      emitLocal(localValue);
+    },
+    [emitLocal],
   );
 
   const handleTextChange = (raw: string) => {
@@ -884,9 +977,8 @@ export function DateTimeField({
     if (error === null) {
       setShowError(false);
     }
-    if (localValue !== null && localValue !== lastCommittedRef.current) {
-      lastCommittedRef.current = localValue;
-      onChange(localValue);
+    if (localValue !== null) {
+      emitLocal(localValue);
     }
   };
 
@@ -897,10 +989,7 @@ export function DateTimeField({
       if (normalized !== text) {
         setText(normalized);
       }
-      if (localValue !== lastCommittedRef.current) {
-        lastCommittedRef.current = localValue;
-        onChange(localValue);
-      }
+      emitLocal(localValue);
     }
     setShowError(Boolean(error));
     onBlur?.();
@@ -916,22 +1005,33 @@ export function DateTimeField({
       } else if (localValue !== null) {
         setShowError(false);
         setText(formatDisplayDateTimeFromLocal(localValue));
-        if (localValue !== lastCommittedRef.current) {
-          lastCommittedRef.current = localValue;
-          onChange(localValue);
-        }
+        emitLocal(localValue);
       }
     }
   };
 
-  const parts = splitLocalDateTime(value);
+  const effectiveLocal =
+    text.trim() === "" ? "" : (parseDisplayDateTimeToLocal(text) ?? value);
+  const parts = splitLocalDateTime(effectiveLocal);
+  const activeDate =
+    parts.date || clampIsoDate(getVietnamTodayIso(), minBound?.dateIso, maxBound?.dateIso);
+  const activeTimeParts = parts.date
+    ? parts
+    : splitLocalDateTime(clampLocalDateTime(`${activeDate}T00:00`, minBound, maxBound));
+
+  const nowLocal = getVietnamNowLocal();
+  const nowDisabled = Boolean(
+    (minBound && nowLocal < minBound.compareLocal) ||
+      (maxBound && nowLocal > maxBound.compareLocal),
+  );
+
   const inlineError = !hideInlineError && showError && validationError ? validationError : undefined;
   const isInvalid =
     externalInvalid === true || externalInvalid === "true" || Boolean(showError && validationError);
 
   const updateTime = (nextHour: string, nextMinute: string) => {
-    const baseDate = parts.date || getVietnamTodayIso();
-    commitLocal(`${baseDate}T${pad2(Number(nextHour))}:${pad2(Number(nextMinute))}`);
+    const candidate = `${activeDate}T${pad2(Number(nextHour))}:${pad2(Number(nextMinute))}`;
+    commitLocal(clampLocalDateTime(candidate, minBound, maxBound));
   };
 
   return (
@@ -942,7 +1042,7 @@ export function DateTimeField({
           id={id}
           name={name}
           type="text"
-          inputMode="numeric"
+          inputMode="text"
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="none"
@@ -975,18 +1075,27 @@ export function DateTimeField({
           open={open}
           onOpenChange={setOpen}
           selectedIso={parts.date}
-          minIso={minIso}
-          maxIso={maxIso}
+          minIso={minBound?.dateIso}
+          maxIso={maxBound?.dateIso}
           onSelectIso={(iso) => {
-            commitLocal(`${iso}T${parts.hour}:${parts.minute}`);
+            const candidate = `${iso}T${activeTimeParts.hour}:${activeTimeParts.minute}`;
+            commitLocal(clampLocalDateTime(candidate, minBound, maxBound));
           }}
           onToday={() => {
-            commitLocal(getVietnamNowLocal());
+            const currentNow = getVietnamNowLocal();
+            if (
+              (minBound && currentNow < minBound.compareLocal) ||
+              (maxBound && currentNow > maxBound.compareLocal)
+            ) {
+              return;
+            }
+            commitLocal(currentNow);
             setOpen(false);
           }}
+          todayDisabled={nowDisabled}
           todayLabel={s.now}
           onClear={
-            !required && (value || text)
+            !required && (effectiveLocal || text)
               ? () => {
                   commitLocal("");
                   setOpen(false);
@@ -1001,18 +1110,24 @@ export function DateTimeField({
                 <select
                   id={hourId}
                   aria-label={s.hourLabel}
-                  value={parts.hour}
-                  onChange={(event) => updateTime(event.target.value, parts.minute)}
+                  value={activeTimeParts.hour}
+                  onChange={(event) => updateTime(event.target.value, activeTimeParts.minute)}
                   className={cn(
                     "h-8 rounded-sm border border-border bg-surface px-2 text-body text-text tabular-nums",
                     focusRing,
                   )}
                 >
-                  {HOURS.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
+                  {HOURS.map((h) => {
+                    const hourDisabled = Boolean(
+                      (minBound && `${activeDate}T${h}:59` < minBound.compareLocal) ||
+                        (maxBound && `${activeDate}T${h}:00` > maxBound.compareLocal),
+                    );
+                    return (
+                      <option key={h} value={h} disabled={hourDisabled}>
+                        {h}
+                      </option>
+                    );
+                  })}
                 </select>
                 <span aria-hidden className="font-semibold text-text-muted">
                   :
@@ -1020,18 +1135,24 @@ export function DateTimeField({
                 <select
                   id={minuteId}
                   aria-label={s.minuteLabel}
-                  value={parts.minute}
-                  onChange={(event) => updateTime(parts.hour, event.target.value)}
+                  value={activeTimeParts.minute}
+                  onChange={(event) => updateTime(activeTimeParts.hour, event.target.value)}
                   className={cn(
                     "h-8 rounded-sm border border-border bg-surface px-2 text-body text-text tabular-nums",
                     focusRing,
                   )}
                 >
-                  {MINUTES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
+                  {MINUTES.map((m) => {
+                    const minuteDisabled = Boolean(
+                      (minBound && `${activeDate}T${activeTimeParts.hour}:${m}` < minBound.compareLocal) ||
+                        (maxBound && `${activeDate}T${activeTimeParts.hour}:${m}` > maxBound.compareLocal),
+                    );
+                    return (
+                      <option key={m} value={m} disabled={minuteDisabled}>
+                        {m}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>
@@ -1048,10 +1169,8 @@ export function DateTimeField({
               {s.done}
             </button>
           }
-          triggerRef={triggerRef}
           trigger={
             <button
-              ref={triggerRef}
               type="button"
               disabled={disabled}
               aria-label={s.openCalendar}

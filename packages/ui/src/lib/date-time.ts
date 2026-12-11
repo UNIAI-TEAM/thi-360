@@ -211,23 +211,6 @@ export function formatTime(value: DateInput, options?: FormatTimeOptions): strin
     : `${parts.hour}:${parts.minute}`;
 }
 
-/** Định dạng ngắn `dd/MM` (dùng cho nhãn trục biểu đồ nếu cần). */
-export function formatDayMonth(value: DateInput, options?: FormatDateOptions): string {
-  const fallback = options?.fallback ?? "";
-  if (value === null || value === undefined || value === "") return fallback;
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (ISO_DATE_RE.test(trimmed)) {
-      const parsed = parseIsoDate(trimmed);
-      return parsed ? `${pad2(parsed.day)}/${pad2(parsed.month)}` : fallback;
-    }
-  }
-  const date = toValidDate(value);
-  if (!date) return fallback;
-  const parts = extractDateTimeParts(date, options?.timeZone ?? VIETNAM_TIME_ZONE);
-  return `${parts.day}/${parts.month}`;
-}
-
 /** Chuyển chuỗi `yyyy-mm-dd` sang chuỗi hiển thị `dd/MM/yyyy` cho ô nhập ngày. */
 export function formatDisplayDateFromIso(isoDate: string | null | undefined): string {
   if (!isoDate) return "";

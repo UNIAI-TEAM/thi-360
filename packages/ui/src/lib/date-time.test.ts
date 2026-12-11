@@ -3,7 +3,6 @@ import {
   formatDate,
   formatDateTime,
   formatDateTimeWithSeconds,
-  formatDayMonth,
   formatDisplayDateFromIso,
   formatDisplayDateTimeFromLocal,
   formatTime,
@@ -34,7 +33,6 @@ describe("date-time utilities", () => {
     expect(formatDateTimeWithSeconds(midnightVn)).toBe("21/11/2026 00:05:09");
     expect(formatTime(midnightVn)).toBe("00:05");
     expect(formatTime(midnightVn, { includeSeconds: true })).toBe("00:05:09");
-    expect(formatDayMonth(midnightVn)).toBe("21/11");
 
     // 2026-12-01T00:00:00Z = 01/12/2026 07:00:00 giờ Việt Nam.
     expect(formatDate("2026-12-01T00:00:00Z")).toBe("01/12/2026");
@@ -48,7 +46,6 @@ describe("date-time utilities", () => {
     expect(formatDate("2026-02-31", { fallback: "—" })).toBe("—");
     expect(formatDate(undefined, { fallback: "—" })).toBe("—");
     expect(formatDateTime("not-a-date", { fallback: "—" })).toBe("—");
-    expect(formatDayMonth("2026-12-01")).toBe("01/12");
   });
 
   it("trả cùng kết quả dd/MM/yyyy bất kể máy người dùng đặt locale en-US hay vi-VN", () => {

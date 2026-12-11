@@ -70,6 +70,8 @@ export interface UiStrings {
     invalidDateTimeError: string;
     minDateError: (minFormatted: string) => string;
     maxDateError: (maxFormatted: string) => string;
+    minDateTimeError: (minFormatted: string) => string;
+    maxDateTimeError: (maxFormatted: string) => string;
   };
   toaster: {
     containerAriaLabel: string;
@@ -330,6 +332,8 @@ export const UI_STRINGS_VI: UiStrings = {
     invalidDateTimeError: "Ngày giờ không hợp lệ (dd/mm/yyyy HH:mm).",
     minDateError: (minFormatted) => `Ngày không được trước ${minFormatted}.`,
     maxDateError: (maxFormatted) => `Ngày không được sau ${maxFormatted}.`,
+    minDateTimeError: (minFormatted) => `Thời điểm không được trước ${minFormatted}.`,
+    maxDateTimeError: (maxFormatted) => `Thời điểm không được sau ${maxFormatted}.`,
   },
   toaster: {
     containerAriaLabel: "Thông báo",
@@ -634,6 +638,8 @@ export const UI_STRINGS_EN: UiStrings = {
     invalidDateTimeError: "Invalid date and time (dd/mm/yyyy HH:mm).",
     minDateError: (minFormatted) => `Date must not be before ${minFormatted}.`,
     maxDateError: (maxFormatted) => `Date must not be after ${maxFormatted}.`,
+    minDateTimeError: (minFormatted) => `Date and time must not be before ${minFormatted}.`,
+    maxDateTimeError: (maxFormatted) => `Date and time must not be after ${maxFormatted}.`,
   },
   toaster: {
     containerAriaLabel: "Notifications",

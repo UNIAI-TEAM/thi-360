@@ -4,7 +4,6 @@ export {
   formatDate,
   formatDateTime,
   formatDateTimeWithSeconds,
-  formatDayMonth,
   formatDisplayDateFromIso,
   formatDisplayDateTimeFromLocal,
   formatTime,
