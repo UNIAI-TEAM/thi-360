@@ -2,12 +2,14 @@
 
 import {
   Button,
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  focusRing,
   notify,
   Skeleton,
   Tabs,
@@ -15,11 +17,11 @@ import {
   TabsList,
   TabsTrigger,
 } from "@thi360/ui";
-import { ArrowLeft, ArrowUp, TriangleAlert } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, CircleAlert, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useOptionalPermissions } from "@/features/session/session-provider";
 import { collectCheckIssues, splitBySeverity } from "../check";
 import { examTabHref, RECHECK_PARAM } from "../editor-tabs";
@@ -30,7 +32,7 @@ import { examNeedsPathChoice } from "../review-scope";
 import type { ExamDetail } from "../types";
 import { EditorStepToolbar } from "./editor-step-toolbar";
 import { ExamPreviewPanel } from "./exam-preview-panel";
-import { ExamReviewCheck } from "./exam-review-check";
+import { type CheckJumpRequest, type CheckJumpTarget, ExamReviewCheck } from "./exam-review-check";
 import { listingErrorCount } from "./exam-review-listing";
 import { PublishExamDialog } from "./publish-exam-dialog";
 
@@ -42,6 +44,17 @@ interface ReviewUrlState {
   path: string | null;
   version: number | null;
 }
+
+type PublishBlockReason =
+  | { kind: "checking" }
+  | { kind: "unchecked"; target: CheckJumpTarget; href: string }
+  | { kind: "stale"; target: CheckJumpTarget; href: string }
+  | { kind: "both"; structure: number; listing: number; target: CheckJumpTarget; href: string }
+  | { kind: "structure"; count: number; target: CheckJumpTarget; href: string }
+  | { kind: "listing"; count: number; target: CheckJumpTarget; href: string }
+  | { kind: "unconfirmed"; count: number; target: CheckJumpTarget; href: string }
+  | { kind: "listingUnchecked"; target: CheckJumpTarget; href: string }
+  | { kind: "invalidPaths"; target: CheckJumpTarget; href: string };
 
 /** Ghi trạng thái trang vào URL tại chỗ (DESIGN.md 5.5: tab nội dung ghi `?tab=`), giữ các tham số khác. */
 function writeUrl(pathname: string, state: ReviewUrlState): void {
@@ -77,8 +90,12 @@ export function ExamReviewView({ examId }: { examId: string }) {
   const permissions = useOptionalPermissions();
   const examQuery = useExam(examId);
   const checkQuery = useExamCheck(examId);
+  const publishReasonId = useId();
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolbarHeight, setToolbarHeight] = useState(0);
   const [publishOpen, setPublishOpen] = useState(false);
   const [checkBusy, setCheckBusy] = useState(false);
+  const [jumpRequest, setJumpRequest] = useState<CheckJumpRequest | null>(null);
   const [autoRecheck, setAutoRecheck] = useState(() => searchParams.get(RECHECK_PARAM) === "1");
   const [state, setState] = useState<ReviewUrlState>(() => {
     const tab = searchParams.get("tab");
@@ -90,6 +107,16 @@ export function ExamReviewView({ examId }: { examId: string }) {
   });
   // Mỗi lần mở xem trước từ bảng kiểm tra là một lần sinh mới: đổi `key` để khung xem trước dựng lại và tự sinh.
   const [previewRequest, setPreviewRequest] = useState(0);
+
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const updateHeight = () => setToolbarHeight(Math.ceil(el.getBoundingClientRect().height));
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [examQuery.data]);
 
   function update(next: ReviewUrlState) {
     setState(next);
@@ -110,6 +137,7 @@ export function ExamReviewView({ examId }: { examId: string }) {
   const checkIssues = checkData ? collectCheckIssues(checkData) : [];
   const { errors, unconfirmed } = splitBySeverity(checkIssues);
   const listingErrors = checkData ? listingErrorCount(checkData.listingCheck) : 0;
+  const totalBlockingErrors = errors.length + listingErrors;
   const listingUnchecked = !checkData || checkData.listingCheck == null;
   const stale = !checkData || checkData.stale || exam.check.status === "NEEDS_RECHECK";
   const allPathsValid = Boolean(checkData && checkData.paths.length > 0 && checkData.paths.every((path) => path.result === "VALID"));
@@ -124,6 +152,122 @@ export function ExamReviewView({ examId }: { examId: string }) {
     !listingUnchecked &&
     allPathsValid;
 
+  const showPublishButton = canPublishPermission && exam.status !== "DISCONTINUED";
+
+  let publishBlockReason: PublishBlockReason | null = null;
+  if (showPublishButton && !canPublishNow) {
+    if (checkBusy) {
+      publishBlockReason = { kind: "checking" };
+    } else if (!checkData) {
+      publishBlockReason = { kind: "unchecked", target: "empty", href: "#review-check-empty" };
+    } else if (stale) {
+      publishBlockReason = {
+        kind: "stale",
+        target: totalBlockingErrors > 0 ? "first-error" : "stale",
+        href: totalBlockingErrors > 0 ? "#review-blocking-errors" : "#review-stale-notice",
+      };
+    } else if (errors.length > 0 && listingErrors > 0) {
+      publishBlockReason = {
+        kind: "both",
+        structure: errors.length,
+        listing: listingErrors,
+        target: "first-error",
+        href: "#review-blocking-errors",
+      };
+    } else if (errors.length > 0) {
+      publishBlockReason = { kind: "structure", count: errors.length, target: "first-error", href: "#review-blocking-errors" };
+    } else if (listingErrors > 0) {
+      publishBlockReason = { kind: "listing", count: listingErrors, target: "first-error", href: "#review-blocking-errors" };
+    } else if (unconfirmed.length > 0) {
+      publishBlockReason = { kind: "unconfirmed", count: unconfirmed.length, target: "unconfirmed", href: "#review-unconfirmed" };
+    } else if (listingUnchecked) {
+      publishBlockReason = { kind: "listingUnchecked", target: "listing", href: "#review-listing" };
+    } else {
+      publishBlockReason = { kind: "invalidPaths", target: "paths", href: "#review-paths" };
+    }
+  }
+
+  const triggerJump = (target: CheckJumpTarget) => {
+    if (state.tab !== "check") {
+      update({ ...state, tab: "check" });
+    }
+    setJumpRequest((prev) => ({ target, nonce: (prev?.nonce ?? 0) + 1 }));
+  };
+
+  const renderPublishReason = () => {
+    if (!publishBlockReason) return null;
+    if (publishBlockReason.kind === "checking") {
+      return (
+        <div className="flex justify-end">
+          <span id={publishReasonId} className="text-caption text-text-muted">
+            {t("publishBlocked.checking")}
+          </span>
+        </div>
+      );
+    }
+
+    let label: string;
+    let isWarning = false;
+    switch (publishBlockReason.kind) {
+      case "unchecked":
+        label = t("publishBlocked.unchecked");
+        isWarning = true;
+        break;
+      case "stale":
+        label = t("publishBlocked.stale");
+        isWarning = true;
+        break;
+      case "both":
+        label = t("publishBlocked.both", { structure: publishBlockReason.structure, listing: publishBlockReason.listing });
+        break;
+      case "structure":
+        label = t("publishBlocked.structure", { count: publishBlockReason.count });
+        break;
+      case "listing":
+        label = t("publishBlocked.listing", { count: publishBlockReason.count });
+        break;
+      case "unconfirmed":
+        label = t("publishBlocked.unconfirmed", { count: publishBlockReason.count });
+        isWarning = true;
+        break;
+      case "listingUnchecked":
+        label = t("publishBlocked.listingUnchecked");
+        isWarning = true;
+        break;
+      case "invalidPaths":
+        label = t("publishBlocked.invalidPaths");
+        break;
+    }
+
+    const { href, target } = publishBlockReason;
+    return (
+      <div className="flex justify-end">
+        <a
+          id={publishReasonId}
+          href={href}
+          data-testid="publish-blocked-reason"
+          onClick={(event) => {
+            event.preventDefault();
+            triggerJump(target);
+          }}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-sm text-caption font-medium hover:underline",
+            isWarning ? "text-warning" : "text-danger",
+            focusRing,
+          )}
+        >
+          {isWarning ? (
+            <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+          ) : (
+            <CircleAlert aria-hidden className="size-3.5 shrink-0" />
+          )}
+          <span>{label}</span>
+          <ArrowDown aria-hidden className="size-3.5 shrink-0" />
+        </a>
+      </div>
+    );
+  };
+
   const openPreview = (pathId: string | null) => {
     update({ tab: "preview", path: pathId ?? state.path, version: null });
     if (pathId || (!examNeedsPathChoice(exam.parts) && previewRequest === 0)) {
@@ -131,19 +275,38 @@ export function ExamReviewView({ examId }: { examId: string }) {
     }
   };
 
+  const stickyStyle =
+    toolbarHeight > 0 ? ({ "--review-sticky-top": `${toolbarHeight + 8}px` } as CSSProperties) : undefined;
+
   return (
-    <>
+    <div style={stickyStyle}>
       <Tabs value={state.tab} onValueChange={(value) => update({ ...state, tab: value as ReviewTab })}>
         <EditorStepToolbar
+          toolbarRef={toolbarRef}
           testId="review-toolbar"
           // Đệm ngang hẹp ở màn nhỏ: hai tab tiếng Anh (~325px) phải vừa một hàng ở 390px mà không cuộn ngang.
           className="px-2 py-2 sm:px-5"
           start={
             <TabsList aria-label={t("tabs.label")}>
-              <TabsTrigger value="check">{t("tabs.check")}</TabsTrigger>
+              <TabsTrigger value="check" className="gap-1.5">
+                <span>{t("tabs.check")}</span>
+                {totalBlockingErrors > 0 && (
+                  <>
+                    <span
+                      data-testid="review-check-tab-badge"
+                      aria-hidden="true"
+                      className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-danger/30 bg-danger-bg px-1.5 text-caption font-semibold text-danger tabular-nums"
+                    >
+                      {totalBlockingErrors}
+                    </span>
+                    <span className="sr-only">{t("tabs.blockingErrorsSr", { count: totalBlockingErrors })}</span>
+                  </>
+                )}
+              </TabsTrigger>
               <TabsTrigger value="preview">{t("tabs.preview")}</TabsTrigger>
             </TabsList>
           }
+          footer={renderPublishReason()}
         >
           <Button asChild variant="secondary" size="sm">
             <Link href={examTabHref(exam.id, "listing")}>
@@ -151,8 +314,14 @@ export function ExamReviewView({ examId }: { examId: string }) {
               {t("backToListing")}
             </Link>
           </Button>
-          {canPublishPermission && exam.status !== "DISCONTINUED" && (
-            <Button type="button" size="sm" disabled={!canPublishNow} onClick={() => setPublishOpen(true)}>
+          {showPublishButton && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={!canPublishNow}
+              aria-describedby={publishBlockReason ? publishReasonId : undefined}
+              onClick={() => setPublishOpen(true)}
+            >
               <ArrowUp aria-hidden />
               {exam.servingVersion !== null ? t("publishUpdate") : t("publishFirst")}
             </Button>
@@ -168,6 +337,7 @@ export function ExamReviewView({ examId }: { examId: string }) {
             onAutoRecheckStarted={handleAutoRecheckStarted}
             onBusyChange={setCheckBusy}
             onPreview={openPreview}
+            jumpRequest={jumpRequest}
           />
         </TabsContent>
         <TabsContent value="preview" forceMount className="mt-5 data-[state=inactive]:hidden">
@@ -193,7 +363,7 @@ export function ExamReviewView({ examId }: { examId: string }) {
           }
         />
       )}
-    </>
+    </div>
   );
 }
 

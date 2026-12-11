@@ -6105,7 +6105,31 @@
       "tabs": {
         "label": "Kiểm tra và xem trước",
         "check": "Kiểm tra cấu hình",
-        "preview": "Đề xem trước"
+        "preview": "Đề xem trước",
+        "blockingErrorsSr": "{count, number} lỗi chặn công bố"
+      },
+      "stickySummary": {
+        "label": "Tóm tắt kết quả kiểm tra",
+        "blockingErrors": "{count, number} lỗi chặn công bố",
+        "passed": "Công bố được. Không có lỗi chặn.",
+        "listingUnchecked": "Chưa kiểm tra Thông tin bán",
+        "unconfirmed": "{count, number} chưa xác nhận",
+        "warnings": "{count, number} cảnh báo",
+        "subjects": "môn {checked, number}/{total, number}",
+        "paths": "đường lựa chọn {valid, number}/{total, number}",
+        "nextError": "Lỗi tiếp theo",
+        "errorPositionLive": "Đang chọn lỗi chặn {current, number}/{total, number}"
+      },
+      "publishBlocked": {
+        "checking": "Đang kiểm tra cấu hình…",
+        "unchecked": "Chưa công bố được: chưa kiểm tra cấu hình",
+        "stale": "Chưa công bố được: cần kiểm tra lại",
+        "both": "Chưa công bố được: {structure, number} lỗi Cấu trúc và {listing, number} lỗi Thông tin bán",
+        "structure": "Chưa công bố được: {count, number} lỗi ở Cấu trúc",
+        "listing": "Chưa công bố được: {count, number} lỗi ở Thông tin bán",
+        "unconfirmed": "Chưa công bố được: {count, number} vấn đề chưa xác nhận",
+        "listingUnchecked": "Chưa công bố được: chưa kiểm tra được Thông tin bán",
+        "invalidPaths": "Chưa công bố được: có đường lựa chọn chưa hợp lệ"
       },
       "run": "Kiểm tra cấu hình",
       "rerun": "Kiểm tra lại",
@@ -6174,6 +6198,7 @@
       "issueWithPath": "{path}: {issue}",
       "paths": {
         "title": "Kết quả theo đường lựa chọn",
+        "allValidSummary": "Tất cả {count, number} đường lựa chọn đều hợp lệ",
         "description": "Mọi đường lựa chọn mở cho học viên đều được kiểm tra, không chỉ đường đầu tiên.",
         "tableLabel": "Kết quả kiểm tra của {count, number} đường lựa chọn",
         "empty": "Bài thi chưa có đường lựa chọn nào",
@@ -6203,6 +6228,7 @@
       },
       "selections": {
         "title": "{path}: kết quả theo bộ môn học viên chọn",
+        "allValidSummary": "Tất cả {count, number} trường hợp bộ môn đều hợp lệ",
         "summary": "{total, number} trường hợp: {valid, number} hợp lệ, {invalid, number} không hợp lệ, {unconfirmed, number} chưa xác nhận được.",
         "rule": "Học viên chọn {choose, number} môn. Hai môn cùng nhóm (tự nhiên hoặc xã hội) nhận {high, number} câu mỗi môn, môn còn lại nhận {low, number} câu. Cả {choose, number} môn cùng nhóm thì một môn nhận {low, number} câu: bộ môn đó có {choose, number} cách chia và đều được kiểm tra.",
         "tableLabel": "Kết quả kiểm tra từng bộ môn",
@@ -6215,18 +6241,10 @@
       },
       "findings": {
         "affected": "Mã bị ảnh hưởng:",
-        "blocked": "Cấu trúc có {count, number} lỗi · Chưa thể công bố",
+        "allSubjectsValid": "Tất cả {count, number} môn đều hợp lệ",
+        "allUnitsValid": "Tất cả {count, number} mục đều hợp lệ",
         "codeGroup": "Mã {code}",
-        "listingBlocked": "Cấu trúc hợp lệ · Thông tin bán có {count, number} lỗi · Chưa thể công bố",
-        "listingUnconfirmed": "Chưa kết luận được: chưa kiểm tra được Thông tin bán.",
-        "counters": {
-          "errors": "Lỗi",
-          "sections": "Môn đã kiểm tra",
-          "sectionsValue": "{checked, number}/{total, number}",
-          "unconfirmed": "Chưa xác nhận",
-          "warnings": "Cảnh báo"
-        },
-        "countersLabel": "Số lượng vấn đề",
+        "collapseDetails": "Thu gọn",
         "errorsTitle": "Lỗi · chặn công bố ({count, number})",
         "groupBy": {
           "code": "Mã",
@@ -6235,15 +6253,14 @@
         },
         "location": "Vị trí: {where}",
         "noCode": "Không gắn mã",
-        "noWarnings": "Không có cảnh báo.",
         "none": "–",
         "open": "Mở chỗ lỗi",
         "openAria": "Mở chỗ lỗi: {issue}",
-        "openHint": "Bấm Mở chỗ lỗi để tới đúng chỗ ở bước Cấu trúc.",
         "partsTitle": "Theo mã và phần",
-        "passed": "Công bố được. Không có lỗi chặn.",
-        "title": "Lỗi và cảnh báo",
-        "unconfirmedHeadline": "Chưa kết luận được: {count, number} vấn đề chưa xác nhận trong giới hạn xử lý.",
+        "sources": {
+          "listing": "Thông tin bán ({count, number})",
+          "structure": "Cấu trúc ({count, number})"
+        },
         "unconfirmedTitle": "Chưa xác nhận được ({count, number})",
         "unitCode": "Mã {code}",
         "unitColumns": {
@@ -6254,26 +6271,20 @@
           "warnings": "Cảnh báo"
         },
         "unitsTitle": "Trạng thái từng môn",
-        "warningsNote": "{count, number} cảnh báo không chặn công bố.",
-        "warningsTitle": "Cảnh báo · không chặn công bố ({count, number})",
-        "wholeExam": "Cả bài",
-        "staleHeadline": "Cần kiểm tra lại · Bản nháp hoặc nguồn câu đã thay đổi · Chưa thể công bố",
-        "structureValidListingBlocked": "Cấu trúc hợp lệ · Thông tin bán có {count, number} lỗi · Chưa thể công bố",
-        "bothBlocked": "Cấu trúc có {structure, number} lỗi · Thông tin bán có {listing, number} lỗi · Chưa thể công bố"
+        "viewDetails": "Xem chi tiết",
+        "warningsCollapsedAction": "{count, number} cảnh báo · Xem",
+        "warningsExpandedAction": "{count, number} cảnh báo · Thu gọn",
+        "warningsHeader": "Cảnh báo · không chặn công bố",
+        "wholeExam": "Cả bài"
       },
       "listing": {
         "title": "Thông tin bán",
+        "allPassedSummary": "Tất cả {count, number} mục đều hợp lệ",
+        "passedWithWarningsSummary": "Đủ điều kiện công bố · {passed, number}/{total, number} mục đạt ({warnings, number} cảnh báo)",
         "description": "Kiểm riêng theo bản làm việc lúc mở tab, không dùng kết quả kiểm tra cấu hình đã lưu. Khi công bố, hệ thống kiểm lại một lần nữa.",
         "edit": "Sửa thông tin bán",
-        "status": {
-          "PASS": "Đạt",
-          "WARN": "{count, number} cảnh báo",
-          "FAIL": "{count, number} lỗi"
-        },
         "rowStatus": {
-          "pass": "Đạt",
-          "error": "Lỗi",
-          "warning": "Cảnh báo"
+          "pass": "Đạt"
         },
         "rows": {
           "price": {
@@ -6331,6 +6342,7 @@
       },
       "groups": {
         "title": "Các nhóm kiểm tra",
+        "allValidSummary": "Tất cả {count, number} nhóm kiểm tra đều đạt",
         "passed": "Đạt",
         "issues": "{count, number} vấn đề",
         "name": {
@@ -6454,7 +6466,6 @@
       },
       "publishFirst": "Công bố bài thi",
       "publishUpdate": "Công bố bản cập nhật",
-      "previewButton": "Xem trước đề",
       "backToListing": "Quay lại",
       "needsRecheckChip": "Cần kiểm tra lại"
     },
@@ -7136,7 +7147,7 @@
         },
         "remaining": "Đã chọn {picked, number} / {choose, number} môn. Chọn đủ {choose, number} môn để sinh đề.",
         "split": "Số câu từng môn: {list}.",
-        "splitSeeded": "Cả {choose, number} môn cùng nhóm: một môn nhận {low, number} câu, chọn theo hạt giống của lần sinh. Bấm Sinh đề thử mới để thử cách chia khác.",
+        "splitSeeded": "Cả {choose, number} môn cùng nhóm: một môn nhận {low, number} câu, chọn ngẫu nhiên, mỗi lần sinh một kiểu. Bấm Sinh đề thử mới để thử cách chia khác.",
         "full": "Đã chọn đủ {choose, number} môn. Bỏ chọn một môn để đổi sang môn khác."
       },
       "checks": {
@@ -7242,14 +7253,14 @@
       },
       "keep": {
         "change": "Đổi mã, sinh lại {parts}",
-        "note": "Đề thử đang dùng {from}. Đổi sang {to} giữ nguyên {kept} (câu {keptFirst, number}–{keptLast, number}), chỉ sinh lại {regenerated} (câu {regeneratedFirst, number}–{regeneratedLast, number}). Sinh đề thử mới sinh lại cả bài với hạt giống mới."
+        "note": "Đề thử đang dùng {from}. Đổi sang {to} giữ nguyên {kept} (câu {keptFirst, number}–{keptLast, number}), chỉ sinh lại {regenerated} (câu {regeneratedFirst, number}–{regeneratedLast, number}). Sinh đề thử mới sinh lại cả bài theo cách chọn ngẫu nhiên mới."
       },
       "order": {
         "showOriginal": "Xem thứ tự gốc",
         "showShuffled": "Xem thứ tự đã đảo"
       },
-      "originalOrderNote": "Đang xem thứ tự gốc: câu theo thứ tự bộ giải chọn, phương án theo thứ tự lúc soạn. Đề thật dùng thứ tự đã đảo bằng hạt giống.",
-      "resultMeta": "{questions, number} câu · hạt giống {seed} · {retention} · câu ghi sổ xem trước, không trừ lượt",
+      "originalOrderNote": "Đang xem thứ tự gốc: câu theo thứ tự bộ giải chọn, phương án theo thứ tự lúc soạn. Đề thật dùng thứ tự đã đảo ngẫu nhiên.",
+      "resultMeta": "{questions, number} câu · {retention} · câu ghi sổ xem trước, không trừ lượt",
       "resultTitle": "Đề thử · {label}",
       "retention": "giữ trong {minutes, number} phút{state, select, left { (còn {left, number} phút)} expired { (đã hết hạn)} other {}}",
       "retentionExtended": "gia hạn tới {time}{state, select, left { (còn {left, number} phút)} expired { (đã hết hạn)} other {}}",

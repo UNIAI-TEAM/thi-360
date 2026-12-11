@@ -40,7 +40,7 @@ describe("tab Kiểm tra: lỗi của listingCheck", () => {
     return renderWithProviders(<ExamReviewCheck exam={mapExamDetail(examDetailWire())} onPreview={() => {}} active />);
   };
 
-  it("lỗi hiện ở nhóm Thông tin bán và chặn công bố ở banner tổng, kèm lối sửa", async () => {
+  it("lỗi hiện ở danh sách Lỗi chặn công bố (nguồn Thông tin bán) và không lặp ở khối riêng, kèm lối sửa", async () => {
     renderCheck(
       new FakeServer().on("GET", CHECK_PATH, {
         status: 200,
@@ -51,20 +51,22 @@ describe("tab Kiểm tra: lỗi của listingCheck", () => {
       }),
     );
 
-    const banner = await screen.findByText("Cấu trúc hợp lệ · Thông tin bán có 2 lỗi · Chưa thể công bố");
+    const sticky = await screen.findByTestId("review-sticky-summary");
+    expect(within(sticky).getByText("2 lỗi chặn công bố")).toBeInTheDocument();
     expect(screen.queryByText("Công bố được. Không có lỗi chặn.")).not.toBeInTheDocument();
-    expect(within(banner.closest("div")!).getByRole("link", { name: "Sửa thông tin bán" })).toHaveAttribute(
+    expect(document.getElementById("review-listing")).toBeNull();
+
+    const listingSource = within(screen.getByTestId("findings-source-listing"));
+    expect(listingSource.getByText("Thông tin bán (2)")).toBeInTheDocument();
+    expect(listingSource.getByRole("link", { name: "Sửa thông tin bán" })).toHaveAttribute(
       "href",
       `/exams/${EXAM_ID}/listing?from=review`,
     );
-
-    const group = within(document.getElementById("review-listing")!);
-    expect(group.getByText("2 lỗi")).toBeInTheDocument();
-    expect(group.getByText("Chưa nhập giá bán.")).toBeInTheDocument();
-    expect(group.getByText("Chưa nhập số lượt mỗi lần mua.")).toBeInTheDocument();
+    expect(listingSource.getByText("Chưa nhập giá bán.")).toBeInTheDocument();
+    expect(listingSource.getByText("Chưa nhập số lượt mỗi lần mua.")).toBeInTheDocument();
   });
 
-  it("lỗi cấu hình đứng trước: banner nêu lỗi cấu hình, nhóm Thông tin bán vẫn báo lỗi của nó", async () => {
+  it("lỗi cấu trúc và lỗi thông tin bán gộp vào cùng danh sách Lỗi chặn công bố, nhóm theo nguồn", async () => {
     renderCheck(
       new FakeServer().on("GET", CHECK_PATH, {
         status: 200,
@@ -81,8 +83,10 @@ describe("tab Kiểm tra: lỗi của listingCheck", () => {
         },
       }),
     );
-    expect(await screen.findByText("Cấu trúc có 1 lỗi · Thông tin bán có 1 lỗi · Chưa thể công bố")).toBeInTheDocument();
-    expect(within(document.getElementById("review-listing")!).getByText("Chưa có mô tả.")).toBeInTheDocument();
+    expect(await screen.findByText("2 lỗi chặn công bố")).toBeInTheDocument();
+    expect(within(screen.getByTestId("findings-source-structure")).getByText("Cấu trúc (1)")).toBeInTheDocument();
+    expect(within(screen.getByTestId("findings-source-listing")).getByText("Chưa có mô tả.")).toBeInTheDocument();
+    expect(document.getElementById("review-listing")).toBeNull();
   });
 
   it("máy chủ không tính được nhóm: hiện lỗi kèm Thử lại, bấm thì tải lại kết quả; các nhóm khác vẫn dùng được", async () => {

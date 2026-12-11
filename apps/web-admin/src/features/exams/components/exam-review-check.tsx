@@ -5,9 +5,11 @@ import {
   Badge,
   Button,
   Card,
+  cn,
   CollapsibleChevron,
   EmptyState,
   ExpandablePanel,
+  focusRing,
   IconButton,
   ListCard,
   LiveStatus,
@@ -20,14 +22,47 @@ import {
   TabsTrigger,
   type TableCards,
 } from "@thi360/ui";
-import { ArrowRight, ClipboardCheck, Eye, Info, LoaderCircle, RefreshCw, SearchCheck, TriangleAlert } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowRight,
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  ClipboardCheck,
+  Eye,
+  Info,
+  LoaderCircle,
+  RefreshCw,
+  SearchCheck,
+  TriangleAlert,
+} from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
-import { createContext, Fragment, type RefObject, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type CSSProperties,
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
-import { EXTENDED_CHECK_TIME_LIMIT_SECONDS } from "../check";
+import {
+  collectCheckIssues,
+  EXTENDED_CHECK_TIME_LIMIT_SECONDS,
+  groupIssues,
+  type IssueGrouping,
+  splitBySeverity,
+} from "../check";
 import { formatDisplayScore } from "../display-number";
 import { withFromReview } from "../editor-tabs";
+import { useExamStructure } from "../queries";
 import { type DeepCheck, examSetupFingerprint, useDeepCheck, useExamCheck, useRunExamCheck } from "../review-queries";
 import type {
   BlockCheck,
@@ -38,6 +73,16 @@ import type {
   PathSelectionCheck,
 } from "../review-types";
 import type { ExamDetail } from "../types";
+import { ExamEditorActions } from "./exam-editor-actions";
+import {
+  CHECK_HIGHLIGHT_CLASSES,
+  CHECK_SCROLL_MARGIN_CLASS,
+  CollapsibleCheckSection,
+  scrollToCheckTarget,
+  useCheckHighlight,
+} from "./exam-review-collapsible";
+import { computeFindingsAttention, ExamReviewFindings } from "./exam-review-findings";
+import { listingErrorCount, listingWarningCount } from "./exam-review-listing";
 import {
   BLOCK_RESULT_TONE,
   domId,
@@ -53,9 +98,13 @@ import {
   useLookup,
   usePathNode,
 } from "./exam-review-shared";
-import { ListingCheckSection, ManualGradingSection } from "./exam-review-listing";
-import { ExamEditorActions } from "./exam-editor-actions";
-import { ExamReviewFindings } from "./exam-review-findings";
+
+export type CheckJumpTarget = "first-error" | "unconfirmed" | "listing" | "paths" | "stale" | "empty";
+
+export interface CheckJumpRequest {
+  target: CheckJumpTarget;
+  nonce: number;
+}
 
 interface ExamReviewCheckProps {
   exam: ExamDetail;
@@ -67,6 +116,13 @@ interface ExamReviewCheckProps {
   autoRecheck?: boolean;
   onAutoRecheckStarted?: () => void;
   onBusyChange?: (busy: boolean) => void;
+  /** Yêu cầu nhảy tới vị trí lỗi từ thanh công cụ (ví dụ bấm lý do khoá nút Công bố). */
+  jumpRequest?: CheckJumpRequest | null;
+}
+
+function countBlockingErrors(result: ExamCheckResult): number {
+  const { errors } = splitBySeverity(collectCheckIssues(result));
+  return errors.length + listingErrorCount(result.listingCheck);
 }
 
 export function ExamReviewCheck({
@@ -76,6 +132,7 @@ export function ExamReviewCheck({
   autoRecheck = false,
   onAutoRecheckStarted,
   onBusyChange,
+  jumpRequest = null,
 }: ExamReviewCheckProps) {
   const t = useTranslations("exams.review");
   // Tránh `GET /check` chạy song song và ghi đè kết quả mới của `POST /check` khi vào từ `?recheck=1`.
@@ -84,8 +141,10 @@ export function ExamReviewCheck({
   const runCheck = useRunExamCheck(exam.id);
   const [liveMessage, setLiveMessage] = useState("");
   const blocksRef = useRef<HTMLHeadingElement>(null);
+  const emptyRunRef = useRef<HTMLButtonElement>(null);
   const [blockTab, setBlockTab] = useState<string | null>(null);
   const [blocksOpen, setBlocksOpen] = useState(false);
+  const [focusFirstErrorNonce, setFocusFirstErrorNonce] = useState(0);
   const autoRecheckStartedRef = useRef(false);
 
   const announceDone = (result: ExamCheckResult) => {
@@ -94,6 +153,14 @@ export function ExamReviewCheck({
       t("live.done", { valid: count("VALID"), invalid: count("INVALID"), unconfirmed: count("UNCONFIRMED") }),
     );
   };
+
+  const handleCheckSuccess = (result: ExamCheckResult) => {
+    announceDone(result);
+    if (countBlockingErrors(result) > 0) {
+      setFocusFirstErrorNonce((value) => value + 1);
+    }
+  };
+
   const deep = useDeepCheck(exam.id, examSetupFingerprint(exam), { active, onDone: announceDone });
   // Kiểm tra kỹ đang chạy hay vừa lỗi thì thông báo theo trạng thái; còn lại là câu của lần chạy gần nhất.
   const announcement =
@@ -103,7 +170,7 @@ export function ExamReviewCheck({
     setLiveMessage(t("live.running"));
     runCheck.mutate(
       {},
-      { onSuccess: announceDone, onError: () => setLiveMessage(t("runError")) },
+      { onSuccess: handleCheckSuccess, onError: () => setLiveMessage(t("runError")) },
     );
   }
 
@@ -119,7 +186,7 @@ export function ExamReviewCheck({
     runCheck.mutate(
       {},
       {
-        onSuccess: announceDone,
+        onSuccess: handleCheckSuccess,
         onError: () => setLiveMessage(t("runError")),
         onSettled: () => setPendingAutoRecheck(false),
       },
@@ -127,13 +194,23 @@ export function ExamReviewCheck({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRecheck]);
 
+  useEffect(() => {
+    if (!active || !jumpRequest || jumpRequest.target !== "empty" || checkQuery.data) return;
+    const button = emptyRunRef.current;
+    if (!button) return;
+    scrollToCheckTarget(button, "center");
+    button.focus({ preventScroll: true });
+  }, [active, jumpRequest, checkQuery.data]);
+
   function showOverlap(pathId: string) {
     flushSync(() => {
       setBlocksOpen(true);
       setBlockTab(pathId);
     });
-    blocksRef.current?.scrollIntoView({ block: "start" });
-    blocksRef.current?.focus();
+    if (blocksRef.current) {
+      scrollToCheckTarget(blocksRef.current, "start");
+      blocksRef.current.focus({ preventScroll: true });
+    }
   }
 
   let body;
@@ -163,14 +240,14 @@ export function ExamReviewCheck({
     );
   } else if (!checkQuery.data) {
     body = (
-      <Card>
+      <Card id="review-check-empty">
         <EmptyState
           headingLevel={2}
           icon={<ClipboardCheck />}
           title={t("emptyTitle")}
           description={t("emptyDescription")}
           action={
-            <Button onClick={() => run()} loading={runCheck.isPending}>
+            <Button ref={emptyRunRef} onClick={() => run()} loading={runCheck.isPending}>
               <ClipboardCheck />
               {t("run")}
             </Button>
@@ -198,6 +275,9 @@ export function ExamReviewCheck({
         blocksOpen={blocksOpen}
         onBlocksOpenChange={setBlocksOpen}
         showActions={active}
+        focusFirstErrorNonce={focusFirstErrorNonce}
+        jumpRequest={active ? jumpRequest : null}
+        onAnnounce={setLiveMessage}
       />
     );
   }
@@ -229,7 +309,12 @@ interface CheckResultViewProps {
   onBlocksOpenChange: (open: boolean) => void;
   /** Nút Kiểm tra lại nằm ở hàng tiêu đề của bài, chỉ khi tab Kiểm tra đang mở. */
   showActions: boolean;
+  focusFirstErrorNonce: number;
+  jumpRequest: CheckJumpRequest | null;
+  onAnnounce: (message: string) => void;
 }
+
+type SectionKey = "warnings" | "listing" | "sectionStates" | "unitTable" | "paths" | "groups" | `selection:${string}`;
 
 function CheckResultView({
   exam,
@@ -248,8 +333,102 @@ function CheckResultView({
   blocksOpen,
   onBlocksOpenChange,
   showActions,
+  focusFirstErrorNonce,
+  jumpRequest,
+  onAnnounce,
 }: CheckResultViewProps) {
   const t = useTranslations("exams.review");
+  const structure = useExamStructure(exam.id);
+  const combinations = useMemo(() => structure.data?.combinations ?? [], [structure.data?.combinations]);
+  const highlight = useCheckHighlight();
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const summaryBarRef = useRef<HTMLDivElement>(null);
+  const staleNoticeRef = useRef<HTMLDivElement>(null);
+  const errorsSectionRef = useRef<HTMLElement>(null);
+  const errorsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const unconfirmedSectionRef = useRef<HTMLElement>(null);
+  const unconfirmedHeadingRef = useRef<HTMLHeadingElement>(null);
+  const warningsSectionRef = useRef<HTMLElement>(null);
+  const warningsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const listingSectionRef = useRef<HTMLElement>(null);
+  const listingHeadingRef = useRef<HTMLHeadingElement>(null);
+  const sectionStatesSectionRef = useRef<HTMLElement>(null);
+  const sectionStatesHeadingRef = useRef<HTMLHeadingElement>(null);
+  const unitTableSectionRef = useRef<HTMLElement>(null);
+  const unitTableHeadingRef = useRef<HTMLHeadingElement>(null);
+  const pathsSectionRef = useRef<HTMLElement>(null);
+  const pathsHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  const [prevResult, setPrevResult] = useState(result);
+  const [manualOpen, setManualOpen] = useState<Partial<Record<SectionKey, boolean>>>({});
+  const [grouping, setGrouping] = useState<IssueGrouping>("subject");
+  const [summaryHeight, setSummaryHeight] = useState(0);
+  const [activeErrorKey, setActiveErrorKey] = useState<string | null>(null);
+  const activeErrorKeyRef = useRef<string | null>(null);
+
+  if (prevResult !== result) {
+    setPrevResult(result);
+    setManualOpen({});
+    setActiveErrorKey(null);
+  }
+
+  useEffect(() => {
+    activeErrorKeyRef.current = activeErrorKey;
+  }, [activeErrorKey]);
+
+  useEffect(() => {
+    const el = summaryBarRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const updateHeight = () => setSummaryHeight(Math.ceil(el.getBoundingClientRect().height));
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const {
+    errors,
+    unconfirmed,
+    warnings,
+    states,
+    sectionStatesAllPassed,
+    unitTableAllPassed,
+  } = useMemo(() => computeFindingsAttention(exam, result, combinations), [exam, result, combinations]);
+
+  const orderedBlockingErrorKeys = useMemo(() => {
+    const keys: string[] = [];
+    const seen = new Set<string>();
+    const push = (key: string) => {
+      if (seen.has(key)) return;
+      seen.add(key);
+      keys.push(key);
+    };
+    for (const group of groupIssues(errors, grouping)) {
+      for (const issue of group.issues) {
+        push(`structure:${issue.key}`);
+      }
+    }
+    for (const issue of result.listingCheck?.issues ?? []) {
+      if (issue.severity === "ERROR") {
+        push(`listing:${issue.key}`);
+      }
+    }
+    return keys;
+  }, [errors, grouping, result.listingCheck]);
+
+  const listingErrors = listingErrorCount(result.listingCheck);
+  const listingWarnings = listingWarningCount(result.listingCheck);
+  const listingUnchecked = result.listingCheck == null;
+  const totalErrors = orderedBlockingErrorKeys.length;
+  const activeErrorIndex = activeErrorKey ? orderedBlockingErrorKeys.indexOf(activeErrorKey) : -1;
+  const totalWarnings = warnings.length + listingWarnings;
+
+  const scrollMarginStyle = {
+    "--review-summary-height": `${summaryHeight}px`,
+    "--review-scroll-margin": `calc(var(--review-sticky-top, 0px) + ${summaryHeight}px + 16px)`,
+  } as CSSProperties;
+
   const stale = result.stale || exam.check.status === "NEEDS_RECHECK";
   const deepRunning = deep.phase === "running";
   // Chưa xác nhận được ở cả đường lẫn từng cách chọn môn (đường Không hợp lệ vẫn có thể còn cách chọn chưa xác nhận).
@@ -258,8 +437,134 @@ function CheckResultView({
   );
   const hasNotice = stale || runFailed || (hasUnconfirmed && !deepRunning);
 
+  const validPaths = result.paths.filter((path) => path.result === "VALID").length;
+  const pathsAllPassed =
+    result.paths.length > 0 && result.paths.every((path) => path.result === "VALID" && path.issues.length === 0);
+  const groupsAllPassed = result.groups.length > 0 && result.groups.every((group) => group.status === "PASS");
+  const checkedSubjects = states?.filter((item) => item.state === "CHECKED").length ?? 0;
+
+  const warningsOpen = manualOpen.warnings ?? false;
+  const listingOpen = manualOpen.listing ?? false;
+  const sectionStatesOpen = manualOpen.sectionStates ?? !sectionStatesAllPassed;
+  const unitTableOpen = manualOpen.unitTable ?? !unitTableAllPassed;
+  const pathsOpen = manualOpen.paths ?? !pathsAllPassed;
+  const groupsOpen = manualOpen.groups ?? !groupsAllPassed;
+
+  const setOpenFor = (key: SectionKey, open: boolean) => {
+    setManualOpen((current) => ({ ...current, [key]: open }));
+  };
+
+  const focusSection = (
+    sectionEl: HTMLElement | null,
+    focusEl: HTMLElement | null,
+  ) => {
+    const scrollTarget = sectionEl ?? focusEl;
+    if (!scrollTarget) return;
+    scrollToCheckTarget(scrollTarget, "start");
+    (focusEl ?? scrollTarget).focus({ preventScroll: true });
+    highlight(scrollTarget);
+  };
+
+  const focusBlockingErrorAt = useCallback(
+    (index: number) => {
+      if (orderedBlockingErrorKeys.length === 0) return;
+      const safeIndex =
+        ((index % orderedBlockingErrorKeys.length) + orderedBlockingErrorKeys.length) %
+        orderedBlockingErrorKeys.length;
+      const targetKey = orderedBlockingErrorKeys[safeIndex]!;
+      const items = rootRef.current?.querySelectorAll<HTMLElement>("[data-blocking-error-item]") ?? [];
+      let target: HTMLElement | null = null;
+      for (const item of items) {
+        if (item.dataset.blockingErrorItem === targetKey) {
+          target = item;
+          break;
+        }
+      }
+      if (!target) return;
+      activeErrorKeyRef.current = targetKey;
+      setActiveErrorKey(targetKey);
+      scrollToCheckTarget(target, "center");
+      target.focus({ preventScroll: true });
+      highlight(target);
+      onAnnounce(t("stickySummary.errorPositionLive", { current: safeIndex + 1, total: orderedBlockingErrorKeys.length }));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orderedBlockingErrorKeys, t, onAnnounce],
+  );
+
+  const handleNextError = () => {
+    const currentKey = activeErrorKeyRef.current;
+    const currentIndex = currentKey ? orderedBlockingErrorKeys.indexOf(currentKey) : -1;
+    focusBlockingErrorAt(currentIndex + 1);
+  };
+
+  const jumpTo = (target: "errors" | "unconfirmed" | "warnings" | "sectionStates" | "paths" | "listing" | "stale") => {
+    if (target === "errors") {
+      focusSection(errorsSectionRef.current, errorsHeadingRef.current);
+      return;
+    }
+    if (target === "unconfirmed") {
+      focusSection(unconfirmedSectionRef.current, unconfirmedHeadingRef.current);
+      return;
+    }
+    if (target === "warnings") {
+      flushSync(() => setOpenFor("warnings", true));
+      focusSection(warningsSectionRef.current, warningsHeadingRef.current);
+      return;
+    }
+    if (target === "sectionStates") {
+      flushSync(() => setOpenFor("sectionStates", true));
+      focusSection(sectionStatesSectionRef.current, sectionStatesHeadingRef.current);
+      return;
+    }
+    if (target === "paths") {
+      flushSync(() => setOpenFor("paths", true));
+      focusSection(pathsSectionRef.current, pathsHeadingRef.current);
+      return;
+    }
+    if (target === "listing") {
+      if (listingErrors > 0) {
+        focusSection(errorsSectionRef.current, errorsHeadingRef.current);
+      } else {
+        flushSync(() => setOpenFor("listing", true));
+        focusSection(listingSectionRef.current, listingHeadingRef.current ?? listingSectionRef.current);
+      }
+      return;
+    }
+    if (target === "stale") {
+      focusSection(staleNoticeRef.current, staleNoticeRef.current);
+    }
+  };
+
+  // Sau khi bấm Kiểm tra và có lỗi chặn → tự cuộn tới lỗi đầu tiên và đặt focus; không lỗi → không cuộn.
+  useEffect(() => {
+    if (focusFirstErrorNonce <= 0 || totalErrors === 0) return;
+    focusBlockingErrorAt(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusFirstErrorNonce]);
+
+  // Xử lý yêu cầu nhảy từ lý do khoá nút Công bố.
+  const handledJumpNonceRef = useRef(0);
+  useEffect(() => {
+    if (!jumpRequest || jumpRequest.nonce <= handledJumpNonceRef.current) return;
+    handledJumpNonceRef.current = jumpRequest.nonce;
+    if (jumpRequest.target === "first-error" && totalErrors > 0) {
+      focusBlockingErrorAt(0);
+    } else if (jumpRequest.target === "unconfirmed") {
+      jumpTo("unconfirmed");
+    } else if (jumpRequest.target === "listing") {
+      jumpTo("listing");
+    } else if (jumpRequest.target === "paths") {
+      jumpTo("paths");
+    } else if (jumpRequest.target === "stale") {
+      if (totalErrors > 0) focusBlockingErrorAt(0);
+      else jumpTo("stale");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpRequest]);
+
   return (
-    <>
+    <div ref={rootRef} data-testid="review-check-root" style={scrollMarginStyle} className="flex flex-col gap-5">
       {showActions && (
         <ExamEditorActions>
           {hasUnconfirmed && (
@@ -280,29 +585,141 @@ function CheckResultView({
           </Button>
         </ExamEditorActions>
       )}
+
+      {/* Thanh tóm tắt dính ở đầu vùng kết quả — thay thế dòng tóm tắt cũ */}
+      <div
+        ref={summaryBarRef}
+        role="region"
+        data-testid="review-sticky-summary"
+        aria-label={t("stickySummary.label")}
+        className="sticky top-[var(--review-sticky-top,0px)] z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface/95 px-3 py-2.5 shadow-xs backdrop-blur-xs sm:px-4"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {totalErrors > 0 ? (
+            <SummaryChip tone="danger" onClick={() => jumpTo("errors")}>
+              <CircleX aria-hidden className="size-3.5 shrink-0" />
+              <span>{t("stickySummary.blockingErrors", { count: totalErrors })}</span>
+            </SummaryChip>
+          ) : stale ? (
+            <SummaryChip tone="warning" onClick={() => jumpTo("stale")}>
+              <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+              <span>{t("needsRecheckChip")}</span>
+            </SummaryChip>
+          ) : listingUnchecked ? (
+            <SummaryChip tone="warning" onClick={() => jumpTo("listing")}>
+              <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+              <span>{t("stickySummary.listingUnchecked")}</span>
+            </SummaryChip>
+          ) : unconfirmed.length === 0 ? (
+            <StatusChip tone="success">{t("stickySummary.passed")}</StatusChip>
+          ) : null}
+
+          {unconfirmed.length > 0 && (
+            <SummaryChip tone="warning" onClick={() => jumpTo("unconfirmed")}>
+              <CircleHelp aria-hidden className="size-3.5 shrink-0" />
+              <span>{t("stickySummary.unconfirmed", { count: unconfirmed.length })}</span>
+            </SummaryChip>
+          )}
+
+          {totalWarnings > 0 && (
+            <SummaryChip tone="warning" onClick={() => jumpTo("warnings")}>
+              <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+              <span>{t("stickySummary.warnings", { count: totalWarnings })}</span>
+            </SummaryChip>
+          )}
+
+          {states && states.length > 0 && (
+            <SummaryChip
+              tone={checkedSubjects === states.length ? "success" : "neutral"}
+              onClick={() => jumpTo("sectionStates")}
+            >
+              {checkedSubjects === states.length && <CircleCheck aria-hidden className="size-3.5 shrink-0" />}
+              <span>{t("stickySummary.subjects", { checked: checkedSubjects, total: states.length })}</span>
+            </SummaryChip>
+          )}
+
+          {result.paths.length > 0 && (
+            <SummaryChip
+              tone={validPaths === result.paths.length ? "success" : "neutral"}
+              onClick={() => jumpTo("paths")}
+            >
+              {validPaths === result.paths.length && <CircleCheck aria-hidden className="size-3.5 shrink-0" />}
+              <span>{t("stickySummary.paths", { valid: validPaths, total: result.paths.length })}</span>
+            </SummaryChip>
+          )}
+        </div>
+
+        {totalErrors > 0 && (
+          <div className="flex shrink-0 items-center gap-2">
+            {activeErrorIndex >= 0 && (
+              <span className="text-caption font-medium text-text-muted tabular-nums" aria-hidden="true">
+                {activeErrorIndex + 1}/{totalErrors}
+              </span>
+            )}
+            <Button type="button" variant="secondary" size="sm" onClick={handleNextError}>
+              {t("stickySummary.nextError")}
+              <ArrowDown aria-hidden />
+            </Button>
+          </div>
+        )}
+      </div>
+
       {hasNotice && (
-        <Card padding="md" className="flex flex-col gap-1.5">
-          {stale && (
-            <div className="flex flex-wrap items-start gap-2 text-body text-warning">
-              <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <StatusChip tone="warning">{t("needsRecheckChip")}</StatusChip>
-              <span>{result.invalidReason ? t(`staleReason.${result.invalidReason}`) : t("stale")}</span>
-            </div>
-          )}
-          {runFailed && <p className="text-body text-danger">{t("runError")}</p>}
-          {hasUnconfirmed && !deepRunning && (
-            <p className="flex items-start gap-2 text-body text-text-secondary">
-              <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <span>{t("deep.hint", { seconds: EXTENDED_CHECK_TIME_LIMIT_SECONDS })}</span>
-            </p>
-          )}
-        </Card>
+        <div
+          id="review-stale-notice"
+          ref={staleNoticeRef}
+          tabIndex={-1}
+          className={cn(CHECK_SCROLL_MARGIN_CLASS, "rounded-lg outline-hidden", CHECK_HIGHLIGHT_CLASSES)}
+        >
+          <Card padding="md" className="flex flex-col gap-1.5">
+            {stale && (
+              <div className="flex flex-wrap items-start gap-2 text-body text-warning">
+                <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                <StatusChip tone="warning">{t("needsRecheckChip")}</StatusChip>
+                <span>{result.invalidReason ? t(`staleReason.${result.invalidReason}`) : t("stale")}</span>
+              </div>
+            )}
+            {runFailed && <p className="m-0 text-body text-danger">{t("runError")}</p>}
+            {hasUnconfirmed && !deepRunning && (
+              <p className="m-0 flex items-start gap-2 text-body text-text-secondary">
+                <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+                <span>{t("deep.hint", { seconds: EXTENDED_CHECK_TIME_LIMIT_SECONDS })}</span>
+              </p>
+            )}
+          </Card>
+        </div>
       )}
       <DeepCheckStatus deep={deep} />
 
-      <ExamReviewFindings exam={exam} result={result} onPreview={onPreview} />
-      <ManualGradingSection exam={exam} result={result} />
-      <ListingCheckSection exam={exam} group={result.listingCheck} onReload={onReloadCheck} reloading={reloadingCheck} />
+      <ExamReviewFindings
+        exam={exam}
+        result={result}
+        grouping={grouping}
+        onGroupingChange={setGrouping}
+        onReloadListing={onReloadCheck}
+        reloadingListing={reloadingCheck}
+        warningsOpen={warningsOpen}
+        onWarningsOpenChange={(open) => setOpenFor("warnings", open)}
+        listingOpen={listingOpen}
+        onListingOpenChange={(open) => setOpenFor("listing", open)}
+        sectionStatesOpen={sectionStatesOpen}
+        onSectionStatesOpenChange={(open) => setOpenFor("sectionStates", open)}
+        unitTableOpen={unitTableOpen}
+        onUnitTableOpenChange={(open) => setOpenFor("unitTable", open)}
+        errorsSectionRef={errorsSectionRef}
+        errorsHeadingRef={errorsHeadingRef}
+        unconfirmedSectionRef={unconfirmedSectionRef}
+        unconfirmedHeadingRef={unconfirmedHeadingRef}
+        warningsSectionRef={warningsSectionRef}
+        warningsHeadingRef={warningsHeadingRef}
+        listingSectionRef={listingSectionRef}
+        listingHeadingRef={listingHeadingRef}
+        sectionStatesSectionRef={sectionStatesSectionRef}
+        sectionStatesHeadingRef={sectionStatesHeadingRef}
+        unitTableSectionRef={unitTableSectionRef}
+        unitTableHeadingRef={unitTableHeadingRef}
+      />
+
       <PathsSection
         exam={exam}
         result={result}
@@ -310,13 +727,38 @@ function CheckResultView({
         deep={deep}
         onPreview={onPreview}
         onShowOverlap={onShowOverlap}
+        allPassed={pathsAllPassed}
+        open={pathsOpen}
+        onOpenChange={(open) => setOpenFor("paths", open)}
+        headingRef={pathsHeadingRef}
+        sectionRef={pathsSectionRef}
       />
       {result.paths
         .filter((path) => path.selections.length > 0)
-        .map((path) => (
-          <SelectionsSection key={path.pathId} exam={exam} path={path} />
-        ))}
-      <GroupsSection exam={exam} result={result} />
+        .map((path) => {
+          const selectionKey: SectionKey = `selection:${path.pathId}`;
+          const selectionAllPassed = path.selections.every(
+            (selection) => selection.result === "VALID" && selection.issues.length === 0,
+          );
+          const selectionOpen = manualOpen[selectionKey] ?? !selectionAllPassed;
+          return (
+            <SelectionsSection
+              key={path.pathId}
+              exam={exam}
+              path={path}
+              allPassed={selectionAllPassed}
+              open={selectionOpen}
+              onOpenChange={(open) => setOpenFor(selectionKey, open)}
+            />
+          );
+        })}
+      <GroupsSection
+        exam={exam}
+        result={result}
+        allPassed={groupsAllPassed}
+        open={groupsOpen}
+        onOpenChange={(open) => setOpenFor("groups", open)}
+      />
       <BlocksSection
         exam={exam}
         result={result}
@@ -334,7 +776,38 @@ function CheckResultView({
           {t("toPreview")}
         </Button>
       </div>
-    </>
+    </div>
+  );
+}
+
+const SUMMARY_CHIP_TONES = {
+  danger: "border-danger/40 bg-danger-bg text-danger hover:border-danger/70",
+  warning: "border-warning/40 bg-warning-bg text-warning hover:border-warning/70",
+  success: "border-success/35 bg-success-bg text-success hover:border-success/65",
+  neutral: "border-border bg-subtle text-text-secondary hover:border-border-strong hover:text-text",
+} as const;
+
+function SummaryChip({
+  tone,
+  onClick,
+  children,
+}: {
+  tone: keyof typeof SUMMARY_CHIP_TONES;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-caption font-semibold whitespace-nowrap tabular-nums press-scale",
+        SUMMARY_CHIP_TONES[tone],
+        focusRing,
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -350,8 +823,8 @@ function DeepCheckStatus({ deep }: { deep: DeepCheck }) {
           className="mt-0.5 size-5 shrink-0 animate-spin text-text-secondary motion-reduce:animate-[spin_6s_linear_infinite]"
         />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="font-semibold text-text">{t("running.title")}</p>
-          <p className="text-body text-text-secondary">
+          <p className="m-0 font-semibold text-text">{t("running.title")}</p>
+          <p className="m-0 text-body text-text-secondary">
             {t("running.description", { seconds: EXTENDED_CHECK_TIME_LIMIT_SECONDS })}
           </p>
         </div>
@@ -363,8 +836,8 @@ function DeepCheckStatus({ deep }: { deep: DeepCheck }) {
       <div className="flex min-w-0 items-start gap-3">
         <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-danger" />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="font-semibold text-text">{t("failed.title")}</p>
-          <p className="text-body text-text-secondary">
+          <p className="m-0 font-semibold text-text">{t("failed.title")}</p>
+          <p className="m-0 text-body text-text-secondary">
             {t(deep.errorCode === "CHECK_RUN_ABANDONED" ? "failed.abandoned" : "failed.generic")}
           </p>
         </div>
@@ -377,9 +850,22 @@ function DeepCheckStatus({ deep }: { deep: DeepCheck }) {
   );
 }
 
-function SelectionsSection({ exam, path }: { exam: ExamDetail; path: PathCheck }) {
+function SelectionsSection({
+  exam,
+  path,
+  allPassed,
+  open,
+  onOpenChange,
+}: {
+  exam: ExamDetail;
+  path: PathCheck;
+  allPassed: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const t = useTranslations("exams.review.selections");
   const tReview = useTranslations("exams.review");
+  const tFindings = useTranslations("exams.review.findings");
   const lookup = useLookup();
   const issueNode = useIssueNode(exam, true);
   const pathNode = usePathNode(exam.id);
@@ -432,38 +918,47 @@ function SelectionsSection({ exam, path }: { exam: ExamDetail; path: PathCheck }
   }, [t, tReview, lookup, issueNode]);
 
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-3">
-      <div>
-        <h2 id={titleId} className="text-h3 font-bold text-text">
-          {richNodes(t, "title", { path: pathNode(path) })}
-        </h2>
-        <p className="text-body text-text-muted">
-          {t("summary", {
-            total: path.selections.length,
-            valid: tally("VALID"),
-            invalid: tally("INVALID"),
-            unconfirmed: tally("UNCONFIRMED"),
-          })}
-        </p>
-        {option?.chooseSubjects && counts.length > 0 && (
-          <p className="flex items-start gap-2 text-body text-text-muted">
-            <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-            {t("rule", { choose: option.chooseSubjects, high: Math.max(...counts), low: Math.min(...counts) })}
+    <CollapsibleCheckSection
+      id={`review-selections-section-${path.pathId}`}
+      titleId={titleId}
+      tone={allPassed ? "success" : "neutral"}
+      title={richNodes(t, "title", { path: pathNode(path) })}
+      summary={allPassed ? t("allValidSummary", { count: path.selections.length }) : undefined}
+      open={open}
+      onOpenChange={onOpenChange}
+      expandLabel={tFindings("viewDetails")}
+      collapseLabel={tFindings("collapseDetails")}
+    >
+      <div className="flex flex-col gap-3">
+        <div>
+          <p className="m-0 text-body text-text-muted">
+            {t("summary", {
+              total: path.selections.length,
+              valid: tally("VALID"),
+              invalid: tally("INVALID"),
+              unconfirmed: tally("UNCONFIRMED"),
+            })}
           </p>
-        )}
+          {option?.chooseSubjects && counts.length > 0 && (
+            <p className="mt-1 mb-0 flex items-start gap-2 text-body text-text-muted">
+              <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+              {t("rule", { choose: option.chooseSubjects, high: Math.max(...counts), low: Math.min(...counts) })}
+            </p>
+          )}
+        </div>
+        <Card padding="none" className="overflow-hidden border-0 shadow-none">
+          <Table
+            aria-label={t("tableLabel")}
+            aria-labelledby={titleId}
+            columns={columns}
+            data={path.selections}
+            getRowId={(selection) => `${selection.subjectCodes.join("+")}:${selection.counts.join("/")}`}
+            empty={<EmptyState headingLevel={3} title={t("empty")} />}
+            cards={cards}
+          />
+        </Card>
       </div>
-      <Card padding="none" className="overflow-hidden">
-        <Table
-          aria-label={t("tableLabel")}
-          aria-labelledby={titleId}
-          columns={columns}
-          data={path.selections}
-          getRowId={(selection) => `${selection.subjectCodes.join("+")}:${selection.counts.join("/")}`}
-          empty={<EmptyState headingLevel={3} title={t("empty")} />}
-          cards={cards}
-        />
-      </Card>
-    </section>
+    </CollapsibleCheckSection>
   );
 }
 
@@ -570,6 +1065,11 @@ function PathsSection({
   deep,
   onPreview,
   onShowOverlap,
+  allPassed,
+  open,
+  onOpenChange,
+  headingRef,
+  sectionRef,
 }: {
   exam: ExamDetail;
   result: ExamCheckResult;
@@ -577,8 +1077,14 @@ function PathsSection({
   deep: DeepCheck;
   onPreview: (pathId: string | null) => void;
   onShowOverlap: (pathId: string) => void;
+  allPassed: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+  sectionRef?: RefObject<HTMLElement | null>;
 }) {
   const t = useTranslations("exams.review");
+  const tFindings = useTranslations("exams.review.findings");
   const pathNode = usePathNode(exam.id);
   const pathSub = usePathSub();
   const issueNode = useIssueNode(exam, true);
@@ -665,31 +1171,53 @@ function PathsSection({
   }, [t, pathNode, pathSub, issueNode, partsList]);
 
   return (
-    <section aria-labelledby="review-paths-title" className="flex flex-col gap-3">
-      <div>
-        <h2 id="review-paths-title" className="text-h3 font-bold text-text">
-          {t("paths.title")}
-        </h2>
-        <p className="text-body text-text-muted">{t("paths.description")}</p>
+    <CollapsibleCheckSection
+      id="review-paths"
+      titleId="review-paths-title"
+      tone={allPassed ? "success" : "neutral"}
+      title={t("paths.title")}
+      summary={allPassed ? t("paths.allValidSummary", { count: result.paths.length }) : undefined}
+      open={open}
+      onOpenChange={onOpenChange}
+      expandLabel={tFindings("viewDetails")}
+      collapseLabel={tFindings("collapseDetails")}
+      headingRef={headingRef}
+      sectionRef={sectionRef}
+    >
+      <div className="flex flex-col gap-3">
+        <p className="m-0 text-body text-text-muted">{t("paths.description")}</p>
+        <Card padding="none" className="overflow-hidden border-0 shadow-none">
+          <PathActionsContext value={actionsValue}>
+            <Table
+              aria-label={t("paths.tableLabel", { count: result.paths.length })}
+              columns={columns}
+              data={result.paths}
+              getRowId={(path) => path.pathId}
+              empty={<EmptyState headingLevel={3} title={t("paths.empty")} />}
+              cards={cards}
+            />
+          </PathActionsContext>
+        </Card>
       </div>
-      <Card padding="none" className="overflow-hidden">
-        <PathActionsContext value={actionsValue}>
-          <Table
-            aria-label={t("paths.tableLabel", { count: result.paths.length })}
-            columns={columns}
-            data={result.paths}
-            getRowId={(path) => path.pathId}
-            empty={<EmptyState headingLevel={3} title={t("paths.empty")} />}
-            cards={cards}
-          />
-        </PathActionsContext>
-      </Card>
-    </section>
+    </CollapsibleCheckSection>
   );
 }
 
-function GroupsSection({ exam, result }: { exam: ExamDetail; result: ExamCheckResult }) {
+function GroupsSection({
+  exam,
+  result,
+  allPassed,
+  open,
+  onOpenChange,
+}: {
+  exam: ExamDetail;
+  result: ExamCheckResult;
+  allPassed: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const t = useTranslations("exams.review");
+  const tFindings = useTranslations("exams.review.findings");
   const format = useFormatter();
   const issueWithPath = useIssueWithPath(result.paths, exam, true);
   const first = result.paths[0];
@@ -706,11 +1234,18 @@ function GroupsSection({ exam, result }: { exam: ExamDetail; result: ExamCheckRe
     });
 
   return (
-    <section aria-labelledby="review-groups-title" className="flex flex-col gap-3">
-      <h2 id="review-groups-title" className="text-h3 font-bold text-text">
-        {t("groups.title")}
-      </h2>
-      <ul className="@container grid grid-cols-[repeat(auto-fill,minmax(min(22rem,100%),1fr))] gap-3">
+    <CollapsibleCheckSection
+      id="review-groups"
+      titleId="review-groups-title"
+      tone={allPassed ? "success" : "neutral"}
+      title={t("groups.title")}
+      summary={allPassed ? t("groups.allValidSummary", { count: result.groups.length }) : undefined}
+      open={open}
+      onOpenChange={onOpenChange}
+      expandLabel={tFindings("viewDetails")}
+      collapseLabel={tFindings("collapseDetails")}
+    >
+      <ul className="@container m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(22rem,100%),1fr))] gap-3 p-0">
         {result.groups.map((group) => {
           const tone: PathCheckResult =
             group.status === "PASS" ? "VALID" : group.status === "FAIL" ? "INVALID" : "UNCONFIRMED";
@@ -726,18 +1261,18 @@ function GroupsSection({ exam, result }: { exam: ExamDetail; result: ExamCheckRe
                     {group.status === "PASS" ? t("groups.passed") : t("groups.issues", { count: group.issues.length })}
                   </StatusChip>
                 </div>
-                <p className="text-body text-text-secondary">
+                <p className="m-0 text-body text-text-secondary">
                   {group.issues.length ? issueWithPath(group.issues[0]!) : passText(group)}
                 </p>
                 {group.issues.length > 1 && (
-                  <p className="text-caption text-text-muted">{t("moreIssues", { count: group.issues.length - 1 })}</p>
+                  <p className="m-0 text-caption text-text-muted">{t("moreIssues", { count: group.issues.length - 1 })}</p>
                 )}
               </div>
             </li>
           );
         })}
       </ul>
-    </section>
+    </CollapsibleCheckSection>
   );
 }
 
@@ -771,7 +1306,7 @@ function BlocksSection({
             id="review-blocks-title"
             ref={headingRef}
             tabIndex={-1}
-            className="text-h3 font-bold text-text outline-hidden"
+            className={cn(CHECK_SCROLL_MARGIN_CLASS, "text-h3 font-bold text-text outline-hidden")}
           >
             {t("blocks.title")}
           </h2>

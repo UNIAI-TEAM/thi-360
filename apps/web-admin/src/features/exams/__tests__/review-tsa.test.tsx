@@ -178,8 +178,8 @@ function renderTsaCheck(issues: Record<string, unknown>[], locale?: "en") {
   );
 }
 
-const blockedHeadline = (count: number) =>
-  viMessages.exams.review.findings.blocked.replace("{count, number}", String(count));
+const blockedChipText = (count: number) =>
+  viMessages.exams.review.stickySummary.blockingErrors.replace("{count, number}", String(count));
 
 const MATH_AND_CHEM_ISSUES = [
   {
@@ -225,7 +225,7 @@ describe("AC-1 (TSA AC 51): bước 4 hiện lỗi TSA và điều hướng theo
   it("2 lỗi Toán + 1 lỗi Hóa từ wire qua mapIssue: headline 3 lỗi, đúng 3 dòng và href từng môn/dòng/rowId", async () => {
     renderTsaCheck(MATH_AND_CHEM_ISSUES);
 
-    expect(await screen.findByText(blockedHeadline(3))).toBeInTheDocument();
+    expect(await screen.findByText(blockedChipText(3))).toBeInTheDocument();
     const errors = within(await screen.findByTestId("findings-errors"));
     expect(errors.getByText(byTextContent(MATH_AND_CHEM_ISSUES[0]!.message.vi))).toBeInTheDocument();
     expect(errors.getByText(byTextContent(MATH_AND_CHEM_ISSUES[1]!.message.vi))).toBeInTheDocument();
@@ -381,7 +381,7 @@ describe("AC-1 (TSA AC 51): bước 4 hiện lỗi TSA và điều hướng theo
 
     renderWithProviders(<ExamReviewCheck exam={mapExamDetail(hsaDetail)} onPreview={() => {}} active />);
 
-    expect(await screen.findByText(blockedHeadline(2))).toBeInTheDocument();
+    expect(await screen.findByText(blockedChipText(2))).toBeInTheDocument();
     const errors = within(await screen.findByTestId("findings-errors"));
     expect(errors.getByText("Môn Toán chưa hoàn tất cấu hình.")).toBeInTheDocument();
     expect(errors.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
