@@ -75,7 +75,7 @@ class OrderExpiryServiceUnitTest {
         doReturn(new ApplyResult("00", "Marked failed", null)).when(queryDrService).executeClaimedQuery(p2);
 
         when(expiryRepo.lockOrder(orderId)).thenReturn(new LockedOrder(
-                orderId, "ORD1", OrderState.PENDING_PAYMENT, FIXED_NOW.minusSeconds(60), null, null));
+                orderId, "ORD1", OrderState.PENDING_PAYMENT, FIXED_NOW.minusSeconds(60)));
         when(expiryRepo.lockPayments(orderId)).thenReturn(List.of(
                 new LockedPayment(p1.paymentId(), PaymentState.CREATED, null),
                 new LockedPayment(p2.paymentId(), PaymentState.FAILED, null)));
@@ -160,7 +160,6 @@ class OrderExpiryServiceUnitTest {
     @Test
     void expiresOrderWhenOnlySucceededPaymentIsDuplicateAndReleasesVoucher() {
         UUID orderId = UUID.randomUUID();
-        UUID voucherId = UUID.randomUUID();
         OrderExpiryRepository expiryRepo = mock(OrderExpiryRepository.class);
         QueryDrClaimRepository claimRepo = mock(QueryDrClaimRepository.class);
         QueryDrService queryDrService = mock(QueryDrService.class);
@@ -179,7 +178,7 @@ class OrderExpiryServiceUnitTest {
         when(claimRepo.claimOpenForOrder(eq(orderId), any(), eq(queryDrProps.maxAge()), eq(queryDrProps.cooldown())))
                 .thenReturn(List.of());
         when(expiryRepo.lockOrder(orderId)).thenReturn(new LockedOrder(
-                orderId, "DH261210DUP001", OrderState.PENDING_PAYMENT, FIXED_NOW.minusSeconds(60), null, voucherId));
+                orderId, "DH261210DUP001", OrderState.PENDING_PAYMENT, FIXED_NOW.minusSeconds(60)));
         when(expiryRepo.lockPayments(orderId)).thenReturn(List.of(
                 new LockedPayment(UUID.randomUUID(), PaymentState.SUCCEEDED, LateSuccessReview.REJECTED, true)));
         when(expiryRepo.markExpired(orderId, FIXED_NOW)).thenReturn(1);

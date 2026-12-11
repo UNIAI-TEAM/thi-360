@@ -32,15 +32,6 @@ public class OrderExpiryRepository {
             OrderState state,
             Instant expiresAt
     ) {
-        public LockedOrder(
-                UUID id,
-                String code,
-                OrderState state,
-                Instant expiresAt,
-                UUID ignoredPromo,
-                UUID ignoredVoucher) {
-            this(id, code, state, expiresAt);
-        }
     }
 
     public record LockedPayment(

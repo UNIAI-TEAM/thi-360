@@ -12,7 +12,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -76,25 +75,6 @@ public class FulfillmentService {
 
     public FulfillmentService(
             PurchaseOrderRepository purchaseOrderRepository,
-            PurchaseOrderItemRepository purchaseOrderItemRepository,
-            OrderHistoryRepository orderHistoryRepository,
-            EntitlementGrantService entitlementGrantService,
-            PromotionRedemptionService promotionRedemptionService,
-            RefundProgress refundProgress,
-            AccountDeletionState accountDeletionState,
-            UserDirectory userDirectory,
-            MailQueue mailQueue,
-            AuditRecorder auditRecorder,
-            PlatformTransactionManager transactionManager,
-            Clock clock) {
-        this(purchaseOrderRepository, null, purchaseOrderItemRepository, orderHistoryRepository,
-                entitlementGrantService, promotionRedemptionService, refundProgress, accountDeletionState,
-                userDirectory, mailQueue, auditRecorder, transactionManager, clock);
-    }
-
-    @Autowired
-    public FulfillmentService(
-            PurchaseOrderRepository purchaseOrderRepository,
             PurchaseOrderLineRepository purchaseOrderLineRepository,
             PurchaseOrderItemRepository purchaseOrderItemRepository,
             OrderHistoryRepository orderHistoryRepository,
@@ -108,7 +88,7 @@ public class FulfillmentService {
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
-        this.purchaseOrderLineRepository = purchaseOrderLineRepository;
+        this.purchaseOrderLineRepository = Objects.requireNonNull(purchaseOrderLineRepository);
         this.purchaseOrderItemRepository = Objects.requireNonNull(purchaseOrderItemRepository);
         this.orderHistoryRepository = Objects.requireNonNull(orderHistoryRepository);
         this.entitlementGrantService = Objects.requireNonNull(entitlementGrantService);
@@ -209,9 +189,8 @@ public class FulfillmentService {
             return false;
         }
 
-        List<PurchaseOrderLine> orderLines = purchaseOrderLineRepository == null
-                ? List.of()
-                : purchaseOrderLineRepository.findByOrderIdOrderByPositionAsc(order.getId());
+        List<PurchaseOrderLine> orderLines =
+                purchaseOrderLineRepository.findByOrderIdOrderByPositionAsc(order.getId());
         List<PurchaseOrderItem> items = purchaseOrderItemRepository.findByOrderIdOrderByPositionAsc(order.getId());
         if (items.isEmpty()) {
             throw new IllegalStateException("Order " + order.getCode() + " has no purchase_order_item rows");
@@ -327,7 +306,7 @@ public class FulfillmentService {
             String orderCode, List<PurchaseOrderLine> orderLines, List<PurchaseOrderItem> items) {
         if (orderLines.isEmpty()) {
             return items.stream()
-                    .sorted((a, b) -> compareUuidUnsigned(a.getExamId(), b.getExamId()))
+                    .sorted((a, b) -> EntitlementGrantService.UNSIGNED_UUID_ORDER.compare(a.getExamId(), b.getExamId()))
                     .map(item -> new GrantLine(
                             item.getOrderLineId(),
                             item.getExamId(),
@@ -356,7 +335,7 @@ public class FulfillmentService {
                 lineItems.addAll(unlinkedItems);
                 unlinkedItems.clear();
             }
-            lineItems.sort((a, b) -> compareUuidUnsigned(a.getExamId(), b.getExamId()));
+            lineItems.sort((a, b) -> EntitlementGrantService.UNSIGNED_UUID_ORDER.compare(a.getExamId(), b.getExamId()));
             int attempts = Math.multiplyExact(line.getQuantity(), line.getAttemptsPerUnit());
             for (PurchaseOrderItem item : lineItems) {
                 grantLines.add(new GrantLine(
@@ -372,11 +351,6 @@ public class FulfillmentService {
             throw new IllegalStateException("Order " + orderCode + " has purchase_order_item rows without matching line");
         }
         return grantLines;
-    }
-
-    private static int compareUuidUnsigned(UUID a, UUID b) {
-        int msb = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
-        return msb != 0 ? msb : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
     }
 
     private static String extractErrorMessage(Throwable ex) {
