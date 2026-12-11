@@ -14,6 +14,7 @@ import {
   cn,
   focusRing,
   focusRingInset,
+  formatDateTime,
   useCardMode,
 } from "@thi360/ui";
 import {
@@ -59,7 +60,6 @@ import {
   buildCatalogMap,
   computeActualDuration,
   formatAttemptChoices,
-  formatAttemptDateTime,
   formatScoreValue,
   isKnownEndReason,
   isKnownResultState,
@@ -750,8 +750,8 @@ function LoadedResultContent({
   const formattedChoices = formatAttemptChoices(result.choices, subjectMap, locale, (code) =>
     t(`choiceOptions.${code}`),
   );
-  const startedText = formatAttemptDateTime(result.startedAt);
-  const finishedText = formatAttemptDateTime(result.finishedAt);
+  const startedText = formatDateTime(result.startedAt) || null;
+  const finishedText = formatDateTime(result.finishedAt) || null;
   const durationParts = computeActualDuration(result.startedAt, result.finishedAt);
   const durationText = durationParts
     ? durationParts.kind === "zero"

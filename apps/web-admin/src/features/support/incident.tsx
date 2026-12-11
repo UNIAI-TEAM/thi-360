@@ -11,6 +11,7 @@ import {
   Chip,
   ComboboxMenu,
   ConfirmDialog,
+  DateTimeField,
   DetailHeader,
   EmptyState,
   FormField,
@@ -24,7 +25,9 @@ import {
   Tooltip,
   cn,
   focusRing,
+  isoToVietnamDateTimeLocal,
   toast,
+  vietnamDateTimeLocalToIso,
   type ComboboxOption,
 } from "@thi360/ui";
 import {
@@ -46,10 +49,6 @@ import {
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EventTime, formatEventTime } from "@/features/audit/event-time";
-import {
-  isoToVietnamDatetimeLocal,
-  vietnamDatetimeLocalToIso,
-} from "@/features/promotions/datetime";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { useListBackHref } from "@/lib/list-return";
 import { translateOutageReason } from "./outage-assessment-dialog";
@@ -339,8 +338,8 @@ export function Incident({ id }: { id: string }) {
   const serverScopes = useMemo(() => toDraftScopes(q.data?.scopes), [q.data?.scopes]);
   const serverRevision = incident?.revision ?? 0;
   const serverTitle = incident?.title ?? "";
-  const serverLostAtLocal = isoToVietnamDatetimeLocal(incident?.lostAt);
-  const serverRestoredAtLocal = isoToVietnamDatetimeLocal(incident?.restoredAt);
+  const serverLostAtLocal = isoToVietnamDateTimeLocal(incident?.lostAt);
+  const serverRestoredAtLocal = isoToVietnamDateTimeLocal(incident?.restoredAt);
 
   const syncKey = incident
     ? `${serverRevision}|${serverTitle}|${serverLostAtLocal}|${serverRestoredAtLocal}|${serverScopes.map((s) => s.scopeId).join(",")}`
@@ -350,6 +349,8 @@ export function Incident({ id }: { id: string }) {
   const [titleDraft, setTitleDraft] = useState("");
   const [lostAtDraft, setLostAtDraft] = useState("");
   const [restoredAtDraft, setRestoredAtDraft] = useState("");
+  const [lostAtError, setLostAtError] = useState<string | null>(null);
+  const [restoredAtError, setRestoredAtError] = useState<string | null>(null);
   const [selectedScopes, setSelectedScopes] = useState<DraftScope[]>([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -416,8 +417,8 @@ export function Incident({ id }: { id: string }) {
   const isFaultConfirmed = Boolean(incident.platformFaultConfirmed);
   const editable = canModify && !isClosed;
 
-  const lostAtIso = lostAtDraft ? vietnamDatetimeLocalToIso(lostAtDraft) : null;
-  const restoredAtIso = restoredAtDraft ? vietnamDatetimeLocalToIso(restoredAtDraft) : null;
+  const lostAtIso = lostAtDraft ? vietnamDateTimeLocalToIso(lostAtDraft) : null;
+  const restoredAtIso = restoredAtDraft ? vietnamDateTimeLocalToIso(restoredAtDraft) : null;
   const windowInvalid = Boolean(
     lostAtIso && restoredAtIso && Date.parse(lostAtIso) > Date.parse(restoredAtIso),
   );
@@ -437,6 +438,8 @@ export function Incident({ id }: { id: string }) {
     !saving &&
     isDirty &&
     titleDraft.trim().length > 0 &&
+    !lostAtError &&
+    !restoredAtError &&
     !windowInvalid &&
     !confirmedMissingDetails;
 
@@ -857,13 +860,13 @@ export function Incident({ id }: { id: string }) {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <FormField label={t("incidentLostAtLabel")}>
                     {(fieldProps) => (
-                      <Input
+                      <DateTimeField
                         {...fieldProps}
-                        type="datetime-local"
                         disabled={saving}
                         value={lostAtDraft}
-                        onChange={(e) => {
-                          setLostAtDraft(e.target.value);
+                        onValidityChange={setLostAtError}
+                        onChange={(next) => {
+                          setLostAtDraft(next);
                           setFormError(null);
                         }}
                       />
@@ -875,13 +878,13 @@ export function Incident({ id }: { id: string }) {
                     error={windowInvalid ? t("incidentWindowInvalid") : undefined}
                   >
                     {(fieldProps) => (
-                      <Input
+                      <DateTimeField
                         {...fieldProps}
-                        type="datetime-local"
                         disabled={saving}
                         value={restoredAtDraft}
-                        onChange={(e) => {
-                          setRestoredAtDraft(e.target.value);
+                        onValidityChange={setRestoredAtError}
+                        onChange={(next) => {
+                          setRestoredAtDraft(next);
                           setFormError(null);
                         }}
                       />

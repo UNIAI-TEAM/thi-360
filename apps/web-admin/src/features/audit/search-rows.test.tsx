@@ -34,7 +34,7 @@ const ACTOR_PLATFORM = "d664badc-90d8-452b-b517-e9166b3058d1";
 const ACTOR_USER = "3bfe2b17-c13a-4000-8000-000000000099";
 
 it.each([320, 1280])(
-  "shows readable action labels, HH:mm:ss dd/MM/yyyy time, actor username for every account actor, target, status chips, and focus return at %i",
+  "shows readable action labels, dd/MM/yyyy HH:mm:ss time, actor username for every account actor, target, status chips, and focus return at %i",
   async (width) => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
       new DOMRect(0, 0, width, 600),
@@ -112,15 +112,15 @@ it.each([320, 1280])(
     const secondRow = secondLink.closest(width === 320 ? "li" : "tr")!;
     const thirdRow = thirdLink.closest(width === 320 ? "li" : "tr")!;
 
-    // Thời điểm dạng HH:mm:ss dd/MM/yyyy theo giờ VN, không hiện GMT+07:00
+    // Thời điểm dạng dd/MM/yyyy HH:mm:ss theo giờ VN, không hiện GMT+07:00
     const firstTime = firstRow.querySelector("time");
     expect(firstTime).toHaveAttribute("datetime", items[0]!.occurredAt);
-    expect(firstTime).toHaveTextContent("11:05:09 04/12/2026");
+    expect(firstTime).toHaveTextContent("04/12/2026 11:05:09");
     expect(firstTime?.textContent).not.toContain("GMT+07:00");
 
     const secondTime = secondRow.querySelector("time");
     expect(secondTime).toHaveAttribute("datetime", items[1]!.occurredAt);
-    expect(secondTime).toHaveTextContent("15:35:51 08/12/2026");
+    expect(secondTime).toHaveTextContent("08/12/2026 15:35:51");
 
     // Người thực hiện & Đối tượng đọc được, bỏ hẳn UUID
     expect(firstRow).toHaveTextContent("platform.admin");
@@ -214,7 +214,7 @@ it("translates actions/targets in English, formats unknown codes readably, and o
 
   const loginLink = await within(table).findByRole("link", { name: "Sign in" });
   const loginRow = loginLink.closest("tr")!;
-  expect(loginRow).toHaveTextContent("08:02:03 08/12/2026");
+  expect(loginRow).toHaveTextContent("08/12/2026 08:02:03");
   expect(loginRow).toHaveTextContent("learner01");
   expect(loginRow).toHaveTextContent("Account");
   expect(loginRow).not.toHaveTextContent(UUID_1);

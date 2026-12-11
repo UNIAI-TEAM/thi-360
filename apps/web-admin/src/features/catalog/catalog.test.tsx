@@ -1031,13 +1031,13 @@ describe("CatalogView: một bộ định dạng ngày trong ngăn chi tiết (V
 
   it("ngày tạo và ngày của phiên bản cho cùng thời điểm thì hiển thị y hệt (vi)", async () => {
     const { created, versionDate } = await readDrawerDates("vi");
-    expect(created).toBe("07:00 14/11/2026");
+    expect(created).toBe("14/11/2026 07:00");
     expect(versionDate).toBe(created);
   });
 
   it("ngày tạo và ngày của phiên bản y hệt và theo dd/MM/yyyy ở en", async () => {
     const { created, versionDate } = await readDrawerDates("en");
-    expect(created).toMatch(/^14\/11\/2026,? 07:00$/);
+    expect(created).toBe("14/11/2026 07:00");
     expect(versionDate).toBe(created);
   });
 });

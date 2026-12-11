@@ -12,7 +12,8 @@ import {
   resolveOrderAuditActionLabel,
 } from "../audit-labels";
 import { OrderApiError, resolveOrderErrorMessage } from "../errors";
-import { formatOrderDate, formatVnpayPayDate, safeDecodeCode } from "../format";
+import { formatDate } from "@thi360/ui";
+import { formatVnpayPayDate, safeDecodeCode } from "../format";
 
 const VIETNAMESE_DIACRITIC_RE =
   /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]/;
@@ -213,13 +214,13 @@ describe("order audit action labels (AC-23)", () => {
     );
   });
 
-  it("formatVnpayPayDate, formatOrderDate và safeDecodeCode xử lý an toàn chuỗi sai định dạng (R1-18, R1-58, R1-59)", () => {
-    expect(formatVnpayPayDate("20269999000000", "vi")).toBe("20269999000000");
-    expect(formatVnpayPayDate("20260230000000", "vi")).toBe("20260230000000");
-    expect(formatVnpayPayDate("20261121090500", "vi")).toContain("21/11/2026");
+  it("formatVnpayPayDate, formatDate và safeDecodeCode xử lý an toàn chuỗi sai định dạng (R1-18, R1-58, R1-59)", () => {
+    expect(formatVnpayPayDate("20269999000000")).toBe("20269999000000");
+    expect(formatVnpayPayDate("20260230000000")).toBe("20260230000000");
+    expect(formatVnpayPayDate("20261121090500")).toBe("21/11/2026 09:05");
 
-    expect(formatOrderDate("2026-02-31", "vi")).toBe("2026-02-31");
-    expect(formatOrderDate("2026-11-20", "vi")).toBe("20/11/2026");
+    expect(formatDate("2026-02-31", { fallback: "2026-02-31" })).toBe("2026-02-31");
+    expect(formatDate("2026-11-20")).toBe("20/11/2026");
 
     expect(safeDecodeCode("%ZZ")).toBe("%ZZ");
     expect(safeDecodeCode("DH%2D01")).toBe("DH-01");

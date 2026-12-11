@@ -43,7 +43,7 @@ describe("ProductCard", () => {
     expect(within(article).getByRole("button", { name: "Hanh dong" })).toBeInTheDocument();
   });
 
-  it("có khuyến mãi: giá gốc gạch ngang, chip mức giảm và 'Kết thúc dd/MM' theo giờ Việt Nam (AC-1)", () => {
+  it("có khuyến mãi: giá gốc gạch ngang, chip mức giảm và 'Kết thúc dd/MM/yyyy' theo giờ Việt Nam (AC-1)", () => {
     renderWithProviders(<ProductCard product={FULL_CARD} action={action} />);
     const article = card(FULL_CARD.name);
 
@@ -51,8 +51,8 @@ describe("ProductCard", () => {
     expect(listPrice.closest("s")).not.toBeNull();
     expect(within(article).getByText("Giá gốc", { exact: false })).toHaveClass("sr-only");
     expect(within(article).getByText("Giảm 20%")).toBeInTheDocument();
-    // 2026-11-30T16:59Z là 23:59 ngày 30/11 ở UTC+7.
-    expect(within(article).getByText("Kết thúc 30/11")).toBeInTheDocument();
+    // 2026-11-30T16:59Z là 23:59 ngày 30/11/2026 ở UTC+7.
+    expect(within(article).getByText("Kết thúc 30/11/2026")).toBeInTheDocument();
   });
 
   it("không có khuyến mãi thì không có giá gốc, chip giảm giá hay ngày kết thúc", () => {

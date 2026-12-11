@@ -7,6 +7,7 @@ import {
   Card,
   DetailHeader,
   EmptyState,
+  formatDateTime,
   FormField,
   Input,
   notify,
@@ -40,7 +41,6 @@ import {
 } from "../api";
 import { createUpdateUserSchema, type UpdateUserFormValues, USER_FIELD_MAX_LENGTH } from "../schema";
 import {
-  formatUserDateTime,
   getUserDisplayStatus,
   mapUserErrorCodeToKey,
   resolveUsersErrorMessage,
@@ -230,7 +230,7 @@ function UserDetailContent({ userId, deps }: { userId: string; deps: UsersApiDep
             {user.lastLoginAt
               ? t("detail.subtitle", {
                   ...subtitleValues,
-                  lastLogin: formatUserDateTime(user.lastLoginAt),
+                  lastLogin: formatDateTime(user.lastLoginAt, { fallback: "—" }),
                 })
               : t("detail.subtitleNeverLoggedIn", subtitleValues)}
           </span>
@@ -293,7 +293,7 @@ function UserDetailContent({ userId, deps }: { userId: string; deps: UsersApiDep
           className="rounded-lg border border-border bg-neutral-bg px-4 py-3 text-body text-neutral"
         >
           {t("detail.deletedBanner", {
-            time: formatUserDateTime(user.deletedAt),
+            time: formatDateTime(user.deletedAt, { fallback: "—" }),
             reason:
               user.deleteReason === "SELF_DELETED"
                 ? t("detail.deleteReasonSelfDeleted")
@@ -308,7 +308,7 @@ function UserDetailContent({ userId, deps }: { userId: string; deps: UsersApiDep
           className="rounded-lg border border-danger bg-danger-bg px-4 py-3 text-body text-danger"
         >
           {t("detail.inactiveBanner", {
-            time: formatUserDateTime(user.inactivatedAt),
+            time: formatDateTime(user.inactivatedAt, { fallback: "—" }),
             reason: user.inactiveReason ?? "—",
           })}
         </div>
@@ -503,7 +503,7 @@ function UserInfoTab({
           <div>
             <dt className="text-caption text-text-muted">{t("detail.lastLoginLabel")}</dt>
             <dd className="text-body text-text tabular-nums">
-              {user.lastLoginAt ? formatUserDateTime(user.lastLoginAt) : t("detail.neverLoggedIn")}
+              {user.lastLoginAt ? formatDateTime(user.lastLoginAt, { fallback: "—" }) : t("detail.neverLoggedIn")}
             </dd>
           </div>
           <div>
@@ -515,13 +515,13 @@ function UserInfoTab({
           <div>
             <dt className="text-caption text-text-muted">{t("detail.createdAtLabel")}</dt>
             <dd className="text-body text-text tabular-nums">
-              {formatUserDateTime(user.createdAt)}
+              {formatDateTime(user.createdAt, { fallback: "—" })}
             </dd>
           </div>
           <div>
             <dt className="text-caption text-text-muted">{t("detail.updatedAtLabel")}</dt>
             <dd className="text-body text-text tabular-nums">
-              {formatUserDateTime(user.updatedAt)}
+              {formatDateTime(user.updatedAt, { fallback: "—" })}
             </dd>
           </div>
         </dl>

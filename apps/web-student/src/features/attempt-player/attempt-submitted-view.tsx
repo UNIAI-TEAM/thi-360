@@ -14,9 +14,8 @@ import {
   resolveResultStatusTone,
 } from "@/features/attempt-result/format";
 import { useAttemptResultQuery } from "@/features/attempt-result/use-attempt-result-query";
-import { Button, StatusChip, cn, focusRing } from "@thi360/ui";
+import { Button, StatusChip, cn, focusRing, formatDateTime } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
-import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import {
   ArrowLeft,
   ArrowRight,
@@ -50,26 +49,6 @@ export interface AttemptSubmittedViewProps {
   /** Chủ lượt làm bài, để màn tự hỏi lại kết quả khi còn đang chấm (cùng cache với màn kết quả). */
   userId?: string | null;
   loadResult?: AttemptResultLoader;
-}
-
-const SUBMITTED_DATE_TIME_PARTS = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: APP_TIME_ZONE,
-});
-
-function formatSubmittedDateTime(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  const parts = Object.fromEntries(
-    SUBMITTED_DATE_TIME_PARTS.formatToParts(date).map((part) => [part.type, part.value]),
-  );
-  return `${parts.hour}:${parts.minute} · ${parts.day}/${parts.month}/${parts.year}`;
 }
 
 function resolveLatestPartClosedAt(parts: readonly AttemptPartStateView[] | undefined): string | null {
@@ -315,7 +294,7 @@ export function AttemptSubmittedView({
       : t("closed.description");
 
   const resolvedFinishedAt = finishedAt ?? resolveLatestPartClosedAt(attemptState.parts);
-  const submittedAtText = formatSubmittedDateTime(resolvedFinishedAt) ?? "—";
+  const submittedAtText = formatDateTime(resolvedFinishedAt, { fallback: "—" });
 
   const durationParts = computeActualDuration(attemptState.startedAt, resolvedFinishedAt);
   const durationText = durationParts

@@ -9,6 +9,7 @@ import {
   EmptyState,
   LiveStatus,
   Skeleton,
+  formatDateTime,
   notify,
 } from "@thi360/ui";
 import {
@@ -32,7 +33,6 @@ import { useListBackHref } from "@/lib/list-return";
 import { pickName } from "@thi360/web-kit/i18n";
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 
-import { formatPromotionDateTime } from "../datetime";
 import { promotionErrorCode, resolvePromotionErrorMessage } from "../errors";
 import { formatDiscountSummary, formatVnd } from "../format";
 import {
@@ -370,7 +370,7 @@ export function PromotionDetailView({ promotionId }: { promotionId: string }) {
               ? t("detail.subtitleVoucher", { code: detail.code })
               : t("detail.subtitleAuto")}
             {" · "}
-            {t("detail.updatedAt")}: {formatPromotionDateTime(detail.updatedAt, locale)}
+            {t("detail.updatedAt")}: {formatDateTime(detail.updatedAt)}
           </>
         }
         actions={
@@ -470,8 +470,8 @@ export function PromotionDetailView({ promotionId }: { promotionId: string }) {
           <dt className="text-caption text-text-muted">{t("detail.metrics.period")}</dt>
           <dd className="text-body font-medium text-text tabular-nums">
             {t("detail.metrics.periodRange", {
-              startsAt: formatPromotionDateTime(detail.startsAt, locale),
-              endsAt: formatPromotionDateTime(detail.endsAt, locale),
+              startsAt: formatDateTime(detail.startsAt),
+              endsAt: formatDateTime(detail.endsAt),
             })}
           </dd>
         </Card>

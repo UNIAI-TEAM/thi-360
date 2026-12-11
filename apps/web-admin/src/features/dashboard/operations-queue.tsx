@@ -1,8 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@thi360/ui";
-import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
+import { Button, formatTime } from "@thi360/ui";
 import { ChevronRight, Clock3, Inbox, KeyRound, PenLine, ReceiptText, ScanSearch } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
@@ -72,9 +71,7 @@ export function OperationsQueue({ queue, orders, grading }: {
   const error = (orders && attention.isError) || (grading && grades.isError);
   return <section className={s.card} aria-label={t("queue")}>
     <div className={s.heading}><h2>{t("queue")}</h2><Inbox size={18} aria-hidden /></div>
-    {last > 0 && <p className={s.subtitle}>{t("queueStamp", { time: new Date(last).toLocaleTimeString(locale, {
-      timeZone: APP_TIME_ZONE, hour: "2-digit", minute: "2-digit",
-    }) })}</p>}
+    {last > 0 && <p className={s.subtitle}>{t("queueStamp", { time: formatTime(last) })}</p>}
     {pending && <p role="status" className={s.loading}>{common("loading")}</p>}
     <div className={s.queue}>
       {rows.map(({ title, hint, icon: Icon, n, href, oldest, snapshot }) => {

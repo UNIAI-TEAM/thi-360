@@ -1,14 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { getClickableRowProps, Pagination, Select } from "@thi360/ui";
+import { getClickableRowProps, Pagination, Select, formatDateTime } from "@thi360/ui";
 import Link from "next/link";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { GRADING_QUERY_KEYS, listGradingItems } from "@/features/grading/api";
 import { gradingItemHref, shortAttemptCode } from "@/features/grading/status";
 import { listAdminOrders } from "@/features/orders/api";
-import { formatOrderDateTime } from "@/features/orders/format";
 import { orderKeys } from "@/features/orders/keys";
 import type { OrderAttentionType, OrdersListQueryParams } from "@/features/orders/types";
 import s from "./dashboard.module.css";
@@ -20,7 +19,7 @@ const categories = [
 type Category = OrderAttentionType | "grading";
 
 export function PendingCases({ orders, grading }: { orders: boolean; grading: boolean }) {
-  const t = useTranslations("opsDashboard"), common = useTranslations("common"), locale = useLocale();
+  const t = useTranslations("opsDashboard"), common = useTranslations("common");
   const attention = useTranslations("orders.attention.kinds");
   const options = [
     ...(orders ? categories.map(value => ({ value, label: attention(value) })) : []),
@@ -61,7 +60,7 @@ export function PendingCases({ orders, grading }: { orders: boolean; grading: bo
           {...getClickableRowProps(item.href)}
           className={item.href ? "cursor-pointer transition-colors duration-150 hover:bg-subtle motion-reduce:transition-none" : undefined}
         ><td>{item.href ? <Link href={item.href}>{item.label}</Link> : item.label}</td>
-          <td>{item.title}</td><td>{item.time ? formatOrderDateTime(item.time, locale) : "—"}</td></tr>)}</tbody></table>}
+          <td>{item.title}</td><td>{item.time ? formatDateTime(item.time) : "—"}</td></tr>)}</tbody></table>}
     {query.isSuccess && !items.length && page > 1 && <button className={s.link} onClick={() => setPage(1)}>{t("firstCasePage")}</button>}
     {query.isSuccess && !!items.length && query.data.totalItems > size && <Pagination className="mt-3" page={page}
       pageSize={size} total={query.data.totalItems} onPageChange={setPage} labels={{ nav: t("casesTitle") }} />}

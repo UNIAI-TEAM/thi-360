@@ -8,6 +8,7 @@ import {
   Select,
   cn,
   focusRingInset,
+  formatDate,
   useCardMode,
 } from "@thi360/ui";
 import { useLocale, useTranslations } from "next-intl";
@@ -24,7 +25,6 @@ import { TrendCommentaryNote } from "./commentary-content";
 import {
   formatAnalysisPercent,
   formatLocalizedName,
-  formatShortDate,
   formatStabilityText,
   formatTrendText,
   isKnownLabelCode,
@@ -97,7 +97,7 @@ export function buildProgressChartModel(
 
   ordered.forEach((point, index) => {
     const attemptId = point.attemptId ?? `attempt-${index}`;
-    const dateLabel = formatShortDate(point.finishedAt);
+    const dateLabel = formatDate(point.finishedAt, { fallback: "—" });
     const scope = point.attemptScope ?? "FULL";
     const milestones = selectMilestonesForPoint(point, selectedTopicId);
     const noAnswered = point.noAnsweredItems === true || point.accuracyRate == null;

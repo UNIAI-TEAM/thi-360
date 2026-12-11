@@ -8,6 +8,7 @@ import {
   Card,
   Checkbox,
   CollapsibleChevron,
+  DateField,
   EmptyState,
   ExpandablePanel,
   FormField,
@@ -588,26 +589,24 @@ function QueueFilters({
         <div className={FILTER_FORM + " border-t border-border pt-3"}>
           <FormField label={t("from")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
             {(field) => (
-              <Input
+              <DateField
                 {...field}
                 name="from"
-                type="date"
                 value={urlFrom}
                 max={urlUntil || undefined}
-                onChange={(e) => onPatch({ from: e.target.value || null })}
+                onChange={(next) => onPatch({ from: next || null })}
               />
             )}
           </FormField>
 
           <FormField label={t("until")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
             {(field) => (
-              <Input
+              <DateField
                 {...field}
                 name="until"
-                type="date"
                 value={urlUntil}
                 min={urlFrom || undefined}
-                onChange={(e) => onPatch({ until: e.target.value || null })}
+                onChange={(next) => onPatch({ until: next || null })}
               />
             )}
           </FormField>

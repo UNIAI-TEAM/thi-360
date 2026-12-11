@@ -21,6 +21,7 @@ import {
   Table,
   cn,
   focusRing,
+  formatDateTime,
 } from "@thi360/ui";
 
 import { usePermissions } from "@/features/session/session-provider";
@@ -28,7 +29,6 @@ import { usePermissions } from "@/features/session/session-provider";
 import { resolveOrderErrorMessage } from "../errors";
 import {
   formatNumber,
-  formatOrderDateTime,
   formatVnd,
   parseAllowedSort,
 } from "../format";
@@ -220,7 +220,7 @@ export function OrderBuyersView() {
         header: t("buyers.colLastPaid"),
         cell: ({ row }) => (
           <span className="text-caption whitespace-nowrap text-text-secondary tabular-nums">
-            {row.original.lastPaidAt ? formatOrderDateTime(row.original.lastPaidAt, locale) : "—"}
+            {row.original.lastPaidAt ? formatDateTime(row.original.lastPaidAt) : "—"}
           </span>
         ),
       },

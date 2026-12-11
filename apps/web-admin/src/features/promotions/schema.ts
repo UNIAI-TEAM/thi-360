@@ -1,11 +1,10 @@
+import {
+  isoToVietnamDateTimeLocal,
+  parseVietnamDateTimeLocalMs,
+  vietnamDateTimeLocalToIso,
+} from "@thi360/ui";
 import { z } from "zod";
 
-import {
-  defaultPromotionSchedule,
-  isoToVietnamDatetimeLocal,
-  parseVietnamDatetimeLocalMs,
-  vietnamDatetimeLocalToIso,
-} from "./datetime";
 import { parseDigits } from "./format";
 import type {
   CreatePromotionRequest,
@@ -103,8 +102,8 @@ export function buildPromotionFormSchema(
         });
       }
 
-      const startMs = parseVietnamDatetimeLocalMs(values.startsAt);
-      const endMs = parseVietnamDatetimeLocalMs(values.endsAt);
+      const startMs = parseVietnamDateTimeLocalMs(values.startsAt);
+      const endMs = parseVietnamDateTimeLocalMs(values.endsAt);
 
       const currentNowMs = options.nowMs ? options.nowMs() : Date.now();
       if (!isUsedEdit && startMs === null) {
@@ -262,6 +261,15 @@ export function buildPromotionFormSchema(
     });
 }
 
+function defaultPromotionSchedule(now: Date = new Date()): { startsAt: string; endsAt: string } {
+  const startMs = now.getTime() + 60 * 60 * 1000;
+  const endMs = now.getTime() + 7 * 24 * 60 * 60 * 1000;
+  return {
+    startsAt: isoToVietnamDateTimeLocal(new Date(startMs).toISOString()),
+    endsAt: isoToVietnamDateTimeLocal(new Date(endMs).toISOString()),
+  };
+}
+
 export function createInitialFormValues(initialKind: PromotionKind = "AUTO"): PromotionFormValues {
   const { startsAt, endsAt } = defaultPromotionSchedule();
   return {
@@ -306,8 +314,8 @@ export function detailToFormValues(detail: PromotionDetail): PromotionFormValues
     discountType: detail.discountType,
     discountValue: String(detail.discountValue),
     maxDiscountVnd: detail.maxDiscountVnd != null ? String(detail.maxDiscountVnd) : "",
-    startsAt: isoToVietnamDatetimeLocal(detail.startsAt),
-    endsAt: isoToVietnamDatetimeLocal(detail.endsAt),
+    startsAt: isoToVietnamDateTimeLocal(detail.startsAt),
+    endsAt: isoToVietnamDateTimeLocal(detail.endsAt),
     totalLimit: detail.totalLimit != null ? String(detail.totalLimit) : "",
     perUserLimit: detail.perUserLimit != null ? String(detail.perUserLimit) : "",
     combinable: Boolean(detail.combinable),
@@ -321,8 +329,8 @@ export function detailToFormValues(detail: PromotionDetail): PromotionFormValues
 }
 
 export function buildCreatePromotionRequest(values: PromotionFormValues): CreatePromotionRequest {
-  const startsAtIso = vietnamDatetimeLocalToIso(values.startsAt)!;
-  const endsAtIso = vietnamDatetimeLocalToIso(values.endsAt)!;
+  const startsAtIso = vietnamDateTimeLocalToIso(values.startsAt)!;
+  const endsAtIso = vietnamDateTimeLocalToIso(values.endsAt)!;
   const discountValue =
     values.discountType === "PERCENT"
       ? Number(values.discountValue.trim())
@@ -386,9 +394,9 @@ export function buildUpdatePromotionRequest(
     body.clearDescription = true;
   }
 
-  const initialEndsLocal = isoToVietnamDatetimeLocal(detail.endsAt);
+  const initialEndsLocal = isoToVietnamDateTimeLocal(detail.endsAt);
   if (values.endsAt !== initialEndsLocal) {
-    const endsIso = vietnamDatetimeLocalToIso(values.endsAt);
+    const endsIso = vietnamDateTimeLocalToIso(values.endsAt);
     if (endsIso) body.endsAt = endsIso;
   }
 
@@ -418,9 +426,9 @@ export function buildUpdatePromotionRequest(
     }
   }
 
-  const initialStartsLocal = isoToVietnamDatetimeLocal(detail.startsAt);
+  const initialStartsLocal = isoToVietnamDateTimeLocal(detail.startsAt);
   if (values.startsAt !== initialStartsLocal) {
-    const startsIso = vietnamDatetimeLocalToIso(values.startsAt);
+    const startsIso = vietnamDateTimeLocalToIso(values.startsAt);
     if (startsIso) body.startsAt = startsIso;
   }
 

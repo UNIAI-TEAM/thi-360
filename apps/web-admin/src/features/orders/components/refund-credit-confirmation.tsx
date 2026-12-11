@@ -1,12 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, FormField, Input } from "@thi360/ui";
-import { useLocale, useTranslations } from "next-intl";
+import { Button, FormField, Input, formatDateTime } from "@thi360/ui";
+import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { confirmRefundCredit, readRefundCredit, type CreditPath } from "../credit-api";
 import { OrderApiError } from "../errors";
-import { formatOrderDateTime } from "../format";
 
 const idPattern = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}";
 const hidden = (e: unknown) => e instanceof OrderApiError && [401,403,404].includes(e.status);
@@ -28,7 +27,7 @@ export function RefundCreditConfirmation({ orderId, paymentId, decisionId, refun
 }
 
 function CreditDetail({ path }: { path: CreditPath }) {
-  const t = useTranslations("orders.credit"), locale = useLocale();
+  const t = useTranslations("orders.credit");
   const client = useQueryClient();
   const key = ["orders", "refund-credit", path.order, path.payment, path.decision, path.refund] as const;
   const [document, setDocument] = useState("");
@@ -46,7 +45,7 @@ function CreditDetail({ path }: { path: CreditPath }) {
   if (query.isError) return <p role="alert" className="mt-3">{t("loadError")} <Button type="button" variant="secondary" onClick={() => void query.refetch()}>{t("reload")}</Button></p>;
   if (!query.data || (query.isFetching && !save.isPending)) return <p role="status" className="mt-3">{t("loading")}</p>;
   const summary = query.data;
-  const when = (v: string|null|undefined) => v ? formatOrderDateTime(v,locale) : t("unknown");
+  const when = (v: string|null|undefined) => v ? formatDateTime(v) : t("unknown");
   const dates = [
     [t("approvedAt"),summary.approvedAt],[t("dueAt"),summary.dueAt],[t("recordedAt"),summary.recordedAt],
     [t("effectiveAt"),summary.verification?.effectiveAt],[t("verifiedAt"),summary.verification?.verifiedAt],

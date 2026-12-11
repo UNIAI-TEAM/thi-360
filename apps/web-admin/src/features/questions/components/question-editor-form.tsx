@@ -5,9 +5,9 @@ import { isEmptyContent, planWordFill, type FillWrite } from "@/components/rich-
 import { clearWordPending, markWordPending } from "@/components/rich-text/insert/word/pending-marks";
 import { isWordHtml } from "@/components/rich-text/insert/word/detect";
 import type { WordPasteResult } from "@/components/rich-text/insert/word/word-paste-dialog";
-import { Button, ConfirmDialog, DetailHeader, LiveStatus, notify, StickyBar } from "@thi360/ui";
+import { Button, ConfirmDialog, DetailHeader, formatDateTime, LiveStatus, notify, StickyBar } from "@thi360/ui";
 import { ClipboardPaste, Info } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useEffect, useId, useMemo, useState, type FormEvent } from "react";
@@ -93,7 +93,6 @@ export function QuestionEditorForm(props: QuestionEditorFormProps) {
   const t = useTranslations("questions.editor");
   const tCommon = useTranslations("common");
   const tType = useTranslations("content.questionType");
-  const format = useFormatter();
   const tRich = useTranslations("richText");
   const router = useRouter();
   const formId = useId();
@@ -229,7 +228,7 @@ export function QuestionEditorForm(props: QuestionEditorFormProps) {
         type: tType(question.type),
         code: question.code,
         version: question.version,
-        updatedAt: format.dateTime(new Date(question.updatedAt), "dateTime"),
+        updatedAt: formatDateTime(question.updatedAt),
       })
     : t("createDescription", { type: tType(type) });
 

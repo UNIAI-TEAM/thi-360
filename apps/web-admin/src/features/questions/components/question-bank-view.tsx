@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
   EmptyState,
   focusRing,
+  formatDate,
   IconButton,
   ListCard,
   ListCardTag,
@@ -272,7 +273,7 @@ export function QuestionBankView({ deps }: QuestionBankViewProps) {
         meta: { label: t("list.table.updated") },
         cell: ({ row }) => (
           <span data-col="updated" className="whitespace-nowrap text-text tabular-nums">
-            {format.dateTime(new Date(row.original.updatedAt), "date")}
+            {formatDate(row.original.updatedAt)}
           </span>
         ),
       },
@@ -293,7 +294,7 @@ export function QuestionBankView({ deps }: QuestionBankViewProps) {
         ),
       },
     ],
-    [t, contentT, format, lookup, knowledgeIndex, router, issueText, subjectGrade, openDialog],
+    [t, contentT, lookup, knowledgeIndex, router, issueText, subjectGrade, openDialog],
   );
 
   /**
@@ -335,7 +336,7 @@ export function QuestionBankView({ deps }: QuestionBankViewProps) {
                   : t("list.noKnowledge"),
               },
               { label: t("list.table.author"), value: item.createdBy.name },
-              { label: t("list.table.updated"), value: format.dateTime(new Date(item.updatedAt), "date") },
+              { label: t("list.table.updated"), value: formatDate(item.updatedAt) },
             ]}
           >
             {item.readinessHint && (
@@ -356,7 +357,7 @@ export function QuestionBankView({ deps }: QuestionBankViewProps) {
         descending: t("list.descending"),
       },
     }),
-    [t, contentT, format, lookup, issueText, subjectGrade, openDialog],
+    [t, contentT, lookup, issueText, subjectGrade, openDialog],
   );
 
   const hasSelection = selected.length > 0;

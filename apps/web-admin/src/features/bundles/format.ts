@@ -1,4 +1,4 @@
-import { APP_TIME_ZONE, normalizeUiLocale } from "@thi360/web-kit/preferences";
+import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 
 import { roundScoreForDisplay, SCORE_DISPLAY_FORMAT } from "@/features/exams/display-number";
 
@@ -44,21 +44,4 @@ export function formatDecimalRange(range: DecimalRange | null | undefined, local
   if (!range) return null;
   if (range.min === range.max) return formatDecimal(range.min, locale);
   return `${formatDecimal(range.min, locale)}\u2013${formatDecimal(range.max, locale)}`;
-}
-
-export function formatBundleDateTime(iso: string | null | undefined, locale = "vi"): string {
-  if (!iso) return "";
-  const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return "";
-  const isEn = normalizeUiLocale(locale) === "en";
-  const bcp47 = isEn ? "en-GB" : "vi-VN";
-  return new Intl.DateTimeFormat(bcp47, {
-    timeZone: APP_TIME_ZONE,
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(new Date(ms));
 }

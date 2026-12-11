@@ -19,6 +19,13 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "../lib/cn";
+import {
+  formatDate,
+  formatDateTime,
+  formatTime,
+  shiftIsoDate,
+  VIETNAM_TIME_ZONE,
+} from "../lib/date-time";
 import { focusRing } from "../lib/styles";
 import { UI_STRINGS_BY_LOCALE, type UiLocale } from "../messages/ui-strings";
 import {
@@ -35,7 +42,7 @@ import { Tooltip } from "./tooltip";
 import { useUiLocale, useUiStrings } from "./ui-strings";
 import { UserAvatar } from "./user-avatar";
 
-const DEFAULT_TIME_ZONE = "Asia/Ho_Chi_Minh";
+const DEFAULT_TIME_ZONE = VIETNAM_TIME_ZONE;
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 const MAX_VISIBLE_IMAGE_TILES = 4;
 
@@ -118,43 +125,13 @@ function parseDate(iso: string | null | undefined): Date | null {
 }
 
 function getCalendarDayKey(date: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    timeZone,
-  }).formatToParts(date);
-  const year = parts.find((p) => p.type === "year")?.value ?? "0000";
-  const month = parts.find((p) => p.type === "month")?.value ?? "00";
-  const day = parts.find((p) => p.type === "day")?.value ?? "00";
-  return `${year}-${month}-${day}`;
+  const formatted = formatDate(date, { timeZone });
+  const [day, month, year] = formatted.split("/");
+  return year && month && day ? `${year}-${month}-${day}` : "";
 }
 
 function getPreviousCalendarDayKey(dayKey: string): string {
-  const [y, m, d] = dayKey.split("-").map(Number);
-  if (!y || !m || !d) return "";
-  const prev = new Date(Date.UTC(y, m - 1, d - 1, 12, 0, 0));
-  const year = String(prev.getUTCFullYear()).padStart(4, "0");
-  const month = String(prev.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(prev.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function formatShortTime(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone,
-  }).format(date);
-}
-
-function formatFullDateTime(date: Date, locale: UiLocale, timeZone: string): string {
-  return new Intl.DateTimeFormat(locale === "en" ? "en-US" : "vi-VN", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone,
-  }).format(date);
+  return shiftIsoDate(dayKey, -1);
 }
 
 function formatDateDivider(
@@ -162,26 +139,12 @@ function formatDateDivider(
   dayKey: string,
   todayKey: string,
   yesterdayKey: string,
-  locale: UiLocale,
   timeZone: string,
   labels: Pick<SupportChatThreadLabels, "today" | "yesterday">,
 ): string {
   if (dayKey === todayKey) return labels.today;
   if (dayKey === yesterdayKey) return labels.yesterday;
-  if (locale === "en") {
-    return new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      timeZone,
-    }).format(date);
-  }
-  return new Intl.DateTimeFormat("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    timeZone,
-  }).format(date);
+  return formatDate(date, { timeZone });
 }
 
 function isPreviewableAttachment(file: SupportChatAttachment): boolean {
@@ -773,8 +736,8 @@ export function SupportChatThread({
     const items = messages.map((message) => {
       const date = parseDate(message.sentAt);
       const dayKey = date ? getCalendarDayKey(date, timeZone) : null;
-      const shortTime = date ? formatShortTime(date, timeZone) : null;
-      const fullTime = date ? formatFullDateTime(date, locale, timeZone) : null;
+      const shortTime = date ? formatTime(date, { timeZone }) : null;
+      const fullTime = date ? formatDateTime(date, { timeZone }) : null;
       return { message, date, dayKey, shortTime, fullTime };
     });
 
@@ -805,7 +768,6 @@ export function SupportChatThread({
               item.dayKey,
               todayKey,
               yesterdayKey,
-              locale,
               timeZone,
               resolvedLabels,
             )
@@ -825,7 +787,6 @@ export function SupportChatThread({
     });
   }, [
     messages,
-    locale,
     timeZone,
     todayKey,
     yesterdayKey,

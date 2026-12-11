@@ -8,6 +8,8 @@ import {
   cn,
   EmptyState,
   focusRing,
+  formatDate,
+  formatDateTime,
   ListCard,
   ListCardTitleLink,
   SectionTitle,
@@ -27,7 +29,6 @@ import {
   type UserClassHistory,
   type UserCurrentClass,
 } from "../api";
-import { formatClassDate, formatClassDateTime } from "../utils";
 
 export interface UserClassesTabProps {
   userId: string;
@@ -84,7 +85,7 @@ export function UserClassesTab({
         enableSorting: false,
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-text-secondary">
-            {formatClassDate(row.original.joinedAt)}
+            {formatDate(row.original.joinedAt, { fallback: "—" })}
           </span>
         ),
       },
@@ -110,7 +111,7 @@ export function UserClassesTab({
         enableSorting: false,
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-text-secondary">
-            {formatClassDateTime(row.original.occurredAt)}
+            {formatDateTime(row.original.occurredAt, { fallback: "—" })}
           </span>
         ),
       },
@@ -188,7 +189,7 @@ export function UserClassesTab({
           caption={item.className}
           status={<ClassStatusChip status={item.classStatus} />}
           meta={[
-            { label: t("userTab.currentTableJoinedAt"), value: formatClassDate(item.joinedAt) },
+            { label: t("userTab.currentTableJoinedAt"), value: formatDate(item.joinedAt, { fallback: "—" }) },
             { label: t("userTab.currentTableAddedBy"), value: item.addedByUsername ?? t("userTab.systemActor") },
           ]}
         />
@@ -211,7 +212,7 @@ export function UserClassesTab({
               {item.classCode} — {item.className}
             </ListCardTitleLink>
           }
-          caption={formatClassDateTime(item.occurredAt)}
+          caption={formatDateTime(item.occurredAt, { fallback: "—" })}
           status={<HistoryActionChip action={item.action} />}
           meta={[
             Boolean(item.relatedClassId && item.relatedClassCode) && {

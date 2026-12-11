@@ -406,12 +406,12 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
 
     // Change from & to date inputs (R1-31)
     navMocks.replace.mockClear();
-    fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "2026-11-05" } });
+    fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "05/11/2026" } });
     expect(navMocks.replace).toHaveBeenCalledWith(
       `/history?kind=HSA&scope=SUBJECT&examId=${uuid}&from=2026-11-05&to=2026-11-20`,
       { scroll: false },
     );
-    fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "2026-11-18" } });
+    fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "18/11/2026" } });
     expect(navMocks.replace).toHaveBeenCalledWith(
       `/history?kind=HSA&scope=SUBJECT&examId=${uuid}&from=2026-11-05&to=2026-11-18`,
       { scroll: false },
@@ -493,8 +493,8 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     expect(toInput).not.toBeNull();
 
     // Rapid sequential changes to #history-from and #history-to without navMocks.search updating in between
-    fireEvent.change(fromInput, { target: { value: "2000-01-01" } });
-    fireEvent.change(toInput, { target: { value: "2000-01-01" } });
+    fireEvent.change(fromInput, { target: { value: "01/01/2000" } });
+    fireEvent.change(toInput, { target: { value: "01/01/2000" } });
 
     expect(navMocks.replace).toHaveBeenCalledTimes(2);
     expect(navMocks.replace).toHaveBeenNthCalledWith(
@@ -513,7 +513,7 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     navMocks.replace.mockClear();
     const searchInput = screen.getByLabelText("Tìm theo tên bài") as HTMLInputElement;
     fireEvent.change(searchInput, { target: { value: "Đề mới" } });
-    fireEvent.change(fromInput, { target: { value: "2026-10-01" } });
+    fireEvent.change(fromInput, { target: { value: "01/10/2026" } });
     expect(navMocks.replace).toHaveBeenLastCalledWith(
       "/history?kind=HSA&from=2026-10-01&to=2000-01-01",
       { scroll: false },
@@ -527,7 +527,7 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
       { scroll: false },
     );
 
-    fireEvent.change(toInput, { target: { value: "2026-10-31" } });
+    fireEvent.change(toInput, { target: { value: "31/10/2026" } });
     expect(navMocks.replace).toHaveBeenLastCalledWith(
       "/history?q=%C4%90%E1%BB%81+m%E1%BB%9Bi&kind=HSA&from=2026-10-01&to=2026-10-31",
       { scroll: false },
@@ -536,7 +536,7 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     // clearAllFilters resets latestFilterStateRef synchronously before router.replace
     fireEvent.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
     expect(navMocks.replace).toHaveBeenLastCalledWith("/history", { scroll: false });
-    fireEvent.change(fromInput, { target: { value: "2026-11-15" } });
+    fireEvent.change(fromInput, { target: { value: "15/11/2026" } });
     expect(navMocks.replace).toHaveBeenLastCalledWith("/history?from=2026-11-15", { scroll: false });
   });
 

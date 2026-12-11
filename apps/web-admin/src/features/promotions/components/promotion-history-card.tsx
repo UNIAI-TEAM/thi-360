@@ -1,10 +1,9 @@
 "use client";
 
-import { Card, EmptyState, StatusChip, type StatusTone } from "@thi360/ui";
+import { Card, EmptyState, StatusChip, formatDateTime, type StatusTone } from "@thi360/ui";
 import { History } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
-import { formatPromotionDateTime } from "../datetime";
 import { formatNumber, formatVnd } from "../format";
 import type {
   PromotionChangeLogView,
@@ -95,7 +94,7 @@ function formatHistoryValue(
     return value.join(", ");
   }
   if (DATE_FIELDS.has(field) && typeof value === "string") {
-    const formatted = formatPromotionDateTime(value, locale);
+    const formatted = formatDateTime(value);
     return formatted || value;
   }
   if (VND_FIELDS.has(field) && typeof value === "number") {
@@ -186,7 +185,7 @@ export function PromotionHistoryCard({
                     )}
                   </div>
                   <span className="text-caption text-text-muted tabular-nums">
-                    {formatPromotionDateTime(entry.occurredAt, locale)}
+                    {formatDateTime(entry.occurredAt)}
                   </span>
                 </div>
 

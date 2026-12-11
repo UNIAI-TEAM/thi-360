@@ -7,6 +7,7 @@ import {
   Card,
   cn,
   EmptyState,
+  formatDateTime,
   FormField,
   Input,
   LiveStatus,
@@ -17,7 +18,7 @@ import {
   Textarea,
 } from "@thi360/ui";
 import { ArrowRight, Info, Lock, Save, TriangleAlert } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1492,8 +1493,7 @@ function Fact({ label, wide = false, children }: { label: string; wide?: boolean
 }
 
 function FormattedDate({ value }: { value: string }) {
-  const format = useFormatter();
-  return <time dateTime={value}>{format.dateTime(new Date(value), "dateTime")}</time>;
+  return <time dateTime={value}>{formatDateTime(value) || value}</time>;
 }
 
 function FormSection({

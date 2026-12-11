@@ -8,6 +8,7 @@ import {
   cn,
   EmptyState,
   focusRing,
+  formatDateTime,
   IconButton,
   ListCard,
   ListCardTitleLink,
@@ -168,7 +169,7 @@ export function GradingListView({ deps }: GradingListViewProps) {
         cell: ({ row }) => (
           <span className="text-caption whitespace-nowrap text-text tabular-nums">
             {row.original.submittedAt
-              ? format.dateTime(new Date(row.original.submittedAt), "dateTime")
+              ? formatDateTime(row.original.submittedAt, { fallback: "—" })
               : "—"}
           </span>
         ),
@@ -224,7 +225,7 @@ export function GradingListView({ deps }: GradingListViewProps) {
         ),
       },
     ],
-    [t, format, router, kindLabel],
+    [t, router, kindLabel],
   );
 
   const cards = useMemo<TableCards<GradingQueueItemView>>(
@@ -266,7 +267,7 @@ export function GradingListView({ deps }: GradingListViewProps) {
               {
                 label: t("list.table.submittedAt"),
                 value: item.submittedAt
-                  ? format.dateTime(new Date(item.submittedAt), "dateTime")
+                  ? formatDateTime(item.submittedAt, { fallback: "—" })
                   : "—",
               },
               { label: t("list.table.score"), value: <ScoreText item={item} /> },
@@ -283,7 +284,7 @@ export function GradingListView({ deps }: GradingListViewProps) {
         );
       },
     }),
-    [t, format, kindLabel],
+    [t, kindLabel],
   );
 
   return (

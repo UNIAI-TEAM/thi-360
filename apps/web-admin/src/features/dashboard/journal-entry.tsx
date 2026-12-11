@@ -1,8 +1,7 @@
-import { useLocale, useTranslations } from "next-intl";
+import { formatDateTime, formatTime } from "@thi360/ui";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { formatStructuredOrderReason, resolveOrderActorLabel } from "@/features/orders/audit-labels";
-import { formatOrderDateTime } from "@/features/orders/format";
-import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import type { AuditEvent } from "@/features/users/api";
 import s from "./operations-side.module.css";
 
@@ -36,7 +35,6 @@ export function JournalEntry({ event, actionLabel, permissions }: {
   const t = useTranslations("opsDashboard");
   const actorLabels = useTranslations("orders.detail.history");
   const reasonLabels = useTranslations("orders.historyReasons");
-  const locale = useLocale();
   const username = event.actorUsername?.trim();
   const actor = username && event.actorType !== "SYSTEM"
     ? { label: username, isRawUsername: true }
@@ -59,8 +57,8 @@ export function JournalEntry({ event, actionLabel, permissions }: {
     ? systemReasons[reason.rawText] : reason.localized ?? reason.rawText;
   return (
     <li>
-      <time dateTime={event.occurredAt} title={formatOrderDateTime(event.occurredAt, locale)}>
-        {new Date(event.occurredAt).toLocaleTimeString(locale, { timeZone: APP_TIME_ZONE, hour: "2-digit", minute: "2-digit" })}
+      <time dateTime={event.occurredAt} title={formatDateTime(event.occurredAt)}>
+        {formatTime(event.occurredAt)}
       </time>
       <strong>{bulk && label && Object.hasOwn(bulkLabels, label) ? bulkLabels[label] : actionLabel}</strong>
       <small>

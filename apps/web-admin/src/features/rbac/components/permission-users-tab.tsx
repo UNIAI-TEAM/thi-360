@@ -10,6 +10,7 @@ import {
   ConfirmDialog,
   EmptyState,
   focusRingInset,
+  formatDate,
   IconButton,
   Input,
   ListCard,
@@ -166,8 +167,8 @@ export function PermissionUsersTab({
   updateUserPermissions = defaultUpdateUserPermissions,
 }: PermissionUsersTabProps) {
   const t = useTranslations("rbac");
-  const commonT = useTranslations("common");
   const formatter = useFormatter();
+  const commonT = useTranslations("common");
   const rbacT: RbacTranslator = (key, values) => t(key, values);
   const { can } = usePermissions();
   const queryClient = useQueryClient();
@@ -352,11 +353,7 @@ export function PermissionUsersTab({
         t("permissionUsers.directDetail", {
           actor: directSource.grantedByUsername ?? t("permissionUsers.unknownActor"),
           date: directSource.grantedAt
-            ? formatter.dateTime(new Date(directSource.grantedAt), {
-                day: "2-digit",
-                month: "2-digit",
-                year: "numeric",
-              })
+            ? formatDate(directSource.grantedAt, { fallback: "—" })
             : "—",
           reason: directSource.reason ?? "",
         }),

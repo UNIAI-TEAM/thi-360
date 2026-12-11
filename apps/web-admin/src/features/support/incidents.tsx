@@ -10,6 +10,7 @@ import {
   Badge,
   Button,
   Card,
+  DateTimeField,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -30,6 +31,7 @@ import {
   cn,
   focusRing,
   toast,
+  vietnamDateTimeLocalToIso,
   type SelectOption,
   type TableProps,
 } from "@thi360/ui";
@@ -39,7 +41,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { formatEventTime } from "@/features/audit/event-time";
-import { vietnamDatetimeLocalToIso } from "@/features/promotions/datetime";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { useListUrlState } from "@/lib/list-url-state";
@@ -211,6 +212,8 @@ function CreateIncidentDialog({
   const [title, setTitle] = useState("");
   const [lostAtLocal, setLostAtLocal] = useState("");
   const [restoredAtLocal, setRestoredAtLocal] = useState("");
+  const [lostAtError, setLostAtError] = useState<string | null>(null);
+  const [restoredAtError, setRestoredAtError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
@@ -239,8 +242,8 @@ function CreateIncidentDialog({
     [queues, t],
   );
 
-  const lostAtIso = lostAtLocal ? vietnamDatetimeLocalToIso(lostAtLocal) : null;
-  const restoredAtIso = restoredAtLocal ? vietnamDatetimeLocalToIso(restoredAtLocal) : null;
+  const lostAtIso = lostAtLocal ? vietnamDateTimeLocalToIso(lostAtLocal) : null;
+  const restoredAtIso = restoredAtLocal ? vietnamDateTimeLocalToIso(restoredAtLocal) : null;
   const windowInvalid = Boolean(
     lostAtIso && restoredAtIso && Date.parse(lostAtIso) > Date.parse(restoredAtIso),
   );
@@ -250,6 +253,8 @@ function CreateIncidentDialog({
     !queuesQuery.isPending &&
     Boolean(effectiveQueueId) &&
     title.trim().length > 0 &&
+    !lostAtError &&
+    !restoredAtError &&
     !windowInvalid;
 
   function resetForm() {
@@ -343,12 +348,12 @@ function CreateIncidentDialog({
               <div className="grid gap-3 sm:grid-cols-2">
                 <FormField label={t("incidentLostAtLabel")}>
                   {(fieldProps) => (
-                    <Input
+                    <DateTimeField
                       {...fieldProps}
-                      type="datetime-local"
                       disabled={submitting}
                       value={lostAtLocal}
-                      onChange={(e) => setLostAtLocal(e.target.value)}
+                      onValidityChange={setLostAtError}
+                      onChange={setLostAtLocal}
                     />
                   )}
                 </FormField>
@@ -357,12 +362,12 @@ function CreateIncidentDialog({
                   error={windowInvalid ? t("incidentWindowInvalid") : undefined}
                 >
                   {(fieldProps) => (
-                    <Input
+                    <DateTimeField
                       {...fieldProps}
-                      type="datetime-local"
                       disabled={submitting}
                       value={restoredAtLocal}
-                      onChange={(e) => setRestoredAtLocal(e.target.value)}
+                      onValidityChange={setRestoredAtError}
+                      onChange={setRestoredAtLocal}
                     />
                   )}
                 </FormField>

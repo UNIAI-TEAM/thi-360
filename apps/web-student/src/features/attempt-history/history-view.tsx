@@ -7,9 +7,11 @@ import {
   CardList,
   CardListItem,
   cn,
+  DateField,
   EmptyState,
   focusRing,
   focusRingInset,
+  formatDateTime,
   Input,
   ListCard,
   ListCardTag,
@@ -45,7 +47,6 @@ import {
 import {
   buildCatalogMap,
   formatAttemptChoices,
-  formatAttemptDateTime,
   formatScoreValue,
   resolveCatalogLabel,
   shouldShowAttemptScore,
@@ -311,7 +312,7 @@ export function AttemptHistoryView({
   }, [filterState.examId, items]);
 
   const staleUpdatedText = historyQuery.dataUpdatedAt
-    ? formatAttemptDateTime(new Date(historyQuery.dataUpdatedAt).toISOString())
+    ? formatDateTime(historyQuery.dataUpdatedAt) || null
     : null;
 
   return (
@@ -332,7 +333,7 @@ export function AttemptHistoryView({
               <ul>{items.filter(item => item.action !== "CONTINUE" && item.attemptId).map(item =>
                 <li key={item.attemptId}><Link className="inline-flex min-h-11 items-center text-primary-text underline"
                   href={composeLink("ATTEMPT", item.attemptId!, `/history?${searchParamsKey}#support-${item.attemptId}`)}>
-                  <span data-exam-content>{item.examName}</span> · {formatAttemptDateTime(item.startedAt)}
+                  <span data-exam-content>{item.examName}</span> · {formatDateTime(item.startedAt)}
                 </Link></li>)}</ul>
             </details>}
         </header>
@@ -470,14 +471,13 @@ export function AttemptHistoryView({
                   <label htmlFor="history-from" className="text-caption font-medium text-text-secondary">
                     {t("filters.from")}
                   </label>
-                  <Input
+                  <DateField
                     id="history-from"
-                    type="date"
                     size="lg"
                     max={filterState.to || undefined}
                     value={filterState.from}
-                    onChange={(e) => updateQuery({ from: e.target.value, page: 1 })}
-                    className={touchFieldText}
+                    onChange={(next) => updateQuery({ from: next, page: 1 })}
+                    inputClassName={touchFieldText}
                   />
                 </div>
 
@@ -485,14 +485,13 @@ export function AttemptHistoryView({
                   <label htmlFor="history-to" className="text-caption font-medium text-text-secondary">
                     {t("filters.to")}
                   </label>
-                  <Input
+                  <DateField
                     id="history-to"
-                    type="date"
                     size="lg"
                     min={filterState.from || undefined}
                     value={filterState.to}
-                    onChange={(e) => updateQuery({ to: e.target.value, page: 1 })}
-                    className={touchFieldText}
+                    onChange={(next) => updateQuery({ to: next, page: 1 })}
+                    inputClassName={touchFieldText}
                   />
                 </div>
 
@@ -695,7 +694,7 @@ export function AttemptHistoryView({
                       );
                       const scoreVal = item.displayScore ?? item.rawScore ?? 0;
                       const maxVal = item.scaleMax ?? item.maxScore;
-                      const started = formatAttemptDateTime(item.startedAt);
+                      const started = formatDateTime(item.startedAt) || null;
                       const href = resolveAttemptHref(item);
                       const isContinue = item.action === "CONTINUE";
                       const scoreText =
@@ -827,7 +826,7 @@ export function AttemptHistoryView({
                           );
                           const scoreVal = item.displayScore ?? item.rawScore ?? 0;
                           const maxVal = item.scaleMax ?? item.maxScore;
-                          const started = formatAttemptDateTime(item.startedAt);
+                          const started = formatDateTime(item.startedAt) || null;
                           const href = resolveAttemptHref(item);
 
                           return (

@@ -416,9 +416,11 @@ test.describe("FA-4 Hàng chờ chấm tự luận & vận hành lượt thi", (
           );
         }),
         (async () => {
+          const [yyyy, mm, dd] = today.split("-");
+          const todayDisplay = `${dd}/${mm}/${yyyy}`;
           await page.getByLabel("Bài thi").fill("BCA");
-          await page.getByLabel("Từ ngày").fill(today);
-          await page.getByLabel("Đến ngày").fill(today);
+          await page.getByLabel("Từ ngày").fill(todayDisplay);
+          await page.getByLabel("Đến ngày").fill(todayDisplay);
         })(),
       ]);
       expect(filteredRes.ok()).toBe(true);

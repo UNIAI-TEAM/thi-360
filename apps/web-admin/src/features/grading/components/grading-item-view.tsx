@@ -8,6 +8,7 @@ import {
   ConfirmDialog,
   DetailHeader,
   EmptyState,
+  formatDateTime,
   LiveStatus,
   notify,
   Skeleton,
@@ -238,7 +239,6 @@ function ItemHeader({
 }) {
   const t = useTranslations("grading");
   const tCommon = useTranslations("common");
-  const format = useFormatter();
   const uiLocale = normalizeUiLocale(useLocale());
 
   const state: GradingQueueState = detail.state ?? "WAITING";
@@ -280,7 +280,7 @@ function ItemHeader({
         {detail.submittedAt && (
           <SummaryItem
             label={t("detail.summary.submittedAt")}
-            value={format.dateTime(new Date(detail.submittedAt), "dateTime")}
+            value={formatDateTime(detail.submittedAt, { fallback: "—" })}
           />
         )}
         <SummaryItem
@@ -290,7 +290,7 @@ function ItemHeader({
         {detail.activeGrade?.finalizedAt && (
           <SummaryItem
             label={t("detail.summary.gradedAt")}
-            value={format.dateTime(new Date(detail.activeGrade.finalizedAt), "dateTime")}
+            value={formatDateTime(detail.activeGrade.finalizedAt, { fallback: "—" })}
           />
         )}
       </dl>

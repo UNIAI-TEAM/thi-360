@@ -19,6 +19,8 @@ import {
   cn,
   focusRing,
   focusRingInset,
+  formatDateTime,
+  formatTime,
   getClickableRowProps,
   useCardMode,
 } from "@thi360/ui";
@@ -45,9 +47,7 @@ import {
 } from "./api";
 import {
   focusAfterDialogUnmount,
-  formatDateTime,
   formatOrderSupportSummary,
-  formatTimeOnly,
   mapOrderActionError,
   ORDER_STATE_TONE,
   type OrderErrorKey,
@@ -120,7 +120,7 @@ function OrderStatusCell({ order }: { order: OrderSummary }) {
       <StatusChip tone={ORDER_STATE_TONE[order.state]}>{t(`states.${order.state}`)}</StatusChip>
       {order.state === "PENDING_PAYMENT" && order.expiresAt && (
         <span className="text-caption text-text-muted tabular-nums">
-          {t("pendingHoldUntil", { time: formatTimeOnly(order.expiresAt) })}
+          {t("pendingHoldUntil", { time: formatTime(order.expiresAt) })}
         </span>
       )}
       {order.state === "PAID" && (
@@ -475,7 +475,7 @@ export function OrdersView({
                     <span className="text-text-secondary">
                       {ordersQuery.dataUpdatedAt > 0
                         ? t("staleDescription", {
-                            time: formatTimeOnly(new Date(ordersQuery.dataUpdatedAt).toISOString()),
+                            time: formatTime(ordersQuery.dataUpdatedAt),
                           })
                         : t("staleDescriptionNoTime")}
                     </span>
@@ -560,7 +560,7 @@ export function OrdersView({
                             >
                               {order.state === "PENDING_PAYMENT" && order.expiresAt && (
                                 <p className="text-caption text-text-muted tabular-nums">
-                                  {t("pendingHoldUntil", { time: formatTimeOnly(order.expiresAt) })}
+                                  {t("pendingHoldUntil", { time: formatTime(order.expiresAt) })}
                                 </p>
                               )}
                               {order.state === "PAID" && (

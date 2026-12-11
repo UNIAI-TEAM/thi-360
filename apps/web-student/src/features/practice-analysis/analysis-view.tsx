@@ -15,6 +15,7 @@ import {
   cn,
   focusRing,
   focusRingInset,
+  formatDate,
   useCardMode,
 } from "@thi360/ui";
 import {
@@ -68,7 +69,6 @@ import {
   buildReviewItemHref,
   formatAnalysisPercent,
   formatDifficultyLabel,
-  formatFullDate,
   formatLocalizedName,
   formatQuestionTypeLabel,
   formatRoundedPercent,
@@ -400,7 +400,7 @@ function SubjectStatsSection({
                 key={item.attemptId ?? idx}
                 className="inline-flex items-center gap-2 rounded-lg border border-border bg-subtle px-3 py-1.5 text-caption text-text"
               >
-                <span className="text-text-secondary">{formatFullDate(item.finishedAt)}</span>
+                <span className="text-text-secondary">{formatDate(item.finishedAt, { fallback: "—" })}</span>
                 {item.examName && (
                   <span data-exam-content className="font-medium">
                     {item.examName}

@@ -13,6 +13,7 @@ import {
   EmptyState,
   ExpandablePanel,
   focusRing,
+  formatDate,
   Label,
   ListCard,
   ListCardTag,
@@ -37,7 +38,7 @@ import {
   type ClassAssignmentDisplayRow,
   groupClassExamAssignments,
 } from "../assignment-rows";
-import { formatClassDate, resolveClassesErrorMessage } from "../utils";
+import { resolveClassesErrorMessage } from "../utils";
 import { AssignExamsDialog } from "./assign-exams-dialog";
 
 interface AssignmentsRowContextValue {
@@ -583,14 +584,14 @@ export function ClassExamAssignmentsSection({
             <div className="flex flex-col text-caption text-text-secondary">
               <span className="whitespace-nowrap">
                 {t("examAssignments.assignedMeta", {
-                  date: formatClassDate(assignedAt),
+                  date: formatDate(assignedAt, { fallback: "—" }),
                   actor: assignedByUsername ?? "—",
                 })}
               </span>
               {isRevoked && revokedAt && (
                 <span className="whitespace-nowrap text-text-muted">
                   {t("examAssignments.revokedMeta", {
-                    date: formatClassDate(revokedAt),
+                    date: formatDate(revokedAt, { fallback: "—" }),
                   })}
                 </span>
               )}

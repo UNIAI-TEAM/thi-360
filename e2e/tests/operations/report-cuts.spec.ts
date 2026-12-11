@@ -46,12 +46,17 @@ async function applyCut(page: Page, net: number) {
   return {id, url:page.url(), net};
 }
 
+function isoToDisplayDate(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+}
+
 async function inspectCut(page: Page, cut: {id:string, url:string, net:number}) {
   await page.goto(cut.url);
   await expect(page.getByRole("navigation",{name:"Report group"}).locator('a[aria-current="page"]')).toHaveText("Sales and grants");
-  await expect(page.getByLabel("From date")).toHaveValue(start);
-  await expect(page.getByLabel("Through date")).toHaveValue(end);
-  await page.getByLabel("From date").fill("2000-01-01");
+  await expect(page.getByLabel("From date")).toHaveValue(isoToDisplayDate(start));
+  await expect(page.getByLabel("Through date")).toHaveValue(isoToDisplayDate(end));
+  await page.getByLabel("From date").fill("01/01/2000");
   await expect(page.locator("#report-result table a")).toHaveCount(0);
   await expect(page.getByRole("row").filter({ has: page.locator("#metric-net") }).locator("strong"))
     .toContainText(cut.net.toLocaleString("en"), {timeout: 30000});
@@ -63,8 +68,8 @@ async function inspectCut(page: Page, cut: {id:string, url:string, net:number}) 
   expect(headers.split(",").map(k => summary.totals[k].value)).toEqual(values);
   await page.getByRole("button", {name:"Export CSV"}).click();
   const modal = page.getByRole("dialog");
-  await expect(modal).toContainText(start);
-  await expect(modal).not.toContainText("2000-01-01");
+  await expect(modal).toContainText(isoToDisplayDate(start));
+  await expect(modal).not.toContainText("01/01/2000");
   const post = page.waitForResponse(r => r.url().endsWith("/reports/exports") && r.request().method() === "POST");
   await modal.getByRole("button", {name:"Create private file"}).click();
   const created = await post;
@@ -87,8 +92,8 @@ async function inspectCut(page: Page, cut: {id:string, url:string, net:number}) 
     currency:"VND",rowCount:1,columns:headers.split(",")});
   expect(Date.parse(manifest.asOf)).toBe(Date.parse(summary.asOf));
   await page.keyboard.press("Escape");
-  await expect(page.getByLabel("From date")).toHaveValue("2000-01-01");
-  await expect(page.getByLabel("Through date")).toHaveValue(end);
+  await expect(page.getByLabel("From date")).toHaveValue("01/01/2000");
+  await expect(page.getByLabel("Through date")).toHaveValue(isoToDisplayDate(end));
   await expect(page.getByRole("navigation",{name:"Report group"}).locator('a[aria-current="page"]')).toHaveText("Sales and grants");
   expect(idOf(page.url())).toBe(cut.id);
   return {snapshotId:cut.id,asOf:summary.asOf,watermarks:summary.watermarks,
@@ -109,8 +114,8 @@ if (process.env.BOARD_BROWSER_TURN === "registered") test("retains M1 across rev
     ]);
     expect(opened.status()).toBe(200);
     await expect(page).toHaveURL(url => url.searchParams.get("group") === "COMMERCE" && !!idOf(url.href));
-    await page.getByLabel("From date").fill(start);
-    await page.getByLabel("Through date").fill(end);
+    await page.getByLabel("From date").fill(isoToDisplayDate(start));
+    await page.getByLabel("Through date").fill(isoToDisplayDate(end));
     await page.getByRole("combobox",{name:"Report detail"}).click();
     await page.getByRole("option",{name:"Totals",exact:true}).click();
     await captureFilterLayout(page,test.info(),"reports",[320,1280]);

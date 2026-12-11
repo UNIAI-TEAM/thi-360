@@ -22,9 +22,9 @@ const NEW_OUTPUT: AiOutput<string> = {
 };
 
 describe("AiBlock", () => {
-  it("định dạng thời điểm theo giờ Việt Nam (dd/MM/yyyy · HH:mm)", () => {
-    expect(formatAiTimestamp("2026-12-08T07:30:00Z")).toBe("08/12/2026 · 14:30");
-    expect(formatAiTimestamp("2026-12-08T17:05:00Z")).toBe("09/12/2026 · 00:05");
+  it("định dạng thời điểm theo giờ Việt Nam (dd/MM/yyyy HH:mm)", () => {
+    expect(formatAiTimestamp("2026-12-08T07:30:00Z")).toBe("08/12/2026 14:30");
+    expect(formatAiTimestamp("2026-12-08T17:05:00Z")).toBe("09/12/2026 00:05");
   });
 
   it.each<{ name: string; state: AiBlockState<string> }>([
@@ -77,7 +77,7 @@ describe("AiBlock", () => {
     {
       name: "Generating (có bản cũ)",
       state: { kind: "Generating", previous: SAMPLE_OUTPUT },
-      expectedText: ["Đang cập nhật", SAMPLE_OUTPUT.content, "Bản ngày 08/12/2026 · 14:30"],
+      expectedText: ["Đang cập nhật", SAMPLE_OUTPUT.content, "Bản ngày 08/12/2026 14:30"],
       absentText: ["AI đang soạn nội dung, chờ trong giây lát…", "Thử lại"],
       liveMessage: "Đang cập nhật",
       showsOutput: true,
@@ -94,7 +94,7 @@ describe("AiBlock", () => {
     {
       name: "Failed INVALID_RESULT (có bản cũ)",
       state: { kind: "Failed", failure: "INVALID_RESULT", previous: SAMPLE_OUTPUT },
-      expectedText: ["Không cập nhật được", SAMPLE_OUTPUT.content, "Bản ngày 08/12/2026 · 14:30"],
+      expectedText: ["Không cập nhật được", SAMPLE_OUTPUT.content, "Bản ngày 08/12/2026 14:30"],
       expectedButton: "Thử lại",
       liveMessage: "Không cập nhật được",
       showsOutput: true,
@@ -102,7 +102,7 @@ describe("AiBlock", () => {
     {
       name: "Ready",
       state: { kind: "Ready", output: SAMPLE_OUTPUT },
-      expectedText: [SAMPLE_OUTPUT.content, "Bản ngày 08/12/2026 · 14:30"],
+      expectedText: [SAMPLE_OUTPUT.content, "Bản ngày 08/12/2026 14:30"],
       absentText: ["Đang cập nhật", "Thử lại", "Nội dung câu này đang được kiểm tra lại"],
       liveMessage: "Nội dung AI đã sẵn sàng",
       showsOutput: true,
@@ -110,7 +110,7 @@ describe("AiBlock", () => {
     {
       name: "Outdated (refresh=CREATE)",
       state: { kind: "Outdated", previous: SAMPLE_OUTPUT, refresh: "CREATE" },
-      expectedText: ["Đang cập nhật", SAMPLE_OUTPUT.content, "Bản ngày 08/12/2026 · 14:30"],
+      expectedText: ["Đang cập nhật", SAMPLE_OUTPUT.content, "Bản ngày 08/12/2026 14:30"],
       absentText: ["Thử lại"],
       liveMessage: "Đang cập nhật",
       showsOutput: true,
@@ -118,7 +118,7 @@ describe("AiBlock", () => {
     {
       name: "Outdated (refresh=NONE)",
       state: { kind: "Outdated", previous: SAMPLE_OUTPUT, refresh: "NONE" },
-      expectedText: [SAMPLE_OUTPUT.content, "Bản ngày 08/12/2026 · 14:30"],
+      expectedText: [SAMPLE_OUTPUT.content, "Bản ngày 08/12/2026 14:30"],
       absentText: ["Đang cập nhật", "Thử lại", "Tạo nội dung AI"],
       liveMessage: "",
       showsOutput: true,
@@ -233,7 +233,7 @@ describe("AiBlock", () => {
     );
 
     expect(screen.getByText("Nội dung câu này đang được kiểm tra lại")).toBeVisible();
-    expect(screen.getByText("Bản ngày 09/12/2026 · 09:15")).toBeVisible();
+    expect(screen.getByText("Bản ngày 09/12/2026 09:15")).toBeVisible();
   });
 
   it("hiện hành động tiêu đề (headerAction) khi truyền từ màn gọi", async () => {
@@ -377,7 +377,7 @@ describe("AiBlock", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Could not update");
     expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
     expect(screen.getByText("This question's content is currently under review")).toBeVisible();
-    expect(screen.getByText("Generated on 09/12/2026 · 09:15")).toBeVisible();
+    expect(screen.getByText("Generated on 09/12/2026 09:15")).toBeVisible();
     expect(screen.getByRole("link", { name: "Report inaccurate AI content" })).toBeVisible();
 
     rerender(
