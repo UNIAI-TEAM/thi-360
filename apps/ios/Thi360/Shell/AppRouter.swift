@@ -28,6 +28,8 @@ final class AppRouter {
     var presentedAttempt: AttemptRef?
     var reloadTokens: [Destination: Int] = [:]
     var historyResetFilters: Bool = false
+    var analysisTarget: AnalysisRouteTarget = AnalysisRouteTarget()
+    var analysisTargetVersion: Int = 0
     var signedOutPath: [AppRoute] = []
     var draftProbeText: String = ""
     let stateProbeEnabled: Bool
@@ -65,6 +67,9 @@ final class AppRouter {
             case let .history(resetFilters):
                 self.selectedDestination = .history
                 self.historyResetFilters = resetFilters
+            case let .analysis(target):
+                self.selectedDestination = .analysis
+                self.analysisTarget = target
             case let .attempt(attemptId):
                 self.presentedAttempt = AttemptRef(
                     attemptId: attemptId,
@@ -261,6 +266,8 @@ final class AppRouter {
         presentedAttempt = nil
         reloadTokens.removeAll()
         historyResetFilters = false
+        analysisTarget = AnalysisRouteTarget()
+        analysisTargetVersion = 0
         signedOutPath.removeAll()
         routeStateStore.removeAll()
         inboundLinkRouter.resetPendingWorkForSignOut()
@@ -278,6 +285,8 @@ final class AppRouter {
         presentedAttempt = nil
         reloadTokens.removeAll()
         historyResetFilters = false
+        analysisTarget = AnalysisRouteTarget()
+        analysisTargetVersion = 0
         signedOutPath.removeAll()
         routeStateStore.removeAll()
         selectedDestination = .myExams

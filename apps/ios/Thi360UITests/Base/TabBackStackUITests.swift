@@ -20,6 +20,24 @@ final class TabBackStackUITests: XCTestCase {
             statusCode: 200,
             relativePath: "api/attempts-result-200-scored.json"
         )
+        try mockServer.registerFixture(
+            method: "GET",
+            path: "/api/v1/me/attempts",
+            statusCode: 200,
+            relativePath: "api/attempts-list-200.json"
+        )
+        try mockServer.registerFixture(
+            method: "GET",
+            path: "/api/v1/me/practice-analysis",
+            statusCode: 200,
+            relativePath: "api/practice-analysis-200-exam.json"
+        )
+        try mockServer.registerFixture(
+            method: "GET",
+            path: "/api/v1/me/practice-analysis/commentary",
+            statusCode: 200,
+            relativePath: "api/practice-commentary-200-ready.json"
+        )
         try mockServer.start()
         self.server = mockServer
     }
@@ -67,6 +85,58 @@ final class TabBackStackUITests: XCTestCase {
         }
         XCTAssertTrue(restoredTitle.waitForExistence(timeout: 5))
         XCTAssertEqual(restoredTitle.label, initialExamName)
+    }
+
+    func testFourTabsHistoryWithoutSubTabsAndOpenAnalysisFromResult() throws {
+        let server = try XCTUnwrap(server)
+        let suite = "vn.unicom.thi360.uitest.analysistab.\(UUID().uuidString)"
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-uitest-defaults-suite", suite,
+            "-uitest-reset-preferences",
+            "-uitest-authenticated",
+            "-uitest-destination", "myExams",
+            "-uitest-route", "result/att-01",
+            "-uitest-api-base-url", "http://127.0.0.1:\(server.port)"
+        ]
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["result.header.examName"].firstMatch.waitForExistence(timeout: 10))
+
+        // Verify 4 tabs exist in order on compact tab bar (or sidebar/rail).
+        if app.tabBars.firstMatch.waitForExistence(timeout: 3) {
+            let expectedTitles = ["Bài thi của tôi", "Lịch sử", "Phân tích", "Tài khoản"]
+            let actualTitles = app.tabBars.buttons.allElementsBoundByIndex.map(\.label)
+            XCTAssertEqual(actualTitles, expectedTitles)
+        }
+
+        // Open History tab -> must not render old nested Analysis tab bar.
+        openDestination(titled: "Lịch sử", identifier: "shell.dest.history", in: app)
+        XCTAssertTrue(app.staticTexts["history.heading"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.otherElements["history.tabBar"].exists)
+        XCTAssertFalse(app.buttons["history.tab.analysis"].exists)
+
+        // Open Analysis tab directly -> renders root screen with heading and no Back button.
+        openDestination(titled: "Phân tích", identifier: "shell.dest.analysis", in: app)
+        XCTAssertTrue(app.staticTexts["analysis.heading"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "Back")).firstMatch.exists)
+
+        // Return to My Exams (which still holds Result att-01) and tap "Xem phân tích" link.
+        openDestination(titled: "Bài thi của tôi", identifier: "shell.dest.myExams", in: app)
+        XCTAssertTrue(app.staticTexts["result.header.examName"].firstMatch.waitForExistence(timeout: 8))
+
+        let analysisLink = app.buttons["result.actions.analysisLink"].firstMatch
+        for _ in 0..<6 where !analysisLink.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(analysisLink.waitForExistence(timeout: 5), "Expected analysis link on scored Result screen")
+        analysisLink.tap()
+
+        // Must switch to Analysis tab as root and display Analysis screen.
+        XCTAssertTrue(app.staticTexts["analysis.heading"].firstMatch.waitForExistence(timeout: 8))
+        if app.tabBars.buttons["Phân tích"].firstMatch.exists {
+            XCTAssertTrue(app.tabBars.buttons["Phân tích"].firstMatch.isSelected)
+        }
     }
 
     private func openDestination(titled title: String, identifier: String, in app: XCUIApplication) {

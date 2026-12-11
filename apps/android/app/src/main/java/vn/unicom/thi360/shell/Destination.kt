@@ -16,6 +16,7 @@ enum class Destination(
 ) {
     MyExams("my_exams", R.string.nav_my_exams, R.drawable.ic_nav_exams),
     History("history", R.string.nav_history, R.drawable.ic_nav_history),
+    Analysis("analysis", R.string.nav_analysis, R.drawable.ic_nav_analysis),
     Account("account", R.string.nav_account, R.drawable.ic_nav_account);
 
     companion object {

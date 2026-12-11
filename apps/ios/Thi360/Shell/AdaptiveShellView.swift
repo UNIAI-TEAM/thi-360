@@ -183,6 +183,8 @@ struct AdaptiveShellView: View {
             MyExamsRoutes.myExamsSpansBothPanesOnPhoneBook
         case .history:
             MyExamsRoutes.historySpansBothPanesOnPhoneBook
+        case .analysis:
+            AnalysisRoutes.analysisSpansBothPanesOnPhoneBook
         case .account:
             false
         }
@@ -344,7 +346,7 @@ struct AdaptiveShellView: View {
                     showsInlineProbe: false
                 )
             }
-        case .myExams, .history:
+        case .myExams, .history, .analysis:
             destinationContent(for: router.selectedDestination, showsBrandHeader: true)
         }
     }
@@ -374,6 +376,8 @@ struct AdaptiveShellView: View {
             MyExamsRoutes.myExamsEmptyDetail(router: router, preferences: preferences)
         case .history:
             MyExamsRoutes.historyEmptyDetail(router: router, preferences: preferences)
+        case .analysis:
+            AnalysisRoutes.analysisEmptyDetail(router: router, preferences: preferences)
         }
     }
 
@@ -388,6 +392,15 @@ struct AdaptiveShellView: View {
                 router: router,
                 preferences: preferences,
                 showsBrandHeader: showsBrandHeader
+            )
+        case .analysis:
+            AnalysisRoutes.analysisRoot(
+                target: router.analysisTarget,
+                targetVersion: router.analysisTargetVersion,
+                router: router,
+                preferences: preferences,
+                showsBrandHeader: showsBrandHeader,
+                webBaseURL: webBaseURL
             )
         case .account:
             if let accountViewModel {

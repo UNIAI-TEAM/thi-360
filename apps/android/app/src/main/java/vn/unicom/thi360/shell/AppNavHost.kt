@@ -107,6 +107,7 @@ import vn.unicom.thi360.feature.register.RegistrationFlowScreen
 import vn.unicom.thi360.shell.routes.AppNavigator
 import vn.unicom.thi360.shell.routes.AppRoute
 import vn.unicom.thi360.shell.routes.InboundLinkRouter
+import vn.unicom.thi360.shell.routes.analysisGraph
 import vn.unicom.thi360.shell.routes.attemptGraph
 import vn.unicom.thi360.shell.routes.authLegalGraph
 import vn.unicom.thi360.shell.routes.legalGraph
@@ -1073,6 +1074,21 @@ fun AppNavHost(
             prepareGraph(tab = Destination.History, navigator = navigator)
             resultGraph(tab = Destination.History, navigator = navigator)
             supportGraph(tab = Destination.History, navigator = navigator)
+        }
+
+        navigation(
+            route = Destination.Analysis.route,
+            startDestination = AppRoute.rootRouteFor(Destination.Analysis),
+        ) {
+            analysisGraph(
+                tab = Destination.Analysis,
+                navigator = navigator,
+                showCompactBrandHeader = showCompactBrandHeader,
+            )
+            paymentGraph(tab = Destination.Analysis, navigator = navigator)
+            prepareGraph(tab = Destination.Analysis, navigator = navigator)
+            resultGraph(tab = Destination.Analysis, navigator = navigator)
+            supportGraph(tab = Destination.Analysis, navigator = navigator)
         }
 
         navigation(

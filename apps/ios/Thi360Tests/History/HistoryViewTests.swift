@@ -71,6 +71,8 @@ final class HistoryViewTests: XCTestCase {
         XCTAssertTrue(allText.contains("Lịch sử luyện thi"))
         XCTAssertTrue(allText.contains("7 lượt"))
         XCTAssertTrue(allText.contains("Môn Toán học"))
+        let nodes = HostedViewInspector.collectNodes(in: controller.view, window: window)
+        XCTAssertFalse(nodes.contains(where: { $0.identifier == "history.tabBar" || $0.identifier == "history.tab.analysis" }))
         XCTAssertFalse(RecoveryViewTestHelper.findViews(ofType: UIScrollView.self, in: controller.view).isEmpty)
 
         let error500 = try MyExamsTestFixtures.makeInternalServerError500Data()

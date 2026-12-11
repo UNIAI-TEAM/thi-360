@@ -61,7 +61,16 @@ extension AppRouter {
     }
 
     func openAnalysis(_ target: AnalysisRouteTarget = AnalysisRouteTarget()) {
-        push(.analysis(target))
+        if presentedAttempt != nil {
+            closeAttempt()
+        }
+        let hasExplicitTarget = target != AnalysisRouteTarget()
+        selectedDestination = .analysis
+        setPath([], for: .analysis)
+        if hasExplicitTarget {
+            analysisTarget = target
+            analysisTargetVersion += 1
+        }
     }
 
     func openProfile() {
@@ -178,6 +187,9 @@ extension AppRouter {
             historyResetFilters = false
         }
         if reload {
+            if destination == .analysis {
+                analysisTarget = AnalysisRouteTarget()
+            }
             setPath([], for: destination)
             reloadTokens[destination, default: 0] += 1
         }

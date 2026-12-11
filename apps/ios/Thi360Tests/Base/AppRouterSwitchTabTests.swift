@@ -64,4 +64,24 @@ final class AppRouterSwitchTabTests: XCTestCase {
         XCTAssertEqual(router.path(for: .history), [])
         XCTAssertEqual(router.reloadCount(for: .history), 2)
     }
+
+    func testAnalysisTabHasIndependentStackAndReloadResetsTarget() {
+        let router = AppRouter(initialDestination: .myExams)
+        let target = AnalysisRouteTarget(kindCode: "HSA", subjectCode: "TOAN", subjectItemId: nil, range: .d30)
+        router.openAnalysis(target)
+        XCTAssertEqual(router.selectedDestination, .analysis)
+        XCTAssertEqual(router.analysisTarget, target)
+
+        router.openReview(attemptId: "att-10", focusItemId: "item-2")
+        XCTAssertEqual(router.path(for: .analysis), [.reviewItem(attemptId: "att-10", itemId: "item-2")])
+
+        router.switchTab(.history)
+        XCTAssertEqual(router.path(for: .analysis), [.reviewItem(attemptId: "att-10", itemId: "item-2")])
+
+        router.switchTab(.analysis, reload: true)
+        XCTAssertEqual(router.selectedDestination, .analysis)
+        XCTAssertEqual(router.path(for: .analysis), [])
+        XCTAssertEqual(router.analysisTarget, AnalysisRouteTarget())
+        XCTAssertEqual(router.reloadCount(for: .analysis), 1)
+    }
 }

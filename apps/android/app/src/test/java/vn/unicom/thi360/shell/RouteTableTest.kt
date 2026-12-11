@@ -18,6 +18,8 @@ class RouteTableTest {
             AppRoute.MyExams,
             AppRoute.History(resetFilters = false),
             AppRoute.History(resetFilters = true),
+            AppRoute.Analysis(),
+            AppRoute.Analysis(kind = "HSA", subjectCode = "TOAN", range = "D30"),
             AppRoute.Prepare(entitlementId = "ent-42"),
             AppRoute.Attempt(attemptId = "att-77"),
             AppRoute.Result(attemptId = "att-77"),
@@ -40,11 +42,14 @@ class RouteTableTest {
     fun tabPrefixedRoutesAndDeleteAccountParseWithoutCollision() {
         assertEquals(Destination.MyExams.route, "my_exams")
         assertEquals(Destination.History.route, "history")
+        assertEquals(Destination.Analysis.route, "analysis")
         assertEquals(Destination.Account.route, "account")
 
         assertEquals(AppRoute.Result("ATT-1"), AppRouteParser.parse("my_exams/result/ATT-1"))
         assertEquals(AppRoute.Order("ORD-1"), AppRouteParser.parse("my_exams/order/ORD-1"))
         assertEquals(AppRoute.Result("ATT-1"), AppRouteParser.parse("history/result/ATT-1"))
+        assertEquals(AppRoute.Analysis(kind = "HSA"), AppRouteParser.parse("analysis/analysis?kind=HSA"))
+        assertEquals(AppRoute.Result("ATT-1"), AppRouteParser.parse("analysis/result/ATT-1"))
         assertEquals(AppRoute.DeleteAccount, AppRouteParser.parse("account/account/delete"))
         assertEquals(AppRoute.DeleteAccount, AppRouteParser.parse("account/delete"))
         assertNotEquals(

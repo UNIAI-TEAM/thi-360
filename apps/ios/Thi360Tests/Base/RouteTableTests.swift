@@ -9,6 +9,7 @@ final class RouteTableTests: XCTestCase {
             .order(orderCode: "ORD-1"),
             .myExams,
             .history(resetFilters: true),
+            .analysis(),
             .prepare(entitlementId: "ent-1"),
             .attempt(attemptId: "att-1"),
             .result(attemptId: "att-1"),
@@ -20,8 +21,10 @@ final class RouteTableTests: XCTestCase {
             .legal(.terms)
         ]
 
-        XCTAssertEqual(allRoutes.count, 13)
-        XCTAssertEqual(Set(allRoutes.map(\.logicalName)).count, 13)
+        XCTAssertEqual(allRoutes.count, 14)
+        XCTAssertEqual(Set(allRoutes.map(\.logicalName)).count, 14)
+        XCTAssertEqual(AppRoute.analysis().nameKey, "shell.route.name.analysis")
+        XCTAssertNotEqual(AppRoute.analysis().nameKey, AppRoute.history().nameKey)
 
         for route in allRoutes {
             for locale in [AppLocale.vi, .en] {
@@ -39,6 +42,10 @@ final class RouteTableTests: XCTestCase {
         XCTAssertEqual(AppRoute.decode(path: "my-exams"), .myExams)
         XCTAssertEqual(AppRoute.decode(path: "history"), .history(resetFilters: false))
         XCTAssertEqual(AppRoute.decode(path: "history?resetFilters=true"), .history(resetFilters: true))
+        XCTAssertEqual(
+            AppRoute.decode(path: "analysis?kind=HSA&subject=TOAN&range=D30"),
+            .analysis(AnalysisRouteTarget(kindCode: "HSA", subjectCode: "TOAN", subjectItemId: nil, range: .d30))
+        )
         XCTAssertEqual(AppRoute.decode(path: "prepare/ent-7"), .prepare(entitlementId: "ent-7"))
         XCTAssertEqual(AppRoute.decode(path: "attempt/att-7"), .attempt(attemptId: "att-7"))
         XCTAssertEqual(AppRoute.decode(path: "result/att-7"), .result(attemptId: "att-7"))

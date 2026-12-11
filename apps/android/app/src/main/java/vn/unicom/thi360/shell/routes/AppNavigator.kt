@@ -61,21 +61,58 @@ class AppNavigator(
         subjectCode: String? = null,
         range: String? = null,
     ) {
-        navigateInTab(
-            Destination.History,
-            AppRoute.Analysis(
-                kind = kind,
-                subjectItemId = subjectItemId,
-                subjectCode = subjectCode,
-                range = range,
+        val hasTarget = !kind.isNullOrBlank() ||
+            !subjectItemId.isNullOrBlank() ||
+            !subjectCode.isNullOrBlank() ||
+            !range.isNullOrBlank()
+        val activeTab = navController.currentDestination.shellDestination()
+        if (!hasTarget) {
+            if (isCurrentRouteAttempt()) {
+                closeAttempt()
+            }
+            if (activeTab == Destination.Analysis) {
+                navController.popBackStack(AppRoute.rootRouteFor(Destination.Analysis), inclusive = false)
+            } else {
+                switchTab(Destination.Analysis, reload = false)
+            }
+            return
+        }
+        if (isCurrentRouteAttempt()) {
+            closeAttempt()
+        }
+        lastKnownTab = Destination.Analysis
+        val target = AppRoute.tabRoute(
+            Destination.Analysis,
+            AppRoute.buildSubPath(
+                AppRoute.Analysis(
+                    kind = kind,
+                    subjectItemId = subjectItemId,
+                    subjectCode = subjectCode,
+                    range = range,
+                ),
             ),
         )
-    }
-
-    fun openHistoryFromAnalysis() {
-        val historyRoot = AppRoute.rootRouteFor(Destination.History)
-        if (!navController.popBackStack(historyRoot, inclusive = false)) {
-            switchTab(Destination.History, reload = false)
+        if (activeTab == Destination.Analysis) {
+            navController.popBackStack(Destination.Analysis.route, inclusive = true)
+            navController.navigate(target) {
+                launchSingleTop = true
+            }
+        } else {
+            navController.clearBackStack(Destination.Analysis.route)
+            navController.navigate(Destination.Analysis.route) {
+                popUpTo(navController.graph.id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = false
+            }
+            val currentAnalysisRoute = navController.currentDestination?.route
+            if (currentAnalysisRoute != null) {
+                navController.navigate(target) {
+                    popUpTo(currentAnalysisRoute) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
         }
     }
 

@@ -237,7 +237,6 @@ private fun AnalysisRoute(
         AnalysisScreen(
             uiState = uiState,
             showCompactBrandHeader = showCompactBrandHeader,
-            onSelectHistoryTab = { navigator.openHistoryFromAnalysis() },
             onSelectKind = controller::selectKind,
             onSelectSubject = controller::selectSubject,
             onSelectRange = controller::selectRange,

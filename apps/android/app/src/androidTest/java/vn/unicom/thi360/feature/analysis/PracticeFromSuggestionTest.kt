@@ -136,9 +136,7 @@ class PracticeFromSuggestionTest {
         }
         val attemptsBefore = fetchAttemptCount(accessToken)
 
-        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()
-        waitForTag(AnalysisTestTags.TAB_ANALYSIS)
-        composeRule.onNodeWithTag(AnalysisTestTags.TAB_ANALYSIS).performClick()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Analysis)).performClick()
         waitForTag(AnalysisTestTags.FOCUS_SECTION)
 
         val suggestionTag = AnalysisTestTags.suggestionExamButton(expectedEntitlementId)

@@ -4,6 +4,7 @@ import UIKit
 enum Destination: String, CaseIterable, Identifiable, Hashable, Sendable {
     case myExams
     case history
+    case analysis
     case account
 
     var id: String { rawValue }
@@ -12,6 +13,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .myExams: "shell.tab.myExams"
         case .history: "shell.tab.history"
+        case .analysis: "shell.tab.analysis"
         case .account: "shell.tab.account"
         }
     }
@@ -20,6 +22,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .myExams: "doc.text"
         case .history: "clock.arrow.circlepath"
+        case .analysis: "chart.line.uptrend.xyaxis"
         case .account: "person"
         }
     }

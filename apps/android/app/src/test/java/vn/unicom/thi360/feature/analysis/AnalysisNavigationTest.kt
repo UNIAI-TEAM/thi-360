@@ -2,6 +2,7 @@ package vn.unicom.thi360.feature.analysis
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -163,6 +164,8 @@ class AnalysisNavigationTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Analysis)).assertIsSelected()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Analysis)).assertIsDisplayed()
         composeRule.onNodeWithText("Tổng hợp từ 4 lượt có môn Toán học", substring = true).assertExists()
         composeRule.waitUntil(5_000L) {
             ShadowLooper.idleMainLooper()
@@ -279,7 +282,7 @@ class AnalysisNavigationTest {
     }
 
     @Test
-    fun tabsSwitchBetweenHistoryAndAnalysis() {
+    fun bottomNavSwitchesBetweenHistoryAndAnalysisWithoutNestedTabs() {
         server.respondApiFixture("GET", "/api/v1/me/practice-analysis", 200, "practice-analysis-200-exam.json")
         server.respondApiFixture(
             "GET",
@@ -303,19 +306,25 @@ class AnalysisNavigationTest {
         }
 
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()
-        composeRule.waitUntil(5_000L) {
-            composeRule.onAllNodes(hasTestTag(AnalysisTestTags.TAB_ANALYSIS))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag(AnalysisTestTags.TAB_ANALYSIS).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).assertIsSelected()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.History)).assertIsDisplayed()
+        composeRule.onNodeWithText("Phân tích luyện thi").assertDoesNotExist()
+        assertEquals(0, server.requestCount("GET", "/api/v1/me/practice-analysis"))
+
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Analysis)).performClick()
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodes(hasTestTag(AnalysisTestTags.SCREEN))
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.Analysis)).assertIsSelected()
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Analysis)).assertIsDisplayed()
         composeRule.onNodeWithTag(AnalysisTestTags.SCREEN).assertIsDisplayed()
+        assertEquals(Destination.Analysis, navigator.currentTab())
 
-        composeRule.onNodeWithTag(AnalysisTestTags.TAB_HISTORY).performClick()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.History)).assertIsSelected()
         assertNotNull(navigator.navController.currentDestination?.route?.contains("history"))
     }
 }

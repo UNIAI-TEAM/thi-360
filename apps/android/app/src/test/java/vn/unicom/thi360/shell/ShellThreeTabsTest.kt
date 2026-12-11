@@ -74,12 +74,12 @@ class ShellThreeTabsTest {
             }
 
     @Test
-    fun ac1AppOpensAtMyExamsWithThreeTabs() {
+    fun ac1AppOpensAtMyExamsWithFourTabs() {
         harness.mount()
 
         assertEquals(
             "AC-1'",
-            listOf("Bài thi của tôi", "Lịch sử", "Tài khoản"),
+            listOf("Bài thi của tôi", "Lịch sử", "Phân tích", "Tài khoản"),
             tabLabels(ShellTestTags.BOTTOM_BAR),
         )
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertIsSelected()
@@ -92,18 +92,18 @@ class ShellThreeTabsTest {
         harness.mount(AppLocale.EN)
         assertEquals(
             "AC-1' en",
-            listOf("My exams", "History", "Account"),
+            listOf("My exams", "History", "Analysis", "Account"),
             tabLabels(ShellTestTags.BOTTOM_BAR),
         )
     }
 
     @Test
     @Config(qualifiers = "w840dp-h720dp")
-    fun ac3RailShowsThreeTabsAndOpensAtMyExams() {
+    fun ac3RailShowsFourTabsAndOpensAtMyExams() {
         harness.mount()
         assertEquals(
             "AC-3",
-            listOf("Bài thi của tôi", "Lịch sử", "Tài khoản"),
+            listOf("Bài thi của tôi", "Lịch sử", "Phân tích", "Tài khoản"),
             tabLabels(ShellTestTags.NAV_RAIL),
         )
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertIsSelected()
@@ -258,7 +258,7 @@ class ShellThreeTabsTest {
             openOldTab("home")
         }
 
-        for (tab in listOf(Destination.History, Destination.Account, Destination.MyExams)) {
+        for (tab in listOf(Destination.History, Destination.Analysis, Destination.Account, Destination.MyExams)) {
             composeRule.onNodeWithTag(ShellTestTags.navItem(tab)).performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(ShellTestTags.screenTitle(tab)).assertIsDisplayed()

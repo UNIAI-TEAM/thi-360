@@ -401,7 +401,6 @@ class AnalysisMissingSummaryTest {
                     AnalysisScreen(
                         uiState = uiState,
                         showCompactBrandHeader = true,
-                        onSelectHistoryTab = {},
                         onSelectKind = {},
                         onSelectSubject = onSelectSubject,
                         onSelectRange = {},
@@ -519,7 +518,6 @@ class AnalysisMissingSummaryTest {
                         AnalysisScreen(
                             uiState = uiState,
                             showCompactBrandHeader = true,
-                            onSelectHistoryTab = {},
                             onSelectKind = vm::selectKind,
                             onSelectSubject = vm::selectSubject,
                             onSelectRange = vm::selectRange,
