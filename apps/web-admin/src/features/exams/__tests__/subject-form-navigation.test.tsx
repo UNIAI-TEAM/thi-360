@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EXAM_ID } from "./fake-exams-server";
-import { findFormTargetElement, focusFormTarget, formTarget, MATRIX_MAPID_RULES_FIELD } from "../subject-forms/navigation";
+import { findFormTargetElement, focusFormTarget, formTarget, MATRIX_MAPID_RULES_FIELD, toolbarScrollMargin } from "../subject-forms/navigation";
 import { boot, checkCalls, openStructure, putCalls, qdaParts } from "./subject-form-harness";
 
 // Danh mục là dữ liệu của lane Nội dung; ở nhánh thật chưa có client, dùng danh mục mẫu.
@@ -254,5 +254,36 @@ describe("Đích HSA MT và quy tắc MAPID (CR-2H AC-10)", () => {
     const target = formTarget({ form: "MATRIX", notice: false }, { sectionId: "sec-toan", issueCode: "MAPID_RULE_CONFLICT" })!;
     expect(focusFormTarget(document, target)).toBe(true);
     expect(screen.getByTestId("mapid-mode-all")).toHaveFocus();
+  });
+
+  it("toolbarScrollMargin và focusFormTarget chừa đủ chiều cao thanh dính + topOffset + padding vùng cuộn khi focus ô lỗi", () => {
+    const scroller = document.createElement("div");
+    scroller.style.overflowY = "auto";
+    scroller.style.paddingTop = "24px";
+    const toolbar = document.createElement("div");
+    toolbar.style.top = "8px";
+    vi.spyOn(toolbar, "getBoundingClientRect").mockReturnValue({ height: 58 } as DOMRect);
+
+    const input = document.createElement("input");
+    input.setAttribute("data-form-field", "STRUCTURE");
+    let marginDuringFocus = "";
+    const origFocus = input.focus.bind(input);
+    vi.spyOn(input, "focus").mockImplementation((opts) => {
+      marginDuringFocus = input.style.scrollMarginTop;
+      origFocus(opts);
+    });
+    scroller.appendChild(toolbar);
+    scroller.appendChild(input);
+    document.body.appendChild(scroller);
+    try {
+      expect(toolbarScrollMargin(toolbar)).toBe(98);
+      expect(toolbarScrollMargin(null)).toBe(0);
+      expect(focusFormTarget(scroller, { kind: "MATRIX_FIELD", field: { sectionId: "s1", name: "STRUCTURE" } }, toolbar)).toBe(true);
+      expect(marginDuringFocus).toBe("98px");
+      expect(input.style.scrollMarginTop).toBe("");
+      expect(document.activeElement).toBe(input);
+    } finally {
+      scroller.remove();
+    }
   });
 });

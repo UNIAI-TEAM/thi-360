@@ -6631,7 +6631,7 @@
       },
       "effectNote": "Hệ thống tự điền theo bộ quy tắc mặc định của loại đề; chỉ cần ghi đè các môn hoặc phần khác chuẩn.",
       "back": "Quay lại",
-      "saveDraft": "Lưu nháp",
+      "discard": "Hoàn tác",
       "saveDraftAndExit": "Lưu nháp và thoát",
       "continue": "Tiếp tục: Thông tin bán",
       "saveAndReturnReview": "Lưu và quay lại kiểm tra",
@@ -6725,7 +6725,6 @@
         "actionsTitle": "Thao tác nhanh",
         "copyToOtherUnits": "Sao chép quy tắc sang môn/phần khác",
         "restoreAll": "Khôi phục toàn bộ về mặc định",
-        "completeStep3": "Hoàn tất bước 3",
         "lockedByScale": "Cần khớp tổng điểm với thang điểm trước khi hoàn tất bước 3.",
         "lockedByMissing": "Cần điền đủ quy tắc điểm và xác nhận các mục rà soát trước khi hoàn tất."
       },

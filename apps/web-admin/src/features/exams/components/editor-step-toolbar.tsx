@@ -16,7 +16,7 @@ export type EditorSaveStatus =
  * "Có thay đổi chưa lưu" / "Đang lưu…" / "Chưa lưu" kèm chấm màu) đặt bên trái thanh dính của trình sửa bài thi
  * (UNI-3228). Màn hẹp rút gọn tên bước (`sm:not-sr-only`) để nút thao tác không bị đẩy xuống dòng xấu.
  */
-export function EditorStepContext({
+function EditorStepContext({
   step,
   saveStatus,
   className,
@@ -86,7 +86,7 @@ export function EditorStepContext({
 }
 
 /**
- * Hàng thao tác của các bước 1, 3, 4, 5 trong trình soạn bài thi: dùng chung `StickyBar` (UNI-3228) —
+ * Hàng thao tác của cả 5 bước trong trình soạn bài thi: dùng chung `StickyBar` (UNI-3228) —
  * thẻ nổi nền đặc viền 4 cạnh bo góc trong đúng cột nội dung (thẳng mép với các Card bên dưới), chỉ đổ bóng
  * khi đang dính, bên trái hiện ngữ cảnh bước + trạng thái lưu (cùng tab nội dung ở bước 5), bên phải giữ các
  * nút theo thứ tự Quay lại → phụ → chính (UNI-2876).

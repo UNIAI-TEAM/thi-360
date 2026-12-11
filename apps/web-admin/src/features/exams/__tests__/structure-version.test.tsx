@@ -138,7 +138,9 @@ describe("Cấu trúc: SPT, SP2E, H-SCA bỏ khối Phiên bản cấu trúc (UN
     expect(exam.templateCode).toBe("SP2E_MATH_2026");
     openStructure(exam.id);
     const toolbar = await screen.findByTestId("structure-toolbar");
-    expect(await within(toolbar).findByText(/Đã phân bổ/)).toBeInTheDocument();
+    const statusStrip = screen.getByTestId("structure-status-strip");
+    expect(await within(statusStrip).findByText(/Đã phân bổ/)).toBeInTheDocument();
+    expect(within(toolbar).queryByText(/Đã phân bổ/)).not.toBeInTheDocument();
     for (const name of ["Quay lại", "Lưu nháp và thoát", "Kiểm tra cấu trúc", "Tiếp tục: Thiết lập điểm"]) {
       expect(within(toolbar).getByRole("button", { name })).toBeInTheDocument();
     }
