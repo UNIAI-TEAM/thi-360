@@ -784,4 +784,165 @@ describe("CartView", () => {
     });
     expect(await screen.findByText(/Đã áp dụng mã LATER/)).toBeInTheDocument();
   });
+
+  it("R2-1 (RV2-voucher): đổi số lượng A khi phần giảm mã trên dòng B giữ nguyên thay đổi hoặc mã hết hạn phải khoá Thanh toán tới khi đồng ý", async () => {
+    const user = userEvent.setup();
+    function buildScopedVoucherQuote(
+      qtyA: number,
+      discountVnd: number,
+      voucherState: "NONE" | "APPLIED" | "EXPIRED",
+    ): CartQuote {
+      const first = QUOTE_AC7.lines[0]!;
+      const second = QUOTE_AC7.lines[1]!;
+      const appliedDiscount = voucherState === "APPLIED" ? discountVnd : 0;
+      return {
+        lines: [
+          {
+            ...first,
+            quantity: qtyA,
+            units: Array.from({ length: qtyA }, (_, index) => ({
+              ...first.units[0]!,
+              ordinal: index + 1,
+            })),
+            groups: [{ ...first.groups[0]!, count: qtyA }],
+            lineTotalVnd: 80_000 * qtyA,
+          },
+          {
+            ...second,
+            units: [
+              {
+                ...second.units[0]!,
+                voucherShareVnd: appliedDiscount,
+                amountDueVnd: 300_000 - appliedDiscount,
+              },
+            ],
+            lineTotalVnd: 300_000 - appliedDiscount,
+          },
+        ],
+        ...(voucherState !== "NONE"
+          ? {
+              voucher: {
+                code: "SAVE50",
+                state: voucherState,
+                discountVnd: appliedDiscount,
+              },
+            }
+          : {}),
+        totals: {
+          listVnd: 100_000 * qtyA + 300_000,
+          promotionVnd: 20_000 * qtyA,
+          voucherVnd: appliedDiscount,
+          amountDueVnd: 80_000 * qtyA + 300_000 - appliedDiscount,
+        },
+        purchasable: true,
+        quoteFingerprint: `qty-${qtyA}-voucher-${voucherState}-${appliedDiscount}`,
+      };
+    }
+
+    // 1. RV2-voucher: SAVE50 phạm vi B đổi 50.000 -> 10.000 trong lúc tăng A 2 -> 3, sau đó đồng ý rồi đổi ngược A 3 -> 2 khi mã giảm còn 5.000.
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+    let benefit = 50_000;
+    let voucherState: "APPLIED" | "EXPIRED" = "APPLIED";
+    const viewMain = renderWithProviders(
+      <CartView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        requestQuote={async (req) =>
+          buildScopedVoucherQuote(
+            req.lines[0]!.quantity,
+            req.voucherCode ? benefit : 0,
+            req.voucherCode ? voucherState : "NONE",
+          )
+        }
+      />,
+    );
+
+    await screen.findByText("2 × 80.000 đ");
+    await user.type(screen.getByLabelText("Nhập mã giảm giá"), "SAVE50");
+    await user.click(screen.getByRole("button", { name: "Áp dụng" }));
+    expect(await screen.findByText("410.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("250.000 đ")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+
+    // Đối chứng 1: tăng A lên 3 nhưng giá trị mã SAVE50 trên B không đổi -> không cảnh báo, CTA vẫn mở.
+    await user.click(screen.getByRole("button", { name: "Tăng số lượng De thi thu A" }));
+    expect(await screen.findByText("490.000 đ")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+
+    // Giảm A về 2 (vẫn 50.000) làm mốc cho RV2-voucher.
+    await user.click(screen.getByRole("button", { name: "Giảm số lượng De thi thu A" }));
+    expect(await screen.findByText("410.000 đ")).toBeInTheDocument();
+
+    // Quản trị sửa mã SAVE50 (chưa có lượt dùng) còn 10.000 đ; học viên tăng A lên 3, giữ nguyên B.
+    benefit = 10_000;
+    await user.click(screen.getByRole("button", { name: "Tăng số lượng De thi thu A" }));
+    expect(await screen.findByText("530.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("290.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("Giá cũ 250.000 đ → Giá mới 290.000 đ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: "Thanh toán" })).toBeNull();
+
+    // Bấm đồng ý -> mở lại Thanh toán.
+    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+
+    // Sau khi đã đồng ý, giảm A lại về 2 trong lúc mã tiếp tục đổi 10.000 -> 5.000 -> lại yêu cầu đồng ý.
+    benefit = 5_000;
+    await user.click(screen.getByRole("button", { name: "Giảm số lượng De thi thu A" }));
+    expect(await screen.findByText("455.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("Giá cũ 290.000 đ → Giá mới 295.000 đ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+
+    // 2. Mã hết hạn (APPLIED -> EXPIRED) trong lúc học viên đổi số lượng A -> đánh dấu đổi giá B và khoá Thanh toán.
+    voucherState = "EXPIRED";
+    await user.click(screen.getByRole("button", { name: "Tăng số lượng De thi thu A" }));
+    expect(await screen.findByText("540.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("Giá cũ 295.000 đ → Giá mới 300.000 đ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+    viewMain.unmount();
+
+    // 3. RV2-voucher-control: giữ nguyên số lượng và refetch khi giá trị mã đổi 50.000 -> 10.000.
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+    benefit = 50_000;
+    voucherState = "APPLIED";
+    const { client } = renderWithProviders(
+      <CartView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        requestQuote={async (req) =>
+          buildScopedVoucherQuote(
+            req.lines[0]!.quantity,
+            req.voucherCode ? benefit : 0,
+            req.voucherCode ? voucherState : "NONE",
+          )
+        }
+      />,
+    );
+    await screen.findByText("2 × 80.000 đ");
+    await user.type(screen.getByLabelText("Nhập mã giảm giá"), "SAVE50");
+    await user.click(screen.getByRole("button", { name: "Áp dụng" }));
+    expect(await screen.findByText("410.000 đ")).toBeInTheDocument();
+
+    benefit = 10_000;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["cart", "quote"] });
+    });
+    expect(await screen.findByText("450.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("Giá cũ 250.000 đ → Giá mới 290.000 đ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+  });
 });
