@@ -6464,8 +6464,6 @@ export interface components {
              * @enum {string}
              */
             navigationMode: "SEQUENTIAL" | "FREE";
-            /** @description Nhóm bài tự luận bị lược khỏi lượt thi tự động */
-            omittedGroups: components["schemas"]["OmittedGroupView"][];
             /** @description Lượt đang mở (STARTING hoặc IN_PROGRESS) nếu có */
             openAttempt?: components["schemas"]["OpenAttemptView"];
             /** @description Mã phần nếu là bài theo phần */
@@ -10361,7 +10359,6 @@ export interface components {
             level?: string;
             maxPerQuestion?: number;
             needsReview?: boolean;
-            omitted?: boolean;
             /** Format: int32 */
             onPaperCount?: number;
             optionCode?: string;
@@ -10386,7 +10383,6 @@ export interface components {
         };
         /** @description Dấu vân tay cấu trúc của một ô điểm */
         ExamScoringFingerprint: {
-            omitted?: boolean;
             /** Format: int32 */
             questionCount?: number;
             /** Format: int32 */
@@ -12112,15 +12108,6 @@ export interface components {
             paymentUnknownOver24h?: string;
             /** Format: date-time */
             refundUnknown?: string;
-        };
-        /** @description Nhóm tự luận tạm bỏ qua: tên và điểm phần đó đã mang (TM 10.1, 2B K1) */
-        OmittedEssayGroup: {
-            name: string;
-            points?: number;
-        };
-        OmittedGroupView: {
-            name?: string;
-            points?: number;
         };
         OpenAttemptView: {
             /** Format: uuid */
@@ -14090,8 +14077,6 @@ export interface components {
             name: string;
             /** @description Mục tiêu */
             objectives?: string;
-            /** @description Nhóm tự luận tạm bỏ qua; rỗng nếu không có */
-            omittedEssayGroups: components["schemas"]["OmittedEssayGroup"][];
             /** @description Các phần theo thứ tự làm bài */
             parts: components["schemas"]["DetailPart"][];
             /**
@@ -14404,7 +14389,6 @@ export interface components {
             knowledgeScope?: components["schemas"]["KnowledgeScope"];
             matrix?: components["schemas"]["BlockMatrix"];
             name?: string;
-            omitted?: boolean;
             positionRange?: components["schemas"]["PositionRange"];
             positionRow?: boolean;
             /** Format: int32 */
@@ -15937,7 +15921,7 @@ export interface components {
             receivedAt: string;
             /** Format: uuid */
             relatedTicketId?: string;
-            /** @description Excerpt of the visible opening message, omitted when unavailable. */
+            /** @description Excerpt of the visible opening message, absent when unavailable. */
             shortTitle?: string;
             source?: components["schemas"]["SourceRef"];
             /** @enum {string} */
