@@ -14,8 +14,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import java.time.OffsetDateTime
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,7 +38,9 @@ import vn.unicom.thi360.core.network.ContractFixtureLoader
 import vn.unicom.thi360.core.network.generated.infrastructure.Serializer
 import vn.unicom.thi360.core.network.generated.model.CommentaryOutput
 import vn.unicom.thi360.core.network.generated.model.CommentaryResponse
+import vn.unicom.thi360.core.network.generated.model.NotEnoughDataNote
 import vn.unicom.thi360.core.network.generated.model.PracticeAnalysisResponse
+import vn.unicom.thi360.core.network.generated.model.PreliminaryNote
 import vn.unicom.thi360.core.network.generated.model.PriorityItem
 import vn.unicom.thi360.core.network.generated.model.StrengthItem
 import vn.unicom.thi360.core.preferences.AppLocale
@@ -429,6 +435,9 @@ class AnalysisScreenshotTest {
             .assertTextContains("Ổn định: Dao động · lệch 11,2 điểm %")
         composeRule.onNodeWithTag(AnalysisTestTags.PROGRESS_TREND)
             .assertTextContains("Xu hướng: Tiến bộ · +20 điểm % so với nửa đầu")
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_BADGE).assertDoesNotExist()
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_SUBTITLE).assertDoesNotExist()
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_NOTES).assertDoesNotExist()
     }
 
     @Test
@@ -773,5 +782,193 @@ class AnalysisScreenshotTest {
             uiState = cr1UiState(model),
         )
         composeRule.onNodeWithTag(AnalysisTestTags.FOCUS_MISSING_STRANDS_TOGGLE).assertExists()
+    }
+
+    private fun preliminaryCommentaryOutput(locale: AppLocale): AiOutput<CommentaryOutput> {
+        if (locale == AppLocale.VI) {
+            return loadCr1Commentary("commentary-v3-preliminary.json")
+        }
+        return AiOutput(
+            id = "f7b3712e-02d1-4799-bde1-2ec518584910",
+            createdAt = OffsetDateTime.parse("2026-12-11T03:00:00Z"),
+            underReview = false,
+            content = CommentaryOutput(
+                summary = "Preliminary commentary based on 1 attempt: you answered 9/17 correctly (53%), completed 15/17 questions, with 2 blank. Limits went well while Arithmetic Sequences had more mistakes.",
+                priorities = emptyList(),
+                strengths = emptyList(),
+                preliminary = true,
+                preliminaryNotes = listOf(
+                    PreliminaryNote(
+                        targetKind = "TOPIC",
+                        targetName = "Arithmetic Sequences",
+                        group = "LOWER",
+                        focus = "Arithmetic Sequences had the lowest result in this attempt.",
+                        evidence = "2/6 correct (33%), 4 wrong across 1 attempt",
+                        observation = "Missed items occurred when finding the general term \\(u_n = u_1 + (n - 1)d\\).",
+                        nextAction = "Review the 4 missed questions, then complete one more Mathematics practice test.",
+                    ),
+                    PreliminaryNote(
+                        targetKind = "TOPIC",
+                        targetName = "Limits",
+                        group = "HIGHER",
+                        focus = "Limits had the highest accuracy in this attempt.",
+                        evidence = "5/6 correct (83%), 1 wrong across 1 attempt",
+                        observation = "Sequence limit questions were all correct; the single mistake was on a one-sided limit.",
+                        nextAction = "Keep practicing regularly and pay attention to one-sided limits.",
+                    ),
+                ),
+                notEnoughData = NotEnoughDataNote(
+                    whatIsMissing = "Need 28 more questions and 2 more attempts for an official Mathematics evaluation.",
+                    recommendedNextStep = "Complete 2 more full Mathematics practice attempts.",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2200dp-xhdpi")
+    fun analysis_cr3_preliminary_vi_light() {
+        val model = loadAnalysis("practice-analysis-200-not-enough.json")
+        val commentary = AiBlockState.Ready(preliminaryCommentaryOutput(AppLocale.VI))
+        captureScreen(
+            name = "analysis_cr3_preliminary_vi_light",
+            themeMode = ThemeMode.LIGHT,
+            locale = AppLocale.VI,
+            uiState = cr1UiState(model, commentary),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_BADGE)
+            .assertTextContains("Sơ bộ")
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_SUBTITLE)
+            .assertTextContains("Dựa trên kết quả đã làm, chưa đủ dữ liệu để đánh giá chính thức.")
+        composeRule.onNodeWithText("Nhận xét sơ bộ").assertExists()
+        composeRule.onNodeWithText("Cấp số cộng").assertExists()
+        composeRule.onNodeWithContentDescription("Đúng 2/6 câu (33%), sai 4 câu, qua 1 lượt làm").assertExists()
+        composeRule.onNodeWithText("Giới hạn").assertExists()
+        composeRule.onNodeWithContentDescription("Đúng 5/6 câu (83%), sai 1 câu, qua 1 lượt làm").assertExists()
+        assertTrue(composeRule.onAllNodesWithText("Kết quả").fetchSemanticsNodes().size == 2)
+        assertTrue(composeRule.onAllNodesWithText("Quan sát").fetchSemanticsNodes().size == 2)
+        assertTrue(composeRule.onAllNodesWithText("Nên làm").fetchSemanticsNodes().size == 2)
+        composeRule.onNodeWithText("Còn thiếu").assertExists()
+        val firstNoteTop = composeRule.onNodeWithTag(AnalysisTestTags.commentaryPreliminaryNote(0))
+            .getUnclippedBoundsInRoot().top
+        val secondNoteTop = composeRule.onNodeWithTag(AnalysisTestTags.commentaryPreliminaryNote(1))
+            .getUnclippedBoundsInRoot().top
+        assertTrue(firstNoteTop < secondNoteTop)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2200dp-xhdpi")
+    fun analysis_cr3_preliminary_vi_dark() {
+        val model = loadAnalysis("practice-analysis-200-not-enough.json")
+        val commentary = AiBlockState.Ready(preliminaryCommentaryOutput(AppLocale.VI))
+        captureScreen(
+            name = "analysis_cr3_preliminary_vi_dark",
+            themeMode = ThemeMode.DARK,
+            locale = AppLocale.VI,
+            uiState = cr1UiState(model, commentary),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_BADGE)
+            .assertTextContains("Sơ bộ")
+        composeRule.onNodeWithText("Nhận xét sơ bộ").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2200dp-xhdpi")
+    fun analysis_cr3_preliminary_en_light() {
+        val model = loadAnalysis("practice-analysis-200-not-enough.json")
+        val commentary = AiBlockState.Ready(preliminaryCommentaryOutput(AppLocale.EN))
+        captureScreen(
+            name = "analysis_cr3_preliminary_en_light",
+            themeMode = ThemeMode.LIGHT,
+            locale = AppLocale.EN,
+            uiState = cr1UiState(model, commentary),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_BADGE)
+            .assertTextContains("Preliminary")
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_SUBTITLE)
+            .assertTextContains("Based on your results so far; not enough data for a full evaluation yet.")
+        composeRule.onNodeWithText("Preliminary notes").assertExists()
+        composeRule.onNodeWithText("Arithmetic Sequences").assertExists()
+        composeRule.onNodeWithContentDescription("2/6 correct (33%), 4 wrong across 1 attempt").assertExists()
+        composeRule.onNodeWithText("Limits").assertExists()
+        composeRule.onNodeWithContentDescription("5/6 correct (83%), 1 wrong across 1 attempt").assertExists()
+        assertTrue(composeRule.onAllNodesWithText("Result").fetchSemanticsNodes().size == 2)
+        assertTrue(composeRule.onAllNodesWithText("Observation").fetchSemanticsNodes().size == 2)
+        assertTrue(composeRule.onAllNodesWithText("Next action").fetchSemanticsNodes().size == 2)
+        composeRule.onNodeWithText("What is missing").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2200dp-xhdpi")
+    fun analysis_cr3_preliminary_en_dark() {
+        val model = loadAnalysis("practice-analysis-200-not-enough.json")
+        val commentary = AiBlockState.Ready(preliminaryCommentaryOutput(AppLocale.EN))
+        captureScreen(
+            name = "analysis_cr3_preliminary_en_dark",
+            themeMode = ThemeMode.DARK,
+            locale = AppLocale.EN,
+            uiState = cr1UiState(model, commentary),
+        )
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_BADGE)
+            .assertTextContains("Preliminary")
+        composeRule.onNodeWithText("Preliminary notes").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2200dp-xhdpi")
+    fun analysis_cr3_standard_with_preliminary_notes_hides_badge_and_renders_after_priorities() {
+        val model = loadCr1Analysis("subject-enough.json")
+        val v2 = loadCr1Commentary("commentary-v2.json")
+        val mixedOutput = v2.copy(
+            content = v2.content.copy(
+                preliminary = false,
+                preliminaryNotes = listOf(
+                    PreliminaryNote(
+                        targetKind = "SUBJECT",
+                        targetName = "Tiếng Anh",
+                        group = "LOWER",
+                        focus = "Kết quả bước đầu ở Tiếng Anh còn thấp.",
+                        evidence = "Đúng 4/10 câu (40%), sai 6 câu, qua 1 lượt làm",
+                        observation = "Sai tập trung ở phần đọc hiểu.",
+                        nextAction = "Ôn lại từ vựng đọc hiểu và làm thêm 1 đề.",
+                    ),
+                ),
+            ),
+        )
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT)) {
+                CompositionLocalProvider(LocalShellWidth provides ShellWidth.Narrow) {
+                    AnalysisScreen(
+                        uiState = cr1UiState(model, AiBlockState.Ready(mixedOutput)),
+                        showCompactBrandHeader = true,
+                        onSelectHistoryTab = {},
+                        onSelectKind = {},
+                        onSelectSubject = {},
+                        onSelectRange = {},
+                        onSelectProgressTopic = {},
+                        onRetry = {},
+                        onRetryCommentary = {},
+                        onOpenAiOutput = {},
+                        onStartPrepare = {},
+                        onOpenStorefront = {},
+                        onOpenReviewQuestion = { _, _ -> },
+                        onGoToMyExams = {},
+                        formulaEngine = SourceBoxFormulaEngine(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_BADGE).assertDoesNotExist()
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_SUBTITLE).assertDoesNotExist()
+        composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_NOTES).assertExists()
+        composeRule.onNodeWithText("Nhận xét sơ bộ").assertExists()
+        composeRule.onNodeWithText("Tiếng Anh").assertExists()
+
+        val priorityHeadingBottom = composeRule.onNodeWithText("Ưu tiên củng cố")
+            .getUnclippedBoundsInRoot().bottom
+        val preliminaryNotesTop = composeRule.onNodeWithTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_NOTES)
+            .getUnclippedBoundsInRoot().top
+        assertTrue(preliminaryNotesTop > priorityHeadingBottom)
     }
 }

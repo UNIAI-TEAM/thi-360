@@ -74,6 +74,7 @@ import vn.unicom.thi360.core.ui.TwoColumnLayout
 import vn.unicom.thi360.core.ui.thi360ChevronRotation
 import vn.unicom.thi360.feature.ai.AiBlock
 import vn.unicom.thi360.feature.ai.AiBlockState
+import vn.unicom.thi360.feature.ai.displayedOutput
 import vn.unicom.thi360.feature.myexams.ChipPill
 import vn.unicom.thi360.feature.myexams.MyExamsIcons
 import vn.unicom.thi360.feature.myexams.NavigationClickGuard
@@ -231,6 +232,8 @@ fun AnalysisScreen(
                                     .testTag(AnalysisTestTags.COMMENTARY_SECTION),
                             ) {
                                 var commentaryExpanded by rememberSaveable { mutableStateOf(true) }
+                                val isPreliminaryCommentary = uiState.commentaryState
+                                    .displayedOutput()?.content?.preliminary == true
                                 AiBlock(
                                     state = uiState.commentaryState,
                                     title = stringResource(R.string.analysis_commentary_title),
@@ -238,6 +241,18 @@ fun AnalysisScreen(
                                     onOpen = onOpenAiOutput,
                                     onReport = onReportAiOutput,
                                     serviceErrorDetail = stringResource(R.string.analysis_commentary_serviceErrorDetail),
+                                    titleBadge = if (isPreliminaryCommentary) {
+                                        {
+                                            ChipPill(
+                                                text = stringResource(R.string.analysis_commentary_preliminaryBadge),
+                                                containerColor = colors.bgSubtle,
+                                                contentColor = colors.textSecondary,
+                                                modifier = Modifier.testTag(AnalysisTestTags.COMMENTARY_PRELIMINARY_BADGE),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                     headerAction = if (uiState.commentaryState is AiBlockState.Ready ||
                                         uiState.commentaryState is AiBlockState.Outdated ||
                                         (uiState.commentaryState is AiBlockState.Generating && uiState.commentaryState.previous != null) ||

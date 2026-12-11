@@ -158,17 +158,22 @@
     <string name="analysis_practicePlan_questionCount" tools:ignore="PluralsCandidate">%1$d câu</string>
 
     <string name="analysis_commentary_title">Nhận xét của AI</string>
+    <string name="analysis_commentary_preliminaryBadge">Sơ bộ</string>
+    <string name="analysis_commentary_preliminarySubtitle">Dựa trên kết quả đã làm, chưa đủ dữ liệu để đánh giá chính thức.</string>
     <string name="analysis_commentary_expand">Xem thêm</string>
     <string name="analysis_commentary_collapse">Thu gọn</string>
     <string name="analysis_commentary_serviceErrorDetail">Không tải được nhận xét AI. Số liệu và danh sách hệ thống vẫn hiển thị đầy đủ.</string>
     <string name="analysis_commentary_trendHeading">Ổn định và xu hướng</string>
     <string name="analysis_commentary_prioritiesHeading">Ưu tiên củng cố</string>
     <string name="analysis_commentary_strengthsHeading">Điểm mạnh nổi bật</string>
+    <string name="analysis_commentary_preliminaryNotesHeading">Nhận xét sơ bộ</string>
     <string name="analysis_commentary_field_focus">Trọng tâm</string>
     <string name="analysis_commentary_field_evidence">Bằng chứng</string>
+    <string name="analysis_commentary_field_result">Kết quả</string>
     <string name="analysis_commentary_field_observation">Quan sát</string>
     <string name="analysis_commentary_field_whyPriority">Vì sao ưu tiên</string>
     <string name="analysis_commentary_field_nextAction">Việc làm ngay</string>
+    <string name="analysis_commentary_field_suggestedAction">Nên làm</string>
     <string name="analysis_commentary_field_practicePlan">Luyện tiếp</string>
     <string name="analysis_commentary_field_selfCheck">Tự kiểm</string>
     <string name="analysis_commentary_field_keepUp">Mức nên luyện tiếp</string>

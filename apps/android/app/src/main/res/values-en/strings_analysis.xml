@@ -163,17 +163,22 @@
     <string name="analysis_practicePlan_questionCount" tools:ignore="PluralsCandidate">%1$d questions</string>
 
     <string name="analysis_commentary_title">AI commentary</string>
+    <string name="analysis_commentary_preliminaryBadge">Preliminary</string>
+    <string name="analysis_commentary_preliminarySubtitle">Based on your results so far; not enough data for a full evaluation yet.</string>
     <string name="analysis_commentary_expand">Show more</string>
     <string name="analysis_commentary_collapse">Collapse</string>
     <string name="analysis_commentary_serviceErrorDetail">Could not load AI commentary. System metrics and priority lists remain available.</string>
     <string name="analysis_commentary_trendHeading">Stability &amp; trend</string>
     <string name="analysis_commentary_prioritiesHeading">Priority recommendations</string>
     <string name="analysis_commentary_strengthsHeading">Key strengths</string>
+    <string name="analysis_commentary_preliminaryNotesHeading">Preliminary notes</string>
     <string name="analysis_commentary_field_focus">Focus</string>
     <string name="analysis_commentary_field_evidence">Evidence</string>
+    <string name="analysis_commentary_field_result">Result</string>
     <string name="analysis_commentary_field_observation">Observation</string>
     <string name="analysis_commentary_field_whyPriority">Why priority</string>
     <string name="analysis_commentary_field_nextAction">Next action</string>
+    <string name="analysis_commentary_field_suggestedAction">Next action</string>
     <string name="analysis_commentary_field_practicePlan">Next practice</string>
     <string name="analysis_commentary_field_selfCheck">Self-check</string>
     <string name="analysis_commentary_field_keepUp">How to keep up</string>

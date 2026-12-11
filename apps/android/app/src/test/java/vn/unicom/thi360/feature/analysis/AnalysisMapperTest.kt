@@ -373,5 +373,46 @@ class AnalysisMapperTest {
         )
         assertNull(commentaryV1.trend)
         assertNull(commentaryV1.priorities?.single()?.practicePlan)
+        assertNull(commentaryV2.preliminary)
+        assertNull(commentaryV2.preliminaryNotes)
+        assertNull(commentaryV1.preliminary)
+        assertNull(commentaryV1.preliminaryNotes)
+    }
+
+    @Test
+    fun cr3PreliminaryCommentaryFixtureDecodesPreliminaryFlagAndOrderedNotes() {
+        val commentary = Serializer.kotlinxSerializationJson.decodeFromString(
+            CommentaryOutput.serializer(),
+            readCr1Fixture("commentary-v3-preliminary.json"),
+        )
+
+        assertEquals(true, commentary.preliminary)
+        assertTrue(commentary.priorities.orEmpty().isEmpty())
+        assertTrue(commentary.strengths.orEmpty().isEmpty())
+        assertNull(commentary.trend)
+
+        val notes = checkNotNull(commentary.preliminaryNotes)
+        assertEquals(2, notes.size)
+
+        val first = notes[0]
+        assertEquals("TOPIC", first.targetKind)
+        assertEquals("00000000-0000-7000-8300-000000000102", first.targetId?.toString())
+        assertEquals("Cấp số cộng", first.targetName)
+        assertEquals("LOWER", first.group)
+        assertTrue(first.focus!!.contains("kết quả thấp nhất"))
+        assertEquals("Đúng 2/6 câu (33%), sai 4 câu, qua 1 lượt làm", first.evidence)
+        assertTrue(first.observation!!.contains("u_n = u_1 + (n - 1)d"))
+        assertTrue(first.nextAction!!.contains("Xem lại 4 câu sai"))
+
+        val second = notes[1]
+        assertEquals("TOPIC", second.targetKind)
+        assertEquals("00000000-0000-7000-8300-000000000103", second.targetId?.toString())
+        assertEquals("Giới hạn", second.targetName)
+        assertEquals("HIGHER", second.group)
+        assertEquals("Đúng 5/6 câu (83%), sai 1 câu, qua 1 lượt làm", second.evidence)
+
+        val notEnough = checkNotNull(commentary.notEnoughData)
+        assertTrue(notEnough.whatIsMissing!!.contains("28 câu"))
+        assertTrue(notEnough.recommendedNextStep!!.contains("2 lượt làm"))
     }
 }
