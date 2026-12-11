@@ -1,9 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// App-wide way out of the keyboard (UNI-3225): a tap anywhere outside a text input ends editing.
-/// Exam inputs keep their own "Xong" bar (ExamTextField); this covers every other screen
-/// (login, register OTP number pad, profile, search, support editor) without per-screen code.
+/// App-wide way out of the keyboard (UNI-3225): a tap anywhere outside a text input ends editing,
+/// on every screen (exam answers, login, register OTP number pad, profile, search, support editor)
+/// without per-screen code and without a "Done" bar above the keyboard.
 @MainActor
 final class KeyboardDismissal: NSObject, UIGestureRecognizerDelegate {
     static let shared = KeyboardDismissal()
