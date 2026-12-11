@@ -16,7 +16,6 @@ import { useCartForAccount } from "./use-cart";
 import {
   type CartQuote,
   type CartQuoteAction,
-  type CartQuoteLine,
   fetchCartQuote,
   serializeCartLines,
   serializeCartQuoteInput,
@@ -30,7 +29,7 @@ interface ScopedQuote {
 }
 
 interface AcknowledgedQuote {
-  voucherCode: string;
+  requestKey: string;
   quote: CartQuote;
 }
 
@@ -39,173 +38,54 @@ interface PendingRemove {
   name: string;
 }
 
-interface UnitPricingSnapshot {
-  listPriceVnd: number;
-  promotionId: string | null;
-  promotionDiscountVnd: number;
-  voucherShareVnd: number;
-  amountDueVnd: number;
+interface PriceChangeState {
+  hasPriceChanged: boolean;
+  changedLines: Map<string, CartLinePriceChange>;
 }
 
-function appliedVoucherKey(quote: CartQuote): string | null {
-  return quote.voucher?.state === "APPLIED" ? quote.voucher.code.trim().toLowerCase() : null;
-}
+const NO_PRICE_CHANGE: PriceChangeState = {
+  hasPriceChanged: false,
+  changedLines: new Map(),
+};
 
-function sameLineSignature(a: CartQuote, b: CartQuote): boolean {
-  if (a.lines.length !== b.lines.length) return false;
-  return a.lines.every((lineA, idx) => {
-    const lineB = b.lines[idx]!;
-    return lineA.code.toLowerCase() === lineB.code.toLowerCase() && lineA.quantity === lineB.quantity;
-  });
-}
-
-function lineUnitSnapshots(line: CartQuoteLine): UnitPricingSnapshot[] {
-  if (line.units.length > 0) {
-    return [...line.units]
-      .sort((a, b) => a.ordinal - b.ordinal)
-      .map((unit) => ({
-        listPriceVnd: unit.listPriceVnd,
-        promotionId: unit.promotion?.id ?? null,
-        promotionDiscountVnd: unit.promotion?.discountVnd ?? 0,
-        voucherShareVnd: unit.voucherShareVnd,
-        amountDueVnd: unit.amountDueVnd,
-      }));
-  }
-  const expanded: UnitPricingSnapshot[] = [];
-  for (const group of line.groups) {
-    for (let i = 0; i < group.count; i += 1) {
-      expanded.push({
-        listPriceVnd: group.listPriceVnd,
-        promotionId: group.promotionId ?? null,
-        promotionDiscountVnd: group.listPriceVnd - group.priceAfterPromotionVnd,
-        voucherShareVnd: 0,
-        amountDueVnd: group.priceAfterPromotionVnd,
-      });
-    }
-  }
-  return expanded;
-}
-
-function preVoucherUnitPrice(unit: UnitPricingSnapshot): number {
-  return unit.listPriceVnd - unit.promotionDiscountVnd;
-}
-
-function preVoucherLineTotal(line: CartQuoteLine): number {
-  const units = lineUnitSnapshots(line);
-  if (units.length > 0) {
-    return units.reduce((sum, unit) => sum + preVoucherUnitPrice(unit), 0);
-  }
-  return line.lineTotalVnd;
-}
-
-function evaluatePriceChange(
+function compareQuotePriceChange(
   baseline: AcknowledgedQuote,
+  currentRequestKey: string,
   current: CartQuote,
-  currentVoucherCode: string,
-): { hasPriceChanged: boolean; changedLines: Map<string, CartLinePriceChange> } {
-  const changedLines = new Map<string, CartLinePriceChange>();
-  const prevByCode = new Map(baseline.quote.lines.map((line) => [line.code.toLowerCase(), line]));
-  const sameVoucherRequest =
-    baseline.voucherCode.trim().toLowerCase() === currentVoucherCode.trim().toLowerCase();
-  const sameAppliedVoucher = appliedVoucherKey(baseline.quote) === appliedVoucherKey(current);
-  const sameLines = sameLineSignature(baseline.quote, current);
-
-  if (sameLines && sameAppliedVoucher) {
-    if (baseline.quote.quoteFingerprint === current.quoteFingerprint) {
-      return { hasPriceChanged: false, changedLines };
-    }
-    for (const line of current.lines) {
-      const key = line.code.toLowerCase();
-      const prev = prevByCode.get(key);
-      if (
-        prev &&
-        prev.status === "AVAILABLE" &&
-        line.status === "AVAILABLE" &&
-        prev.lineTotalVnd !== line.lineTotalVnd
-      ) {
-        changedLines.set(key, {
-          previousTotalVnd: prev.lineTotalVnd,
-          currentTotalVnd: line.lineTotalVnd,
-        });
-      }
-    }
-    if (!current.purchasable && changedLines.size === 0) {
-      return { hasPriceChanged: false, changedLines };
-    }
-    return { hasPriceChanged: true, changedLines };
+): PriceChangeState {
+  if (
+    baseline.requestKey !== currentRequestKey ||
+    baseline.quote.quoteFingerprint === current.quoteFingerprint
+  ) {
+    return NO_PRICE_CHANGE;
   }
 
-  // Only ignore voucherShare/amountDue delta when the user explicitly applied/changed/removed a voucher
-  // and that action changed the applied voucher; otherwise compare final per-unit prices including voucher share.
-  const userChangedAppliedVoucher = !sameVoucherRequest && !sameAppliedVoucher;
-  let anyUnexpectedChange = sameVoucherRequest && !sameAppliedVoucher;
+  const changedLines = new Map<string, CartLinePriceChange>();
+  const prevByCode = new Map(
+    baseline.quote.lines.map((line) => [line.code.toLowerCase(), line]),
+  );
 
   for (const line of current.lines) {
     const key = line.code.toLowerCase();
     const prev = prevByCode.get(key);
-    if (!prev || prev.status !== "AVAILABLE" || line.status !== "AVAILABLE") continue;
-
-    const prevUnits = lineUnitSnapshots(prev);
-    const currUnits = lineUnitSnapshots(line);
-    const overlapCount = Math.min(prevUnits.length, currUnits.length);
-
-    let unitChanged = prev.versionNo !== line.versionNo;
-    for (let i = 0; i < overlapCount; i += 1) {
-      const pu = prevUnits[i]!;
-      const cu = currUnits[i]!;
-      const baseChanged =
-        pu.listPriceVnd !== cu.listPriceVnd ||
-        pu.promotionId !== cu.promotionId ||
-        pu.promotionDiscountVnd !== cu.promotionDiscountVnd;
-      const voucherChanged =
-        !userChangedAppliedVoucher &&
-        (pu.voucherShareVnd !== cu.voucherShareVnd || pu.amountDueVnd !== cu.amountDueVnd);
-      if (baseChanged || voucherChanged) {
-        unitChanged = true;
-        break;
-      }
-    }
-
-    if (prev.quantity === line.quantity) {
-      const prevTotal = userChangedAppliedVoucher ? preVoucherLineTotal(prev) : prev.lineTotalVnd;
-      const currTotal = userChangedAppliedVoucher ? preVoucherLineTotal(line) : line.lineTotalVnd;
-      if (unitChanged || prevTotal !== currTotal) {
-        anyUnexpectedChange = true;
-        if (prevTotal !== currTotal) {
-          changedLines.set(key, {
-            previousTotalVnd: prevTotal,
-            currentTotalVnd: currTotal,
-          });
-        }
-      }
-    } else if (unitChanged && overlapCount > 0) {
-      anyUnexpectedChange = true;
-      const prevOverlapTotal = prevUnits
-        .slice(0, overlapCount)
-        .reduce(
-          (sum, unit) => sum + (userChangedAppliedVoucher ? preVoucherUnitPrice(unit) : unit.amountDueVnd),
-          0,
-        );
-      const currOverlapTotal = currUnits
-        .slice(0, overlapCount)
-        .reduce(
-          (sum, unit) => sum + (userChangedAppliedVoucher ? preVoucherUnitPrice(unit) : unit.amountDueVnd),
-          0,
-        );
-      if (prevOverlapTotal !== currOverlapTotal) {
-        changedLines.set(key, {
-          previousTotalVnd: prevOverlapTotal,
-          currentTotalVnd: currOverlapTotal,
-        });
-      }
+    if (
+      prev &&
+      prev.status === "AVAILABLE" &&
+      line.status === "AVAILABLE" &&
+      prev.lineTotalVnd !== line.lineTotalVnd
+    ) {
+      changedLines.set(key, {
+        previousTotalVnd: prev.lineTotalVnd,
+        currentTotalVnd: line.lineTotalVnd,
+      });
     }
   }
 
   if (!current.purchasable && changedLines.size === 0) {
-    return { hasPriceChanged: false, changedLines };
+    return NO_PRICE_CHANGE;
   }
 
-  return { hasPriceChanged: anyUnexpectedChange, changedLines };
+  return { hasPriceChanged: true, changedLines };
 }
 
 function CartLoadingSkeleton({ label }: { label: string }) {
@@ -259,11 +139,13 @@ function StudentCartBody({
     quoteQuery.error instanceof ApiStatusError &&
     (quoteQuery.error.status === 429 || quoteQuery.error.code === "RATE_LIMITED");
 
+  const isSettledCurrentQuote = Boolean(quoteQuery.data && !quoteQuery.isError && !quoteQuery.isFetching);
+
   if (lines.length === 0) {
     if (acknowledged !== null) setAcknowledged(null);
     if (lastValidQuote !== null) setLastValidQuote(null);
     if (appliedVoucherCode !== "") setAppliedVoucherCode("");
-  } else if (quoteQuery.data) {
+  } else if (quoteQuery.data && !quoteQuery.isError) {
     if (
       !lastValidQuote ||
       lastValidQuote.requestKey !== currentRequestKey ||
@@ -275,16 +157,15 @@ function StudentCartBody({
         quote: quoteQuery.data,
       });
     }
-    if (!acknowledged) {
-      setAcknowledged({ voucherCode: effectiveVoucherCode, quote: quoteQuery.data });
-    } else {
-      const diff = evaluatePriceChange(acknowledged, quoteQuery.data, effectiveVoucherCode);
-      if (
-        !diff.hasPriceChanged &&
-        (acknowledged.quote !== quoteQuery.data || acknowledged.voucherCode !== effectiveVoucherCode)
-      ) {
-        setAcknowledged({ voucherCode: effectiveVoucherCode, quote: quoteQuery.data });
-      }
+    // Wait for refetch to settle before adopting a new input baseline so stale cached responses for a returned key cannot trigger false price-change alerts.
+    if (
+      isSettledCurrentQuote &&
+      (!acknowledged ||
+        acknowledged.requestKey !== currentRequestKey ||
+        (acknowledged.quote.quoteFingerprint === quoteQuery.data.quoteFingerprint &&
+          acknowledged.quote !== quoteQuery.data))
+    ) {
+      setAcknowledged({ requestKey: currentRequestKey, quote: quoteQuery.data });
     }
   }
 
@@ -295,11 +176,11 @@ function StudentCartBody({
   const activeQuote = quoteQuery.data ?? (isRateLimitedVoucherError || quoteQuery.isFetching ? sameLinesFallback : null);
 
   const priceChangeState = useMemo(() => {
-    if (!quoteQuery.data || !acknowledged) {
-      return { hasPriceChanged: false, changedLines: new Map<string, CartLinePriceChange>() };
+    if (!quoteQuery.data || quoteQuery.isError || !acknowledged) {
+      return NO_PRICE_CHANGE;
     }
-    return evaluatePriceChange(acknowledged, quoteQuery.data, effectiveVoucherCode);
-  }, [acknowledged, effectiveVoucherCode, quoteQuery.data]);
+    return compareQuotePriceChange(acknowledged, currentRequestKey, quoteQuery.data);
+  }, [acknowledged, currentRequestKey, quoteQuery.data, quoteQuery.isError]);
 
   function handleApplyVoucher(code: string) {
     if (quoteQuery.isFetching) return;
@@ -316,8 +197,8 @@ function StudentCartBody({
   }
 
   function handleAcceptNewPrice() {
-    if (!quoteQuery.data) return;
-    setAcknowledged({ voucherCode: effectiveVoucherCode, quote: quoteQuery.data });
+    if (!quoteQuery.data || quoteQuery.isError) return;
+    setAcknowledged({ requestKey: currentRequestKey, quote: quoteQuery.data });
   }
 
   async function handleConfirmRemove() {

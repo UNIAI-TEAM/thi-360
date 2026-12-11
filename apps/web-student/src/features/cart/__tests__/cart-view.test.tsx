@@ -397,14 +397,13 @@ describe("CartView", () => {
     expect(clone.textContent).not.toMatch(/[ăâđêôơưàáạảãèéẹẻẽìíịỉĩòóọỏõùúụủũỳýỵỷỹ]/i);
   });
 
-  it("R1-1: giá máy chủ đổi (tổng không đổi) khi nhập mã INVALID/NOT_BETTER, gỡ mã hoặc đổi số lượng vẫn hiện Giá đã thay đổi và khoá Thanh toán tới khi đồng ý", async () => {
+  it("D-12: đổi đầu vào (nhập mã INVALID/NOT_BETTER, gỡ mã, đổi số lượng) lấy báo giá mới làm mốc, không cảnh báo đổi giá và CTA vẫn mở", async () => {
     const user = userEvent.setup();
     seedCart([
       ["EXAM-A", 2],
       ["BUNDLE-B", 1],
     ]);
 
-    // 1. Nhập mã INVALID khi giá A/B đổi (tổng vẫn 460.000 đ) -> phải đồng ý giá mới
     const invalidView = renderWithProviders(
       <CartView
         loadCurrentSession={async () => STUDENT_SESSION}
@@ -420,17 +419,13 @@ describe("CartView", () => {
     await user.click(screen.getByRole("button", { name: "Áp dụng" }));
 
     expect(await screen.findByText("2 × 90.000 đ")).toBeInTheDocument();
-    expect(screen.getAllByText("Giá đã thay đổi")).toHaveLength(2);
-    expect(screen.getByText("Giá cũ 160.000 đ → Giá mới 180.000 đ")).toBeInTheDocument();
-    expect(screen.getByText("Giá cũ 300.000 đ → Giá mới 280.000 đ")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
-    expect(screen.queryByRole("link", { name: "Thanh toán" })).toBeNull();
-
-    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.getByText("180.000 đ")).toBeInTheDocument();
+    expect(screen.getAllByText("280.000 đ").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
     expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
     invalidView.unmount();
 
-    // 2. Nhập mã NOT_BETTER khi giá đổi -> khoá Thanh toán tới khi đồng ý
     const notBetterView = renderWithProviders(
       <CartView
         loadCurrentSession={async () => STUDENT_SESSION}
@@ -445,11 +440,12 @@ describe("CartView", () => {
     await user.type(screen.getByLabelText("Nhập mã giảm giá"), "NB-CODE");
     await user.click(screen.getByRole("button", { name: "Áp dụng" }));
 
-    expect(await screen.findByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+    expect(await screen.findByText("2 × 90.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
     notBetterView.unmount();
 
-    // 3. Đang áp mã SAVE50 rồi gỡ mã đúng lúc giá gốc đổi -> khoá Thanh toán tới khi đồng ý
     let removedStage = false;
     const removeVoucherView = renderWithProviders(
       <CartView
@@ -474,11 +470,12 @@ describe("CartView", () => {
     await screen.findByText(/Đã áp dụng mã SAVE50/);
 
     await user.click(screen.getByRole("button", { name: "Gỡ mã" }));
-    expect(await screen.findByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+    expect(await screen.findByText("2 × 90.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
     removeVoucherView.unmount();
 
-    // 4. Đổi số lượng A (2 -> 3) đúng lúc giá B đổi (300k -> 280k) -> đánh dấu B đổi giá và khoá Thanh toán
     const qtyChangeView = renderWithProviders(
       <CartView
         loadCurrentSession={async () => STUDENT_SESSION}
@@ -511,9 +508,10 @@ describe("CartView", () => {
     );
     await screen.findByText("2 × 80.000 đ");
     await user.click(screen.getByRole("button", { name: "Tăng số lượng De thi thu A" }));
-    expect(await screen.findByText("Giá cũ 300.000 đ → Giá mới 280.000 đ")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(await screen.findByText("520.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("3 × 80.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
     expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
     qtyChangeView.unmount();
   });
@@ -785,7 +783,7 @@ describe("CartView", () => {
     expect(await screen.findByText(/Đã áp dụng mã LATER/)).toBeInTheDocument();
   });
 
-  it("R2-1 (RV2-voucher): đổi số lượng A khi phần giảm mã trên dòng B giữ nguyên thay đổi hoặc mã hết hạn phải khoá Thanh toán tới khi đồng ý", async () => {
+  it("D-12: đổi số lượng A khi phần giảm mã trên B đổi hoặc mã hết hạn không cảnh báo; cùng đầu vào refetch (mở lại / Thử lại) khi mã đổi phải cảnh báo đúng thành tiền dòng", async () => {
     const user = userEvent.setup();
     function buildScopedVoucherQuote(
       qtyA: number,
@@ -839,14 +837,13 @@ describe("CartView", () => {
       };
     }
 
-    // 1. RV2-voucher: SAVE50 phạm vi B đổi 50.000 -> 10.000 trong lúc tăng A 2 -> 3, sau đó đồng ý rồi đổi ngược A 3 -> 2 khi mã giảm còn 5.000.
     seedCart([
       ["EXAM-A", 2],
       ["BUNDLE-B", 1],
     ]);
     let benefit = 50_000;
     let voucherState: "APPLIED" | "EXPIRED" = "APPLIED";
-    const viewMain = renderWithProviders(
+    const viewInputChange = renderWithProviders(
       <CartView
         loadCurrentSession={async () => STUDENT_SESSION}
         requestQuote={async (req) =>
@@ -864,71 +861,53 @@ describe("CartView", () => {
     await user.click(screen.getByRole("button", { name: "Áp dụng" }));
     expect(await screen.findByText("410.000 đ")).toBeInTheDocument();
     expect(screen.getByText("250.000 đ")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
 
-    // Đối chứng 1: tăng A lên 3 nhưng giá trị mã SAVE50 trên B không đổi -> không cảnh báo, CTA vẫn mở.
-    await user.click(screen.getByRole("button", { name: "Tăng số lượng De thi thu A" }));
-    expect(await screen.findByText("490.000 đ")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
-
-    // Giảm A về 2 (vẫn 50.000) làm mốc cho RV2-voucher.
-    await user.click(screen.getByRole("button", { name: "Giảm số lượng De thi thu A" }));
-    expect(await screen.findByText("410.000 đ")).toBeInTheDocument();
-
-    // Quản trị sửa mã SAVE50 (chưa có lượt dùng) còn 10.000 đ; học viên tăng A lên 3, giữ nguyên B.
     benefit = 10_000;
     await user.click(screen.getByRole("button", { name: "Tăng số lượng De thi thu A" }));
     expect(await screen.findByText("530.000 đ")).toBeInTheDocument();
     expect(screen.getByText("290.000 đ")).toBeInTheDocument();
-    expect(screen.getByText("Giá cũ 250.000 đ → Giá mới 290.000 đ")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
-    expect(screen.queryByRole("link", { name: "Thanh toán" })).toBeNull();
-
-    // Bấm đồng ý -> mở lại Thanh toán.
-    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
     expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
     expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
 
-    // Sau khi đã đồng ý, giảm A lại về 2 trong lúc mã tiếp tục đổi 10.000 -> 5.000 -> lại yêu cầu đồng ý.
     benefit = 5_000;
     await user.click(screen.getByRole("button", { name: "Giảm số lượng De thi thu A" }));
     expect(await screen.findByText("455.000 đ")).toBeInTheDocument();
-    expect(screen.getByText("Giá cũ 290.000 đ → Giá mới 295.000 đ")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.getByText("295.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
     expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
 
-    // 2. Mã hết hạn (APPLIED -> EXPIRED) trong lúc học viên đổi số lượng A -> đánh dấu đổi giá B và khoá Thanh toán.
     voucherState = "EXPIRED";
     await user.click(screen.getByRole("button", { name: "Tăng số lượng De thi thu A" }));
     expect(await screen.findByText("540.000 đ")).toBeInTheDocument();
-    expect(screen.getByText("Giá cũ 295.000 đ → Giá mới 300.000 đ")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.getByText("300.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
     expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
-    viewMain.unmount();
+    viewInputChange.unmount();
 
-    // 3. RV2-voucher-control: giữ nguyên số lượng và refetch khi giá trị mã đổi 50.000 -> 10.000.
     seedCart([
       ["EXAM-A", 2],
       ["BUNDLE-B", 1],
     ]);
     benefit = 50_000;
     voucherState = "APPLIED";
+    let failNextQuote = false;
     const { client } = renderWithProviders(
       <CartView
         loadCurrentSession={async () => STUDENT_SESSION}
-        requestQuote={async (req) =>
-          buildScopedVoucherQuote(
+        requestQuote={async (req) => {
+          if (failNextQuote) {
+            failNextQuote = false;
+            throw new ApiStatusError(500, "Server error", { code: "INTERNAL" });
+          }
+          return buildScopedVoucherQuote(
             req.lines[0]!.quantity,
             req.voucherCode ? benefit : 0,
             req.voucherCode ? voucherState : "NONE",
-          )
-        }
+          );
+        }}
       />,
     );
     await screen.findByText("2 × 80.000 đ");
@@ -941,8 +920,168 @@ describe("CartView", () => {
       await client.invalidateQueries({ queryKey: ["cart", "quote"] });
     });
     expect(await screen.findByText("450.000 đ")).toBeInTheDocument();
+    expect(screen.getAllByText("Giá đã thay đổi")).toHaveLength(1);
     expect(screen.getByText("Giá cũ 250.000 đ → Giá mới 290.000 đ")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["cart", "quote"] });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+    });
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+
+    failNextQuote = true;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["cart", "quote"] });
+    });
+    expect(await screen.findByRole("heading", { level: 2, name: "Không tải được báo giá giỏ hàng" })).toBeInTheDocument();
+
+    benefit = 5_000;
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText("455.000 đ")).toBeInTheDocument();
+    expect(screen.getAllByText("Giá đã thay đổi")).toHaveLength(1);
+    expect(screen.getByText("Giá cũ 290.000 đ → Giá mới 295.000 đ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+  });
+
+  it.each([
+    [2, 3],
+    [3, 2],
+  ])(
+    "AC-9a (R3-1): đổi số lượng A (%i → %i) với mã cố định chia lại phần mã không cảnh báo đổi giá và CTA vẫn mở",
+    async (fromQty, toQty) => {
+      const user = userEvent.setup();
+      function buildAllocatedQuote(qty: number, voucherCode?: string): CartQuote {
+        const discount = voucherCode === "SAVE50" ? 50_000 : 0;
+        const floorShare = Math.floor(discount / qty);
+        const remainder = discount - floorShare * qty;
+        const template = QUOTE_AC7.lines[0]!;
+        const units = Array.from({ length: qty }, (_, idx) => {
+          const share = floorShare + (idx < remainder ? 1 : 0);
+          return {
+            ordinal: idx + 1,
+            listPriceVnd: 100_000,
+            voucherShareVnd: share,
+            amountDueVnd: 100_000 - share,
+          };
+        });
+        return {
+          lines: [
+            {
+              ...template,
+              quantity: qty,
+              units,
+              groups: [{ count: qty, listPriceVnd: 100_000, priceAfterPromotionVnd: 100_000 }],
+              lineTotalVnd: qty * 100_000 - discount,
+            },
+          ],
+          ...(voucherCode ? { voucher: { code: voucherCode, state: "APPLIED" as const, discountVnd: discount } } : {}),
+          totals: {
+            listVnd: qty * 100_000,
+            promotionVnd: 0,
+            voucherVnd: discount,
+            amountDueVnd: qty * 100_000 - discount,
+          },
+          purchasable: true,
+          quoteFingerprint: `alloc-${qty}-${voucherCode ?? "none"}`,
+        };
+      }
+
+      seedCart([["EXAM-A", fromQty]]);
+      renderWithProviders(
+        <CartView
+          loadCurrentSession={async () => STUDENT_SESSION}
+          requestQuote={async (req) => buildAllocatedQuote(req.lines[0]!.quantity, req.voucherCode)}
+        />,
+      );
+
+      expect(await screen.findByText(`${fromQty} × 100.000 đ`)).toBeInTheDocument();
+      await user.type(screen.getByLabelText("Nhập mã giảm giá"), "SAVE50");
+      await user.click(screen.getByRole("button", { name: "Áp dụng" }));
+      expect(await screen.findByText(/Đã áp dụng mã SAVE50/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+
+      await user.click(
+        screen.getByRole("button", {
+          name: `${toQty > fromQty ? "Tăng" : "Giảm"} số lượng De thi thu A`,
+        }),
+      );
+
+      const expectedTotal = `${new Intl.NumberFormat("vi-VN").format(toQty * 100_000 - 50_000)} đ`;
+      expect((await screen.findAllByText(expectedTotal)).length).toBeGreaterThanOrEqual(1);
+      expect(readCart(STUDENT_SESSION.id).lines[0]!.quantity).toBe(toQty);
+      expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+    },
+  );
+
+  it("AC-9a (R3-2): áp rồi gỡ mã 50% ALL không gộp trên giỏ AC-7 (bỏ rồi phục hồi khuyến mãi tự động theo R-5) không cảnh báo và CTA vẫn mở", async () => {
+    const user = userEvent.setup();
+    const halfNonCombinableQuote: CartQuote = {
+      lines: QUOTE_AC7.lines.map((line) => ({
+        ...line,
+        units: line.units.map((unit) => ({
+          ordinal: unit.ordinal,
+          listPriceVnd: unit.listPriceVnd,
+          voucherShareVnd: unit.listPriceVnd / 2,
+          amountDueVnd: unit.listPriceVnd / 2,
+        })),
+        groups: [
+          {
+            count: line.quantity,
+            listPriceVnd: line.units[0]!.listPriceVnd,
+            priceAfterPromotionVnd: line.units[0]!.listPriceVnd,
+          },
+        ],
+        lineTotalVnd: (line.quantity * line.units[0]!.listPriceVnd) / 2,
+      })),
+      voucher: { code: "HALF", state: "APPLIED", discountVnd: 250_000 },
+      totals: { listVnd: 500_000, promotionVnd: 0, voucherVnd: 250_000, amountDueVnd: 250_000 },
+      purchasable: true,
+      quoteFingerprint: "noncombinable-half",
+    };
+
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+    renderWithProviders(
+      <CartView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        requestQuote={async (req) => (req.voucherCode === "HALF" ? halfNonCombinableQuote : QUOTE_AC7)}
+      />,
+    );
+
+    expect(await screen.findByText("2 × 80.000 đ")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Nhập mã giảm giá"), "HALF");
+    await user.click(screen.getByRole("button", { name: "Áp dụng" }));
+
+    expect(await screen.findByText("250.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("100.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("150.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+
+    await user.click(screen.getByRole("button", { name: "Gỡ mã" }));
+    expect(await screen.findByText("460.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("2 × 80.000 đ")).toBeInTheDocument();
+    expect(screen.queryByText("Giá đã thay đổi")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đồng ý giá mới" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
   });
 });
