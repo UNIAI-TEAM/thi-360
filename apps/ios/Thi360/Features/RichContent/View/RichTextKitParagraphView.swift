@@ -111,11 +111,29 @@ enum InlineImageResolvedState: Equatable, @unchecked Sendable {
 }
 
 final class InlineImageTextAttachment: NSTextAttachment {
+    static let retryUTIType = "vn.unicom.thi360.richcontent.inlineImageRetry"
+
+    private static let registerRetryViewProviderOnce: Void = {
+        NSTextAttachment.registerViewProviderClass(
+            InlineImageRetryAttachmentViewProvider.self,
+            forFileType: InlineImageTextAttachment.retryUTIType
+        )
+    }()
+
     let imageData: RichImageData
     let displaySize: CGSize
     let loadState: InlineImageAttachmentState
     let plateColor: UIColor?
     let errorMessage: String?
+    let renderedBadgeImage: UIImage?
+    let onRetry: (@MainActor () -> Void)?
+
+    var isRetryable: Bool {
+        if case .blocked = imageData.ref {
+            return false
+        }
+        return loadState == .failed && onRetry != nil
+    }
 
     init(
         imageData: RichImageData,
@@ -124,15 +142,31 @@ final class InlineImageTextAttachment: NSTextAttachment {
         baseFont: UIFont,
         loadState: InlineImageAttachmentState,
         plateColor: UIColor? = nil,
-        errorMessage: String? = nil
+        errorMessage: String? = nil,
+        onRetry: (@MainActor () -> Void)? = nil
     ) {
+        let retryable: Bool = {
+            if case .blocked = imageData.ref {
+                return false
+            }
+            return loadState == .failed && onRetry != nil
+        }()
         self.imageData = imageData
         self.displaySize = displaySize
         self.loadState = loadState
         self.plateColor = plateColor
         self.errorMessage = errorMessage
-        super.init(data: nil, ofType: nil)
-        self.image = renderedImage
+        self.renderedBadgeImage = retryable ? renderedImage : nil
+        self.onRetry = retryable ? onRetry : nil
+        if retryable {
+            _ = Self.registerRetryViewProviderOnce
+            super.init(data: Data("retry".utf8), ofType: Self.retryUTIType)
+            self.allowsTextAttachmentView = true
+        } else {
+            super.init(data: nil, ofType: nil)
+            self.allowsTextAttachmentView = false
+            self.image = renderedImage
+        }
         let yOffset = -((displaySize.height - baseFont.capHeight) / 2)
         self.bounds = CGRect(x: 0, y: yOffset, width: displaySize.width, height: displaySize.height)
         let trimmedAlt = imageData.alt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -150,6 +184,119 @@ final class InlineImageTextAttachment: NSTextAttachment {
 
     required init?(coder: NSCoder) {
         nil
+    }
+
+    override func viewProvider(
+        for parentView: UIView?,
+        location: any NSTextLocation,
+        textContainer: NSTextContainer?
+    ) -> NSTextAttachmentViewProvider? {
+        guard isRetryable else { return nil }
+        return InlineImageRetryAttachmentViewProvider(
+            textAttachment: self,
+            parentView: parentView,
+            textLayoutManager: textContainer?.textLayoutManager,
+            location: location
+        )
+    }
+}
+
+@MainActor
+final class InlineImageRetryButton: UIButton {
+    private let onRetry: @MainActor () -> Void
+
+    init(
+        badgeImage: UIImage?,
+        displaySize: CGSize,
+        accessibilityLabel: String?,
+        onRetry: @escaping @MainActor () -> Void
+    ) {
+        self.onRetry = onRetry
+        super.init(frame: CGRect(origin: .zero, size: displaySize))
+        backgroundColor = .clear
+        if let badgeImage {
+            layer.contents = badgeImage.cgImage
+            layer.contentsScale = badgeImage.scale
+            layer.contentsGravity = .resizeAspect
+        }
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityIdentifier = "richContent.image.error"
+        self.accessibilityLabel = accessibilityLabel
+        addTarget(self, action: #selector(handleTap), for: .touchUpInside)
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            alpha = isHighlighted ? 0.65 : 1.0
+        }
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        let minSide: CGFloat = 44
+        let dx = max((minSide - bounds.width) / 2, 0)
+        let dy = max((minSide - bounds.height) / 2, 0)
+        return bounds.insetBy(dx: -dx, dy: -dy).contains(point)
+    }
+
+    @objc private func handleTap() {
+        onRetry()
+    }
+
+    override func accessibilityActivate() -> Bool {
+        onRetry()
+        return true
+    }
+}
+
+final class InlineImageRetryAttachmentViewProvider: NSTextAttachmentViewProvider {
+    override init(
+        textAttachment: NSTextAttachment,
+        parentView: UIView?,
+        textLayoutManager: NSTextLayoutManager?,
+        location: any NSTextLocation
+    ) {
+        super.init(
+            textAttachment: textAttachment,
+            parentView: parentView,
+            textLayoutManager: textLayoutManager,
+            location: location
+        )
+        tracksTextAttachmentViewBounds = true
+    }
+
+    override func loadView() {
+        guard let attachment = textAttachment as? InlineImageTextAttachment else {
+            view = UIView(frame: CGRect(x: 0, y: 0, width: 48, height: 28))
+            return
+        }
+        let retryHandler = attachment.onRetry
+        let button = MainActor.assumeIsolated {
+            InlineImageRetryButton(
+                badgeImage: attachment.renderedBadgeImage,
+                displaySize: attachment.displaySize,
+                accessibilityLabel: attachment.accessibilityLabel,
+                onRetry: { retryHandler?() }
+            )
+        }
+        view = button
+    }
+
+    override func attachmentBounds(
+        for attributes: [NSAttributedString.Key: Any],
+        location: any NSTextLocation,
+        textContainer: NSTextContainer?,
+        proposedLineFragment: CGRect,
+        position: CGPoint
+    ) -> CGRect {
+        guard let attachment = textAttachment as? InlineImageTextAttachment else {
+            return CGRect(x: 0, y: -4, width: 48, height: 28)
+        }
+        return attachment.bounds
     }
 }
 
@@ -340,13 +487,22 @@ final class RichSlotHostPool {
 final class RichTextKitTextView: UITextView {
     var hasInteractiveSlots = false {
         didSet {
-            isAccessibilityElement = !hasInteractiveSlots
+            isAccessibilityElement = !hasInteractiveAttachments
         }
+    }
+    var hasRetryableInlineImages = false {
+        didSet {
+            isAccessibilityElement = !hasInteractiveAttachments
+        }
+    }
+    private var hasInteractiveAttachments: Bool {
+        hasInteractiveSlots || hasRetryableInlineImages
     }
     var customAccessibilityDescription: String = ""
     weak var slotHostPool: RichSlotHostPool?
     private(set) var attributedTextRebuildCount: Int = 0
     private var lastViewportBounds: CGSize = .zero
+    private var hadInteractiveAttachments = false
 
     func recordAttributedTextRebuild() {
         attributedTextRebuildCount += 1
@@ -370,20 +526,33 @@ final class RichTextKitTextView: UITextView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if hasInteractiveSlots && lastViewportBounds != bounds.size && bounds.width > 0 && bounds.height > 0 {
+        let needsViewportLayout = hasInteractiveAttachments || hadInteractiveAttachments
+        if needsViewportLayout && lastViewportBounds != bounds.size && bounds.width > 0 && bounds.height > 0 {
             lastViewportBounds = bounds.size
+            hadInteractiveAttachments = hasInteractiveAttachments
             textLayoutManager?.textViewportLayoutController.layoutViewport()
         }
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard hasInteractiveSlots else { return nil }
+        guard hasInteractiveAttachments else { return nil }
         let hit = super.hitTest(point, with: event)
-        return hit === self ? nil : hit
+        if let hit, hit !== self {
+            return hit
+        }
+        if hasRetryableInlineImages {
+            for button in mountedInlineImageRetryButtons() {
+                let buttonPoint = convert(point, to: button)
+                if button.point(inside: buttonPoint, with: event) {
+                    return button
+                }
+            }
+        }
+        return nil
     }
 
     override var isAccessibilityElement: Bool {
-        get { !hasInteractiveSlots }
+        get { !hasInteractiveAttachments }
         set { super.isAccessibilityElement = newValue }
     }
 
@@ -394,7 +563,7 @@ final class RichTextKitTextView: UITextView {
 
     override var accessibilityElements: [Any]? {
         get {
-            guard hasInteractiveSlots else { return nil }
+            guard hasInteractiveAttachments else { return nil }
             var elements: [Any] = []
             if !customAccessibilityDescription.isEmpty {
                 let textElement = UIAccessibilityElement(accessibilityContainer: self)
@@ -408,10 +577,36 @@ final class RichTextKitTextView: UITextView {
                     elements.append(contentsOf: Self.collectAccessibleElements(from: slotView))
                 }
             }
+            elements.append(contentsOf: mountedInlineImageRetryButtons())
             return elements
         }
         set {
             super.accessibilityElements = newValue
+        }
+    }
+
+    private func mountedInlineImageRetryButtons() -> [InlineImageRetryButton] {
+        var found: [InlineImageRetryButton] = []
+        func walk(_ view: UIView) {
+            guard !view.isHidden, view.alpha > 0.01 else { return }
+            if let button = view as? InlineImageRetryButton {
+                found.append(button)
+                return
+            }
+            for subview in view.subviews {
+                walk(subview)
+            }
+        }
+        for subview in subviews {
+            walk(subview)
+        }
+        return found.sorted { lhs, rhs in
+            let lFrame = lhs.convert(lhs.bounds, to: self)
+            let rFrame = rhs.convert(rhs.bounds, to: self)
+            if abs(lFrame.minY - rFrame.minY) > 1 {
+                return lFrame.minY < rFrame.minY
+            }
+            return lFrame.minX < rFrame.minX
         }
     }
 
@@ -512,11 +707,13 @@ enum RichInlineBuilder {
         maxAttachmentWidth: CGFloat,
         assets: AttemptAssetSource? = nil,
         inlineImages: [AttemptAssetRef: InlineImageResolvedState] = [:],
-        locale: AppLocale = .vi
-    ) -> (attributed: NSAttributedString, accessibilityText: String, hasSlots: Bool) {
+        locale: AppLocale = .vi,
+        onRetryImage: (@MainActor (AttemptAssetRef) -> Void)? = nil
+    ) -> (attributed: NSAttributedString, accessibilityText: String, hasSlots: Bool, hasRetryableInlineImages: Bool) {
         let output = NSMutableAttributedString()
         var a11yParts: [String] = []
         var hasSlots = false
+        var hasRetryableInlineImages = false
 
         let baseFont = RichDynamicTypeFont.scaledFont(
             baseSize: baseSize,
@@ -680,14 +877,22 @@ enum RichInlineBuilder {
                         scale: scale
                     )
                 case .failed:
+                    let retryHandler: (@MainActor () -> Void)? = onRetryImage.map { handler in
+                        let ref = imageData.ref
+                        return { handler(ref) }
+                    }
                     attachment = makeFailedInlineImageAttachment(
                         imageData: imageData,
                         baseFont: baseFont,
                         tokens: tokens,
                         locale: locale,
                         maxWidth: attachmentMaxWidth,
-                        scale: scale
+                        scale: scale,
+                        onRetry: retryHandler
                     )
+                    if attachment.isRetryable {
+                        hasRetryableInlineImages = true
+                    }
                 }
 
                 let attrStr = NSMutableAttributedString(attachment: attachment)
@@ -702,7 +907,7 @@ enum RichInlineBuilder {
             }
         }
 
-        return (output, a11yParts.joined(), hasSlots)
+        return (output, a11yParts.joined(), hasSlots, hasRetryableInlineImages)
     }
 
     static func measureFallbackBadgeWidth(source: String, pointSize: CGFloat) -> CGFloat {
@@ -945,7 +1150,8 @@ enum RichInlineBuilder {
         tokens: RichContentTokens,
         locale: AppLocale,
         maxWidth: CGFloat,
-        scale: CGFloat
+        scale: CGFloat,
+        onRetry: (@MainActor () -> Void)? = nil
     ) -> InlineImageTextAttachment {
         let errorMessage = RichContentStrings.imageLoadError(locale: locale)
         let trimmedAlt = imageData.alt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1011,7 +1217,8 @@ enum RichInlineBuilder {
             displaySize: size,
             baseFont: baseFont,
             loadState: .failed,
-            errorMessage: errorMessage
+            errorMessage: errorMessage,
+            onRetry: onRetry
         )
     }
 
@@ -1048,6 +1255,8 @@ struct RichInlineTextRunView: View {
     let availableWidth: CGFloat
 
     @State private var inlineImages: [AttemptAssetRef: InlineImageResolvedState] = [:]
+    @State private var inFlightRefs: Set<AttemptAssetRef> = []
+    @State private var retryTasks: [AttemptAssetRef: Task<Void, Never>] = [:]
 
     private struct LoadIdentity: Equatable {
         let refs: [AttemptAssetRef]
@@ -1084,20 +1293,101 @@ struct RichInlineTextRunView: View {
             formulaEngine: formulaEngine,
             slots: slots,
             locale: locale,
-            availableWidth: availableWidth
+            availableWidth: availableWidth,
+            onRetryImage: { ref in
+                retryInlineImage(ref)
+            }
         )
         .task(id: loadId) {
-            guard !refs.isEmpty else { return }
+            guard !refs.isEmpty else {
+                cancelRetryTasks()
+                inlineImages.removeAll()
+                return
+            }
             await loadInlineImages(refs)
+        }
+        .onDisappear {
+            cancelRetryTasks()
         }
     }
 
     @MainActor
+    private func cancelRetryTasks() {
+        for (_, task) in retryTasks {
+            task.cancel()
+        }
+        retryTasks.removeAll()
+        inFlightRefs.removeAll()
+    }
+
+    private nonisolated static func fetchInlineImage(
+        ref: AttemptAssetRef,
+        source: AttemptAssetSource,
+        toneKey: String
+    ) async -> (AttemptAssetRef, InlineImageResolvedState) {
+        do {
+            let data = try await source.load(ref)
+            guard let image = UIImage(data: data) else {
+                return (ref, .failed)
+            }
+            let tone = await ImageInkToneCache.shared.tone(for: image, cacheKey: toneKey)
+            return (ref, .loaded(image, tone))
+        } catch {
+            return (ref, .failed)
+        }
+    }
+
+    @MainActor
+    private func retryInlineImage(_ ref: AttemptAssetRef) {
+        guard !inFlightRefs.contains(ref) else { return }
+        guard inlineImages[ref] == .failed else { return }
+        if case .blocked = ref { return }
+        guard let source = assets else { return }
+
+        let toneKey = RichImageView.makeToneCacheKey(attemptId: source.attemptId, ref: ref)
+        if let cachedData = source.cachedData(for: ref),
+           let cachedImage = UIImage(data: cachedData)
+        {
+            if let cachedTone = ImageInkToneCache.shared.cachedTone(forKey: toneKey) {
+                inlineImages[ref] = .loaded(cachedImage, cachedTone)
+                return
+            }
+            inlineImages[ref] = .loaded(cachedImage, nil)
+            let task = Task { @MainActor in
+                let tone = await ImageInkToneCache.shared.tone(for: cachedImage, cacheKey: toneKey)
+                guard !Task.isCancelled else { return }
+                retryTasks.removeValue(forKey: ref)
+                inlineImages[ref] = .loaded(cachedImage, tone)
+            }
+            retryTasks[ref] = task
+            return
+        }
+
+        inFlightRefs.insert(ref)
+        inlineImages[ref] = .loading
+        let task = Task { @MainActor in
+            let (_, resolved) = await Self.fetchInlineImage(ref: ref, source: source, toneKey: toneKey)
+            guard !Task.isCancelled else { return }
+            inFlightRefs.remove(ref)
+            retryTasks.removeValue(forKey: ref)
+            inlineImages[ref] = resolved
+        }
+        retryTasks[ref] = task
+    }
+
+    @MainActor
     private func loadInlineImages(_ refs: [AttemptAssetRef]) async {
+        cancelRetryTasks()
         let source = assets
         let activeRefSet = Set(refs)
         for key in Array(inlineImages.keys) where !activeRefSet.contains(key) {
             inlineImages.removeValue(forKey: key)
+        }
+        var startedRefs: [AttemptAssetRef] = []
+        defer {
+            for ref in startedRefs {
+                inFlightRefs.remove(ref)
+            }
         }
         await withTaskGroup(of: (AttemptAssetRef, InlineImageResolvedState).self) { group in
             for ref in refs {
@@ -1124,21 +1414,15 @@ struct RichInlineTextRunView: View {
                     }
                     continue
                 }
+                inFlightRefs.insert(ref)
+                startedRefs.append(ref)
                 inlineImages[ref] = .loading
                 group.addTask {
-                    do {
-                        let data = try await source.load(ref)
-                        guard let image = UIImage(data: data) else {
-                            return (ref, .failed)
-                        }
-                        let tone = await ImageInkToneCache.shared.tone(for: image, cacheKey: toneKey)
-                        return (ref, .loaded(image, tone))
-                    } catch {
-                        return (ref, .failed)
-                    }
+                    await Self.fetchInlineImage(ref: ref, source: source, toneKey: toneKey)
                 }
             }
             for await (ref, state) in group {
+                inFlightRefs.remove(ref)
                 guard !Task.isCancelled else { return }
                 inlineImages[ref] = state
             }
@@ -1163,6 +1447,7 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
     let slots: [String: () -> AnyView]
     var locale: AppLocale = .vi
     let availableWidth: CGFloat
+    var onRetryImage: (@MainActor (AttemptAssetRef) -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -1188,10 +1473,17 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
         let assetSourceObjectId: ObjectIdentifier?
         let inlineImages: [AttemptAssetRef: InlineImageResolvedState]
         let locale: AppLocale
+        let hasRetryHandler: Bool
+    }
+
+    @MainActor
+    final class InlineImageRetryBox {
+        var onRetryImage: (@MainActor (AttemptAssetRef) -> Void)?
     }
 
     final class Coordinator {
         @MainActor let slotPool = RichSlotHostPool()
+        @MainActor let retryBox = InlineImageRetryBox()
         var lastSignature: RenderSignature?
         var lastMeasuredWidthHalfPt: Int = -1
         var lastMeasuredHeight: CGFloat = 0
@@ -1208,15 +1500,22 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
     func updateUIView(_ uiView: RichTextKitTextView, context: Context) {
         let width = max(availableWidth, 60)
         let traits = uiView.traitCollection
+        let coordinator = context.coordinator
+        let retryBox = coordinator.retryBox
+        retryBox.onRetryImage = onRetryImage
         let signature = makeSignature(width: width, traits: traits)
-        let signatureChanged = context.coordinator.lastSignature != signature
-        context.coordinator.slotPool.updateFactories(
+        let signatureChanged = coordinator.lastSignature != signature
+        coordinator.slotPool.updateFactories(
             slots,
             forceUpdateFocusedSlots: signatureChanged
         )
         guard signatureChanged else { return }
-        context.coordinator.lastSignature = signature
-        context.coordinator.lastMeasuredWidthHalfPt = -1
+        coordinator.lastSignature = signature
+        coordinator.lastMeasuredWidthHalfPt = -1
+
+        let retryForwarder: (@MainActor (AttemptAssetRef) -> Void)? = onRetryImage == nil ? nil : { [weak retryBox] ref in
+            retryBox?.onRetryImage?(ref)
+        }
 
         let built = RichInlineBuilder.buildAttributedString(
             from: inlines,
@@ -1230,20 +1529,26 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
             tokens: tokens,
             traitCollection: traits,
             formulaEngine: formulaEngine,
-            slotHostPool: context.coordinator.slotPool,
+            slotHostPool: coordinator.slotPool,
             maxAttachmentWidth: width,
             assets: assets,
             inlineImages: inlineImages,
-            locale: locale
+            locale: locale,
+            onRetryImage: retryForwarder
         )
 
-        uiView.slotHostPool = context.coordinator.slotPool
+        let hadInteractive = uiView.hasInteractiveSlots || uiView.hasRetryableInlineImages
+        uiView.slotHostPool = coordinator.slotPool
         uiView.hasInteractiveSlots = built.hasSlots
-        uiView.isUserInteractionEnabled = built.hasSlots
+        uiView.hasRetryableInlineImages = built.hasRetryableInlineImages
+        uiView.isUserInteractionEnabled = built.hasSlots || built.hasRetryableInlineImages
         uiView.customAccessibilityDescription = built.accessibilityText
         uiView.attributedText = built.attributed
         uiView.recordAttributedTextRebuild()
         uiView.invalidateIntrinsicContentSize()
+        if hadInteractive || built.hasSlots || built.hasRetryableInlineImages {
+            uiView.setNeedsLayout()
+        }
     }
 
     private func makeSignature(width: CGFloat, traits: UITraitCollection) -> RenderSignature {
@@ -1285,7 +1590,8 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
             formulaEngineObjectId: engineObjectId,
             assetSourceObjectId: assets.map { ObjectIdentifier($0) },
             inlineImages: inlineImages,
-            locale: locale
+            locale: locale,
+            hasRetryHandler: onRetryImage != nil
         )
     }
 

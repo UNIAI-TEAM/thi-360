@@ -6,7 +6,6 @@ import android.graphics.Typeface
 import android.graphics.text.LineBreaker
 import android.os.Build
 import android.text.Layout as AndroidLayout
-import android.text.StaticLayout
 import android.text.TextPaint
 import android.util.TypedValue
 import android.view.Gravity
@@ -1016,26 +1015,6 @@ private fun RichParagraphSegmentItem(
             val hasInlineImages = remember(segment.inlines) {
                 segment.inlines.any { it is RichInline.Image }
             }
-            if (hasInlineImages) {
-                RichInlineImageParagraph(
-                    segment = segment,
-                    assets = assets,
-                    slots = slots,
-                    effectiveBlankNumbers = effectiveBlankNumbers,
-                    formulaEngine = formulaEngine,
-                    palette = palette,
-                    textSizeSp = textSizeSp,
-                    textSizePx = textSizePx,
-                    textColorArgb = textColorArgb,
-                    forceBold = forceBold,
-                    gravity = gravity,
-                    tabularNums = tabularNums,
-                    lineSpacingMultiplier = lineSpacingMultiplier,
-                    insideTableCell = insideTableCell,
-                )
-                return
-            }
-
             val activeSlots = remember(segment.inlines, slots) {
                 if (slots.isEmpty()) {
                     emptyList()
@@ -1048,7 +1027,24 @@ private fun RichParagraphSegmentItem(
                 }
             }
 
-            if (activeSlots.isEmpty()) {
+            if (hasInlineImages) {
+                RichMixedInlineParagraph(
+                    segment = segment,
+                    activeSlotIds = activeSlots,
+                    assets = assets,
+                    slots = slots,
+                    effectiveBlankNumbers = effectiveBlankNumbers,
+                    formulaEngine = formulaEngine,
+                    palette = palette,
+                    density = density,
+                    textSizePx = textSizePx,
+                    textColorArgb = textColorArgb,
+                    forceBold = forceBold,
+                    gravity = gravity,
+                    tabularNums = tabularNums,
+                    lineSpacingMultiplier = lineSpacingMultiplier,
+                )
+            } else if (activeSlots.isEmpty()) {
                 val built = remember(
                     segment,
                     palette,
@@ -1101,7 +1097,7 @@ private fun RichParagraphSegmentItem(
     }
 }
 
-private class RichParagraphTextView(context: android.content.Context) : TextView(context) {
+internal class RichParagraphTextView(context: android.content.Context) : TextView(context) {
     private var lastTextSizePx: Float = Float.NaN
     private var lastTextColorArgb: Int? = null
     private var lastForceBold: Boolean? = null
@@ -1383,28 +1379,28 @@ private fun RichParagraphWithSlots(
         val textPlaceable = textMeasurable.measure(constraints)
 
         val layoutWidth = max(1, textPlaceable.width)
-        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = textSizePx
-            typeface = if (forceBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            fontFeatureSettings = if (tabularNums) "tnum" else null
-        }
-        val staticLayoutBuilder = StaticLayout.Builder
-            .obtain(built.spannable, 0, built.spannable.length, textPaint, layoutWidth)
-            .setIncludePad(true)
-            .setLineSpacing(0f, lineSpacingMultiplier)
-            .setHyphenationFrequency(AndroidLayout.HYPHENATION_FREQUENCY_NONE)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            staticLayoutBuilder.setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
-        }
-        val staticLayout = staticLayoutBuilder.build()
+        val textPaint = buildMixedParagraphTextPaint(
+            textSizePx = textSizePx,
+            forceBold = forceBold,
+            tabularNums = tabularNums,
+        )
+        val staticLayout = buildMixedParagraphStaticLayout(
+            built = built,
+            textPaint = textPaint,
+            layoutWidth = layoutWidth,
+            gravity = gravity,
+            lineSpacingMultiplier = lineSpacingMultiplier,
+        )
 
         val placedOffsets = built.slotRanges.map { range ->
-            val line = staticLayout.getLineForOffset(range.start)
-            val x = staticLayout.getPrimaryHorizontal(range.start).roundToInt()
-                .coerceIn(0, max(0, layoutWidth - range.widthPx))
-            val lineTop = staticLayout.getLineTop(line)
-            val lineBottom = staticLayout.getLineBottom(line)
-            val y = (lineTop + ((lineBottom - lineTop - range.heightPx) / 2)).coerceAtLeast(0)
+            val (x, y) = computeInlineCenteredPlacement(
+                staticLayout = staticLayout,
+                textPaint = textPaint,
+                layoutWidth = layoutWidth,
+                start = range.start,
+                widthPx = range.widthPx,
+                heightPx = range.heightPx,
+            )
             Triple(range.slotId, x, y)
         }
 

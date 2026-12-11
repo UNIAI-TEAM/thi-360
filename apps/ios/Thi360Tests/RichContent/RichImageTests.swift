@@ -364,6 +364,201 @@ final class RichImageTests: XCTestCase {
         XCTAssertLessThan(failedAttachment.bounds.width, 350)
     }
 
+    func testInlineImageHttp500ThenTapRetriesAndDeduplicatesDoubleTap() async throws {
+        let retryAssetId = "9b8f8b1f-9b8f-4b8f-9b8f-9b8f8b8f8b55"
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        let tinyPNG = UIGraphicsImageRenderer(size: CGSize(width: 23, height: 41), format: format).image { ctx in
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 23, height: 41))
+        }.pngData()!
+
+        let lock = NSLock()
+        var attempts = 0
+        RecordingAssetURLProtocol.reset()
+        RecordingAssetURLProtocol.handler = { req in
+            lock.lock()
+            attempts += 1
+            let current = attempts
+            lock.unlock()
+
+            if current == 1 {
+                let resp = HTTPURLResponse(
+                    url: req.url!,
+                    statusCode: 500,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "application/json"]
+                )!
+                return (resp, Data())
+            }
+            Thread.sleep(forTimeInterval: 0.08)
+            let resp = HTTPURLResponse(
+                url: req.url!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "image/png"]
+            )!
+            return (resp, tinyPNG)
+        }
+
+        let source = makeAssetSource()
+        defer { source.purgeAll() }
+
+        let html = #"<p>x = <img src="/api/v1/admin/question-assets/\#(retryAssetId)" alt="phân số" data-asset-id="\#(retryAssetId)"> .</p>"#
+        let doc = RichHTMLParser.parse(html)
+        let view = RichContentView(document: doc, assets: source, locale: .vi, fixedWidth: 350)
+            .padding(16)
+            .environment(\.brandPalette, .defaultLight)
+            .environment(\.statusPalette, .light)
+
+        let (window, controller) = RecoveryViewTestHelper.host(
+            view,
+            size: CGSize(width: 382, height: 220),
+            sizeClass: .compact,
+            themeMode: .light
+        )
+        defer { window.isHidden = true }
+
+        let errorButton = try await waitForErrorButton(in: controller.view, timeout: 3.0)
+        XCTAssertEqual(RecordingAssetURLProtocol.snapshotRequests().count, 1)
+
+        let tv = try XCTUnwrap(RecoveryViewTestHelper.findViews(ofType: RichTextKitTextView.self, in: controller.view).first)
+        XCTAssertTrue(tv.hasRetryableInlineImages, "Failed inline image must enable retry interaction")
+        XCTAssertTrue(tv.isUserInteractionEnabled, "RichTextKitTextView must accept touches for failed inline image retry")
+        XCTAssertFalse(tv.isAccessibilityElement, "Container must expose VoiceOver child elements when retry button is mounted")
+        XCTAssertEqual(
+            errorButton.accessibilityLabel,
+            "phân số. \(RichContentStrings.imageLoadError(locale: .vi))"
+        )
+        XCTAssertTrue(errorButton.accessibilityTraits.contains(.button))
+        XCTAssertTrue(
+            tv.accessibilityElements?.contains { ($0 as AnyObject) === errorButton } == true,
+            "VoiceOver accessibilityElements must include inline image retry button"
+        )
+
+        let buttonCenterInTV = errorButton.convert(
+            CGPoint(x: errorButton.bounds.midX, y: errorButton.bounds.midY),
+            to: tv
+        )
+        XCTAssertTrue(
+            tv.hitTest(buttonCenterInTV, with: nil) === errorButton,
+            "Tapping failed inline image attachment must hit retry button"
+        )
+
+        // Rapid double-tap must dispatch strictly one retry request while in flight.
+        errorButton.sendActions(for: .touchUpInside)
+        errorButton.sendActions(for: .touchUpInside)
+
+        let loadedAttachment = try await waitForLoadedInlineAttachment(
+            in: controller.view,
+            alt: "phân số",
+            timeout: 3.0
+        )
+        XCTAssertEqual(loadedAttachment.loadState, .loaded)
+        XCTAssertEqual(loadedAttachment.bounds.width, 23, accuracy: 0.5)
+        XCTAssertEqual(loadedAttachment.bounds.height, 41, accuracy: 0.5)
+        XCTAssertNil(findErrorButton(in: controller.view), "Inline retry button must unmount once retry succeeds")
+        XCTAssertFalse(tv.hasRetryableInlineImages)
+        XCTAssertFalse(tv.isUserInteractionEnabled)
+
+        let requests = RecordingAssetURLProtocol.snapshotRequests()
+        XCTAssertEqual(requests.count, 2, "Rapid double-tap on failed inline image must send strictly 1 retry request")
+        XCTAssertEqual(requests[0].url?.path, requests[1].url?.path)
+    }
+
+    func testInlineImageVoiceOverActivateRetriesFromFailedState() async throws {
+        let retryAssetId = "9b8f8b1f-9b8f-4b8f-9b8f-9b8f8b8f8b66"
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        let tinyPNG = UIGraphicsImageRenderer(size: CGSize(width: 27, height: 41), format: format).image { ctx in
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 27, height: 41))
+        }.pngData()!
+
+        let lock = NSLock()
+        var attempts = 0
+        RecordingAssetURLProtocol.reset()
+        RecordingAssetURLProtocol.handler = { req in
+            lock.lock()
+            attempts += 1
+            let current = attempts
+            lock.unlock()
+
+            if current == 1 {
+                let resp = HTTPURLResponse(
+                    url: req.url!,
+                    statusCode: 500,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "application/json"]
+                )!
+                return (resp, Data())
+            }
+            let resp = HTTPURLResponse(
+                url: req.url!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "image/png"]
+            )!
+            return (resp, tinyPNG)
+        }
+
+        let source = makeAssetSource()
+        defer { source.purgeAll() }
+
+        let html = #"<p>y = <img src="/api/v1/admin/question-assets/\#(retryAssetId)" alt="radical" data-asset-id="\#(retryAssetId)"> .</p>"#
+        let doc = RichHTMLParser.parse(html)
+        let view = RichContentView(document: doc, assets: source, locale: .en, fixedWidth: 350)
+            .padding(16)
+            .environment(\.brandPalette, .defaultLight)
+            .environment(\.statusPalette, .light)
+
+        let (window, controller) = RecoveryViewTestHelper.host(
+            view,
+            size: CGSize(width: 382, height: 220),
+            sizeClass: .compact,
+            themeMode: .light
+        )
+        defer { window.isHidden = true }
+
+        let errorButton = try await waitForErrorButton(in: controller.view, timeout: 3.0)
+        XCTAssertEqual(
+            errorButton.accessibilityLabel,
+            "radical. \(RichContentStrings.imageLoadError(locale: .en))"
+        )
+        XCTAssertTrue(errorButton.accessibilityActivate(), "VoiceOver activation must trigger inline image retry")
+
+        let loadedAttachment = try await waitForLoadedInlineAttachment(
+            in: controller.view,
+            alt: "radical",
+            timeout: 3.0
+        )
+        XCTAssertEqual(loadedAttachment.loadState, .loaded)
+        XCTAssertEqual(loadedAttachment.bounds.width, 27, accuracy: 0.5)
+        XCTAssertEqual(loadedAttachment.bounds.height, 41, accuracy: 0.5)
+        XCTAssertNil(findErrorButton(in: controller.view))
+        XCTAssertEqual(RecordingAssetURLProtocol.snapshotRequests().count, 2)
+    }
+
+    private func waitForLoadedInlineAttachment(
+        in root: UIView,
+        alt: String,
+        timeout: TimeInterval
+    ) async throws -> InlineImageTextAttachment {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            root.layoutIfNeeded()
+            for tv in RecoveryViewTestHelper.findViews(ofType: RichTextKitTextView.self, in: root) {
+                if let match = findInlineImageAttachments(in: tv).first(where: {
+                    $0.loadState == .loaded && $0.accessibilityLabel == alt
+                }) {
+                    return match
+                }
+            }
+            try await Task.sleep(nanoseconds: 40_000_000)
+        }
+        return try XCTUnwrap(nil, "Expected loaded InlineImageTextAttachment for '\(alt)' after retry")
+    }
+
     private func findInlineImageAttachments(in textView: RichTextKitTextView) -> [InlineImageTextAttachment] {
         guard let attr = textView.attributedText else { return [] }
         var found: [InlineImageTextAttachment] = []
