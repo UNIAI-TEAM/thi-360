@@ -298,31 +298,39 @@ export function NavigationGroups({
 export function Sidebar({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
   const t = useTranslations("shell");
   const label = t(expanded ? "collapseMenu" : "expandMenu");
+  // Menu mở thì nút đã có chữ; tooltip chỉ dùng khi menu thu gọn, để không che nút mở rộng các nhóm.
+  const toggle = (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      aria-keyshortcuts="["
+      aria-label={label}
+      onClick={onToggle}
+      className={cn(
+        "flex min-h-10 items-center gap-2 rounded-sm px-2 text-field-label font-medium text-text-secondary hover:bg-subtle",
+        !expanded && "justify-center",
+        focusRing,
+      )}
+    >
+      {expanded ? (
+        <PanelLeftClose aria-hidden className="size-[18px]" />
+      ) : (
+        <PanelLeftOpen aria-hidden className="size-[18px]" />
+      )}
+      {expanded && <span>{t("collapseLabel")}</span>}
+    </button>
+  );
   return (
     <nav aria-label={t("menuLabel")} className={styles.nav}>
       <NavigationGroups compact={!expanded} />
       <div className={styles.footer}>
-        <Tooltip content={label} side="right">
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-keyshortcuts="["
-            aria-label={label}
-            onClick={onToggle}
-            className={cn(
-              "flex min-h-10 items-center gap-2 rounded-sm px-2 text-field-label font-medium text-text-secondary hover:bg-subtle",
-              !expanded && "justify-center",
-              focusRing,
-            )}
-          >
-            {expanded ? (
-              <PanelLeftClose aria-hidden className="size-[18px]" />
-            ) : (
-              <PanelLeftOpen aria-hidden className="size-[18px]" />
-            )}
-            {expanded && <span>{t("collapseLabel")}</span>}
-          </button>
-        </Tooltip>
+        {expanded ? (
+          toggle
+        ) : (
+          <Tooltip content={label} side="right">
+            {toggle}
+          </Tooltip>
+        )}
         {expanded && <GroupToggle />}
       </div>
     </nav>

@@ -159,6 +159,9 @@ describe("AppShell", () => {
     expect(nav.getAllByRole("list")).toHaveLength(2);
     await user.click(nav.getByRole("button", { name: "Thu gọn tất cả nhóm" }));
     expect(nav.queryAllByRole("list")).toHaveLength(0);
+    await user.hover(nav.getByRole("button", { name: "Thu gọn thanh menu" }));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.queryByRole("tooltip")).toBeNull();
     await user.click(nav.getByRole("button", { name: "Thu gọn thanh menu" }));
     expect(nav.queryByRole("button", { name: "Mở rộng tất cả nhóm" })).toBeNull();
   });
