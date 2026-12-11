@@ -299,31 +299,38 @@ function findUnitMatchInList(
   list: ReadonlyArray<{ unit: SegmentedQuestionUnit; partId: string }>,
   preferredPartId?: string,
   preferredItemId?: string,
-): { unitIndex: number; leafItemId: string | null } | null {
+): { unitIndex: number; partId: string; leafItemId: string | null } | null {
   if (list.length === 0) return null;
   if (preferredItemId) {
-    const matchedIdx = list.findIndex(
-      ({ unit }) =>
-        unit.id === preferredItemId ||
-        unit.parentItem.itemId === preferredItemId ||
-        unit.leafItems.some((c) => c.itemId === preferredItemId),
-    );
+    const matchesItem = (unit: SegmentedQuestionUnit) =>
+      unit.id === preferredItemId ||
+      unit.parentItem.itemId === preferredItemId ||
+      unit.leafItems.some((c) => c.itemId === preferredItemId);
+
+    let matchedIdx = preferredPartId
+      ? list.findIndex(({ partId, unit }) => partId === preferredPartId && matchesItem(unit))
+      : -1;
+    if (matchedIdx < 0) {
+      matchedIdx = list.findIndex(({ unit }) => matchesItem(unit));
+    }
     if (matchedIdx >= 0) {
-      const matchedUnit = list[matchedIdx]!.unit;
-      const matchedLeaf = matchedUnit.leafItems.find((c) => c.itemId === preferredItemId);
+      const matchedEntry = list[matchedIdx]!;
+      const matchedLeaf = matchedEntry.unit.leafItems.find((c) => c.itemId === preferredItemId);
       return {
         unitIndex: matchedIdx,
-        leafItemId: matchedLeaf?.itemId ?? matchedUnit.leafItems[0]?.itemId ?? null,
+        partId: matchedEntry.partId,
+        leafItemId: matchedLeaf?.itemId ?? matchedEntry.unit.leafItems[0]?.itemId ?? null,
       };
     }
   }
   if (preferredPartId) {
     const matchedIdx = list.findIndex(({ partId }) => partId === preferredPartId);
     if (matchedIdx >= 0) {
-      const matchedUnit = list[matchedIdx]!.unit;
+      const matchedEntry = list[matchedIdx]!;
       return {
         unitIndex: matchedIdx,
-        leafItemId: matchedUnit.leafItems[0]?.itemId ?? null,
+        partId: matchedEntry.partId,
+        leafItemId: matchedEntry.unit.leafItems[0]?.itemId ?? null,
       };
     }
   }
@@ -812,8 +819,11 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   const [extraChoiceSubjects, setExtraChoiceSubjects] = useState<ChoiceSubjectView[]>([]);
   const [serverClock, setServerClock] = useState<ServerClockAnchor | null>(null);
   const [selectedPartOrd, setSelectedPartOrd] = useState<number | null>(null);
-  const [unitIndex, setUnitIndex] = useState(0);
-  const [currentLeafItemId, setCurrentLeafItemId] = useState<string | null>(null);
+  const [activeTarget, setActiveTarget] = useState<{
+    unitIndex: number;
+    partId: string | null;
+    itemId: string | null;
+  }>({ unitIndex: 0, partId: null, itemId: null });
   const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false);
   const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState(0);
   const [questionBarSlot, setQuestionBarSlot] = useState<HTMLDivElement | null>(null);
@@ -860,6 +870,11 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   const headerRef = useRef<HTMLElement | null>(null);
   const programmaticScrollUntilRef = useRef(0);
   const pendingRestoreScrollRef = useRef<{ itemId: string; unitIndex: number } | null>(null);
+  const activePositionRef = useRef<{ unitIndex: number; partId: string; itemId: string }>({
+    unitIndex: 0,
+    partId: "",
+    itemId: "",
+  });
   const choiceIdempotencyRef = useRef<{ key: string; target: string } | null>(null);
   const submitIdempotencyRef = useRef<string | null>(null);
   const expiredHandledDeadlineRef = useRef<string | null>(null);
@@ -957,6 +972,20 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         }
         return resolveInitialPartOrd(nextState, fallbackPos?.partId);
       });
+
+      if (nextState.navigationMode === "FREE") {
+        setActiveTarget((prev) => {
+          if (prev.itemId || prev.partId) return prev;
+          const flattened = buildFlattenedFreeUnits(nextState.parts ?? [], attemptId);
+          const first = flattened[0];
+          if (!first) return prev;
+          return {
+            unitIndex: 0,
+            partId: first.partId || null,
+            itemId: first.unit.leafItems[0]?.itemId ?? first.unit.id ?? null,
+          };
+        });
+      }
     },
     [attemptId, userId],
   );
@@ -976,8 +1005,17 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
           const flattened = buildFlattenedFreeUnits(fresh.parts ?? [], attemptId);
           const match = findUnitMatchInList(flattened, pos.partId, pos.itemId);
           if (match) {
-            setUnitIndex(match.unitIndex);
-            setCurrentLeafItemId(match.leafItemId);
+            const restoredPartId = match.partId || null;
+            activePositionRef.current = {
+              unitIndex: match.unitIndex,
+              partId: match.partId,
+              itemId: match.leafItemId ?? "",
+            };
+            setActiveTarget({
+              unitIndex: match.unitIndex,
+              partId: restoredPartId,
+              itemId: match.leafItemId,
+            });
             const firstLeafId = flattened[0]?.unit.leafItems[0]?.itemId;
             if (match.unitIndex > 0 || (match.leafItemId && match.leafItemId !== firstLeafId)) {
               pendingRestoreScrollRef.current = {
@@ -1198,8 +1236,16 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
             const flattened = buildFlattenedFreeUnits(initialState.parts ?? [], attemptId);
             const match = findUnitMatchInList(flattened, preferredPartId, preferredItemId);
             if (match) {
-              setUnitIndex(match.unitIndex);
-              setCurrentLeafItemId(match.leafItemId);
+              activePositionRef.current = {
+                unitIndex: match.unitIndex,
+                partId: match.partId,
+                itemId: match.leafItemId ?? "",
+              };
+              setActiveTarget({
+                unitIndex: match.unitIndex,
+                partId: match.partId || null,
+                itemId: match.leafItemId,
+              });
               const firstLeafId = flattened[0]?.unit.leafItems[0]?.itemId;
               if (match.unitIndex > 0 || (match.leafItemId && match.leafItemId !== firstLeafId)) {
                 pendingRestoreScrollRef.current = {
@@ -1214,22 +1260,23 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
           const targetPartOrd = resolveInitialPartOrd(initialState, meta?.lastPosition?.partId);
           const targetPart = (initialState.parts ?? []).find((p) => p.ord === targetPartOrd);
           if (targetPart && preferredItemId) {
-            const units = buildSegmentedQuestionUnits(
+            const partUnits = buildSegmentedQuestionUnits(
               targetPart.items,
               attemptId,
               targetPart.displaySegments,
-            );
-            const matchedUnitIdx = units.findIndex(
-              (u) =>
-                u.id === preferredItemId ||
-                u.parentItem.itemId === preferredItemId ||
-                u.leafItems.some((c) => c.itemId === preferredItemId),
-            );
-            if (matchedUnitIdx >= 0) {
-              setUnitIndex(matchedUnitIdx);
-              const matchedUnit = units[matchedUnitIdx];
-              const matchedLeaf = matchedUnit?.leafItems.find((c) => c.itemId === preferredItemId);
-              setCurrentLeafItemId(matchedLeaf?.itemId ?? matchedUnit?.leafItems[0]?.itemId ?? null);
+            ).map((unit) => ({ unit, partId: targetPart.partId ?? "" }));
+            const match = findUnitMatchInList(partUnits, undefined, preferredItemId);
+            if (match) {
+              activePositionRef.current = {
+                unitIndex: match.unitIndex,
+                partId: match.partId,
+                itemId: match.leafItemId ?? "",
+              };
+              setActiveTarget({
+                unitIndex: match.unitIndex,
+                partId: match.partId || null,
+                itemId: match.leafItemId,
+              });
             }
           }
         }
@@ -1621,9 +1668,57 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     };
   }, [choiceSubjectsByCode, locale, rawPartSections, showMultiPartSections, t]);
 
-  const safeUnitIndex = playerUnits.length > 0 ? Math.min(unitIndex, playerUnits.length - 1) : 0;
-  const activeUnitEntry = playerUnits[safeUnitIndex] ?? null;
+  // Giữ danh tính câu đang xem theo itemId/partId để khi phần phía trước sinh xong chèn thêm câu
+  // không làm lệch câu hiện hành hay đích phím tắt.
+  const resolvedActive = useMemo(() => {
+    if (playerUnits.length === 0) {
+      return { unitIndex: 0, entry: null as PlayerUnitEntry | null, leafItemId: "" };
+    }
+
+    if (activeTarget.itemId || activeTarget.partId) {
+      const matched = findUnitMatchInList(
+        playerUnits,
+        activeTarget.partId ?? undefined,
+        activeTarget.itemId ?? undefined,
+      );
+      if (matched) {
+        const entry = playerUnits[matched.unitIndex]!;
+        const leafItemId =
+          matched.leafItemId ?? entry.unit.leafItems[0]?.itemId ?? entry.unit.id;
+        return { unitIndex: matched.unitIndex, entry, leafItemId };
+      }
+      if (activeTarget.partId) {
+        const firstEntry = playerUnits[0]!;
+        return {
+          unitIndex: 0,
+          entry: firstEntry,
+          leafItemId: firstEntry.unit.leafItems[0]?.itemId ?? firstEntry.unit.id,
+        };
+      }
+    }
+
+    const fallbackIndex = Math.max(0, Math.min(activeTarget.unitIndex, playerUnits.length - 1));
+    const entry = playerUnits[fallbackIndex] ?? null;
+    const leafItemId = entry ? (entry.unit.leafItems[0]?.itemId ?? entry.unit.id) : "";
+    return { unitIndex: fallbackIndex, entry, leafItemId };
+  }, [activeTarget.itemId, activeTarget.partId, activeTarget.unitIndex, playerUnits]);
+
+  const safeUnitIndex = resolvedActive.unitIndex;
+  const activeUnitEntry = resolvedActive.entry;
   const activeUnit = activeUnitEntry?.unit ?? null;
+  const activeLeafItemId = resolvedActive.leafItemId;
+
+  useEffect(() => {
+    if (!activeUnitEntry || !activeLeafItemId) {
+      activePositionRef.current = { unitIndex: 0, partId: "", itemId: "" };
+      return;
+    }
+    activePositionRef.current = {
+      unitIndex: safeUnitIndex,
+      partId: activeUnitEntry.partId,
+      itemId: activeLeafItemId,
+    };
+  }, [activeLeafItemId, activeUnitEntry, safeUnitIndex]);
 
   const activePart = useMemo(() => {
     if (!isFreeMode) return sequentialActivePart;
@@ -1660,8 +1755,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       const fresh = await reloadServerState();
       const targetPart = (fresh.parts ?? []).find((p) => p.partId === activePartId);
       if (!targetPart || targetPart.state !== "OPEN" || fresh.state !== "IN_PROGRESS") {
-        setUnitIndex(0);
-        setCurrentLeafItemId(null);
+        setActiveTarget({ unitIndex: 0, partId: null, itemId: null });
         setFinishDialogOpen(false);
         setFinishDialogStatus("idle");
       } else {
@@ -1852,17 +1946,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     };
   }, [awaitingChoiceDeadlineIso, hasServerClock]);
 
-  const activeLeafItemId = useMemo(() => {
-    if (!activeUnit) return "";
-    if (
-      currentLeafItemId &&
-      activeUnit.leafItems.some((leaf) => leaf.itemId === currentLeafItemId)
-    ) {
-      return currentLeafItemId;
-    }
-    return activeUnit.leafItems[0]?.itemId ?? activeUnit.id;
-  }, [activeUnit, currentLeafItemId]);
-
   const activeLeafDisplayNo = useMemo(() => {
     if (!activeUnit) return 1;
     const matched = activeUnit.leafItems.find((leaf) => leaf.itemId === activeLeafItemId);
@@ -2051,10 +2134,18 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       const clamped = Math.max(0, Math.min(nextIndex, playerUnits.length - 1));
       const targetEntry = playerUnits[clamped];
       const itemId = targetEntry?.unit.leafItems[0]?.itemId ?? targetEntry?.unit.id;
+      const partId = targetEntry?.partId || activePart?.partId || "";
       programmaticScrollUntilRef.current = Date.now() + 900;
-      setUnitIndex(clamped);
-      setCurrentLeafItemId(itemId ?? null);
-      const partId = targetEntry?.partId || activePart?.partId;
+      activePositionRef.current = {
+        unitIndex: clamped,
+        partId,
+        itemId: itemId ?? "",
+      };
+      setActiveTarget({
+        unitIndex: clamped,
+        partId: partId || null,
+        itemId: itemId ?? null,
+      });
       if (partId && itemId) {
         saveQueueRef.current?.setPosition({ partId, itemId }, true);
       }
@@ -2063,12 +2154,30 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     [activePart?.partId, playerUnits, scrollQuestionItemIntoView],
   );
 
+  const handleSelectUnitFallback = useCallback(
+    (nextUnitIdx: number) => {
+      const entry = playerUnits[nextUnitIdx];
+      const itemId = entry?.unit.leafItems[0]?.itemId ?? entry?.unit.id ?? null;
+      const partId = entry?.partId || null;
+      setActiveTarget({ unitIndex: nextUnitIdx, partId, itemId });
+    },
+    [playerUnits],
+  );
+
   const handleSelectNavItem = useCallback(
     (item: QuestionNavItem) => {
+      const partId = item.partId || playerUnits[item.unitIndex]?.partId || activePart?.partId || "";
       programmaticScrollUntilRef.current = Date.now() + 900;
-      setUnitIndex(item.unitIndex);
-      setCurrentLeafItemId(item.itemId);
-      const partId = item.partId || playerUnits[item.unitIndex]?.partId || activePart?.partId;
+      activePositionRef.current = {
+        unitIndex: item.unitIndex,
+        partId,
+        itemId: item.itemId,
+      };
+      setActiveTarget({
+        unitIndex: item.unitIndex,
+        partId: partId || null,
+        itemId: item.itemId,
+      });
       if (partId && item.itemId) {
         saveQueueRef.current?.setPosition({ partId, itemId: item.itemId }, true);
       }
@@ -2092,7 +2201,12 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
     const updateActiveOnScroll = () => {
       rafId = null;
-      if (Date.now() < programmaticScrollUntilRef.current) return;
+      if (
+        pendingRestoreScrollRef.current !== null ||
+        Date.now() < programmaticScrollUntilRef.current
+      ) {
+        return;
+      }
 
       const headerBottom = headerRef.current?.getBoundingClientRect().bottom ?? 84;
       const anchorY = headerBottom + 32;
@@ -2124,9 +2238,39 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       }
 
       if (!hasMeasurableRects || chosenUnitIdx === null) return;
-      setUnitIndex((prev) => (prev === chosenUnitIdx ? prev : chosenUnitIdx));
-      if (chosenLeafId) {
-        setCurrentLeafItemId((prev) => (prev === chosenLeafId ? prev : chosenLeafId));
+      const chosenEntry = playerUnits[chosenUnitIdx];
+      const chosenPartId = chosenEntry?.partId ?? "";
+      const resolvedLeafId =
+        chosenLeafId || chosenEntry?.unit.leafItems[0]?.itemId || chosenEntry?.unit.id || "";
+      const prevPos = activePositionRef.current;
+      const targetChanged =
+        chosenUnitIdx !== prevPos.unitIndex ||
+        chosenPartId !== prevPos.partId ||
+        resolvedLeafId !== prevPos.itemId;
+      const logicalPositionChanged =
+        chosenPartId !== prevPos.partId || resolvedLeafId !== prevPos.itemId;
+
+      if (!targetChanged) return;
+
+      activePositionRef.current = {
+        unitIndex: chosenUnitIdx,
+        partId: chosenPartId,
+        itemId: resolvedLeafId,
+      };
+      setActiveTarget({
+        unitIndex: chosenUnitIdx,
+        partId: chosenPartId || null,
+        itemId: resolvedLeafId || null,
+      });
+
+      if (
+        logicalPositionChanged &&
+        !isReadOnly &&
+        !isSessionClaimPending &&
+        chosenPartId &&
+        resolvedLeafId
+      ) {
+        saveQueueRef.current?.setPosition({ partId: chosenPartId, itemId: resolvedLeafId }, false);
       }
     };
 
@@ -2142,7 +2286,14 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, [activePart?.state, attemptState?.state, isFreeMode, playerUnits]);
+  }, [
+    activePart?.state,
+    attemptState?.state,
+    isFreeMode,
+    isReadOnly,
+    isSessionClaimPending,
+    playerUnits,
+  ]);
 
   // Global keyboard shortcuts (AC-29)
   useEffect(() => {
@@ -2608,12 +2759,13 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   const isTimerUrgent = remainingMs !== null && remainingMs <= 60_000;
   const isTimerExpired = remainingMs !== null && remainingMs <= 0;
 
+  const hasPendingChoiceOrGeneratingPart = parts.some((p) => isChoiceOrGeneratingState(p.state));
   const canFinishPart =
     !isFreeMode &&
     activePart?.state === "OPEN" &&
     parts.some((p) => (p.ord ?? 0) > (activePart.ord ?? 0) && p.state !== "CLOSED" && p.state !== "SKIPPED");
   const canSubmitAttempt = isFreeMode
-    ? attemptState.state === "IN_PROGRESS" && hasAnyOpenPart
+    ? attemptState.state === "IN_PROGRESS" && hasAnyOpenPart && !hasPendingChoiceOrGeneratingPart
     : activePart?.state === "OPEN" && !canFinishPart;
 
   async function handleFinishPart() {
@@ -2640,8 +2792,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         setClosedFinishedAt({ attemptId, finishedAt: response.finishedAt });
       }
       await reloadServerState();
-      setUnitIndex(0);
-      setCurrentLeafItemId(null);
+      setActiveTarget({ unitIndex: 0, partId: null, itemId: null });
       setFinishDialogOpen(false);
       setFinishDialogStatus("idle");
     } catch (error) {
@@ -3125,7 +3276,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
               totalUnits={playerUnits.length}
               currentDisplayNumber={activeLeafDisplayNo}
               totalDisplayItems={navItems.length}
-              onSelectUnit={(nextUnitIdx) => setUnitIndex(nextUnitIdx)}
+              onSelectUnit={handleSelectUnitFallback}
               onSelectItem={handleSelectNavItem}
               controlsBarContainer={questionBarSlot}
               footer={<p className="text-caption text-text-muted">{t("player.shortcutHint")}</p>}
@@ -3167,7 +3318,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
             totalUnits={playerUnits.length}
             currentDisplayNumber={activeLeafDisplayNo}
             totalDisplayItems={navItems.length}
-            onSelectUnit={(nextUnitIdx) => setUnitIndex(nextUnitIdx)}
+            onSelectUnit={handleSelectUnitFallback}
             onSelectItem={handleSelectNavItem}
             controlsBarContainer={questionBarSlot}
             footer={<p className="text-caption text-text-muted">{t("player.shortcutHint")}</p>}
@@ -3283,7 +3434,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       />
 
       <SubmitConfirmDialog
-        open={submitDialogOpen && sessionSnap.status !== "takeover_required"}
+        open={submitDialogOpen && canSubmitAttempt && sessionSnap.status !== "takeover_required"}
         onOpenChange={setSubmitDialogOpen}
         answeredCount={totalAnswered}
         partialCount={totalPartial}
