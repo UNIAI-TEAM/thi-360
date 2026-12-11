@@ -92,12 +92,16 @@ class MobileContractCompatTest {
     }
 
     /**
-     * Trường/schema bỏ có chủ đích so với bản ghim UNI-2820:
+     * Trường/schema/thao tác bỏ có chủ đích so với bản ghim UNI-2820:
      * <ul>
      *   <li>{@code blankNumberStart} (UNI-3078): số ô trống của câu chùm lấy theo số câu con khi trộn câu.</li>
      *   <li>{@code resultView} và {@code DetailBenefits.practice} (UNI-3105): gỡ Mức xem kết quả và Ôn luyện bổ sung.</li>
      *   <li>{@code preChoice} / {@code PreChoiceInput} / {@code PreChoiceView} (UNI-3180): mọi đề đều chọn nhánh sau
      *       khi vào làm bài ({@code AFTER_START}), không còn bước chọn trước khi bắt đầu.</li>
+     *   <li>Ba thao tác mua hàng (UNI-3215 / UNI-3232, R-11): app không mua nên bỏ {@code POST /api/v1/me/price-quote},
+     *       {@code POST /api/v1/me/orders}, {@code POST /api/v1/me/orders/{code}/pay}; chuẩn hoá 409 của 3 thao tác
+     *       đơn còn lại về {@code ApiError} (thay {@code OrderPriceChangedResponse} của {@code OrderExceptionAdvice});
+     *       bộ xuất tự loại 8 schema báo giá/tạo đơn không còn được tham chiếu.</li>
      * </ul>
      */
     private static final Set<String> INTENTIONAL_REMOVALS = Set.of(
@@ -114,7 +118,70 @@ class MobileContractCompatTest {
             "components.schemas.AttemptPrepareResponse.properties: missing property preChoice",
             "components.schemas.StartAttemptRequest.properties: missing property preChoice",
             "components.schemas: missing schema PreChoiceInput",
-            "components.schemas: missing schema PreChoiceView");
+            "components.schemas: missing schema PreChoiceView",
+            "missing path: /api/v1/me/price-quote",
+            "missing operation: post /api/v1/me/orders",
+            "missing path: /api/v1/me/orders/{code}/pay",
+            "paths./api/v1/me/orders.get.responses.409.content.*/*.schema: $ref changed from \"#/components/schemas/OrderPriceChangedResponse\" to \"#/components/schemas/ApiError\"",
+            "paths./api/v1/me/orders/{code}.get.responses.409.content.*/*.schema: $ref changed from \"#/components/schemas/OrderPriceChangedResponse\" to \"#/components/schemas/ApiError\"",
+            "paths./api/v1/me/orders/{code}/cancel.post.responses.409.content.*/*.schema: $ref changed from \"#/components/schemas/OrderPriceChangedResponse\" to \"#/components/schemas/ApiError\"",
+            "components.schemas: missing schema CreateOrderRequest",
+            "components.schemas: missing schema CreateOrderResponse",
+            "components.schemas: missing schema OrderPriceChangedResponse",
+            "components.schemas: missing schema PayOrderResponse",
+            "components.schemas: missing schema PriceQuote",
+            "components.schemas: missing schema PriceQuotePromotion",
+            "components.schemas: missing schema PriceQuoteRequest",
+            "components.schemas: missing schema PriceQuoteVoucher");
+
+    @Test
+    void removingFourthOperationFromCurrentContractIsDetected() throws Exception {
+        JsonNode pinned = loadPinnedUni2820();
+        ObjectNode mutated = loadCurrent().deepCopy();
+        ((ObjectNode) mutated.path("paths").path("/api/v1/me/orders")).remove("get");
+
+        List<String> changes = findBreakingChanges(pinned, mutated);
+        assertThat(changes).contains("missing operation: get /api/v1/me/orders");
+        assertThat(INTENTIONAL_REMOVALS).doesNotContain("missing operation: get /api/v1/me/orders");
+    }
+
+    @Test
+    void removedSchemasHaveNoRemainingRefsInCurrentContract() throws Exception {
+        String missingSchemaPrefix = "components.schemas: missing schema ";
+        List<String> removedSchemas = INTENTIONAL_REMOVALS.stream()
+                .filter(entry -> entry.startsWith(missingSchemaPrefix))
+                .map(entry -> entry.substring(missingSchemaPrefix.length()))
+                .toList();
+        assertThat(removedSchemas).isNotEmpty();
+
+        JsonNode current = loadCurrent();
+        JsonNode schemas = current.path("components").path("schemas");
+        Set<String> allRefs = new LinkedHashSet<>();
+        collectRefs(current, allRefs);
+
+        for (String schemaName : removedSchemas) {
+            assertThat(schemas.has(schemaName))
+                    .as("Removed schema %s must not exist in components.schemas", schemaName)
+                    .isFalse();
+            assertThat(allRefs)
+                    .as("Removed schema %s must have no remaining $ref in current contract", schemaName)
+                    .doesNotContain("#/components/schemas/" + schemaName);
+        }
+    }
+
+    private static void collectRefs(JsonNode node, Set<String> refs) {
+        if (node.isObject()) {
+            JsonNode ref = node.get("$ref");
+            if (ref != null && ref.isTextual()) {
+                refs.add(ref.asText());
+            }
+            node.properties().forEach(entry -> collectRefs(entry.getValue(), refs));
+        } else if (node.isArray()) {
+            for (JsonNode item : node) {
+                collectRefs(item, refs);
+            }
+        }
+    }
 
     @Test
     void currentMobileContractIsBackwardCompatibleWithPinnedUni2820AndExposesTsaOptionalFields() throws Exception {

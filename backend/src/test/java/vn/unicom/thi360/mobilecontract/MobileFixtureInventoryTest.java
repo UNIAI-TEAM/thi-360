@@ -296,11 +296,8 @@ class MobileFixtureInventoryTest {
         m.put("storefront-products-list", "listStorefrontProducts");
         m.put("storefront-products-detail", "getStorefrontProduct");
         m.put("exam-access-query", "queryMyExamAccess");
-        m.put("price-quote", "quoteMyPrice");
-        m.put("orders-create", "createMyOrder");
         m.put("orders-list", "listMyOrders");
         m.put("orders-detail", "getMyOrder");
-        m.put("orders-pay", "payMyOrder");
         m.put("orders-cancel", "cancelMyOrder");
         m.put("vnpay-return", "verifyVnpayReturn");
         m.put("my-exams-list", "listMyExams");
@@ -417,30 +414,7 @@ class MobileFixtureInventoryTest {
                 "api/storefront-products-detail-410-product-discontinued.json",
                 "api/exam-access-query-200.json",
                 "api/exam-access-query-400-validation-failed.json",
-                // 6.2 Commerce & Payments (51; BE1-Q1 orders-create-201-*, BE1-Q3 omits vnpay-return-400-validation-failed)
-                "api/price-quote-200.json",
-                "api/price-quote-200-voucher.json",
-                "api/price-quote-200-changed.json",
-                "api/price-quote-404-product-not-found.json",
-                "api/price-quote-410-product-discontinued.json",
-                "api/price-quote-422-voucher-invalid.json",
-                "api/price-quote-422-voucher-expired.json",
-                "api/price-quote-422-voucher-exhausted.json",
-                "api/price-quote-422-voucher-user-limit.json",
-                "api/price-quote-422-voucher-not-applicable.json",
-                "api/price-quote-422-voucher-not-eligible.json",
-                "api/price-quote-429-rate-limited.json",
-                "api/orders-create-201-redirect.json",
-                "api/orders-create-201-reused.json",
-                "api/orders-create-201-fulfilled.json",
-                "api/orders-create-201-checking.json",
-                "api/orders-create-409-price-changed.json",
-                "api/orders-create-409-account-changed.json",
-                "api/orders-create-409-product-unavailable.json",
-                "api/orders-create-409-idempotency-key-reused.json",
-                "api/orders-create-410-product-discontinued.json",
-                "api/orders-create-422-voucher-invalid.json",
-                "api/orders-create-422-payment-attempts-exceeded.json",
+                // 6.2 Commerce & Payments (20)
                 "api/orders-list-200.json",
                 "api/orders-list-200-empty.json",
                 "api/orders-detail-200-pending-payment.json",
@@ -454,14 +428,6 @@ class MobileFixtureInventoryTest {
                 "api/orders-detail-200-free-voucher.json",
                 "api/orders-detail-200-duplicate-payment.json",
                 "api/orders-detail-404-order-not-found.json",
-                "api/orders-pay-200.json",
-                "api/orders-pay-404-order-not-found.json",
-                "api/orders-pay-404-product-not-found.json",
-                "api/orders-pay-409-order-not-pending.json",
-                "api/orders-pay-409-order-expired.json",
-                "api/orders-pay-409-product-unavailable.json",
-                "api/orders-pay-410-product-discontinued.json",
-                "api/orders-pay-422-payment-attempts-exceeded.json",
                 "api/orders-cancel-200.json",
                 "api/orders-cancel-409-order-not-pending.json",
                 "api/vnpay-return-200-succeeded.json",
