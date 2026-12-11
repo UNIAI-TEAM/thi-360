@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionKind;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionStatus;
 import vn.unicom.thi360.commerce.promotion.domain.RedemptionState;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
@@ -31,14 +32,14 @@ import vn.unicom.thi360.shared.ids.Ids;
 public class PromotionRedemptionService {
 
     private static final String LOCK_PROMOTION_SQL = """
-            SELECT id, status, starts_at, ends_at, total_limit, per_user_limit, used_count, over_limit_count, revision, deleted_at
+            SELECT id, kind, status, starts_at, ends_at, total_limit, per_user_limit, used_count, over_limit_count, revision, deleted_at
             FROM commerce.promotion
             WHERE id = ?
             FOR UPDATE
             """;
 
     private static final String LOCK_REDEMPTION_SQL = """
-            SELECT id, promotion_id, user_id, order_id, order_code, discount_vnd, state, created_at, updated_at
+            SELECT id, promotion_id, user_id, order_id, order_code, discount_vnd, units, state, created_at, updated_at
             FROM commerce.promotion_redemption
             WHERE promotion_id = ? AND order_id = ?
             FOR UPDATE
@@ -79,9 +80,24 @@ public class PromotionRedemptionService {
             String orderCode,
             long discountVnd,
             Long expectedRevision) {
+        return reserve(promotionId, userId, orderId, orderCode, 1, discountVnd, expectedRevision);
+    }
+
+    @Transactional
+    public RedemptionView reserve(
+            UUID promotionId,
+            UUID userId,
+            UUID orderId,
+            String orderCode,
+            int units,
+            long discountVnd,
+            Long expectedRevision) {
         Objects.requireNonNull(promotionId, "promotionId must not be null");
         Objects.requireNonNull(userId, "userId must not be null");
         Objects.requireNonNull(orderId, "orderId must not be null");
+        if (units < 1) {
+            throw new IllegalArgumentException("units must be >= 1");
+        }
         if (discountVnd < 0) {
             throw new IllegalArgumentException("discountVnd must not be negative");
         }
@@ -115,12 +131,23 @@ public class PromotionRedemptionService {
         }
 
         if (promo.perUserLimit() != null) {
-            Integer userCount = jdbc.queryForObject("""
-                    SELECT count(*) FROM commerce.promotion_redemption
-                    WHERE promotion_id = ? AND user_id = ? AND state IN ('RESERVED', 'CONFIRMED')
-                    """, Integer.class, promotionId, userId);
-            if (userCount != null && userCount >= promo.perUserLimit()) {
-                throw new BusinessRuleException("VOUCHER_USER_LIMIT");
+            if (promo.kind() == PromotionKind.AUTO) {
+                Long usedUnits = jdbc.queryForObject("""
+                        SELECT COALESCE(SUM(units), 0) FROM commerce.promotion_redemption
+                        WHERE promotion_id = ? AND user_id = ? AND state IN ('RESERVED', 'CONFIRMED')
+                        """, Long.class, promotionId, userId);
+                long currentUnits = usedUnits == null ? 0L : usedUnits;
+                if (currentUnits + units > promo.perUserLimit()) {
+                    throw new BusinessRuleException("VOUCHER_USER_LIMIT");
+                }
+            } else {
+                Integer userCount = jdbc.queryForObject("""
+                        SELECT count(*) FROM commerce.promotion_redemption
+                        WHERE promotion_id = ? AND user_id = ? AND state IN ('RESERVED', 'CONFIRMED')
+                        """, Integer.class, promotionId, userId);
+                if (userCount != null && userCount >= promo.perUserLimit()) {
+                    throw new BusinessRuleException("VOUCHER_USER_LIMIT");
+                }
             }
         }
 
@@ -137,11 +164,11 @@ public class PromotionRedemptionService {
         Timestamp ts = Timestamp.from(now);
         jdbc.update("""
                 INSERT INTO commerce.promotion_redemption
-                    (id, promotion_id, user_id, order_id, order_code, discount_vnd, state, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'RESERVED', ?, ?)
-                """, redemptionId, promotionId, userId, orderId, orderCode, discountVnd, ts, ts);
+                    (id, promotion_id, user_id, order_id, order_code, discount_vnd, units, state, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'RESERVED', ?, ?)
+                """, redemptionId, promotionId, userId, orderId, orderCode, discountVnd, units, ts, ts);
 
-        return new RedemptionView(redemptionId, promotionId, userId, orderId, orderCode, discountVnd,
+        return new RedemptionView(redemptionId, promotionId, userId, orderId, orderCode, discountVnd, units,
                 RedemptionState.RESERVED, now, now);
     }
 
@@ -159,7 +186,8 @@ public class PromotionRedemptionService {
         List<RedemptionView> result = new ArrayList<>(ordered.size());
         for (ReserveRequest req : ordered) {
             result.add(reserve(
-                    req.promotionId(), userId, orderId, orderCode, req.discountVnd(), req.expectedRevision()));
+                    req.promotionId(), userId, orderId, orderCode, req.units(), req.discountVnd(),
+                    req.expectedRevision()));
         }
         return result;
     }
@@ -305,6 +333,7 @@ public class PromotionRedemptionService {
     private LockedPromotion lockPromotion(UUID promotionId) {
         return jdbc.query(LOCK_PROMOTION_SQL, (rs, n) -> new LockedPromotion(
                 rs.getObject("id", UUID.class),
+                PromotionKind.valueOf(rs.getString("kind")),
                 PromotionStatus.valueOf(rs.getString("status")),
                 rs.getTimestamp("starts_at").toInstant(),
                 rs.getTimestamp("ends_at").toInstant(),
@@ -338,6 +367,7 @@ public class PromotionRedemptionService {
                 rs.getObject("order_id", UUID.class),
                 rs.getString("order_code"),
                 rs.getLong("discount_vnd"),
+                rs.getInt("units"),
                 RedemptionState.valueOf(rs.getString("state")),
                 rs.getTimestamp("created_at").toInstant(),
                 rs.getTimestamp("updated_at").toInstant());
@@ -347,14 +377,24 @@ public class PromotionRedemptionService {
         return ts == null ? null : ts.toInstant();
     }
 
-    private record LockedPromotion(UUID id, PromotionStatus status, Instant startsAt, Instant endsAt,
-            Integer totalLimit, Integer perUserLimit, int usedCount, int overLimitCount, long revision,
-            Instant deletedAt) {
+    private record LockedPromotion(UUID id, PromotionKind kind, PromotionStatus status, Instant startsAt,
+            Instant endsAt, Integer totalLimit, Integer perUserLimit, int usedCount, int overLimitCount,
+            long revision, Instant deletedAt) {
     }
 
-    public record ReserveRequest(UUID promotionId, long discountVnd, Long expectedRevision) {
+    public record ReserveRequest(UUID promotionId, int units, long discountVnd, Long expectedRevision) {
+        public ReserveRequest {
+            if (units < 1) {
+                throw new IllegalArgumentException("units must be >= 1");
+            }
+        }
+
         public ReserveRequest(UUID promotionId, long discountVnd) {
-            this(promotionId, discountVnd, null);
+            this(promotionId, 1, discountVnd, null);
+        }
+
+        public ReserveRequest(UUID promotionId, long discountVnd, Long expectedRevision) {
+            this(promotionId, 1, discountVnd, expectedRevision);
         }
     }
 
@@ -365,10 +405,10 @@ public class PromotionRedemptionService {
     }
 
     public record RedemptionView(UUID id, UUID promotionId, UUID userId, UUID orderId, String orderCode,
-            long discountVnd, RedemptionState state, Instant createdAt, Instant updatedAt) {
+            long discountVnd, int units, RedemptionState state, Instant createdAt, Instant updatedAt) {
 
         RedemptionView withState(RedemptionState newState, Instant now) {
-            return new RedemptionView(id, promotionId, userId, orderId, orderCode, discountVnd, newState,
+            return new RedemptionView(id, promotionId, userId, orderId, orderCode, discountVnd, units, newState,
                     createdAt, now);
         }
     }

@@ -5,14 +5,15 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vn.unicom.thi360.commerce.entitlement.access.application.ExamLearnerGate;
+import vn.unicom.thi360.commerce.pricing.CartQuoteService;
 import vn.unicom.thi360.shared.api.ApiError;
-import vn.unicom.thi360.shared.api.CartStubNotImplementedException;
 
 @Tag(name = "Cart quote", description = "Báo giá giỏ hàng cho học viên")
 @RestController
@@ -20,9 +21,11 @@ import vn.unicom.thi360.shared.api.CartStubNotImplementedException;
 public class CartQuoteController {
 
     private final ExamLearnerGate learnerGate;
+    private final CartQuoteService cartQuoteService;
 
-    public CartQuoteController(ExamLearnerGate learnerGate) {
+    public CartQuoteController(ExamLearnerGate learnerGate, CartQuoteService cartQuoteService) {
         this.learnerGate = learnerGate;
+        this.cartQuoteService = cartQuoteService;
     }
 
     @Operation(operationId = "quoteMyCart", summary = "Báo giá giỏ hàng kèm mã giảm giá tùy chọn")
@@ -38,7 +41,7 @@ public class CartQuoteController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
     @PostMapping(value = "/cart-quote", consumes = MediaType.APPLICATION_JSON_VALUE)
     public CartQuote quote(@RequestBody CartQuoteRequest request) {
-        learnerGate.requireLearner();
-        throw new CartStubNotImplementedException();
+        UUID userId = learnerGate.requireLearner();
+        return cartQuoteService.quote(userId, request);
     }
 }

@@ -1,15 +1,15 @@
 package vn.unicom.thi360.commerce.pricing;
 
+import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.PricedProduct;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteCalculation;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteRequest;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartPricingResult;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartQuoteCommand;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
 import vn.unicom.thi360.commerce.storefront.application.ProductDiscontinuedException;
 import vn.unicom.thi360.commerce.storefront.application.StorefrontErrorCodes;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
@@ -33,7 +33,7 @@ public class PriceQuoteService {
     public PriceQuoteService(
             StorefrontProductRepository storefrontProductRepository,
             PriceCalculator priceCalculator) {
-        this(storefrontProductRepository, priceCalculator, (userId, code) -> Optional.empty(), null);
+        this(storefrontProductRepository, priceCalculator, PendingPaymentOrderLookup.empty(), null);
     }
 
     public PriceQuoteService(
@@ -81,15 +81,19 @@ public class PriceQuoteService {
             voucherQuoteRateLimiter.checkAndConsume(userId);
         }
 
-        PricedProduct product = new PricedProduct(
-                stored.examId(), stored.bundleId(), stored.examKindItemId(), stored.listPriceVnd());
         UUID pendingOrderId = pendingPaymentOrderLookup
                 .findPendingPaymentOrderId(userId, StorefrontSearchText.normalize(stored.code()))
                 .orElse(null);
-        QuoteCalculation calc = priceCalculator.calculateQuote(
-                new QuoteRequest(product, userId, request.voucherCode(), pendingOrderId, null));
+        CartPricingResult result = priceCalculator.quoteCart(new CartQuoteCommand(
+                userId,
+                List.of(new CartLineRequest(stored.code(), 1)),
+                request.voucherCode(),
+                pendingOrderId,
+                null,
+                null));
+        result.throwIfVoucherError();
         boolean changed = (request.seenVersionNo() != null && !request.seenVersionNo().equals(stored.versionNo()))
-                || (request.seenPrice() != null && !request.seenPrice().equals(calc.finalPrice()));
-        return PriceQuote.from(stored, calc, changed);
+                || (request.seenPrice() != null && !request.seenPrice().equals(result.pricing().amountDueVnd()));
+        return PriceQuote.from(stored, result, changed);
     }
 }

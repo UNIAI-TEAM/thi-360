@@ -1,5 +1,6 @@
 package vn.unicom.thi360.commerce.promotion.infrastructure;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,6 +35,23 @@ public interface PromotionRedemptionRepository
             """)
     long countActiveForUserExcludingPendingOrder(
             @Param("promotionId") UUID promotionId,
+            @Param("userId") UUID userId,
+            @Param("excludedOrderId") UUID excludedOrderId);
+
+    @Query("""
+            SELECT r.promotionId, COALESCE(SUM(r.units), 0)
+            FROM PromotionRedemption r
+            WHERE r.promotionId IN :promotionIds
+              AND r.userId = :userId
+              AND (r.state = vn.unicom.thi360.commerce.promotion.domain.RedemptionState.RESERVED
+                   OR r.state = vn.unicom.thi360.commerce.promotion.domain.RedemptionState.CONFIRMED)
+              AND (:excludedOrderId IS NULL
+                   OR NOT (r.state = vn.unicom.thi360.commerce.promotion.domain.RedemptionState.RESERVED
+                           AND r.orderId = :excludedOrderId))
+            GROUP BY r.promotionId
+            """)
+    List<Object[]> sumActiveUnitsByPromotionForUserExcludingPendingOrder(
+            @Param("promotionIds") Collection<UUID> promotionIds,
             @Param("userId") UUID userId,
             @Param("excludedOrderId") UUID excludedOrderId);
 

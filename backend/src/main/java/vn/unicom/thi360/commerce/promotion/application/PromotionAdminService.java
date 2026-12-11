@@ -30,9 +30,11 @@ import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.PricedProduct;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteCalculation;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartPricingResult;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartQuoteCommand;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.PreviewTarget;
 import vn.unicom.thi360.commerce.pricing.PriceQuote;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
 import vn.unicom.thi360.commerce.promotion.api.CapWarning;
 import vn.unicom.thi360.commerce.promotion.api.CreatePromotionRequest;
 import vn.unicom.thi360.commerce.promotion.api.PromotionAudienceClassView;
@@ -449,10 +451,14 @@ public class PromotionAdminService {
             throw new NotFoundException(StorefrontErrorCodes.PRODUCT_NOT_FOUND, null);
         }
 
-        PricedProduct product = new PricedProduct(
-                stored.examId(), stored.bundleId(), stored.examKindItemId(), stored.listPriceVnd());
-        QuoteCalculation calc = priceCalculator.previewPromotion(product, request.promotionId());
-        return PriceQuote.from(stored, calc, false);
+        CartPricingResult result = priceCalculator.quoteCart(new CartQuoteCommand(
+                null,
+                List.of(new CartLineRequest(stored.code(), 1)),
+                null,
+                null,
+                new PreviewTarget(request.promotionId()),
+                null));
+        return PriceQuote.from(stored, result, false);
     }
 
     // ------------------------------------------------------------------ validation
