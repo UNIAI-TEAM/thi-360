@@ -132,7 +132,13 @@ struct PlayerContent: View {
         let activePartId = ui.activePart?.partId ?? ""
         let rows = contentRows
 
-        ScrollViewReader { proxy in
+        QuestionSetStickyHost(
+            assets: assets,
+            formulaEngine: formulaEngine,
+            locale: locale,
+            enabled: !duoRightPaneQuestionsOnly
+        ) {
+            ScrollViewReader { proxy in
             ScrollView {
                 if rows.isEmpty {
                     Text(PlayerStrings.text("attempt.player.noActiveQuestion", locale: locale))
@@ -208,6 +214,7 @@ struct PlayerContent: View {
             .onChange(of: scrollRequest) { _, request in
                 guard let request else { return }
                 performScroll(to: request.itemId, proxy: proxy, animated: true)
+            }
             }
         }
         .accessibilityElement(children: .contain)

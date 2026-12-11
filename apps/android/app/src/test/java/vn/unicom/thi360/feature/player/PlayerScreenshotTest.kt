@@ -3,9 +3,14 @@ package vn.unicom.thi360.feature.player
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.util.UUID
 import org.junit.Rule
@@ -16,6 +21,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
+import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.network.generated.model.OptionView
 import vn.unicom.thi360.core.network.generated.model.QuestionSet
@@ -31,6 +37,8 @@ import vn.unicom.thi360.feature.attemptengine.EditSessionState
 import vn.unicom.thi360.feature.attemptengine.EngineState
 import vn.unicom.thi360.feature.attemptengine.LocalAnswer
 import vn.unicom.thi360.feature.attemptengine.PartSelection
+import vn.unicom.thi360.feature.question.ui.QuestionTestTags
+import vn.unicom.thi360.feature.result.PollPhase
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -94,6 +102,7 @@ class PlayerScreenshotTest {
         themeMode: ThemeMode = ThemeMode.LIGHT,
         fontScale: Float = 1.0f,
         partChoiceLoad: LoadState<PartChoiceMetadata> = LoadState.Loading,
+        closedGrading: ClosedGradingUiState = ClosedGradingUiState(),
     ) {
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -106,6 +115,7 @@ class PlayerScreenshotTest {
                         engineState = engineState,
                         localUi = localUi,
                         partChoiceLoad = partChoiceLoad,
+                        closedGrading = closedGrading,
                     )
                 }
             }
@@ -454,6 +464,139 @@ class PlayerScreenshotTest {
     @Config(qualifiers = "w840dp-h720dp-xhdpi")
     fun closedSubmittedWideLight() {
         capture("player_closed_submitted_wide_light", submittedClosedState(), themeMode = ThemeMode.LIGHT)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun closedTimeoutLight() {
+        val base = PlayerTestFixtures.attemptState("closed-submitted").copy(
+            startedAt = OffsetDateTime.parse("2026-12-07T08:10:00Z"),
+        )
+        capture(
+            name = "player_closed_timeout_light",
+            engineState = EngineState(
+                load = LoadState.Loaded(Unit),
+                attempt = base,
+                closed = AttemptClosedReason.Submitted,
+                closedFinishedAt = OffsetDateTime.parse("2026-12-07T08:17:00Z"),
+            ),
+            closedGrading = ClosedGradingUiState(pollPhase = PollPhase.TimedOut),
+            themeMode = ThemeMode.LIGHT,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun closedScoredWithScoreLight() {
+        val state = submittedClosedState()
+        val attempt = state.attempt!!
+        val scoredResult = AttemptResultResponse(
+            attemptId = attempt.attemptId,
+            examId = attempt.examId!!,
+            examVersionNo = 1,
+            examName = attempt.examName ?: "HSA",
+            examKindCode = "HSA",
+            scope = "PART",
+            attemptNo = 1,
+            state = AttemptResultResponse.State.SCORED,
+            regrading = false,
+            startedAt = attempt.startedAt,
+            finishedAt = OffsetDateTime.parse("2026-12-07T08:17:00Z"),
+            displayScore = BigDecimal("4.5"),
+            rawScore = BigDecimal("4.5"),
+            scaleMax = BigDecimal("5"),
+            rawMaxScore = BigDecimal("5"),
+            reviewAvailable = true,
+        )
+        capture(
+            name = "player_closed_scored_score_light",
+            engineState = state,
+            closedGrading = ClosedGradingUiState(result = scoredResult, pollPhase = PollPhase.Idle),
+            themeMode = ThemeMode.LIGHT,
+        )
+    }
+
+    private fun longStickyQuestionSetAttempt(): AttemptStateResponse {
+        val base = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attemptState("in-progress-per-part"))
+        val parts = PartSelection.sortedParts(base)
+        val setId = UUID(0L, 200L)
+        val longPassage = (1..10).joinToString("") { idx ->
+            "<p>Đoạn $idx: Mạng lưới giao thông đô thị thông minh kết hợp cảm biến thời gian thực và phân tích dữ liệu giúp giảm ùn tắc, tiết kiệm nhiên liệu và nâng cao an toàn cho người tham gia giao thông.</p>"
+        }
+        val children = (1..5).map { idx ->
+            AttemptItemView(
+                itemId = UUID(0L, 200L + idx),
+                parentItemId = setId,
+                displayNo = idx,
+                content = "<p>Câu hỏi $idx dựa trên đoạn dẫn chung: Nhận định nào sau đây đúng nhất?</p>",
+                questionType = AttemptItemView.QuestionType.SINGLE_CHOICE,
+                questionBody = SingleChoice(
+                    options = listOf(
+                        OptionView(id = "a$idx", content = "Giảm ùn tắc nhờ dữ liệu thời gian thực"),
+                        OptionView(id = "b$idx", content = "Tăng chi phí vận hành mà không có lợi ích"),
+                        OptionView(id = "c$idx", content = "Chỉ áp dụng cho đường cao tốc"),
+                        OptionView(id = "d$idx", content = "Không liên quan đến an toàn giao thông"),
+                    ),
+                ),
+            )
+        }
+        val openPart = parts.first { it.state == AttemptPartStateView.State.OPEN }.copy(
+            items = listOf(
+                AttemptItemView(
+                    itemId = setId,
+                    displayNo = 1,
+                    questionType = AttemptItemView.QuestionType.QUESTION_SET,
+                    questionBody = QuestionSet(passage = longPassage),
+                ),
+            ) + children,
+        )
+        return base.copy(parts = parts.map { if (it.partId == openPart.partId) openPart else it })
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun stickyQuestionSetPhoneCollapsedAndExpandedLight() {
+        val attempt = longStickyQuestionSetAttempt()
+        composeRule.setContent {
+            PlayerTestTheme(themeMode = ThemeMode.LIGHT) {
+                PlayerScreen(
+                    attemptId = attempt.attemptId.toString(),
+                    engineState = PlayerTestFixtures.activeEngineState(attempt),
+                    localUi = PlayerLocalUi(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        repeat(3) {
+            composeRule.onNodeWithTag(PlayerTestTags.CONTENT_LIST).performTouchInput { swipeUp() }
+            composeRule.waitForIdle()
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/player_set_sticky_collapsed_light.png")
+
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_TOGGLE).performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/player_set_sticky_expanded_light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun stickyQuestionSetTabletTwoColumnLight() {
+        val attempt = longStickyQuestionSetAttempt()
+        composeRule.setContent {
+            PlayerTestTheme(themeMode = ThemeMode.LIGHT) {
+                PlayerScreen(
+                    attemptId = attempt.attemptId.toString(),
+                    engineState = PlayerTestFixtures.activeEngineState(attempt),
+                    localUi = PlayerLocalUi(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        repeat(2) {
+            composeRule.onNodeWithTag(PlayerTestTags.CONTENT_LIST).performTouchInput { swipeUp() }
+            composeRule.waitForIdle()
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/player_set_tablet_two_column_light.png")
     }
 
     @Test

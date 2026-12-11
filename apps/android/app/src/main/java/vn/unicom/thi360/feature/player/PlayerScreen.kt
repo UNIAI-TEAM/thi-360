@@ -37,16 +37,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -67,9 +71,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import vn.unicom.thi360.R
+import vn.unicom.thi360.Thi360Application
 import vn.unicom.thi360.core.network.generated.model.AnswerValue
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
+import vn.unicom.thi360.core.session.AppSessionContainer
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.LoadFailureKind
 import vn.unicom.thi360.core.ui.LoadState
@@ -82,7 +88,9 @@ import vn.unicom.thi360.feature.attemptengine.EngineEvent
 import vn.unicom.thi360.feature.attemptengine.EnginePosition
 import vn.unicom.thi360.feature.attemptengine.EngineState
 import vn.unicom.thi360.feature.attemptengine.ItemId
+import vn.unicom.thi360.feature.attemptengine.NetworkStatus
 import vn.unicom.thi360.feature.attemptengine.PartId
+import vn.unicom.thi360.feature.attemptengine.PartSelection
 import vn.unicom.thi360.feature.attemptengine.SaveStatus
 import vn.unicom.thi360.feature.prepare.PrepareApi
 import vn.unicom.thi360.feature.prepare.StartContext
@@ -91,6 +99,9 @@ import vn.unicom.thi360.feature.prepare.WaitingOrigin
 import vn.unicom.thi360.feature.prepare.waiting.AttemptRestart
 import vn.unicom.thi360.feature.prepare.waiting.AttemptWaitingScreen
 import vn.unicom.thi360.feature.prepare.waiting.AutoRetryChain
+import vn.unicom.thi360.feature.result.GradingPoller
+import vn.unicom.thi360.feature.result.ResultRepository
+import vn.unicom.thi360.feature.result.ResultSessionMemory
 import vn.unicom.thi360.feature.richcontent.assets.AttemptAssetSource
 import vn.unicom.thi360.feature.richcontent.formula.FormulaEngine
 
@@ -118,6 +129,9 @@ fun PlayerHost(
     assets: AttemptAssetSource? = null,
     formulaEngine: FormulaEngine? = null,
     busyNoticeDelayMs: Long = GENERATION_BUSY_NOTICE_DELAY_MS,
+    resultRepository: ResultRepository? = null,
+    gradingPollerFactory: (() -> GradingPoller)? = null,
+    isOnlineProvider: (() -> Boolean)? = null,
 ) {
     val clockState = remember(engine) { mutableStateOf(engine.state.value.clock) }
     val positionState = remember(engine) { mutableStateOf(engine.state.value.position) }
@@ -212,6 +226,91 @@ fun PlayerHost(
 
     val startContext = remember(attemptId, startContextStore) {
         startContextStore?.read(attemptId)
+    }
+
+    val isClosedSurface = engineState.attempt != null &&
+        engineState.attempt.state != AttemptStateResponse.State.STARTING &&
+        engineState.attempt.state != AttemptStateResponse.State.ABORTED &&
+        (engineState.closed != null || PartSelection.isClosedState(engineState.attempt.state))
+
+    val context = LocalContext.current
+    val resolvedResultRepository = remember(resultRepository, context, isClosedSurface) {
+        if (!isClosedSurface) {
+            null
+        } else if (resultRepository != null) {
+            resultRepository
+        } else {
+            runCatching {
+                val app = context.applicationContext as? Thi360Application
+                val stack = AppSessionContainer.get(context)
+                ResultSessionMemory.forSession(
+                    sessionStack = stack,
+                    sessionCleanup = app?.sessionCleanup,
+                ).repository
+            }.getOrNull()
+        }
+    }
+    val closedGradingScope = rememberCoroutineScope()
+    val effectiveIsOnline: () -> Boolean = remember(isOnlineProvider, engine) {
+        isOnlineProvider ?: { engine.state.value.network == NetworkStatus.Online }
+    }
+    val closedGradingController = remember(attemptId, resolvedResultRepository, gradingPollerFactory) {
+        resolvedResultRepository?.let { repo ->
+            ClosedGradingController(
+                attemptId = attemptId,
+                repository = repo,
+                scope = closedGradingScope,
+                poller = gradingPollerFactory?.invoke() ?: GradingPoller(),
+                isOnline = effectiveIsOnline,
+            )
+        }
+    }
+    DisposableEffect(closedGradingController) {
+        onDispose {
+            closedGradingController?.close()
+        }
+    }
+    LaunchedEffect(closedGradingController, isClosedSurface, engineState.attempt?.state) {
+        if (isClosedSurface) {
+            closedGradingController?.onClosedAttemptState(engineState.attempt.state)
+        }
+    }
+    DisposableEffect(lifecycleOwner, closedGradingController) {
+        if (closedGradingController == null) {
+            onDispose { }
+        } else {
+            var wasStopped = false
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_STOP -> {
+                        wasStopped = true
+                        closedGradingController.onBackground()
+                    }
+                    Lifecycle.Event.ON_RESUME -> {
+                        if (wasStopped) {
+                            wasStopped = false
+                            closedGradingController.onForeground()
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
+    }
+    val closedGradingState = if (closedGradingController != null) {
+        closedGradingController.state.collectAsState().value
+    } else {
+        ClosedGradingUiState()
+    }
+    val onReloadGrading = remember(closedGradingController) {
+        {
+            closedGradingController?.reloadFromTimeout()
+            Unit
+        }
     }
 
     val onRetryLoad = remember(engine) { engine::refresh }
@@ -414,6 +513,8 @@ fun PlayerHost(
         onConfirmPartChoice = onConfirmPartChoice,
         onRetryLoadChoiceOptions = onRetryLoadChoiceOptions,
         onRetryGeneration = onRetryGeneration,
+        closedGrading = closedGradingState,
+        onReloadGrading = onReloadGrading,
         clockStateOverride = clockState,
         positionStateOverride = positionState,
         saveStateOverride = saveState,
@@ -465,6 +566,8 @@ fun PlayerScreen(
     onConfirmPartChoice: (PartId, String, List<String>) -> Unit = { _, _, _ -> },
     onRetryLoadChoiceOptions: () -> Unit = {},
     onRetryGeneration: (PartId) -> Unit = {},
+    closedGrading: ClosedGradingUiState = ClosedGradingUiState(),
+    onReloadGrading: () -> Unit = {},
     clockStateOverride: State<Countdown>? = null,
     positionStateOverride: State<EnginePosition?>? = null,
     saveStateOverride: State<SaveStatus>? = null,
@@ -516,6 +619,7 @@ fun PlayerScreen(
             partChoiceLoad,
             dismissedRefusal,
             unitGroups,
+            closedGrading,
         ) {
             PlayerUi.of(
                 state = engineState,
@@ -524,6 +628,7 @@ fun PlayerScreen(
                 partChoiceLoad = partChoiceLoad,
                 dismissedRefusal = dismissedRefusal,
                 precomputedUnitGroups = unitGroups,
+                closedGrading = closedGrading,
             )
         }
         val engineSaveState = rememberUpdatedState(engineState.save)
@@ -686,6 +791,7 @@ fun PlayerScreen(
                     subjectsByCode = ui.subjectsByCode,
                     onViewResult = onViewResult,
                     onBackToMyExams = onBackToMyExams,
+                    onReloadGrading = onReloadGrading,
                 )
             }
 

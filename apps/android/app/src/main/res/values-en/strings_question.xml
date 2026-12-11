@@ -79,6 +79,12 @@
     <string name="question_essayWordCountMin">%1$s / at least %2$s words</string>
 
     <string name="question_setPassageCaption">Shared passage for questions %1$s–%2$s</string>
+    <string name="question_stickyPassageLabel">Shared passage</string>
+    <string name="question_stickyPassageExpand">Expand shared passage</string>
+    <string name="question_stickyPassageCollapse">Collapse shared passage</string>
+    <string name="question_stickyPassageStateExpanded">Expanded</string>
+    <string name="question_stickyPassageStateCollapsed">Collapsed</string>
+    <string name="question_stickyPassageMediaFallback">Passage contains formulas or images. Tap to view in full.</string>
     <string name="question_points">%1$s / %2$s points</string>
     <string name="question_pointsSuffix">points</string>
     <string name="question_noPointsYet">No points yet</string>

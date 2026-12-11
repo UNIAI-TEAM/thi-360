@@ -12,6 +12,8 @@ object PlayerTestTags {
     const val CLOSED_BACK_LINK = "player_closed_back_link"
     const val CLOSED_HEADING = "player_closed_heading"
     const val CLOSED_SUBTITLE = "player_closed_subtitle"
+    const val CLOSED_SCORE = "player_closed_score"
+    const val CLOSED_RELOAD_GRADING = "player_closed_reload_grading"
     const val CLOSED_VIEW_RESULT = "player_closed_view_result"
     const val CLOSED_MY_EXAMS = "player_closed_my_exams"
     const val CLOSED_EXAM_TITLE = "player_closed_exam_title"

@@ -12,6 +12,7 @@
     <string name="attempt_closed_headingTimeUp">Đã hết giờ làm bài</string>
     <string name="attempt_closed_headingChoiceTimeout">Đã quá thời gian chọn phần 3</string>
     <string name="attempt_closed_subtitleSubmitted">Bài làm của bạn đã được ghi nhận.</string>
+    <string name="attempt_closed_descriptionGraded">Đã chấm xong, kết quả đã sẵn sàng.</string>
     <string name="attempt_closed_description">Lượt thi này đã kết thúc và không thể chỉnh sửa câu trả lời.</string>
     <string name="attempt_closed_backLink">Bài thi của tôi</string>
     <string name="attempt_closed_viewResult">Xem kết quả</string>

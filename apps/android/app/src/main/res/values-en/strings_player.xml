@@ -12,6 +12,7 @@
     <string name="attempt_closed_headingTimeUp">Time is up</string>
     <string name="attempt_closed_headingChoiceTimeout">Section 3 selection timed out</string>
     <string name="attempt_closed_subtitleSubmitted">Your answers have been recorded.</string>
+    <string name="attempt_closed_descriptionGraded">Graded. Your result is ready.</string>
     <string name="attempt_closed_description">This attempt has ended and answers can no longer be edited.</string>
     <string name="attempt_closed_backLink">My exams</string>
     <string name="attempt_closed_viewResult">View result</string>

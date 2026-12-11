@@ -130,6 +130,30 @@ enum QuestionStrings {
         )
     }
 
+    static func stickyPassageLabel(locale: AppLocale) -> String {
+        text("question.stickyPassage.label", locale: locale)
+    }
+
+    static func stickyPassageExpand(locale: AppLocale) -> String {
+        text("question.stickyPassage.expand", locale: locale)
+    }
+
+    static func stickyPassageCollapse(locale: AppLocale) -> String {
+        text("question.stickyPassage.collapse", locale: locale)
+    }
+
+    static func stickyPassageStateExpanded(locale: AppLocale) -> String {
+        text("question.stickyPassage.stateExpanded", locale: locale)
+    }
+
+    static func stickyPassageStateCollapsed(locale: AppLocale) -> String {
+        text("question.stickyPassage.stateCollapsed", locale: locale)
+    }
+
+    static func stickyPassageMediaFallback(locale: AppLocale) -> String {
+        text("question.stickyPassage.mediaFallback", locale: locale)
+    }
+
     static func countTableSummary(correct: Int, total: Int, earned: Double, locale: AppLocale) -> String {
         text(
             "question.countTableSummary",

@@ -79,6 +79,12 @@
     <string name="question_essayWordCountMin">%1$s / tối thiểu %2$s chữ</string>
 
     <string name="question_setPassageCaption">Ngữ liệu chung cho câu %1$s–%2$s</string>
+    <string name="question_stickyPassageLabel">Đoạn dẫn chung</string>
+    <string name="question_stickyPassageExpand">Mở rộng đoạn dẫn chung</string>
+    <string name="question_stickyPassageCollapse">Thu gọn đoạn dẫn chung</string>
+    <string name="question_stickyPassageStateExpanded">Đang mở rộng</string>
+    <string name="question_stickyPassageStateCollapsed">Đang thu gọn</string>
+    <string name="question_stickyPassageMediaFallback">Đoạn dẫn có công thức hoặc hình ảnh. Chạm để xem đầy đủ.</string>
     <string name="question_points">%1$s / %2$s điểm</string>
     <string name="question_pointsSuffix">điểm</string>
     <string name="question_noPointsYet">Chưa có điểm</string>
