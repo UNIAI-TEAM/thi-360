@@ -227,7 +227,6 @@ export function TrialPaperView({
       <StickyBar
         as="header"
         ref={headerRef}
-        bleed
         start={
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <Button
