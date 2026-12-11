@@ -11,9 +11,12 @@ import {
   expectWellFormedPaper,
   generateInUi,
   getExam,
+  getStructure,
+  openEditorTab,
   pathWithChoice,
   renameFirstBlockAndSaveInUi,
   SCENARIO_TIMEOUT_MS,
+  SOLVER_TIMEOUT_MS,
   switchPathInUi,
 } from "./helpers/wave-2b";
 
@@ -41,11 +44,35 @@ test("SPT Tin học: sinh thử cả hai nhánh, mỗi nhánh 25 câu (có tự 
     name: "SPT Tin học nghiệm thu 2B",
   });
   const admin = await adminApi();
-  expect((await getExam(admin, id)).templateCode).toBe("SPT_INFORMATICS_2025");
+  const exam = await getExam(admin, id);
+  expect(exam.templateCode).toBe("SPT_INFORMATICS_2025");
+  expect(exam.maxScore).toBe(7);
 
   // Mẫu in cả câu của hai nhánh nên tổng ở bước 2 có thể ghi "câu làm (đề ghi …)": chỉ cần có số.
   await expectStructureQuestions(page, /^\d+(\D|$)/);
   await renameFirstBlockAndSaveInUi(page, admin, id);
+
+  // Mẫu giữ thang 7 / Phần II 2 điểm (D-13) trong khi 3 câu tự luận nâng tổng mỗi nhánh lên 10 điểm (Phần II = 5).
+  await openEditorTab(page, "Thông tin chung", /\/exams\/[^/]+$/);
+  const part2Points = page.getByRole("textbox", { name: /^Điểm của Phần II/ });
+  await expect(part2Points).toBeVisible();
+  await expect(part2Points).toHaveValue("2");
+  await part2Points.fill("5");
+  await expect(page.getByRole("textbox", { name: /^Điểm tối đa$/ })).toHaveValue("10");
+  const [structureSaved, infoSaved] = await Promise.all([
+    page.waitForResponse((item) => item.url().endsWith(`/exams/${id}/structure`) && item.request().method() === "PUT", {
+      timeout: SOLVER_TIMEOUT_MS,
+    }),
+    page.waitForResponse((item) => item.url().endsWith(`/exams/${id}`) && item.request().method() === "PATCH", {
+      timeout: SOLVER_TIMEOUT_MS,
+    }),
+    page.getByRole("button", { name: "Tiếp tục: Cấu trúc và ma trận", exact: true }).click(),
+  ]);
+  expect(structureSaved.status(), await structureSaved.text()).toBe(200);
+  expect(infoSaved.status(), await infoSaved.text()).toBe(200);
+  await page.waitForURL(/\/exams\/[^/]+\/structure$/, { timeout: 30_000 });
+  expect((await getExam(admin, id)).maxScore).toBe(10);
+  expect((await getStructure(admin, id)).parts[1]?.maxPoints).toBe(5);
 
   const check = await continueToReviewInUi(page, id);
   expect(check.status, `lỗi chặn: ${blockingCodes(check).join(", ")}`).toBe("VALID");

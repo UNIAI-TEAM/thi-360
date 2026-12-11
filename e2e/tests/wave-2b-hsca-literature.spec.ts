@@ -47,6 +47,7 @@ test("H-SCA Ngữ văn: phần Viết nằm trong đề, không còn công tắc
   const exam = await getExam(admin, id);
   expect(exam.templateCode).toBe("HSCA_SUBJECT_VAN");
   expect(exam.questionCount).toBe(22);
+  expect(exam.maxScore).toBe(20);
   expect(exam.durationMinutes).toBe(90);
   expect(exam.timing).toBe("SHARED");
 
