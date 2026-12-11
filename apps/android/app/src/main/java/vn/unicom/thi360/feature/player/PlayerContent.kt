@@ -56,6 +56,7 @@ import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.theme.LocalAppLocale
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.feature.attemptengine.AnswerSyncStatus
+import vn.unicom.thi360.feature.attemptengine.EnginePosition
 import vn.unicom.thi360.feature.attemptengine.ItemId
 import vn.unicom.thi360.feature.attemptengine.PartId
 import vn.unicom.thi360.feature.question.model.QuestionItem
@@ -71,7 +72,7 @@ import vn.unicom.thi360.feature.richcontent.ui.RichContentPalette
 import vn.unicom.thi360.feature.richcontent.ui.RichContentPrewarmer
 import vn.unicom.thi360.feature.richcontent.ui.rememberDefaultFormulaEngine
 
-private sealed interface PlayerContentRow {
+internal sealed interface PlayerContentRow {
     val rowKey: String
     val contentType: Any
 
@@ -114,6 +115,148 @@ private sealed interface PlayerContentRow {
     }
 }
 
+internal data class VisibleRowInfo(
+    val index: Int,
+    val offset: Int,
+    val size: Int,
+)
+
+internal fun buildPlayerContentRows(unitGroups: List<UnitGroup>): List<PlayerContentRow> = buildList {
+    for (group in unitGroups) {
+        if (group.header != UnitGroupHeader.None) {
+            val headerKey = when (val hdr = group.header) {
+                is UnitGroupHeader.Part -> "hdr::${hdr.key}"
+                else -> "hdr::${group.key}"
+            }
+            add(PlayerContentRow.Header(rowKey = headerKey, header = group.header))
+        }
+        for (unit in group.units) {
+            add(PlayerContentRow.Unit(rowKey = "unit::${unit.key}", unit = unit))
+        }
+        val panelPartId = group.partId
+        if (panelPartId != null) {
+            when (group.inlinePanelKind) {
+                InlinePartPanelKind.Choice -> {
+                    add(
+                        PlayerContentRow.InlineChoice(
+                            rowKey = "panel::$panelPartId",
+                            partId = panelPartId,
+                        ),
+                    )
+                }
+                InlinePartPanelKind.Generation -> {
+                    add(
+                        PlayerContentRow.InlineGeneration(
+                            rowKey = "panel::$panelPartId",
+                            partId = panelPartId,
+                        ),
+                    )
+                }
+                null -> Unit
+            }
+        }
+    }
+}
+
+internal fun resolveVisibleContentPosition(
+    visibleItems: List<VisibleRowInfo>,
+    rows: List<PlayerContentRow>,
+    viewportStartOffset: Int,
+    fallbackPartId: PartId?,
+    topThresholdPx: Int = 40,
+): EnginePosition? {
+    if (visibleItems.isEmpty() || rows.isEmpty()) return null
+
+    fun rowPosition(row: PlayerContentRow): EnginePosition? = when (row) {
+        is PlayerContentRow.Unit -> {
+            val partId = row.unit.partId ?: fallbackPartId ?: return null
+            val leafId = row.unit.leafItems.firstOrNull()?.itemId
+            EnginePosition(partId = partId, itemId = leafId)
+        }
+        is PlayerContentRow.InlineChoice -> EnginePosition(partId = row.partId, itemId = null)
+        is PlayerContentRow.InlineGeneration -> EnginePosition(partId = row.partId, itemId = null)
+        is PlayerContentRow.Header -> null
+    }
+
+    val visibleContent = visibleItems.mapNotNull { info ->
+        val row = rows.getOrNull(info.index) ?: return@mapNotNull null
+        val position = rowPosition(row) ?: return@mapNotNull null
+        info to position
+    }
+    if (visibleContent.isNotEmpty()) {
+        val meaningful = visibleContent.firstOrNull { (info, _) ->
+            info.offset >= viewportStartOffset || (info.offset + info.size) > viewportStartOffset + topThresholdPx
+        }
+        return (meaningful ?: visibleContent.first()).second
+    }
+
+    val visiblePartHeader = visibleItems
+        .mapNotNull { rows.getOrNull(it.index) as? PlayerContentRow.Header }
+        .mapNotNull { it.header as? UnitGroupHeader.Part }
+        .firstOrNull()
+    return visiblePartHeader?.let { EnginePosition(partId = it.partId, itemId = null) }
+}
+
+internal fun resolveRestoreRowIndex(
+    rows: List<PlayerContentRow>,
+    position: EnginePosition?,
+    fallbackItemId: ItemId? = null,
+): Int? {
+    if (rows.isEmpty()) return null
+
+    fun includePrecedingHeaders(index: Int): Int {
+        var scrollIdx = index
+        while (scrollIdx > 0 && rows[scrollIdx - 1] is PlayerContentRow.Header) {
+            scrollIdx -= 1
+        }
+        return scrollIdx
+    }
+
+    val preferredItemId = position?.itemId
+    if (preferredItemId != null) {
+        val unitIdx = rows.indexOfFirst { row ->
+            row is PlayerContentRow.Unit && preferredItemId in row.unit.leafIds
+        }
+        if (unitIdx >= 0) {
+            return includePrecedingHeaders(unitIdx)
+        }
+    }
+
+    val preferredPartId = position?.partId
+    if (preferredPartId != null) {
+        val panelIdx = rows.indexOfFirst { row ->
+            (row is PlayerContentRow.InlineChoice && row.partId == preferredPartId) ||
+                (row is PlayerContentRow.InlineGeneration && row.partId == preferredPartId)
+        }
+        if (panelIdx >= 0) {
+            return includePrecedingHeaders(panelIdx)
+        }
+        val firstPartUnitIdx = rows.indexOfFirst { row ->
+            row is PlayerContentRow.Unit && row.unit.partId == preferredPartId
+        }
+        if (firstPartUnitIdx >= 0) {
+            return includePrecedingHeaders(firstPartUnitIdx)
+        }
+        val partHeaderIdx = rows.indexOfFirst { row ->
+            row is PlayerContentRow.Header && (row.header as? UnitGroupHeader.Part)?.partId == preferredPartId
+        }
+        if (partHeaderIdx >= 0) {
+            return partHeaderIdx
+        }
+    }
+
+    if (fallbackItemId != null) {
+        val fallbackIdx = rows.indexOfFirst { row ->
+            row is PlayerContentRow.Unit && fallbackItemId in row.unit.leafIds
+        }
+        if (fallbackIdx >= 0) {
+            return includePrecedingHeaders(fallbackIdx)
+        }
+    }
+
+    return null
+}
+
 private fun computeUnitContentType(item: QuestionItem): String {
     val blockTag = if (item.stem.contains("math-block")) ":blk" else ""
     return when (item) {
@@ -139,6 +282,7 @@ data class ScrollToItemRequest(
 internal fun PlayerContent(
     ui: PlayerContentUi,
     answersSnapshot: AnswerMapSnapshot,
+    positionProvider: () -> EnginePosition?,
     currentItemIdProvider: () -> ItemId?,
     scrollRequest: ScrollToItemRequest?,
     assets: AttemptAssetSource?,
@@ -146,7 +290,7 @@ internal fun PlayerContent(
     busyNoticeDelayMs: Long,
     onAnswer: (ItemId, AnswerValue) -> Unit,
     onFlag: (ItemId, Boolean) -> Unit,
-    onVisibleItemChanged: (PartId, ItemId) -> Unit,
+    onVisibleItemChanged: (PartId, ItemId?) -> Unit,
     onSelectChoiceOption: (PartId, String) -> Unit,
     onToggleChoiceSubject: (PartId, String, Int) -> Unit,
     onConfirmPartChoice: (PartId, String, List<String>) -> Unit,
@@ -169,40 +313,7 @@ internal fun PlayerContent(
     val density = LocalDensity.current
     val bodyTextSizePx = 16f * density.density * density.fontScale
 
-    val rows = remember(ui.unitGroups) {
-        buildList {
-            for (group in ui.unitGroups) {
-                if (group.header != UnitGroupHeader.None) {
-                    add(PlayerContentRow.Header(rowKey = "hdr::${group.key}", header = group.header))
-                }
-                for (unit in group.units) {
-                    add(PlayerContentRow.Unit(rowKey = "unit::${unit.key}", unit = unit))
-                }
-                val panelPartId = group.partId
-                if (panelPartId != null) {
-                    when (group.inlinePanelKind) {
-                        InlinePartPanelKind.Choice -> {
-                            add(
-                                PlayerContentRow.InlineChoice(
-                                    rowKey = "choice::$panelPartId",
-                                    partId = panelPartId,
-                                ),
-                            )
-                        }
-                        InlinePartPanelKind.Generation -> {
-                            add(
-                                PlayerContentRow.InlineGeneration(
-                                    rowKey = "gen::$panelPartId",
-                                    partId = panelPartId,
-                                ),
-                            )
-                        }
-                        null -> Unit
-                    }
-                }
-            }
-        }
-    }
+    val rows = remember(ui.unitGroups) { buildPlayerContentRows(ui.unitGroups) }
 
     if (rows.isEmpty()) {
         Box(
@@ -279,15 +390,12 @@ internal fun PlayerContent(
     }
 
     LaunchedEffect(contentScopeKey) {
-        val targetId = currentItemIdProvider() ?: return@LaunchedEffect
-        val idx = latestRows.indexOfFirst { row ->
-            row is PlayerContentRow.Unit && targetId in row.unit.leafIds
-        }
-        if (idx >= 0) {
-            var scrollIdx = idx
-            while (scrollIdx > 0 && latestRows[scrollIdx - 1] is PlayerContentRow.Header) {
-                scrollIdx -= 1
-            }
+        val scrollIdx = resolveRestoreRowIndex(
+            rows = latestRows,
+            position = positionProvider(),
+            fallbackItemId = currentItemIdProvider(),
+        )
+        if (scrollIdx != null && scrollIdx > 0) {
             programmaticScrollDepth += 1
             try {
                 listState.scrollToItem(scrollIdx)
@@ -332,16 +440,18 @@ internal fun PlayerContent(
                     }
                 } else if (sawUserScroll && programmaticScrollDepth == 0) {
                     sawUserScroll = false
-                    val currentRows = latestRows
-                    val firstIndex = listState.firstVisibleItemIndex
-                    val visibleUnit = (firstIndex until currentRows.size)
-                        .asSequence()
-                        .mapNotNull { currentRows.getOrNull(it) as? PlayerContentRow.Unit }
-                        .firstOrNull()
-                    val leafId = visibleUnit?.unit?.leafItems?.firstOrNull()?.itemId
-                    val visiblePartId = visibleUnit?.unit?.partId ?: latestActivePartId
-                    if (leafId != null && visiblePartId != null) {
-                        latestOnVisibleItemChanged(visiblePartId, leafId)
+                    val layoutInfo = listState.layoutInfo
+                    val visibleItems = layoutInfo.visibleItemsInfo.map { info ->
+                        VisibleRowInfo(index = info.index, offset = info.offset, size = info.size)
+                    }
+                    val resolved = resolveVisibleContentPosition(
+                        visibleItems = visibleItems,
+                        rows = latestRows,
+                        viewportStartOffset = layoutInfo.viewportStartOffset,
+                        fallbackPartId = latestActivePartId,
+                    )
+                    if (resolved != null) {
+                        latestOnVisibleItemChanged(resolved.partId, resolved.itemId)
                     }
                 }
             }

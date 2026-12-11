@@ -126,6 +126,13 @@ enum PartSelection {
         return .submitted
     }
 
+    static func resolveItemId(
+        in part: Components.Schemas.AttemptPartStateView,
+        preferredItemId: ItemID?
+    ) -> ItemID? {
+        resolveItemId(in: part, serverItemId: preferredItemId, localItemId: nil)
+    }
+
     private static func resolveItemId(
         in part: Components.Schemas.AttemptPartStateView,
         serverItemId: ItemID?,

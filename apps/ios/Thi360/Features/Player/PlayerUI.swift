@@ -84,23 +84,83 @@ struct PlayerLocalUI: Codable, Equatable, Hashable, Sendable {
     var gridFilter: PlayerGridFilter
     var gridOpen: Bool
     var dialog: PlayerDialog
-    var choiceDraft: PartChoiceDraft
-    var choiceDraftPartId: String?
+    var choiceDrafts: [PartID: PartChoiceDraft]
+
+    private enum CodingKeys: String, CodingKey {
+        case headerCollapsed
+        case gridFilter
+        case gridOpen
+        case dialog
+        case choiceDrafts
+        case choiceDraft
+        case choiceDraftPartId
+    }
 
     init(
         headerCollapsed: Bool = false,
         gridFilter: PlayerGridFilter = .all,
         gridOpen: Bool = false,
         dialog: PlayerDialog = .none,
-        choiceDraft: PartChoiceDraft = PartChoiceDraft(),
-        choiceDraftPartId: String? = nil
+        choiceDrafts: [PartID: PartChoiceDraft] = [:]
     ) {
         self.headerCollapsed = headerCollapsed
         self.gridFilter = gridFilter
         self.gridOpen = gridOpen
         self.dialog = dialog
-        self.choiceDraft = choiceDraft
-        self.choiceDraftPartId = choiceDraftPartId
+        self.choiceDrafts = choiceDrafts
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.headerCollapsed = try container.decodeIfPresent(Bool.self, forKey: .headerCollapsed) ?? false
+        self.gridFilter = try container.decodeIfPresent(PlayerGridFilter.self, forKey: .gridFilter) ?? .all
+        self.gridOpen = try container.decodeIfPresent(Bool.self, forKey: .gridOpen) ?? false
+        self.dialog = try container.decodeIfPresent(PlayerDialog.self, forKey: .dialog) ?? .none
+        var drafts = try container.decodeIfPresent([PartID: PartChoiceDraft].self, forKey: .choiceDrafts) ?? [:]
+        if drafts.isEmpty,
+           let legacyPartId = try container.decodeIfPresent(String.self, forKey: .choiceDraftPartId),
+           !legacyPartId.isEmpty,
+           let legacyDraft = try container.decodeIfPresent(PartChoiceDraft.self, forKey: .choiceDraft)
+        {
+            drafts[legacyPartId] = legacyDraft
+        }
+        self.choiceDrafts = drafts
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(headerCollapsed, forKey: .headerCollapsed)
+        try container.encode(gridFilter, forKey: .gridFilter)
+        try container.encode(gridOpen, forKey: .gridOpen)
+        try container.encode(dialog, forKey: .dialog)
+        try container.encode(choiceDrafts, forKey: .choiceDrafts)
+    }
+
+    func choiceDraft(for partId: PartID) -> PartChoiceDraft {
+        choiceDrafts[partId] ?? PartChoiceDraft()
+    }
+
+    mutating func selectChoiceOption(partId: PartID, optionCode: String) {
+        choiceDrafts[partId] = PartChoiceDraft(optionCode: optionCode, subjectCodes: [])
+    }
+
+    mutating func toggleChoiceSubject(partId: PartID, subjectCode: String, maxSelect: Int) {
+        var draft = choiceDraft(for: partId)
+        if let idx = draft.subjectCodes.firstIndex(of: subjectCode) {
+            draft.subjectCodes.remove(at: idx)
+        } else if maxSelect > 0 && draft.subjectCodes.count < maxSelect {
+            draft.subjectCodes.append(subjectCode)
+        }
+        choiceDrafts[partId] = draft
+    }
+
+    @discardableResult
+    mutating func retainChoiceDrafts(for awaitingPartIds: Set<PartID>) -> Bool {
+        guard !choiceDrafts.isEmpty else { return false }
+        let filtered = choiceDrafts.filter { awaitingPartIds.contains($0.key) }
+        guard filtered.count != choiceDrafts.count else { return false }
+        choiceDrafts = filtered
+        return true
     }
 
     func encodedJSONString() -> String {
@@ -332,6 +392,7 @@ struct PlayerUI: Equatable, Sendable {
     let gridGroups: [GridGroup]
     let gridFilter: PlayerGridFilter
     let gridSheetOpen: Bool
+    let savedPosition: Position?
     let currentItemId: ItemID?
     let currentDisplayIndex: Int
     let answeredInActivePart: Int
@@ -839,6 +900,7 @@ struct PlayerUI: Equatable, Sendable {
             gridGroups: gridGroups,
             gridFilter: local.gridFilter,
             gridSheetOpen: layout == .compact && local.gridOpen && !showTakeoverDialog && surface == .active,
+            savedPosition: state.position,
             currentItemId: currentItemId,
             currentDisplayIndex: currentDisplayIndex,
             answeredInActivePart: answeredInActivePart,
@@ -994,7 +1056,7 @@ struct PlayerUI: Equatable, Sendable {
         let matched = metadata?.choice(for: part)
         let options = matched?.options ?? []
 
-        let draftForPart = (local.choiceDraftPartId == partId) ? local.choiceDraft : PartChoiceDraft()
+        let draftForPart = local.choiceDraft(for: partId)
         let selectedCode: String?
         if let draftCode = draftForPart.optionCode,
            options.contains(where: { $0.code == draftCode })
@@ -1023,11 +1085,18 @@ struct PlayerUI: Equatable, Sendable {
             remaining = max(.zero, state.clock.remaining ?? .zero)
         } else if let choiceDeadlineAt = part.choiceDeadlineAt {
             let estServerNow: Date
-            if state.clock.target == .attempt,
-               let attemptDeadline = attempt?.deadlineAt,
-               let rem = state.clock.remaining
+            if let clockNow = state.clock.estimatedServerNow {
+                estServerNow = clockNow
+            } else if state.clock.target == .attempt,
+                      let attemptDeadline = attempt?.deadlineAt,
+                      let rem = state.clock.remaining
             {
                 estServerNow = attemptDeadline.addingTimeInterval(-ServerClock.timeInterval(from: max(.zero, rem)))
+            } else if case let .choice(targetPartId) = state.clock.target,
+                      let targetDeadline = attempt?.parts?.first(where: { $0.partId == targetPartId })?.choiceDeadlineAt,
+                      let rem = state.clock.remaining
+            {
+                estServerNow = targetDeadline.addingTimeInterval(-ServerClock.timeInterval(from: max(.zero, rem)))
             } else {
                 estServerNow = attempt?.serverNow ?? choiceDeadlineAt
             }

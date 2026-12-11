@@ -765,16 +765,16 @@ class AttemptEngine(
         if (attempt?.navigationMode != AttemptStateResponse.NavigationMode.FREE) {
             return activePart
         }
-        if (activePart?.state == AttemptPartStateView.State.GENERATING ||
-            (activePart?.state == AttemptPartStateView.State.AWAITING_CHOICE && activePart.choiceDeadlineAt != null)
-        ) {
+        if (activePart?.state == AttemptPartStateView.State.GENERATING) {
             return activePart
         }
         val sortedParts = PartSelection.sortedParts(attempt)
         return sortedParts.firstOrNull { it.state == AttemptPartStateView.State.GENERATING }
-            ?: sortedParts.firstOrNull {
-                it.state == AttemptPartStateView.State.AWAITING_CHOICE && it.choiceDeadlineAt != null
-            }
+            ?: sortedParts
+                .filter {
+                    it.state == AttemptPartStateView.State.AWAITING_CHOICE && it.choiceDeadlineAt != null
+                }
+                .minByOrNull { it.choiceDeadlineAt!!.toInstant().toEpochMilli() }
             ?: activePart
     }
 

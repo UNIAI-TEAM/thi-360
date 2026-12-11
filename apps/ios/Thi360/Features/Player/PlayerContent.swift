@@ -5,20 +5,21 @@ struct ScrollToItemRequest: Equatable, Sendable {
     let nonce: UInt64
 }
 
-private struct VisibleUnitAnchor: Equatable {
+struct VisibleContentAnchor: Equatable {
     let partId: PartID
-    let itemId: ItemID
+    let itemId: ItemID?
     let minY: CGFloat
+    let maxY: CGFloat
 }
 
 private struct VisibleUnitPreferenceKey: PreferenceKey {
-    static var defaultValue: [VisibleUnitAnchor] = []
-    static func reduce(value: inout [VisibleUnitAnchor], nextValue: () -> [VisibleUnitAnchor]) {
+    static var defaultValue: [VisibleContentAnchor] = []
+    static func reduce(value: inout [VisibleContentAnchor], nextValue: () -> [VisibleContentAnchor]) {
         value.append(contentsOf: nextValue())
     }
 }
 
-private enum ContentRow: Identifiable {
+enum PlayerContentRow: Identifiable {
     case header(id: String, header: UnitGroupHeader)
     case unit(QuestionDisplayUnit)
     case inlineChoice(partId: PartID)
@@ -26,16 +27,22 @@ private enum ContentRow: Identifiable {
 
     var id: String {
         switch self {
-        case let .header(id, _):
+        case let .header(id, header):
+            if case let .part(key, _, _, _, _, _, _) = header {
+                return "header::\(key)"
+            }
             return "header::\(id)"
         case let .unit(unit):
             return unit.key
-        case let .inlineChoice(partId):
-            return "choice::\(partId)"
-        case let .inlineGeneration(partId):
-            return "gen::\(partId)"
+        case let .inlineChoice(partId), let .inlineGeneration(partId):
+            return "panel::\(partId)"
         }
     }
+}
+
+struct PlayerRestoreTarget: Equatable, Sendable {
+    let rowId: String
+    let leafItemId: ItemID?
 }
 
 struct PlayerContent: View {
@@ -51,7 +58,7 @@ struct PlayerContent: View {
     let duoRightPaneQuestionsOnly: Bool
     let onAnswer: (ItemID, AnswerValue) -> Void
     let onFlag: (ItemID, Bool) -> Void
-    let onVisibleItemChanged: (PartID, ItemID) -> Void
+    let onVisibleItemChanged: (PartID, ItemID?) -> Void
     let onSelectChoiceOption: (PartID, String) -> Void
     let onToggleChoiceSubject: (PartID, String, Int) -> Void
     let onConfirmPartChoice: (PartID, String, [String]) -> Void
@@ -67,7 +74,8 @@ struct PlayerContent: View {
     @State private var lastInitialScrolledScopeKey: String?
     @State private var suppressTrackingUntil: Date = .distantPast
     @State private var isUserScrollTracking: Bool = false
-    @State private var latestAnchors: [VisibleUnitAnchor] = []
+    @State private var latestAnchors: [VisibleContentAnchor] = []
+    @State private var scrollViewportHeight: CGFloat = 0
 
     init(
         attemptId: String,
@@ -82,7 +90,7 @@ struct PlayerContent: View {
         duoRightPaneQuestionsOnly: Bool = false,
         onAnswer: @escaping (ItemID, AnswerValue) -> Void,
         onFlag: @escaping (ItemID, Bool) -> Void,
-        onVisibleItemChanged: @escaping (PartID, ItemID) -> Void,
+        onVisibleItemChanged: @escaping (PartID, ItemID?) -> Void,
         onSelectChoiceOption: @escaping (PartID, String) -> Void = { _, _ in },
         onToggleChoiceSubject: @escaping (PartID, String, Int) -> Void = { _, _, _ in },
         onConfirmPartChoice: @escaping (PartID, String, [String]) -> Void = { _, _, _ in },
@@ -140,9 +148,9 @@ struct PlayerContent: View {
         return false
     }
 
-    private var contentRows: [ContentRow] {
-        var rows: [ContentRow] = []
-        for group in ui.unitGroups {
+    static func buildContentRows(from unitGroups: [UnitGroup]) -> [PlayerContentRow] {
+        var rows: [PlayerContentRow] = []
+        for group in unitGroups {
             if case .none = group.header {
             } else {
                 rows.append(.header(id: group.id, header: group.header))
@@ -160,6 +168,20 @@ struct PlayerContent: View {
             }
         }
         return rows
+    }
+
+    private var contentRows: [PlayerContentRow] {
+        Self.buildContentRows(from: ui.unitGroups)
+    }
+
+    private var trackedPosition: Position? {
+        if let saved = ui.savedPosition {
+            return saved
+        }
+        if let activePartId = ui.activePart?.partId, !activePartId.isEmpty {
+            return Position(partId: activePartId, itemId: ui.currentItemId)
+        }
+        return nil
     }
 
     var body: some View {
@@ -190,6 +212,7 @@ struct PlayerContent: View {
                             switch row {
                             case let .header(_, header):
                                 groupHeader(header)
+                                    .id(row.id)
 
                             case let .unit(unit):
                                 let unitPartId = unit.partId ?? activePartId
@@ -228,6 +251,8 @@ struct PlayerContent: View {
                                         onRetryLoadOptions: onRetryLoadChoiceOptions,
                                         onBackToMyExams: onBackToMyExams
                                     )
+                                    .id(row.id)
+                                    .background(anchorReader(partId: partId, itemId: nil))
                                     .accessibilityIdentifier("player.inlineChoice.\(partId)")
                                 }
 
@@ -240,6 +265,8 @@ struct PlayerContent: View {
                                         isEmbedded: true,
                                         onRetry: { onRetryGeneration(panel.partId) }
                                     )
+                                    .id(row.id)
+                                    .background(anchorReader(partId: partId, itemId: nil))
                                     .accessibilityIdentifier("player.inlineGeneration.\(partId)")
                                 }
                             }
@@ -250,6 +277,7 @@ struct PlayerContent: View {
                 }
             }
             .coordinateSpace(name: "player.content.scroll")
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { scrollViewportHeight = $0 }
             .scrollDismissesKeyboard(.interactively)
             .onScrollPhaseChange { oldPhase, newPhase in
                 switch newPhase {
@@ -258,9 +286,12 @@ struct PlayerContent: View {
                 case .idle:
                     if (oldPhase == .interacting || oldPhase == .decelerating),
                        Date() >= suppressTrackingUntil,
-                       let top = Self.pickTopVisibleItem(from: latestAnchors),
+                       let top = Self.pickTopVisiblePosition(
+                           from: latestAnchors,
+                           viewportHeight: scrollViewportHeight > 0 ? scrollViewportHeight : nil
+                       ),
                        !top.partId.isEmpty,
-                       (ui.currentItemId != top.itemId || ui.activePart?.partId != top.partId)
+                       trackedPosition != top
                     {
                         onVisibleItemChanged(top.partId, top.itemId)
                     }
@@ -273,20 +304,23 @@ struct PlayerContent: View {
                 latestAnchors = anchors
                 guard isUserScrollTracking,
                       Date() >= suppressTrackingUntil,
-                      let top = Self.pickTopVisibleItem(from: anchors),
+                      let top = Self.pickTopVisiblePosition(
+                          from: anchors,
+                          viewportHeight: scrollViewportHeight > 0 ? scrollViewportHeight : nil
+                      ),
                       !top.partId.isEmpty
                 else {
                     return
                 }
-                if ui.currentItemId != top.itemId || ui.activePart?.partId != top.partId {
+                if trackedPosition != top {
                     onVisibleItemChanged(top.partId, top.itemId)
                 }
             }
             .onAppear {
-                scrollToInitialPositionIfNeeded(proxy: proxy, scopeKey: contentScopeKey)
+                scrollToInitialPositionIfNeeded(rows: rows, proxy: proxy, scopeKey: contentScopeKey)
             }
             .onChange(of: contentScopeKey) { _, newScopeKey in
-                scrollToInitialPositionIfNeeded(proxy: proxy, scopeKey: newScopeKey)
+                scrollToInitialPositionIfNeeded(rows: rows, proxy: proxy, scopeKey: newScopeKey)
             }
             .onChange(of: scrollRequest) { _, request in
                 guard let request else { return }
@@ -298,13 +332,126 @@ struct PlayerContent: View {
         .playerProbe("player.content")
     }
 
-    private func scrollToInitialPositionIfNeeded(proxy: ScrollViewProxy, scopeKey: String) {
-        guard !scopeKey.hasSuffix("::"), let target = ui.currentItemId else { return }
+    private func scrollToInitialPositionIfNeeded(
+        rows: [PlayerContentRow],
+        proxy: ScrollViewProxy,
+        scopeKey: String
+    ) {
+        guard !scopeKey.hasSuffix("::"), !rows.isEmpty else { return }
         guard lastInitialScrolledScopeKey != scopeKey else { return }
-        lastInitialScrolledScopeKey = scopeKey
-        if target != ui.allGridCells.first?.itemId {
-            performScroll(to: target, proxy: proxy, animated: false)
+        guard let target = Self.resolveRestoreTarget(
+            rows: rows,
+            position: ui.savedPosition,
+            fallbackItemId: ui.currentItemId,
+            firstGridItemId: ui.allGridCells.first?.itemId
+        ) else {
+            lastInitialScrolledScopeKey = scopeKey
+            return
         }
+        lastInitialScrolledScopeKey = scopeKey
+        performScroll(
+            toRowId: target.rowId,
+            leafItemId: target.leafItemId,
+            proxy: proxy,
+            animated: false
+        )
+    }
+
+    static func resolveRestoreTarget(
+        rows: [PlayerContentRow],
+        position: Position?,
+        fallbackItemId: ItemID?,
+        firstGridItemId: ItemID? = nil
+    ) -> PlayerRestoreTarget? {
+        guard !rows.isEmpty else { return nil }
+
+        func includePrecedingHeaders(for index: Int) -> Int {
+            var scrollIdx = index
+            while scrollIdx > 0 {
+                if case .header = rows[scrollIdx - 1] {
+                    scrollIdx -= 1
+                } else {
+                    break
+                }
+            }
+            return scrollIdx
+        }
+
+        if let preferredItemId = position?.itemId, !preferredItemId.isEmpty {
+            if let unitIdx = rows.firstIndex(where: { row in
+                if case let .unit(unit) = row {
+                    return unit.leafIdSet.contains(preferredItemId)
+                }
+                return false
+            }) {
+                let unitKey = rows[unitIdx].id
+                let scrollIdx = includePrecedingHeaders(for: unitIdx)
+                if scrollIdx == 0 && unitKey == preferredItemId {
+                    return nil
+                }
+                return PlayerRestoreTarget(
+                    rowId: unitKey,
+                    leafItemId: unitKey == preferredItemId ? nil : preferredItemId
+                )
+            }
+        }
+
+        if let preferredPartId = position?.partId, !preferredPartId.isEmpty {
+            if let panelIdx = rows.firstIndex(where: { row in
+                switch row {
+                case let .inlineChoice(pid), let .inlineGeneration(pid):
+                    return pid == preferredPartId
+                default:
+                    return false
+                }
+            }) {
+                let scrollIdx = includePrecedingHeaders(for: panelIdx)
+                if scrollIdx == 0 {
+                    return nil
+                }
+                return PlayerRestoreTarget(rowId: rows[scrollIdx].id, leafItemId: nil)
+            }
+            if let firstUnitIdx = rows.firstIndex(where: { row in
+                if case let .unit(unit) = row {
+                    return unit.partId == preferredPartId
+                }
+                return false
+            }) {
+                let scrollIdx = includePrecedingHeaders(for: firstUnitIdx)
+                if scrollIdx == 0 {
+                    return nil
+                }
+                return PlayerRestoreTarget(rowId: rows[scrollIdx].id, leafItemId: nil)
+            }
+            if let headerIdx = rows.firstIndex(where: { row in
+                if case let .header(_, .part(_, pid, _, _, _, _, _)) = row {
+                    return pid == preferredPartId
+                }
+                return false
+            }) {
+                if headerIdx == 0 {
+                    return nil
+                }
+                return PlayerRestoreTarget(rowId: rows[headerIdx].id, leafItemId: nil)
+            }
+        }
+
+        if let fallbackItemId, !fallbackItemId.isEmpty, fallbackItemId != firstGridItemId {
+            if let unitIdx = rows.firstIndex(where: { row in
+                if case let .unit(unit) = row {
+                    return unit.leafIdSet.contains(fallbackItemId)
+                }
+                return false
+            }) {
+                let unitKey = rows[unitIdx].id
+                return PlayerRestoreTarget(
+                    rowId: unitKey,
+                    leafItemId: unitKey == fallbackItemId ? nil : fallbackItemId
+                )
+            }
+        }
+
+        return nil
     }
 
     private func unitKey(containing itemId: ItemID) -> String? {
@@ -317,9 +464,23 @@ struct PlayerContent: View {
     }
 
     private func performScroll(to itemId: ItemID, proxy: ScrollViewProxy, animated: Bool) {
+        let outerTarget = unitKey(containing: itemId) ?? itemId
+        performScroll(
+            toRowId: outerTarget,
+            leafItemId: outerTarget == itemId ? nil : itemId,
+            proxy: proxy,
+            animated: animated
+        )
+    }
+
+    private func performScroll(
+        toRowId outerTarget: String,
+        leafItemId: ItemID?,
+        proxy: ScrollViewProxy,
+        animated: Bool
+    ) {
         suppressTrackingUntil = Date().addingTimeInterval(0.6)
         isUserScrollTracking = false
-        let outerTarget = unitKey(containing: itemId) ?? itemId
 
         let scrollToOuter = {
             if animated {
@@ -331,19 +492,20 @@ struct PlayerContent: View {
             }
         }
         let scrollToLeaf = {
+            guard let leafItemId else { return }
             if animated {
                 Motion.withAnimation(reduceMotion: reduceMotion, Motion.fast) {
-                    proxy.scrollTo(itemId, anchor: .top)
+                    proxy.scrollTo(leafItemId, anchor: .top)
                 }
             } else {
-                proxy.scrollTo(itemId, anchor: .top)
+                proxy.scrollTo(leafItemId, anchor: .top)
             }
         }
 
         scrollToOuter()
         DispatchQueue.main.async {
             scrollToOuter()
-            if outerTarget != itemId {
+            if leafItemId != nil {
                 DispatchQueue.main.async {
                     scrollToLeaf()
                 }
@@ -352,7 +514,7 @@ struct PlayerContent: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(80))
             scrollToOuter()
-            if outerTarget != itemId {
+            if leafItemId != nil {
                 try? await Task.sleep(for: .milliseconds(40))
                 scrollToLeaf()
             }
@@ -689,23 +851,41 @@ struct PlayerContent: View {
         }
     }
 
-    private func anchorReader(partId: PartID, itemId: ItemID) -> some View {
+    private func anchorReader(partId: PartID, itemId: ItemID?) -> some View {
         GeometryReader { geo in
+            let frame = geo.frame(in: .named("player.content.scroll"))
             Color.clear.preference(
                 key: VisibleUnitPreferenceKey.self,
-                value: [VisibleUnitAnchor(partId: partId, itemId: itemId, minY: geo.frame(in: .named("player.content.scroll")).minY)]
+                value: [
+                    VisibleContentAnchor(
+                        partId: partId,
+                        itemId: itemId,
+                        minY: frame.minY,
+                        maxY: frame.maxY
+                    )
+                ]
             )
         }
     }
 
-    private static func pickTopVisibleItem(from anchors: [VisibleUnitAnchor]) -> (partId: PartID, itemId: ItemID)? {
+    static func pickTopVisiblePosition(
+        from anchors: [VisibleContentAnchor],
+        viewportHeight: CGFloat? = nil
+    ) -> Position? {
         guard !anchors.isEmpty else { return nil }
-        let sorted = anchors.sorted { $0.minY < $1.minY }
-        if let firstVisible = sorted.first(where: { $0.minY >= -40 }) {
-            return (firstVisible.partId, firstVisible.itemId)
+        let inViewport: [VisibleContentAnchor]
+        if let viewportHeight, viewportHeight > 0 {
+            inViewport = anchors.filter { $0.maxY > 0 && $0.minY < viewportHeight }
+        } else {
+            inViewport = anchors.filter { $0.maxY > 0 }
         }
-        guard let last = sorted.last else { return nil }
-        return (last.partId, last.itemId)
+        guard !inViewport.isEmpty else { return nil }
+        let sorted = inViewport.sorted { $0.minY < $1.minY }
+        if let firstVisible = sorted.first(where: { $0.minY >= -40 || $0.maxY > 40 }) {
+            return Position(partId: firstVisible.partId, itemId: firstVisible.itemId)
+        }
+        guard let first = sorted.first else { return nil }
+        return Position(partId: first.partId, itemId: first.itemId)
     }
 }
 

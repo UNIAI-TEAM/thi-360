@@ -57,6 +57,7 @@ class ServerClock(
         if (attempt == null || attempt.state != AttemptStateResponse.State.IN_PROGRESS) {
             return Countdown(CountdownTarget.None, 0L)
         }
+        val estimatedNowMs = if (isAnchored) currentServerNowMs() else null
         val activePartId = activePart?.partId
         val isFreeMultiPart = attempt.navigationMode == AttemptStateResponse.NavigationMode.FREE &&
             attempt.parts.orEmpty().size > 1
@@ -66,13 +67,13 @@ class ServerClock(
             activePart.choiceDeadlineAt != null
         ) {
             val remaining = remainingMs(activePart.choiceDeadlineAt) ?: 0L
-            return Countdown(CountdownTarget.Choice(activePartId), remaining)
+            return Countdown(CountdownTarget.Choice(activePartId), remaining, estimatedNowMs)
         }
         val examCountdown = when (attempt.timing) {
             AttemptStateResponse.Timing.SHARED -> {
                 val deadline = attempt.deadlineAt
                 if (deadline != null) {
-                    Countdown(CountdownTarget.Attempt, remainingMs(deadline) ?: 0L)
+                    Countdown(CountdownTarget.Attempt, remainingMs(deadline) ?: 0L, estimatedNowMs)
                 } else {
                     Countdown(CountdownTarget.None, 0L)
                 }
@@ -83,7 +84,7 @@ class ServerClock(
                     activePartId != null &&
                     deadline != null
                 ) {
-                    Countdown(CountdownTarget.Part(activePartId), remainingMs(deadline) ?: 0L)
+                    Countdown(CountdownTarget.Part(activePartId), remainingMs(deadline) ?: 0L, estimatedNowMs)
                 } else {
                     Countdown(CountdownTarget.None, 0L)
                 }
@@ -94,15 +95,17 @@ class ServerClock(
             return examCountdown
         }
         if (isFreeMultiPart) {
-            val awaitingPart = PartSelection.sortedParts(attempt).firstOrNull {
-                it.state == AttemptPartStateView.State.AWAITING_CHOICE &&
-                    it.partId != null &&
-                    it.choiceDeadlineAt != null
-            }
+            val awaitingPart = PartSelection.sortedParts(attempt)
+                .filter {
+                    it.state == AttemptPartStateView.State.AWAITING_CHOICE &&
+                        it.partId != null &&
+                        it.choiceDeadlineAt != null
+                }
+                .minByOrNull { it.choiceDeadlineAt!!.toInstant().toEpochMilli() }
             val awaitingId = awaitingPart?.partId
             if (awaitingId != null) {
                 val remaining = remainingMs(awaitingPart.choiceDeadlineAt) ?: 0L
-                return Countdown(CountdownTarget.Choice(awaitingId), remaining)
+                return Countdown(CountdownTarget.Choice(awaitingId), remaining, estimatedNowMs)
             }
         }
         return Countdown(CountdownTarget.None, 0L)

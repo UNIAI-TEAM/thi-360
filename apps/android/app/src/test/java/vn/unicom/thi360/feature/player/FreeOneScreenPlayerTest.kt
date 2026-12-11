@@ -2,6 +2,7 @@ package vn.unicom.thi360.feature.player
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,11 +10,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import java.math.BigDecimal
 import java.nio.file.Files
+import java.time.OffsetDateTime
 import java.util.UUID
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -36,10 +43,12 @@ import vn.unicom.thi360.core.storage.AccountScopedStore
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.feature.attemptengine.AttemptEngine
 import vn.unicom.thi360.feature.attemptengine.AttemptOperation
+import vn.unicom.thi360.feature.attemptengine.CountdownTarget
 import vn.unicom.thi360.feature.attemptengine.EditSessionState
 import vn.unicom.thi360.feature.attemptengine.EnginePosition
 import vn.unicom.thi360.feature.attemptengine.FakeAttemptServer
 import vn.unicom.thi360.feature.attemptengine.PartSelection
+import vn.unicom.thi360.feature.attemptengine.newEngineHarness
 import vn.unicom.thi360.feature.question.ui.QuestionTestTags
 
 @RunWith(RobolectricTestRunner::class)
@@ -394,6 +403,385 @@ class FreeOneScreenPlayerTest {
         assertEquals(3, ui.partTabs.size)
         assertEquals(2, ui.allGridCells.size)
         assertEquals(PlayerTopAction.FinishPart(parts[0].partId!!), ui.topAction)
+    }
+
+    @Test
+    fun inlinePanelPositionIsTrackedOnlyWhenVisibleRestoredOnReopenAndPreservedAcrossTransitions() {
+        val base = buildThreePartFreeAttempt()
+        val metadata = PlayerTestFixtures.partChoiceMetadata("per-part")
+        val baseParts = PartSelection.sortedParts(base)
+        val p1 = baseParts[0].copy(state = AttemptPartStateView.State.OPEN)
+        val p2 = baseParts[1].copy(
+            state = AttemptPartStateView.State.AWAITING_CHOICE,
+            ord = 2,
+            partCode = metadata.choices.first().partCode,
+            choiceDeadlineAt = base.serverNow.plusSeconds(600L),
+            items = emptyList(),
+        )
+        val p3 = baseParts[2].copy(state = AttemptPartStateView.State.OPEN, ord = 3)
+        val p4Id = UUID.fromString("00000000-0000-7000-8000-00000000f104")
+        val p4 = AttemptPartStateView(
+            partId = p4Id,
+            ord = 4,
+            partName = "Phần 4: Đang sinh",
+            state = AttemptPartStateView.State.GENERATING,
+            items = emptyList(),
+        )
+        val attempt = base.copy(parts = listOf(p1, p2, p3, p4))
+        val p1Id = p1.partId!!
+        val p2Id = p2.partId!!
+        val p3Id = p3.partId!!
+
+        val groups = PlayerUi.buildUnitGroups(attempt, activePart = p1, metadata = metadata)
+        val rows = buildPlayerContentRows(groups)
+        val p2HeaderIdx = rows.indexOfFirst { it is PlayerContentRow.Header && (it.header as? UnitGroupHeader.Part)?.partId == p2Id }
+        val p2PanelIdx = rows.indexOfFirst { it is PlayerContentRow.InlineChoice && it.partId == p2Id }
+        val p4HeaderIdx = rows.indexOfFirst { it is PlayerContentRow.Header && (it.header as? UnitGroupHeader.Part)?.partId == p4Id }
+        val p4PanelIdx = rows.indexOfFirst { it is PlayerContentRow.InlineGeneration && it.partId == p4Id }
+        assertTrue(p2HeaderIdx >= 0 && p2PanelIdx == p2HeaderIdx + 1)
+        assertTrue(p4HeaderIdx >= 0 && p4PanelIdx == p4HeaderIdx + 1)
+
+        // Viewport showing only Part 2 header + inline choice panel must record (p2Id, null), NOT off-screen Part 3!
+        val middlePos = resolveVisibleContentPosition(
+            visibleItems = listOf(
+                VisibleRowInfo(index = p2HeaderIdx, offset = 0, size = 80),
+                VisibleRowInfo(index = p2PanelIdx, offset = 96, size = 420),
+            ),
+            rows = rows,
+            viewportStartOffset = 0,
+            fallbackPartId = p1Id,
+        )
+        assertEquals(EnginePosition(p2Id, null), middlePos)
+
+        // Viewport showing end-of-list Part 4 generation panel must record (p4Id, null), NOT stale Part 3 item!
+        val endPos = resolveVisibleContentPosition(
+            visibleItems = listOf(
+                VisibleRowInfo(index = p4HeaderIdx, offset = 0, size = 80),
+                VisibleRowInfo(index = p4PanelIdx, offset = 96, size = 300),
+            ),
+            rows = rows,
+            viewportStartOffset = 0,
+            fallbackPartId = p3Id,
+        )
+        assertEquals(EnginePosition(p4Id, null), endPos)
+
+        // Restore resolves middle panel and end panel to their part header + panel, while valid itemId wins when present.
+        assertEquals(p2HeaderIdx, resolveRestoreRowIndex(rows, EnginePosition(p2Id, null)))
+        assertEquals(p4HeaderIdx, resolveRestoreRowIndex(rows, EnginePosition(p4Id, null)))
+        val p3LastLeaf = PartSelection.leafItems(p3).last().itemId!!
+        val p3LastUnitIdx = rows.indexOfFirst { it is PlayerContentRow.Unit && p3LastLeaf in it.unit.leafIds }
+        assertEquals(p3LastUnitIdx, resolveRestoreRowIndex(rows, EnginePosition(p3Id, p3LastLeaf)))
+
+        // Transition Part 2: AWAITING_CHOICE -> GENERATING keeps stable row keys & (p2Id, null) position.
+        val p2Generating = p2.copy(state = AttemptPartStateView.State.GENERATING)
+        val genAttempt = attempt.copy(parts = listOf(p1, p2Generating, p3, p4))
+        val genRows = buildPlayerContentRows(PlayerUi.buildUnitGroups(genAttempt, activePart = p2Generating, metadata = metadata))
+        assertEquals(rows[p2HeaderIdx].rowKey, genRows[p2HeaderIdx].rowKey)
+        assertEquals(rows[p2PanelIdx].rowKey, genRows[p2PanelIdx].rowKey)
+        assertEquals(EnginePosition(p2Id, null), PartSelection.resolveNextPosition(genAttempt, EnginePosition(p2Id, null)))
+        assertEquals(p2HeaderIdx, resolveRestoreRowIndex(genRows, EnginePosition(p2Id, null)))
+
+        // Transition Part 2: GENERATING -> OPEN upgrades position to Part 2's first leaf and restores to Part 2 header/unit.
+        val p2OpenFirstLeaf = leafItem(3, "p2-open-q1")
+        val p2Open = p2Generating.copy(
+            state = AttemptPartStateView.State.OPEN,
+            displaySegments = listOf(
+                AttemptDisplaySegmentView(code = "SEG2", name = "Mục 2", fromPosition = 1, toPosition = 1),
+            ),
+            items = listOf(p2OpenFirstLeaf),
+        )
+        val openAttempt = attempt.copy(parts = listOf(p1, p2Open, p3, p4))
+        val openRows = buildPlayerContentRows(PlayerUi.buildUnitGroups(openAttempt, activePart = p2Open, metadata = metadata))
+        assertEquals(
+            rows[p2HeaderIdx].rowKey,
+            openRows.first { it is PlayerContentRow.Header && (it.header as? UnitGroupHeader.Part)?.partId == p2Id }.rowKey,
+        )
+        val nextPosAfterOpen = PartSelection.resolveNextPosition(openAttempt, EnginePosition(p2Id, null))
+        assertEquals(EnginePosition(p2Id, p2OpenFirstLeaf.itemId), nextPosAfterOpen)
+        val restoredOpenIdx = resolveRestoreRowIndex(openRows, nextPosAfterOpen)
+        assertEquals(p2HeaderIdx, restoredOpenIdx)
+
+        // Compose reopen test: mounting PlayerScreen with saved position at end-of-list panel scrolls directly to it.
+        val longPart1Items = (1..12).map { no -> leafItem(no, "long-p1-q$no") }
+        val reopenAttempt = attempt.copy(
+            parts = listOf(
+                p1.copy(items = longPart1Items, questionCount = longPart1Items.size),
+                p2,
+                p4,
+            ),
+        )
+        composeRule.setContent {
+            PlayerTestTheme {
+                PlayerScreen(
+                    attemptId = reopenAttempt.attemptId.toString(),
+                    engineState = PlayerTestFixtures.activeEngineState(
+                        attempt = reopenAttempt,
+                        positionOverride = EnginePosition(p4Id, null),
+                    ),
+                    localUi = PlayerLocalUi(),
+                    partChoiceLoad = LoadState.Loaded(metadata),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(PlayerTestTags.inlineGenerationPanel(p4Id.toString())).assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun multipleAwaitingChoicePanelsWithoutAttemptDeadlineBothTickAndExpire() = runTest {
+        val baseNow = OffsetDateTime.parse("2026-11-20T10:00:00Z")
+        val metadata = PlayerTestFixtures.partChoiceMetadata("per-part")
+        val choice = metadata.choices.first()
+        val firstOption = choice.options!!.first()
+        val optionCode = requireNotNull(firstOption.code)
+        val requiredSubjects = (firstOption.chooseSubjects ?: 0).coerceAtLeast(0)
+        val validSubjects = firstOption.subjects.orEmpty().mapNotNull { it.code }.take(requiredSubjects)
+
+        val p1Id = UUID.fromString("00000000-0000-7000-8000-00000000c101")
+        val p2Id = UUID.fromString("00000000-0000-7000-8000-00000000c102")
+        val server = FakeAttemptServer()
+        server.serverNow = baseNow
+        server.onRequest(AttemptOperation.HEARTBEAT) {
+            server.serverNow = baseNow.plusNanos(testScheduler.currentTime * 1_000_000L)
+        }
+        server.onRequest(AttemptOperation.GET_STATE) {
+            server.serverNow = baseNow.plusNanos(testScheduler.currentTime * 1_000_000L)
+            server.setAttemptState(
+                server.currentAttemptState().copy(serverNow = server.serverNow),
+            )
+        }
+        server.loadStateFixture("in-progress-shared") { state ->
+            state.copy(
+                navigationMode = AttemptStateResponse.NavigationMode.FREE,
+                timing = AttemptStateResponse.Timing.SHARED,
+                serverNow = baseNow,
+                deadlineAt = null,
+                parts = listOf(
+                    AttemptPartStateView(
+                        partId = p1Id,
+                        ord = 1,
+                        partCode = choice.partCode,
+                        partName = "Phần 1: Tự chọn A",
+                        state = AttemptPartStateView.State.AWAITING_CHOICE,
+                        choiceDeadlineAt = baseNow.plusSeconds(120L),
+                        items = emptyList(),
+                    ),
+                    AttemptPartStateView(
+                        partId = p2Id,
+                        ord = 2,
+                        partCode = choice.partCode,
+                        partName = "Phần 2: Tự chọn B",
+                        state = AttemptPartStateView.State.AWAITING_CHOICE,
+                        choiceDeadlineAt = baseNow.plusSeconds(180L),
+                        items = emptyList(),
+                    ),
+                ),
+            )
+        }
+
+        val storeRoot = Files.createTempDirectory("thi360-multi-choice-clock-").toFile()
+        try {
+            val (engine, _) = newEngineHarness(server = server, storeRoot = storeRoot)
+            runCurrent()
+            assertEquals(CountdownTarget.Choice(p1Id), engine.state.value.clock.target)
+
+            val drafts = PlayerLocalUi(
+                choiceDrafts = mapOf(
+                    p1Id.toString() to PartChoiceDraft(optionCode = optionCode, subjectCodes = validSubjects),
+                    p2Id.toString() to PartChoiceDraft(optionCode = optionCode, subjectCodes = validSubjects),
+                ),
+            )
+
+            fun panels(): Pair<ChoicePanelUi, ChoicePanelUi> {
+                val ui = PlayerUi.of(
+                    state = engine.state.value,
+                    layout = PlayerLayout.Compact,
+                    local = drafts,
+                    partChoiceLoad = LoadState.Loaded(metadata),
+                )
+                return ui.inlineChoicePanels.getValue(p1Id) to ui.inlineChoicePanels.getValue(p2Id)
+            }
+
+            val (init1, init2) = panels()
+            assertTrue(abs(init1.remainingMs - 120_000L) <= 1_000L)
+            assertTrue(abs(init2.remainingMs - 180_000L) <= 1_000L)
+            assertTrue(init1.canConfirm)
+            assertTrue(init2.canConfirm)
+
+            // Advance 60s: BOTH panels must tick down by 60s.
+            advanceTimeBy(60_000L)
+            runCurrent()
+            val (t60_1, t60_2) = panels()
+            assertTrue("Panel 1 must tick to ~60s (was ${t60_1.remainingMs})", abs(t60_1.remainingMs - 60_000L) <= 1_500L)
+            assertTrue("Panel 2 must tick to ~120s (was ${t60_2.remainingMs})", abs(t60_2.remainingMs - 120_000L) <= 1_500L)
+            assertFalse(t60_1.isExpired)
+            assertFalse(t60_2.isExpired)
+            assertTrue(t60_1.canConfirm)
+            assertTrue(t60_2.canConfirm)
+
+            // Advance another 65s (125s total): Panel 1 expires and locks confirm; Panel 2 keeps ticking at ~55s.
+            advanceTimeBy(65_000L)
+            runCurrent()
+            val (t125_1, t125_2) = panels()
+            assertEquals(0L, t125_1.remainingMs)
+            assertTrue(t125_1.isExpired)
+            assertFalse(t125_1.canConfirm)
+            assertTrue("Panel 2 must keep ticking after Panel 1 expires (was ${t125_2.remainingMs})", abs(t125_2.remainingMs - 55_000L) <= 1_500L)
+            assertFalse(t125_2.isExpired)
+            assertTrue(t125_2.canConfirm)
+
+            // Advance another 60s (185s total): Panel 2 also expires and locks confirm.
+            advanceTimeBy(60_000L)
+            runCurrent()
+            val (t185_1, t185_2) = panels()
+            assertEquals(0L, t185_1.remainingMs)
+            assertTrue(t185_1.isExpired)
+            assertFalse(t185_1.canConfirm)
+            assertEquals(0L, t185_2.remainingMs)
+            assertTrue(t185_2.isExpired)
+            assertFalse(t185_2.canConfirm)
+
+            engine.close()
+        } finally {
+            storeRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun multipleChoicePanelsPreserveIndependentDraftsAndPruneCompletedParts() {
+        val base = buildThreePartFreeAttempt()
+        val metadata = PlayerTestFixtures.partChoiceMetadata("per-part")
+        val choice = metadata.choices.first()
+        val subjectOption = choice.options!!.first { it.kind == "SUBJECT_CHOICE" }
+        val subjectOptionCode = requireNotNull(subjectOption.code)
+        val subjectCodes = subjectOption.subjects!!.mapNotNull { it.code }
+        assertTrue(subjectCodes.size >= 2)
+        val otherOption = choice.options.firstOrNull { it.code != subjectOptionCode }
+
+        val p1Id = UUID.fromString("00000000-0000-7000-8000-00000000d101")
+        val p2Id = UUID.fromString("00000000-0000-7000-8000-00000000d102")
+        val attempt = base.copy(
+            parts = listOf(
+                AttemptPartStateView(
+                    partId = p1Id,
+                    ord = 1,
+                    partCode = choice.partCode,
+                    partName = "Phần 1: Tự chọn A",
+                    state = AttemptPartStateView.State.AWAITING_CHOICE,
+                    choiceDeadlineAt = base.serverNow.plusSeconds(600L),
+                    items = emptyList(),
+                ),
+                AttemptPartStateView(
+                    partId = p2Id,
+                    ord = 2,
+                    partCode = choice.partCode,
+                    partName = "Phần 2: Tự chọn B",
+                    state = AttemptPartStateView.State.AWAITING_CHOICE,
+                    choiceDeadlineAt = base.serverNow.plusSeconds(600L),
+                    items = emptyList(),
+                ),
+            ),
+        )
+
+        val prepareResp = PlayerTestFixtures.prepareResponse("per-part")
+        val myExamsBase = PlayerTestFixtures.myExamsResponse()
+        val myExamsWithAttempt = myExamsBase.copy(
+            items = listOf(
+                myExamsBase.items.first().copy(
+                    entitlementId = prepareResp.entitlementId,
+                    activeAttemptId = attempt.attemptId,
+                ),
+            ),
+        )
+        val server = FakeAttemptServer().start()
+        val storeRoot = Files.createTempDirectory("thi360-multi-draft-").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        try {
+            server.setAttemptState(attempt)
+            val engine = AttemptEngine(
+                attemptId = attempt.attemptId,
+                accountId = "acc-multi-draft",
+                api = server.virtualTimeApi(),
+                store = AccountScopedStore(storeRoot, "acc-multi-draft"),
+                connectivity = MutableConnectivityMonitor(true),
+                scope = scope,
+            )
+
+            composeRule.setContent {
+                PlayerTestTheme {
+                    PlayerHost(
+                        attemptId = attempt.attemptId.toString(),
+                        engine = engine,
+                        partChoiceLoader = PartChoiceOptionsLoader(
+                            startContextStore = null,
+                            api = object : PartChoiceMetadataApi {
+                                override suspend fun listMyExams() =
+                                    vn.unicom.thi360.core.network.ApiResult.Success(myExamsWithAttempt)
+
+                                override suspend fun prepare(entitlementId: UUID) =
+                                    vn.unicom.thi360.core.network.ApiResult.Success(prepareResp)
+                            },
+                        ),
+                        onCloseAttempt = {},
+                        onBackToMyExams = {},
+                        onViewResult = {},
+                        onReplaceAttempt = {},
+                        onOpenPrepare = {},
+                    )
+                }
+            }
+
+            waitForEngineState(composeRule, engine) { it.session is EditSessionState.Editing }
+
+            val panelATag = PlayerTestTags.inlineChoicePanel(p1Id.toString())
+            val panelBTag = PlayerTestTags.inlineChoicePanel(p2Id.toString())
+
+            // Select option + first subject in Panel A.
+            composeRule.onNodeWithTag(PlayerTestTags.CONTENT_LIST).performScrollToNode(hasTestTag(panelATag))
+            composeRule.onNode(
+                hasTestTag(PlayerTestTags.choiceOption(subjectOptionCode)) and hasAnyAncestor(hasTestTag(panelATag)),
+            ).performClick()
+            composeRule.onNode(
+                hasTestTag(PlayerTestTags.choiceSubject(subjectCodes[0])) and hasAnyAncestor(hasTestTag(panelATag)),
+            ).performClick()
+
+            // Select option + second subject in Panel B.
+            composeRule.onNodeWithTag(PlayerTestTags.CONTENT_LIST).performScrollToNode(hasTestTag(panelBTag))
+            val panelBOptionCode = otherOption?.code ?: subjectOptionCode
+            composeRule.onNode(
+                hasTestTag(PlayerTestTags.choiceOption(panelBOptionCode)) and hasAnyAncestor(hasTestTag(panelBTag)),
+            ).performClick()
+            if (panelBOptionCode == subjectOptionCode) {
+                composeRule.onNode(
+                    hasTestTag(PlayerTestTags.choiceSubject(subjectCodes[1])) and hasAnyAncestor(hasTestTag(panelBTag)),
+                ).performClick()
+            }
+
+            // Scroll back to Panel A: its subject progress still shows 1/<required> (draft was NOT cleared by Panel B).
+            composeRule.onNodeWithTag(PlayerTestTags.CONTENT_LIST).performScrollToNode(hasTestTag(panelATag))
+            val required = (subjectOption.chooseSubjects ?: 1).coerceAtLeast(1)
+            composeRule.onNode(
+                hasTestTag(PlayerTestTags.CHOICE_SUBJECT_PROGRESS) and hasAnyAncestor(hasTestTag(panelATag)),
+            ).assertTextContains("1/$required", substring = true)
+
+            // Verify PlayerLocalUi pruning removes completed Part A while preserving Part B.
+            val localBoth = PlayerLocalUi()
+                .withChoiceOption(p1Id.toString(), subjectOptionCode)
+                .withToggledChoiceSubject(p1Id.toString(), subjectCodes[0], required)
+                .withChoiceOption(p2Id.toString(), subjectOptionCode)
+                .withToggledChoiceSubject(p2Id.toString(), subjectCodes[1], required)
+            val afterPartACompleted = localBoth.retainChoiceDraftsFor(setOf(p2Id.toString()))
+            assertEquals(PartChoiceDraft(), afterPartACompleted.choiceDraftFor(p1Id.toString()))
+            assertEquals(
+                PartChoiceDraft(optionCode = subjectOptionCode, subjectCodes = listOf(subjectCodes[1])),
+                afterPartACompleted.choiceDraftFor(p2Id.toString()),
+            )
+        } finally {
+            scope.cancel()
+            server.shutdown()
+            storeRoot.deleteRecursively()
+        }
     }
 
     private fun buildThreePartFreeAttempt(): AttemptStateResponse {

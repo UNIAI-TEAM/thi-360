@@ -46,6 +46,15 @@ struct PlayerAttachmentContext: Equatable, Sendable {
 protocol PlayerAttachmentHost: AnyObject {
     func attachmentsView(for context: PlayerAttachmentContext) -> AnyView
     func onBeforeClose(_ target: CloseTarget)
+    func onActivePartChanged(_ activePartId: PartID?)
+    func onAppBackgrounded()
+    func onLeaveScreen()
+}
+
+extension PlayerAttachmentHost {
+    func onActivePartChanged(_: PartID?) {}
+    func onAppBackgrounded() {}
+    func onLeaveScreen() {}
 }
 
 @MainActor
@@ -54,6 +63,7 @@ final class LivePlayerAttachmentHost: PlayerAttachmentHost {
     private let engine: AttemptEngine
     private let gateway: any AttemptAudioGateway
     private let assetSource: AttemptAssetSource
+    private let playbackEngineFactory: (@MainActor () -> any AudioPlaybackEngine)?
     private var openersByItemKey: [String: AttachmentOpener] = [:]
     private var controllersByKey: [String: AttemptAudioController] = [:]
     private var isClosed = false
@@ -62,12 +72,14 @@ final class LivePlayerAttachmentHost: PlayerAttachmentHost {
         attemptId: String,
         engine: AttemptEngine,
         gateway: any AttemptAudioGateway,
-        assetSource: AttemptAssetSource
+        assetSource: AttemptAssetSource,
+        playbackEngineFactory: (@MainActor () -> any AudioPlaybackEngine)? = nil
     ) {
         self.attemptId = attemptId
         self.engine = engine
         self.gateway = gateway
         self.assetSource = assetSource
+        self.playbackEngineFactory = playbackEngineFactory
     }
 
     var activeOpenerCount: Int {
@@ -76,6 +88,10 @@ final class LivePlayerAttachmentHost: PlayerAttachmentHost {
 
     var activeControllerCount: Int {
         controllersByKey.count
+    }
+
+    var activeControllers: [AttemptAudioController] {
+        Array(controllersByKey.values)
     }
 
     func attachmentsView(for context: PlayerAttachmentContext) -> AnyView {
@@ -119,6 +135,32 @@ final class LivePlayerAttachmentHost: PlayerAttachmentHost {
         }
     }
 
+    func onActivePartChanged(_ activePartId: PartID?) {
+        guard !isClosed, let targetPartId = activePartId, !targetPartId.isEmpty else { return }
+        for controller in controllersByKey.values {
+            if let controllerPartId = controller.partId,
+               !controllerPartId.isEmpty,
+               controllerPartId != targetPartId
+            {
+                controller.onLeaveScreen()
+            }
+        }
+    }
+
+    func onAppBackgrounded() {
+        guard !isClosed else { return }
+        for controller in controllersByKey.values {
+            controller.onAppBackgrounded()
+        }
+    }
+
+    func onLeaveScreen() {
+        guard !isClosed else { return }
+        for controller in controllersByKey.values {
+            controller.onLeaveScreen()
+        }
+    }
+
     func close() {
         guard !isClosed else { return }
         isClosed = true
@@ -159,6 +201,7 @@ final class LivePlayerAttachmentHost: PlayerAttachmentHost {
             fileName: attachment.fileName,
             engine: engine,
             gateway: gateway,
+            playbackEngine: playbackEngineFactory?(),
             externalDisabled: initialExternalDisabled
         )
         controllersByKey[key] = created
@@ -192,7 +235,9 @@ private struct LiveAudioPlayerWrapper: View {
     let externalDisabled: Bool
 
     var body: some View {
-        AttemptAudioPlayerView(controller: controller, locale: locale)
+        // PlayerView and LivePlayerAttachmentHost own screen/app audio lifecycle so scrolling
+        // a LazyVStack row off-screen does not stop playback on the same screen.
+        AttemptAudioPlayerView(controller: controller, locale: locale, attachLifecycle: false)
             .onAppear {
                 controller.setExternalDisabled(externalDisabled)
             }

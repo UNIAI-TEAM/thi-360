@@ -206,6 +206,17 @@ fun PlayerHost(
         }
     }
 
+    LaunchedEffect(engineState.attempt) {
+        val attempt = engineState.attempt ?: return@LaunchedEffect
+        val awaitingPartIds = attempt.parts.orEmpty()
+            .filter { it.state == AttemptPartStateView.State.AWAITING_CHOICE }
+            .mapNotNullTo(HashSet()) { it.partId?.toString() }
+        val pruned = localUiState.value.retainChoiceDraftsFor(awaitingPartIds)
+        if (pruned !== localUiState.value) {
+            localUiState.value = pruned
+        }
+    }
+
     val needsChoiceMetadata = remember(engineState.attempt) {
         engineState.attempt?.parts.orEmpty().any { part ->
             part.state == AttemptPartStateView.State.AWAITING_CHOICE ||
@@ -355,7 +366,7 @@ fun PlayerHost(
         }
     }
     val onVisibleItemChanged = remember(pendingVisiblePosition) {
-        { partId: PartId, itemId: ItemId ->
+        { partId: PartId, itemId: ItemId? ->
             pendingVisiblePosition.value = EnginePosition(partId = partId, itemId = itemId)
         }
     }
@@ -418,31 +429,16 @@ fun PlayerHost(
     val onSelectChoiceOption = remember(engine, dismissedRefusalState, localUiState) {
         { partId: PartId, optionCode: String ->
             dismissedRefusalState.value = engine.state.value.command as? CommandState.Refused
-            localUiState.value = localUiState.value.copy(
-                choiceDraftPartId = partId.toString(),
-                choiceDraft = PartChoiceDraft(optionCode = optionCode, subjectCodes = emptyList()),
-            )
+            localUiState.value = localUiState.value.withChoiceOption(partId.toString(), optionCode)
         }
     }
     val onToggleChoiceSubject = remember(engine, dismissedRefusalState, localUiState) {
         { partId: PartId, subjectCode: String, maxSelect: Int ->
             dismissedRefusalState.value = engine.state.value.command as? CommandState.Refused
-            val localUi = localUiState.value
-            val current = if (localUi.choiceDraftPartId == partId.toString()) {
-                localUi.choiceDraft
-            } else {
-                PartChoiceDraft()
-            }
-            val nextSubjects = if (subjectCode in current.subjectCodes) {
-                current.subjectCodes - subjectCode
-            } else if (maxSelect > 0 && current.subjectCodes.size < maxSelect) {
-                current.subjectCodes + subjectCode
-            } else {
-                current.subjectCodes
-            }
-            localUiState.value = localUi.copy(
-                choiceDraftPartId = partId.toString(),
-                choiceDraft = current.copy(subjectCodes = nextSubjects),
+            localUiState.value = localUiState.value.withToggledChoiceSubject(
+                partId = partId.toString(),
+                subjectCode = subjectCode,
+                maxSelect = maxSelect,
             )
         }
     }
@@ -543,7 +539,7 @@ fun PlayerScreen(
     onToggleCollapse: () -> Unit = {},
     onAnswer: (ItemId, AnswerValue) -> Unit = { _, _ -> },
     onFlag: (ItemId, Boolean) -> Unit = { _, _ -> },
-    onVisibleItemChanged: (PartId, ItemId) -> Unit = { _, _ -> },
+    onVisibleItemChanged: (PartId, ItemId?) -> Unit = { _, _ -> },
     onOpenGridSheet: () -> Unit = {},
     onCloseGridSheet: () -> Unit = {},
     onSelectGridFilter: (GridFilter) -> Unit = {},
@@ -643,8 +639,11 @@ fun PlayerScreen(
         }
         val enginePositionState = rememberUpdatedState(engineState.position)
         val latestGridCellsState = rememberUpdatedState(ui.allGridCells)
-        val positionItemIdProvider = remember(positionStateOverride, enginePositionState) {
-            { (positionStateOverride?.value ?: enginePositionState.value)?.itemId }
+        val positionProvider = remember(positionStateOverride, enginePositionState) {
+            { positionStateOverride?.value ?: enginePositionState.value }
+        }
+        val positionItemIdProvider = remember(positionProvider) {
+            { positionProvider()?.itemId }
         }
         val currentItemIdProvider = remember(positionItemIdProvider, latestGridCellsState) {
             {
@@ -875,6 +874,7 @@ fun PlayerScreen(
                                     PlayerContent(
                                         ui = contentUi,
                                         answersSnapshot = answersSnapshot,
+                                        positionProvider = positionProvider,
                                         currentItemIdProvider = currentItemIdProvider,
                                         scrollRequest = scrollRequest,
                                         assets = assets,
@@ -906,6 +906,7 @@ fun PlayerScreen(
                                     PlayerContent(
                                         ui = contentUi,
                                         answersSnapshot = answersSnapshot,
+                                        positionProvider = positionProvider,
                                         currentItemIdProvider = currentItemIdProvider,
                                         scrollRequest = scrollRequest,
                                         assets = assets,

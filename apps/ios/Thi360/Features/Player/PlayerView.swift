@@ -133,6 +133,23 @@ struct PlayerHostView: View {
         self.onOpenPrepare = onOpenPrepare
     }
 
+    private var awaitingChoicePartIds: Set<PartID> {
+        Set(
+            (engine.state.attempt?.parts ?? [])
+                .filter { $0.state == .AWAITING_CHOICE }
+                .compactMap(\.partId)
+                .filter { !$0.isEmpty }
+        )
+    }
+
+    private func pruneCompletedChoiceDraftsIfLoaded() {
+        guard engine.state.attempt != nil else { return }
+        let awaitingIds = awaitingChoicePartIds
+        if localUI.choiceDrafts.keys.contains(where: { !awaitingIds.contains($0) }) {
+            updateLocalUI { _ = $0.retainChoiceDrafts(for: awaitingIds) }
+        }
+    }
+
     private var needsChoiceMetadata: Bool {
         (engine.state.attempt?.parts ?? []).contains { part in
             if part.state == .AWAITING_CHOICE || part.state == .GENERATING || part.state == .GENERATION_FAILED {
@@ -280,21 +297,13 @@ struct PlayerHostView: View {
             onSelectChoiceOption: { partId, optionCode in
                 dismissedRefusalCode = currentRefusalCode
                 updateLocalUI {
-                    $0.choiceDraftPartId = partId
-                    $0.choiceDraft = PartChoiceDraft(optionCode: optionCode, subjectCodes: [])
+                    $0.selectChoiceOption(partId: partId, optionCode: optionCode)
                 }
             },
             onToggleChoiceSubject: { partId, subjectCode, maxSelect in
                 dismissedRefusalCode = currentRefusalCode
-                updateLocalUI { ui in
-                    var draft = (ui.choiceDraftPartId == partId) ? ui.choiceDraft : PartChoiceDraft()
-                    if let idx = draft.subjectCodes.firstIndex(of: subjectCode) {
-                        draft.subjectCodes.remove(at: idx)
-                    } else if maxSelect > 0 && draft.subjectCodes.count < maxSelect {
-                        draft.subjectCodes.append(subjectCode)
-                    }
-                    ui.choiceDraftPartId = partId
-                    ui.choiceDraft = draft
+                updateLocalUI {
+                    $0.toggleChoiceSubject(partId: partId, subjectCode: subjectCode, maxSelect: maxSelect)
                 }
             },
             onConfirmPartChoice: { partId, optionCode, subjects in
@@ -315,6 +324,7 @@ struct PlayerHostView: View {
         )
         .onAppear {
             restoreLocalUIIfNeeded()
+            pruneCompletedChoiceDraftsIfLoaded()
             bindEventObserver()
             syncClosedGrading()
         }
@@ -335,7 +345,11 @@ struct PlayerHostView: View {
             syncClosedGrading()
         }
         .onChange(of: engine.state.attempt?.state) { _, _ in
+            pruneCompletedChoiceDraftsIfLoaded()
             syncClosedGrading()
+        }
+        .onChange(of: awaitingChoicePartIds) { _, _ in
+            pruneCompletedChoiceDraftsIfLoaded()
         }
         .onChange(of: horizontalSizeClass) { _, newSizeClass in
             if newSizeClass == .regular && localUI.gridOpen {
@@ -463,7 +477,7 @@ struct PlayerView: View {
     let onToggleCollapse: () -> Void
     let onAnswer: (ItemID, AnswerValue) -> Void
     let onFlag: (ItemID, Bool) -> Void
-    let onVisibleItemChanged: (PartID, ItemID) -> Void
+    let onVisibleItemChanged: (PartID, ItemID?) -> Void
     let onOpenGridSheet: () -> Void
     let onCloseGridSheet: () -> Void
     let onSelectGridFilter: (PlayerGridFilter) -> Void
@@ -485,6 +499,8 @@ struct PlayerView: View {
     @Environment(\.statusPalette) private var statusPalette
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.playerAttachmentHost) private var attachmentHost
+    @Environment(\.scenePhase) private var scenePhase
 
     init(
         attemptId: String,
@@ -515,7 +531,7 @@ struct PlayerView: View {
         onToggleCollapse: @escaping () -> Void = {},
         onAnswer: @escaping (ItemID, AnswerValue) -> Void = { _, _ in },
         onFlag: @escaping (ItemID, Bool) -> Void = { _, _ in },
-        onVisibleItemChanged: @escaping (PartID, ItemID) -> Void = { _, _ in },
+        onVisibleItemChanged: @escaping (PartID, ItemID?) -> Void = { _, _ in },
         onOpenGridSheet: @escaping () -> Void = {},
         onCloseGridSheet: @escaping () -> Void = {},
         onSelectGridFilter: @escaping (PlayerGridFilter) -> Void = { _ in },
@@ -682,6 +698,19 @@ struct PlayerView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.screen")
+        .onChange(of: ui.activePart?.partId) { _, newPartId in
+            if !ui.isFreeMultiPart, let newPartId, !newPartId.isEmpty {
+                attachmentHost?.onActivePartChanged(newPartId)
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase != .active {
+                attachmentHost?.onAppBackgrounded()
+            }
+        }
+        .onDisappear {
+            attachmentHost?.onLeaveScreen()
+        }
         .simultaneousGesture(
             DragGesture(minimumDistance: 24, coordinateSpace: .local)
                 .onEnded { value in

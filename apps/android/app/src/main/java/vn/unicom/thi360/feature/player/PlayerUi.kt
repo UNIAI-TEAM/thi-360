@@ -4,9 +4,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.saveable.Saver
 import java.time.OffsetDateTime
 import java.util.UUID
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import vn.unicom.thi360.core.network.generated.model.AfterStartChoiceView
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
@@ -66,10 +69,71 @@ data class PlayerLocalUi(
     val gridSheetOpen: Boolean = false,
     val gridFilter: GridFilter = GridFilter.All,
     val dialog: PlayerDialog = PlayerDialog.None,
-    val choiceDraft: PartChoiceDraft = PartChoiceDraft(),
-    val choiceDraftPartId: String? = null,
+    val choiceDrafts: Map<String, PartChoiceDraft> = emptyMap(),
 ) {
+    fun choiceDraftFor(partId: String): PartChoiceDraft =
+        choiceDrafts[partId] ?: PartChoiceDraft()
+
+    fun withChoiceOption(partId: String, optionCode: String): PlayerLocalUi =
+        copy(
+            choiceDrafts = choiceDrafts + (partId to PartChoiceDraft(optionCode = optionCode, subjectCodes = emptyList())),
+        )
+
+    fun withToggledChoiceSubject(
+        partId: String,
+        subjectCode: String,
+        maxSelect: Int,
+    ): PlayerLocalUi {
+        val current = choiceDraftFor(partId)
+        val nextSubjects = if (subjectCode in current.subjectCodes) {
+            current.subjectCodes - subjectCode
+        } else if (maxSelect > 0 && current.subjectCodes.size < maxSelect) {
+            current.subjectCodes + subjectCode
+        } else {
+            current.subjectCodes
+        }
+        return copy(choiceDrafts = choiceDrafts + (partId to current.copy(subjectCodes = nextSubjects)))
+    }
+
+    fun retainChoiceDraftsFor(awaitingPartIds: Set<String>): PlayerLocalUi {
+        if (choiceDrafts.isEmpty()) return this
+        val filtered = choiceDrafts.filterKeys { it in awaitingPartIds }
+        return if (filtered.size == choiceDrafts.size) this else copy(choiceDrafts = filtered)
+    }
+
     companion object {
+        private fun encodeChoiceDrafts(drafts: Map<String, PartChoiceDraft>): String =
+            buildJsonObject {
+                for ((partId, draft) in drafts) {
+                    put(
+                        partId,
+                        buildJsonObject {
+                            draft.optionCode?.let { put("optionCode", JsonPrimitive(it)) }
+                            put("subjectCodes", JsonArray(draft.subjectCodes.map(::JsonPrimitive)))
+                        },
+                    )
+                }
+            }.toString()
+
+        private fun decodeChoiceDrafts(rawJson: String?): Map<String, PartChoiceDraft> {
+            if (rawJson.isNullOrBlank()) return emptyMap()
+            val root = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
+                ?: return emptyMap()
+            val result = LinkedHashMap<String, PartChoiceDraft>()
+            for ((partId, element) in root) {
+                val obj = element as? JsonObject ?: continue
+                val optionCode = (obj["optionCode"] as? JsonPrimitive)?.contentOrNull
+                val subjectCodes = (obj["subjectCodes"] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    .orEmpty()
+                result[partId] = PartChoiceDraft(
+                    optionCode = optionCode,
+                    subjectCodes = subjectCodes,
+                )
+            }
+            return result
+        }
+
         val Saver: Saver<PlayerLocalUi, List<Any?>> = Saver(
             save = { ui ->
                 listOf(
@@ -77,13 +141,10 @@ data class PlayerLocalUi(
                     ui.gridSheetOpen,
                     ui.gridFilter.name,
                     ui.dialog.name,
-                    ui.choiceDraft.optionCode,
-                    ui.choiceDraft.subjectCodes,
-                    ui.choiceDraftPartId,
+                    encodeChoiceDrafts(ui.choiceDrafts),
                 )
             },
             restore = { raw ->
-                @Suppress("UNCHECKED_CAST")
                 PlayerLocalUi(
                     headerCollapsed = (raw.getOrNull(0) as? Boolean) ?: false,
                     gridSheetOpen = (raw.getOrNull(1) as? Boolean) ?: false,
@@ -93,11 +154,7 @@ data class PlayerLocalUi(
                     dialog = (raw.getOrNull(3) as? String)
                         ?.let { name -> PlayerDialog.entries.firstOrNull { it.name == name } }
                         ?: PlayerDialog.None,
-                    choiceDraft = PartChoiceDraft(
-                        optionCode = raw.getOrNull(4) as? String,
-                        subjectCodes = (raw.getOrNull(5) as? List<String>).orEmpty(),
-                    ),
-                    choiceDraftPartId = raw.getOrNull(6) as? String,
+                    choiceDrafts = decodeChoiceDrafts(raw.getOrNull(4) as? String),
                 )
             },
         )
@@ -266,7 +323,6 @@ internal data class PlayerContentUi(
     val activePartId: PartId?,
     val isFreeMultiPart: Boolean,
     val layout: PlayerLayout,
-    val questionMode: QuestionMode,
     val canEdit: Boolean,
     val canUseAttachments: Boolean,
     val editablePartIds: Set<PartId>,
@@ -377,7 +433,6 @@ data class PlayerUi(
         activePartId = activePart?.partId,
         isFreeMultiPart = isFreeMultiPart,
         layout = layout,
-        questionMode = questionMode,
         canEdit = canEdit,
         canUseAttachments = canUseAttachments,
         editablePartIds = editablePartIds,
@@ -961,11 +1016,7 @@ data class PlayerUi(
             val metadata = (partChoiceLoad as? LoadState.Loaded)?.value
             val matched = metadata?.choiceForPart(part)
             val options = matched?.options.orEmpty()
-            val draftForPart = if (local.choiceDraftPartId == partId.toString()) {
-                local.choiceDraft
-            } else {
-                PartChoiceDraft()
-            }
+            val draftForPart = local.choiceDraftFor(partId.toString())
             val selectedCode = draftForPart.optionCode
                 ?.takeIf { code -> options.any { it.code == code } }
                 ?: if (options.size == 1) options.first().code else null
@@ -986,11 +1037,19 @@ data class PlayerUi(
                 isChoiceCountdown -> state.clock.remainingMs.coerceAtLeast(0L)
                 part.choiceDeadlineAt != null -> {
                     val choiceDeadlineMs = part.choiceDeadlineAt.toInstant().toEpochMilli()
-                    val estServerNowMs = if (state.clock.target == CountdownTarget.Attempt && attempt?.deadlineAt != null) {
-                        attempt.deadlineAt.toInstant().toEpochMilli() - state.clock.remainingMs.coerceAtLeast(0L)
-                    } else {
-                        attempt?.serverNow?.toInstant()?.toEpochMilli() ?: choiceDeadlineMs
-                    }
+                    val estServerNowMs = state.clock.estimatedServerNowMs
+                        ?: when (val target = state.clock.target) {
+                            CountdownTarget.Attempt -> attempt?.deadlineAt?.let {
+                                it.toInstant().toEpochMilli() - state.clock.remainingMs.coerceAtLeast(0L)
+                            }
+                            is CountdownTarget.Choice -> attempt?.parts.orEmpty()
+                                .firstOrNull { it.partId == target.partId }
+                                ?.choiceDeadlineAt
+                                ?.let { it.toInstant().toEpochMilli() - state.clock.remainingMs.coerceAtLeast(0L) }
+                            else -> null
+                        }
+                        ?: attempt?.serverNow?.toInstant()?.toEpochMilli()
+                        ?: choiceDeadlineMs
                     (choiceDeadlineMs - estServerNowMs).coerceAtLeast(0L)
                 }
                 else -> 0L
