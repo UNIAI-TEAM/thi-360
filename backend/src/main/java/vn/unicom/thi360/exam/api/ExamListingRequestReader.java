@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import vn.unicom.thi360.exam.application.ExamListingService;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
 import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.api.ValidationException;
@@ -38,7 +39,7 @@ public class ExamListingRequestReader {
         String objectives = text(body, "objectives", errors);
         String audience = text(body, "audience", errors);
         Long price = integer(body, "listPriceVnd", Long.MIN_VALUE, Long.MAX_VALUE, 0, Long.MAX_VALUE, errors);
-        Long attempts = integer(body, "attemptsGranted", Integer.MIN_VALUE, Integer.MAX_VALUE, 1, 100, errors);
+        Long attempts = integer(body, "attemptsGranted", Integer.MIN_VALUE, Integer.MAX_VALUE, 1, ExamListingService.MAX_ATTEMPTS_GRANTED, errors);
         Boolean aiExplanation = bool(body, "benefitAiExplanation", errors);
         Boolean strengthWeakness = bool(body, "benefitStrengthWeakness", errors);
         String benefitNote = text(body, "benefitNote", errors);

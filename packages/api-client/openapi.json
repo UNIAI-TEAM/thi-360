@@ -9802,7 +9802,7 @@
       "ExamListing" : {
         "properties" : {
           "attemptsGranted" : {
-            "description" : "Attempts granted by one purchase, 1 to 100",
+            "description" : "Attempts granted by one purchase, 1 to 1000",
             "format" : "int32",
             "type" : "integer"
           },
@@ -23373,7 +23373,7 @@
       "UpdateExamListingRequest" : {
         "properties" : {
           "attemptsGranted" : {
-            "description" : "1 to 100; null clears",
+            "description" : "1 to 1000; null clears",
             "format" : "int32",
             "type" : "integer"
           },
