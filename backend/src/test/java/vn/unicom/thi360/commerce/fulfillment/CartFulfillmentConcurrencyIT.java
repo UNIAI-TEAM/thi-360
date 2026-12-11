@@ -26,10 +26,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
+import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
+import vn.unicom.thi360.commerce.entitlement.application.GrantOrderCommand;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
-import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderItemRepository;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
@@ -47,19 +48,19 @@ class CartFulfillmentConcurrencyIT extends AbstractIntegrationTest {
     @Autowired private EntitlementPort entitlementPort;
 
     @MockitoSpyBean
-    private PurchaseOrderItemRepository purchaseOrderItemRepository;
+    private EntitlementGrantService entitlementGrantService;
 
     private CommerceTestFixtures fixtures;
 
     @BeforeEach
     void setUp() {
-        reset(purchaseOrderItemRepository);
+        reset(entitlementGrantService);
         fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
     }
 
     @AfterEach
     void tearDown() {
-        reset(purchaseOrderItemRepository);
+        reset(entitlementGrantService);
         fixtures.cleanup();
     }
 
@@ -87,14 +88,13 @@ class CartFulfillmentConcurrencyIT extends AbstractIntegrationTest {
         Set<UUID> targetOrders = Set.of(order1.id(), order2.id());
         Set<UUID> arrived = ConcurrentHashMap.newKeySet();
         doAnswer(inv -> {
-            UUID id = inv.getArgument(0);
-            Object result = inv.callRealMethod();
-            if (targetOrders.contains(id) && arrived.add(id)) {
+            GrantOrderCommand cmd = inv.getArgument(0);
+            if (targetOrders.contains(cmd.orderId()) && arrived.add(cmd.orderId())) {
                 bothLockedOrders.countDown();
                 assertThat(bothLockedOrders.await(5, TimeUnit.SECONDS)).isTrue();
             }
-            return result;
-        }).when(purchaseOrderItemRepository).findByOrderIdOrderByPositionAsc(any());
+            return inv.callRealMethod();
+        }).when(entitlementGrantService).grantForOrder(any());
 
         List<Boolean> outcomes = runConcurrently(
                 () -> fulfillmentService.fulfill(order1.id()),
@@ -139,14 +139,13 @@ class CartFulfillmentConcurrencyIT extends AbstractIntegrationTest {
         CountDownLatch orderLocked = new CountDownLatch(1);
         CountDownLatch releaseBoth = new CountDownLatch(1);
         doAnswer(inv -> {
-            UUID id = inv.getArgument(0);
-            Object result = inv.callRealMethod();
-            if (multiOrder.id().equals(id)) {
+            GrantOrderCommand cmd = inv.getArgument(0);
+            if (multiOrder.id().equals(cmd.orderId())) {
                 orderLocked.countDown();
                 assertThat(releaseBoth.await(5, TimeUnit.SECONDS)).isTrue();
             }
-            return result;
-        }).when(purchaseOrderItemRepository).findByOrderIdOrderByPositionAsc(any());
+            return inv.callRealMethod();
+        }).when(entitlementGrantService).grantForOrder(any());
 
         UUID attemptId = Ids.newId();
         ExecutorService pool = Executors.newFixedThreadPool(2);
