@@ -462,31 +462,31 @@ class ShortageLabelTest {
     private static QuestionBlock positionRow(String id, String name) {
         return new QuestionBlock(
                 id, name, QuestionType.SINGLE_CHOICE, 1, null, null, null, null, null, null, null,
-                BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null,
+                BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null,
                 null, null, null, Boolean.TRUE, null);
     }
 
     private static QuestionBlock singleBlock(String id, String name, int count) {
         return new QuestionBlock(
                 id, name, QuestionType.SINGLE_CHOICE, count, null, null, null, null, null, null, null,
-                BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null);
+                BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
     }
 
     private static QuestionBlock setBlock(String id, String name, int setCount, int setSize) {
         return new QuestionBlock(
                 id, name, QuestionType.QUESTION_SET, setCount * setSize, setCount, setSize, null, null, null,
-                null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
     }
 
     private static QuestionBlock setBlockWithoutQuestionCount(String id, String name, int setCount, int setSize) {
         return new QuestionBlock(
                 id, name, QuestionType.QUESTION_SET, null, setCount, setSize, null, null, null,
-                null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
     }
 
     private static QuestionBlock omittedBlock(String id, String name, int count) {
         return new QuestionBlock(
                 id, name, QuestionType.SINGLE_CHOICE, count, null, null, null, null, null, null, null,
-                BigDecimal.ONE, null, null, null, null, null, null, null, null, Boolean.TRUE, null, null);
+                BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
     }
 }

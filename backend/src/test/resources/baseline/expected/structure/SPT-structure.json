@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "d7bbff3de004287394f60fc426b46e02c8adce7d1243330285ffbdf84f302a99",
+  "checkFingerprint" : "7c48bde67a7a7bdf10bd7d17e2d3143717d264479cc1a953852efe122932ad3c",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:4",
@@ -78,7 +78,6 @@
             "unit" : "COUNT"
           },
           "name" : "Một đáp án",
-          "omitted" : false,
           "questionCount" : "n:4",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -125,7 +124,6 @@
             "statements" : "n:4"
           },
           "name" : "Đúng/Sai",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "TRUE_FALSE",
           "requiredPointsPerQuestion" : "n:1",
@@ -165,23 +163,9 @@
           "childConditions" : [ ],
           "id" : "b-spt-sa",
           "name" : "Trả lời ngắn",
-          "omitted" : false,
           "questionCount" : "n:4",
           "questionType" : "SHORT_ANSWER",
           "requiredPointsPerQuestion" : "n:0.25",
-          "shuffleEditable" : false,
-          "shuffleUnits" : true,
-          "slots" : [ ],
-          "tagCodes" : [ ],
-          "topicQuotas" : [ ]
-        }, {
-          "answerFormats" : [ ],
-          "childConditions" : [ ],
-          "id" : "b-spt-essay",
-          "name" : "Tự luận – tạm bỏ qua",
-          "omitted" : true,
-          "questionCount" : "n:1",
-          "questionType" : "ESSAY",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -200,5 +184,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "35223d0cbd8eef1201b5a7bc93df6d022fad960e38903872ca49adb2d1bb8956"
+  "structureHash" : "7abc991fd79df36b6f46454109f3080d4798ba35d5744a9b6c99622b754a2859"
 }

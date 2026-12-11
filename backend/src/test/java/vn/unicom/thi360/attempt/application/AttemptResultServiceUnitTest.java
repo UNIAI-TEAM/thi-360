@@ -644,7 +644,7 @@ class AttemptResultServiceUnitTest {
                                 new Segment("P1", "Phần I", 1, 1, 1, new BigDecimal("6.00")),
                                 new Segment("P2", "Phần II", 2, 2, 1, new BigDecimal("6.00"))),
                         List.of(), List.of(), List.of(), List.of(), List.of())),
-                List.of(), List.of(), List.of(), List.of(), null);
+                List.of(),List.of(), List.of(), null);
 
         when(accessGate.requireLearner()).thenReturn(userId);
         when(attemptGuard.requireOwnedAttempt(attemptId, userId)).thenReturn(attempt);

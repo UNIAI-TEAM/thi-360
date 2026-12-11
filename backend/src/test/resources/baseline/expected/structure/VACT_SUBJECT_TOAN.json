@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "8750762b0bead8fe8bada7144628e230b51e6a8d326841514f9feb031930edae",
+  "checkFingerprint" : "dc36d0b52e19c21377c220c3ddfc802859f2661524607a643175c3204f219069",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:300",
@@ -38,7 +38,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Toán học",
-          "omitted" : false,
           "questionCount" : "n:12",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:10",
@@ -54,7 +53,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000004",
           "name" : "Chùm Toán học",
-          "omitted" : false,
           "questionCount" : "n:18",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:10",
@@ -109,5 +107,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "e56b94c7896a7c084c3c8f64987f379ede02ab219a8306f2977778c978427a76"
+  "structureHash" : "1d63ae72d57679959a6668decaac17e121165bc59ab8e2b1d2f7e45e55ce362f"
 }

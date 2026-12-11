@@ -216,7 +216,7 @@ class ExamCheckUnitFingerprintTests {
         var block = new vn.unicom.thi360.exam.domain.QuestionBlock(
                 "blk-1", "Câu đơn", vn.unicom.thi360.questionbank.spi.QuestionType.SINGLE_CHOICE,
                 50, null, null, null, null, null, null, false, BigDecimal.ONE, List.of(), null,
-                true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         var legacySection = new ExamSection("sec-hsa-toan", "TOAN", 50, null, answerQuotas, matrix, null,
                 List.of(block));
         var tree = mapper.valueToTree(legacySection);

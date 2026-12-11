@@ -1,0 +1,75 @@
+{
+  "checkFingerprint" : "faec78bf4b09fa9f67a090308aa3d0cb519e27cacd013e2db6950d7855c6d988",
+  "examQuotas" : [ ],
+  "overview" : {
+    "maxScore" : "n:50",
+    "parts" : [ {
+      "maxPoints" : "n:50",
+      "name" : "Ngữ văn",
+      "questionCount" : "n:2",
+      "questionCountOnPaper" : "n:2",
+      "questionCountRequired" : "n:2",
+      "sections" : [ {
+        "questionCount" : "n:2",
+        "subjectCode" : "VAN"
+      } ]
+    } ],
+    "questionCount" : "n:2",
+    "referenceMax" : null
+  },
+  "parts" : {
+    "examQuotas" : [ ],
+    "parts" : [ {
+      "id" : "ba5e0000-0000-7000-9000-000000000001",
+      "maxPoints" : "n:50",
+      "name" : "Ngữ văn",
+      "options" : [ ],
+      "order" : "n:1",
+      "participation" : {
+        "choose" : null,
+        "mode" : "ALL"
+      },
+      "questionCount" : "n:2",
+      "questionCountOnPaper" : "n:2",
+      "questionCountRequired" : "n:2",
+      "sections" : [ {
+        "blocks" : [ {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000003",
+          "name" : "Nghị luận xã hội từ 500 chữ",
+          "questionCount" : "n:1",
+          "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:25",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "templateGroupCode" : "BCA_VAN_ESSAY",
+          "topicQuotas" : [ ]
+        }, {
+          "answerFormats" : [ ],
+          "answerTypeLocked" : false,
+          "childConditions" : [ ],
+          "id" : "ba5e0000-0000-7000-9000-000000000004",
+          "name" : "Added row",
+          "questionCount" : "n:1",
+          "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:25",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "topicQuotas" : [ ]
+        } ],
+        "id" : "ba5e0000-0000-7000-9000-000000000002",
+        "questionCount" : "n:2",
+        "subjectCode" : "VAN",
+        "topicQuotas" : [ ]
+      } ],
+      "subjectPool" : [ ]
+    } ]
+  },
+  "structureHash" : "5a00f40d21521e5f147daa1f7fa0e0f057d639937fc4c4615f8aa89eaf8be8ed"
+}

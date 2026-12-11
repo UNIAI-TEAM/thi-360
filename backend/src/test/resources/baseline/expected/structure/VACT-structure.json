@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "be00ada3abe8e0be89516f77563c508d8281b35dde1238891d2a4b8ebf22acf7",
+  "checkFingerprint" : "4d25812fefd9374144c9a568a80c9ae5c54b1ee0e4259e93a62faa850d29abdd",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : null,
@@ -58,7 +58,6 @@
           "childConditions" : [ ],
           "id" : "b-vact-vn-sc",
           "name" : "Tiếng Việt",
-          "omitted" : false,
           "questionCount" : "n:4",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:10",
@@ -117,7 +116,6 @@
           "childConditions" : [ ],
           "id" : "b-vact-toan-sc",
           "name" : "Toán học",
-          "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:10",
@@ -132,7 +130,6 @@
           "childConditions" : [ ],
           "id" : "b-vact-toan-flex",
           "name" : "Chùm Toán học",
-          "omitted" : false,
           "questionCount" : "n:6",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:10",
@@ -180,7 +177,6 @@
           } ],
           "id" : "b-vact-logic-set",
           "name" : "Logic, phân tích số liệu",
-          "omitted" : false,
           "questionCount" : "n:6",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:10",
@@ -204,5 +200,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "c57021c6b36e33d3b8eaed342ab5068c43035166ac3ce07f62f46cabd6ae3cdd"
+  "structureHash" : "3a22b6ad11cf212eed43674641e41e6ef51c74a2b747a38f0b2b5b062df71773"
 }

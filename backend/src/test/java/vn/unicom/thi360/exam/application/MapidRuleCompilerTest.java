@@ -197,10 +197,10 @@ class MapidRuleCompilerTest {
     void flexibleSetUsesChildCountDenominatorForPercentRules() {
         // V-ACT Math: 12 single + 18 flexible-set children = 30 MAPID units; 10% = 3, 50% of flexible set = 9.
         var single = new QuestionBlock("g1", "Single", QuestionType.SINGLE_CHOICE, 12, null, null, null, null, null,
-                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
                 List.of(), null);
         var flex = new QuestionBlock("g2", "Flex", QuestionType.QUESTION_SET, 18, null, null, null, null, null,
-                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
                 List.of(), null);
         ExamSection vactMath = new ExamSection("s", "TOAN", 30, null, null, null, null, List.of(single, flex),
                 List.of(), null, MapidMode.MATRIX, List.of(
@@ -369,7 +369,7 @@ class MapidRuleCompilerTest {
     private static QuestionBlock block(String id, QuestionType type, Integer count, Integer setCount, Integer setSize) {
         return new QuestionBlock(id, id, type, count, setCount, setSize,
                 new KnowledgeScope(List.of(LEGACY), List.of("BLK"), true), null, null, null, false, null,
-                List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null, true, false, List.of(), List.of(), null, List.of(),
                 List.of(legacyQuota("blockLegacy")), null);
     }
 

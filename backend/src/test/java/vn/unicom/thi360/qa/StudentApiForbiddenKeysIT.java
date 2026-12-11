@@ -792,7 +792,6 @@ class StudentApiForbiddenKeysIT extends AbstractIntegrationTest {
                         null,
                         null,
                         null,
-                        null,
                         Boolean.TRUE,
                         "Chủ đề " + i));
                 rules.add(new MapidRule("src-" + blockId, MapidRuleType.SOURCE, blockId, List.of(node), null, null, null));

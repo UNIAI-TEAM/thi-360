@@ -367,7 +367,6 @@ class AttemptStateServiceTest {
                 null,
                 parts,
                 List.of(),
-                List.of(),
                 List.of("default"),
                 List.of("default"),
                 null);

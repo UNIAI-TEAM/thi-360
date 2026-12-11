@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "6c291b61a2be32c03e1bce03207c41d25938e4349bfe3f884958dcd71dd01f6b",
+  "checkFingerprint" : "a1dd196879246af44665c66276fad98aed5ac0dae449a0136331b7081a5850c2",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:25",
@@ -38,7 +38,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Nghị luận xã hội từ 500 chữ",
-          "omitted" : false,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
           "requiredPointsPerQuestion" : "n:25",
@@ -57,5 +56,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "7ea4bd8e8a92089842a4ad025cb7909974df7f2b997e344faddd78ccac63a83f"
+  "structureHash" : "ebb55a7faeef2d394ee6c19db5e7897eaab3b591de75ce5af1ea962634b84d5c"
 }

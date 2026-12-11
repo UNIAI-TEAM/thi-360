@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "1deba13d9af33f7facf9ebb76259e89e2a6a29c28ccfeae0094c9ce565ef464e",
+  "checkFingerprint" : "1b472817459b43f611f5080cb5519b86b71b8ddf6ace846e5be3043095dc9103",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:11",
@@ -59,7 +59,6 @@
           "childConditions" : [ ],
           "id" : "b-hsca-listen-sc",
           "name" : "Nghe – câu đơn",
-          "omitted" : false,
           "questionCount" : "n:1",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -74,7 +73,6 @@
           "childConditions" : [ ],
           "id" : "b-hsca-listen-set",
           "name" : "Nghe – chùm 3 câu",
-          "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -120,7 +118,6 @@
             "options" : "n:4"
           },
           "name" : "Đọc – chùm 4 câu",
-          "omitted" : false,
           "questionCount" : "n:4",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -164,7 +161,6 @@
             "options" : "n:4"
           },
           "name" : "Trắc nghiệm chọn một",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -181,7 +177,6 @@
           },
           "id" : "b-hsca-toan-mc",
           "name" : "Trắc nghiệm chọn nhiều",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "MULTIPLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -196,7 +191,6 @@
           "childConditions" : [ ],
           "id" : "b-hsca-toan-flex",
           "name" : "Chùm dữ liệu tổng hợp",
-          "omitted" : false,
           "questionCount" : "n:6",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -210,7 +204,6 @@
           "childConditions" : [ ],
           "id" : "b-hsca-toan-sa",
           "name" : "Trả lời ngắn",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "SHORT_ANSWER",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -232,5 +225,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "39630157d198ec42fd94551a5c1da0390c565da4db969756834f4b7a31f560de"
+  "structureHash" : "61c78cf33de9b4b9a0f143433065ee54664e6b1649348890b48409276ca4a395"
 }

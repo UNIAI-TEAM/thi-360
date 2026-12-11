@@ -478,7 +478,7 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
         QuestionBlock vactSet = new QuestionBlock("b-vact", "Đọc hiểu V-ACT", QuestionType.QUESTION_SET,
                 20, 2, 10, null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
                 List.of(new ChildCondition(2, 2, List.of(knowledgeNode))),
-                null, null, null, null, null, null, null, null, null, null);
+                null, null,null, null, null, null, null, null, null);
         ExamSection vactSection = new ExamSection("s-vact", "VAN", 20, null, null, null, null,
                 List.of(vactSet), List.of(), null, null, List.of(), null, null, List.of());
         TsaStructureFixtures.putStructure(mockMvc, mapper, asUser(Permissions.EXAM_MODIFY), vactId,
@@ -992,7 +992,7 @@ class TsaStructureSaveIT extends AbstractIntegrationTest {
                 List.of(new MatrixDimensionValue(code, BigDecimal.valueOf(diffCount))), List.of(),
                 QuotaEnforcement.REQUIRED, QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION);
         return new QuestionBlock(id, id, type, count, null, null, null, rowMatrix, null, null, null,
-                BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null,
+                BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null,
                 null, null, null, null, null);
     }
 

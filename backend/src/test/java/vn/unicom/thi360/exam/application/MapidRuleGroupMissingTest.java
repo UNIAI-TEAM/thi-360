@@ -76,7 +76,7 @@ class MapidRuleGroupMissingTest {
 
     private List<ObjectNode> unrepresentable(MapidMode mode, MapidRule... rules) {
         var block = new QuestionBlock("g1", "g1", QuestionType.SINGLE_CHOICE, 10, null, null, null, null, null, null,
-                false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         var section = new ExamSection("s", "MATH", 10, null, null, null, null, List.of(block), List.of(), null, mode,
                 List.of(rules));
         var part = new ExamPart("p", 1, "Part", 20, 10, 10, 10, new PartParticipation(ParticipationMode.ALL, null),

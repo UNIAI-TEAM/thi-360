@@ -119,7 +119,7 @@ class PercentRowMapidTest {
 
     private static QuestionBlock percentRow(String id, String percent) {
         return new QuestionBlock(id, id, QuestionType.SINGLE_CHOICE, null, null, null, null, null, null, null, null,
-                BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null,
+                BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null,
                 new BigDecimal(percent), null, null, null, null);
     }
 }

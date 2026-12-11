@@ -86,7 +86,7 @@ class TsaGenerationPerfIT extends AbstractIntegrationTest {
             mathBlocks.add(new QuestionBlock(
                     blockId, "Vị trí " + position, answerType, 1, null, null, null, matrix,
                     null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, Boolean.TRUE, topic));
+                    null, null,null, null, null, null, null, Boolean.TRUE, topic));
             mathRules.add(new MapidRule("src-" + blockId, MapidRuleType.SOURCE, blockId, nodeIds, null, null, null));
         }
 

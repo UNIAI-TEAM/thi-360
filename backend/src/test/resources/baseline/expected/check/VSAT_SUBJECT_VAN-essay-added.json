@@ -1,0 +1,583 @@
+{
+  "overview" : {
+    "maxScore" : "n:156",
+    "parts" : [ {
+      "maxPoints" : "n:60",
+      "name" : "Phần I · Đúng/Sai",
+      "questionCount" : "n:10",
+      "questionCountOnPaper" : "n:10",
+      "questionCountRequired" : "n:10",
+      "sections" : [ {
+        "questionCount" : "n:10",
+        "subjectCode" : "VAN"
+      } ]
+    }, {
+      "maxPoints" : "n:36",
+      "name" : "Phần II · Trắc nghiệm chọn một",
+      "questionCount" : "n:6",
+      "questionCountOnPaper" : "n:6",
+      "questionCountRequired" : "n:6",
+      "sections" : [ {
+        "questionCount" : "n:6",
+        "subjectCode" : "VAN"
+      } ]
+    }, {
+      "maxPoints" : "n:30",
+      "name" : "Phần III · Ghép đôi",
+      "questionCount" : "n:5",
+      "questionCountOnPaper" : "n:5",
+      "questionCountRequired" : "n:5",
+      "sections" : [ {
+        "questionCount" : "n:5",
+        "subjectCode" : "VAN"
+      } ]
+    }, {
+      "maxPoints" : "n:30",
+      "name" : "Phần IV · Viết",
+      "questionCount" : "n:1",
+      "questionCountOnPaper" : "n:1",
+      "questionCountRequired" : "n:1",
+      "sections" : [ {
+        "questionCount" : "n:1",
+        "subjectCode" : "VAN"
+      } ]
+    } ],
+    "questionCount" : "n:22",
+    "referenceMax" : null
+  },
+  "result" : {
+    "groups" : [ {
+      "group" : "INFO",
+      "issues" : [ ],
+      "status" : "PASS"
+    }, {
+      "group" : "STRUCTURE",
+      "issues" : [ {
+        "affectedCodes" : [ ],
+        "answerType" : null,
+        "available" : null,
+        "blockId" : "uuid-1",
+        "blockName" : "Added row",
+        "code" : "MANUAL_GRADING_REQUIRED",
+        "competencyCode" : null,
+        "difficultyCode" : null,
+        "dimension" : null,
+        "excludedPoints" : null,
+        "gradeCode" : null,
+        "group" : "STRUCTURE",
+        "key" : "MANUAL_GRADING_REQUIRED|uuid-1|||||||",
+        "location" : {
+          "blockId" : "uuid-1",
+          "partId" : "uuid-2",
+          "sectionId" : "uuid-3"
+        },
+        "optionId" : null,
+        "partId" : "uuid-2",
+        "partName" : "Phần I · Đúng/Sai",
+        "questionCodes" : null,
+        "required" : null,
+        "sectionId" : "uuid-3",
+        "severity" : "WARNING",
+        "subjectCode" : "VAN",
+        "subjectCount" : null
+      }, {
+        "affectedCodes" : [ ],
+        "answerType" : null,
+        "available" : null,
+        "blockId" : "uuid-4",
+        "blockName" : "Viết",
+        "code" : "MANUAL_GRADING_REQUIRED",
+        "competencyCode" : null,
+        "difficultyCode" : null,
+        "dimension" : null,
+        "excludedPoints" : null,
+        "gradeCode" : null,
+        "group" : "STRUCTURE",
+        "key" : "MANUAL_GRADING_REQUIRED|uuid-4|||||||",
+        "location" : {
+          "blockId" : "uuid-4",
+          "partId" : "uuid-5",
+          "sectionId" : "uuid-6"
+        },
+        "optionId" : null,
+        "partId" : "uuid-5",
+        "partName" : "Phần IV · Viết",
+        "questionCodes" : null,
+        "required" : null,
+        "sectionId" : "uuid-6",
+        "severity" : "WARNING",
+        "subjectCode" : "VAN",
+        "subjectCount" : null
+      } ],
+      "status" : "WARN"
+    }, {
+      "group" : "MATRIX",
+      "issues" : [ ],
+      "status" : "PASS"
+    }, {
+      "group" : "SOURCE",
+      "issues" : [ {
+        "affectedCodes" : [ ],
+        "answerType" : null,
+        "available" : "n:0",
+        "blockId" : "uuid-7",
+        "blockName" : "Đúng/Sai bốn ý",
+        "code" : "CELL_SHORTAGE",
+        "competencyCode" : null,
+        "difficultyCode" : null,
+        "dimension" : null,
+        "excludedPoints" : null,
+        "gradeCode" : null,
+        "group" : "SOURCE",
+        "key" : "CELL_SHORTAGE|uuid-7|||||||",
+        "location" : {
+          "blockId" : "uuid-7",
+          "partId" : "uuid-2",
+          "sectionId" : "uuid-3"
+        },
+        "optionId" : null,
+        "partId" : "uuid-2",
+        "partName" : "Phần I · Đúng/Sai",
+        "questionCodes" : null,
+        "required" : "n:9",
+        "sectionId" : "uuid-3",
+        "severity" : "ERROR",
+        "subjectCode" : "VAN",
+        "subjectCount" : null
+      }, {
+        "affectedCodes" : [ ],
+        "answerType" : null,
+        "available" : "n:0",
+        "blockId" : "uuid-8",
+        "blockName" : "Ghép đôi bốn mục",
+        "code" : "CELL_SHORTAGE",
+        "competencyCode" : null,
+        "difficultyCode" : null,
+        "dimension" : null,
+        "excludedPoints" : null,
+        "gradeCode" : null,
+        "group" : "SOURCE",
+        "key" : "CELL_SHORTAGE|uuid-8|||||||",
+        "location" : {
+          "blockId" : "uuid-8",
+          "partId" : "uuid-9",
+          "sectionId" : "uuid-10"
+        },
+        "optionId" : null,
+        "partId" : "uuid-9",
+        "partName" : "Phần III · Ghép đôi",
+        "questionCodes" : null,
+        "required" : "n:5",
+        "sectionId" : "uuid-10",
+        "severity" : "ERROR",
+        "subjectCode" : "VAN",
+        "subjectCount" : null
+      } ],
+      "status" : "FAIL"
+    }, {
+      "group" : "QUESTION_SET",
+      "issues" : [ ],
+      "status" : "PASS"
+    }, {
+      "group" : "OVERLAP",
+      "issues" : [ ],
+      "status" : "PASS"
+    }, {
+      "group" : "POINTS",
+      "issues" : [ ],
+      "status" : "PASS"
+    }, {
+      "group" : "DISPLAY",
+      "issues" : [ ],
+      "status" : "PASS"
+    } ],
+    "invalidReason" : null,
+    "issueCount" : "n:4",
+    "maxScore" : "n:156",
+    "partCount" : "n:4",
+    "paths" : [ {
+      "blocks" : [ {
+        "available" : "n:0",
+        "availableSets" : null,
+        "blockId" : "uuid-7",
+        "blockName" : "Đúng/Sai bốn ý",
+        "issues" : [ {
+          "affectedCodes" : [ ],
+          "answerType" : null,
+          "available" : "n:0",
+          "blockId" : "uuid-7",
+          "blockName" : "Đúng/Sai bốn ý",
+          "code" : "CELL_SHORTAGE",
+          "competencyCode" : null,
+          "difficultyCode" : null,
+          "dimension" : null,
+          "excludedPoints" : null,
+          "gradeCode" : null,
+          "group" : "SOURCE",
+          "key" : "CELL_SHORTAGE|uuid-7|||||||",
+          "location" : {
+            "blockId" : "uuid-7",
+            "partId" : "uuid-2",
+            "sectionId" : "uuid-3"
+          },
+          "optionId" : null,
+          "partId" : "uuid-2",
+          "partName" : "Phần I · Đúng/Sai",
+          "questionCodes" : null,
+          "required" : "n:9",
+          "sectionId" : "uuid-3",
+          "severity" : "ERROR",
+          "subjectCode" : "VAN",
+          "subjectCount" : null
+        } ],
+        "optionId" : null,
+        "partId" : "uuid-2",
+        "partName" : "Phần I · Đúng/Sai",
+        "partOrder" : "n:1",
+        "questionType" : "TRUE_FALSE",
+        "required" : "n:9",
+        "requirement" : null,
+        "result" : "NOT_FOUND",
+        "sectionId" : "uuid-3",
+        "setCount" : null,
+        "setSize" : null,
+        "subjectCode" : "VAN"
+      }, {
+        "available" : "n:27",
+        "availableSets" : null,
+        "blockId" : "uuid-1",
+        "blockName" : "Added row",
+        "issues" : [ {
+          "affectedCodes" : [ ],
+          "answerType" : null,
+          "available" : null,
+          "blockId" : "uuid-1",
+          "blockName" : "Added row",
+          "code" : "MANUAL_GRADING_REQUIRED",
+          "competencyCode" : null,
+          "difficultyCode" : null,
+          "dimension" : null,
+          "excludedPoints" : null,
+          "gradeCode" : null,
+          "group" : "STRUCTURE",
+          "key" : "MANUAL_GRADING_REQUIRED|uuid-1|||||||",
+          "location" : {
+            "blockId" : "uuid-1",
+            "partId" : "uuid-2",
+            "sectionId" : "uuid-3"
+          },
+          "optionId" : null,
+          "partId" : "uuid-2",
+          "partName" : "Phần I · Đúng/Sai",
+          "questionCodes" : null,
+          "required" : null,
+          "sectionId" : "uuid-3",
+          "severity" : "WARNING",
+          "subjectCode" : "VAN",
+          "subjectCount" : null
+        } ],
+        "optionId" : null,
+        "partId" : "uuid-2",
+        "partName" : "Phần I · Đúng/Sai",
+        "partOrder" : "n:1",
+        "questionType" : "ESSAY",
+        "required" : "n:1",
+        "requirement" : null,
+        "result" : "FOUND",
+        "sectionId" : "uuid-3",
+        "setCount" : null,
+        "setSize" : null,
+        "subjectCode" : "VAN"
+      }, {
+        "available" : "n:21",
+        "availableSets" : "n:3",
+        "blockId" : "uuid-11",
+        "blockName" : "Chọn một, 2 chùm × 3 câu",
+        "issues" : [ ],
+        "optionId" : null,
+        "partId" : "uuid-12",
+        "partName" : "Phần II · Trắc nghiệm chọn một",
+        "partOrder" : "n:2",
+        "questionType" : "QUESTION_SET",
+        "required" : "n:6",
+        "requirement" : null,
+        "result" : "FOUND",
+        "sectionId" : "uuid-13",
+        "setCount" : "n:2",
+        "setSize" : "n:3",
+        "subjectCode" : "VAN"
+      }, {
+        "available" : "n:0",
+        "availableSets" : null,
+        "blockId" : "uuid-8",
+        "blockName" : "Ghép đôi bốn mục",
+        "issues" : [ {
+          "affectedCodes" : [ ],
+          "answerType" : null,
+          "available" : "n:0",
+          "blockId" : "uuid-8",
+          "blockName" : "Ghép đôi bốn mục",
+          "code" : "CELL_SHORTAGE",
+          "competencyCode" : null,
+          "difficultyCode" : null,
+          "dimension" : null,
+          "excludedPoints" : null,
+          "gradeCode" : null,
+          "group" : "SOURCE",
+          "key" : "CELL_SHORTAGE|uuid-8|||||||",
+          "location" : {
+            "blockId" : "uuid-8",
+            "partId" : "uuid-9",
+            "sectionId" : "uuid-10"
+          },
+          "optionId" : null,
+          "partId" : "uuid-9",
+          "partName" : "Phần III · Ghép đôi",
+          "questionCodes" : null,
+          "required" : "n:5",
+          "sectionId" : "uuid-10",
+          "severity" : "ERROR",
+          "subjectCode" : "VAN",
+          "subjectCount" : null
+        } ],
+        "optionId" : null,
+        "partId" : "uuid-9",
+        "partName" : "Phần III · Ghép đôi",
+        "partOrder" : "n:3",
+        "questionType" : "MATCHING",
+        "required" : "n:5",
+        "requirement" : null,
+        "result" : "NOT_FOUND",
+        "sectionId" : "uuid-10",
+        "setCount" : null,
+        "setSize" : null,
+        "subjectCode" : "VAN"
+      }, {
+        "available" : "n:27",
+        "availableSets" : null,
+        "blockId" : "uuid-4",
+        "blockName" : "Viết",
+        "issues" : [ {
+          "affectedCodes" : [ ],
+          "answerType" : null,
+          "available" : null,
+          "blockId" : "uuid-4",
+          "blockName" : "Viết",
+          "code" : "MANUAL_GRADING_REQUIRED",
+          "competencyCode" : null,
+          "difficultyCode" : null,
+          "dimension" : null,
+          "excludedPoints" : null,
+          "gradeCode" : null,
+          "group" : "STRUCTURE",
+          "key" : "MANUAL_GRADING_REQUIRED|uuid-4|||||||",
+          "location" : {
+            "blockId" : "uuid-4",
+            "partId" : "uuid-5",
+            "sectionId" : "uuid-6"
+          },
+          "optionId" : null,
+          "partId" : "uuid-5",
+          "partName" : "Phần IV · Viết",
+          "questionCodes" : null,
+          "required" : null,
+          "sectionId" : "uuid-6",
+          "severity" : "WARNING",
+          "subjectCode" : "VAN",
+          "subjectCount" : null
+        } ],
+        "optionId" : null,
+        "partId" : "uuid-5",
+        "partName" : "Phần IV · Viết",
+        "partOrder" : "n:4",
+        "questionType" : "ESSAY",
+        "required" : "n:1",
+        "requirement" : null,
+        "result" : "FOUND",
+        "sectionId" : "uuid-6",
+        "setCount" : null,
+        "setSize" : null,
+        "subjectCode" : "VAN"
+      } ],
+      "choices" : [ ],
+      "issues" : [ {
+        "affectedCodes" : [ ],
+        "answerType" : null,
+        "available" : null,
+        "blockId" : "uuid-1",
+        "blockName" : "Added row",
+        "code" : "MANUAL_GRADING_REQUIRED",
+        "competencyCode" : null,
+        "difficultyCode" : null,
+        "dimension" : null,
+        "excludedPoints" : null,
+        "gradeCode" : null,
+        "group" : "STRUCTURE",
+        "key" : "MANUAL_GRADING_REQUIRED|uuid-1|||||||",
+        "location" : {
+          "blockId" : "uuid-1",
+          "partId" : "uuid-2",
+          "sectionId" : "uuid-3"
+        },
+        "optionId" : null,
+        "partId" : "uuid-2",
+        "partName" : "Phần I · Đúng/Sai",
+        "questionCodes" : null,
+        "required" : null,
+        "sectionId" : "uuid-3",
+        "severity" : "WARNING",
+        "subjectCode" : "VAN",
+        "subjectCount" : null
+      }, {
+        "affectedCodes" : [ ],
+        "answerType" : null,
+        "available" : null,
+        "blockId" : "uuid-4",
+        "blockName" : "Viết",
+        "code" : "MANUAL_GRADING_REQUIRED",
+        "competencyCode" : null,
+        "difficultyCode" : null,
+        "dimension" : null,
+        "excludedPoints" : null,
+        "gradeCode" : null,
+        "group" : "STRUCTURE",
+        "key" : "MANUAL_GRADING_REQUIRED|uuid-4|||||||",
+        "location" : {
+          "blockId" : "uuid-4",
+          "partId" : "uuid-5",
+          "sectionId" : "uuid-6"
+        },
+        "optionId" : null,
+        "partId" : "uuid-5",
+        "partName" : "Phần IV · Viết",
+        "questionCodes" : null,
+        "required" : null,
+        "sectionId" : "uuid-6",
+        "severity" : "WARNING",
+        "subjectCode" : "VAN",
+        "subjectCount" : null
+      }, {
+        "affectedCodes" : [ ],
+        "answerType" : null,
+        "available" : "n:0",
+        "blockId" : "uuid-7",
+        "blockName" : "Đúng/Sai bốn ý",
+        "code" : "CELL_SHORTAGE",
+        "competencyCode" : null,
+        "difficultyCode" : null,
+        "dimension" : null,
+        "excludedPoints" : null,
+        "gradeCode" : null,
+        "group" : "SOURCE",
+        "key" : "CELL_SHORTAGE|uuid-7|||||||",
+        "location" : {
+          "blockId" : "uuid-7",
+          "partId" : "uuid-2",
+          "sectionId" : "uuid-3"
+        },
+        "optionId" : null,
+        "partId" : "uuid-2",
+        "partName" : "Phần I · Đúng/Sai",
+        "questionCodes" : null,
+        "required" : "n:9",
+        "sectionId" : "uuid-3",
+        "severity" : "ERROR",
+        "subjectCode" : "VAN",
+        "subjectCount" : null
+      }, {
+        "affectedCodes" : [ ],
+        "answerType" : null,
+        "available" : "n:0",
+        "blockId" : "uuid-8",
+        "blockName" : "Ghép đôi bốn mục",
+        "code" : "CELL_SHORTAGE",
+        "competencyCode" : null,
+        "difficultyCode" : null,
+        "dimension" : null,
+        "excludedPoints" : null,
+        "gradeCode" : null,
+        "group" : "SOURCE",
+        "key" : "CELL_SHORTAGE|uuid-8|||||||",
+        "location" : {
+          "blockId" : "uuid-8",
+          "partId" : "uuid-9",
+          "sectionId" : "uuid-10"
+        },
+        "optionId" : null,
+        "partId" : "uuid-9",
+        "partName" : "Phần III · Ghép đôi",
+        "questionCodes" : null,
+        "required" : "n:5",
+        "sectionId" : "uuid-10",
+        "severity" : "ERROR",
+        "subjectCode" : "VAN",
+        "subjectCount" : null
+      } ],
+      "partIds" : [ "uuid-2", "uuid-12", "uuid-9", "uuid-5" ],
+      "pathId" : "default",
+      "result" : "INVALID",
+      "selections" : [ ],
+      "subjects" : [ {
+        "answerQuotas" : [ ],
+        "byDifficulty" : [ ],
+        "byGrade" : [ ],
+        "optionId" : null,
+        "questionCount" : "n:10",
+        "sectionId" : "uuid-3",
+        "subjectCode" : "VAN"
+      }, {
+        "answerQuotas" : [ ],
+        "byDifficulty" : [ ],
+        "byGrade" : [ ],
+        "optionId" : null,
+        "questionCount" : "n:6",
+        "sectionId" : "uuid-13",
+        "subjectCode" : "VAN"
+      }, {
+        "answerQuotas" : [ ],
+        "byDifficulty" : [ ],
+        "byGrade" : [ ],
+        "optionId" : null,
+        "questionCount" : "n:5",
+        "sectionId" : "uuid-10",
+        "subjectCode" : "VAN"
+      }, {
+        "answerQuotas" : [ ],
+        "byDifficulty" : [ ],
+        "byGrade" : [ ],
+        "optionId" : null,
+        "questionCount" : "n:1",
+        "sectionId" : "uuid-6",
+        "subjectCode" : "VAN"
+      } ],
+      "totalMinutes" : "n:60",
+      "totalPoints" : "n:156",
+      "totalQuestions" : "n:22"
+    } ],
+    "printedQuestions" : "n:22",
+    "sectionStates" : [ {
+      "partId" : "uuid-2",
+      "sectionId" : "uuid-3",
+      "state" : "INCOMPLETE",
+      "subjectCode" : "VAN"
+    }, {
+      "partId" : "uuid-12",
+      "sectionId" : "uuid-13",
+      "state" : "INCOMPLETE",
+      "subjectCode" : "VAN"
+    }, {
+      "partId" : "uuid-9",
+      "sectionId" : "uuid-10",
+      "state" : "INCOMPLETE",
+      "subjectCode" : "VAN"
+    }, {
+      "partId" : "uuid-5",
+      "sectionId" : "uuid-6",
+      "state" : "INCOMPLETE",
+      "subjectCode" : "VAN"
+    } ],
+    "stale" : false,
+    "status" : "INVALID",
+    "totalPoints" : "n:156"
+  }
+}

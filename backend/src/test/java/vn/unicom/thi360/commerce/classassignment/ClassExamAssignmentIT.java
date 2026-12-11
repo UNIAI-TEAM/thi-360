@@ -866,7 +866,6 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                List.of(),
                 null);
         examPort.serve(new ServingExam(examId, "DISCONTINUED", version, List.of()));
     }
@@ -1013,7 +1012,6 @@ class ClassExamAssignmentIT extends AbstractIntegrationTest {
                 null,
                 listing,
                 List.of(part),
-                List.of(),
                 List.of(),
                 List.of("path-1"),
                 List.of("path-1"),

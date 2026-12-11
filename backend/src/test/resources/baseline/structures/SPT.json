@@ -37,7 +37,6 @@
               "questionType": "SINGLE_CHOICE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 4,
               "matrix": {
                 "mode": "COMBINED",
@@ -95,7 +94,6 @@
               "questionType": "TRUE_FALSE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 2,
               "requiredPointsPerQuestion": 1,
               "expectedScoring": {
@@ -146,18 +144,8 @@
               "questionType": "SHORT_ANSWER",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 4,
               "requiredPointsPerQuestion": 0.25
-            },
-            {
-              "id": "b-spt-essay",
-              "name": "Tự luận – tạm bỏ qua",
-              "questionType": "ESSAY",
-              "shuffleUnits": true,
-              "shuffleEditable": false,
-              "omitted": true,
-              "questionCount": 1
             }
           ],
           "knowledgeScope": {

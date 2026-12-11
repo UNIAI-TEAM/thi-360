@@ -202,7 +202,7 @@ class TsaSeedsIT extends AbstractIntegrationTest {
             QuestionBlock rangedSet = new QuestionBlock(
                     "van-ranged-2x5-7", "Bài đọc tùy chỉnh", QuestionType.QUESTION_SET, 12, null, null,
                     null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                    List.of(), null, null, null, null, null, null,
+                    List.of(), null, null,null, null, null,
                     new CountRange(2, 2), new CountRange(5, 7), null, null);
             ExamSection section = TsaStructureFixtures.readingSection(
                     "tsa-van-ac20", 12, MapidMode.MATRIX,
@@ -301,12 +301,12 @@ class TsaSeedsIT extends AbstractIntegrationTest {
             QuestionBlock rowA = new QuestionBlock(
                     "ly-a", "Chùm A", QuestionType.QUESTION_SET, 9, null, null,
                     null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                    null, null, null, null, null, null, null,
+                    null, null, null,null, null, null,
                     new CountRange(2, 3), new CountRange(3, 5), null, null);
             QuestionBlock rowB = new QuestionBlock(
                     "ly-b", "Chùm B", QuestionType.QUESTION_SET, null, 1, 5,
                     null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                    null, null, null, null, null, null, null,
+                    null, null, null,null, null, null,
                     null, null, null, null);
 
             List<MapidRule> rules = List.of(
@@ -387,7 +387,7 @@ class TsaSeedsIT extends AbstractIntegrationTest {
             QuestionBlock validTwoByFive = new QuestionBlock(
                     "ly10-sets", "Chùm 10", QuestionType.QUESTION_SET, 10, null, null,
                     null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                    null, null, null, null, null, null, null,
+                    null, null, null,null, null, null,
                     new CountRange(2, 2), new CountRange(5, 5), null, null);
             ExamSection validLy10 = new ExamSection(
                     "tsa-ly-10", "LY", 10, null, TsaStructureFixtures.scienceDefaultAnswerQuotas(),
@@ -404,7 +404,7 @@ class TsaSeedsIT extends AbstractIntegrationTest {
             QuestionBlock oneSetOfTen = new QuestionBlock(
                     "ly10-one", "1 chùm", QuestionType.QUESTION_SET, 10, null, null,
                     null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                    null, null, null, null, null, null, null,
+                    null, null, null,null, null, null,
                     new CountRange(1, 1), new CountRange(10, 10), null, null);
             ExamSection oneSetLy10 = new ExamSection(
                     "tsa-ly-10", "LY", 10, null, TsaStructureFixtures.scienceDefaultAnswerQuotas(),
@@ -429,7 +429,7 @@ class TsaSeedsIT extends AbstractIntegrationTest {
             QuestionBlock unsplittable = new QuestionBlock(
                     "ly10-unsplittable", "Không chia được", QuestionType.QUESTION_SET, 10, null, null,
                     null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                    null, null, null, null, null, null, null,
+                    null, null, null,null, null, null,
                     new CountRange(2, 2), new CountRange(3, 4), null, null);
             ExamSection badRangeLy10 = new ExamSection(
                     "tsa-ly-10", "LY", 10, null, new AnswerQuotas(MatrixUnit.COUNT, List.of()),

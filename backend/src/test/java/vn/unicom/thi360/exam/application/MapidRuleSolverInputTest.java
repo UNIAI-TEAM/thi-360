@@ -143,7 +143,7 @@ class MapidRuleSolverInputTest {
     private static ExamSection section(MapidMode mode, List<MapidRule> rules) {
         var block = new QuestionBlock("g", "group", QuestionType.SHORT_ANSWER, 4, null, null,
                 new KnowledgeScope(List.of(LEGACY), List.of()), null, null, null, false, BigDecimal.ONE,
-                List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                List.of(), null, true, false, List.of(), List.of(), null, List.of(),
                 List.of(quota("legacyBlock")), null);
         return new ExamSection("s", "MATH", 4, new KnowledgeScope(List.of(LEGACY), List.of()), null, null, null,
                 List.of(block), List.of(quota("legacySection")), null, mode, rules);

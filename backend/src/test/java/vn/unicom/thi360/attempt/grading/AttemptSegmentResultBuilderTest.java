@@ -568,7 +568,7 @@ class AttemptSegmentResultBuilderTest {
                 UUID.randomUUID(), 1, "SERVING", "PUBLISHED", NOW,
                 "CODE", "Name", UUID.randomUUID(), "VSAT", "SUBJECT", null,
                 UUID.randomUUID(), "STANDARD", "SHARED", 60, new BigDecimal("150.00"),
-                null, "RAW", null, parts, List.of(), List.of(), List.of(), List.of(), null);
+                null, "RAW", null, parts, List.of(),List.of(), List.of(), null);
     }
 
     private static Part partWithSegments(String partId, List<Segment> segments) {

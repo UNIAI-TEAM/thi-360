@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "a96cde4bde84cc9f800b2fe62c0ec19a360f8d9a5caeef784899f97f8997396f",
+  "checkFingerprint" : "fedf3aff228ca03b5e3f7c9eabf417a51f4adbffb02e830a318136f4ff22ea2f",
   "examQuotas" : [ {
     "basis" : "PROMPT",
     "buckets" : [ {
@@ -92,7 +92,6 @@
             "statements" : "n:4"
           },
           "name" : "Đúng/Sai độc lập",
-          "omitted" : false,
           "questionCount" : "n:7",
           "questionType" : "TRUE_FALSE",
           "requiredPointsPerQuestion" : "n:6",
@@ -119,7 +118,6 @@
           } ],
           "id" : "ba5e0000-0000-7000-9000-000000000004",
           "name" : "Bài đọc dùng chung – câu 8–15",
-          "omitted" : false,
           "questionCount" : "n:8",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:6",
@@ -138,7 +136,6 @@
             "leftItems" : "n:4"
           },
           "name" : "Ghép đôi bốn mục",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "MATCHING",
           "requiredPointsPerQuestion" : "n:6",
@@ -152,7 +149,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000006",
           "name" : "Đọc điền một đoạn",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "CLOZE",
           "requiredPointsPerQuestion" : "n:6",
@@ -202,5 +198,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "72ca3d674c61296bf755913e6bf6fa03beb242bb99b1eba1e52229379383f7af"
+  "structureHash" : "7ae6198c99897f67c4049a10f36c9eba600019c22bb0e638565efda420d0c1a8"
 }

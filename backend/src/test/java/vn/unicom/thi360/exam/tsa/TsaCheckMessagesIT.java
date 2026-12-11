@@ -170,7 +170,7 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         conditions.set(0, new ChildCondition(0, 1, List.of(), QuestionType.SINGLE_CHOICE, null, "TH", "Ý chính"));
         QuestionBlock block = new QuestionBlock("tsa-van-set", "Đọc hiểu", QuestionType.QUESTION_SET, 20, 2, 10,
                 null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                conditions, null, null, null, null, null, null, null, null, null, null);
+                conditions, null, null,null, null, null, null, null, null, null);
         UUID examId = TsaStructureFixtures.insertSubjectExam(jdbc, "VAN", 30, BigDecimal.valueOf(20));
         TsaCheckSupport.store(jdbc, mapper, entityManager, examId, TsaCheckSupport.onePart("Tư duy Đọc hiểu",
                 TsaStructureFixtures.readingSection("tsa-van", 20, null, List.of(), List.of(block))));
@@ -215,10 +215,10 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         scienceSet("LY", node, 5, AnswerFormat.DECIMAL, "G12", "TH");
         QuestionBlock ranged = new QuestionBlock("tsa-ly-ranged", "Chùm 1", QuestionType.QUESTION_SET, 9, null, null,
                 null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                null, null, null, null, null, null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
+                null, null, null,null, null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
         QuestionBlock fixed = new QuestionBlock("tsa-ly-fixed", "Chùm 2", QuestionType.QUESTION_SET, null, 1, 5,
                 null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null,null, null, null, null, null, null, null);
         ExamSection section = new ExamSection("tsa-ly", "LY", 14, null, TsaStructureFixtures.scienceDefaultAnswerQuotas(),
                 null, null, List.of(ranged, fixed), List.of(), null, MapidMode.MATRIX,
                 List.of(new MapidRule("src-subject", MapidRuleType.SOURCE, null, List.of(node), null, null, null)),
@@ -349,7 +349,7 @@ class TsaCheckMessagesIT extends AbstractIntegrationTest {
         String id = "tsa-" + subject.toLowerCase(java.util.Locale.ROOT);
         QuestionBlock sets = new QuestionBlock(id + "-set", "Chùm", QuestionType.QUESTION_SET, count, null, null,
                 null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                null, null, null, null, null, null, null, new CountRange(3, 3), new CountRange(4, 5), null, null);
+                null, null, null,null, null, null, new CountRange(3, 3), new CountRange(4, 5), null, null);
         return new ExamSection(id, subject, count, null, TsaStructureFixtures.scienceDefaultAnswerQuotas(), null, null,
                 List.of(sets), List.of(), null, MapidMode.MATRIX,
                 List.of(new MapidRule("src-subject", MapidRuleType.SOURCE, null, sources, null, null, null)),

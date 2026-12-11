@@ -56,8 +56,8 @@ class TestExamSeedComplianceIT extends AbstractIntegrationTest {
                 "EXAM_QUOTA_DEVIATION"));
         // Spec 4.1: V-ACT "chỉ được có cảnh báo DISTRIBUTION_DEVIATION" (REFERENCE tables): the one optional code.
         BASE_EXAMS.put("TEST-VACT-01", Expected.valid().optional("DISTRIBUTION_DEVIATION"));
-        // The template's essay group is omitted: reported as present, and nothing is left to grade by hand.
-        BASE_EXAMS.put("TEST-SPT-01", Expected.valid("OMITTED_GROUPS_PRESENT"));
+        // D-13 (UNI-3254): the template's 3-question essay group is active (null requiredPointsPerQuestion in SQL seed) on scale 7.
+        BASE_EXAMS.put("TEST-SPT-01", Expected.invalid("POINTS_TOTAL_MISMATCH", "MANUAL_GRADING_REQUIRED"));
         BASE_EXAMS.put("TEST-SP2E-01", Expected.valid());
         BASE_EXAMS.put("TEST-SP2E-02", Expected.valid("EXAM_QUOTA_DEVIATION"));
         BASE_EXAMS.put("TEST-SP2E-03", Expected.valid("EXAM_QUOTA_DEVIATION"));

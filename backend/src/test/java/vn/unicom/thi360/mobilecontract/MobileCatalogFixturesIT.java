@@ -324,7 +324,6 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                 List.of(new DetailChoiceGroup("Phần tự chọn", List.of(
                         new DetailChoiceOption("BRANCH", "ANH", "Tiếng Anh", null, null, null, List.of(), List.of(), List.of())))),
                 new DetailScoring("PER_PART", BigDecimal.valueOf(100), null, "RAW"),
-                List.of(),
                 benefits,
                 "EXAM",
                 List.of());
@@ -390,7 +389,6 @@ public class MobileCatalogFixturesIT extends AbstractIntegrationTest {
                 List.of(),
                 List.of(),
                 new DetailScoring("PER_PART", BigDecimal.valueOf(100), null, "RAW"),
-                List.of(),
                 benefits,
                 "BUNDLE",
                 List.of(item1, item2));

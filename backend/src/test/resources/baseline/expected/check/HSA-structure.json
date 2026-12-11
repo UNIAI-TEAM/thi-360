@@ -1005,28 +1005,28 @@
     "totalPoints" : "n:30"
   },
   "units" : [ {
-    "fingerprint" : "6d56b29f98be3686b9e875cb401b69a1d45226a5304627079a811d53be87d513",
+    "fingerprint" : "8e3b46c35126494a3301c2a0658ac4561eae1aa9e1f0aa82b6d6881849693b9f",
     "unit" : "[\"ANH\",[\"s-hsa-anh\"]]"
   }, {
-    "fingerprint" : "d771fcff4e3405d34864c814a141771467a27743a41b9a1404d0c339ba4464d3",
+    "fingerprint" : "14f05aaad249ad5117b862f6da32809cd954c14de63e86cfd52b6483e603bec5",
     "unit" : "[\"DIA\",[\"s-hsa-dia\"]]"
   }, {
-    "fingerprint" : "e5265d2d71f1d03a28bd7738b3926a30e26233075e51d029d6a66ba8457faa3b",
+    "fingerprint" : "536c86dad17c96993fa0fba5b72ed38211c2130a4a2ce146c8913084c2226021",
     "unit" : "[\"HOA\",[\"s-hsa-hoa\"]]"
   }, {
-    "fingerprint" : "95f440a4a6519213cce37ef9489f468069bbf2d478f4f6984067bf4e8f4b1aa5",
+    "fingerprint" : "d6b53abbfed4a9fa217fa79e27439bf48c8ac0b2b552d1f3f73684610933fc96",
     "unit" : "[\"LY\",[\"s-hsa-ly\"]]"
   }, {
-    "fingerprint" : "9baec114a8903e87845895cb99872eed7b05fc8c0a4e290578810a962cdfb29a",
+    "fingerprint" : "c25c0a8ab92829d881ea2aae4d8a263f43e89ff56d37739dfed9d4852066a267",
     "unit" : "[\"SINH\",[\"s-hsa-sinh\"]]"
   }, {
-    "fingerprint" : "f70cb4713c410f4943e53b0531a87ff76f4e355618bd17c20825de22ef958871",
+    "fingerprint" : "c352c477c9212062ed02bcdc59460fa973c80796d17c3e75f43ed735f7001f72",
     "unit" : "[\"SU\",[\"s-hsa-su\"]]"
   }, {
-    "fingerprint" : "bbd77f7f0924e0c7319fd8ac6ea6cea1b281505e7f5a0c5668b67eef1ba4d310",
+    "fingerprint" : "b6b0ea2833af7c83847a5e9c737e95b525027ba522f23dbc905c93d3e91f06a1",
     "unit" : "[\"TOAN\",[\"s-hsa-toan\"]]"
   }, {
-    "fingerprint" : "030cb55b866f62382eb0e535e6698eaaac8ddc3bf907769cfc5b2ee45160bcb8",
+    "fingerprint" : "8305d1167bf5f21bf638c67589a8a74ebf4ae6f6adffce7d1db9789d2387be1c",
     "unit" : "[\"VAN\",[\"s-hsa-van\"]]"
   } ]
 }

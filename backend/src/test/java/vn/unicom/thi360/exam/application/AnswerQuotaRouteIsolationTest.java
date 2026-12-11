@@ -82,8 +82,7 @@ class AnswerQuotaRouteIsolationTest {
                 new AnswerQuota(QuestionType.TRUE_FALSE, new BigDecimal("17.5")),
                 new AnswerQuota(QuestionType.MATCHING, BigDecimal.valueOf(5))));
         var block = new QuestionBlock("b", "Nhóm", null, 40, null, null,
-                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,
-                false, null, null);
+                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
         var section = new ExamSection("toan", "TOAN", 40, null, quotas, null, null, List.of(block));
         var doc = new ExamStructureDocument(List.of(new ExamPart("p", 1, "Toán", 55, 40, 40, 40,
                 null, BigDecimal.valueOf(40), List.of(section), List.of())));
@@ -162,8 +161,7 @@ class AnswerQuotaRouteIsolationTest {
                 new AnswerQuota(QuestionType.TRUE_FALSE, new BigDecimal("17.5")),
                 new AnswerQuota(QuestionType.MATCHING, BigDecimal.valueOf(5))));
         var block = new QuestionBlock("b", "Nhóm", null, 40, null, null,
-                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,
-                false, null, null);
+                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
         var section = new ExamSection("toan", "TOAN", 40, null, quotas, null, null, List.of(block));
         var doc = new ExamStructureDocument(List.of(new ExamPart("p", 1, "Toán", 55, 40, 40, 40,
                 null, BigDecimal.valueOf(40), List.of(section), List.of())));
@@ -273,8 +271,7 @@ class AnswerQuotaRouteIsolationTest {
                 new AnswerQuota(QuestionType.SINGLE_CHOICE, BigDecimal.valueOf(v1)),
                 new AnswerQuota(secondType, BigDecimal.valueOf(v2))));
         var block = new QuestionBlock("b", "Nhóm", null, 10, null, null,
-                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,
-                false, null, null);
+                null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
         var section = new ExamSection(sectionId, "TOAN", 10, null, quotas, null, null, List.of(block));
         var part = new ExamPart("p", 1, "Phần 1", 30, 10, 10, 10, null, BigDecimal.valueOf(10),
                 List.of(section), List.of());

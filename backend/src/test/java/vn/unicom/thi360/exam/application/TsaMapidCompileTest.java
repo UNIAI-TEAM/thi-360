@@ -272,8 +272,7 @@ class TsaMapidCompileTest {
 
     private static QuestionBlock singleBlock(String id, int count) {
         return new QuestionBlock(id, id, QuestionType.SINGLE_CHOICE, count, null, null, null, null, null, null,
-                false, BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
-                false, List.of(), null);
+                false, BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null);
     }
 
     private static ExamStructureDocument document(ExamSection section) {

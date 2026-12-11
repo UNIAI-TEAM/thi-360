@@ -119,191 +119,46 @@ class LiteratureScaleTest {
         assertThat(LiteratureScale.change(exam("90"), "HSA", document(before), document(after), null)).isEqualByComparingTo("1");
     }
 
-    /** ES-D-9 (T-1): BCA, Phần 1 chỉ có Văn một dòng tự luận 25 điểm; lược dòng duy nhất thì thang giữ 25, không về 0. */
     @Test
-    void theScaleIsNotBroughtDownToZeroWhenTheOnlyRowIsOmitted() throws Exception {
-        ObjectNode before = essays(1);
-        ObjectNode after = omit(before, 0, true);
-        assertThat(LiteratureScale.change(exam("25"), "BCA", document(before), document(after), null)).isZero();
-        assertThat(LiteratureScale.change(exam("25"), "BCA", document(after), document(before), null))
-                .as("bật lại khi đang lệch: không cộng").isZero();
-    }
-
-    /** ES-D-10 (R2-14): phần hai dòng 25 điểm; bật, tắt theo thứ tự nào, lưu lúc nào thang cũng giữ 50, như web. */
-    @Test
-    void twoRowsOmittedThenTurnedBackOnGiveTheSameScaleAsTheWeb() throws Exception {
-        int[][] orders = {{0, 1, 0, 1}, {0, 1, 1, 0}};
-        for (int[] order : orders) {
-            assertThat(scales(order, true)).as("lưu từng bước").containsExactly("50", "50", "50", "50");
-            assertThat(scales(order, false)).as("một lần lưu").containsExactly("50", "50", "50", "50");
-        }
-    }
-
-    /** ES-D-10: only the rows counted on both sides move the scale. */
-    @Test
-    void rowsOmittedOnEitherSideMoveNothingWhileOthersDo() throws Exception {
+    void addingAndRemovingEssayRowsMovesTheScaleWhenMatched() throws Exception {
         ObjectNode two = essays(2);
-        assertThat(change("50", two, omit(two, 0, true))).isZero();
-        assertThat(change("50", two, addEssay(omit(two, 0, true), 30))).isEqualByComparingTo("30");
-        ObjectNode edited = omit(two, 0, true);
+        assertThat(change("50", two, addEssay(two, 30))).isEqualByComparingTo("30");
+        ObjectNode edited = two.deepCopy();
         ((ObjectNode) edited.at("/parts/0/sections/0/blocks/0")).put("requiredPointsPerQuestion", 30);
-        assertThat(change("50", two, edited)).as("edited and omitted at once").isZero();
-        ObjectNode off = omit(addEssay(two, 7), 2, true);
-        assertThat(change("50", off, omit(off, 2, false))).as("outside the scale and turned back on").isZero();
-        ObjectNode unset = omit(off, 2, false);
-        ((ObjectNode) unset.at("/parts/0/sections/0/blocks/2")).remove("requiredPointsPerQuestion");
-        assertThat(change("50", off, addEssay(unset, 10))).as("no points on the row turned on").isEqualByComparingTo("10");
-        ObjectNode swapped = omit(off, 2, false);
-        ((ArrayNode) swapped.at("/parts/0/sections/0/blocks")).remove(1);
-        ((ArrayNode) swapped.at("/parts/0/sections/0/blocks")).remove(0);
-        assertThat(change("50", off, swapped)).as("the scale is not brought down to zero").isZero();
+        assertThat(change("50", two, edited)).as("edited essay points").isEqualByComparingTo("5");
+        ObjectNode removedAll = essays(1);
+        ((ArrayNode) removedAll.at("/parts/0/sections/0/blocks")).remove(0);
+        assertThat(change("25", essays(1), removedAll)).as("scale is not brought down to zero").isZero();
     }
 
-    /**
-     * ES-D-11: the web takes the questions of an omitted row out of the section, so the remainder stays and nothing
-     * moves. A caller that leaves the section count alone gives the remainder more questions: that is an edit.
-     */
     @Test
-    void theRemainderOfAnOmittedRowMovesNothing() throws Exception {
+    void remainderRowAndSectionCountChangesMoveScaleAccordingly() throws Exception {
         ObjectNode before = essays(2);
         ObjectNode section = (ObjectNode) before.at("/parts/0/sections/0");
         section.put("questionCount", 4);
         ((ObjectNode) section.at("/blocks/1")).put("questionType", "SINGLE_CHOICE").remove("questionCount");
-        assertThat(change("100", before, questions(omit(before, 0, true), 3))).as("as the web sends it").isZero();
-        assertThat(change("100", before, omit(before, 0, true))).as("section count left alone").isEqualByComparingTo("25");
+        assertThat(change("100", before, questions(before, 3))).as("section shrinks by 1").isEqualByComparingTo("-25");
+        assertThat(change("100", before, questions(before, 5))).as("section grows by 1").isEqualByComparingTo("25");
     }
 
-    /** T-6, ES-D-11: a row that came to take the remainder in the same edit does not take those of the omitted row. */
-    @Test
-    void aRowTurnedIntoTheRemainderInTheSameEditMovesNothing() throws Exception {
-        ObjectNode before = addEssay(addEssay(essays(1), 2), 4);
-        ((ObjectNode) before.at("/parts/0/sections/0")).put("questionCount", 3);
-        ((ObjectNode) before.at("/parts/0/sections/0/blocks/1")).put("questionType", "SINGLE_CHOICE");
-        ObjectNode rest = before.deepCopy();
-        ((ObjectNode) rest.at("/parts/0/sections/0/blocks/1")).remove("questionCount");
-        assertThat(change("31", before, rest)).isZero();
-        ObjectNode off = omit(rest, 2, true);
-        assertThat(change("31", before, questions(off, 2))).as("as the web sends it, in either order").isZero();
-        assertThat(change("31", before, off)).as("section count left alone: two questions of 2").isEqualByComparingTo("2");
-        ObjectNode stored = questions(off, 2);
-        assertThat(change("31", stored, questions(omit(stored, 2, false), 3))).as("turned back on after the save").isZero();
-    }
-
-    /**
-     * ES-D-11, the rows of 5 x 0.8, 3 x 1, 1 x 2, 1 x 4: X edits b, gives p the remainder and omits v; Y omits v, gives
-     * p the remainder and edits b. They differ in the section count only.
-     */
-    @Test
-    void theOrderOfAnEditAndASwitchIsToldByTheSectionCount() throws Exception {
-        ObjectNode before = thptqg(3, 1, false, 10);
-        assertThat(scaleOf("13", before, thptqg(2, null, true, 8))).as("X").isEqualByComparingTo("12");
-        assertThat(scaleOf("13", before, thptqg(2, null, true, 9))).as("Y").isEqualByComparingTo("14");
-    }
-
-    /** ES-D-11, siblings of T-6: the row stops or starts taking the remainder in the same edit as the switch. */
-    @Test
-    void aRowThatStopsOrStartsTakingTheRemainderBesideASwitchMovesNothing() throws Exception {
-        ObjectNode rest = thptqg(3, null, false, 10);
-        assertThat(scaleOf("13", rest, thptqg(3, 1, true, 9))).as("no remainder any more, omitted").isEqualByComparingTo("13");
-        ObjectNode off = thptqg(3, 1, true, 9);
-        assertThat(scaleOf("9", off, thptqg(3, null, false, 10))).as("turned on, remainder").isEqualByComparingTo("9");
-        assertThat(scaleOf("9", off, thptqg(3, null, true, 9))).as("and omitted again").isEqualByComparingTo("9");
-    }
-
-    /** ES-D-11, known limit: saved before it with the section count left alone; turned back on it adds the row's question. */
-    @Test
-    void anOmissionSavedBeforeTheSectionCountFollowedIsNotConverted() throws Exception {
-        ObjectNode old = thptqg(3, null, true, 10);
-        assertThat(scaleOf("13", old, thptqg(3, null, false, 11))).as("as the web sends it").isEqualByComparingTo("13");
-    }
-
-    /**
-     * R2-21: the row that takes the remainder leaves its questions in the section count when it is omitted, so it counts
-     * on both sides as if it were not; only real edits move the scale, in one save or over many.
-     */
-    @Test
-    void omittingTheRemainderRowItselfMovesNothingWhateverElseIsEdited() throws Exception {
-        ObjectNode saved = thptqg(3, null, false, 10);
-        ObjectNode off = omit(saved, 2, true);
-        assertThat(scaleOf("13", saved, off)).as("off").isEqualByComparingTo("13");
-        assertThat(scaleOf("13", off, saved)).as("saved, on").isEqualByComparingTo("13");
-        ObjectNode edited = omit(thptqg(2, null, false, 10), 2, true);
-        assertThat(scaleOf("13", saved, edited)).as("b edited: p has 2, then off").isEqualByComparingTo("14");
-        assertThat(scaleOf("13", edited, thptqg(2, null, false, 10))).as("saved, on").isEqualByComparingTo("13");
-        assertThat(scaleOf("13", saved, omit(thptqg(2, null, false, 9), 2, true))).as("off, b edited").isEqualByComparingTo("12");
-        assertThat(scaleOf("13", saved, omit(thptqg(3, null, true, 9), 2, true))).as("off beside another").isEqualByComparingTo("13");
-        assertThat(scaleOf("13", thptqg(3, 1, false, 10), off)).as("made the remainder, off").isEqualByComparingTo("13");
-        assertThat(scaleOf("13", omit(thptqg(3, 1, false, 9), 2, true), saved)).as("saved off, made the remainder, on")
-                .isEqualByComparingTo("13");
-        ObjectNode copy = edited.deepCopy();
-        for (int i = 0; i < 4; i++) ((ObjectNode) copy.at("/parts/0/sections/0/blocks/" + i)).put("id", "copy" + i);
-        assertThat(scaleOf("13", saved, copy)).as("ids of a copy").isEqualByComparingTo("14");
-    }
-
-    /** R2-21: without its questions in the section count what the omitted row would take cannot be told. */
-    @Test
-    void anOmittedRemainderRowWithNothingLeftForIt() throws Exception {
-        ObjectNode saved = thptqg(3, null, false, 10);
-        assertThat(scaleOf("13", saved, omit(thptqg(3, null, false, 9), 2, true))).as("taken out").isEqualByComparingTo("13");
-        assertThat(scaleOf("13", saved, omit(thptqg(20, null, false, 10), 2, true))).as("others are over").isEqualByComparingTo("13");
-        ObjectNode none = omit(thptqg(3, null, false, 9), 2, true);
-        assertThat(scaleOf("11", none, omit(thptqg(4, null, false, 10), 2, true))).as("saved like that: other rows move it")
-                .isEqualByComparingTo("12");
-    }
-
-    /** ES-D-8 after ES-D-10: a saved omission leaves the scale off, so later edits leave it alone until it matches. */
-    @Test
-    void afterASavedOmissionTheScaleWaitsUntilItMatchesAgain() throws Exception {
-        ObjectNode off = omit(essays(2), 0, true);
-        assertThat(change("50", off, addEssay(off, 30))).isZero();
-        ObjectNode added = addEssay(off, 30);
-        assertThat(change("55", added, addEssay(added, 10))).as("corrected by hand").isEqualByComparingTo("10");
-        ObjectNode on = omit(off, 0, false);
-        assertThat(change("50", on, addEssay(on, 10))).as("turned back on").isEqualByComparingTo("10");
-        ObjectNode same = addEssay(off, 25);
-        assertThat(change("50", same, addEssay(same, 10))).as("equal by chance").isEqualByComparingTo("10");
-        ObjectNode three = omit(essays(3), 0, true);
-        ObjectNode removed = three.deepCopy();
-        ((ArrayNode) removed.at("/parts/0/sections/0/blocks")).remove(1);
-        assertThat(change("75", three, removed)).isZero();
-    }
-
-    /** R2-13: what the rows, the switch and the scale rule left behind is no edit of the points of the part. */
     @Test
     void pointsThatFollowTheRowsAreNotKeptAsAnEdit() throws Exception {
-        ObjectNode off = omit(essays(2), 0, true);
-        assertThat(keptPoints(off, 50)).as("omitted").isEqualByComparingTo("50");
-        assertThat(keptPoints(omit(off, 1, true), 50)).as("all omitted").isEqualByComparingTo("50");
-        assertThat(keptPoints(addEssay(off, 30), 80)).as("omitted and added in one save").isEqualByComparingTo("50");
-        assertThat(keptPoints(addEssay(off, 30), 50)).as("omitted, saved, added").isEqualByComparingTo("50");
-        assertThat(keptPoints(addEssay(off, 25), 50)).as("omitted, saved, added, equal by chance").isEqualByComparingTo("50");
-        assertThat(keptPoints(addEssay(off, 30), 55)).as("corrected by hand").isEqualByComparingTo("50");
-        assertThat(keptPoints(addEssay(essays(2), 30), 50)).as("omitted, saved, added, saved, turned back on")
-                .isEqualByComparingTo("50");
         assertThat(keptPoints(addEssay(essays(2), 30), 80)).as("added").isEqualByComparingTo("50");
-        ObjectNode copy = addEssay(off, 30);
+        ObjectNode copy = addEssay(essays(2), 30);
         for (int i = 0; i < 3; i++) ((ObjectNode) copy.at("/parts/0/sections/0/blocks/" + i)).put("id", "copy" + i);
         assertThat(keptPoints(copy, 80)).as("a copy has its own ids").isEqualByComparingTo("50");
     }
 
     @Test
     void typedPointsOfAPartThatDoesNotMatchItsRowsAreKeptAsTheyAre() throws Exception {
-        assertThat(keptPoints(omit(essays(2), 0, true), 20)).isEqualByComparingTo("20");
         assertThat(keptPoints(addEssay(essays(2), 30), 60)).isEqualByComparingTo("60");
-        // Known limit: added (80), saved, omitted, saved, added again: nothing tells 80 from a number typed by hand.
-        assertThat(keptPoints(addEssay(addEssay(omit(essays(2), 0, true), 30), 10), 80)).isEqualByComparingTo("80");
     }
 
     @Test
-    void theScaleOfALinearExamIsTakenBackWhateverWasOmitted() throws Exception {
+    void theScaleOfALinearExamIsTakenBackOnReload() throws Exception {
         ObjectNode two = essays(2);
-        ObjectNode off = omit(two, 0, true);
-        assertThat(reloadEssays("50", off)).as("omitted").isZero();
-        assertThat(reloadEssays("80", addEssay(off, 30))).as("omitted and added in one save").isEqualByComparingTo("-30");
-        assertThat(reloadEssays("50", addEssay(off, 30))).as("omitted, saved, added").isZero();
-        assertThat(reloadEssays("55", addEssay(off, 30))).as("corrected by hand").isEqualByComparingTo("-5");
-        assertThat(reloadEssays("50", addEssay(two, 30))).as("turned back on").isZero();
-        assertThat(reloadEssays("60", addEssay(off, 30))).as("typed by hand").isZero();
+        assertThat(reloadEssays("80", addEssay(two, 30))).as("added essay row").isEqualByComparingTo("-30");
+        assertThat(reloadEssays("60", addEssay(two, 30))).as("typed by hand").isZero();
     }
 
     private static BigDecimal change(String scale, ObjectNode before, ObjectNode after) throws Exception {
@@ -321,26 +176,6 @@ class LiteratureScaleTest {
         ExamStructureDocument template = read(essays(2));
         var changes = ExamOverview.changes(read(edited), template, true);
         return ExamOverview.applyChanges(template, ExamOverview.presentIn(template, changes)).parts().getFirst().maxPoints();
-    }
-
-    private static BigDecimal scaleOf(String scale, ObjectNode before, ObjectNode after) throws Exception {
-        return new BigDecimal(scale).add(LiteratureScale.change(exam(scale), "THPTQG", read(before), read(after), null));
-    }
-
-    private ObjectNode thptqg(int b, Integer p, boolean omitted, int questions) {
-        ObjectNode tree = mapper.createObjectNode();
-        ObjectNode part = tree.putArray("parts").addObject().put("id", "p1").put("order", 1).put("questionCount", questions)
-                .put("questionCountOnPaper", questions).put("maxPoints", 13);
-        ArrayNode blocks = part.putArray("sections").addObject().put("id", "s1").put("subjectCode", "VAN")
-                .put("questionCount", questions).putArray("blocks");
-        blocks.addObject().put("id", "a").put("questionType", "QUESTION_SET").put("setCount", 1).put("setSize", 5)
-                .put("questionCount", 5).put("requiredPointsPerQuestion", new BigDecimal("0.8"));
-        blocks.addObject().put("id", "b").put("questionType", "SINGLE_CHOICE").put("questionCount", b)
-                .put("requiredPointsPerQuestion", 1);
-        blocks.addObject().put("id", "p").put("questionType", "ESSAY").put("questionCount", p).put("requiredPointsPerQuestion", 2);
-        blocks.addObject().put("id", "v").put("questionType", "ESSAY").put("questionCount", 1)
-                .put("requiredPointsPerQuestion", 4).put("omitted", omitted);
-        return tree;
     }
 
     private static ObjectNode questions(ObjectNode tree, int count) {
@@ -362,26 +197,6 @@ class LiteratureScaleTest {
         return new ObjectMapper().readValue(tree.toString(), ExamStructureDocument.class);
     }
 
-    /** Thang sau mỗi bước (lược hai bước đầu, bật lại hai bước sau); {@code saveEachStep} = lưu sau mỗi bước. */
-    private List<String> scales(int[] rows, boolean saveEachStep) throws Exception {
-        ObjectNode stored = essays(2);
-        Exam exam = exam("50");
-        ObjectNode now = stored;
-        List<String> seen = new java.util.ArrayList<>();
-        for (int step = 0; step < rows.length; step++) {
-            now = omit(now, rows[step], step < 2);
-            BigDecimal change = LiteratureScale.change(exam, "BCA", document(stored), document(now), null);
-            if (saveEachStep) {
-                exam.shiftScale(change);
-                stored = now;
-                seen.add(exam.getReferenceMax().stripTrailingZeros().toPlainString());
-            } else {
-                seen.add(exam.getReferenceMax().add(change).stripTrailingZeros().toPlainString());
-            }
-        }
-        return seen;
-    }
-
     private ObjectNode essays(int rows) {
         ObjectNode tree = mapper.createObjectNode();
         ObjectNode part = tree.putArray("parts").addObject().put("id", "p1").put("order", 1).put("questionCount", rows)
@@ -392,12 +207,6 @@ class LiteratureScaleTest {
             blocks.addObject().put("id", "e" + i).put("templateGroupCode", "T" + i).put("questionType", "ESSAY").put("questionCount", 1).put("requiredPointsPerQuestion", 25);
         }
         return tree;
-    }
-
-    private static ObjectNode omit(ObjectNode tree, int row, boolean omitted) {
-        ObjectNode copy = tree.deepCopy();
-        ((ObjectNode) copy.at("/parts/0/sections/0/blocks/" + row)).put("omitted", omitted);
-        return copy;
     }
 
     private ExamStructureDocument keep(ObjectNode current, ObjectNode loaded) throws Exception {

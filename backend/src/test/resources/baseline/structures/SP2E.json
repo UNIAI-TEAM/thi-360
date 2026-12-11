@@ -37,7 +37,6 @@
               "questionType": "SINGLE_CHOICE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 2,
               "requiredPointsPerQuestion": 0.25
             },
@@ -47,7 +46,6 @@
               "questionType": "MULTIPLE_CHOICE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 2,
               "requiredPointsPerQuestion": 0.25,
               "expectedScoring": {
@@ -89,7 +87,6 @@
               "questionType": "TRUE_FALSE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 3,
               "requiredPointsPerQuestion": 0.8,
               "expectedScoring": {
@@ -134,7 +131,6 @@
               "questionType": "SHORT_ANSWER",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 3,
               "requiredPointsPerQuestion": 0.2
             }

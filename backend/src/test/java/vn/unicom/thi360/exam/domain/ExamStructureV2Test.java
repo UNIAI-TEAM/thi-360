@@ -62,12 +62,17 @@ class ExamStructureV2Test {
     }
 
     @Test
-    void rejectsOutOfRangeSlotsAndOmittedNonEssay() {
+    void rejectsOutOfRangeSlotsAndIgnoresLegacyOmittedProperty() {
         for (int index : List.of(0, 3)) {
             assertInvalid(document(block(QuestionType.QUESTION_SET, false,
                     List.of(new BlockSlot(index, null, List.of())), List.of())));
         }
-        assertInvalid(document(block(QuestionType.SINGLE_CHOICE, true, List.of(), List.of())));
+        ExamStructureDocument parsed = codec.read("""
+                {"parts":[{"id":"p","sections":[{"id":"s","subjectCode":"MATH","blocks":[
+                {"id":"b","questionType":"ESSAY","questionCount":1,"omitted":true}]}]}]}
+                """);
+        ExamStructureValidator.validate(parsed);
+        assertThat(codec.write(parsed).toString()).doesNotContain("omitted");
     }
 
     @Test
@@ -138,7 +143,7 @@ class ExamStructureV2Test {
             List<TopicQuota> quotas) {
         return new QuestionBlock("b", "block", type, null, 2, 1, null, null, null, null, false,
                 null, List.of(), null, true, false, slots, List.of(new ChildCondition(1, 1, List.of())),
-                new ItemShape(4, null, null), List.of("INTEGER"), omitted, quotas, null);
+                new ItemShape(4, null, null), List.of("INTEGER"),quotas, null);
     }
 
     private static ExamStructureDocument document(QuestionBlock block) {

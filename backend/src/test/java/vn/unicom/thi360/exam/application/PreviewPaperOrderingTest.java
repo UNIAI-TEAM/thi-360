@@ -53,7 +53,7 @@ class PreviewPaperOrderingTest {
         var unshuffledBlock = new vn.unicom.thi360.exam.domain.QuestionBlock("b1", "G1",
                 vn.unicom.thi360.questionbank.spi.QuestionType.SINGLE_CHOICE, 5, null, null, null, null,
                 null, null, false, null, List.of(), null, false, false, List.of(), List.of(), null,
-                List.of(), false, List.of(), null);
+                List.of(),List.of(), null);
         var mixedSection = new vn.unicom.thi360.exam.domain.ExamSection("sec-mixed", "MATH", 5, null, null, null, null,
                 List.of(unshuffledBlock), List.of(), null, null, null, true);
         var document = new ExamStructureDocument(List.of(new vn.unicom.thi360.exam.domain.ExamPart(

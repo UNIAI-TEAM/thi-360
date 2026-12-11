@@ -197,10 +197,10 @@ class ExamStructureFieldChainIT extends AbstractIntegrationTest {
     private static ExamStructureDocument structure() {
         QuestionBlock set = new QuestionBlock(UUID.randomUUID().toString(), "Bài đọc dùng chung",
                 QuestionType.QUESTION_SET, null, 1, 8, null, null, null, null, false, new BigDecimal("6"),
-                List.of(), null, true, false, List.of(), CONDITIONS, BLOCK_SHAPE, List.of(), false, List.of(), null);
+                List.of(), null, true, false, List.of(), CONDITIONS, BLOCK_SHAPE, List.of(),List.of(), null);
         QuestionBlock single = new QuestionBlock(UUID.randomUUID().toString(), "Câu đơn", QuestionType.SINGLE_CHOICE,
                 7, null, null, null, null, null, null, false, null, List.of(), null, true, false, List.of(),
-                List.of(), null, List.of(), false, List.of(), null);
+                List.of(), null, List.of(),List.of(), null);
         ExamSection listening = new ExamSection(UUID.randomUUID().toString(), "TOAN", 8, null, null, null, null,
                 List.of(set), List.of(), AudioRequirement.REQUIRED);
         ExamSection reading = new ExamSection(UUID.randomUUID().toString(), "TOAN", 7, null, null, null, null,

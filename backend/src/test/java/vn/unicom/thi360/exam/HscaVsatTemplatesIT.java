@@ -126,9 +126,9 @@ class HscaVsatTemplatesIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void hscaLiteratureIsTwentyQuestionsInThreeSetsAndKeepsTheWritingPartsOmittedAndLocked() {
+    void hscaLiteratureIsTwentyTwoQuestionsWithActiveWritingParts() {
         JsonNode template = template("HSCA_SUBJECT_VAN");
-        assertThat(totals(template).questions).isEqualTo(20);
+        assertThat(totals(template).questions).isEqualTo(22);
         assertThat(totals(template).points).isEqualByComparingTo("20");
         assertThat(template.path("maxScore").decimalValue()).isEqualByComparingTo("20");
         assertThat(template.hasNonNull("durationMinutes")).isFalse();
@@ -151,12 +151,12 @@ class HscaVsatTemplatesIT extends AbstractIntegrationTest {
         });
         for (int i : new int[] {1, 2}) {
             JsonNode part = parts.get(i);
-            assertThat(part.path("questionCount").asInt()).isZero();
-            assertThat(part.hasNonNull("maxPoints")).as("an omitted part declares no maxPoints").isFalse();
+            assertThat(part.path("questionCount").asInt()).isEqualTo(1);
+            assertThat(part.hasNonNull("maxPoints")).isFalse();
             JsonNode writing = part.path("sections").get(0).path("blocks");
             assertThat(writing).hasSize(1);
             assertThat(writing.get(0).path("questionType").asText()).isEqualTo("ESSAY");
-            assertThat(writing.get(0).path("omitted").asBoolean()).isTrue();
+            assertThat(writing.get(0).has("omitted")).isFalse();
         }
     }
 
@@ -239,26 +239,26 @@ class HscaVsatTemplatesIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void vsatLiteratureIsTwentyQuestionsSixtyTwoPromptsAndTheWritingPartIsStoredOmittedAndLocked() {
+    void vsatLiteratureIsTwentyOneQuestionsSixtyThreePromptsWithActiveWritingPart() {
         JsonNode template = template("VSAT_SUBJECT_VAN");
         Totals totals = totals(template);
-        assertThat(totals.questions).isEqualTo(20);
-        assertThat(totals.commands).isEqualTo(62);
-        assertThat(totals.points).isEqualByComparingTo("120");
-        assertThat(template.path("maxScore").decimalValue()).isEqualByComparingTo("120");
+        assertThat(totals.questions).isEqualTo(21);
+        assertThat(totals.commands).isEqualTo(63);
+        assertThat(totals.points).isEqualByComparingTo("150");
+        assertThat(template.path("maxScore").decimalValue()).isEqualByComparingTo("150");
         assertThat(template.hasNonNull("durationMinutes")).as("the duration is entered at creation (Q-35)").isFalse();
         assertThat(template.has("omittedLocked")).isFalse();
         assertThat(template.has("fixedBlockCounts")).isFalse();
         JsonNode parts = template.path("structure").path("parts");
         assertThat(parts).hasSize(4);
         JsonNode writing = parts.get(3);
-        assertThat(writing.path("questionCount").asInt()).isZero();
-        assertThat(writing.path("questionCountOnPaper").asInt()).isZero();
-        assertThat(writing.hasNonNull("maxPoints")).as("H49: the writing part declares no maxPoints").isFalse();
+        assertThat(writing.path("questionCount").asInt()).isEqualTo(1);
+        assertThat(writing.path("questionCountOnPaper").asInt()).isEqualTo(1);
+        assertThat(writing.path("maxPoints").decimalValue()).isEqualByComparingTo("30");
         JsonNode blocks = writing.path("sections").get(0).path("blocks");
         assertThat(blocks).hasSize(1);
         assertThat(blocks.get(0).path("questionType").asText()).isEqualTo("ESSAY");
-        assertThat(blocks.get(0).path("omitted").asBoolean()).isTrue();
+        assertThat(blocks.get(0).has("omitted")).isFalse();
         assertThat(blocks.get(0).path("questionCount").asInt()).isEqualTo(1);
         assertThat(blocks.get(0).path("requiredPointsPerQuestion").decimalValue()).isEqualByComparingTo("30");
         JsonNode poems = parts.get(1).path("sections").get(0).path("blocks").get(0);
@@ -306,8 +306,9 @@ class HscaVsatTemplatesIT extends AbstractIntegrationTest {
             assertQuota(quotas.get(next++), "DIFFICULTY", "PROMPT", List.of("NB", "TH", "VD"), row.levels, code);
             assertThat(quotas).as(code + " no grade table for a subject without grades").hasSize(next);
             assertThat(java.util.Arrays.stream(row.levels).sum()).as(code + " denominator").isEqualTo(row.total);
-            assertThat(totals(template(code)).commands).as(code + " denominator is the template's prompts")
-                    .isEqualTo(row.total);
+            int expectedCommands = "VAN".equals(row.subject) ? row.total + 1 : row.total;
+            assertThat(totals(template(code)).commands).as(code + " prompts")
+                    .isEqualTo(expectedCommands);
         }
         assertStrands("VSAT_SUBJECT_VAN", List.of(16, 16, 15, 12, 3), 62);
         assertStrands("VSAT_SUBJECT_DIA", List.of(26, 17, 8, 10, 6), 67);
@@ -383,13 +384,12 @@ class HscaVsatTemplatesIT extends AbstractIntegrationTest {
 
     private record Totals(int questions, int commands, BigDecimal points) {}
 
-    /** Questions, prompts and points of the blocks that are not omitted, as the exam check counts them. */
+    /** Questions, prompts and points of every block, as the exam check counts them. */
     private static Totals totals(JsonNode node) {
         int questions = 0;
         int commands = 0;
         BigDecimal points = BigDecimal.ZERO;
         for (JsonNode block : blocks(node)) {
-            if (block.path("omitted").asBoolean(false)) continue;
             int count = block.path("questionCount").asInt();
             String type = block.path("questionType").asText();
             int perQuestion = "TRUE_FALSE".equals(type) ? block.path("itemShape").path("statements").asInt(1)

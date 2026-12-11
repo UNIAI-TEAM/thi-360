@@ -131,21 +131,21 @@ public final class TsaStructureFixtures {
 
     public static QuestionBlock singleBlock(String id, String name, QuestionType type, int count) {
         return new QuestionBlock(id, name, type, count, null, null, null, null, null, null, null,
-                BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null,
+                BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null,
                 null, null, null, null, null);
     }
 
     public static QuestionBlock percentBlock(String id, String name, QuestionType type, BigDecimal questionPercent,
             BlockMatrix matrix, ItemShape itemShape) {
         return new QuestionBlock(id, name, type, null, null, null, null, matrix, null, null, null,
-                BigDecimal.ONE, null, null, null, null, null, null, itemShape, null, null, null, null,
+                BigDecimal.ONE, null, null, null, null, null, null, itemShape, null,null, null,
                 questionPercent, null, null, null, null);
     }
 
     public static QuestionBlock positionBlock(String id, String name, QuestionType type, String topicLabel,
             ItemShape itemShape) {
         return new QuestionBlock(id, name, type, 1, null, null, null, null, null, null, null,
-                BigDecimal.ONE, null, null, null, null, null, null, itemShape, null, null, null, null,
+                BigDecimal.ONE, null, null, null, null, null, null, itemShape, null,null, null,
                 null, null, null, Boolean.TRUE, topicLabel);
     }
 
@@ -182,13 +182,13 @@ public final class TsaStructureFixtures {
         List<ChildCondition> conditions = setSize == 10 ? readingChildConditions() : List.of();
         return new QuestionBlock(id, name, QuestionType.QUESTION_SET, setCount * setSize, setCount, setSize,
                 null, null, uniformChild, null, null, BigDecimal.ONE, null, null, null, null, null,
-                conditions, null, null, null, null, null, null, null, null, null, null);
+                conditions, null, null,null, null, null, null, null, null, null);
     }
 
     public static QuestionBlock scienceRangedSetBlock(String id, String name, int totalQuestions) {
         return new QuestionBlock(id, name, QuestionType.QUESTION_SET, totalQuestions, null, null,
                 null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                null, null, null, null, null, null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
+                null, null, null,null, null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
     }
 
     public static AnswerQuotas scienceDefaultAnswerQuotas() {

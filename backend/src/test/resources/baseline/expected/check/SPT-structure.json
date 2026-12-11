@@ -6,36 +6,8 @@
       "status" : "PASS"
     }, {
       "group" : "STRUCTURE",
-      "issues" : [ {
-        "affectedCodes" : [ ],
-        "answerType" : null,
-        "available" : null,
-        "blockId" : "b-spt-essay",
-        "blockName" : "Tự luận – tạm bỏ qua",
-        "code" : "OMITTED_GROUPS_PRESENT",
-        "competencyCode" : null,
-        "difficultyCode" : null,
-        "dimension" : null,
-        "excludedPoints" : null,
-        "gradeCode" : null,
-        "group" : "STRUCTURE",
-        "key" : "OMITTED_GROUPS_PRESENT|b-spt-essay|||||||",
-        "location" : {
-          "blockId" : "b-spt-essay",
-          "partId" : "p-spt-3",
-          "sectionId" : "s-spt-3"
-        },
-        "optionId" : null,
-        "partId" : "p-spt-3",
-        "partName" : "Phần III · Trả lời ngắn",
-        "questionCodes" : null,
-        "required" : null,
-        "sectionId" : "s-spt-3",
-        "severity" : "WARNING",
-        "subjectCode" : "TOAN",
-        "subjectCount" : null
-      } ],
-      "status" : "WARN"
+      "issues" : [ ],
+      "status" : "PASS"
     }, {
       "group" : "MATRIX",
       "issues" : [ ],
@@ -62,7 +34,7 @@
       "status" : "PASS"
     } ],
     "invalidReason" : null,
-    "issueCount" : "n:1",
+    "issueCount" : "n:0",
     "maxScore" : "n:4",
     "partCount" : "n:3",
     "paths" : [ {
@@ -136,35 +108,7 @@
         "subjectCode" : "TOAN"
       } ],
       "choices" : [ ],
-      "issues" : [ {
-        "affectedCodes" : [ ],
-        "answerType" : null,
-        "available" : null,
-        "blockId" : "b-spt-essay",
-        "blockName" : "Tự luận – tạm bỏ qua",
-        "code" : "OMITTED_GROUPS_PRESENT",
-        "competencyCode" : null,
-        "difficultyCode" : null,
-        "dimension" : null,
-        "excludedPoints" : null,
-        "gradeCode" : null,
-        "group" : "STRUCTURE",
-        "key" : "OMITTED_GROUPS_PRESENT|b-spt-essay|||||||",
-        "location" : {
-          "blockId" : "b-spt-essay",
-          "partId" : "p-spt-3",
-          "sectionId" : "s-spt-3"
-        },
-        "optionId" : null,
-        "partId" : "p-spt-3",
-        "partName" : "Phần III · Trả lời ngắn",
-        "questionCodes" : null,
-        "required" : null,
-        "sectionId" : "s-spt-3",
-        "severity" : "WARNING",
-        "subjectCode" : "TOAN",
-        "subjectCount" : null
-      } ],
+      "issues" : [ ],
       "partIds" : [ "p-spt-1", "p-spt-2", "p-spt-3" ],
       "pathId" : "default",
       "result" : "VALID",
@@ -220,7 +164,7 @@
     "totalPoints" : "n:4"
   },
   "units" : [ {
-    "fingerprint" : "d58afc0c14cbb26392bc78cd91d3a87750f399e5b016af6350f3ba03054c2cd0",
+    "fingerprint" : "12b1d489cd09961857be87bfd6404a86b8edca5d1c3570fa4290fe9029c6e1f5",
     "unit" : "[\"TOAN\",[\"s-spt-1\",\"s-spt-2\",\"s-spt-3\"]]"
   } ]
 }

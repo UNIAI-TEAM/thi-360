@@ -341,38 +341,47 @@ class ExamCheckerTests {
     }
 
     @Test
-    void omittedEssayIsReportedWithoutAffectingTotalsOrRequiringManualGrading() throws Exception {
-        Exam exam = exam(1, null, "RAW");
-        subject("MATH", 1);
+    void essayBlockCountsTowardTotalsAndWarnsManualGrading() throws Exception {
+        Exam exam = exam(2, null, "RAW");
+        UUID subjectId = subject("MATH", 1);
+        UUID essayId = UUID.randomUUID();
+        List<Candidate> updated = new ArrayList<>(candidates.get(subjectId));
+        updated.add(new Candidate(essayId, 1, null, List.of(new Unit(essayId, null, QuestionType.ESSAY,
+                "G10", "NB", List.of(), List.of(), BigDecimal.ONE)), null));
+        candidates.put(subjectId, updated);
         String doc = """
-                {"parts":[{"id":"p","questionCount":1,"sections":[{"id":"s","subjectCode":"MATH",
-                "questionCount":1,"blocks":[{"id":"b","questionType":"SINGLE_CHOICE","questionCount":1},
-                {"id":"essay","questionType":"ESSAY","questionCount":1,"omitted":true}]}]}]}
+                {"parts":[{"id":"p","questionCount":2,"sections":[{"id":"s","subjectCode":"MATH",
+                "questionCount":2,"blocks":[{"id":"b","questionType":"SINGLE_CHOICE","questionCount":1},
+                {"id":"essay","questionType":"ESSAY","questionCount":1}]}]}]}
                 """;
         JsonNode result = check(exam, document(doc)).result();
         assertThat(result.path("status").asText()).isEqualTo("VALID");
-        assertThat(issueCodes(result)).contains("OMITTED_GROUPS_PRESENT").doesNotContain("MANUAL_GRADING_REQUIRED");
+        assertThat(issueCodes(result)).contains("MANUAL_GRADING_REQUIRED").doesNotContain("OMITTED_GROUPS_PRESENT");
         JsonNode issue = result.path("groups").findValues("issues").stream()
                 .flatMap(issues -> java.util.stream.StreamSupport.stream(issues.spliterator(), false))
-                .filter(value -> "OMITTED_GROUPS_PRESENT".equals(value.path("code").asText()))
+                .filter(value -> "MANUAL_GRADING_REQUIRED".equals(value.path("code").asText()))
                 .findFirst().orElseThrow();
         assertThat(issue.path("location").path("blockId").asText()).isEqualTo("essay");
     }
 
     @Test
-    void partContainingOnlyOmittedEssayIsNotAnEmptyDraftPart() throws Exception {
-        Exam exam = exam(1, null, "RAW");
+    void partContainingOnlyEssayIsActiveAndNotEmpty() throws Exception {
+        Exam exam = exam(2, null, "RAW");
         subject("MATH", 1);
-        subject("VAN", 0);
+        UUID vanId = subject("VAN", 0);
+        UUID essayId = UUID.randomUUID();
+        candidates.put(vanId, List.of(new Candidate(essayId, 1, null, List.of(new Unit(essayId, null,
+                QuestionType.ESSAY, "G10", "NB", List.of(), List.of(), BigDecimal.ONE)), null)));
         String doc = """
                 {"parts":[{"id":"p1","questionCount":1,"sections":[{"id":"s1","subjectCode":"MATH",
                 "questionCount":1,"blocks":[{"id":"b1","questionType":"SINGLE_CHOICE","questionCount":1}]}]},
-                {"id":"p2","questionCount":0,"sections":[{"id":"s2","subjectCode":"VAN","questionCount":0,
-                "blocks":[{"id":"essay","questionType":"ESSAY","questionCount":1,"omitted":true}]}]}]}
+                {"id":"p2","questionCount":1,"sections":[{"id":"s2","subjectCode":"VAN","questionCount":1,
+                "blocks":[{"id":"essay","questionType":"ESSAY","questionCount":1}]}]}]}
                 """;
         JsonNode result = check(exam, document(doc)).result();
         assertThat(result.path("status").asText()).isEqualTo("VALID");
-        assertThat(issueCodes(result)).contains("OMITTED_GROUPS_PRESENT").doesNotContain("PART_EMPTY");
+        assertThat(issueCodes(result)).contains("MANUAL_GRADING_REQUIRED")
+                .doesNotContain("PART_EMPTY", "OMITTED_GROUPS_PRESENT");
     }
 
     @Test
@@ -707,7 +716,7 @@ class ExamCheckerTests {
         return exam;
     }
 
-    private void subject(String code, int count) {
+    private UUID subject(String code, int count) {
         UUID subjectId = UUID.randomUUID();
         subjects.put(code, subjectId);
         List<Candidate> values = new ArrayList<>();
@@ -717,6 +726,7 @@ class ExamCheckerTests {
                     List.of(new Unit(id, null, QuestionType.SINGLE_CHOICE, "G", "D", List.of(), List.of(), BigDecimal.ONE)), null));
         }
         candidates.put(subjectId, values);
+        return subjectId;
     }
 
     private ExamStructureDocument document(String json) throws Exception { return mapper.readValue(json, ExamStructureDocument.class); }

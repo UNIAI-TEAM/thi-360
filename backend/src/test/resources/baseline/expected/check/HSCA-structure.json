@@ -222,10 +222,10 @@
     "totalPoints" : "n:11"
   },
   "units" : [ {
-    "fingerprint" : "cdce173eeb2a2414a2db74ad7b5723ec8a643e870415e00fc926ec4802087b37",
+    "fingerprint" : "93ffdda07423ea96f055a16ac5a1a4295d2370cd8d3f0595d89aa09716185ca3",
     "unit" : "[\"ANH\",[\"s-hsca-listen\",\"s-hsca-read\"]]"
   }, {
-    "fingerprint" : "0ad3fc9f9aa098cead62214e19229f14e52f81598686db1624d9248b62e10479",
+    "fingerprint" : "a8db2dca04642902cd801a9f69adc52b972b47242c5753f9bd047d31f4a0c8a5",
     "unit" : "[\"TOAN\",[\"s-hsca-toan\"]]"
   } ]
 }

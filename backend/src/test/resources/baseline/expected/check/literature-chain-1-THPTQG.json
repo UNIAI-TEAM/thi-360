@@ -22,31 +22,31 @@
   }
 }, {
   "overview" : {
-    "maxScore" : "n:10",
+    "maxScore" : "n:11.25",
     "parts" : [ {
-      "maxPoints" : "n:10",
+      "maxPoints" : "n:14",
       "name" : "Ngữ văn",
-      "questionCount" : "n:6",
-      "questionCountOnPaper" : "n:6",
-      "questionCountRequired" : "n:6",
+      "questionCount" : "n:8",
+      "questionCountOnPaper" : "n:8",
+      "questionCountRequired" : "n:8",
       "sections" : [ {
-        "questionCount" : "n:6",
+        "questionCount" : "n:8",
         "subjectCode" : "VAN"
       } ]
     } ],
-    "questionCount" : "n:6",
+    "questionCount" : "n:8",
     "referenceMax" : null
   },
-  "step" : "off",
+  "step" : "added",
   "verdict" : {
-    "codes" : [ "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED", "WARNING OMITTED_GROUPS_PRESENT" ],
-    "status" : "VALID"
+    "codes" : [ "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED", "ERROR PART_POINTS_MISMATCH", "ERROR POINTS_TOTAL_MISMATCH" ],
+    "status" : "INVALID"
   }
 }, {
   "overview" : {
-    "maxScore" : "n:10",
+    "maxScore" : "n:11.25",
     "parts" : [ {
-      "maxPoints" : "n:10",
+      "maxPoints" : "n:12.75",
       "name" : "Ngữ văn",
       "questionCount" : "n:7",
       "questionCountOnPaper" : "n:7",
@@ -59,9 +59,9 @@
     "questionCount" : "n:7",
     "referenceMax" : null
   },
-  "step" : "on",
+  "step" : "removed",
   "verdict" : {
-    "codes" : [ "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED" ],
-    "status" : "VALID"
+    "codes" : [ "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED", "ERROR PART_POINTS_MISMATCH", "ERROR POINTS_TOTAL_MISMATCH" ],
+    "status" : "INVALID"
   }
 } ]

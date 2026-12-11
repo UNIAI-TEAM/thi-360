@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "45f1d2c60d80932878d181b7d279ee4deddbfc770da140190a6a6d7b45f0b57b",
+  "checkFingerprint" : "19288e99550cba621f244828601849c806635d06df0898172a6c77d8baa811ed",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:1200",
@@ -64,7 +64,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Tiếng Việt",
-          "omitted" : false,
           "questionCount" : "n:30",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:10",
@@ -189,7 +188,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000005",
           "name" : "Điền khuyết",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:10",
@@ -204,7 +202,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000006",
           "name" : "Phát hiện lỗi sai",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:10",
@@ -219,7 +216,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000007",
           "name" : "Diễn đạt tương đương",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:10",
@@ -235,7 +231,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000008",
           "name" : "Đọc hiểu – bài đọc 1",
-          "omitted" : false,
           "questionCount" : "n:7",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:10",
@@ -253,7 +248,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000009",
           "name" : "Đọc hiểu – bài đọc 2",
-          "omitted" : false,
           "questionCount" : "n:8",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:10",
@@ -315,7 +309,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000012",
           "name" : "Toán học",
-          "omitted" : false,
           "questionCount" : "n:12",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:10",
@@ -331,7 +324,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000013",
           "name" : "Chùm Toán học",
-          "omitted" : false,
           "questionCount" : "n:18",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:10",
@@ -404,7 +396,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000016",
           "name" : "Logic, phân tích số liệu",
-          "omitted" : false,
           "questionCount" : "n:12",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:10",
@@ -452,7 +443,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000018",
           "name" : "Suy luận khoa học",
-          "omitted" : false,
           "questionCount" : "n:18",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:10",
@@ -497,5 +487,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "5614a6ea800dc20d5c69d7f0f24f74446f19efdcddeb088f0a5e39158c84fd6e"
+  "structureHash" : "94c3555ab7153bcb37f01009a6f6b9a89af6972936ee15ed085fa94fd4a29d7a"
 }

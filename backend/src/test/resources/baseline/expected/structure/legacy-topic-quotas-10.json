@@ -1,5 +1,5 @@
 {
-  "structureHash" : "755e189552b8cd09a6613a4c89e408be80cfe87098dc71f71c1f74b8a998567d",
+  "structureHash" : "f9d9cf54f950212c55d95dcb86a259ac9d1fbc576ad5839a56af7d5ce35a95d6",
   "written" : {
     "examQuotas" : [ ],
     "parts" : [ {
@@ -21,7 +21,6 @@
           "childConditions" : [ ],
           "id" : "b-legacy-1",
           "name" : "Trắc nghiệm cũ",
-          "omitted" : false,
           "questionCount" : "n:10",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",

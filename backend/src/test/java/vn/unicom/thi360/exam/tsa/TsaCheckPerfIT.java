@@ -59,7 +59,7 @@ class TsaCheckPerfIT extends AbstractIntegrationTest {
             positions.add(new QuestionBlock(id, position.path("content").asText(),
                     QuestionType.valueOf(position.path("answerType").asText()), 1, null, null, null, matrix,
                     null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, Boolean.TRUE, position.path("topic").asText()));
+                    null, null,null, null, null, null, null, Boolean.TRUE, position.path("topic").asText()));
             List<UUID> sources = new ArrayList<>();
             position.path("mapid").forEach(code -> sources.add(nodes.get(code.asText())));
             rules.add(new MapidRule("src-" + id, MapidRuleType.SOURCE, id, sources, null, null, null));

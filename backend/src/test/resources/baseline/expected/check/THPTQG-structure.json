@@ -314,13 +314,13 @@
     "totalPoints" : "n:6"
   },
   "units" : [ {
-    "fingerprint" : "2a973d8d3022bee71976df88dd2f218d10c8a52ccef1adab6324782015ba4e81",
+    "fingerprint" : "4d82f9ebc3b656df8eb895ba296230e9c83723c7fa8bd2dba3b8bc250578392e",
     "unit" : "[\"INFORMATICS\",[\"s-thptqg-tin-common\",\"s-thptqg-tin-cs\"]]"
   }, {
-    "fingerprint" : "53a6aa1eb8d86578bb496f59761e208305b20fa4aa66defb788a35dbc003935f",
+    "fingerprint" : "97791890ddf96325db21cefd8fe90a67e328a89cbfb2a77123eaf5ac6dc8266f",
     "unit" : "[\"INFORMATICS\",[\"s-thptqg-tin-common\",\"s-thptqg-tin-ict\"]]"
   }, {
-    "fingerprint" : "766c7a70682dd2ae069fe83f4eaef878626b776188e50983008e34c3a1b84b84",
+    "fingerprint" : "0cf50249662a0ee9f2ad7bebfff879b4ee530e724a2c587f95c1d019a86de4fa",
     "unit" : "[\"TOAN\",[\"s-thptqg-1\",\"s-thptqg-3\"]]"
   } ]
 }
