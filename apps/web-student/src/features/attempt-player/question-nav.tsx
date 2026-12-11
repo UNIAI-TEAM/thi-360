@@ -12,6 +12,8 @@ export type QuestionNavFilter = "all" | "unanswered" | "flagged";
 
 export interface QuestionNavItem {
   itemId: string;
+  partId?: string;
+  groupCode?: string;
   displayNo: number;
   unitIndex: number;
   completion: ItemCompletionStatus;

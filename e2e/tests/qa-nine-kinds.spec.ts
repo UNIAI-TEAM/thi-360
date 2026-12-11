@@ -278,15 +278,10 @@ test.describe("AC-24 mười kỳ thi E2E (QA1 AC-2)", () => {
         expect(state.navigationMode).toBe("FREE");
         expect(state.parts.length).toBeGreaterThanOrEqual(2);
         await expect(page.getByRole("button", { name: "Hoàn thành phần" })).toHaveCount(0);
-
-        const partTabs = page.getByRole("tab");
-        await expect(partTabs).toHaveCount(state.parts.length);
-        // Điều hướng tự do ngược từ phần cuối về Phần 1 và trả lời câu hỏi ở mỗi phần
-        for (let idx = state.parts.length - 1; idx >= 0; idx -= 1) {
-          await partTabs.nth(idx).click();
-          await expect(partTabs.nth(idx)).toHaveAttribute("aria-selected", "true");
-          await answerOpenPartUnits(page, 30);
-        }
+        await expect(page.getByRole("tablist")).toHaveCount(0);
+        await expect(page.locator("main [data-part-group]")).toHaveCount(state.parts.length);
+        // Toàn bộ câu của mọi phần hiển thị nối tiếp trên một màn hình
+        await answerOpenPartUnits(page, 60);
 
         await page.getByRole("button", { name: "Nộp bài" }).click();
         const dialog = page.getByRole("dialog");

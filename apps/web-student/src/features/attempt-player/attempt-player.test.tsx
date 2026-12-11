@@ -769,14 +769,16 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
 
     expect(await screen.findByText("Điền số câu 1")).toBeInTheDocument();
     expect(screen.getByText("Điền số câu 2")).toBeInTheDocument();
+    expect(screen.getByText("Điền số câu 3")).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByRole("textbox")[0]).toBeEnabled());
 
-    const part1Inputs = screen.getAllByRole("textbox");
-    expect(part1Inputs).toHaveLength(2);
+    const allInputs = screen.getAllByRole("textbox");
+    expect(allInputs).toHaveLength(3);
     const navAside = screen.getByRole("complementary", { name: "Danh sách câu hỏi" });
 
     // Type in SHORT_ANSWER Q1 (800ms debounce) then immediately click Q2 in QuestionNav -> flushes immediately with position!
-    await user.type(part1Inputs[0]!, "42");
+    await user.type(allInputs[0]!, "42");
     await user.click(within(navAside).getByRole("button", { name: /^2,/ }));
 
     await waitFor(() =>
@@ -790,15 +792,14 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
       ),
     );
 
-    // Type in Q2 then immediately switch tab to Phần 2 -> flushes Q2 AND persists Phần 2 position!
-    await user.type(part1Inputs[1]!, "99");
+    // Type in Q2 then immediately click Q3 (Phần 2) in QuestionNav -> flushes Q2 AND persists Phần 2 position + scrolls to Q3!
+    await user.type(allInputs[1]!, "99");
     const scrolled: string[] = [];
     const scrollSpy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
-      scrolled.push(this.id);
+      scrolled.push(this.getAttribute("aria-labelledby") ?? this.id);
     });
-    await user.click(screen.getByRole("tab", { name: /Phần 2/ }));
-    // Sang phần mới thì về câu đầu của phần, không giữ độ cuộn của phần trước.
-    await waitFor(() => expect(scrolled).toContain("attempt-unit-0"));
+    await user.click(within(navAside).getByRole("button", { name: /^3,/ }));
+    await waitFor(() => expect(scrolled).toContain("sa-3-title"));
     scrollSpy.mockRestore();
 
     await waitFor(() =>
@@ -814,7 +815,7 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
 
     // Type in Q3 and submit immediately (before 800ms debounce) -> timer cancelled, no extra PUT after submit
     const callsBeforeQ3Submit = saveAnswersFn.mock.calls.length;
-    await user.type(screen.getByRole("textbox"), "7");
+    await user.type(allInputs[2]!, "7");
     await user.click(screen.getByRole("button", { name: "Nộp bài" }));
     await user.click(screen.getByRole("dialog").querySelectorAll("button")[1]!);
 
@@ -2298,8 +2299,413 @@ describe("AttemptPlayer (AC-7, AC-20, AC-28, AC-29)", () => {
     await user.click(screen.getByRole("button", { name: /Xác nhận/ }));
     await waitFor(() => expect(confirmPartChoiceFn).toHaveBeenCalledTimes(1));
 
-    // Once both parts open, player automatically jumps to Part 0 (Câu chung số 1) and shows Submit
+    // Once both parts open, player displays all parts on one screen (Câu chung số 1 + Câu CS số 25) and shows Submit
     expect(await screen.findByText("Câu chung số 1")).toBeInTheDocument();
+    expect(screen.getByText("Câu CS số 25")).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Nộp bài" })).toBeEnabled();
+  });
+
+  it("FREE nhiều phần: hiện toàn bộ câu 3 phần nối tiếp trên một màn hình, không tab đổi phần, QuestionNav cuộn đúng câu, lưu đúng partId và đếm câu chưa làm mọi phần khi nộp (UNI-3249)", async () => {
+    const user = userEvent.setup();
+    const saveAnswersFn = vi.fn(async (_a: string, _s: string, body: attemptApi.SaveAnswersRequest) => ({
+      results: (body.changes ?? []).map((c) => ({
+        itemId: c.itemId,
+        seq: c.seq,
+        status: "SAVED" as const,
+      })),
+      serverNow: "2026-11-21T10:00:05Z",
+    }));
+    const saveAttemptMetaFn = vi.fn(async () => undefined);
+
+    const freeThreePartsState: AttemptStateResponse = {
+      attemptId: "att-free-3p",
+      state: "IN_PROGRESS",
+      navigationMode: "FREE",
+      timing: "SHARED",
+      deadlineAt: "2026-11-21T11:30:00Z",
+      examName: "Đề Toán THPTQG không tách phần",
+      serverNow: "2026-11-21T10:00:00Z",
+      parts: [
+        {
+          ord: 1,
+          partId: "part-1",
+          partCode: "P1",
+          partName: "Phần I · Trắc nghiệm",
+          state: "OPEN",
+          maxPoints: 3,
+          items: [
+            makeOpenMcqItem("p1-q1", 1, "Câu Phần I số 1"),
+            makeOpenMcqItem("p1-q2", 2, "Câu Phần I số 2"),
+          ],
+        },
+        {
+          ord: 2,
+          partId: "part-2",
+          partCode: "P2",
+          partName: "Phần II · Đúng/Sai",
+          state: "OPEN",
+          maxPoints: 4,
+          items: [makeOpenMcqItem("p2-q3", 3, "Câu Phần II số 3")],
+        },
+        {
+          ord: 3,
+          partId: "part-3",
+          partCode: "P3",
+          partName: "Phần III · Trả lời ngắn",
+          state: "OPEN",
+          maxPoints: 3,
+          items: [
+            {
+              itemId: "p3-q4",
+              displayNo: 4,
+              unitCount: 1,
+              content: "Câu Phần III số 4",
+              questionType: "SHORT_ANSWER",
+              answerSeq: 0,
+              flagged: false,
+              questionBody: { type: "SHORT_ANSWER" },
+            },
+            {
+              itemId: "p3-q5",
+              displayNo: 5,
+              unitCount: 1,
+              content: "Câu Phần III số 5",
+              questionType: "SHORT_ANSWER",
+              answerSeq: 0,
+              flagged: false,
+              questionBody: { type: "SHORT_ANSWER" },
+            },
+          ],
+        },
+      ],
+    };
+
+    renderWithProviders(
+      <AttemptPlayer
+        attemptId="att-free-3p"
+        userId="user-1"
+        deps={makeBaseDeps({
+          loadAttemptStateFn: vi.fn(async () => freeThreePartsState),
+          saveAnswersFn,
+          saveAttemptMetaFn,
+        })}
+      />,
+    );
+
+    // Tất cả câu ở cả 3 phần cùng hiện trên một màn hình, không có tab phần và không có nút Hoàn thành phần
+    expect(await screen.findByText("Câu Phần I số 1")).toBeInTheDocument();
+    expect(screen.getByText("Câu Phần I số 2")).toBeInTheDocument();
+    expect(screen.getByText("Câu Phần II số 3")).toBeInTheDocument();
+    expect(screen.getByText("Câu Phần III số 4")).toBeInTheDocument();
+    expect(screen.getByText("Câu Phần III số 5")).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(screen.queryByRole("navigation", { name: "Các phần của bài thi" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Hoàn thành phần" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("timer")).toHaveLength(1);
+
+    // Mỗi phần có tiêu đề phần dùng SegmentHeader (variant="part")
+    const partHeaders = document.querySelectorAll("[data-part-header]");
+    expect(partHeaders).toHaveLength(3);
+    expect(within(partHeaders[0] as HTMLElement).getByRole("heading", { level: 2, name: "Phần I · Trắc nghiệm" })).toHaveAttribute("data-exam-content", "");
+    expect(within(partHeaders[0] as HTMLElement).getByText("Câu 1–2")).toBeInTheDocument();
+    expect(within(partHeaders[0] as HTMLElement).getByText("2 câu")).toBeInTheDocument();
+    expect(within(partHeaders[1] as HTMLElement).getByRole("heading", { level: 2, name: "Phần II · Đúng/Sai" })).toBeInTheDocument();
+    expect(within(partHeaders[2] as HTMLElement).getByRole("heading", { level: 2, name: "Phần III · Trả lời ngắn" })).toBeInTheDocument();
+
+    // Bảng câu hỏi (QuestionNav) liệt kê đủ 5 câu thuộc cả 3 phần theo nhóm
+    const navAside = screen.getByRole("complementary", { name: "Danh sách câu hỏi" });
+    expect(within(navAside).getByRole("group", { name: "Phần I · Trắc nghiệm" })).toBeInTheDocument();
+    expect(within(navAside).getByRole("group", { name: "Phần II · Đúng/Sai" })).toBeInTheDocument();
+    expect(within(navAside).getByRole("group", { name: "Phần III · Trả lời ngắn" })).toBeInTheDocument();
+    for (let n = 1; n <= 5; n++) {
+      expect(within(navAside).getByRole("button", { name: new RegExp(`^${n},`) })).toBeInTheDocument();
+    }
+
+    // Bấm câu 4 (Phần III) trong bảng câu cuộn thẳng tới câu 4 và lưu vị trí đúng part-3
+    const scrolledTargets: string[] = [];
+    const scrollSpy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolledTargets.push(this.getAttribute("aria-labelledby") ?? this.id);
+    });
+    await user.click(within(navAside).getByRole("button", { name: /^4,/ }));
+    expect(scrolledTargets).toContain("p3-q4-title");
+    expect(within(navAside).getByRole("button", { name: /^4,/ })).toHaveAttribute("aria-current", "step");
+    expect(saveAttemptMetaFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lastPosition: { partId: "part-3", itemId: "p3-q4" },
+      }),
+    );
+    scrollSpy.mockRestore();
+
+    // Trả lời 1 câu ở Phần I và 1 câu ở Phần II -> lưu đúng itemId và cập nhật số câu đã trả lời
+    const q1Region = screen.getByRole("region", { name: /Câu 1/ });
+    await user.click(within(q1Region).getByText("Lựa chọn 1"));
+    const q3Region = screen.getByRole("region", { name: /Câu 3/ });
+    await user.click(within(q3Region).getByText("Lựa chọn 2"));
+
+    await waitFor(() =>
+      expect(saveAnswersFn).toHaveBeenCalledWith(
+        "att-free-3p",
+        "sess-1",
+        expect.objectContaining({
+          changes: expect.arrayContaining([
+            expect.objectContaining({ itemId: "p2-q3", answer: { type: "SINGLE_CHOICE", optionId: "p2-q3-b" } }),
+          ]),
+        }),
+      ),
+    );
+
+    // Mở hộp thoại Nộp bài -> đếm đủ mọi phần: 2/5 đã làm, 3 bỏ trống, phân rã từng phần chính xác
+    await user.click(screen.getByRole("button", { name: "Nộp bài" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("2/5 câu đã làm")).toBeInTheDocument();
+    expect(within(dialog).getByText("Số câu bỏ trống: 3")).toBeInTheDocument();
+    expect(within(dialog).getByText("Còn thiếu 1/2 câu")).toBeInTheDocument();
+    expect(within(dialog).getByText("Còn thiếu 0/1 câu")).toBeInTheDocument();
+    expect(within(dialog).getByText("Còn thiếu 2/2 câu")).toBeInTheDocument();
+  });
+
+  it("FREE nhiều phần có phần AWAITING_CHOICE ở giữa/cuối hiện khung chọn đúng vị trí và gửi đúng partId khi xác nhận (UNI-3249)", async () => {
+    const user = userEvent.setup();
+    const mixedState: AttemptStateResponse = {
+      attemptId: "att-free-choice-inline",
+      state: "IN_PROGRESS",
+      navigationMode: "FREE",
+      timing: "SHARED",
+      deadlineAt: "2026-11-21T11:30:00Z",
+      examName: "Đề FREE có phần tự chọn",
+      serverNow: "2026-11-21T10:00:00Z",
+      parts: [
+        {
+          ord: 1,
+          partId: "part-common",
+          partCode: "P1",
+          partName: "Phần 1 · Chung",
+          state: "OPEN",
+          items: [makeOpenMcqItem("q-c1", 1, "Câu chung số 1")],
+        },
+        {
+          ord: 2,
+          partId: "part-choice",
+          partCode: "P2",
+          partName: "Phần 2 · Tự chọn",
+          state: "AWAITING_CHOICE",
+          choiceDeadlineAt: "2026-11-21T10:15:00Z",
+          items: [],
+        },
+      ],
+    };
+    const afterChoiceGenerating: AttemptStateResponse = {
+      ...mixedState,
+      parts: [
+        mixedState.parts![0]!,
+        {
+          ord: 2,
+          partId: "part-choice",
+          partCode: "P2",
+          partName: "Phần 2 · Tự chọn",
+          state: "GENERATING",
+          items: [],
+        },
+      ],
+    };
+
+    const loadAttemptStateFn = vi
+      .fn<() => Promise<AttemptStateResponse>>()
+      .mockResolvedValueOnce(mixedState)
+      .mockResolvedValue(afterChoiceGenerating);
+    const confirmPartChoiceFn = vi.fn(async () => ({
+      attemptId: "att-free-choice-inline",
+      attemptState: "IN_PROGRESS" as const,
+      generationTries: 1,
+      partCode: "P2",
+      partId: "part-choice",
+      state: "GENERATING" as const,
+      serverNow: "2026-11-21T10:01:00Z",
+    }));
+
+    renderWithProviders(
+      <AttemptPlayer
+        attemptId="att-free-choice-inline"
+        userId="user-1"
+        deps={makeBaseDeps({
+          loadAttemptStateFn,
+          confirmPartChoiceFn,
+          loadAfterStartChoicesFn: vi.fn(async () => [
+            {
+              ord: 2,
+              partCode: "P2",
+              partName: "Phần 2 · Tự chọn",
+              options: [
+                { code: "CS", name: "Khoa học máy tính" },
+                { code: "ICT", name: "Tin học ứng dụng" },
+              ],
+            },
+          ]),
+        })}
+      />,
+    );
+
+    // Phần 1 hiện câu hỏi, Phần 2 hiện PartChoiceView ngay bên dưới đúng thứ tự phần
+    expect(await screen.findByText("Câu chung số 1")).toBeInTheDocument();
+    const csRadio = await screen.findByRole("radio", { name: /Khoa học máy tính/ });
+    const partGroups = document.querySelectorAll("main [data-part-group]");
+    expect(partGroups).toHaveLength(2);
+    expect(partGroups[0]).toHaveAttribute("data-part-ord", "1");
+    expect(partGroups[1]).toHaveAttribute("data-part-ord", "2");
+    expect(partGroups[1]).toContainElement(csRadio);
+
+    await user.click(csRadio);
+    await user.click(screen.getByRole("button", { name: /Xác nhận/ }));
+
+    await waitFor(() =>
+      expect(confirmPartChoiceFn).toHaveBeenCalledWith(
+        "att-free-choice-inline",
+        "part-choice",
+        "sess-1",
+        expect.any(String),
+        { optionCode: "CS" },
+      ),
+    );
+    expect(await screen.findByText("Đang chuẩn bị bộ câu hỏi cho phần thi")).toBeInTheDocument();
+    expect(screen.getByText("Câu chung số 1")).toBeInTheDocument();
+  });
+
+  it("FREE nhiều phần khôi phục đúng vị trí lastPosition ở Phần 2 khi tải lại và khóa phần CLOSED nhưng giữ phần OPEN chỉnh sửa được (UNI-3249)", async () => {
+    const scrollTargets: string[] = [];
+    const scrollSpy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrollTargets.push(this.getAttribute("aria-labelledby") ?? this.id);
+    });
+
+    try {
+      const restoredState: AttemptStateResponse = {
+        attemptId: "att-free-restore",
+        state: "IN_PROGRESS",
+        navigationMode: "FREE",
+        timing: "SHARED",
+        deadlineAt: "2026-11-21T11:30:00Z",
+        examName: "Đề FREE khôi phục vị trí",
+        serverNow: "2026-11-21T10:00:00Z",
+        lastPosition: { partId: "p-2", itemId: "p2-q2" } as unknown as AttemptStateResponse["lastPosition"],
+        parts: [
+          {
+            ord: 1,
+            partId: "p-1",
+            partCode: "P1",
+            partName: "Phần 1",
+            state: "CLOSED",
+            items: [makeOpenMcqItem("p1-q1", 1, "Câu Phần 1 đã đóng")],
+          },
+          {
+            ord: 2,
+            partId: "p-2",
+            partCode: "P2",
+            partName: "Phần 2",
+            state: "OPEN",
+            items: [
+              makeOpenMcqItem("p2-q1", 2, "Câu Phần 2 số 2"),
+              makeOpenMcqItem("p2-q2", 3, "Câu Phần 2 số 3"),
+            ],
+          },
+        ],
+      };
+
+      renderWithProviders(
+        <AttemptPlayer
+          attemptId="att-free-restore"
+          userId="user-1"
+          deps={makeBaseDeps({ loadAttemptStateFn: vi.fn(async () => restoredState) })}
+        />,
+      );
+
+      expect(await screen.findByText("Câu Phần 2 số 3")).toBeInTheDocument();
+      const navAside = screen.getByRole("complementary", { name: "Danh sách câu hỏi" });
+      expect(within(navAside).getByRole("button", { name: /^3,/ })).toHaveAttribute("aria-current", "step");
+      await waitFor(() => expect(scrollTargets).toContain("p2-q2-title"));
+
+      // Phần 1 CLOSED bị khóa, Phần 2 OPEN vẫn bật
+      const part1Group = document.querySelector('[data-part-ord="1"]') as HTMLElement;
+      const part2Group = document.querySelector('[data-part-ord="2"]') as HTMLElement;
+      expect(within(part1Group).getAllByRole("radio")[0]).toBeDisabled();
+      await waitFor(() => expect(within(part2Group).getAllByRole("radio")[0]).toBeEnabled());
+    } finally {
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it("FREE nhiều phần tiếp quản phiên (takeover) khôi phục đúng vị trí lastPosition từ máy chủ và áp content-visibility: auto chỉ cho câu dưới màn hình đầu (UNI-3249)", async () => {
+    const user = userEvent.setup();
+    const scrollTargets: string[] = [];
+    const scrollSpy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrollTargets.push(this.getAttribute("aria-labelledby") ?? this.id);
+    });
+
+    try {
+      const part1Items = Array.from({ length: 8 }, (_, i) =>
+        makeOpenMcqItem(`p1-q-${i + 1}`, i + 1, `Câu P1 số ${i + 1}`),
+      );
+      const part2Items = Array.from({ length: 6 }, (_, i) =>
+        makeOpenMcqItem(`p2-q-${i + 9}`, i + 9, `Câu P2 số ${i + 9}`),
+      );
+      const initialState: AttemptStateResponse = {
+        attemptId: "att-free-takeover",
+        state: "IN_PROGRESS",
+        navigationMode: "FREE",
+        timing: "SHARED",
+        deadlineAt: "2026-11-21T11:30:00Z",
+        examName: "Đề FREE takeover 14 câu",
+        serverNow: "2026-11-21T10:00:00Z",
+        parts: [
+          { ord: 1, partId: "p-1", partName: "Phần 1", state: "OPEN", items: part1Items },
+          { ord: 2, partId: "p-2", partName: "Phần 2", state: "OPEN", items: part2Items },
+        ],
+      };
+      const serverStateAfterTakeover: AttemptStateResponse = {
+        ...initialState,
+        lastPosition: { partId: "p-2", itemId: "p2-q-12" } as unknown as AttemptStateResponse["lastPosition"],
+      };
+
+      const loadAttemptStateFn = vi
+        .fn<() => Promise<AttemptStateResponse>>()
+        .mockResolvedValueOnce(initialState)
+        .mockResolvedValueOnce(serverStateAfterTakeover);
+      const claimEditSessionFn = vi
+        .fn()
+        .mockResolvedValueOnce({
+          conflict: true as const,
+          code: "ATTEMPT_OPEN_ELSEWHERE",
+          message: "Open elsewhere",
+          lastSeenAt: "2026-11-21T09:59:00Z",
+        })
+        .mockResolvedValueOnce({
+          conflict: false as const,
+          sessionId: "sess-taken",
+          serverNow: "2026-11-21T10:00:05Z",
+        });
+
+      renderWithProviders(
+        <AttemptPlayer
+          attemptId="att-free-takeover"
+          userId="user-1"
+          deps={makeBaseDeps({ loadAttemptStateFn, claimEditSessionFn })}
+        />,
+      );
+
+      expect(await screen.findByText("Bài thi đang mở ở một phiên khác")).toBeInTheDocument();
+
+      // Above-the-fold cards (index < 10) do NOT set content-visibility: auto; off-screen LEAF cards (index >= 10) do.
+      const unit0 = document.getElementById("attempt-unit-0") as HTMLElement;
+      const unit11 = document.getElementById("attempt-unit-11") as HTMLElement;
+      expect(unit0.style.contentVisibility).toBe("");
+      expect(unit11.style.contentVisibility).toBe("auto");
+
+      await user.click(screen.getByRole("button", { name: "Tiếp tục tại đây" }));
+      await waitFor(() => expect(scrollTargets).toContain("p2-q-12-title"));
+      const navAside = screen.getByRole("complementary", { name: "Danh sách câu hỏi" });
+      expect(within(navAside).getByRole("button", { name: /^12,/ })).toHaveAttribute("aria-current", "step");
+    } finally {
+      scrollSpy.mockRestore();
+    }
   });
 });
