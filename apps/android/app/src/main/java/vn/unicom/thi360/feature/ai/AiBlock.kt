@@ -87,6 +87,7 @@ fun <T> AiBlock(
     onReport: ((outputId: String) -> Unit)? = null,
     showReportLink: Boolean = true,
     serviceErrorDetail: String? = null,
+    titleBadge: (@Composable () -> Unit)? = null,
     headerAction: (@Composable () -> Unit)? = null,
 ) {
     val displayedOutput = state.displayedOutput()
@@ -160,6 +161,9 @@ fun <T> AiBlock(
                         )
                     }
 
+                    if (titleBadge != null) {
+                        titleBadge()
+                    }
                     if (isUpdatingPrevious) {
                         AiStatusBadge(
                             label = stringResource(R.string.ai_status_updating),

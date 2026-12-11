@@ -29,6 +29,10 @@ object AnalysisTestTags {
     const val COMMENTARY_TOGGLE = "analysis_commentary_toggle"
     const val COMMENTARY_CONTENT = "analysis_commentary_content"
     const val COMMENTARY_TREND = "analysis_commentary_trend"
+    const val COMMENTARY_PRELIMINARY_BADGE = "analysis_commentary_preliminary_badge"
+    const val COMMENTARY_PRELIMINARY_SUBTITLE = "analysis_commentary_preliminary_subtitle"
+    const val COMMENTARY_PRELIMINARY_NOTES = "analysis_commentary_preliminary_notes"
+    fun commentaryPreliminaryNote(index: Int): String = "analysis_commentary_preliminary_note_$index"
 
     const val FOCUS_SECTION = "analysis_focus_section"
     fun focusMissingSubjectRow(subjectItemId: String): String = "analysis_focus_missing_subject_$subjectItemId"
