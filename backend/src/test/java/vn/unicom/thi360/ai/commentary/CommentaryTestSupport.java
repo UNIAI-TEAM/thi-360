@@ -334,7 +334,11 @@ public final class CommentaryTestSupport {
                       "practicePlan": "Luyện thêm 10 câu mới cho chủ đề này."
                     }
                   ],
-                  "strengths": []%s
+                  "strengths": [],
+                  "notEnoughData": {
+                    "whatIsMissing": "Môn Toán học cần thêm câu mới và lượt làm để đủ điều kiện gắn nhãn cấp môn.",
+                    "recommendedNextStep": "Hoàn thành thêm lượt làm đề Toán học."
+                  }%s
                 }
                 """.formatted(summary, topicId, correct, total, attempts, trendField);
     }
@@ -346,10 +350,35 @@ public final class CommentaryTestSupport {
                   "priorities": [],
                   "strengths": [],
                   "notEnoughData": {
-                    "whatIsMissing": "Chưa đủ số câu khác nhau và số lượt để xếp nhãn",
-                    "recommendedNextStep": "Hoàn thành thêm các lượt thi thử trong phạm vi này"
+                    "whatIsMissing": "Chưa đủ số câu khác nhau và số lượt làm để xếp nhãn",
+                    "recommendedNextStep": "Hoàn thành thêm các lượt làm trong phạm vi này"
                   }
                 }
                 """.formatted(summary);
+    }
+
+    public static String validPreliminarySingleNoteJson(
+            String summary, String targetKind, UUID targetId, String group, String observation, String nextAction) {
+        return """
+                {
+                  "summary": "%s",
+                  "priorities": [],
+                  "strengths": [],
+                  "preliminaryNotes": [
+                    {
+                      "targetKind": "%s",
+                      "targetId": "%s",
+                      "group": "%s",
+                      "focus": "Kết quả bước đầu cần theo dõi thêm.",
+                      "observation": "%s",
+                      "nextAction": "%s"
+                    }
+                  ],
+                  "notEnoughData": {
+                    "whatIsMissing": "Chưa đủ số câu khác nhau và số lượt làm để đánh giá chính thức.",
+                    "recommendedNextStep": "Hoàn thành thêm các lượt làm trong phạm vi này."
+                  }
+                }
+                """.formatted(summary, targetKind, targetId, group, observation, nextAction);
     }
 }

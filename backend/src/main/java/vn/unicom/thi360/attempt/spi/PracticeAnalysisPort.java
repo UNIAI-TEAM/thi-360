@@ -29,6 +29,16 @@ public interface PracticeAnalysisPort {
         TOPIC
     }
 
+    enum AnalysisMode {
+        STANDARD,
+        PRELIMINARY
+    }
+
+    enum PreliminaryGroup {
+        LOWER,
+        HIGHER
+    }
+
     record AnalysisScope(String examKindCode, UUID subjectItemId, Range range) {
         public AnalysisScope {
             Objects.requireNonNull(examKindCode, "examKindCode must not be null");
@@ -181,6 +191,45 @@ public interface PracticeAnalysisPort {
             double wilsonLower,
             LevelSummary level) {}
 
+    record PreliminaryTarget(
+            TargetKind kind,
+            UUID subjectItemId,
+            String subjectCode,
+            String subjectNameVi,
+            String subjectNameEn,
+            UUID topicItemId,
+            String topicCode,
+            String topicNameVi,
+            String topicNameEn,
+            PreliminaryGroup group,
+            int sampleQuestionCount,
+            int sampleAttemptCount,
+            int correctCount,
+            int partialCount,
+            int wrongCount,
+            List<BasisItem> basisItems) {
+        public PreliminaryTarget {
+            Objects.requireNonNull(kind, "kind must not be null");
+            Objects.requireNonNull(group, "group must not be null");
+            basisItems = basisItems == null ? List.of() : List.copyOf(basisItems);
+        }
+    }
+
+    record MissingUnit(
+            TargetKind kind,
+            UUID targetId,
+            String code,
+            String nameVi,
+            String nameEn,
+            String practiceStatus,
+            LabelSummary label) {
+        public MissingUnit {
+            Objects.requireNonNull(kind, "kind must not be null");
+            Objects.requireNonNull(targetId, "targetId must not be null");
+            Objects.requireNonNull(practiceStatus, "practiceStatus must not be null");
+        }
+    }
+
     record AnalysisBasis(
             UUID analysisRunId,
             int ruleVersion,
@@ -212,7 +261,10 @@ public interface PracticeAnalysisPort {
             List<DifficultySummary> difficultyStats,
             StabilitySummary stability,
             TrendSummary trend,
-            PracticePlanSummary practicePlan) {
+            PracticePlanSummary practicePlan,
+            AnalysisMode mode,
+            List<PreliminaryTarget> preliminaryTargets,
+            List<MissingUnit> missingUnits) {
         public AnalysisBasis {
             examVersions = examVersions == null ? List.of() : List.copyOf(examVersions);
             strands = strands == null ? List.of() : List.copyOf(strands);
@@ -222,6 +274,9 @@ public interface PracticeAnalysisPort {
             reviewableAttemptIds = reviewableAttemptIds == null ? Set.of() : Set.copyOf(reviewableAttemptIds);
             questionTypeStats = questionTypeStats == null ? null : List.copyOf(questionTypeStats);
             difficultyStats = difficultyStats == null ? null : List.copyOf(difficultyStats);
+            mode = mode == null ? AnalysisMode.STANDARD : mode;
+            preliminaryTargets = preliminaryTargets == null ? List.of() : List.copyOf(preliminaryTargets);
+            missingUnits = missingUnits == null ? List.of() : List.copyOf(missingUnits);
         }
     }
 }

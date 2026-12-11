@@ -627,6 +627,102 @@ class CommentaryPublishIT extends AbstractIntegrationTest {
         }
     }
 
+    @Test
+    void ac116_preCr3PublishedOutputBecomesOutdatedAndPreservesNonPreliminaryModeWhileGeneratingV3()
+            throws Exception {
+        UUID student = db.createStudent("ac116-v2-to-v3");
+        KnowledgeChain topic = db.analysis().insertKnowledgeChain("AC116", "Chương 1", "Giới hạn", "Dãy số");
+        UUID exam = db.analysis().insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID, "HSA Toán", Map.of());
+
+        List<ItemSpec> items = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            ItemOutcome outcome = i < 2 ? ItemOutcome.CORRECT : ItemOutcome.WRONG;
+            items.add(ItemSpec.simple(
+                    UUID.randomUUID(), AnalysisFixtures.TOAN_ID, outcome,
+                    NOW.minusSeconds(600L - i * 10L), List.of(topic.leafId())));
+        }
+        UUID a1 = db.analysis().insertAttempt(
+                student, exam, 1, "HSA Toán 1", "HSA", "SUBJECT", AnalysisFixtures.TOAN_ID,
+                AttemptState.SCORED, null, NOW.minusSeconds(300),
+                BigDecimal.valueOf(2), BigDecimal.valueOf(6), items);
+        db.linkGrantForAttempt(student, exam, a1, true);
+
+        try (FakeAiProvider provider = new FakeAiProvider()) {
+            String key = "sk-test-comm-ac116";
+            provider.expectKey(key)
+                    .chatReply(
+                            CommentaryTestSupport.validPreliminarySingleNoteJson(
+                                    "Nhận xét sơ bộ dựa trên 1 lượt làm: đúng 2/6 câu (33%).",
+                                    "TOPIC",
+                                    topic.topicId(),
+                                    "LOWER",
+                                    "Bạn sai 4 câu trong 6 câu ở Giới hạn.",
+                                    "Xem lại 4 câu sai rồi làm thêm đề mới."),
+                            "gpt-6.1-terra",
+                            200,
+                            90);
+            AiTaskTestSupport.configureMain(
+                    jdbc, secretCipher, true, 1L, ProviderKind.CUSTOM,
+                    ApiStyle.CHAT_COMPLETIONS, provider.baseUrl(), "gpt-6.1-terra", key);
+
+            String scopeKey = "commentary:" + student + ":HSA:" + AnalysisFixtures.TOAN_ID + ":D90:vi";
+            String v2Fp = "legacy-v2-fingerprint-before-cr3";
+            UUID v2TaskId = UUID.randomUUID();
+            UUID v2OutputId = UUID.randomUUID();
+            String v2ContentJson = """
+                    {
+                      "summary": "Bản nhận xét v2 cũ chưa có chế độ sơ bộ.",
+                      "priorities": [],
+                      "strengths": [],
+                      "notEnoughData": {
+                        "whatIsMissing": "Cần thêm 39 câu và 2 lượt làm.",
+                        "recommendedNextStep": "Làm thêm đề Toán."
+                      }
+                    }
+                    """;
+            jdbc.update(
+                    """
+                    INSERT INTO ai.task (
+                        id, feature, result_key, owner_id, subject, locale, fingerprint,
+                        state, config_version, calls_sent, lease_epoch, created_at, started_at, finished_at
+                    ) VALUES (?, 'STRENGTH_WEAKNESS', ?, ?, '{}'::jsonb, 'vi', ?,
+                        'COMPLETED', 1, 1, 1, now(), now(), now())
+                    """,
+                    v2TaskId, scopeKey + ":" + v2Fp, student, v2Fp);
+            jdbc.update(
+                    """
+                    INSERT INTO ai.output (
+                        id, task_id, feature, result_key, scope_key, fingerprint, owner_id, locale,
+                        subject, content, schema_version, prompt_version, cited_items, published_at, created_at
+                    ) VALUES (?, ?, 'STRENGTH_WEAKNESS', ?, ?, ?, ?, 'vi',
+                        '{}'::jsonb, ?::jsonb, 1, 2, ARRAY[]::uuid[], now(), now())
+                    """,
+                    v2OutputId, v2TaskId, scopeKey + ":" + v2Fp, scopeKey, v2Fp, student, v2ContentJson);
+
+            JsonNode outdated = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            assertThat(outdated.at("/state/kind").asText()).isEqualTo("Outdated");
+            assertThat(outdated.at("/state/refresh").asText()).isEqualTo("CREATE");
+            assertThat(outdated.at("/state/previous/id").asText()).isEqualTo(v2OutputId.toString());
+            assertThat(outdated.at("/state/previous/content/preliminary").isMissingNode()).isTrue();
+
+            JsonNode generating = postCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            assertThat(generating.at("/state/kind").asText()).isEqualTo("Generating");
+            assertThat(generating.at("/state/previous/id").asText()).isEqualTo(v2OutputId.toString());
+            assertThat(generating.at("/state/previous/content/preliminary").isMissingNode()).isTrue();
+
+            assertThat(worker.drainAll()).isEqualTo(1);
+
+            JsonNode ready = getCommentary(student, "HSA", AnalysisFixtures.TOAN_ID, "D90");
+            assertThat(ready.at("/state/kind").asText()).isEqualTo("Ready");
+            assertThat(ready.at("/state/output/content/preliminary").asBoolean()).isTrue();
+            assertThat(ready.at("/state/output/content/preliminaryNotes")).hasSize(1);
+            assertThat(ready.at("/state/output/content/preliminaryNotes/0/targetName").asText()).isEqualTo("Giới hạn");
+            assertThat(ready.at("/state/output/content/preliminaryNotes/0/evidence").asText())
+                    .isEqualTo("Đúng 2/6 câu (33%), sai 4 câu, qua 1 lượt làm trong 90 ngày");
+        }
+    }
+
     private JsonNode getCommentary(UUID studentId, String kind, UUID subjectItemId, String range) throws Exception {
         MvcResult result = mockMvc.perform(get("/api/v1/me/practice-analysis/commentary")
                         .param("kind", kind)

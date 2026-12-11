@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.FocusTargetContext;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.PreliminaryTargetContext;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.SelectedQuestion;
 import vn.unicom.thi360.ai.application.commentary.CommentaryOutput;
 import vn.unicom.thi360.ai.application.commentary.CommentaryPromptBuilder;
@@ -34,6 +35,7 @@ import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaRunReport;
 import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaTargetConfig;
 import vn.unicom.thi360.ai.support.FakeAiProvider;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisBasis;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisMode;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisScope;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.BasisItem;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.DifficultySummary;
@@ -45,7 +47,10 @@ import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LevelSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingStrand;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingStrandRefSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingSubjectSummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingUnit;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PracticePlanSummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PreliminaryGroup;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PreliminaryTarget;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.QuestionTypeSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.Range;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.StabilitySummary;
@@ -57,7 +62,7 @@ import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.TrendSummary;
 class CommentaryQaRunner {
 
     static final String CASES_RESOURCE = "ai/qa/commentary/cases.json";
-    static final int PASS_THRESHOLD = 18;
+    static final int PASS_THRESHOLD = 23;
 
     private static final Instant COMPUTED_AT = Instant.parse("2026-12-10T00:00:00Z");
     private static final Instant D30_FROM = Instant.parse("2026-11-10T00:00:00Z");
@@ -279,6 +284,52 @@ class CommentaryQaRunner {
         }
     }
 
+    record PreliminaryTargetSpec(
+            TargetKind kind,
+            UUID subjectItemId,
+            String subjectCode,
+            String subjectNameVi,
+            String subjectNameEn,
+            UUID topicItemId,
+            String topicCode,
+            String topicNameVi,
+            String topicNameEn,
+            PreliminaryGroup group,
+            int sampleQuestionCount,
+            int sampleAttemptCount,
+            int correctCount,
+            int partialCount,
+            int wrongCount,
+            List<BasisQuestionSpec> basisQuestions) {
+        PreliminaryTargetSpec {
+            basisQuestions = basisQuestions == null ? List.of() : List.copyOf(basisQuestions);
+        }
+
+        UUID targetId() {
+            return kind == TargetKind.TOPIC && topicItemId != null ? topicItemId : subjectItemId;
+        }
+    }
+
+    record MissingUnitSpec(
+            TargetKind kind,
+            UUID targetId,
+            String code,
+            String nameVi,
+            String nameEn,
+            String practiceStatus,
+            LabelSpec label) {
+        MissingUnit toMissingUnit() {
+            return new MissingUnit(
+                    kind,
+                    targetId,
+                    code,
+                    nameVi,
+                    nameEn,
+                    practiceStatus,
+                    label == null ? null : label.toLabelSummary());
+        }
+    }
+
     record ContextSpec(
             String examKindCode,
             UUID subjectItemId,
@@ -301,12 +352,22 @@ class CommentaryQaRunner {
             List<DifficultySpec> difficultyStats,
             StabilitySpec stability,
             TrendSpec trend,
-            PracticePlanSpec practicePlan) {
+            PracticePlanSpec practicePlan,
+            AnalysisMode mode,
+            List<PreliminaryTargetSpec> preliminaryTargets,
+            List<MissingUnitSpec> missingUnits) {
         ContextSpec {
             focusTargets = focusTargets == null ? List.of() : List.copyOf(focusTargets);
             strengthTargets = strengthTargets == null ? List.of() : List.copyOf(strengthTargets);
             questionTypeStats = questionTypeStats == null ? null : List.copyOf(questionTypeStats);
             difficultyStats = difficultyStats == null ? null : List.copyOf(difficultyStats);
+            if (mode == null) {
+                mode = (subjectItemId != null && scopeLabel != null && scopeLabel.code() == LabelCode.NOT_ENOUGH)
+                        ? AnalysisMode.PRELIMINARY
+                        : AnalysisMode.STANDARD;
+            }
+            preliminaryTargets = preliminaryTargets == null ? List.of() : List.copyOf(preliminaryTargets);
+            missingUnits = missingUnits == null ? List.of() : List.copyOf(missingUnits);
         }
     }
 
@@ -400,6 +461,58 @@ class CommentaryQaRunner {
                             st.level() == null ? null : st.level().toLevelSummary()))
                     .toList();
 
+            List<PreliminaryTarget> preliminaryTargets = new ArrayList<>(context.preliminaryTargets().size());
+            List<PreliminaryTargetContext> preliminaryContexts = new ArrayList<>(context.preliminaryTargets().size());
+            for (PreliminaryTargetSpec pt : context.preliminaryTargets()) {
+                List<BasisItem> targetItems = new ArrayList<>(pt.basisQuestions().size());
+                List<SelectedQuestion> selectedQuestions = new ArrayList<>(pt.basisQuestions().size());
+                for (int i = 0; i < pt.basisQuestions().size(); i++) {
+                    BasisQuestionSpec q = pt.basisQuestions().get(i);
+                    UUID itemId = stableUuid(id + ":prelim:" + pt.targetId() + ":item:" + i);
+                    UUID questionId = stableUuid(id + ":prelim:" + pt.targetId() + ":question:" + i);
+                    List<UUID> topicIds = pt.topicItemId() == null ? List.of() : List.of(pt.topicItemId());
+                    Instant answeredAt = COMPUTED_AT.minusSeconds(3600L * (i + 1));
+                    BasisItem basisItem = new BasisItem(
+                            itemId,
+                            attemptId,
+                            questionId,
+                            1,
+                            pt.subjectItemId(),
+                            topicIds,
+                            q.leafNamesVi(),
+                            q.leafNamesEn(),
+                            q.outcome(),
+                            answeredAt,
+                            answeredAt.plusSeconds(600));
+                    targetItems.add(basisItem);
+                    allBasisItems.add(basisItem);
+                    selectedQuestions.add(new SelectedQuestion(basisItem, q.renderedText(), List.of()));
+                }
+                PreliminaryTarget preliminaryTarget = new PreliminaryTarget(
+                        pt.kind(),
+                        pt.subjectItemId(),
+                        pt.subjectCode(),
+                        pt.subjectNameVi(),
+                        pt.subjectNameEn(),
+                        pt.topicItemId(),
+                        pt.topicCode(),
+                        pt.topicNameVi(),
+                        pt.topicNameEn(),
+                        pt.group(),
+                        pt.sampleQuestionCount(),
+                        pt.sampleAttemptCount(),
+                        pt.correctCount(),
+                        pt.partialCount(),
+                        pt.wrongCount(),
+                        targetItems);
+                preliminaryTargets.add(preliminaryTarget);
+                preliminaryContexts.add(new PreliminaryTargetContext(preliminaryTarget, selectedQuestions));
+            }
+
+            List<MissingUnit> missingUnits = context.missingUnits().stream()
+                    .map(MissingUnitSpec::toMissingUnit)
+                    .toList();
+
             Double completionRate = context.countableCount() > 0
                     ? (double) context.answeredCount() / context.countableCount()
                     : null;
@@ -414,7 +527,7 @@ class CommentaryQaRunner {
 
             AnalysisBasis basis = new AnalysisBasis(
                     stableUuid("qa-run:" + id),
-                    2,
+                    3,
                     "qa-digest-" + id,
                     scope,
                     rangeFrom,
@@ -447,7 +560,10 @@ class CommentaryQaRunner {
                             : context.difficultyStats().stream().map(DifficultySpec::toDifficultySummary).toList(),
                     context.stability() == null ? null : context.stability().toStabilitySummary(),
                     context.trend() == null ? null : context.trend().toTrendSummary(),
-                    context.practicePlan() == null ? null : context.practicePlan().toPracticePlanSummary());
+                    context.practicePlan() == null ? null : context.practicePlan().toPracticePlanSummary(),
+                    context.mode(),
+                    preliminaryTargets,
+                    missingUnits);
 
             String scopeKey = CommentaryContext.scopeKeyOf(ownerId, scope, locale);
             String fingerprint = "qa-fp-" + id;
@@ -458,6 +574,7 @@ class CommentaryQaRunner {
                     basis,
                     focusContexts,
                     strengthTargets,
+                    preliminaryContexts,
                     scopeKey,
                     fingerprint,
                     CommentaryContext.resultKeyOf(scopeKey, fingerprint));
@@ -471,7 +588,7 @@ class CommentaryQaRunner {
     @Test
     void runCommentaryQaSuiteAndExportGradingSheet() throws IOException {
         List<CommentaryQaCase> cases = QaRunnerSupport.loadCases(CASES_RESOURCE, CommentaryQaCase.class);
-        assertThat(cases).hasSize(20);
+        assertThat(cases).hasSize(25);
 
         boolean fakeMode = QaRunnerSupport.isFakeMode();
         CommentaryPromptBuilder promptBuilder = new CommentaryPromptBuilder(QaRunnerSupport.objectMapper());
@@ -516,7 +633,9 @@ class CommentaryQaRunner {
                 .contains("WRONG_PRACTICE_PLAN_METRIC")
                 .contains("LEVEL_STATED_FOR_NOT_ENOUGH")
                 .contains("TREND_NON_NOT_ENOUGH_CLAIM")
-                .contains("SUMMARY_LEVEL_MISMATCH");
+                .contains("SUMMARY_LEVEL_MISMATCH")
+                .contains("PRELIMINARY_LABEL_CLAIM")
+                .contains("PRELIMINARY_INVERTED_COUNTS");
         assertNoSecretLeaked(markdown, jsonReport, targets);
 
         if (fakeMode) {
@@ -592,7 +711,7 @@ class CommentaryQaRunner {
         }
 
         return new QaRunReport(
-                "Nhận xét phân tích luyện thi (R-10, R-21 / AC-61, AC-100)",
+                "Nhận xét phân tích luyện thi (R-10, R-21, R-25 / AC-61, AC-100, AC-118)",
                 Instant.now(),
                 targets.fakeMode(),
                 targets.mainTarget().model(),

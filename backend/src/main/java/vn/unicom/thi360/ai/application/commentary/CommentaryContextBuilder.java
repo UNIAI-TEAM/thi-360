@@ -24,6 +24,7 @@ import vn.unicom.thi360.ai.application.commentary.CommentaryContext.MediaTextKey
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.MissingStrandInfo;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.MissingSubjectInfo;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.PracticePlanInfo;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.PreliminaryTargetContext;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.QuestionTypeInfo;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.QuestionTypeRef;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.SelectedQuestion;
@@ -37,6 +38,8 @@ import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.ExamVersionRef;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.FocusTarget;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LabelSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingStrand;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingUnit;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PreliminaryTarget;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.StrandSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.StrengthTarget;
 
@@ -64,21 +67,23 @@ public class CommentaryContextBuilder {
         for (FocusTarget target : basis.focusTargets()) {
             allCandidateItems.addAll(target.basisItems());
         }
+        for (PreliminaryTarget target : basis.preliminaryTargets()) {
+            allCandidateItems.addAll(target.basisItems());
+        }
         CommentaryQuestionLoader.Batch batch = questionLoader.preload(allCandidateItems);
 
         List<FocusTargetContext> focusContexts = new ArrayList<>(basis.focusTargets().size());
         for (FocusTarget target : basis.focusTargets()) {
-            Map<UUID, SelectedQuestion> resolvedCache = new HashMap<>();
-            List<BasisItem> chosen = BasisSelection.select(target.basisItems(), item -> {
-                Optional<SelectedQuestion> resolved = batch.resolve(item);
-                resolved.ifPresent(sq -> resolvedCache.put(item.itemId(), sq));
-                return resolved.isPresent();
-            });
-            List<SelectedQuestion> selectedQuestions = chosen.stream()
-                    .map(item -> resolvedCache.get(item.itemId()))
-                    .filter(Objects::nonNull)
-                    .toList();
+            List<SelectedQuestion> selectedQuestions = selectResolvedQuestions(
+                    target.basisItems(), batch, BasisSelection.MAX_ITEMS_PER_TARGET);
             focusContexts.add(new FocusTargetContext(target, selectedQuestions));
+        }
+
+        List<PreliminaryTargetContext> preliminaryContexts = new ArrayList<>(basis.preliminaryTargets().size());
+        for (PreliminaryTarget target : basis.preliminaryTargets()) {
+            List<SelectedQuestion> selectedQuestions = selectResolvedQuestions(
+                    target.basisItems(), batch, BasisSelection.MAX_ITEMS_PER_PRELIMINARY_TARGET);
+            preliminaryContexts.add(new PreliminaryTargetContext(target, selectedQuestions));
         }
 
         String scopeKey = CommentaryContext.scopeKeyOf(ownerId, scope, normalizedLocale);
@@ -86,7 +91,8 @@ public class CommentaryContextBuilder {
                 normalizedLocale,
                 basis,
                 focusContexts,
-                basis.strengthTargets());
+                basis.strengthTargets(),
+                preliminaryContexts);
         String resultKey = CommentaryContext.resultKeyOf(scopeKey, fingerprint);
 
         return new CommentaryContext(
@@ -96,9 +102,27 @@ public class CommentaryContextBuilder {
                 basis,
                 focusContexts,
                 basis.strengthTargets(),
+                preliminaryContexts,
                 scopeKey,
                 fingerprint,
                 resultKey);
+    }
+
+    private static List<SelectedQuestion> selectResolvedQuestions(
+            List<BasisItem> candidates, CommentaryQuestionLoader.Batch batch, int limit) {
+        Map<UUID, SelectedQuestion> resolvedCache = new HashMap<>();
+        List<BasisItem> chosen = BasisSelection.select(
+                candidates,
+                item -> {
+                    Optional<SelectedQuestion> resolved = batch.resolve(item);
+                    resolved.ifPresent(sq -> resolvedCache.put(item.itemId(), sq));
+                    return resolved.isPresent();
+                },
+                limit);
+        return chosen.stream()
+                .map(item -> resolvedCache.get(item.itemId()))
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     static String normalizeLocale(String locale) {
@@ -112,7 +136,8 @@ public class CommentaryContextBuilder {
             String locale,
             AnalysisBasis basis,
             List<FocusTargetContext> focusContexts,
-            List<StrengthTarget> strengthTargets) {
+            List<StrengthTarget> strengthTargets,
+            List<PreliminaryTargetContext> preliminaryContexts) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             ByteBuffer buf = ByteBuffer.allocate(24);
@@ -122,6 +147,7 @@ public class CommentaryContextBuilder {
             updateInt(md, buf, CommentaryOutput.SCHEMA_VERSION);
             updateInt(md, buf, CommentaryOutput.PROMPT_VERSION);
             updateInt(md, buf, basis.ruleVersion());
+            updateStr(md, basis.mode().name());
             updateStr(md, locale);
             updateStr(md, basis.scope().examKindCode());
             updateUuid(md, buf, basis.scope().subjectItemId());
@@ -189,28 +215,7 @@ public class CommentaryContextBuilder {
                 updateInt(md, buf, t.partialCount());
                 updateInt(md, buf, t.wrongCount());
                 updateDouble(md, buf, t.wilsonUpper());
-
-                updateInt(md, buf, fc.selectedQuestions().size());
-                for (SelectedQuestion sq : fc.selectedQuestions()) {
-                    BasisItem item = sq.item();
-                    updateUuid(md, buf, item.itemId());
-                    updateUuid(md, buf, item.questionId());
-                    updateInt(md, buf, item.questionVersionNo());
-                    updateStr(md, item.outcome());
-                    updateLong(md, buf, item.answeredAt() != null ? item.answeredAt().toEpochMilli() : Long.MIN_VALUE);
-                    List<String> leaves = "en".equals(locale) ? item.leafNamesEn() : item.leafNamesVi();
-                    updateInt(md, buf, leaves.size());
-                    for (String leaf : leaves) {
-                        updateStr(md, leaf);
-                    }
-                    updateStr(md, sq.renderedText());
-                    updateInt(md, buf, sq.mediaTextKeys().size());
-                    for (MediaTextKey key : sq.mediaTextKeys()) {
-                        updateUuid(md, buf, key.assetId());
-                        updateStr(md, key.contentDigest());
-                        updateStr(md, key.kind().name());
-                    }
-                }
+                updateSelectedQuestions(md, buf, locale, fc.selectedQuestions());
             }
 
             updateInt(md, buf, strengthTargets.size());
@@ -230,6 +235,37 @@ public class CommentaryContextBuilder {
                 updateDouble(md, buf, t.wilsonLower());
             }
 
+            List<PreliminaryTargetContext> prelims = preliminaryContexts == null ? List.of() : preliminaryContexts;
+            updateInt(md, buf, prelims.size());
+            for (PreliminaryTargetContext pc : prelims) {
+                PreliminaryTarget t = pc.target();
+                updateStr(md, t.kind().name());
+                updateUuid(md, buf, t.subjectItemId());
+                updateStr(md, t.subjectCode());
+                updateStr(md, pickName(locale, t.subjectNameVi(), t.subjectNameEn()));
+                updateUuid(md, buf, t.topicItemId());
+                updateStr(md, t.topicCode());
+                updateStr(md, pickName(locale, t.topicNameVi(), t.topicNameEn()));
+                updateStr(md, t.group().name());
+                updateInt(md, buf, t.sampleQuestionCount());
+                updateInt(md, buf, t.sampleAttemptCount());
+                updateInt(md, buf, t.correctCount());
+                updateInt(md, buf, t.partialCount());
+                updateInt(md, buf, t.wrongCount());
+                updateSelectedQuestions(md, buf, locale, pc.selectedQuestions());
+            }
+
+            List<MissingUnit> missingUnits = basis.missingUnits();
+            updateInt(md, buf, missingUnits.size());
+            for (MissingUnit mu : missingUnits) {
+                updateStr(md, mu.kind().name());
+                updateUuid(md, buf, mu.targetId());
+                updateStr(md, mu.code());
+                updateStr(md, pickName(locale, mu.nameVi(), mu.nameEn()));
+                updateStr(md, mu.practiceStatus());
+                updateLabelSummary(md, buf, mu.label());
+            }
+
             return HexFormat.of().formatHex(md.digest());
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);
@@ -241,6 +277,31 @@ public class CommentaryContextBuilder {
             return nameEn;
         }
         return nameVi != null ? nameVi : (nameEn != null ? nameEn : "");
+    }
+
+    private static void updateSelectedQuestions(
+            MessageDigest md, ByteBuffer buf, String locale, List<SelectedQuestion> selectedQuestions) {
+        updateInt(md, buf, selectedQuestions.size());
+        for (SelectedQuestion sq : selectedQuestions) {
+            BasisItem item = sq.item();
+            updateUuid(md, buf, item.itemId());
+            updateUuid(md, buf, item.questionId());
+            updateInt(md, buf, item.questionVersionNo());
+            updateStr(md, item.outcome());
+            updateLong(md, buf, item.answeredAt() != null ? item.answeredAt().toEpochMilli() : Long.MIN_VALUE);
+            List<String> leaves = "en".equals(locale) ? item.leafNamesEn() : item.leafNamesVi();
+            updateInt(md, buf, leaves.size());
+            for (String leaf : leaves) {
+                updateStr(md, leaf);
+            }
+            updateStr(md, sq.renderedText());
+            updateInt(md, buf, sq.mediaTextKeys().size());
+            for (MediaTextKey key : sq.mediaTextKeys()) {
+                updateUuid(md, buf, key.assetId());
+                updateStr(md, key.contentDigest());
+                updateStr(md, key.kind().name());
+            }
+        }
     }
 
     private static void updateLevelInfo(MessageDigest md, ByteBuffer buf, LevelInfo level) {
