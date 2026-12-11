@@ -121,6 +121,30 @@ final class LoginFlowUITests: XCTestCase {
         XCTAssertEqual(relaunchedHeading.label, "Bài thi của tôi")
         XCTAssertFalse(relaunched.textFields["login.identifierField"].exists)
     }
+
+    /// UNI-3225: on screens without the exam "Xong" bar, a tap outside the field hides the keyboard.
+    func testTapOutsideDismissesKeyboard() throws {
+        let server = try XCTUnwrap(server)
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-uitest-defaults-suite", "vn.unicom.thi360.uitest.login.\(UUID().uuidString)",
+            "-uitest-reset-preferences",
+            "-uitest-keychain-service", "vn.unicom.thi360.uitest.keychain.\(UUID().uuidString)",
+            "-uitest-reset-session",
+            "-uitest-api-base-url", "http://127.0.0.1:\(server.port)"
+        ]
+        app.launch()
+
+        let identifierField = app.textFields["login.identifierField"]
+        XCTAssertTrue(identifierField.waitForExistence(timeout: 8))
+        identifierField.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Tapping the field opens the keyboard")
+
+        app.descendants(matching: .any)["login.heading"].firstMatch.tap()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: app.keyboards.firstMatch)
+        waitForExpectations(timeout: 5)
+    }
 }
 
 private final class LocalFixtureHTTPServer: @unchecked Sendable {

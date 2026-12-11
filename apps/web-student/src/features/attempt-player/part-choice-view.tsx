@@ -4,7 +4,7 @@ import { Button, Checkbox, cn, focusRing } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
 import { Clock, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { AfterStartChoiceView, ChoiceOptionView, ChoiceSubjectView } from "./api";
 import type { AttemptPartStateView } from "./mappers";
 import { formatClockDuration, getRemainingMs, type ServerClockAnchor } from "./server-clock";
@@ -83,6 +83,9 @@ export function PartChoiceView({
   readOnly = false,
 }: PartChoiceViewProps) {
   const t = useTranslations("attempt.partChoice");
+  const instanceId = useId();
+  const headingId = `${instanceId}-heading`;
+  const radioGroupName = `attempt-part-choice-${instanceId}`;
   const normState = getNormalizedState(part.state);
   const options: ChoiceOptionView[] = afterStartChoice?.options ?? [];
   const defaultCode = options.length === 1 ? (options[0]?.code ?? "") : "";
@@ -225,12 +228,12 @@ export function PartChoiceView({
 
   return (
     <section
-      aria-labelledby="part-choice-heading"
+      aria-labelledby={headingId}
       className="mx-auto flex max-w-2xl flex-col gap-5 rounded-2xl border border-border bg-surface p-6 shadow-sm"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <h2 id="part-choice-heading" className="text-h3 font-bold text-text">
+          <h2 id={headingId} className="text-h3 font-bold text-text">
             {t("title")}
           </h2>
           <p className="text-body text-text-muted">{t("description")}</p>
@@ -300,7 +303,7 @@ export function PartChoiceView({
               <div className="flex items-start gap-3">
                 <input
                   type="radio"
-                  name="attempt-part-choice"
+                  name={radioGroupName}
                   value={code}
                   checked={isChecked}
                   onChange={() => selectOption(code)}
@@ -309,7 +312,7 @@ export function PartChoiceView({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     {code ? (
-                      <span className="rounded bg-subtle px-1.5 py-0.5 font-mono text-caption font-semibold text-text-secondary">
+                      <span className="rounded bg-subtle px-1.5 py-0.5 text-caption font-semibold text-text-secondary tabular-nums">
                         {code}
                       </span>
                     ) : null}

@@ -132,7 +132,7 @@ test.describe("Danh mục ở trang giới thiệu", () => {
       const promoCard = cardFor(page, promo.name);
       await expect(promoCard.locator("s")).toBeVisible();
       await expect(promoCard.getByText(/^Giảm \d+%$/)).toBeVisible();
-      await expect(promoCard.getByText(/^Kết thúc \d{2}\/\d{2}$/)).toBeVisible();
+      await expect(promoCard.getByText(/^Kết thúc \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
     }
 
     // AC-11: khách không bị đưa về /login dù /api/v1/me trả 401, và không gọi exam-access.

@@ -10,6 +10,7 @@ import {
   DetailHeader,
   EmptyState,
   focusRing,
+  formatDate,
   IconButton,
   Input,
   ListCard,
@@ -56,7 +57,7 @@ import {
   defaultClassesApiDeps,
   type ListClassMembersQuery,
 } from "../api";
-import { formatClassDate, resolveClassesErrorMessage } from "../utils";
+import { resolveClassesErrorMessage } from "../utils";
 import { AddMembersDialog } from "./add-members-dialog";
 import {
   ClassActionDialogs,
@@ -325,7 +326,7 @@ function ClassDetailContent({
         accessorKey: "joinedAt",
         header: t("members.tableJoinedAt"),
         cell: ({ row }) => (
-          <span className="whitespace-nowrap text-text-secondary">{formatClassDate(row.original.joinedAt)}</span>
+          <span className="whitespace-nowrap text-text-secondary">{formatDate(row.original.joinedAt, { fallback: "—" })}</span>
         ),
       },
       {
@@ -372,7 +373,7 @@ function ClassDetailContent({
           }
           caption={member.fullName}
           status={<MemberStatusChip status={member.userStatus} />}
-          meta={[{ label: t("members.tableJoinedAt"), value: formatClassDate(member.joinedAt) }]}
+          meta={[{ label: t("members.tableJoinedAt"), value: formatDate(member.joinedAt, { fallback: "—" }) }]}
         />
       ),
       sortLabels: {

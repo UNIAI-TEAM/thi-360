@@ -288,7 +288,7 @@ function multiAnswerScoring(): ExamScoring {
 }
 
 describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
-  it("hiển thị đủ 3 cột cho ví dụ THPTQG Toán (3 + 4 + 3 = 10), khôi phục Phần III làm lệch 8,5/10 và khóa Hoàn tất bước 3", async () => {
+  it("hiển thị đủ 3 cột cho ví dụ THPTQG Toán (3 + 4 + 3 = 10), nút chính nằm trên thanh bước, khôi phục Phần III làm lệch 8,5/10 thì khóa nút và hiện Hoàn tác", async () => {
     const user = userEvent.setup();
     renderWithProviders(
       <ScoringEditor exam={MOCK_EXAM} scoring={thptqgMathScoring()} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
@@ -298,14 +298,75 @@ describe("ScoringEditor 3-column UI (UNI-1744 v2)", () => {
     expect(screen.getByTestId("scoring-kind-defaults")).toBeInTheDocument();
     expect(screen.getByTestId("scoring-unit-table-card")).toBeInTheDocument();
     expect(screen.getByTestId("scoring-right-column")).toBeInTheDocument();
+    // Hồi quy R1: ghi chú hiệu lực bước 3 luôn hiện trong nội dung màn hình (không dùng hidden ở màn nhỏ).
+    const effectNote = screen.getByTestId("scoring-effect-note");
+    expect(effectNote).toHaveAttribute("role", "note");
+    expect(effectNote.className).not.toMatch(/\bhidden\b/);
+
+    // UNI-3228: thanh bước có cùng bộ nút với các bước khác; không có "Lưu nháp" riêng, không có "Hoàn tất bước 3" ở Thao tác nhanh.
+    const toolbar = screen.getByTestId("scoring-toolbar");
+    const quickActions = screen.getByTestId("scoring-quick-actions");
+    expect(within(toolbar).queryByRole("button", { name: /^Lưu nháp$/ })).toBeNull();
+    expect(within(toolbar).queryByTestId("scoring-discard-btn")).toBeNull();
+    expect(within(toolbar).getByRole("button", { name: "Quay lại" })).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Lưu nháp và thoát" })).toBeInTheDocument();
+    const primaryBtn = within(toolbar).getByTestId("scoring-complete-step3-btn");
+    expect(primaryBtn).toHaveTextContent("Tiếp tục: Thông tin bán");
+    expect(primaryBtn).toBeEnabled();
+    expect(within(toolbar).queryByTestId("scoring-lock-reason")).toBeNull();
+
+    expect(within(quickActions).getByTestId("scoring-copy-unit-btn")).toBeInTheDocument();
+    expect(within(quickActions).getByTestId("scoring-restore-all-btn")).toBeInTheDocument();
+    expect(within(quickActions).queryByTestId("scoring-complete-step3-btn")).toBeNull();
+    expect(within(quickActions).queryByText("Hoàn tất bước 3")).toBeNull();
 
     expect(screen.getByTestId("scoring-unit-total")).toHaveTextContent("10 / 10");
-    expect(screen.getByTestId("scoring-complete-step3-btn")).toBeEnabled();
 
-    // Khôi phục dòng Phần III (Trả lời ngắn 0,5 -> mặc định 0,25) -> tổng 8,5 / 10 -> khóa nút Hoàn tất bước 3
+    // Khôi phục dòng Phần III (Trả lời ngắn 0,5 -> mặc định 0,25) -> tổng 8,5 / 10 -> khóa nút chính trên thanh, hiện lý do và nút Hoàn tác
     await user.click(screen.getByTestId("restore-cell-SHORT_ANSWER"));
     expect(screen.getByTestId("scoring-unit-total")).toHaveTextContent("8,5 / 10");
-    expect(screen.getByTestId("scoring-complete-step3-btn")).toBeDisabled();
+    expect(primaryBtn).toBeDisabled();
+    const lockReason = within(toolbar).getByTestId("scoring-lock-reason");
+    expect(lockReason).toHaveTextContent("Cần khớp tổng điểm với thang điểm trước khi hoàn tất bước 3.");
+    expect(primaryBtn).toHaveAttribute("aria-describedby", lockReason.id);
+    const discardBtn = within(toolbar).getByTestId("scoring-discard-btn");
+    expect(discardBtn).toHaveTextContent("Hoàn tác");
+
+    // Bấm Quay lại khi đang có thay đổi chưa lưu -> vẫn bật cảnh báo rời trang
+    await user.click(within(toolbar).getByRole("button", { name: "Quay lại" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Ở lại/i }));
+
+    // Bấm Hoàn tác -> khôi phục bản nháp về 10/10, ẩn Hoàn tác và mở khóa nút chính
+    await user.click(discardBtn);
+    expect(screen.getByTestId("scoring-unit-total")).toHaveTextContent("10 / 10");
+    expect(within(toolbar).queryByTestId("scoring-discard-btn")).toBeNull();
+    expect(primaryBtn).toBeEnabled();
+    expect(within(toolbar).queryByTestId("scoring-lock-reason")).toBeNull();
+  });
+
+  it("UNI-3228: vào từ bước 5 (?from=review) đổi nhãn nút chính trên thanh sang 'Lưu và quay lại kiểm tra'; chỉ xem chỉ hiện Quay lại và Tiếp tục", () => {
+    const prevUrl = window.location.href;
+    window.history.replaceState({}, "", "/exams/e-thptqg-toan/scoring?from=review");
+    try {
+      const { unmount } = renderWithProviders(
+        <ScoringEditor exam={MOCK_EXAM} scoring={thptqgMathScoring()} canEdit onConflict={vi.fn()} onSaved={vi.fn()} />,
+      );
+      const toolbar = screen.getByTestId("scoring-toolbar");
+      expect(within(toolbar).getByTestId("scoring-complete-step3-btn")).toHaveTextContent("Lưu và quay lại kiểm tra");
+      unmount();
+    } finally {
+      window.history.replaceState({}, "", prevUrl);
+    }
+
+    renderWithProviders(
+      <ScoringEditor exam={MOCK_EXAM} scoring={thptqgMathScoring()} canEdit={false} onConflict={vi.fn()} onSaved={vi.fn()} />,
+    );
+    const readOnlyToolbar = screen.getByTestId("scoring-toolbar");
+    expect(within(readOnlyToolbar).getByRole("button", { name: "Quay lại" })).toBeInTheDocument();
+    expect(within(readOnlyToolbar).getByRole("link", { name: "Tiếp tục: Thông tin bán" })).toBeInTheDocument();
+    expect(within(readOnlyToolbar).queryByRole("button", { name: "Lưu nháp và thoát" })).toBeNull();
+    expect(within(readOnlyToolbar).queryByTestId("scoring-discard-btn")).toBeNull();
   });
 
   it("Ngăn sửa quy tắc nhiều đáp án (vòng 3): chỉ còn 2 chính sách chọn sai, kiểm tra 0 < X <= max, bỏ Xem thử chấm ngay và khóa phạm vi chỉ đọc", async () => {

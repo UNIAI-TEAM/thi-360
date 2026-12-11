@@ -20,6 +20,7 @@ import {
   Button,
   Card,
   CollapsibleChevron,
+  DateField,
   EmptyState,
   ExpandablePanel,
   FormField,
@@ -36,6 +37,7 @@ import {
   Tooltip,
   cn,
   focusRing,
+  formatDateTime,
 } from "@thi360/ui";
 
 import { usePermissions } from "@/features/session/session-provider";
@@ -43,7 +45,6 @@ import { FILTER_FORM, FILTER_SEARCH } from "@/features/users/components/list-fil
 
 import { resolveOrderErrorMessage } from "../errors";
 import {
-  formatOrderDateTime,
   formatVnd,
   isValidVnCalendarDate,
   parseAllowedSort,
@@ -364,7 +365,7 @@ export function OrderListView() {
             <div className="flex flex-col gap-1">
               <Link
                 href={`/orders/${encodeURIComponent(item.code)}`}
-                className={cn("font-mono text-xs font-semibold text-primary-text hover:underline", focusRing)}
+                className={cn("text-xs font-semibold text-primary-text tabular-nums hover:underline", focusRing)}
               >
                 {item.code}
               </Link>
@@ -373,8 +374,8 @@ export function OrderListView() {
                 className="hidden text-caption text-text-secondary tabular-nums @max-[68rem]:block"
               >
                 {item.paidAt
-                  ? t("list.cardPaid", { date: formatOrderDateTime(item.paidAt, locale) })
-                  : t("list.cardCreated", { date: formatOrderDateTime(item.createdAt, locale) })}
+                  ? t("list.cardPaid", { date: formatDateTime(item.paidAt) })
+                  : t("list.cardCreated", { date: formatDateTime(item.createdAt) })}
               </span>
               {item.refundStatus !== "NONE" ? (
                 <div data-col-summary="refundStatus" className="hidden @max-[54rem]:block">
@@ -424,7 +425,7 @@ export function OrderListView() {
                 </span>
                 {isBundle ? <Badge>{t("bundle.badge")}</Badge> : null}
               </div>
-              <span className="font-mono text-caption wrap-anywhere text-text-secondary">
+              <span className="text-caption wrap-anywhere text-text-secondary tabular-nums">
                 {item.productCode}
               </span>
               {isBundle && sortedItems.length > 0 ? (
@@ -482,11 +483,11 @@ export function OrderListView() {
               className="flex flex-col gap-0.5 text-caption whitespace-nowrap text-text-secondary tabular-nums"
             >
               <span>
-                {t("list.cardCreated", { date: formatOrderDateTime(item.createdAt, locale) })}
+                {t("list.cardCreated", { date: formatDateTime(item.createdAt) })}
               </span>
               <span>
                 {item.paidAt
-                  ? t("list.cardPaid", { date: formatOrderDateTime(item.paidAt, locale) })
+                  ? t("list.cardPaid", { date: formatDateTime(item.paidAt) })
                   : t("list.cardNotPaid")}
               </span>
             </div>
@@ -623,12 +624,11 @@ export function OrderListView() {
             <label htmlFor={fromId} className="text-field-label font-medium text-text-secondary">
               {t(params.collected ? "filters.paidFrom" : "filters.from")}
             </label>
-            <Input
+            <DateField
               id={fromId}
-              type="date"
               value={params.fromDate}
               max={params.toDate || undefined}
-              onChange={(event) => updateUrlParams({ fromDate: event.target.value, page: 0 })}
+              onChange={(next) => updateUrlParams({ fromDate: next, page: 0 })}
               aria-label={t(params.collected ? "filters.paidFrom" : "filters.from")}
             />
           </div>
@@ -637,12 +637,11 @@ export function OrderListView() {
             <label htmlFor={toId} className="text-field-label font-medium text-text-secondary">
               {t(params.collected ? "filters.paidTo" : "filters.to")}
             </label>
-            <Input
+            <DateField
               id={toId}
-              type="date"
               value={params.toDate}
               min={params.fromDate || undefined}
-              onChange={(event) => updateUrlParams({ toDate: event.target.value, page: 0 })}
+              onChange={(next) => updateUrlParams({ toDate: next, page: 0 })}
               aria-label={t(params.collected ? "filters.paidTo" : "filters.to")}
             />
           </div>
@@ -794,7 +793,7 @@ export function OrderListView() {
                         linkComponent={Link}
                         href={`/orders/${encodeURIComponent(row.code)}`}
                       >
-                        <span className="font-mono">{row.code}</span>
+                        <span className="tabular-nums">{row.code}</span>
                       </ListCardTitleLink>
                     }
                     caption={
@@ -825,8 +824,8 @@ export function OrderListView() {
                       {
                         label: row.paidAt ? t("columns.paidAt") : t("columns.createdAt"),
                         value: row.paidAt
-                          ? formatOrderDateTime(row.paidAt, locale)
-                          : formatOrderDateTime(row.createdAt, locale),
+                          ? formatDateTime(row.paidAt)
+                          : formatDateTime(row.createdAt),
                       },
                     ]}
                   >

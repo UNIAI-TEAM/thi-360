@@ -8,6 +8,7 @@ import {
   CheckCheck,
   CircleAlert,
   Copy,
+  Info,
   Lock,
   PenLine,
   RotateCcw,
@@ -16,7 +17,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useState } from "react";
 import { useUnsavedChangesGuard } from "@/features/shell/unsaved-changes-guard";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { EditorStepToolbar } from "../components/editor-step-toolbar";
@@ -50,7 +51,7 @@ import { ScoringSettingsCard } from "./scoring-settings-card";
 import { ScoringTrialCard } from "./scoring-trial-card";
 import type { ExamScoring, InputMode, KindDefault, ScoringDraft, ScoringUnit } from "./types";
 
-type SubmitIntent = "continue" | "review" | "exit" | "leave" | "save";
+type SubmitIntent = "continue" | "review" | "exit" | "leave";
 
 interface ScoringEditorProps {
   exam: ExamDetail;
@@ -65,7 +66,7 @@ interface ScoringEditorProps {
  * - Cột trái: thẻ tổng hợp + danh sách môn (hoặc danh sách phần với H-SCA Tiếng Anh / đề không gắn môn).
  * - Cột giữa trên: bộ quy tắc mặc định của loại đề.
  * - Cột giữa dưới: bảng điểm của môn/phần đang chọn + công tắc Điểm mỗi câu / Tổng điểm phần.
- * - Cột phải: kiểm tra tự động + thao tác nhanh (sao chép nhiều môn/phần, khôi phục toàn bộ, Hoàn tất bước 3).
+ * - Cột phải: kiểm tra tự động + thao tác nhanh (sao chép nhiều môn/phần, khôi phục toàn bộ).
  * - Ngăn trượt bên phải: Ngăn sửa quy tắc.
  */
 export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: ScoringEditorProps) {
@@ -84,6 +85,7 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [intent, setIntent] = useState<SubmitIntent>("continue");
+  const lockReasonId = useId();
 
   const save = useSaveExamScoring(exam.id);
   const saveDefault = useUpdateKindScoringDefault(exam.id);
@@ -146,7 +148,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
   }, [liveCells]);
 
   const navigate = (next: SubmitIntent, didSave: boolean, leaveHref: string | null) => {
-    if (next === "save") return;
     if (next === "leave") {
       if (leaveHref) guard.leaveTo(leaveHref);
       else guard.leave();
@@ -155,6 +156,11 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
     if (next === "exit") guard.leaveTo("/exams");
     else if (next === "review") guard.leaveTo(didSave ? reviewReturnHref(exam.id) : reviewHref(exam.id));
     else guard.leaveTo(examTabHref(exam.id, "listing"));
+  };
+
+  const handleDiscard = () => {
+    setDraft(saved);
+    setSubmitError(null);
   };
 
   const submit = async (next: SubmitIntent) => {
@@ -249,10 +255,30 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
       {/* Thanh công cụ bước 3 */}
       <EditorStepToolbar
         testId="scoring-toolbar"
-        start={
-          <p className="text-caption text-text-muted">
-            {t("effectNote")}
-          </p>
+        step="scoring"
+        saveStatus={
+          canEdit
+            ? save.isPending
+              ? { state: "saving" }
+              : dirty
+                ? { state: "unsaved" }
+                : { state: "saved" }
+            : null
+        }
+        footer={
+          canEdit && !canCompleteStep3 ? (
+            <div className="flex justify-end">
+              <p
+                id={lockReasonId}
+                role="status"
+                data-testid="scoring-lock-reason"
+                className="flex items-center gap-1.5 text-right text-caption font-medium text-danger"
+              >
+                <CircleAlert aria-hidden className="size-3.5 shrink-0" />
+                <span>{!scaleMatched ? t("right.lockedByScale") : t("right.lockedByMissing")}</span>
+              </p>
+            </div>
+          ) : null
         }
       >
         <Button
@@ -267,17 +293,18 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
         </Button>
         {canEdit ? (
           <>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              loading={save.isPending && intent === "save"}
-              disabled={!dirty || save.isPending}
-              onClick={() => void submit("save")}
-            >
-              <Save aria-hidden />
-              {t("saveDraft")}
-            </Button>
+            {dirty ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={save.isPending}
+                onClick={handleDiscard}
+                data-testid="scoring-discard-btn"
+              >
+                {t("discard")}
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="secondary"
@@ -286,7 +313,20 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
               disabled={save.isPending}
               onClick={() => void submit("exit")}
             >
+              <Save aria-hidden />
               {t("saveDraftAndExit")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              loading={save.isPending && (intent === "continue" || intent === "review")}
+              disabled={!canCompleteStep3 || save.isPending}
+              aria-describedby={!canCompleteStep3 ? lockReasonId : undefined}
+              onClick={() => void submit(fromReview ? "review" : "continue")}
+              data-testid="scoring-complete-step3-btn"
+            >
+              {fromReview ? t("saveAndReturnReview") : t("continue")}
+              <ArrowRight aria-hidden />
             </Button>
           </>
         ) : (
@@ -298,6 +338,15 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
           </Button>
         )}
       </EditorStepToolbar>
+
+      <p
+        role="note"
+        data-testid="scoring-effect-note"
+        className="flex items-start gap-2 rounded-lg border border-border bg-subtle px-3.5 py-2 text-caption text-text-secondary"
+      >
+        <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-text-muted" />
+        <span>{t("effectNote")}</span>
+      </p>
 
       {!canEdit ? (
         <p role="note" className="flex items-start gap-2 rounded-lg border border-border bg-subtle px-3.5 py-2.5 text-body text-text-secondary">
@@ -872,25 +921,6 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
                     <RotateCcw aria-hidden />
                     {t("right.restoreAll")}
                   </Button>
-                  <div className="mt-1 border-t border-border pt-3">
-                    <Button
-                      type="button"
-                      size="md"
-                      className="w-full"
-                      loading={save.isPending && (intent === "continue" || intent === "review")}
-                      disabled={!canCompleteStep3 || save.isPending}
-                      onClick={() => void submit(fromReview ? "review" : "continue")}
-                      data-testid="scoring-complete-step3-btn"
-                    >
-                      {fromReview ? t("saveAndReturnReview") : t("right.completeStep3")}
-                      <ArrowRight aria-hidden />
-                    </Button>
-                    {!canCompleteStep3 ? (
-                      <p className="mt-1.5 text-caption text-danger" role="status">
-                        {!scaleMatched ? t("right.lockedByScale") : t("right.lockedByMissing")}
-                      </p>
-                    ) : null}
-                  </div>
                 </>
               ) : (
                 <p className="text-caption text-text-muted">{t("readOnly")}</p>

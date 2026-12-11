@@ -8,6 +8,7 @@ import {
   Card,
   Checkbox,
   CollapsibleChevron,
+  DateField,
   EmptyState,
   ExpandablePanel,
   FormField,
@@ -309,7 +310,7 @@ function QueueRows({
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-text-muted">
                 {displayCode && (
                   <>
-                    <span className="font-mono text-text-secondary">{displayCode}</span>
+                    <span className="text-text-secondary tabular-nums">{displayCode}</span>
                     <span aria-hidden>·</span>
                   </>
                 )}
@@ -321,7 +322,7 @@ function QueueRows({
                       title={item.sourceLabel}
                       className={cn(
                         "max-w-44 truncate text-text-secondary",
-                        item.sourceKind === "ORDER" && "font-mono",
+                        item.sourceKind === "ORDER" && "tabular-nums",
                       )}
                     >
                       {item.sourceLabel}
@@ -588,26 +589,24 @@ function QueueFilters({
         <div className={FILTER_FORM + " border-t border-border pt-3"}>
           <FormField label={t("from")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
             {(field) => (
-              <Input
+              <DateField
                 {...field}
                 name="from"
-                type="date"
                 value={urlFrom}
                 max={urlUntil || undefined}
-                onChange={(e) => onPatch({ from: e.target.value || null })}
+                onChange={(next) => onPatch({ from: next || null })}
               />
             )}
           </FormField>
 
           <FormField label={t("until")} className={cn(FILTER_SELECT, "@3xl:min-w-40")}>
             {(field) => (
-              <Input
+              <DateField
                 {...field}
                 name="until"
-                type="date"
                 value={urlUntil}
                 min={urlFrom || undefined}
-                onChange={(e) => onPatch({ until: e.target.value || null })}
+                onChange={(next) => onPatch({ until: next || null })}
               />
             )}
           </FormField>

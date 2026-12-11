@@ -7,6 +7,7 @@ import {
   cn,
   EmptyState,
   focusRing,
+  formatDateTime,
   LiveStatus,
   Select,
   Skeleton,
@@ -16,7 +17,7 @@ import {
   TabsTrigger,
 } from "@thi360/ui";
 import { AlertCircle, ArrowRight, CircleHelp, CircleX, Clock, Eye, Info, ListOrdered, Play, RefreshCw, TriangleAlert } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { enumeratePaths, issueRuleHref, issueStructureHref } from "../check";
@@ -69,7 +70,6 @@ export function ExamPreviewPanel({
 }: ExamPreviewPanelProps) {
   const t = useTranslations("exams.preview");
   const tIssue = useTranslations("exams.review.issue");
-  const format = useFormatter();
   const lookup = useLookup();
   const pathLabel = usePathLabel(exam.id);
   const pathNode = usePathNode(exam.id);
@@ -295,7 +295,7 @@ export function ExamPreviewPanel({
   const runStatus = data
     ? t(data.status === "GENERATED" ? "runStatus" : "runStatusFailed", {
         run,
-        time: format.dateTime(new Date(data.generatedAt), "dateTime"),
+        time: formatDateTime(data.generatedAt),
       })
     : "";
 
@@ -387,7 +387,7 @@ export function ExamPreviewPanel({
                   questions: data.paper.totalQuestions,
                   retention: extendedExpiresAt
                     ? t("retentionExtended", {
-                        time: format.dateTime(new Date(extendedExpiresAt), "dateTime"),
+                        time: formatDateTime(extendedExpiresAt),
                         state: minutesLeft === null ? "unknown" : minutesLeft === 0 ? "expired" : "left",
                         left: minutesLeft ?? 0,
                       })

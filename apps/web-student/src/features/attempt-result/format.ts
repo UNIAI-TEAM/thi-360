@@ -1,6 +1,6 @@
 import { formatScore, type StatusTone } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
-import { APP_TIME_ZONE, normalizeUiLocale } from "@thi360/web-kit/preferences";
+import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 import type {
   AttemptChoiceSummary,
   AttemptResultResponse,
@@ -13,25 +13,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Returns true when `value` is a non-empty UUID string (after trimming). */
 export function isUuid(value: string | null | undefined): value is string {
   return Boolean(value && UUID_RE.test(value.trim()));
-}
-
-const DATE_TIME_PARTS = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: APP_TIME_ZONE,
-});
-
-/** Formats an ISO timestamp as "HH:mm, dd/MM/yyyy" in Asia/Ho_Chi_Minh. */
-export function formatAttemptDateTime(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  const parts = Object.fromEntries(DATE_TIME_PARTS.formatToParts(date).map((part) => [part.type, part.value]));
-  return `${parts.hour}:${parts.minute}, ${parts.day}/${parts.month}/${parts.year}`;
 }
 
 /** Formats numeric scores with locale separators, max 4 decimal digits, and no trailing zero padding. */

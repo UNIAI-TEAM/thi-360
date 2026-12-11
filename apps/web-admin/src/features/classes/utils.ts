@@ -97,23 +97,3 @@ export function resolveClassesErrorMessage(
   if (status !== null && status >= 500) return translateCode("INTERNAL_ERROR");
   return fallbackMessage;
 }
-
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
-/** Dinh dang ngay chuan dd/MM/yyyy (DESIGN.md muc 8). */
-export function formatClassDate(iso?: string): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${date.getFullYear()}`;
-}
-
-/** Dinh dang ngay gio dd/MM/yyyy HH:mm. */
-export function formatClassDateTime(iso?: string): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${date.getFullYear()} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-}

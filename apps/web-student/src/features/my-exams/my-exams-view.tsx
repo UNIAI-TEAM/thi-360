@@ -1,10 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, cn, EmptyState, Input, focusRing, SectionTitle, Skeleton } from "@thi360/ui";
-import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
+import { Badge, Button, cn, EmptyState, formatTime, Input, focusRing, SectionTitle, Skeleton } from "@thi360/ui";
 import { FileText, Package, Search, TriangleAlert } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -23,16 +22,6 @@ import { coarseTextHitArea } from "@/lib/styles";
 import { loadMyExams, MY_EXAMS_QUERY_KEY, type MyExamsLoader } from "./api";
 import { groupMyExams } from "./group-my-exams";
 import { CheckingExamCard, MyExamCard } from "./my-exam-card";
-
-function formatTimeHm(timestampMs: number, locale: string): string {
-  const intlLocale = locale === "en" ? "en-GB" : "vi-VN";
-  return new Intl.DateTimeFormat(intlLocale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone: APP_TIME_ZONE,
-  }).format(new Date(timestampMs));
-}
 
 function BundleGroupThumb({ coverUrl }: { coverUrl?: string | null }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -79,7 +68,6 @@ export function MyExamsView({
   const t = useTranslations("home");
   const bundleT = useTranslations("bundle");
   const common = useTranslations("common");
-  const locale = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -211,7 +199,7 @@ export function MyExamsView({
               <strong className="font-semibold">{t("staleTitle")}</strong>{" "}
               <span className="text-text-secondary">
                 {examsQuery.dataUpdatedAt > 0
-                  ? t("staleDescription", { time: formatTimeHm(examsQuery.dataUpdatedAt, locale) })
+                  ? t("staleDescription", { time: formatTime(examsQuery.dataUpdatedAt) })
                   : t("staleDescriptionNoTime")}
               </span>
             </p>

@@ -1,4 +1,3 @@
-import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import { formatScoreValue } from "@/features/attempt-result/format";
 import type { DecimalRange, IntRange, ProductDetail } from "./types";
 
@@ -24,15 +23,8 @@ export function isFullProductDetail(value: unknown): value is ProductDetail {
   return true;
 }
 
-// `en-GB` luôn cho "dd/MM"; mẫu của `vi` là "dd-MM", không đúng quy ước ngày của DESIGN.md mục 8.
-const DAY_MONTH = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", timeZone: APP_TIME_ZONE });
 const VI_NUMBER = new Intl.NumberFormat("vi", { maximumFractionDigits: 2 });
 const EN_NUMBER = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
-
-/** "dd/MM" theo giờ Việt Nam của một thời điểm ISO (ngày kết thúc khuyến mãi, TM 11.3). */
-export function formatDayMonth(iso: string): string {
-  return DAY_MONTH.format(new Date(iso));
-}
 
 /** Định dạng số theo ngôn ngữ hiển thị (`vi` dùng dấu phẩy thập phân, `en` dùng dấu chấm). */
 export function formatLocaleNumber(value: number, locale: string): string {

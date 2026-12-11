@@ -67,6 +67,7 @@ import { ExamStructurePartPanel } from "./exam-structure-part-panel";
 import { buildQuickCheckItems, type QuickCheckItem } from "./exam-structure-quick-check";
 import { ExamStructureSubjectPanel } from "./exam-structure-subject-panel";
 import { SectionCheckStatusContext, SectionCheckStatusHint } from "./section-check-status";
+import { EditorStepToolbar } from "./editor-step-toolbar";
 import { ExamStructureAlertsBanner, ExamStructureStatusStrip } from "./exam-structure-summary";
 import { ExamName, reviewHref, richNodes } from "./exam-review-shared";
 import { showsStructureVersion, StructureVersionPicker } from "./structure-version-picker";
@@ -352,7 +353,7 @@ function StructureEditor({
     return target && { target, nonce: 0 };
   });
   const formRegionRef = useRef<HTMLDivElement>(null);
-  const toolbarRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLElement>(null);
   const [reviewRow, setReviewRow] = useState(() => readReviewRow(new URLSearchParams(window.location.search)));
   const [rowMissing, setRowMissing] = useState(false);
   const missingRef = useRef<HTMLParagraphElement>(null);
@@ -415,7 +416,7 @@ function StructureEditor({
   useEffect(() => {
     if (!focusKey || !formRegionRef.current) return;
     const { target } = JSON.parse(focusKey) as { target: FormTarget };
-    focusFormTarget(formRegionRef.current, target);
+    focusFormTarget(formRegionRef.current, target, toolbarRef.current);
   }, [focusKey]);
   const [liveMessage, setLiveMessage] = useState("");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -853,48 +854,52 @@ function StructureEditor({
 
   return (
     <div className="@container flex flex-col gap-4">
+      <EditorStepToolbar
+        testId="structure-toolbar"
+        toolbarRef={toolbarRef}
+        step="structure"
+        saveStatus={
+          save.isPending || saveInfo.isPending
+            ? { state: "saving" }
+            : hasUnsavedChanges
+              ? { state: "unsaved" }
+              : { state: "saved", savedAt: exam.updatedAt }
+        }
+      >
+        <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleBack}>
+          <ArrowLeft />
+          <span>{t("back")}</span>
+        </Button>
+        {hasUnsavedChanges && (
+          <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={() => setConfirmDiscard(true)}>
+            {t("discard")}
+          </Button>
+        )}
+        <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleSaveDraftAndExit}>
+          <Save />
+          <span>{t("saveDraftAndExit")}</span>
+        </Button>
+        <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleQuickCheck}>
+          <ClipboardCheck />
+          <span>{t("quickCheck.button")}</span>
+        </Button>
+        <Button type="button" size="sm" loading={save.isPending} onClick={handleContinue}>
+          <span>{fromReview ? t("saveAndReturnReview") : t("continueToScoring")}</span>
+          <ArrowRight />
+        </Button>
+      </EditorStepToolbar>
+
       <div data-testid="structure-workspace" className="overflow-clip rounded-lg border border-border bg-surface shadow-xs">
-        <div
-          data-testid="structure-toolbar"
-          ref={toolbarRef}
-          className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 py-3 backdrop-blur-xs sm:px-5"
-        >
-          <ExamStructureStatusStrip
-            summary={effectiveSummary}
-            load={summaryLoad}
-            local={{ allocated: totals.allocated, total: totals.totalQuestions, missing: totals.missing }}
-            statusNote={statusNote}
-            hasUnsavedChanges={hasUnsavedChanges}
-            unsavedLabel={t("unsavedChip")}
-            issueCount={issues.length}
-            canOpenOverview={!reviewMode && current?.kind !== "exam" && Boolean(effectiveSummary && effectiveSummary.rows.length > 0)}
-            onOpenOverview={() => select({ kind: "exam" })}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleBack}>
-              <ArrowLeft />
-              <span>{t("back")}</span>
-            </Button>
-            {hasUnsavedChanges && (
-              <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={() => setConfirmDiscard(true)}>
-                {t("discard")}
-              </Button>
-            )}
-            <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleSaveDraftAndExit}>
-              <Save />
-              <span>{t("saveDraftAndExit")}</span>
-            </Button>
-            <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleQuickCheck}>
-              <ClipboardCheck />
-              <span>{t("quickCheck.button")}</span>
-            </Button>
-            <Button type="button" size="sm" loading={save.isPending} onClick={handleContinue}>
-              <span>{fromReview ? t("saveAndReturnReview") : t("continueToScoring")}</span>
-              <ArrowRight />
-            </Button>
-          </div>
-          <LiveStatus message={liveMessage} />
-        </div>
+        <ExamStructureStatusStrip
+          summary={effectiveSummary}
+          load={summaryLoad}
+          local={{ allocated: totals.allocated, total: totals.totalQuestions, missing: totals.missing }}
+          statusNote={statusNote}
+          issueCount={issues.length}
+          canOpenOverview={!reviewMode && current?.kind !== "exam" && Boolean(effectiveSummary && effectiveSummary.rows.length > 0)}
+          onOpenOverview={() => select({ kind: "exam" })}
+        />
+        <LiveStatus message={liveMessage} />
 
         <ExamStructureAlertsBanner
           issues={issues}

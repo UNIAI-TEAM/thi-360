@@ -13,6 +13,7 @@ import {
   type StatusTone,
   Table,
   type TableCards,
+  formatDateTime,
 } from "@thi360/ui";
 import {
   BookOpen,
@@ -80,14 +81,8 @@ function formatAttemptShortId(attemptId: string): string {
   return attemptId.slice(0, 8).toUpperCase();
 }
 
-function formatAttemptDateTime(
-  iso: string | null | undefined,
-  format: ReturnType<typeof useFormatter>,
-): string {
-  if (!iso) return "—";
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return "—";
-  return format.dateTime(parsed, "dateTime");
+function formatAttemptDateTime(iso: string | null | undefined): string {
+  return formatDateTime(iso, { fallback: "—" });
 }
 
 function formatAttemptScore(
@@ -230,7 +225,7 @@ export function LearningProfileTab({
                 {primaryLabel}
               </span>
               {secondaryCode && (
-                <span data-exam-content="" className="font-mono text-caption wrap-anywhere text-text-muted tabular-nums">
+                <span data-exam-content="" className="text-caption wrap-anywhere text-text-muted tabular-nums">
                   {secondaryCode}
                 </span>
               )}
@@ -300,7 +295,7 @@ export function LearningProfileTab({
             title={<span data-exam-content="" className="line-clamp-2">{primaryLabel}</span>}
             caption={
               secondaryCode ? (
-                <span data-exam-content="" className="font-mono tabular-nums">
+                <span data-exam-content="" className="tabular-nums">
                   {secondaryCode}
                 </span>
               ) : undefined
@@ -350,7 +345,7 @@ export function LearningProfileTab({
                   {t("learning.attemptNumber", { number: format.number(row.original.attemptNo) })}
                 </span>
               )}
-              <span className="font-mono text-caption text-text-muted tabular-nums">{shortId}</span>
+              <span className="text-caption text-text-muted tabular-nums">{shortId}</span>
             </div>
           );
         },
@@ -377,7 +372,7 @@ export function LearningProfileTab({
         enableSorting: false,
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-text-secondary tabular-nums">
-            {formatAttemptDateTime(row.original.startedAt, format)}
+            {formatAttemptDateTime(row.original.startedAt)}
           </span>
         ),
       },
@@ -408,10 +403,10 @@ export function LearningProfileTab({
                   <>
                     {t("learning.attemptNumber", { number: format.number(item.attemptNo) })}
                     {" · "}
-                    <span className="font-mono">{shortId}</span>
+                    <span>{shortId}</span>
                   </>
                 ) : (
-                  <span className="font-mono">{shortId}</span>
+                  <span>{shortId}</span>
                 )}
               </span>
             }
@@ -419,7 +414,7 @@ export function LearningProfileTab({
             meta={[
               {
                 label: t("learning.attemptsTable.columns.startedAt"),
-                value: formatAttemptDateTime(item.startedAt, format),
+                value: formatAttemptDateTime(item.startedAt),
               },
               {
                 label: t("learning.attemptsTable.columns.score"),

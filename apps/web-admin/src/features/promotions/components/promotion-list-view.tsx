@@ -19,6 +19,7 @@ import {
   StatusChip,
   cn,
   focusRing,
+  formatDateTime,
 } from "@thi360/ui";
 import { Plus, Search, Tag, WifiOff, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -30,7 +31,6 @@ import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { usePermissions } from "@/features/session/session-provider";
 import { FILTER_FORM, FILTER_SEARCH, FILTER_SELECT } from "@/features/users/components/list-filters";
 
-import { formatPromotionDateTime } from "../datetime";
 import { resolvePromotionErrorMessage } from "../errors";
 import { formatDiscountSummary } from "../format";
 import { usePromotionsListQuery } from "../queries";
@@ -257,7 +257,7 @@ export function PromotionListView() {
                 </span>
               </Link>
               {item.code && (
-                <span data-exam-content className="font-mono text-caption wrap-anywhere text-text-muted">
+                <span data-exam-content className="text-caption wrap-anywhere text-text-muted tabular-nums">
                   {item.code}
                 </span>
               )}
@@ -326,8 +326,8 @@ export function PromotionListView() {
             data-col="period"
             className="flex flex-col gap-0.5 whitespace-nowrap text-caption text-text-secondary tabular-nums"
           >
-            <span>{formatPromotionDateTime(row.original.startsAt, locale)}</span>
-            <span className="text-text-muted">{formatPromotionDateTime(row.original.endsAt, locale)}</span>
+            <span>{formatDateTime(row.original.startsAt)}</span>
+            <span className="text-text-muted">{formatDateTime(row.original.endsAt)}</span>
           </div>
         ),
       },
@@ -392,7 +392,7 @@ export function PromotionListView() {
               <span data-exam-content>{item.name}</span>
             </ListCardTitleLink>
           }
-          caption={item.code ? <span data-exam-content className="font-mono">{item.code}</span> : undefined}
+          caption={item.code ? <span data-exam-content className="tabular-nums">{item.code}</span> : undefined}
           status={<PromotionStatusChip status={item.status} state={item.state} />}
           tags={
             <>
@@ -430,7 +430,7 @@ export function PromotionListView() {
             },
             {
               label: t("list.columns.period"),
-              value: `${formatPromotionDateTime(item.startsAt, locale)} - ${formatPromotionDateTime(item.endsAt, locale)}`,
+              value: `${formatDateTime(item.startsAt)} - ${formatDateTime(item.endsAt)}`,
             },
           ]}
         >

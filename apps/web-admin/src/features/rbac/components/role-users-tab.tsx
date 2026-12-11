@@ -10,6 +10,7 @@ import {
   EmptyState,
   focusRing,
   focusRingInset,
+  formatDateTime,
   Input,
   ListCard,
   ListCardTag,
@@ -111,8 +112,8 @@ export function RoleUsersTab({
   listUsers = defaultListUsers,
 }: RoleUsersTabProps) {
   const t = useTranslations("rbac");
-  const commonT = useTranslations("common");
   const formatter = useFormatter();
+  const commonT = useTranslations("common");
   const rbacT: RbacTranslator = (key, values) => t(key, values);
 
   const [roleSearch, setRoleSearch] = useState("");
@@ -200,13 +201,7 @@ export function RoleUsersTab({
 
   const lastLogin = (user: UserSummaryResponse) =>
     user.lastLoginAt
-      ? formatter.dateTime(new Date(user.lastLoginAt), {
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        })
+      ? formatDateTime(user.lastLoginAt, { fallback: "—" })
       : t("roleUsers.neverLoggedIn");
 
   const columns = useMemo<ColumnDef<UserSummaryResponse>[]>(

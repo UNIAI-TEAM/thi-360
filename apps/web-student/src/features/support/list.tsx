@@ -13,10 +13,10 @@ import {
   StatusChip,
   cn,
   focusRing,
+  formatDateTime,
   notify,
   type StatusTone,
 } from "@thi360/ui";
-import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import { Check, Clock, Copy, FileCheck2, LifeBuoy, Plus, SearchX, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -39,23 +39,8 @@ const TICKET_STATE_TONE: Record<TicketState, StatusTone> = {
   RESOLVED: "success",
 };
 
-const SUPPORT_DATE_TIME = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: APP_TIME_ZONE,
-});
-
 function formatSupportDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const parts = Object.fromEntries(
-    SUPPORT_DATE_TIME.formatToParts(date).map((part) => [part.type, part.value]),
-  );
-  return `${parts.hour}:${parts.minute} ${parts.day}/${parts.month}/${parts.year}`;
+  return formatDateTime(iso) || iso;
 }
 
 function displayTicketCode(code: string | undefined, ticketId: string): string {
@@ -386,7 +371,7 @@ export function SupportList({
                           </>
                         )}
                         <span className="inline-flex items-center gap-1">
-                          <span className="font-mono text-text-secondary tabular-nums">
+                          <span className="text-text-secondary tabular-nums">
                             {row.code ? displayCode : `#${displayCode}`}
                           </span>
                           <button

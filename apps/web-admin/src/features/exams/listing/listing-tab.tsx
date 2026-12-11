@@ -1,10 +1,10 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, Card, EmptyState, IconButton, Skeleton } from "@thi360/ui";
+import { Button, Card, EmptyState, formatDateTime, IconButton, Skeleton } from "@thi360/ui";
 import { RefreshCw, TriangleAlert, Users, X } from "lucide-react";
 import Link from "next/link";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { usePermissions } from "@/features/session/session-provider";
 import { EXAMS_QUERY_KEYS } from "../keys";
@@ -18,7 +18,6 @@ export const LISTING_EDIT_PERMISSION = "EXAM.MODIFY";
 
 export function ExamListingView({ examId }: { examId: string }) {
   const t = useTranslations("exams.listing");
-  const format = useFormatter();
   const queryClient = useQueryClient();
   const examQuery = useExam(examId);
   const listingQuery = useExamListing(examId);
@@ -90,7 +89,7 @@ export function ExamListingView({ examId }: { examId: string }) {
             <strong className="font-semibold text-danger">{t("conflict.title")}</strong>
             <span className="text-body text-text-secondary">
               {t("conflict.description")}
-              {listing.updatedAt ? ` ${t("conflict.lastEdit", { time: format.dateTime(new Date(listing.updatedAt), "dateTime") })}` : ""}
+              {listing.updatedAt ? ` ${t("conflict.lastEdit", { time: formatDateTime(listing.updatedAt) })}` : ""}
             </span>
           </div>
           <IconButton aria-label={t("conflict.dismiss")} icon={<X />} onClick={() => setConflict(false)} />

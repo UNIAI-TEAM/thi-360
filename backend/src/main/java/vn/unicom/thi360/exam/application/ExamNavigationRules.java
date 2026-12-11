@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Set;
 import vn.unicom.thi360.exam.api.ExamErrorCodes;
 import vn.unicom.thi360.exam.domain.ExamPart;
+import vn.unicom.thi360.exam.domain.ExamSection;
 import vn.unicom.thi360.exam.domain.ExamStructureDocument;
 import vn.unicom.thi360.exam.domain.ParticipationMode;
 import vn.unicom.thi360.shared.api.BusinessRuleException;
@@ -14,7 +15,7 @@ import vn.unicom.thi360.shared.web.AppMessages;
 
 /**
  * Quy tắc xác định và kiểm tra chế độ tính giờ ({@code PER_PART} | {@code SHARED}) và chế độ điều hướng
- * ({@code SEQUENTIAL} | {@code FREE}) cấp bài thi (UNI-3146).
+ * ({@code SEQUENTIAL} | {@code FREE}) cấp bài thi (UNI-3146, UNI-3246).
  */
 public final class ExamNavigationRules {
 
@@ -23,17 +24,52 @@ public final class ExamNavigationRules {
     public static final String PER_PART = "PER_PART";
     public static final String SHARED = "SHARED";
 
+    private static final String THPTQG = "THPTQG";
+    private static final String ENGLISH_SUBJECT_CODE = "ANH";
+    private static final Set<String> DEFAULT_FREE_NON_ENGLISH_KINDS = Set.of("SPT", "SP2E", "HSCA");
     private static final Set<String> TIMINGS = Set.of(PER_PART, SHARED);
     private static final Set<String> MODES = Set.of(SEQUENTIAL, FREE);
 
     private ExamNavigationRules() {
     }
 
-    /** Mặc định giữ nguyên hành vi hiện tại: THPTQG (SHARED hoặc tối đa 1 phần) dùng FREE, các kỳ khác SEQUENTIAL. */
-    public static String defaultNavigationMode(String kindCode, String timing, int partCount) {
-        if (kindCode != null
-                && "THPTQG".equalsIgnoreCase(kindCode.trim())
-                && (SHARED.equals(timing) || partCount <= 1)) {
+    /**
+     * Mặc định theo hành vi cũ trước UNI-3246 (chỉ {@code THPTQG} dùng {@code FREE} khi {@code SHARED} hoặc tối đa
+     * 1 phần; các kỳ khác {@code SEQUENTIAL}). Chỉ dùng để chuẩn hóa snapshot phiên bản cũ chưa có trường
+     * {@code navigationMode}.
+     */
+    public static String legacyDefaultNavigationMode(String kindCode, String timing, int partCount) {
+        if (THPTQG.equals(normalize(kindCode)) && (SHARED.equals(timing) || partCount <= 1)) {
+            return FREE;
+        }
+        return SEQUENTIAL;
+    }
+
+    /**
+     * Mặc định chế độ điều hướng khi tạo bài thi mới (UNI-3146, UNI-3246):
+     * <ul>
+     *   <li>{@code SPT}, {@code SP2E}, {@code HSCA}: tắt chia phần ({@code FREE}), trừ môn Tiếng Anh ({@code ANH})
+     *       hoặc bài nhiều phần có phần tự chọn mở sau khi bắt đầu ({@link #blocksMerge}) thì bật
+     *       ({@code SEQUENTIAL}).</li>
+     *   <li>{@code THPTQG}: giữ như cũ ({@code FREE} khi {@code SHARED} hoặc tối đa 1 phần; ngược lại
+     *       {@code SEQUENTIAL}).</li>
+     *   <li>Mọi kỳ thi khác: bật ({@code SEQUENTIAL}).</li>
+     * </ul>
+     */
+    public static String defaultNewExamNavigationMode(
+            String kindCode, String subjectCode, String timing, ExamStructureDocument doc) {
+        int partCount = doc == null ? 0 : doc.parts().size();
+        String normalizedKind = normalize(kindCode);
+        if (THPTQG.equals(normalizedKind)) {
+            return SHARED.equals(timing) || partCount <= 1 ? FREE : SEQUENTIAL;
+        }
+        if (normalizedKind != null && DEFAULT_FREE_NON_ENGLISH_KINDS.contains(normalizedKind)) {
+            if (blocksMerge(kindCode, doc)) {
+                return SEQUENTIAL;
+            }
+            if (isEnglishSubject(subjectCode, doc)) {
+                return SEQUENTIAL;
+            }
             return FREE;
         }
         return SEQUENTIAL;
@@ -51,7 +87,7 @@ public final class ExamNavigationRules {
         String timing = config.hasNonNull("timing") ? config.path("timing").asText() : null;
         int partCount = parts != null && parts.path("parts").isArray() ? parts.path("parts").size() : 0;
         ObjectNode normalized = ((ObjectNode) config).deepCopy();
-        normalized.put("navigationMode", defaultNavigationMode(kindCode, timing, partCount));
+        normalized.put("navigationMode", legacyDefaultNavigationMode(kindCode, timing, partCount));
         return normalized;
     }
 
@@ -87,15 +123,15 @@ public final class ExamNavigationRules {
     }
 
     /**
-     * Khóa gộp sang {@code FREE} với bài nhiều phần mặc định {@code SEQUENTIAL} có phần tự chọn (UNI-3146, UNI-3180).
-     * Bài mặc định {@code FREE} (như THPTQG Tin học) giữ chế độ {@code FREE} (hỏi nhánh một lần ngay khi vào bài rồi
-     * mở hết phần); bài 1 phần không có gì để gộp.
+     * Khóa gộp sang {@code FREE} với bài nhiều phần có phần tự chọn sau khi bắt đầu (UNI-3146, UNI-3180), trừ
+     * {@code THPTQG} (như THPTQG Tin học: hỏi nhánh một lần ngay khi vào bài rồi mở hết phần). Bài 1 phần không có gì
+     * để gộp.
      */
     public static boolean blocksMerge(String kindCode, ExamStructureDocument doc) {
         if (doc == null || doc.parts().size() <= 1) {
             return false;
         }
-        if (FREE.equals(defaultNavigationMode(kindCode, SHARED, doc.parts().size()))) {
+        if (THPTQG.equals(normalize(kindCode))) {
             return false;
         }
         return hasAfterStartChoice(doc);
@@ -107,13 +143,18 @@ public final class ExamNavigationRules {
     /**
      * Chuẩn hóa và kiểm tra cặp {@code (timing, navigationMode)} từ yêu cầu tạo/sửa bài thi.
      *
-     * <p>Nếu client chỉ gửi {@code navigationMode = FREE} mà bỏ trống {@code timing} trên bài từ 2 phần trở lên,
-     * máy chủ tự chuyển {@code timing = SHARED} (gộp một bài). Nếu client gửi rõ {@code FREE} kèm {@code PER_PART}
-     * trên bài nhiều phần, hoặc gộp bài có lựa chọn sau khi bắt đầu (HSA/QDA/BCA Toàn bài), máy chủ từ chối 422.
+     * <p>Chỉ áp dụng {@link #defaultNewExamNavigationMode} khi tạo bài mới ({@code baseNavigationMode == null}) và
+     * client không gửi rõ {@code navigationMode}; nếu client gửi rõ {@code timing = PER_PART} trên bài nhiều phần thì
+     * giữ {@code SEQUENTIAL} để cặp giá trị hợp lệ. Với bài đã tồn tại ({@code baseNavigationMode != null}), yêu cầu
+     * cập nhật không gửi {@code navigationMode} sẽ giữ nguyên chế độ đã lưu (kể cả khi đổi phạm vi/môn/phần/năm/kiểu
+     * dựng) và vẫn kiểm tra tính hợp lệ của cặp {@code (timing, navigationMode)} cùng {@link #blocksMerge}. Khi chế độ
+     * hiệu lực là {@code FREE} trên bài từ 2 phần trở lên mà client bỏ trống {@code timing}, máy chủ tự chuyển
+     * {@code timing = SHARED} (gộp một bài). Nếu client gửi rõ {@code FREE} kèm {@code PER_PART} trên bài nhiều phần,
+     * hoặc gộp bài có phần tự chọn sau khi bắt đầu bị {@link #blocksMerge} khóa, máy chủ từ chối 422.
      */
     public static Resolved resolve(
             String kindCode,
-            String scope,
+            String subjectCode,
             ExamStructureDocument doc,
             String baseTiming,
             String baseNavigationMode,
@@ -132,11 +173,17 @@ public final class ExamNavigationRules {
                     ExamErrorCodes.NAVIGATION_INVALID, messages.get(ExamErrorCodes.NAVIGATION_INVALID));
         }
 
-        String effectiveMode = normReqMode != null
-                ? normReqMode
-                : (baseNavigationMode != null
-                        ? baseNavigationMode
-                        : defaultNavigationMode(kindCode, normReqTiming != null ? normReqTiming : baseTiming, partCount));
+        String effectiveMode;
+        if (normReqMode != null) {
+            effectiveMode = normReqMode;
+        } else if (baseNavigationMode != null) {
+            effectiveMode = baseNavigationMode;
+        } else if (PER_PART.equals(normReqTiming) && partCount > 1) {
+            effectiveMode = SEQUENTIAL;
+        } else {
+            effectiveMode = defaultNewExamNavigationMode(
+                    kindCode, subjectCode, normReqTiming != null ? normReqTiming : baseTiming, doc);
+        }
 
         String effectiveTiming;
         if (normReqTiming != null) {
@@ -201,6 +248,29 @@ public final class ExamNavigationRules {
             }
         }
         return seen ? total : null;
+    }
+
+    private static boolean isEnglishSubject(String subjectCode, ExamStructureDocument doc) {
+        String normalizedSubject = normalize(subjectCode);
+        if (normalizedSubject != null) {
+            return ENGLISH_SUBJECT_CODE.equals(normalizedSubject);
+        }
+        if (doc == null || doc.parts().isEmpty()) {
+            return false;
+        }
+        boolean sawSubject = false;
+        for (ExamPart part : doc.parts()) {
+            for (ExamSection section : part.sections()) {
+                String sectionSubject = normalize(section.subjectCode());
+                if (sectionSubject != null) {
+                    sawSubject = true;
+                    if (!ENGLISH_SUBJECT_CODE.equals(sectionSubject)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return sawSubject;
     }
 
     private static String normalize(String raw) {

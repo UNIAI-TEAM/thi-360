@@ -21,6 +21,7 @@ import {
   Table,
   cn,
   focusRing,
+  formatDateTime,
 } from "@thi360/ui";
 
 import { usePermissions } from "@/features/session/session-provider";
@@ -28,7 +29,6 @@ import { usePermissions } from "@/features/session/session-provider";
 import { resolveOrderErrorMessage } from "../errors";
 import {
   formatNumber,
-  formatOrderDateTime,
   formatVnd,
   parseAllowedSort,
 } from "../format";
@@ -183,7 +183,7 @@ export function OrderBuyersView() {
                   <Link
                     key={ord.orderId}
                     href={`/orders/${encodeURIComponent(ord.orderCode)}`}
-                    className={cn("font-mono text-xs text-primary-text hover:underline", focusRing)}
+                    className={cn("text-xs text-primary-text tabular-nums hover:underline", focusRing)}
                   >
                     {ord.orderCode}
                   </Link>
@@ -220,7 +220,7 @@ export function OrderBuyersView() {
         header: t("buyers.colLastPaid"),
         cell: ({ row }) => (
           <span className="text-caption whitespace-nowrap text-text-secondary tabular-nums">
-            {row.original.lastPaidAt ? formatOrderDateTime(row.original.lastPaidAt, locale) : "—"}
+            {row.original.lastPaidAt ? formatDateTime(row.original.lastPaidAt) : "—"}
           </span>
         ),
       },
@@ -463,7 +463,7 @@ export function OrderBuyersView() {
                                 key={ord.orderId}
                                 href={`/orders/${encodeURIComponent(ord.orderCode)}`}
                                 className={cn(
-                                  "relative z-1 inline-flex items-center rounded border border-border bg-subtle px-2 py-1 font-mono text-xs text-primary-text hover:underline pointer-coarse:min-h-11",
+                                  "relative z-1 inline-flex items-center rounded border border-border bg-subtle px-2 py-1 text-xs text-primary-text tabular-nums hover:underline pointer-coarse:min-h-11",
                                   focusRing,
                                 )}
                               >

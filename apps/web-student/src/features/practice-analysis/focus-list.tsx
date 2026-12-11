@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Button, Card, StatusChip, cn, focusRing } from "@thi360/ui";
+import { Badge, Button, Card, StatusChip, cn, focusRing, formatDate } from "@thi360/ui";
 import { ArrowUpRight, ChevronDown, ChevronRight, ChevronUp, ExternalLink } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
@@ -30,7 +30,6 @@ import {
 import {
   buildMissingLabelSummary,
   buildReviewItemHref,
-  formatFullDate,
   formatLocalizedName,
   formatPracticePlanText,
   labelTone,
@@ -79,7 +78,7 @@ function SuggestionBlock({
                 : "FULL";
             const metaParts = [
               t("remaining", { count: item.remainingAttempts ?? 0 }),
-              ...(item.expiresAt ? [t("expires", { date: formatFullDate(item.expiresAt) })] : []),
+              ...(item.expiresAt ? [t("expires", { date: formatDate(item.expiresAt, { fallback: "—" }) })] : []),
             ];
             return (
               <article

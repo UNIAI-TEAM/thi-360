@@ -277,8 +277,8 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
 
     // Metadata <dl>: choices + Asia/Ho_Chi_Minh (+07) timestamp + duration + endReason
     expect(await screen.findByText("Khoa học: Vật lí, Hóa học")).toBeInTheDocument();
-    expect(screen.getByText("08:00, 20/11/2026")).toBeInTheDocument();
-    expect(screen.getByText("09:15, 20/11/2026")).toBeInTheDocument();
+    expect(screen.getByText("20/11/2026 08:00")).toBeInTheDocument();
+    expect(screen.getByText("20/11/2026 09:15")).toBeInTheDocument();
     expect(screen.getByText("1 giờ 15 phút")).toBeInTheDocument();
     expect(screen.getByText("Quá hạn chọn phần 3")).toBeInTheDocument();
 

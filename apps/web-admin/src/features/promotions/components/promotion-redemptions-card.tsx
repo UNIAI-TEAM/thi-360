@@ -15,6 +15,7 @@ import {
   type TableCards,
   cn,
   focusRing,
+  formatDateTime,
 } from "@thi360/ui";
 import { Search, Ticket, WifiOff, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -23,7 +24,6 @@ import { useMemo } from "react";
 import { StatusFilterTabs } from "@/components/list-filter/status-filter-tabs";
 import { FILTER_FORM, FILTER_SEARCH } from "@/features/users/components/list-filters";
 
-import { formatPromotionDateTime } from "../datetime";
 import { resolvePromotionErrorMessage } from "../errors";
 import { formatVnd } from "../format";
 import type {
@@ -108,7 +108,7 @@ export function PromotionRedemptionsCard({
         header: t("redemptions.columns.orderCode"),
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="font-mono text-caption wrap-anywhere text-text">
+          <span className="text-caption wrap-anywhere text-text tabular-nums">
             {row.original.orderCode ?? row.original.orderId.slice(0, 8)}
           </span>
         ),
@@ -139,7 +139,7 @@ export function PromotionRedemptionsCard({
         enableSorting: false,
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-caption text-text-secondary tabular-nums">
-            {formatPromotionDateTime(row.original.createdAt, locale)}
+            {formatDateTime(row.original.createdAt)}
           </span>
         ),
       },
@@ -165,7 +165,7 @@ export function PromotionRedemptionsCard({
               { label: t("redemptions.columns.discountVnd"), value: `-${formatVnd(item.discountVnd, locale)}` },
               {
                 label: t("redemptions.columns.timestamp"),
-                value: formatPromotionDateTime(item.createdAt, locale),
+                value: formatDateTime(item.createdAt),
               },
             ]}
           />

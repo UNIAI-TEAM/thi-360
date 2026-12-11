@@ -11,6 +11,7 @@ import {
   StatusChip,
   type StatusTone,
   cn,
+  formatDate,
 } from "@thi360/ui";
 import { Award, TrendingDown, TrendingUp, TriangleAlert } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
@@ -83,11 +84,8 @@ function formatPercent(rate: number | null | undefined, format: ReturnType<typeo
   return `${format.number(Math.round(rate * 100))}%`;
 }
 
-function formatShortDate(iso: string | null | undefined, format: ReturnType<typeof useFormatter>): string {
-  if (!iso) return "—";
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return "—";
-  return format.dateTime(parsed, "date");
+function formatShortDate(iso: string | null | undefined): string {
+  return formatDate(iso, { fallback: "—" });
 }
 
 function resolveScoreSummary(scores: readonly FullScoreItem[] | undefined): {
@@ -187,7 +185,7 @@ function buildSparklinePoints(
     const clamped = Math.max(0, Math.min(1, point.accuracyRate));
     plotted.push({
       key: point.attemptId ?? `pt-${index}`,
-      dateLabel: formatShortDate(point.finishedAt, format),
+      dateLabel: formatShortDate(point.finishedAt),
       rate: clamped,
       rateLabel: formatPercent(clamped, format),
       x: xForIndex(index),
@@ -382,7 +380,7 @@ export function CompetencyAssessmentCard({
               </dd>
               {scoreSummary.latest?.finishedAt && (
                 <span className="text-caption text-text-muted tabular-nums">
-                  {formatShortDate(scoreSummary.latest.finishedAt, format)}
+                  {formatShortDate(scoreSummary.latest.finishedAt)}
                 </span>
               )}
             </div>
@@ -396,7 +394,7 @@ export function CompetencyAssessmentCard({
               </dd>
               {scoreSummary.highest?.finishedAt && (
                 <span className="text-caption text-text-muted tabular-nums">
-                  {formatShortDate(scoreSummary.highest.finishedAt, format)}
+                  {formatShortDate(scoreSummary.highest.finishedAt)}
                 </span>
               )}
             </div>
@@ -636,7 +634,7 @@ export function CompetencyAssessmentCard({
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span className="shrink-0 font-medium text-text-muted tabular-nums">
-                          {formatShortDate(point.finishedAt, format)}
+                          {formatShortDate(point.finishedAt)}
                         </span>
                         <span
                           data-exam-content=""

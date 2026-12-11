@@ -1,41 +1,8 @@
 import type { StatusTone } from "@thi360/ui";
-import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
 import { OrderConflictError, ProductGoneError } from "@/features/checkout/api";
 import { readSupportContact } from "@/features/storefront/support";
 import { ApiStatusError } from "@/lib/api/client";
 import type { OrderDetail, OrderPaymentView, OrderSummary } from "./api";
-
-const DATE_TIME_PARTS = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: APP_TIME_ZONE,
-});
-
-const TIME_ONLY = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: APP_TIME_ZONE,
-});
-
-/** Format ISO timestamp to "dd/MM/yyyy HH:mm" in Asia/Ho_Chi_Minh. */
-export function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const parts = Object.fromEntries(DATE_TIME_PARTS.formatToParts(date).map((part) => [part.type, part.value]));
-  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
-}
-
-/** Format ISO timestamp to "HH:mm" in Asia/Ho_Chi_Minh. */
-export function formatTimeOnly(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return TIME_ONLY.format(date);
-}
 
 /**
  * Only reset an Idempotency-Key on deterministic client rejections (409/410/422/etc.); keep the same key across

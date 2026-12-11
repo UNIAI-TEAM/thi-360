@@ -77,16 +77,16 @@ it("renders clickable ticket cards with clamped title, fallback title, HT short 
   fireEvent.click(screen.getByRole("button", { name: `Sao chép mã phiếu ${shortCode}` }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(shortCode));
 
-  // Received time formatted as HH:mm dd/MM/yyyy in Asia/Ho_Chi_Minh
-  expect(screen.getByText("12:06 10/12/2026")).toBeVisible();
+  // Received time formatted as dd/MM/yyyy HH:mm in Asia/Ho_Chi_Minh
+  expect(screen.getByText("10/12/2026 12:06")).toBeVisible();
 
   // Latest activity hidden when same minute as receivedAt, shown when distinct
   expect(screen.getAllByText(/Trao đổi gần nhất/)).toHaveLength(1);
-  expect(screen.getByText("10:30 10/12/2026")).toBeVisible();
+  expect(screen.getByText("10/12/2026 10:30")).toBeVisible();
 
   // Deadline shown only on ticket with publicDeadlineAt, no "deadlineUnavailable" text
   expect(screen.getAllByText(/Hạn phản hồi công khai/)).toHaveLength(1);
-  expect(screen.getByText("12:00 11/12/2026")).toBeVisible();
+  expect(screen.getByText("11/12/2026 12:00")).toBeVisible();
   expect(screen.queryByText("Hiện chưa có hạn phản hồi riêng cho yêu cầu này.")).toBeNull();
 
   // Counts shown on filter chips when full list is loaded (nextCursor === null)
@@ -144,7 +144,7 @@ it("renders semantic navigation tabs and switches to the receipts card list with
   expect(screen.getByText("Đã ghi nhận")).toBeVisible();
   expect(screen.getByText("HT261210REC001")).not.toHaveAttribute("title");
   expect(screen.queryByText(ticketId)).toBeNull();
-  expect(screen.getByText("12:06 10/12/2026")).toBeVisible();
+  expect(screen.getByText("10/12/2026 12:06")).toBeVisible();
 });
 
 it("starts a separate filtered timeline, pages that state, and clears a confirmed empty result", async () => {

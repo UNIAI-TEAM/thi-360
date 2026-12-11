@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient } from "@tanstack/react-query";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -406,12 +406,12 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
 
     // Change from & to date inputs (R1-31)
     navMocks.replace.mockClear();
-    fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "2026-11-05" } });
+    fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "05/11/2026" } });
     expect(navMocks.replace).toHaveBeenCalledWith(
       `/history?kind=HSA&scope=SUBJECT&examId=${uuid}&from=2026-11-05&to=2026-11-20`,
       { scroll: false },
     );
-    fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "2026-11-18" } });
+    fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "18/11/2026" } });
     expect(navMocks.replace).toHaveBeenCalledWith(
       `/history?kind=HSA&scope=SUBJECT&examId=${uuid}&from=2026-11-05&to=2026-11-18`,
       { scroll: false },
@@ -493,8 +493,8 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     expect(toInput).not.toBeNull();
 
     // Rapid sequential changes to #history-from and #history-to without navMocks.search updating in between
-    fireEvent.change(fromInput, { target: { value: "2000-01-01" } });
-    fireEvent.change(toInput, { target: { value: "2000-01-01" } });
+    fireEvent.change(fromInput, { target: { value: "01/01/2000" } });
+    fireEvent.change(toInput, { target: { value: "01/01/2000" } });
 
     expect(navMocks.replace).toHaveBeenCalledTimes(2);
     expect(navMocks.replace).toHaveBeenNthCalledWith(
@@ -513,7 +513,7 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     navMocks.replace.mockClear();
     const searchInput = screen.getByLabelText("Tìm theo tên bài") as HTMLInputElement;
     fireEvent.change(searchInput, { target: { value: "Đề mới" } });
-    fireEvent.change(fromInput, { target: { value: "2026-10-01" } });
+    fireEvent.change(fromInput, { target: { value: "01/10/2026" } });
     expect(navMocks.replace).toHaveBeenLastCalledWith(
       "/history?kind=HSA&from=2026-10-01&to=2000-01-01",
       { scroll: false },
@@ -527,7 +527,7 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
       { scroll: false },
     );
 
-    fireEvent.change(toInput, { target: { value: "2026-10-31" } });
+    fireEvent.change(toInput, { target: { value: "31/10/2026" } });
     expect(navMocks.replace).toHaveBeenLastCalledWith(
       "/history?q=%C4%90%E1%BB%81+m%E1%BB%9Bi&kind=HSA&from=2026-10-01&to=2026-10-31",
       { scroll: false },
@@ -536,7 +536,7 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
     // clearAllFilters resets latestFilterStateRef synchronously before router.replace
     fireEvent.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
     expect(navMocks.replace).toHaveBeenLastCalledWith("/history", { scroll: false });
-    fireEvent.change(fromInput, { target: { value: "2026-11-15" } });
+    fireEvent.change(fromInput, { target: { value: "15/11/2026" } });
     expect(navMocks.replace).toHaveBeenLastCalledWith("/history?from=2026-11-15", { scroll: false });
   });
 
@@ -792,5 +792,135 @@ describe("AttemptHistoryView · AC-4, AC-13..AC-16, AC-18, AC-19", () => {
       "href",
       "/history?kind=HSA&q=tong&page=2",
     );
+  });
+
+  it("R2-01: Xóa bộ lọc xóa sạch ô Từ ngày/Đến ngày cả khi URL cập nhật chậm, khi draft chưa hoàn chỉnh và khi ban đầu đã có ngày", async () => {
+    const user = userEvent.setup();
+    const seenParams: AttemptHistoryQueryParams[] = [];
+    const loadHistory = vi.fn(async (params: AttemptHistoryQueryParams) => {
+      seenParams.push(params);
+      return { items: [makeItem()], page: 0, size: 20, totalItems: 1, totalPages: 1 };
+    });
+
+    // Kịch bản 1: Mở /history?kind=HSA (from/to rỗng), gõ 05/12/2026 & 15/12/2026 khi router.replace chưa kịp phản hồi, rồi bấm Xóa bộ lọc
+    navMocks.setSearch("?kind=HSA");
+    navMocks.replace.mockClear();
+    const view1 = renderWithProviders(
+      <AttemptHistoryView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadHistory={loadHistory}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+    await screen.findByRole("table", { name: "Danh sách lịch sử luyện thi" });
+
+    const fromInput = screen.getByLabelText("Từ ngày") as HTMLInputElement;
+    const toInput = screen.getByLabelText("Đến ngày") as HTMLInputElement;
+    expect(fromInput.value).toBe("");
+    expect(toInput.value).toBe("");
+
+    await user.type(fromInput, "05/12/2026");
+    expect(fromInput).toHaveFocus();
+    await user.type(toInput, "15/12/2026");
+    expect(navMocks.replace).toHaveBeenLastCalledWith(
+      "/history?kind=HSA&from=2026-12-05&to=2026-12-15",
+      { scroll: false },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
+    expect(navMocks.replace).toHaveBeenLastCalledWith("/history", { scroll: false });
+    expect(fromInput.value).toBe("");
+    expect(toInput.value).toBe("");
+
+    // Phản hồi navigation cuối vào useSearchParams -> nút Xóa bộ lọc biến mất, textbox vẫn rỗng và truy vấn cuối không có from/to/kind
+    act(() => {
+      navMocks.setSearch("");
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Xóa bộ lọc" })).toBeNull();
+    });
+    expect(fromInput.value).toBe("");
+    expect(toInput.value).toBe("");
+    await waitFor(() => {
+      const latest = seenParams.at(-1);
+      expect(latest).toEqual({
+        examId: undefined,
+        kind: undefined,
+        scope: undefined,
+        from: undefined,
+        to: undefined,
+        q: undefined,
+        page: 0,
+        size: 20,
+      });
+    });
+
+    // Kịch bản 2: Draft chưa hoàn chỉnh ("05/12") trên /history?kind=HSA -> bấm Xóa bộ lọc xóa sạch draft
+    act(() => {
+      navMocks.setSearch("?kind=HSA");
+    });
+    const clearBtn2 = await screen.findByRole("button", { name: "Xóa bộ lọc" });
+    await user.type(fromInput, "05/12");
+    expect(fromInput.value).toBe("05/12");
+    await user.click(clearBtn2);
+    expect(fromInput.value).toBe("");
+    act(() => {
+      navMocks.setSearch("");
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Xóa bộ lọc" })).toBeNull();
+    });
+    expect(fromInput.value).toBe("");
+    view1.unmount();
+
+    // Kịch bản 3: Ban đầu URL có sẵn from/to -> sửa ngày lúc navigation chờ -> bấm Xóa bộ lọc xóa sạch cả textbox lẫn tham số truy vấn
+    seenParams.length = 0;
+    navMocks.setSearch("?kind=HSA&from=2026-11-01&to=2026-11-20");
+    navMocks.replace.mockClear();
+    renderWithProviders(
+      <AttemptHistoryView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadHistory={loadHistory}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+    await screen.findByRole("table", { name: "Danh sách lịch sử luyện thi" });
+    const fromWithInit = screen.getByLabelText("Từ ngày") as HTMLInputElement;
+    const toWithInit = screen.getByLabelText("Đến ngày") as HTMLInputElement;
+    expect(fromWithInit.value).toBe("01/11/2026");
+    expect(toWithInit.value).toBe("20/11/2026");
+
+    await user.clear(fromWithInit);
+    await user.type(fromWithInit, "05/11/2026");
+    expect(navMocks.replace).toHaveBeenLastCalledWith(
+      "/history?kind=HSA&from=2026-11-05&to=2026-11-20",
+      { scroll: false },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
+    expect(navMocks.replace).toHaveBeenLastCalledWith("/history", { scroll: false });
+    expect(fromWithInit.value).toBe("");
+    expect(toWithInit.value).toBe("");
+
+    act(() => {
+      navMocks.setSearch("");
+    });
+    await waitFor(() => {
+      const latest = seenParams.at(-1);
+      expect(latest).toEqual({
+        examId: undefined,
+        kind: undefined,
+        scope: undefined,
+        from: undefined,
+        to: undefined,
+        q: undefined,
+        page: 0,
+        size: 20,
+      });
+    });
+    expect(fromWithInit.value).toBe("");
+    expect(toWithInit.value).toBe("");
   });
 });

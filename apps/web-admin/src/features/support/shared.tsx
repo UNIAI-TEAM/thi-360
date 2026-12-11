@@ -1,8 +1,7 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { DeskHttpError, type components } from "@thi360/api-client";
-import { Button, StatusPage, Tooltip, cn, focusRing, type StatusTone } from "@thi360/ui";
-import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
+import { Button, StatusPage, Tooltip, cn, focusRing, formatDateTime, type StatusTone } from "@thi360/ui";
 import { Check, Copy, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -69,16 +68,6 @@ export function categoryLabel(category: DeskCategory | undefined, desk: Desk): s
 export function channelLabel(channel: DeskChannel, desk: Desk): string {
   return desk.tQuestion(`channels.${channel}`);
 }
-
-const SHORT_VN_DATE_TIME = new Intl.DateTimeFormat("en-GB", {
-  timeZone: APP_TIME_ZONE,
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
 
 /** 4 giờ trước hạn phản hồi thì hiện chip cảnh báo "Sắp đến hạn". */
 export const DEADLINE_SOON_MS = 4 * 60 * 60 * 1000;
@@ -167,13 +156,7 @@ export function initialsFromName(name: string): string {
 }
 
 export function formatShortVietnamDateTime(value: string): string | null {
-  const instant = new Date(value);
-  if (!Number.isFinite(instant.getTime())) return null;
-  const parts = Object.fromEntries(
-    SHORT_VN_DATE_TIME.formatToParts(instant).map((part) => [part.type, part.value]),
-  );
-  const hour = parts.hour === "24" ? "00" : parts.hour;
-  return `${hour}:${parts.minute} ${parts.day}/${parts.month}/${parts.year}`;
+  return formatDateTime(value) || null;
 }
 
 export function formatRelativeTime(

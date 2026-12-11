@@ -148,3 +148,19 @@ describe("tiện ích chuyển động kit-controls (UNI-3090)", () => {
     expect(code).toContain("block-size calc(var(--duration-spring-smooth) * 0.65) var(--ease-in)");
   });
 });
+
+describe("sticky-bar-shell (UNI-3228)", () => {
+  it("khai báo container-type: scroll-state có tên, chỉ bật --shadow-md khi đang dính và tắt transition khi reduced-motion", () => {
+    const start = code.indexOf("@utility sticky-bar-shell {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const block = code.slice(start);
+
+    expect(block).toContain("container-type: scroll-state;");
+    expect(block).toContain("container-name: sticky-bar;");
+    expect(block).toContain("@container sticky-bar scroll-state(stuck: top)");
+    expect(block).toContain('&[data-stuck="true"] > [data-slot="sticky-bar-inner"]');
+    expect(block).toContain("box-shadow: var(--shadow-md);");
+    expect(block).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(block).toContain("transition: none;");
+  });
+});

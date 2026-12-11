@@ -6,6 +6,7 @@ import {
   Card,
   Checkbox,
   Chip,
+  DateTimeField,
   FormField,
   Input,
   Label,
@@ -13,7 +14,10 @@ import {
   Textarea,
   cn,
   focusRing,
+  formatDateTime,
   notify,
+  parseVietnamDateTimeLocalMs,
+  vietnamDateTimeLocalToIso,
 } from "@thi360/ui";
 import { AlertCircle, CheckCircle2, Lock, Sparkles } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -26,11 +30,6 @@ import { withIdempotencyKey } from "@/features/content/idempotency";
 import { UnsavedChangesDialog, useUnsavedChangesGuard } from "@/features/shell/unsaved-changes-guard";
 
 import { getSuggestedPromotionCode } from "../api";
-import {
-  formatPromotionDateTime,
-  parseVietnamDatetimeLocalMs,
-  vietnamDatetimeLocalToIso,
-} from "../datetime";
 import { promotionErrorCode, promotionFieldErrors, resolvePromotionErrorMessage } from "../errors";
 import { formatDiscountSummary, formatPositiveInteger, formatVnd, parseDigits } from "../format";
 import { useCreatePromotionMutation, useUpdatePromotionMutation } from "../queries";
@@ -223,6 +222,8 @@ export function PromotionForm({
   const updateMutation = useUpdatePromotionMutation(initialDetail?.id ?? "");
   const [formBannerError, setFormBannerError] = useState<unknown>(null);
   const [suggestingCode, setSuggestingCode] = useState(false);
+  const [startsAtError, setStartsAtError] = useState<string | null>(null);
+  const [endsAtError, setEndsAtError] = useState<string | null>(null);
   const submittingRef = useRef(false);
 
   const values = useWatch({ control, defaultValue: defaultValues }) as PromotionFormValues;
@@ -394,6 +395,16 @@ export function PromotionForm({
       event.preventDefault();
       return;
     }
+    if (!isUsed && startsAtError) {
+      event.preventDefault();
+      setFocus("startsAt");
+      return;
+    }
+    if (endsAtError) {
+      event.preventDefault();
+      setFocus("endsAt");
+      return;
+    }
     void handleSubmit(onSubmit, onInvalid)(event);
   };
 
@@ -429,8 +440,8 @@ export function PromotionForm({
         });
       }
     }
-    const startMs = parseVietnamDatetimeLocalMs(values.startsAt);
-    const endMs = parseVietnamDatetimeLocalMs(values.endsAt);
+    const startMs = parseVietnamDateTimeLocalMs(values.startsAt);
+    const endMs = parseVietnamDateTimeLocalMs(values.endsAt);
     if (!isUsed && startMs === null) {
       items.push({
         key: "startsAt",
@@ -519,8 +530,8 @@ export function PromotionForm({
         )
       : t("form.aside.summaryPlaceholder");
 
-  const startIsoPreview = vietnamDatetimeLocalToIso(values.startsAt);
-  const endIsoPreview = vietnamDatetimeLocalToIso(values.endsAt);
+  const startIsoPreview = vietnamDateTimeLocalToIso(values.startsAt);
+  const endIsoPreview = vietnamDateTimeLocalToIso(values.endsAt);
 
   const renderedFormBannerError = formBannerError
     ? resolvePromotionErrorMessage(formBannerError, tErrors, { usedCount })
@@ -665,7 +676,7 @@ export function PromotionForm({
                         autoCapitalize="characters"
                         spellCheck={false}
                         placeholder={t("form.fields.codePlaceholder")}
-                        className="font-mono uppercase"
+                        className="uppercase tabular-nums"
                         name={field.name}
                         ref={field.ref}
                         value={field.value}
@@ -750,15 +761,25 @@ export function PromotionForm({
                 error={renderFieldError(errors.startsAt?.message)}
               >
                 {(controlProps) => (
-                  <Input
-                    {...controlProps}
-                    aria-describedby={mergeDescribedBy(
-                      controlProps["aria-describedby"],
-                      isUsed && inUseBannerId,
+                  <Controller
+                    control={control}
+                    name="startsAt"
+                    render={({ field }) => (
+                      <DateTimeField
+                        {...controlProps}
+                        ref={field.ref}
+                        name={field.name}
+                        aria-describedby={mergeDescribedBy(
+                          controlProps["aria-describedby"],
+                          isUsed && inUseBannerId,
+                        )}
+                        disabled={isUsed}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        onValidityChange={setStartsAtError}
+                      />
                     )}
-                    type="datetime-local"
-                    disabled={isUsed}
-                    {...register("startsAt")}
                   />
                 )}
               </FormField>
@@ -769,7 +790,21 @@ export function PromotionForm({
                 error={renderFieldError(errors.endsAt?.message)}
               >
                 {(controlProps) => (
-                  <Input {...controlProps} type="datetime-local" {...register("endsAt")} />
+                  <Controller
+                    control={control}
+                    name="endsAt"
+                    render={({ field }) => (
+                      <DateTimeField
+                        {...controlProps}
+                        ref={field.ref}
+                        name={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        onValidityChange={setEndsAtError}
+                      />
+                    )}
+                  />
                 )}
               </FormField>
             </div>
@@ -1232,7 +1267,7 @@ export function PromotionForm({
                 <dt className="text-text-muted">{t("form.aside.summaryPeriod")}</dt>
                 <dd className="font-medium text-text tabular-nums">
                   {startIsoPreview && endIsoPreview
-                    ? `${formatPromotionDateTime(startIsoPreview, locale)} - ${formatPromotionDateTime(endIsoPreview, locale)}`
+                    ? `${formatDateTime(startIsoPreview)} - ${formatDateTime(endIsoPreview)}`
                     : t("form.aside.summaryPlaceholder")}
                 </dd>
               </div>

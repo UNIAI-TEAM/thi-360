@@ -5,8 +5,10 @@ import {
   Card,
   cn,
   CollapsibleChevron,
+  DateField,
   ExpandablePanel,
   focusRing,
+  formatDate,
   FormField,
   Input,
   Select,
@@ -117,7 +119,7 @@ export function QuestionFiltersBar({
   const competencyName = (code: string) =>
     reference?.competencies.find((option) => option.code === code)?.name ?? code;
   const authorName = (id: string) => authors.find((person) => person.id === id)?.name ?? id;
-  const formatDay = (day: string) => format.dateTime(new Date(`${day}T00:00:00+07:00`), "date");
+  const formatDay = (day: string) => formatDate(day) || day;
 
   const selectOptions = (options: ReadonlyArray<{ code: string; name: string }> | undefined) => [
     { value: ALL, label: t("all") },
@@ -361,25 +363,23 @@ export function QuestionFiltersBar({
               </FormField>
               <FormField label={t("createdFrom")}>
                 {(controlProps) => (
-                  <Input
+                  <DateField
                     {...controlProps}
-                    type="date"
                     name="createdFrom"
                     value={filters.createdFrom ?? ""}
                     max={filters.createdTo ?? undefined}
-                    onChange={(event) => onChange({ createdFrom: event.target.value || null })}
+                    onChange={(next) => onChange({ createdFrom: next || null })}
                   />
                 )}
               </FormField>
               <FormField label={t("createdTo")}>
                 {(controlProps) => (
-                  <Input
+                  <DateField
                     {...controlProps}
-                    type="date"
                     name="createdTo"
                     value={filters.createdTo ?? ""}
                     min={filters.createdFrom ?? undefined}
-                    onChange={(event) => onChange({ createdTo: event.target.value || null })}
+                    onChange={(next) => onChange({ createdTo: next || null })}
                   />
                 )}
               </FormField>

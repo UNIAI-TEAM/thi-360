@@ -1,7 +1,7 @@
 "use client";
 
-import { Badge, Card, Chip, Skeleton } from "@thi360/ui";
-import { useFormatter, useTranslations } from "next-intl";
+import { Badge, Card, Chip, formatDate, formatDateTime, Skeleton } from "@thi360/ui";
+import { useTranslations } from "next-intl";
 import { useMemo, type ReactNode } from "react";
 import { indexKnowledge, knowledgeName, knowledgePath } from "@/features/content/knowledge-tree";
 import { useContentReference, useReferenceLookup } from "@/features/content/queries";
@@ -60,7 +60,6 @@ function DetailSection({ title, children }: { title: string; children: ReactNode
 function InfoSection({ question }: { question: QuestionDetail }) {
   const t = useTranslations("questions.detail");
   const tType = useTranslations("content.questionType");
-  const format = useFormatter();
   const referenceQuery = useContentReference();
   const lookup = useReferenceLookup(referenceQuery.data);
   const index = useMemo(() => indexKnowledge(referenceQuery.data?.knowledgeTree ?? []), [referenceQuery.data]);
@@ -120,10 +119,10 @@ function InfoSection({ question }: { question: QuestionDetail }) {
         <InfoItem label={t("info.createdBy")}>
           {t("info.byAt", {
             name: question.createdBy.name,
-            at: format.dateTime(new Date(question.createdAt), "date"),
+            at: formatDate(question.createdAt),
           })}
         </InfoItem>
-        <InfoItem label={t("info.updatedAt")}>{format.dateTime(new Date(question.updatedAt), "dateTime")}</InfoItem>
+        <InfoItem label={t("info.updatedAt")}>{formatDateTime(question.updatedAt)}</InfoItem>
       </dl>
     </DetailSection>
   );

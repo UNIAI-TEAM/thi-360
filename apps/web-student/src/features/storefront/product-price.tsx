@@ -1,9 +1,9 @@
 "use client";
 
-import { cn } from "@thi360/ui";
+import { cn, formatDate } from "@thi360/ui";
 import { Tag } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { discountPercent, formatDayMonth } from "./format";
+import { discountPercent } from "./format";
 import type { PromotionBadge } from "./types";
 
 /**
@@ -48,7 +48,7 @@ export function ProductPrice({
       <span className="sr-only">{t("promoLabel")} </span>{promotion.name}
     </span>
   );
-  const end = t("promoEnds", { date: formatDayMonth(promotion.endsAt) });
+  const end = t("promoEnds", { date: formatDate(promotion.endsAt) });
 
   const priceRow = (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

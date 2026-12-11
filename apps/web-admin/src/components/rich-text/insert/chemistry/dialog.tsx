@@ -306,7 +306,6 @@ export default function ChemistryInsertDialog({ editor, open, onOpenChange }: In
             spellCheck={false}
             aria-invalid={!equationOk}
             aria-describedby={equationOk ? undefined : equationErrorId}
-            className="font-mono"
           />
           {!equationOk && (
             <p id={equationErrorId} role="alert" className="text-caption text-danger">
@@ -339,7 +338,6 @@ export default function ChemistryInsertDialog({ editor, open, onOpenChange }: In
               spellCheck={false}
               aria-invalid={!noteOk}
               aria-describedby={noteOk ? undefined : noteErrorId}
-              className="font-mono"
             />
             {!noteOk && (
               <p id={noteErrorId} role="alert" className="text-caption text-danger">
@@ -377,20 +375,20 @@ export default function ChemistryInsertDialog({ editor, open, onOpenChange }: In
             <span className="text-field-label text-text">{t("rules.title")}</span>
             <ul className="list-disc space-y-1 pl-5 text-caption text-text-muted">
               <li>
-                {t("rules.subscriptLead")} <code className="font-mono text-text">H2SO4</code> {t("rules.becomes")} H
+                {t("rules.subscriptLead")} <code className="text-text">H2SO4</code> {t("rules.becomes")} H
                 <sub>2</sub>SO<sub>4</sub>
               </li>
               <li>
-                {t("rules.chargeLead")} <code className="font-mono text-text">Fe^3+</code> {t("rules.becomes")} Fe
+                {t("rules.chargeLead")} <code className="text-text">Fe^3+</code> {t("rules.becomes")} Fe
                 <sup>3+</sup>
               </li>
               <li>
-                {t("rules.arrowLead")} <code className="font-mono text-text">-&gt;</code> {t("rules.arrowOr")}{" "}
-                <code className="font-mono text-text">&lt;=&gt;</code> {t("rules.arrowTail")}
+                {t("rules.arrowLead")} <code className="text-text">-&gt;</code> {t("rules.arrowOr")}{" "}
+                <code className="text-text">&lt;=&gt;</code> {t("rules.arrowTail")}
               </li>
               <li>
-                {t("rules.capitalsLead")} <code className="font-mono text-text">C2H5OH</code> {t("rules.capitalsNot")}{" "}
-                <code className="font-mono text-text">c2h5oh</code>
+                {t("rules.capitalsLead")} <code className="text-text">C2H5OH</code> {t("rules.capitalsNot")}{" "}
+                <code className="text-text">c2h5oh</code>
               </li>
             </ul>
           </div>
@@ -432,7 +430,7 @@ export default function ChemistryInsertDialog({ editor, open, onOpenChange }: In
             {GUIDE_EXAMPLES.map(({ id, code }) => (
               <li key={id} className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span>{t(`rules.guide.${id}`)}</span>
-                <code className="font-mono text-text">{code}</code>
+                <code className="text-text">{code}</code>
                 <span>{t("rules.becomes")}</span>
                 <FormulaSpan latex={ceLatex(code)} className="text-body text-text" />
               </li>

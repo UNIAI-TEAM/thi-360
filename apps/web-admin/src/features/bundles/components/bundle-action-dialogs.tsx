@@ -273,7 +273,7 @@ export function BundlePublishDialog({
           <span>
             {t("dialogs.publish.descriptionPrefix")}{" "}
             <strong data-exam-content>{bundle.name}</strong>{" "}
-            <span data-exam-content className="font-mono">
+            <span data-exam-content className="tabular-nums">
               ({bundle.code})
             </span>
             . {t("dialogs.publish.descriptionSuffix")}
@@ -317,7 +317,7 @@ export function BundleDiscontinueDialog({
           <span>
             {t("dialogs.discontinue.descriptionPrefix")}{" "}
             <strong data-exam-content>{bundle.name}</strong>{" "}
-            <span data-exam-content className="font-mono">
+            <span data-exam-content className="tabular-nums">
               ({bundle.code})
             </span>
             ? {t("dialogs.discontinue.descriptionSuffix")}

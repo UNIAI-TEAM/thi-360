@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MY_ORDER_DETAIL_QUERY_KEY, type OrderDetail } from "@/features/orders/api";
-import { formatDateTime } from "@/features/orders/format";
+import { formatDateTime } from "@thi360/ui";
 import { ApiStatusError } from "@/lib/api/client";
 import enMessages from "@/messages/en.json";
 import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-width";

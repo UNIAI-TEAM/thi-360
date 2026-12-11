@@ -84,8 +84,13 @@ describe("biểu mẫu soạn câu hỏi", () => {
     await screen.findByRole("button", { name: "Save draft" });
     const heading = screen.getByRole("heading", { level: 1, name: "Create question" });
     const header = heading.closest('[data-slot="detail-header"]') as HTMLElement;
-    // `top` âm cho lối quay lại cuộn đi, hàng tiêu đề và nút ở lại; nền che chữ cuộn bên dưới.
-    expect(header).toHaveClass("sticky", "-top-9", "z-20", "bg-page/95");
+    const stickyBar = header.closest('[data-slot="sticky-bar"]') as HTMLElement;
+    const stickyInner = stickyBar.querySelector('[data-slot="sticky-bar-inner"]') as HTMLElement;
+    // `top` âm cho lối quay lại cuộn đi, hàng tiêu đề và nút ở lại; nền đặc `bg-page` dạng thẻ thẳng mép cột nội dung.
+    expect(stickyBar).toHaveClass("sticky", "-top-9", "z-20");
+    expect(stickyBar.className).not.toMatch(/-mx-/);
+    expect(stickyInner).toHaveClass("bg-page", "rounded-lg", "border", "border-border-strong");
+    expect(stickyInner.className).not.toMatch(/bg-page\/\d+|backdrop-blur/);
     const actions = header.querySelector('[data-slot="page-actions"]') as HTMLElement;
     expect(header).toContainElement(actions);
     for (const name of ["Change type", "Paste from Word", "Cancel", "Save draft"]) {

@@ -27,14 +27,12 @@ export function ExportDialog({
   client,
   saved,
   mode,
-  locale,
   t,
   onFailure,
 }: {
   client: api.ApiClient;
   saved: Saved | undefined;
   mode: Mode;
-  locale: string;
   t: T;
   onFailure: (e: unknown) => void;
 }) {
@@ -135,7 +133,7 @@ export function ExportDialog({
           <DialogTitle>{t("save")}</DialogTitle>
           <DialogDescription>{t("scope")}</DialogDescription>
         </DialogHeader>
-        <AppliedScope saved={saved} mode={mode} locale={locale} t={t} />
+        <AppliedScope saved={saved} mode={mode} t={t} />
         <p>
           {t("columns")}: {fields.map(t).join(", ")}
         </p>
@@ -146,7 +144,7 @@ export function ExportDialog({
             )) && <p>{t(saved.kind === "cash" ? "cashEmpty" : "empty")}</p>}
         {error && <p role="alert">{t("error")}</p>}
         <LiveStatus className="not-sr-only" message={job?.state ? t(expired ? "EXPIRED" : job.state) : ""} />
-        {job?.expiresAt && <p>{t("until")}: <ReportTime iso={job.expiresAt} locale={locale} t={t} /></p>}
+        {job?.expiresAt && <p>{t("until")}: <ReportTime iso={job.expiresAt} t={t} /></p>}
         <DialogFooter>
           {!job ? (
             <Button ref={createButton} disabled={busy} onClick={() => void run("create")}>

@@ -1797,7 +1797,7 @@ export function TreeItemsPanel({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge>{activeNodeLevelName}</Badge>
-                    <span className="rounded-sm bg-subtle px-2 py-0.5 font-mono text-caption font-semibold wrap-anywhere text-text">
+                    <span className="rounded-sm bg-subtle px-2 py-0.5 text-caption font-semibold wrap-anywhere text-text tabular-nums">
                       {activeNode.code}
                     </span>
                     {activeNode.effectiveStatus === "INACTIVE" &&

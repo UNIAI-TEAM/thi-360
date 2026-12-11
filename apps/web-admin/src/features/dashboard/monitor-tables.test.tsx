@@ -26,9 +26,9 @@ it("compares receipts to the previous calendar day and keeps the period total ac
   const report = buildReport("2026-12-06", 7, [], [sale("2026-12-06", 3000), sale("2026-12-05", 5000), sale("2026-11-30", 4000)]);
   renderWithProviders(<DailyReceipts status="success" report={report} retry={vi.fn()} />);
   expect(screen.getByText("12.000 đ")).toBeVisible();
-  expect(screen.getByRole("row", { name: /06[\/-]12/ })).toHaveTextContent("-2.000 đ");
+  expect(screen.getByRole("row", { name: /06\/12\/2026/ })).toHaveTextContent("-2.000 đ");
   await userEvent.click(screen.getByRole("button", { name: /Trang 2/i }));
   expect(screen.getByText("12.000 đ")).toBeVisible();
-  expect(screen.getByRole("link", { name: /^30[\/-]11$/ })).toHaveAttribute("href",
+  expect(screen.getByRole("link", { name: "30/11/2026" })).toHaveAttribute("href",
     "/orders?from=2026-11-30&to=2026-11-30&collected=true&sort=paidAt%2Cdesc");
 });

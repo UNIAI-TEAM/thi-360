@@ -483,11 +483,12 @@ describe("UNI-3219: thanh tóm tắt dính, chip cuộn+focus+highlight và nút
     const viewWrapper = toolbar.closest("[style*='--review-sticky-top']") as HTMLElement;
 
     expect(viewWrapper).not.toBeNull();
-    expect(viewWrapper.style.getPropertyValue("--review-sticky-top")).toBe("132px");
+    expect(viewWrapper.style.getPropertyValue("--review-sticky-top")).toBe("124px");
     expect(checkRoot.style.getPropertyValue("--review-summary-height")).toBe("76px");
     expect(checkRoot.style.getPropertyValue("--review-scroll-margin")).toBe(
-      "calc(var(--review-sticky-top, 0px) + 76px + 16px)",
+      "calc(var(--main-pad-top, 0px) + var(--review-sticky-top, 0px) + 76px + 32px)",
     );
+    expect(sticky.style.top).toBe("calc(var(--review-sticky-top, 124px) + 16px)");
 
     // Giả lập màn hẹp làm toolbar và thanh tóm tắt xuống nhiều dòng -> ResizeObserver cập nhật khoảng chừa thực tế.
     heights.set(toolbar, 168);
@@ -500,11 +501,12 @@ describe("UNI-3219: thanh tóm tắt dính, chip cuộn+focus+highlight và nút
       }
     });
 
-    expect(viewWrapper.style.getPropertyValue("--review-sticky-top")).toBe("176px");
+    expect(viewWrapper.style.getPropertyValue("--review-sticky-top")).toBe("168px");
     expect(checkRoot.style.getPropertyValue("--review-summary-height")).toBe("112px");
     expect(checkRoot.style.getPropertyValue("--review-scroll-margin")).toBe(
-      "calc(var(--review-sticky-top, 0px) + 112px + 16px)",
+      "calc(var(--main-pad-top, 0px) + var(--review-sticky-top, 0px) + 112px + 32px)",
     );
+    expect(sticky.style.top).toBe("calc(var(--review-sticky-top, 168px) + 16px)");
 
     // Không còn scroll-mt-36 cố định; mọi đích cuộn dùng biến --review-scroll-margin.
     expect(document.querySelectorAll(".scroll-mt-36")).toHaveLength(0);

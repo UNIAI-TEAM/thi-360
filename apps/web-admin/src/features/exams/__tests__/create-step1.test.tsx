@@ -392,11 +392,12 @@ describe("trang Tạo bài thi, bước 1: khung trang theo bản vẽ TaoBaiThi
     const buttons = screen.getAllByRole("button", { name: SUBMIT });
     expect(buttons).toHaveLength(1);
     const form = screen.getByRole("form", { name: "Tạo bài thi" });
-    expect(form).toContainElement(cancel);
-    expect(form).toContainElement(buttons[0]!);
+    const toolbar = screen.getByTestId("general-toolbar");
+    expect(toolbar).toContainElement(cancel);
+    expect(toolbar).toContainElement(buttons[0]!);
+    expect(buttons[0]!).toHaveAttribute("form", form.id);
     expect(form).not.toContainElement(summary());
-    expect(screen.getByTestId("general-toolbar")).toContainElement(cancel);
-    expect(screen.getByTestId("general-toolbar")).toContainElement(buttons[0]!);
+    expect(toolbar.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(buttons[0]!.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(cancel.compareDocumentPosition(buttons[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(buttons[0]!.compareDocumentPosition(summary()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

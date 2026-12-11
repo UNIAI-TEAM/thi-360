@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
   EmptyState,
+  formatDate,
   IconButton,
   Input,
   ListCard,
@@ -27,7 +28,7 @@ import {
   Tooltip,
 } from "@thi360/ui";
 import { Lock, Search, Shield, TriangleAlert, X } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { usePermissions } from "@/features/session/session-provider";
 import {
@@ -99,7 +100,6 @@ export function UserRbacTab({
 }: UserRbacTabProps) {
   const t = useTranslations("rbac");
   const commonT = useTranslations("common");
-  const formatter = useFormatter();
   const rbacT: RbacTranslator = (key, values) => t(key, values);
   const { can, isLoading: sessionLoading } = usePermissions();
   const queryClient = useQueryClient();
@@ -586,11 +586,7 @@ export function UserRbacTab({
                         {t("userRbac.directItemMeta", {
                           reason: item.reason,
                           actor: item.grantedByUsername ?? t("permissionUsers.unknownActor"),
-                          date: formatter.dateTime(new Date(item.grantedAt), {
-                            day: "2-digit",
-                            month: "2-digit",
-                            year: "numeric",
-                          }),
+                          date: formatDate(item.grantedAt, { fallback: "—" }),
                         })}
                       </div>
                     </div>

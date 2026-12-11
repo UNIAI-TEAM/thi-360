@@ -413,6 +413,12 @@ describe("tab Thông tin bán: chỉ xem", () => {
     expect(within(form).getByRole("spinbutton", { name: /Số lượt/ })).toBeDisabled();
     expect(within(form).getByText("249.000 đ")).toBeInTheDocument();
 
+    // Hồi quy R1: ghi chú hiệu lực nghiệp vụ luôn hiện trong biểu mẫu ở mọi kích thước màn hình (không dùng hidden).
+    const effectNote = screen.getByTestId("listing-effect-note");
+    expect(effectNote).toHaveAttribute("role", "note");
+    expect(effectNote).toHaveTextContent("Giá, số lượt và quyền lợi chỉ có hiệu lực khi công bố lại.");
+    expect(effectNote.className).not.toMatch(/\bhidden\b/);
+
     expect(screen.queryByRole("button", { name: "Tiếp tục: Kiểm tra và xem trước" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Lưu nháp và thoát" })).not.toBeInTheDocument();
     expect(screen.queryByText("Đổi ảnh")).not.toBeInTheDocument();

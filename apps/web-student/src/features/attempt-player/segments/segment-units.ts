@@ -197,7 +197,9 @@ export function groupNavItemsBySegment(
     return [];
   }
 
-  const sortedSegments = sortSegments(displaySegments);
+  const sortedSegments = items.some((i) => Boolean(i.groupCode))
+    ? [...displaySegments]
+    : sortSegments(displaySegments);
   const referenceItems = allPartItems ?? items;
   const offset = resolvePartPositionOffset(
     referenceItems.map((i) => i.displayNo),
@@ -212,6 +214,10 @@ export function groupNavItemsBySegment(
   const ungrouped: QuestionNavItem[] = [];
 
   for (const item of items) {
+    if (item.groupCode && buckets.has(item.groupCode)) {
+      buckets.get(item.groupCode)!.items.push(item);
+      continue;
+    }
     const pos = item.displayNo - offset;
     const matched = findSegmentForPosition(pos, sortedSegments);
     if (!matched) {

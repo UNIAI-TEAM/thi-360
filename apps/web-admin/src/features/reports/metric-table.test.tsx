@@ -100,31 +100,31 @@ it("keeps the original job intent during draft edits and clears the page on READ
     "exports/mine": () => Response.json({}, { status: 403 }),
   });
   await screen.findByRole("table");
-  expect(screen.getByLabelText("From date")).toHaveValue("2026-11-01");
-  expect(screen.getByLabelText("Through date")).toHaveValue("2026-11-01");
+  expect(screen.getByLabelText("From date")).toHaveValue("01/11/2026");
+  expect(screen.getByLabelText("Through date")).toHaveValue("01/11/2026");
   expect(within(screen.getByRole("navigation",{name:"Report group"})).getByRole("link",{current:"page"})).toHaveTextContent("Support");
   expect(screen.getByRole("combobox",{name:"Report detail"})).toHaveTextContent("Received tickets");
   fireEvent.change(screen.getByLabelText("From date"), {
-    target: { value: "2026-10-15" },
+    target: { value: "15/10/2026" },
   });
   await selectFilter("Report detail","Resolved tickets");
   fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
   const modal = await screen.findByRole("dialog");
   const progress = within(modal).getByRole("status");
   expect(progress).toBeEmptyDOMElement();
-  expect(modal).toHaveTextContent("2026-11-01");
-  expect(modal).not.toHaveTextContent("2026-10-15");
+  expect(modal).toHaveTextContent("01/11/2026");
+  expect(modal).not.toHaveTextContent("15/10/2026");
   expect(modal).toHaveTextContent("Detail rows · Received tickets");
   expect(modal).not.toHaveTextContent("Resolved tickets");
   expect(modal.querySelector("time")).toHaveAttribute("datetime", summary.asOf);
-  expect(modal.querySelector("time")).toHaveTextContent(/7:00:00 AM.*Vietnam time/);
+  expect(modal.querySelector("time")).toHaveTextContent(/02\/11\/2026 07:00:00.*Vietnam time/);
   fireEvent.click(within(modal).getByText("Create private file"));
   await within(modal).findByText("Download CSV");
   expect(within(modal).getByRole("status")).toBe(progress);
   expect(progress).toHaveTextContent("Ready");
   const expiry = Array.from(modal.querySelectorAll("time")).find(node => node.dateTime === expires.toISOString());
   expect(expiry).toHaveAttribute("datetime", expires.toISOString());
-  expect(expiry).toHaveTextContent(/2:40:00 AM.*Vietnam time/);
+  expect(expiry).toHaveTextContent(/\d{2}\/\d{2}\/\d{4} 02:40:00.*Vietnam time/);
   const post = calls.find((r) => r.method === "POST")!;
   expect(await post.json()).toEqual({
     snapshotId: "original",
@@ -184,7 +184,7 @@ it("preserves a queued ticket job on the next protected page", async () => {
   await screen.findByText("Queued");
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-  await screen.findByText("2026-11-02");
+  await screen.findByText("02/11/2026");
   fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
   expect(await screen.findByText("Queued")).toBeVisible();
   expect(
@@ -199,7 +199,7 @@ it("links a group to the selected dates without carrying the previous snapshot o
   board("received",{"snapshots/original/tickets":()=>Response.json({snapshotId:"original",items:[],total:0})},
     {...summary,dictionary:[...dictionary,{key:"net",group:"COMMERCE",family:"MONEY"}]});
   await screen.findByRole("button",{name:"Export CSV"});
-  fireEvent.change(screen.getByLabelText("From date"),{target:{value:"2026-10-15"}});
+  fireEvent.change(screen.getByLabelText("From date"),{target:{value:"15/10/2026"}});
   const link=screen.getByRole("link",{name:"Sales and grants"});
   expect(Object.fromEntries(new URL(link.getAttribute("href")!,location.origin).searchParams))
     .toEqual({group:"COMMERCE",from:"2026-10-15",to:"2026-11-01"});

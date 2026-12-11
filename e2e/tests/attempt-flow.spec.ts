@@ -199,50 +199,47 @@ test.describe("Luồng chuẩn bị & làm bài (AC-1, AC-9, AC-13, AC-33)", () 
 
     await expect(page.getByRole("button", { name: "Hoàn thành phần" })).toHaveCount(0);
     await expect(page.locator('header [role="timer"]')).toHaveAttribute("aria-label", /Cả bài còn/);
+    await expect(page.locator('[role="tablist"]')).toHaveCount(0);
 
-    const tablist = page.locator('[role="tablist"][aria-label="Các phần của bài thi"]');
-    await expect(tablist).toBeVisible();
-    const tabs = tablist.locator('[role="tab"]');
-    await expect(tabs).toHaveCount(3);
+    const partGroups = page.locator("main [data-part-group]");
+    await expect(partGroups).toHaveCount(3);
 
-    // Nhảy thẳng sang Phần III · Trả lời ngắn
-    await tabs.nth(2).click();
-    await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
-    await answerCurrentUnit(page, "12.5");
-    await waitForSavedStatus(page);
-
-    // Nhảy về Phần II · Đúng/Sai
-    await tabs.nth(1).click();
-    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
-    await answerCurrentUnit(page);
-    await waitForSavedStatus(page);
-
-    // Nhảy về Phần I · Trắc nghiệm
-    await tabs.nth(0).click();
-    await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
-    await answerCurrentUnit(page);
-    await waitForSavedStatus(page);
-
-    // Reload và xác nhận câu trả lời đã lưu ở cả 3 phần
-    await page.reload();
-    await expect(tabs).toHaveCount(3);
-
-    await tabs.nth(2).click();
-    const p3Input = page
-      .locator('main fieldset[data-attempt-question-fieldset] input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"])')
+    // Trả lời trực tiếp ở Phần III · Trả lời ngắn trên cùng một màn hình
+    const p3Input = partGroups
+      .nth(2)
+      .locator('input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"])')
       .first();
-    await expect(p3Input).toHaveValue("12.5");
+    await p3Input.fill("12.5");
+    await waitForSavedStatus(page);
 
-    await tabs.nth(1).click();
-    const p2Checked = page.locator(
-      'main fieldset[data-attempt-question-fieldset] input[type="radio"]:checked, main fieldset[data-attempt-question-fieldset] [role="radio"][aria-checked="true"]',
-    );
+    // Trả lời ở Phần II · Đúng/Sai
+    const p2Radio = partGroups.nth(1).locator('input[type="radio"], [role="radio"]').first();
+    await p2Radio.click();
+    await waitForSavedStatus(page);
+
+    // Trả lời ở Phần I · Trắc nghiệm
+    const p1Radio = partGroups.nth(0).locator('input[type="radio"], [role="radio"]').first();
+    await p1Radio.click();
+    await waitForSavedStatus(page);
+
+    // Reload và xác nhận câu trả lời đã lưu ở cả 3 phần cùng hiển thị trên một màn hình
+    await page.reload();
+    await expect(partGroups).toHaveCount(3);
+
+    const p3InputReloaded = partGroups
+      .nth(2)
+      .locator('input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"])')
+      .first();
+    await expect(p3InputReloaded).toHaveValue("12.5");
+
+    const p2Checked = partGroups
+      .nth(1)
+      .locator('input[type="radio"]:checked, [role="radio"][aria-checked="true"]');
     expect(await p2Checked.count()).toBeGreaterThan(0);
 
-    await tabs.nth(0).click();
-    const p1Checked = page.locator(
-      'main fieldset[data-attempt-question-fieldset] input[type="radio"]:checked, main fieldset[data-attempt-question-fieldset] [role="radio"][aria-checked="true"]',
-    );
+    const p1Checked = partGroups
+      .nth(0)
+      .locator('input[type="radio"]:checked, [role="radio"][aria-checked="true"]');
     expect(await p1Checked.count()).toBeGreaterThan(0);
 
     await page.getByRole("button", { name: "Nộp bài" }).click();

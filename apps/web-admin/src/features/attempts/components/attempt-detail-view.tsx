@@ -8,6 +8,7 @@ import {
   cn,
   DetailHeader,
   EmptyState,
+  formatDateTime,
   ListCard,
   ListCardTag,
   LiveStatus,
@@ -410,8 +411,7 @@ function AttemptMetadataCard({
   const t = useTranslations("attempts");
   const format = useFormatter();
 
-  const formatDt = (iso: string | undefined) =>
-    iso ? format.dateTime(new Date(iso), "dateTime") : "—";
+  const formatDt = (iso: string | undefined) => formatDateTime(iso, { fallback: "—" });
 
   const timingText = [
     isKnownTiming(attempt.timing) ? t(`timing.${attempt.timing}`) : attempt.timing,
@@ -523,7 +523,7 @@ function AttemptMetadataCard({
           <dd className="m-0 font-medium text-text">
             {editSessionCode ? (
               <>
-                <span className="font-mono">{editSessionCode}</span>
+                <span className="tabular-nums">{editSessionCode}</span>
                 {attempt.editSessionSeenAt && (
                   <span className="font-normal text-text-muted">
                     {" "}
@@ -585,8 +585,8 @@ function AttemptPartsSection({
   const format = useFormatter();
 
   const formatDt = useMemo(
-    () => (iso: string | undefined) => (iso ? format.dateTime(new Date(iso), "dateTime") : "—"),
-    [format],
+    () => (iso: string | undefined) => formatDateTime(iso, { fallback: "—" }),
+    [],
   );
 
   const columns = useMemo<ColumnDef<AdminAttemptPartView>[]>(
@@ -944,7 +944,6 @@ function formatEventFieldValue(
   key: string,
   value: string,
   t: ReturnType<typeof useTranslations<"attempts">>,
-  format: ReturnType<typeof useFormatter>,
 ): string {
   if ((key === "state" || key === "fromState" || key === "toState") && isKnownAttemptState(value)) {
     return t(`status.${value}`);
@@ -973,7 +972,7 @@ function formatEventFieldValue(
       key === "submittedAt") &&
     isIsoTimestamp(value)
   ) {
-    return format.dateTime(new Date(value), "dateTime");
+    return formatDateTime(value) || value;
   }
   return value;
 }
@@ -986,7 +985,6 @@ function AttemptTimelineSection({
   partNameById: ReadonlyMap<string, string>;
 }) {
   const t = useTranslations("attempts");
-  const format = useFormatter();
 
   return (
     <Card className="flex flex-col gap-3">
@@ -1012,7 +1010,7 @@ function AttemptTimelineSection({
                 className="grid grid-cols-[9.5rem_1.25rem_minmax(0,1fr)] gap-x-3 text-body tabular-nums max-sm:grid-cols-[1.25rem_minmax(0,1fr)]"
               >
                 <span className="py-2 text-caption whitespace-nowrap text-text-muted max-sm:col-start-2 max-sm:pb-0">
-                  {event.at ? format.dateTime(new Date(event.at), "dateTime") : "—"}
+                  {formatDateTime(event.at, { fallback: "—" })}
                 </span>
                 <span
                   aria-hidden
@@ -1035,7 +1033,7 @@ function AttemptTimelineSection({
                       <span className="inline-flex h-5.5 items-center rounded-full border border-border px-2 text-caption text-text-muted">
                         {t.rich("detail.sessionBadge", {
                           code: sessionCode,
-                          mono: (chunks) => <span className="font-mono">{chunks}</span>,
+                          mono: (chunks) => <span className="tabular-nums">{chunks}</span>,
                         })}
                       </span>
                     )}
@@ -1045,7 +1043,7 @@ function AttemptTimelineSection({
                       {detail.partName && <span data-exam-content>{detail.partName}</span>}
                       {detail.partName && detail.entries.length > 0 && " · "}
                       {detail.entries.map((entry, idx) => {
-                        const displayValue = formatEventFieldValue(entry.key, entry.value, t, format);
+                        const displayValue = formatEventFieldValue(entry.key, entry.value, t);
                         return (
                           <span key={`${entry.key}-${idx}`}>
                             {idx > 0 && " · "}
@@ -1288,7 +1286,7 @@ function AttemptAnswersSection({
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-text tabular-nums">
             {row.original.answerReceivedAt
-              ? format.dateTime(new Date(row.original.answerReceivedAt), "dateTime")
+              ? formatDateTime(row.original.answerReceivedAt, { fallback: "—" })
               : "—"}
           </span>
         ),
@@ -1321,7 +1319,7 @@ function AttemptAnswersSection({
               {
                 label: t("detail.answers.receivedAt"),
                 value: item.answerReceivedAt
-                  ? format.dateTime(new Date(item.answerReceivedAt), "dateTime")
+                  ? formatDateTime(item.answerReceivedAt, { fallback: "—" })
                   : "—",
               },
               {

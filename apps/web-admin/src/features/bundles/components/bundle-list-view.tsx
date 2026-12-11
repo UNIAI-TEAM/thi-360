@@ -26,6 +26,7 @@ import {
   Tooltip,
   cn,
   focusRing,
+  formatDateTime,
 } from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
@@ -63,7 +64,7 @@ import { FILTER_FORM, FILTER_SEARCH, FILTER_SELECT } from "@/features/users/comp
 import { getBundle } from "../api";
 
 import { resolveBundleErrorMessage } from "../errors";
-import { formatBundleDateTime, formatNumber, formatVnd } from "../format";
+import { formatNumber, formatVnd } from "../format";
 import { useBundlesListQuery, useExamKindOptionsQuery } from "../queries";
 import type { BundleStatusFilter, BundleSummaryResponse } from "../types";
 import {
@@ -364,7 +365,7 @@ export function BundleListView() {
                   {b.name}
                 </span>
               </Link>
-              <span data-exam-content className="font-mono text-caption wrap-anywhere text-text-muted">
+              <span data-exam-content className="text-caption wrap-anywhere text-text-muted tabular-nums">
                 {b.code}
               </span>
               {b.summary && (
@@ -395,7 +396,7 @@ export function BundleListView() {
                   className="hidden text-text-muted @max-[74rem]:inline"
                 >
                   {t("list.summary.updatedAt", {
-                    date: formatBundleDateTime(b.updatedAt, locale),
+                    date: formatDateTime(b.updatedAt),
                   })}
                 </span>
               </div>
@@ -411,7 +412,7 @@ export function BundleListView() {
         cell: ({ row }) => (
           <span
             title={kindLabelOf(row.original)}
-            className="whitespace-nowrap font-mono text-caption text-text"
+            className="whitespace-nowrap text-caption text-text tabular-nums"
           >
             {row.original.examKindCode}
           </span>
@@ -480,7 +481,7 @@ export function BundleListView() {
             data-col="updatedAt"
             className="whitespace-nowrap text-caption text-text-secondary tabular-nums"
           >
-            {formatBundleDateTime(row.original.updatedAt, locale)}
+            {formatDateTime(row.original.updatedAt)}
           </span>
         ),
       },
@@ -504,7 +505,7 @@ export function BundleListView() {
             </ListCardTitleLink>
           }
           caption={
-            <span data-exam-content className="font-mono">
+            <span data-exam-content className="tabular-nums">
               {bundle.code}
             </span>
           }
@@ -538,7 +539,7 @@ export function BundleListView() {
             },
             {
               label: t("list.columns.updatedAt"),
-              value: formatBundleDateTime(bundle.updatedAt, locale),
+              value: formatDateTime(bundle.updatedAt),
             },
           ]}
         >

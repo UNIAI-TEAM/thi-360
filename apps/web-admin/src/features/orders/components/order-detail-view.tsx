@@ -17,6 +17,7 @@ import {
   Table,
   cn,
   focusRing,
+  formatDateTime,
 } from "@thi360/ui";
 
 import { usePermissions } from "@/features/session/session-provider";
@@ -33,7 +34,6 @@ import { OrderApiError, resolveOrderErrorMessage } from "../errors";
 import {
   formatAttemptSeq,
   formatNumber,
-  formatOrderDateTime,
   formatVnd,
   formatVnpayPayDate,
 } from "../format";
@@ -322,7 +322,7 @@ export function OrderDetailView({ code }: { code: string }) {
             <span className="text-sm font-medium text-text" data-exam-content>
               {row.original.examName}
             </span>
-            <span className="font-mono text-xs text-text-secondary" data-exam-content>
+            <span className="text-xs text-text-secondary tabular-nums" data-exam-content>
               {row.original.examCode}
             </span>
           </div>
@@ -362,12 +362,12 @@ export function OrderDetailView({ code }: { code: string }) {
               {item ? (
                 <span className="text-xs font-medium text-text">
                   <span data-exam-content>{item.examName}</span>{" "}
-                  <span className="font-mono text-text-secondary" data-exam-content>
+                  <span className="text-text-secondary tabular-nums" data-exam-content>
                     ({item.examCode})
                   </span>
                 </span>
               ) : null}
-              <span className="block max-w-[260px] font-mono text-xs wrap-anywhere text-text">
+              <span className="block max-w-[260px] text-xs wrap-anywhere text-text tabular-nums">
                 {row.original.entitlementId}
               </span>
             </div>
@@ -396,10 +396,10 @@ export function OrderDetailView({ code }: { code: string }) {
           const grant = row.original;
           return (
             <div className="flex flex-col gap-0.5 text-caption text-text-secondary tabular-nums">
-              <span className="whitespace-nowrap">{formatOrderDateTime(grant.grantedAt, locale)}</span>
+              <span className="whitespace-nowrap">{formatDateTime(grant.grantedAt)}</span>
               {grant.revokedAt ? (
                 <span className="text-caption">
-                  {t("detail.grants.revokedAt")}: {formatOrderDateTime(grant.revokedAt, locale)}
+                  {t("detail.grants.revokedAt")}: {formatDateTime(grant.revokedAt)}
                 </span>
               ) : null}
             </div>
@@ -420,13 +420,13 @@ export function OrderDetailView({ code }: { code: string }) {
           const bankMeta = [payment.bankCode, payment.cardType].filter(Boolean).join(" · ");
           return (
             <div className="flex max-w-[190px] min-w-0 flex-col gap-0.5">
-              <span className="font-mono text-xs font-semibold wrap-anywhere text-text">
+              <span className="text-xs font-semibold wrap-anywhere text-text tabular-nums">
                 #{formatAttemptSeq(payment.attemptSeq)} · {payment.lookupCode ?? t("dialogs.refund.lookupUnavailable")}
               </span>
               {payment.vnpTransactionNo ? (
                 <span className="text-caption wrap-anywhere text-text-secondary">
                   {t("detail.payments.vnpayTxnNo")}:{" "}
-                  <span className="font-mono">{payment.vnpTransactionNo}</span>
+                  <span className="tabular-nums">{payment.vnpTransactionNo}</span>
                 </span>
               ) : null}
               {bankMeta ? <span className="text-caption text-text-secondary">{bankMeta}</span> : null}
@@ -476,7 +476,7 @@ export function OrderDetailView({ code }: { code: string }) {
         header: t("detail.payments.payDate"),
         cell: ({ row }) => (
           <span className="text-caption whitespace-nowrap text-text-secondary tabular-nums">
-            {row.original.payDate ? formatVnpayPayDate(row.original.payDate, locale) : "—"}
+            {row.original.payDate ? formatVnpayPayDate(row.original.payDate) : "—"}
           </span>
         ),
       },
@@ -529,7 +529,7 @@ export function OrderDetailView({ code }: { code: string }) {
         cell: ({ row }) => {
           const { refund } = row.original;
           return (
-            <div className="flex max-w-[165px] min-w-0 flex-col gap-0.5 font-mono text-xs text-text">
+            <div className="flex max-w-[165px] min-w-0 flex-col gap-0.5 text-xs text-text tabular-nums">
               <span className="wrap-anywhere">{refund.paymentTxnRef}</span>
               {refund.externalRef ? (
                 <span className="text-caption wrap-anywhere text-text-secondary">
@@ -598,7 +598,7 @@ export function OrderDetailView({ code }: { code: string }) {
         header: t("detail.refunds.createdAt"),
         cell: ({ row }) => (
           <span className="text-caption whitespace-nowrap text-text-secondary tabular-nums">
-            {formatOrderDateTime(row.original.refund.requestedAt, locale)}
+            {formatDateTime(row.original.refund.requestedAt)}
           </span>
         ),
       },
@@ -750,7 +750,7 @@ export function OrderDetailView({ code }: { code: string }) {
           </>
         }
         description={[
-          `${t("detail.snapshot.createdAt")}: ${formatOrderDateTime(order.createdAt, locale)}`,
+          `${t("detail.snapshot.createdAt")}: ${formatDateTime(order.createdAt)}`,
           `${t("detail.snapshot.totalDue")}: ${formatVnd(order.amountDueVnd, locale)}`,
         ].join(" · ")}
         actions={
@@ -815,7 +815,7 @@ export function OrderDetailView({ code }: { code: string }) {
           <span>{t("detail.banners.replacedByOrder", { code: order.replacedByOrderCode })}</span>
           <Link
             href={`/orders/${encodeURIComponent(order.replacedByOrderCode)}`}
-            className={cn("font-mono text-sm font-semibold text-primary-text hover:underline", focusRing)}
+            className={cn("text-sm font-semibold text-primary-text tabular-nums hover:underline", focusRing)}
           >
             {order.replacedByOrderCode}
           </Link>
@@ -927,7 +927,7 @@ export function OrderDetailView({ code }: { code: string }) {
                 {order.productType === "BUNDLE" ? <Badge>{t("bundle.badge")}</Badge> : null}
               </dd>
               <dd className="text-caption text-text-secondary tabular-nums">
-                <span className="font-mono">{order.productCode}</span>
+                <span className="tabular-nums">{order.productCode}</span>
                 {order.productType === "BUNDLE" && order.bundleVersionNo != null
                   ? ` · v${order.bundleVersionNo}`
                   : ""}
@@ -978,12 +978,12 @@ export function OrderDetailView({ code }: { code: string }) {
             <div>
               <dt className="text-xs text-text-secondary">{t("detail.snapshot.createdAt")}</dt>
               <dd className="mt-1 text-sm text-text tabular-nums">
-                {formatOrderDateTime(order.createdAt, locale)}
+                {formatDateTime(order.createdAt)}
               </dd>
               {order.expiresAt ? (
                 <dd className="mt-0.5 text-caption text-text-secondary">
                   {t("detail.snapshot.expiresAt")}:{" "}
-                  <span className="tabular-nums">{formatOrderDateTime(order.expiresAt, locale)}</span>
+                  <span className="tabular-nums">{formatDateTime(order.expiresAt)}</span>
                 </dd>
               ) : null}
             </div>
@@ -991,12 +991,12 @@ export function OrderDetailView({ code }: { code: string }) {
             <div>
               <dt className="text-xs text-text-secondary">{t("detail.snapshot.paidAt")}</dt>
               <dd className="mt-1 text-sm text-text tabular-nums">
-                {order.paidAt ? formatOrderDateTime(order.paidAt, locale) : "—"}
+                {order.paidAt ? formatDateTime(order.paidAt) : "—"}
               </dd>
               {order.fulfilledAt ? (
                 <dd className="mt-0.5 text-caption text-text-secondary">
                   {t("detail.snapshot.fulfilledAt")}:{" "}
-                  <span className="tabular-nums">{formatOrderDateTime(order.fulfilledAt, locale)}</span>
+                  <span className="tabular-nums">{formatDateTime(order.fulfilledAt)}</span>
                 </dd>
               ) : null}
             </div>
@@ -1044,7 +1044,7 @@ export function OrderDetailView({ code }: { code: string }) {
                   <ListCard
                     title={<span data-exam-content>{item.examName}</span>}
                     caption={
-                      <span data-exam-content className="font-mono">
+                      <span data-exam-content className="tabular-nums">
                         {item.examCode}
                       </span>
                     }
@@ -1090,12 +1090,12 @@ export function OrderDetailView({ code }: { code: string }) {
                 const item = bundleItemByExamId.get(grant.examId);
                 return (
                   <ListCard
-                    title={<span className="font-mono text-xs wrap-anywhere">{grant.entitlementId}</span>}
+                    title={<span className="text-xs wrap-anywhere tabular-nums">{grant.entitlementId}</span>}
                     caption={
                       item ? (
                         <span>
                           <span data-exam-content>{item.examName}</span>{" "}
-                          <span className="font-mono" data-exam-content>
+                          <span className="tabular-nums" data-exam-content>
                             ({item.examCode})
                           </span>
                         </span>
@@ -1109,11 +1109,11 @@ export function OrderDetailView({ code }: { code: string }) {
                       },
                       {
                         label: t("detail.grants.createdAt"),
-                        value: formatOrderDateTime(grant.grantedAt, locale),
+                        value: formatDateTime(grant.grantedAt),
                       },
                       Boolean(grant.revokedAt) && {
                         label: t("detail.grants.revokedAt"),
-                        value: formatOrderDateTime(grant.revokedAt, locale),
+                        value: formatDateTime(grant.revokedAt),
                       },
                     ]}
                   />
@@ -1154,7 +1154,7 @@ export function OrderDetailView({ code }: { code: string }) {
                 return (
                   <ListCard
                     title={
-                      <span className="font-mono text-xs font-semibold wrap-anywhere">
+                      <span className="text-xs font-semibold wrap-anywhere tabular-nums">
                         #{formatAttemptSeq(payment.attemptSeq)} · {payment.lookupCode ?? t("dialogs.refund.lookupUnavailable")}
                       </span>
                     }
@@ -1187,7 +1187,7 @@ export function OrderDetailView({ code }: { code: string }) {
                       {
                         label: t("detail.payments.payDate"),
                         value: payment.payDate
-                          ? formatVnpayPayDate(payment.payDate, locale)
+                          ? formatVnpayPayDate(payment.payDate)
                           : "—",
                       },
                       Boolean(resolutionLabel) && {
@@ -1258,7 +1258,7 @@ export function OrderDetailView({ code }: { code: string }) {
                 return (
                   <ListCard
                     title={
-                      <span className="font-mono text-xs font-semibold wrap-anywhere">
+                      <span className="text-xs font-semibold wrap-anywhere tabular-nums">
                         {refund.paymentTxnRef}
                       </span>
                     }
@@ -1279,7 +1279,7 @@ export function OrderDetailView({ code }: { code: string }) {
                       },
                       {
                         label: t("detail.refunds.createdAt"),
-                        value: formatOrderDateTime(refund.requestedAt, locale),
+                        value: formatDateTime(refund.requestedAt),
                       },
                     ]}
                   >
@@ -1343,7 +1343,7 @@ export function OrderDetailView({ code }: { code: string }) {
                   dateTime={entry.at}
                   className="hidden py-2 text-caption whitespace-nowrap text-text-secondary tabular-nums sm:block"
                 >
-                  {formatOrderDateTime(entry.at, locale)}
+                  {formatDateTime(entry.at)}
                 </time>
                 <span aria-hidden="true" className="relative flex justify-center">
                   <span className="absolute inset-y-0 w-px bg-border" />
@@ -1365,7 +1365,7 @@ export function OrderDetailView({ code }: { code: string }) {
                   </div>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-text-secondary">
                     <time dateTime={entry.at} className="tabular-nums sm:hidden">
-                      {formatOrderDateTime(entry.at, locale)}
+                      {formatDateTime(entry.at)}
                     </time>
                     <span data-exam-content={entry.actorIsRawUsername || undefined}>
                       {entry.actorLabel}

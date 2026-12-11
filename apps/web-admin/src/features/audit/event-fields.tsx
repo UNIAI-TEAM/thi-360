@@ -79,7 +79,7 @@ export function EventFields({ row, scope }: { row: Event; scope: string }) {
                 <span className="font-medium tabular-nums">{versionNo}</span>
               )}
               {revisionId && (
-                <code className="font-mono text-caption wrap-anywhere text-text-secondary">
+                <code className="text-caption wrap-anywhere text-text-secondary tabular-nums">
                   {revisionId}
                 </code>
               )}
@@ -95,7 +95,7 @@ export function EventFields({ row, scope }: { row: Event; scope: string }) {
         {matched.errorCode && (
           <div className="flex flex-col gap-1">
             <dt className="text-caption text-text-muted">{t("errorCode")}</dt>
-            <dd className="font-mono text-caption wrap-anywhere text-danger sm:text-body">
+            <dd className="text-caption wrap-anywhere text-danger tabular-nums sm:text-body">
               {matched.errorCode}
             </dd>
           </div>

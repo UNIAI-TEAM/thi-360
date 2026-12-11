@@ -1,30 +1,14 @@
 "use client";
 
-import { Button, Card, cn, LiveStatus, Skeleton } from "@thi360/ui";
-import { APP_TIME_ZONE } from "@thi360/web-kit/preferences";
+import { Button, Card, cn, formatDateTime, LiveStatus, Skeleton } from "@thi360/ui";
 import { AlertCircle, Info, LoaderCircle, RefreshCw, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useRef } from "react";
 import { AiFeedbackLink } from "./ai-feedback-link";
 import { type AiBlockState, type AiOutput, displayedAiOutput } from "./types";
 
-const AI_TIMESTAMP_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: APP_TIME_ZONE,
-});
-
 export function formatAiTimestamp(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const parts = Object.fromEntries(
-    AI_TIMESTAMP_FORMAT.formatToParts(date).map((part) => [part.type, part.value]),
-  );
-  return `${parts.day}/${parts.month}/${parts.year} · ${parts.hour}:${parts.minute}`;
+  return formatDateTime(iso) || iso;
 }
 
 export interface AiBlockProps<TContent = unknown> {

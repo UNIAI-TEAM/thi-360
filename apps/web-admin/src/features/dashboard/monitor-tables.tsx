@@ -63,7 +63,7 @@ export function DailyReceipts({ report, status, retry }: ReportProps) {
       </tr></thead><tbody>{days.map(day => {
         const previousDay = shiftDay(day, -1);
         const current = report.daily.get(day)!.receipts, previous = report.daily.get(previousDay)!.receipts;
-        return <tr key={day}><td><Link href={listHref("orders", day, day)}>{shortDay(day, locale)}</Link></td>
+        return <tr key={day}><td><Link href={listHref("orders", day, day)}>{shortDay(day)}</Link></td>
           <td>{report.daily.get(day)!.orders.toLocaleString(locale)}</td><td>{formatVnd(current, locale)}</td>
           <td>{current > previous ? "+" : ""}{formatVnd(current - previous, locale)}</td></tr>;
       })}</tbody></table>

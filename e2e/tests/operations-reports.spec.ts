@@ -99,9 +99,13 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
           ]);
           return verifySnapshot(response, group, day);
         };
+        const toDisplayDate = (iso: string) => {
+          const [y, m, d] = iso.split("-");
+          return y && m && d ? `${d}/${m}/${y}` : iso;
+        };
         await select("AI");
-        await page.getByLabel(/From date|Từ ngày/).fill(day);
-        await page.getByLabel(/Through date|Đến ngày/).fill(day);
+        await page.getByLabel(/From date|Từ ngày/).fill(toDisplayDate(day));
+        await page.getByLabel(/Through date|Đến ngày/).fill(toDisplayDate(day));
         const ai = await apply("AI");
         expect(ai.totals.tasks.availability).toBe("SOURCE_UNAVAILABLE");
         expect(ai.totals.tasks.value ?? null).toBeNull();
@@ -163,8 +167,12 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
           expect(tabLoaded.status()).toBe(200);
           await expect(groupLink).toHaveAttribute("aria-current","page");
           await expect(page).toHaveURL(url => url.searchParams.get("group") === c.group && !!url.searchParams.get("snapshot"));
-          await page.getByLabel(/From date|Từ ngày/).fill(c.day);
-          await page.getByLabel(/Through date|Đến ngày/).fill(c.day);
+          const toDisplayDate = (iso: string) => {
+            const [y, m, d] = iso.split("-");
+            return y && m && d ? `${d}/${m}/${y}` : iso;
+          };
+          await page.getByLabel(/From date|Từ ngày/).fill(toDisplayDate(c.day));
+          await page.getByLabel(/Through date|Đến ngày/).fill(toDisplayDate(c.day));
           const detail = page.getByRole("combobox", { name: /Report detail|Kiểu báo cáo/ });
           const option = detailLabels[locale][c.mode];
           await detail.click();
@@ -200,8 +208,8 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
           if (name === "payment") {
             await page.screenshot({path:info.outputPath("BC-01-" + width + ".png")});
           }
-          await page.getByLabel(/From date|Từ ngày/).fill("2000-01-01");
-          await expect(page.locator("#report-result")).toContainText(c.day, {timeout: 30000});
+          await page.getByLabel(/From date|Từ ngày/).fill("01/01/2000");
+          await expect(page.locator("#report-result")).toContainText(toDisplayDate(c.day), {timeout: 30000});
           if(!empty)await expect(page.locator("#report-result").getByRole(width===320?"list":"table").first()).toBeVisible();
           const trigger = page.getByRole("button", {
             name: /Export CSV|Xuất CSV/,
@@ -215,7 +223,7 @@ if (process.env.BOARD_BROWSER_TURN !== "registered") {
           const modal = page.getByRole("dialog");
           const status=modal.getByRole("status");
           await expect(status).toBeEmpty();
-          await expect(modal).toContainText(c.day);
+          await expect(modal).toContainText(toDisplayDate(c.day));
           if (name === "payment") {
             await page.screenshot({path:info.outputPath("BC-03-" + width + ".png")});
           }

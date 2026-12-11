@@ -51,21 +51,17 @@ export interface ExamStructureStatusStripProps {
   load: SummaryLoad;
   local: { allocated: number; total: number; missing: number };
   statusNote: string;
-  hasUnsavedChanges: boolean;
-  unsavedLabel: string;
   issueCount: number;
   canOpenOverview: boolean;
   onOpenOverview: () => void;
 }
 
-/** Thanh trạng thái gọn 1 dòng ở đầu khung Cấu trúc: báo tiến độ phân bổ câu toàn bài và trạng thái lưu. */
+/** Dải trạng thái gọn 1 dòng ở đầu khung Cấu trúc (không dính): báo tiến độ phân bổ câu toàn bài. */
 export function ExamStructureStatusStrip({
   summary,
   load,
   local,
   statusNote,
-  hasUnsavedChanges,
-  unsavedLabel,
   issueCount,
   canOpenOverview,
   onOpenOverview,
@@ -75,7 +71,10 @@ export function ExamStructureStatusStrip({
   const headline = computeHeadline(summary, local);
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+    <div
+      data-testid="structure-status-strip"
+      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-subtle/25 px-4 py-2.5 sm:px-5"
+    >
       {load === "loading" ? (
         <Skeleton className="h-5 w-56 max-w-full" />
       ) : (
@@ -94,7 +93,6 @@ export function ExamStructureStatusStrip({
           <span>{t("headline", headline)}</span>
         </p>
       )}
-      {hasUnsavedChanges && <StatusChip tone="warning">{unsavedLabel}</StatusChip>}
       {issueCount > 0 && <StatusChip tone="warning">{structureT("needsCompletionChip")}</StatusChip>}
       <span className="text-caption text-text-muted">{statusNote}</span>
       {load === "unavailable" && <span className="text-caption text-text-muted">· {t("unavailable")}</span>}

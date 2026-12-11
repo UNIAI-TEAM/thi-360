@@ -1,4 +1,3 @@
-import { Lora } from "next/font/google";
 import { redirect } from "next/navigation";
 import { PublicShell } from "@/components/public-shell";
 import {
@@ -20,14 +19,6 @@ import {
 import { loadFiltersOnServer, loadProductsOnServer } from "@/features/storefront/server-api";
 
 type SearchParams = Record<string, string | string[] | undefined>;
-
-const titleAccent = Lora({
-  subsets: ["latin", "vietnamese"],
-  style: "italic",
-  weight: "500",
-  variable: "--font-landing-accent",
-  display: "swap",
-});
 
 export default async function LandingPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   // Liên kết cũ mang bộ lọc/trang danh mục (`/?q=…`, `/?kind=…`, `/?format=…`) chuyển sang trang `/exams`.
@@ -51,7 +42,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
       : undefined;
 
   return (
-    <PublicShell variant="landing" mainClassName={titleAccent.variable}>
+    <PublicShell variant="landing">
       <HeroSection examKinds={examKinds} />
       <FormatFolio />
       <CatalogSection products={products} />

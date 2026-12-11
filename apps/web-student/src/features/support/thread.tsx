@@ -8,13 +8,14 @@ import {
   LiveStatus,
   cn,
   focusRing,
+  formatDateTime,
   StatusChip,
   SupportChatThread,
   type StatusTone,
   type SupportChatMessage,
 } from "@thi360/ui";
 import { RefreshCw } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { loadOfficialResultRevision } from "@/features/attempt-result/api";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -48,10 +49,9 @@ export function QueryNotice({ error, retry }: { error: unknown; retry: () => unk
 }
 
 export function Stamp({ value }: { value: string }) {
-  const format = useFormatter();
   return (
     <time dateTime={value} className="tabular-nums">
-      {format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" })}
+      {formatDateTime(value) || value}
     </time>
   );
 }
@@ -241,7 +241,7 @@ export function SupportThread({
         }
         description={
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-text-muted">
-            <span className="font-mono font-medium text-text tabular-nums">{formattedCode}</span>
+            <span className="font-medium text-text tabular-nums">{formattedCode}</span>
             <span aria-hidden className="text-text-muted">·</span>
             <span>
               {t("received")}: <Stamp value={ticket.receivedAt} />

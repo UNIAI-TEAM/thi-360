@@ -98,14 +98,12 @@ describe("OrderListView (AC-1, AC-2, AC-18, AC-19)", () => {
     expect(timestampsCell).not.toBeNull();
     expect(timestampsCell).toHaveTextContent("Tạo lúc:");
     expect(timestampsCell).toHaveTextContent("Thanh toán:");
-    expect(timestampsCell).not.toHaveClass("font-mono");
     expect(timestampsCell).toHaveClass("text-caption", "tabular-nums");
 
-    expect(within(table).getByRole("link", { name: "DH-261121-0099" })).toHaveClass("font-mono");
-    expect(within(table).getByText("VSTEP-B2")).toHaveClass("font-mono");
-    expect(within(table).getByText("minh.tran")).not.toHaveClass("font-mono");
+    expect(within(table).getByRole("link", { name: "DH-261121-0099" })).toHaveClass("tabular-nums");
+    expect(within(table).getByText("VSTEP-B2")).toHaveClass("tabular-nums");
+    expect(within(table).getByText("minh.tran")).toBeInTheDocument();
     const amountEl = within(bodyRows[0]!).getByText(/299\.000/);
-    expect(amountEl).not.toHaveClass("font-mono");
     expect(amountEl).toHaveClass("tabular-nums");
 
     const viewIconLink = within(table).getByRole("link", {
@@ -221,14 +219,14 @@ describe("OrderListView (AC-1, AC-2, AC-18, AC-19)", () => {
 
     await user.click(screen.getByRole("button", { name: /^Bộ lọc/ }));
     const fromInput = screen.getByLabelText("Từ ngày");
-    await user.type(fromInput, "2026-11-21");
+    await user.type(fromInput, "21/11/2026");
 
     await waitFor(() => {
       expect(seenQueries.some((q) => q.from === "2026-11-20T17:00:00.000Z")).toBe(true);
     });
 
     const toInput = screen.getByLabelText("Đến ngày");
-    await user.type(toInput, "2026-11-21");
+    await user.type(toInput, "21/11/2026");
 
     await waitFor(() => {
       expect(seenQueries.some((q) => q.to === "2026-11-21T17:00:00.000Z")).toBe(true);

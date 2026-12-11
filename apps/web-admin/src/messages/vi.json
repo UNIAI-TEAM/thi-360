@@ -5271,7 +5271,6 @@
       "emptyAction": "Mở Thông tin chung",
       "save": "Lưu",
       "discard": "Hủy thay đổi",
-      "unsavedChip": "Có thay đổi chưa lưu",
       "saved": "Đã lưu cấu trúc và ma trận.",
       "savedRecheck": "Đã lưu cấu trúc và ma trận. Bài thi cần kiểm tra lại trước khi công bố.",
       "saveError": "Không lưu được cấu trúc. Thay đổi vẫn còn trên màn hình; thử lại sau.",
@@ -5973,7 +5972,6 @@
       "errorDescription": "Kiểm tra kết nối rồi thử lại.",
       "retry": "Thử lại",
       "formLabel": "Thông tin bán",
-      "updatedAt": "Sửa lần cuối: {time}",
       "effectNote": "Giá, số lượt và quyền lợi chỉ có hiệu lực khi công bố lại. Sửa thông tin bán không phải chạy lại kiểm tra cấu hình.",
       "readOnly": "Bạn chỉ có quyền xem thông tin bán. Cần quyền sửa bài thi để thay đổi.",
       "save": "Lưu",
@@ -6633,7 +6631,7 @@
       },
       "effectNote": "Hệ thống tự điền theo bộ quy tắc mặc định của loại đề; chỉ cần ghi đè các môn hoặc phần khác chuẩn.",
       "back": "Quay lại",
-      "saveDraft": "Lưu nháp",
+      "discard": "Hoàn tác",
       "saveDraftAndExit": "Lưu nháp và thoát",
       "continue": "Tiếp tục: Thông tin bán",
       "saveAndReturnReview": "Lưu và quay lại kiểm tra",
@@ -6727,7 +6725,6 @@
         "actionsTitle": "Thao tác nhanh",
         "copyToOtherUnits": "Sao chép quy tắc sang môn/phần khác",
         "restoreAll": "Khôi phục toàn bộ về mặc định",
-        "completeStep3": "Hoàn tất bước 3",
         "lockedByScale": "Cần khớp tổng điểm với thang điểm trước khi hoàn tất bước 3.",
         "lockedByMissing": "Cần điền đủ quy tắc điểm và xác nhận các mục rà soát trước khi hoàn tất."
       },
@@ -6996,6 +6993,23 @@
         "listing": "4. Thông tin bán",
         "review": "5. Kiểm tra, xem trước và công bố",
         "versions": "Lịch sử phiên bản"
+      },
+      "toolbar": {
+        "stepCounter": "Bước {current}/{total}",
+        "stepNames": {
+          "general": "Thông tin chung",
+          "structure": "Cấu trúc và ma trận",
+          "scoring": "Thiết lập điểm",
+          "listing": "Thông tin bán",
+          "review": "Kiểm tra, xem trước và công bố"
+        },
+        "saveStatus": {
+          "saving": "Đang lưu…",
+          "unsaved": "Có thay đổi chưa lưu",
+          "savedAt": "Đã lưu {time}",
+          "saved": "Đã lưu",
+          "notSavedYet": "Chưa lưu"
+        }
       },
       "structureSummaryLabel": "Tổng hợp cấu trúc",
       "printedQuestionsSuffix": "({printed} câu trên đề)",

@@ -144,7 +144,7 @@ describe("SupportChatThread", () => {
     const dividersEn = Array.from(
       container.querySelectorAll('[data-slot="date-divider"]'),
     ).map((el) => el.textContent);
-    expect(dividersEn).toEqual(["Dec 1, 2026", "Yesterday", "Today"]);
+    expect(dividersEn).toEqual(["01/12/2026", "Yesterday", "Today"]);
   });
 
   it("hiện tệp đính kèm dạng chip bấm được và tin Kết luận nổi bật", () => {

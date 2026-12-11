@@ -22,7 +22,6 @@
 .pitch em {
   display: block;
   color: var(--color-primary-text);
-  font-family: var(--font-landing-accent, Georgia), serif;
   font-size: .91em;
   font-weight: 500;
   font-style: italic;

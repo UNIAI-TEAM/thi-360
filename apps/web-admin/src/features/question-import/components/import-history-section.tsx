@@ -1,9 +1,9 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { Button, Card, EmptyState, IconButton, ListCard, Table, type TableCards } from "@thi360/ui";
+import { Button, Card, EmptyState, formatDateTime, IconButton, ListCard, Table, type TableCards } from "@thi360/ui";
 import { Download, History, TriangleAlert } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useId, useMemo } from "react";
 import type { ContentReference } from "@/features/content/types";
 import type { QuestionImportApiDeps } from "../api";
@@ -20,13 +20,12 @@ export interface ImportHistorySectionProps {
 /** Lịch sử nhập (bản vẽ `NhapCauHoiKetQua`), hiện ở bước 1 và bước 4. */
 export function ImportHistorySection({ deps, reference, onDownloaded }: ImportHistorySectionProps) {
   const t = useTranslations("questionImport.history");
-  const format = useFormatter();
   const headingId = useId();
   const historyQuery = useImportHistory(deps);
   const downloadErrors = useErrorReportDownload(reference);
 
   const columns = useMemo<ColumnDef<ImportHistoryEntry>[]>(() => {
-    const when = (entry: ImportHistoryEntry) => format.dateTime(new Date(entry.importedAt), "dateTime");
+    const when = (entry: ImportHistoryEntry) => formatDateTime(entry.importedAt);
     const actions = (entry: ImportHistoryEntry) =>
       entry.errors.length > 0 ? (
         <IconButton
@@ -81,12 +80,12 @@ export function ImportHistorySection({ deps, reference, onDownloaded }: ImportHi
         errors: entry.errorRowCount,
       });
     }
-  }, [t, format, downloadErrors, onDownloaded]);
+  }, [t, downloadErrors, onDownloaded]);
 
   const cards = useMemo<TableCards<ImportHistoryEntry>>(
     () => ({
       render: (entry) => {
-        const when = format.dateTime(new Date(entry.importedAt), "dateTime");
+        const when = formatDateTime(entry.importedAt);
         return (
           <ListCard
             title={<span className="wrap-anywhere">{entry.fileName}</span>}
@@ -118,7 +117,7 @@ export function ImportHistorySection({ deps, reference, onDownloaded }: ImportHi
         );
       },
     }),
-    [t, format, downloadErrors, onDownloaded],
+    [t, downloadErrors, onDownloaded],
   );
 
   return (

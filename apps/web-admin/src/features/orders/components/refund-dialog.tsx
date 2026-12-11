@@ -555,7 +555,7 @@ function RefundDialogBody({
         <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-subtle p-3 text-xs sm:grid-cols-4">
           <div className="min-w-0">
             <dt className="text-text-secondary">{t("lookupCode")}</dt>
-            <dd className="mt-0.5 font-mono font-semibold wrap-anywhere text-text">
+            <dd className="mt-0.5 font-semibold wrap-anywhere text-text tabular-nums">
               {payment.lookupCode ?? t("lookupUnavailable")}
             </dd>
           </div>
@@ -782,7 +782,7 @@ function RefundDialogBody({
                 {approved.kind === "MANUAL" ? t("manualStep2Summary", {
                   amount: formatVnd(approved.amountVnd, locale),
                   externalRef: approved.trimmedExternalRef,
-                }) : formatVnd(approved.amountVnd, locale)} · <span className="font-mono">{approved.id}</span>
+                }) : formatVnd(approved.amountVnd, locale)} · <span className="tabular-nums">{approved.id}</span>
               </p>
             </div>
             {!summary && (
