@@ -73,6 +73,8 @@ struct Thi360App: App {
                     connectivityMonitor: connectivityMonitor
                 )
             }
+            // UNI-3225: dragging any scroll view also hides the keyboard, on every screen.
+            .scrollDismissesKeyboard(.interactively)
             .onOpenURL { url in
                 _ = router.handleIncomingURL(url)
             }
