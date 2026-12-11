@@ -3,7 +3,6 @@ import SwiftUI
 struct PartTabs: View {
     let tabs: [PartTabUI]
     let locale: AppLocale
-    let onSelectPart: (PartID) -> Void
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
@@ -27,24 +26,11 @@ struct PartTabs: View {
     @ViewBuilder
     private func tabView(_ tab: PartTabUI) -> some View {
         let label = tabAccessibilityLabel(tab)
-        if tab.isClickable {
-            Button {
-                onSelectPart(tab.partId)
-            } label: {
-                tabContent(tab)
-            }
-            .buttonStyle(.plain)
+        tabContent(tab)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
-            .accessibilityAddTraits(tab.isSelected ? [.isButton, .isSelected] : [.isButton])
-            .playerProbe("player.partTab.\(tab.partId)", label: label, isButton: true, isSelected: tab.isSelected)
-        } else {
-            tabContent(tab)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(label)
-                .accessibilityAddTraits(tab.isSelected ? [.isSelected] : [])
-                .playerProbe("player.partTab.\(tab.partId)", label: label, isSelected: tab.isSelected)
-        }
+            .accessibilityAddTraits(tab.isSelected ? [.isSelected] : [])
+            .playerProbe("player.partTab.\(tab.partId)", label: label, isSelected: tab.isSelected)
     }
 
     @ViewBuilder

@@ -28,7 +28,7 @@ final class ReadOnlyTests: XCTestCase {
         XCTAssertFalse(roUI.canEdit)
         XCTAssertEqual(roUI.questionMode, .locked)
         XCTAssertFalse(roUI.topActionEnabled)
-        XCTAssertTrue(roUI.partTabs.allSatisfy { !$0.isClickable })
+        XCTAssertTrue(roUI.editablePartIds.isEmpty)
         XCTAssertTrue(roUI.gridSheetOpen, "Grid sheet must still open in session read-only mode")
         XCTAssertEqual(roUI.readOnlyBanner, .sessionUnavailable)
 

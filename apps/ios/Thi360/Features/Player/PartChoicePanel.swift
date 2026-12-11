@@ -3,6 +3,7 @@ import SwiftUI
 struct PartChoicePanel: View {
     let panel: ChoicePanelUI
     let locale: AppLocale
+    let isEmbedded: Bool
     let onSelectOption: (String) -> Void
     let onToggleSubject: (String) -> Void
     let onConfirm: () -> Void
@@ -12,24 +13,55 @@ struct PartChoicePanel: View {
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
 
+    init(
+        panel: ChoicePanelUI,
+        locale: AppLocale,
+        isEmbedded: Bool = false,
+        onSelectOption: @escaping (String) -> Void,
+        onToggleSubject: @escaping (String) -> Void,
+        onConfirm: @escaping () -> Void,
+        onRetryLoadOptions: @escaping () -> Void,
+        onBackToMyExams: @escaping () -> Void
+    ) {
+        self.panel = panel
+        self.locale = locale
+        self.isEmbedded = isEmbedded
+        self.onSelectOption = onSelectOption
+        self.onToggleSubject = onToggleSubject
+        self.onConfirm = onConfirm
+        self.onRetryLoadOptions = onRetryLoadOptions
+        self.onBackToMyExams = onBackToMyExams
+    }
+
     private var selectedOption: Components.Schemas.ChoiceOptionView? {
         guard let code = panel.selectedOptionCode else { return nil }
         return panel.options.first(where: { $0.code == code })
     }
 
     var body: some View {
-        ScrollView {
+        if isEmbedded {
             VStack(alignment: .leading, spacing: 16) {
                 headerCard
                 bodySection
             }
             .frame(maxWidth: 680, alignment: .leading)
             .frame(maxWidth: .infinity)
-            .padding(16)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("player.partChoice")
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    headerCard
+                    bodySection
+                }
+                .frame(maxWidth: 680, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .padding(16)
+            }
+            .background(palette.bgPageColor)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("player.partChoice")
         }
-        .background(palette.bgPageColor)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("player.partChoice")
     }
 
     private var headerCard: some View {

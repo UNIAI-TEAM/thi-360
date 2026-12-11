@@ -89,7 +89,9 @@ class PlayerScrollPerformanceTest {
                     engineState = engineState,
                     localUi = PlayerLocalUi(),
                     onVisibleItemChanged = { partId, itemId ->
-                        reportedItems += itemId
+                        if (itemId != null) {
+                            reportedItems += itemId
+                        }
                         engineState = engineState.copy(position = EnginePosition(partId, itemId))
                     },
                 )

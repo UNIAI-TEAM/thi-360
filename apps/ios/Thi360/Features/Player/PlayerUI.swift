@@ -84,23 +84,83 @@ struct PlayerLocalUI: Codable, Equatable, Hashable, Sendable {
     var gridFilter: PlayerGridFilter
     var gridOpen: Bool
     var dialog: PlayerDialog
-    var choiceDraft: PartChoiceDraft
-    var choiceDraftPartId: String?
+    var choiceDrafts: [PartID: PartChoiceDraft]
+
+    private enum CodingKeys: String, CodingKey {
+        case headerCollapsed
+        case gridFilter
+        case gridOpen
+        case dialog
+        case choiceDrafts
+        case choiceDraft
+        case choiceDraftPartId
+    }
 
     init(
         headerCollapsed: Bool = false,
         gridFilter: PlayerGridFilter = .all,
         gridOpen: Bool = false,
         dialog: PlayerDialog = .none,
-        choiceDraft: PartChoiceDraft = PartChoiceDraft(),
-        choiceDraftPartId: String? = nil
+        choiceDrafts: [PartID: PartChoiceDraft] = [:]
     ) {
         self.headerCollapsed = headerCollapsed
         self.gridFilter = gridFilter
         self.gridOpen = gridOpen
         self.dialog = dialog
-        self.choiceDraft = choiceDraft
-        self.choiceDraftPartId = choiceDraftPartId
+        self.choiceDrafts = choiceDrafts
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.headerCollapsed = try container.decodeIfPresent(Bool.self, forKey: .headerCollapsed) ?? false
+        self.gridFilter = try container.decodeIfPresent(PlayerGridFilter.self, forKey: .gridFilter) ?? .all
+        self.gridOpen = try container.decodeIfPresent(Bool.self, forKey: .gridOpen) ?? false
+        self.dialog = try container.decodeIfPresent(PlayerDialog.self, forKey: .dialog) ?? .none
+        var drafts = try container.decodeIfPresent([PartID: PartChoiceDraft].self, forKey: .choiceDrafts) ?? [:]
+        if drafts.isEmpty,
+           let legacyPartId = try container.decodeIfPresent(String.self, forKey: .choiceDraftPartId),
+           !legacyPartId.isEmpty,
+           let legacyDraft = try container.decodeIfPresent(PartChoiceDraft.self, forKey: .choiceDraft)
+        {
+            drafts[legacyPartId] = legacyDraft
+        }
+        self.choiceDrafts = drafts
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(headerCollapsed, forKey: .headerCollapsed)
+        try container.encode(gridFilter, forKey: .gridFilter)
+        try container.encode(gridOpen, forKey: .gridOpen)
+        try container.encode(dialog, forKey: .dialog)
+        try container.encode(choiceDrafts, forKey: .choiceDrafts)
+    }
+
+    func choiceDraft(for partId: PartID) -> PartChoiceDraft {
+        choiceDrafts[partId] ?? PartChoiceDraft()
+    }
+
+    mutating func selectChoiceOption(partId: PartID, optionCode: String) {
+        choiceDrafts[partId] = PartChoiceDraft(optionCode: optionCode, subjectCodes: [])
+    }
+
+    mutating func toggleChoiceSubject(partId: PartID, subjectCode: String, maxSelect: Int) {
+        var draft = choiceDraft(for: partId)
+        if let idx = draft.subjectCodes.firstIndex(of: subjectCode) {
+            draft.subjectCodes.remove(at: idx)
+        } else if maxSelect > 0 && draft.subjectCodes.count < maxSelect {
+            draft.subjectCodes.append(subjectCode)
+        }
+        choiceDrafts[partId] = draft
+    }
+
+    @discardableResult
+    mutating func retainChoiceDrafts(for awaitingPartIds: Set<PartID>) -> Bool {
+        guard !choiceDrafts.isEmpty else { return false }
+        let filtered = choiceDrafts.filter { awaitingPartIds.contains($0.key) }
+        guard filtered.count != choiceDrafts.count else { return false }
+        choiceDrafts = filtered
+        return true
     }
 
     func encodedJSONString() -> String {
@@ -160,7 +220,6 @@ struct PartTabUI: Identifiable, Equatable, Sendable {
     let name: String
     let state: Components.Schemas.AttemptPartStateView.statePayload
     let isSelected: Bool
-    let isClickable: Bool
     let answeredCount: Int
     let totalCount: Int
 
@@ -175,6 +234,27 @@ struct GridCellUI: Identifiable, Equatable, Sendable {
     let isCurrent: Bool
     let isUnsaved: Bool
     let subjectCode: String?
+    let partId: PartID?
+
+    init(
+        itemId: ItemID,
+        displayNo: Int,
+        completion: ItemCompletion,
+        flagged: Bool,
+        isCurrent: Bool,
+        isUnsaved: Bool,
+        subjectCode: String?,
+        partId: PartID? = nil
+    ) {
+        self.itemId = itemId
+        self.displayNo = displayNo
+        self.completion = completion
+        self.flagged = flagged
+        self.isCurrent = isCurrent
+        self.isUnsaved = isUnsaved
+        self.subjectCode = subjectCode
+        self.partId = partId
+    }
 
     var id: String { itemId }
 }
@@ -299,6 +379,8 @@ struct PlayerUI: Equatable, Sendable {
     let readOnlyBanner: ReadOnlyBannerKind
     let canEdit: Bool
     let canUseAttachments: Bool
+    let editablePartIds: Set<PartID>
+    let isFreeMultiPart: Bool
     let questionMode: QuestionMode
     let activePart: Components.Schemas.AttemptPartStateView?
     let activePartDisplayName: String
@@ -310,12 +392,15 @@ struct PlayerUI: Equatable, Sendable {
     let gridGroups: [GridGroup]
     let gridFilter: PlayerGridFilter
     let gridSheetOpen: Bool
+    let savedPosition: Position?
     let currentItemId: ItemID?
     let currentDisplayIndex: Int
     let answeredInActivePart: Int
     let totalInActivePart: Int
     let choicePanel: ChoicePanelUI?
     let generationPanel: GenerationPanelUI?
+    let inlineChoicePanels: [PartID: ChoicePanelUI]
+    let inlineGenerationPanels: [PartID: GenerationPanelUI]
     let activeDialog: PlayerDialog
     let finishPartSummary: FinishPartSummaryUI?
     let submitSummary: SubmitSummaryUI?
@@ -323,8 +408,15 @@ struct PlayerUI: Equatable, Sendable {
     let commandState: CommandState
     let subjectsByCode: [String: Components.Schemas.ChoiceSubjectView]
 
-    func questionMode(for itemId: ItemID, answers: [ItemID: LocalAnswer]) -> QuestionMode {
+    func questionMode(
+        for itemId: ItemID,
+        partId: PartID? = nil,
+        answers: [ItemID: LocalAnswer]
+    ) -> QuestionMode {
         guard canEdit else { return .locked }
+        if let partId, !partId.isEmpty, !editablePartIds.contains(partId) {
+            return .locked
+        }
         if answers[itemId]?.sync == .locked {
             return .locked
         }
@@ -387,9 +479,28 @@ struct PlayerUI: Equatable, Sendable {
             && state.closed == nil
             && attempt?.state == .IN_PROGRESS
 
-        let canEdit = isAttemptOpen
-            && isSessionEditable
-            && activePartState == .OPEN
+        let isFreeNavigation = attempt?.navigationMode == .FREE
+        let isFreeMultiPart = isFreeNavigation && sortedParts.count > 1
+
+        let editablePartIds: Set<PartID>
+        if isAttemptOpen && isSessionEditable {
+            if isFreeMultiPart {
+                editablePartIds = Set(
+                    sortedParts
+                        .filter { $0.state == .OPEN }
+                        .compactMap(\.partId)
+                        .filter { !$0.isEmpty }
+                )
+            } else if activePartState == .OPEN, let pid = activePart?.partId, !pid.isEmpty {
+                editablePartIds = [pid]
+            } else {
+                editablePartIds = []
+            }
+        } else {
+            editablePartIds = []
+        }
+
+        let canEdit = !editablePartIds.isEmpty
         let canUseAttachments = canEdit && isEditingSession
 
         let readOnlyBanner: ReadOnlyBannerKind
@@ -404,44 +515,47 @@ struct PlayerUI: Equatable, Sendable {
             case .closed:
                 readOnlyBanner = .none
             }
+        } else if isFreeMultiPart {
+            if !sortedParts.isEmpty && sortedParts.allSatisfy({ $0.state == .CLOSED }) {
+                readOnlyBanner = .partClosed
+            } else {
+                readOnlyBanner = .none
+            }
         } else if activePartState == .CLOSED {
             readOnlyBanner = .partClosed
         } else {
             readOnlyBanner = .none
         }
 
-        let isFreeNavigation = attempt?.navigationMode == .FREE
-        let partTabs: [PartTabUI] = sortedParts.enumerated().compactMap { idx, part in
-            guard let partId = part.partId, !partId.isEmpty else { return nil }
-            let pState = part.state ?? .PENDING
-            let leaves = UnitGrouping.leafItems(in: part)
-            let answered = leaves.reduce(into: 0) { count, leaf in
-                guard let id = leaf.itemId else { return }
-                if Completion.of(item: leaf, value: state.answers[id]?.value, bodies: bodies) == .answered {
-                    count += 1
+        let partTabs: [PartTabUI]
+        if isFreeNavigation {
+            partTabs = []
+        } else {
+            partTabs = sortedParts.enumerated().compactMap { idx, part in
+                guard let partId = part.partId, !partId.isEmpty else { return nil }
+                let pState = part.state ?? .PENDING
+                let leaves = UnitGrouping.leafItems(in: part)
+                let answered = leaves.reduce(into: 0) { count, leaf in
+                    guard let id = leaf.itemId else { return }
+                    if Completion.of(item: leaf, value: state.answers[id]?.value, bodies: bodies) == .answered {
+                        count += 1
+                    }
                 }
+                return PartTabUI(
+                    partId: partId,
+                    ord: Int(part.ord ?? 0),
+                    name: resolvePartDisplayName(
+                        part: part,
+                        displayOrd: idx + 1,
+                        attempt: attempt,
+                        metadata: loadedMetadata
+                    ),
+                    state: pState,
+                    isSelected: partId == activePart?.partId,
+                    answeredCount: answered,
+                    totalCount: leaves.count
+                )
             }
-            let isSelected = (partId == activePart?.partId)
-            let isClickable = isFreeNavigation
-                && isAttemptOpen
-                && !isSessionReadOnly
-                && pState == .OPEN
-                && !isSelected
-            return PartTabUI(
-                partId: partId,
-                ord: Int(part.ord ?? 0),
-                name: resolvePartDisplayName(
-                    part: part,
-                    displayOrd: idx + 1,
-                    attempt: attempt,
-                    metadata: loadedMetadata
-                ),
-                state: pState,
-                isSelected: isSelected,
-                isClickable: isClickable,
-                answeredCount: answered,
-                totalCount: leaves.count
-            )
         }
 
         let topAction = resolveTopAction(attempt: attempt, sortedParts: sortedParts, activePart: activePart)
@@ -459,15 +573,38 @@ struct PlayerUI: Equatable, Sendable {
         let timer = buildExamTimerUI(state: state, sortedParts: sortedParts, activePart: activePart)
 
         let unitGroups: [UnitGroup]
-        if let activePart, activePartState == .OPEN || activePartState == .CLOSED {
+        if isFreeMultiPart {
+            unitGroups = UnitGrouping.buildMultiPartGroups(parts: sortedParts, bodies: bodies) { part, displayOrd in
+                resolvePartDisplayName(
+                    part: part,
+                    displayOrd: displayOrd,
+                    attempt: attempt,
+                    metadata: loadedMetadata
+                )
+            }
+        } else if let activePart, activePartState == .OPEN || activePartState == .CLOSED {
             unitGroups = UnitGrouping.buildGroups(part: activePart, bodies: bodies)
         } else {
             unitGroups = []
         }
 
-        let activeLeaves = activePart.map(UnitGrouping.leafItems(in:)) ?? []
-        let currentItemId = resolveCurrentItemId(leaves: activeLeaves, preferredId: state.position?.itemId)
-        let allGridCells: [GridCellUI] = activeLeaves.compactMap { leaf in
+        let visiblePartsForGrid: [Components.Schemas.AttemptPartStateView]
+        if isFreeMultiPart {
+            visiblePartsForGrid = sortedParts.filter { $0.state == .OPEN || $0.state == .CLOSED }
+        } else if let activePart {
+            visiblePartsForGrid = [activePart]
+        } else {
+            visiblePartsForGrid = []
+        }
+        let allLeavesWithPart: [(partId: PartID?, leaf: Components.Schemas.AttemptItemView)] = visiblePartsForGrid.flatMap { part in
+            UnitGrouping.leafItems(in: part).map { (partId: part.partId, leaf: $0) }
+        }
+        let currentItemId = resolveCurrentItemId(
+            leaves: allLeavesWithPart.map(\.leaf),
+            preferredId: state.position?.itemId
+        )
+        let allGridCells: [GridCellUI] = allLeavesWithPart.compactMap { entry in
+            let leaf = entry.leaf
             guard let id = leaf.itemId, !id.isEmpty else { return nil }
             let localAns = state.answers[id]
             let completion = Completion.of(item: leaf, value: localAns?.value, bodies: bodies)
@@ -481,7 +618,8 @@ struct PlayerUI: Equatable, Sendable {
                 flagged: localAns?.flagged == true,
                 isCurrent: id == currentItemId,
                 isUnsaved: isUnsaved,
-                subjectCode: (subjectCode?.isEmpty == false) ? subjectCode : nil
+                subjectCode: (subjectCode?.isEmpty == false) ? subjectCode : nil,
+                partId: entry.partId
             )
         }
 
@@ -496,7 +634,20 @@ struct PlayerUI: Equatable, Sendable {
         }
 
         let gridGroups: [GridGroup]
-        if let activePart {
+        if isFreeMultiPart {
+            gridGroups = UnitGrouping.groupMultiPartGridCells(
+                filteredCells: filteredGridCells,
+                allCells: allGridCells,
+                parts: sortedParts
+            ) { part, displayOrd in
+                resolvePartDisplayName(
+                    part: part,
+                    displayOrd: displayOrd,
+                    attempt: attempt,
+                    metadata: loadedMetadata
+                )
+            }
+        } else if let activePart {
             gridGroups = UnitGrouping.groupGridCells(
                 filteredCells: filteredGridCells,
                 allPartCells: allGridCells,
@@ -539,8 +690,41 @@ struct PlayerUI: Equatable, Sendable {
 
         let isPanelLocked = !isAttemptOpen || isSessionReadOnly
 
+        var inlineChoicePanels: [PartID: ChoicePanelUI] = [:]
+        var inlineGenerationPanels: [PartID: GenerationPanelUI] = [:]
+        if isFreeMultiPart && surface == .active {
+            for (idx, part) in sortedParts.enumerated() {
+                guard let partId = part.partId, !partId.isEmpty else { continue }
+                switch part.state {
+                case .AWAITING_CHOICE:
+                    inlineChoicePanels[partId] = buildChoicePanelUI(
+                        state: state,
+                        attempt: attempt,
+                        part: part,
+                        displayOrd: idx + 1,
+                        isLocked: isPanelLocked,
+                        local: local,
+                        partChoiceLoad: partChoiceLoad,
+                        refusalCode: effectiveRefusalCode
+                    )
+                case .GENERATING, .GENERATION_FAILED:
+                    inlineGenerationPanels[partId] = buildGenerationPanelUI(
+                        state: state,
+                        attempt: attempt,
+                        part: part,
+                        displayOrd: idx + 1,
+                        isLocked: isPanelLocked,
+                        metadata: loadedMetadata,
+                        refusalCode: effectiveRefusalCode
+                    )
+                default:
+                    break
+                }
+            }
+        }
+
         let choicePanel: ChoicePanelUI?
-        if surface == .active, let activePart, activePartState == .AWAITING_CHOICE {
+        if !isFreeMultiPart, surface == .active, let activePart, activePartState == .AWAITING_CHOICE {
             choicePanel = buildChoicePanelUI(
                 state: state,
                 attempt: attempt,
@@ -556,7 +740,8 @@ struct PlayerUI: Equatable, Sendable {
         }
 
         let generationPanel: GenerationPanelUI?
-        if surface == .active,
+        if !isFreeMultiPart,
+           surface == .active,
            let activePart,
            activePartState == .GENERATING || activePartState == .GENERATION_FAILED
         {
@@ -702,23 +887,28 @@ struct PlayerUI: Equatable, Sendable {
             readOnlyBanner: readOnlyBanner,
             canEdit: canEdit,
             canUseAttachments: canUseAttachments,
+            editablePartIds: editablePartIds,
+            isFreeMultiPart: isFreeMultiPart,
             questionMode: canEdit ? .answering : .locked,
             activePart: activePart,
             activePartDisplayName: activePartDisplayName,
             partTabs: partTabs,
-            showPartTabs: partTabs.count > 1,
+            showPartTabs: !isFreeNavigation && partTabs.count > 1,
             unitGroups: unitGroups,
             allGridCells: allGridCells,
             filteredGridCells: filteredGridCells,
             gridGroups: gridGroups,
             gridFilter: local.gridFilter,
             gridSheetOpen: layout == .compact && local.gridOpen && !showTakeoverDialog && surface == .active,
+            savedPosition: state.position,
             currentItemId: currentItemId,
             currentDisplayIndex: currentDisplayIndex,
             answeredInActivePart: answeredInActivePart,
             totalInActivePart: allGridCells.count,
             choicePanel: choicePanel,
             generationPanel: generationPanel,
+            inlineChoicePanels: inlineChoicePanels,
+            inlineGenerationPanels: inlineGenerationPanels,
             activeDialog: effectiveDialog,
             finishPartSummary: finishPartSummary,
             submitSummary: submitSummary,
@@ -784,16 +974,16 @@ struct PlayerUI: Equatable, Sendable {
         sortedParts: [Components.Schemas.AttemptPartStateView],
         activePart: Components.Schemas.AttemptPartStateView?
     ) -> PlayerTopAction {
-        guard let attempt,
-              let activePart,
+        guard let attempt else { return .none }
+        if attempt.navigationMode == .FREE {
+            return sortedParts.contains(where: { $0.state == .OPEN }) ? .submit : .none
+        }
+        guard let activePart,
               activePart.state == .OPEN,
               let activePartId = activePart.partId,
               !activePartId.isEmpty
         else {
             return .none
-        }
-        if attempt.navigationMode == .FREE {
-            return .submit
         }
         let activeOrd = activePart.ord ?? 0
         let hasRemainingNextPart = sortedParts.contains { part in
@@ -866,7 +1056,7 @@ struct PlayerUI: Equatable, Sendable {
         let matched = metadata?.choice(for: part)
         let options = matched?.options ?? []
 
-        let draftForPart = (local.choiceDraftPartId == partId) ? local.choiceDraft : PartChoiceDraft()
+        let draftForPart = local.choiceDraft(for: partId)
         let selectedCode: String?
         if let draftCode = draftForPart.optionCode,
            options.contains(where: { $0.code == draftCode })
@@ -888,14 +1078,34 @@ struct PlayerUI: Equatable, Sendable {
             selectedSubjects = []
         }
 
-        let isChoiceCountdown: Bool
-        if case .choice = state.clock.target {
-            isChoiceCountdown = true
+        let isChoiceCountdown = (state.clock.target == .choice(partId))
+        let isTimerVisible = isChoiceCountdown || part.choiceDeadlineAt != nil
+        let remaining: Duration
+        if isChoiceCountdown {
+            remaining = max(.zero, state.clock.remaining ?? .zero)
+        } else if let choiceDeadlineAt = part.choiceDeadlineAt {
+            let estServerNow: Date
+            if let clockNow = state.clock.estimatedServerNow {
+                estServerNow = clockNow
+            } else if state.clock.target == .attempt,
+                      let attemptDeadline = attempt?.deadlineAt,
+                      let rem = state.clock.remaining
+            {
+                estServerNow = attemptDeadline.addingTimeInterval(-ServerClock.timeInterval(from: max(.zero, rem)))
+            } else if case let .choice(targetPartId) = state.clock.target,
+                      let targetDeadline = attempt?.parts?.first(where: { $0.partId == targetPartId })?.choiceDeadlineAt,
+                      let rem = state.clock.remaining
+            {
+                estServerNow = targetDeadline.addingTimeInterval(-ServerClock.timeInterval(from: max(.zero, rem)))
+            } else {
+                estServerNow = attempt?.serverNow ?? choiceDeadlineAt
+            }
+            let delta = choiceDeadlineAt.timeIntervalSince(estServerNow)
+            remaining = delta > 0 ? ServerClock.duration(from: delta) : .zero
         } else {
-            isChoiceCountdown = false
+            remaining = .zero
         }
-        let remaining = isChoiceCountdown ? max(.zero, state.clock.remaining ?? .zero) : .zero
-        let isExpired = isChoiceCountdown && remaining <= .zero
+        let isExpired = isTimerVisible && remaining <= .zero
         let isSending = (state.command == .sending(.choice))
         let isEditingSession: Bool
         if case .editing = state.session {
@@ -921,8 +1131,8 @@ struct PlayerUI: Equatable, Sendable {
             options: options,
             subjectsByCode: metadata?.subjectsByCode ?? [:],
             remaining: remaining,
-            isTimerVisible: isChoiceCountdown || part.choiceDeadlineAt != nil,
-            isUrgent: isChoiceCountdown && !isExpired
+            isTimerVisible: isTimerVisible,
+            isUrgent: isTimerVisible && !isExpired
                 && TimerText.isUrgent(remaining: remaining, threshold: TimerText.choiceUrgentThreshold),
             isExpired: isExpired,
             selectedOptionCode: selectedCode,

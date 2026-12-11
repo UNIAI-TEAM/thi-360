@@ -11,12 +11,18 @@ import vn.unicom.thi360.core.network.generated.model.AttemptDisplaySegmentView
 import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
 import vn.unicom.thi360.core.network.generated.model.QuestionSet
+import vn.unicom.thi360.feature.attemptengine.PartId
 import vn.unicom.thi360.feature.question.mapper.QuestionItemMapper
 import vn.unicom.thi360.feature.question.model.QuestionItem
 
 enum class DisplayUnitKind {
     Leaf,
     QuestionSet,
+}
+
+enum class InlinePartPanelKind {
+    Choice,
+    Generation,
 }
 
 @Immutable
@@ -37,6 +43,7 @@ data class QuestionDisplayUnit(
     val displayEnd: Int,
     val segment: AttemptDisplaySegmentView?,
     val positionOffset: Int,
+    val partId: PartId? = null,
 ) {
     val leafIds: Set<UUID>
         get() = leafItems.mapNotNullTo(LinkedHashSet()) { it.itemId }
@@ -44,6 +51,17 @@ data class QuestionDisplayUnit(
 
 @Immutable
 sealed interface UnitGroupHeader {
+    @Immutable
+    data class Part(
+        val key: String,
+        val partId: PartId,
+        val ord: Int,
+        val name: String,
+        val fromDisplayNo: Int?,
+        val toDisplayNo: Int?,
+        val questionCount: Int,
+    ) : UnitGroupHeader
+
     @Immutable
     data class Segment(
         val key: String,
@@ -74,6 +92,8 @@ data class UnitGroup(
     val key: String,
     val header: UnitGroupHeader,
     val units: List<QuestionDisplayUnit>,
+    val partId: PartId? = null,
+    val inlinePanelKind: InlinePartPanelKind? = null,
 )
 
 @Immutable
@@ -97,8 +117,9 @@ object UnitGrouping {
     fun buildUnits(
         items: List<AttemptItemView>?,
         displaySegments: List<AttemptDisplaySegmentView>? = null,
+        partId: PartId? = null,
     ): List<QuestionDisplayUnit> {
-        val baseUnits = buildBaseUnits(items.orEmpty())
+        val baseUnits = buildBaseUnits(items.orEmpty(), partId = partId)
         if (baseUnits.isEmpty()) return emptyList()
         if (displaySegments.isNullOrEmpty()) return baseUnits
 
@@ -166,6 +187,7 @@ object UnitGrouping {
                         displayEnd = displayEnd,
                         segment = seg,
                         positionOffset = offset,
+                        partId = partId,
                     ),
                 )
                 sliceIdx += 1
@@ -176,15 +198,15 @@ object UnitGrouping {
 
     fun buildGroups(part: AttemptPartStateView): List<UnitGroup> {
         val segments = part.displaySegments.orEmpty()
-        val units = buildUnits(part.items, segments)
+        val units = buildUnits(part.items, segments, partId = part.partId)
         if (units.isEmpty()) return emptyList()
 
         if (segments.isNotEmpty()) {
-            return groupUnitsByDisplaySegment(units)
+            return groupUnitsByDisplaySegment(units, partId = part.partId)
         }
 
         val choiceSubjects = parseChoice(part.choice).subjectCodes
-        val subjectGroups = groupUnitsBySubject(units, choiceSubjects)
+        val subjectGroups = groupUnitsBySubject(units, choiceSubjects, partId = part.partId)
         if (subjectGroups.isNotEmpty()) {
             return subjectGroups
         }
@@ -194,8 +216,179 @@ object UnitGrouping {
                 key = "ungrouped",
                 header = UnitGroupHeader.None,
                 units = units,
+                partId = part.partId,
             ),
         )
+    }
+
+    fun buildMultiPartGroups(
+        parts: List<AttemptPartStateView>,
+        partDisplayName: (AttemptPartStateView, Int) -> String,
+    ): List<UnitGroup> {
+        val result = mutableListOf<UnitGroup>()
+        parts.forEachIndexed { idx, part ->
+            val partId = part.partId ?: return@forEachIndexed
+            val displayOrd = idx + 1
+            val partName = partDisplayName(part, displayOrd)
+            val partKeyPrefix = "part::$partId"
+            when (part.state) {
+                AttemptPartStateView.State.OPEN,
+                AttemptPartStateView.State.CLOSED,
+                -> {
+                    val subGroups = buildGroups(part)
+                    if (subGroups.isEmpty()) return@forEachIndexed
+                    val allUnits = subGroups.flatMap { it.units }
+                    val partHeader = UnitGroupHeader.Part(
+                        key = partKeyPrefix,
+                        partId = partId,
+                        ord = part.ord ?: displayOrd,
+                        name = partName,
+                        fromDisplayNo = allUnits.minOfOrNull { it.displayStart },
+                        toDisplayNo = allUnits.maxOfOrNull { it.displayEnd },
+                        questionCount = allUnits.sumOf(::countUnitQuestions),
+                    )
+                    if (subGroups.size == 1 && subGroups[0].header == UnitGroupHeader.None) {
+                        result.add(
+                            UnitGroup(
+                                key = partKeyPrefix,
+                                header = partHeader,
+                                units = subGroups[0].units,
+                                partId = partId,
+                            ),
+                        )
+                    } else {
+                        result.add(
+                            UnitGroup(
+                                key = "$partKeyPrefix::header",
+                                header = partHeader,
+                                units = emptyList(),
+                                partId = partId,
+                            ),
+                        )
+                        for (sub in subGroups) {
+                            result.add(
+                                sub.copy(
+                                    key = "$partKeyPrefix::${sub.key}",
+                                    header = prefixHeaderKey(sub.header, partKeyPrefix),
+                                    partId = partId,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                AttemptPartStateView.State.AWAITING_CHOICE -> {
+                    result.add(
+                        UnitGroup(
+                            key = partKeyPrefix,
+                            header = UnitGroupHeader.Part(
+                                key = partKeyPrefix,
+                                partId = partId,
+                                ord = part.ord ?: displayOrd,
+                                name = partName,
+                                fromDisplayNo = null,
+                                toDisplayNo = null,
+                                questionCount = 0,
+                            ),
+                            units = emptyList(),
+                            partId = partId,
+                            inlinePanelKind = InlinePartPanelKind.Choice,
+                        ),
+                    )
+                }
+
+                AttemptPartStateView.State.GENERATING,
+                AttemptPartStateView.State.GENERATION_FAILED,
+                -> {
+                    result.add(
+                        UnitGroup(
+                            key = partKeyPrefix,
+                            header = UnitGroupHeader.Part(
+                                key = partKeyPrefix,
+                                partId = partId,
+                                ord = part.ord ?: displayOrd,
+                                name = partName,
+                                fromDisplayNo = null,
+                                toDisplayNo = null,
+                                questionCount = 0,
+                            ),
+                            units = emptyList(),
+                            partId = partId,
+                            inlinePanelKind = InlinePartPanelKind.Generation,
+                        ),
+                    )
+                }
+
+                AttemptPartStateView.State.PENDING,
+                AttemptPartStateView.State.SKIPPED,
+                null,
+                -> Unit
+            }
+        }
+        return result
+    }
+
+    fun groupMultiPartGridCells(
+        filteredCells: List<GridCellUi>,
+        allCells: List<GridCellUi>,
+        parts: List<AttemptPartStateView>,
+        partDisplayName: (AttemptPartStateView, Int) -> String,
+    ): List<GridGroup> {
+        if (filteredCells.isEmpty()) return emptyList()
+        val filteredByPart = filteredCells.groupBy { it.partId }
+        val allByPart = allCells.groupBy { it.partId }
+        val result = mutableListOf<GridGroup>()
+        parts.forEachIndexed { idx, part ->
+            val partId = part.partId ?: return@forEachIndexed
+            val partFiltered = filteredByPart[partId].orEmpty()
+            if (partFiltered.isEmpty()) return@forEachIndexed
+            val partAll = allByPart[partId].orEmpty()
+            val displayOrd = idx + 1
+            val partKeyPrefix = "part::$partId"
+            val partHeader = UnitGroupHeader.Part(
+                key = partKeyPrefix,
+                partId = partId,
+                ord = part.ord ?: displayOrd,
+                name = partDisplayName(part, displayOrd),
+                fromDisplayNo = partAll.minOfOrNull { it.displayNo },
+                toDisplayNo = partAll.maxOfOrNull { it.displayNo },
+                questionCount = partAll.size,
+            )
+            val subGroups = groupGridCells(partFiltered, partAll, part)
+            if (subGroups.size == 1 && subGroups[0].header == UnitGroupHeader.None) {
+                result.add(
+                    GridGroup(
+                        key = partKeyPrefix,
+                        header = partHeader,
+                        cells = subGroups[0].cells,
+                    ),
+                )
+            } else {
+                result.add(
+                    GridGroup(
+                        key = "$partKeyPrefix::header",
+                        header = partHeader,
+                        cells = emptyList(),
+                    ),
+                )
+                for (sub in subGroups) {
+                    result.add(
+                        sub.copy(
+                            key = "$partKeyPrefix::${sub.key}",
+                            header = prefixHeaderKey(sub.header, partKeyPrefix),
+                        ),
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    private fun prefixHeaderKey(header: UnitGroupHeader, prefix: String): UnitGroupHeader = when (header) {
+        is UnitGroupHeader.Segment -> header.copy(key = "$prefix::${header.key}")
+        is UnitGroupHeader.Subject -> header.copy(key = "$prefix::${header.key}")
+        is UnitGroupHeader.Part -> header.copy(key = "$prefix::${header.key}")
+        UnitGroupHeader.None -> UnitGroupHeader.None
     }
 
     fun groupGridCells(
@@ -381,7 +574,10 @@ object UnitGrouping {
         return null
     }
 
-    private fun buildBaseUnits(items: List<AttemptItemView>): List<QuestionDisplayUnit> {
+    private fun buildBaseUnits(
+        items: List<AttemptItemView>,
+        partId: PartId? = null,
+    ): List<QuestionDisplayUnit> {
         val setIds = items
             .filter {
                 it.questionType == AttemptItemView.QuestionType.QUESTION_SET ||
@@ -423,6 +619,7 @@ object UnitGrouping {
                         displayEnd = end,
                         segment = null,
                         positionOffset = 0,
+                        partId = partId,
                     ),
                 )
             } else {
@@ -441,6 +638,7 @@ object UnitGrouping {
                         displayEnd = start + span - 1,
                         segment = null,
                         positionOffset = 0,
+                        partId = partId,
                     ),
                 )
             }
@@ -448,7 +646,10 @@ object UnitGrouping {
         return units
     }
 
-    private fun groupUnitsByDisplaySegment(units: List<QuestionDisplayUnit>): List<UnitGroup> {
+    private fun groupUnitsByDisplaySegment(
+        units: List<QuestionDisplayUnit>,
+        partId: PartId? = null,
+    ): List<UnitGroup> {
         val groups = mutableListOf<Pair<AttemptDisplaySegmentView?, MutableList<QuestionDisplayUnit>>>()
         for (unit in units) {
             val segId = segmentIdentity(unit.segment)
@@ -491,6 +692,7 @@ object UnitGrouping {
                 key = "$segId::$index",
                 header = header,
                 units = groupUnits,
+                partId = partId,
             )
         }
     }
@@ -498,6 +700,7 @@ object UnitGrouping {
     private fun groupUnitsBySubject(
         units: List<QuestionDisplayUnit>,
         choiceSubjectCodes: List<String>,
+        partId: PartId? = null,
     ): List<UnitGroup> {
         val distinctCodes = LinkedHashSet<String>()
         for (unit in units) {
@@ -562,6 +765,7 @@ object UnitGrouping {
                     questionCount = group.questionCount,
                 ),
                 units = group.units,
+                partId = partId,
             )
         }
     }

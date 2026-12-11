@@ -54,10 +54,8 @@ internal fun GenerationPanel(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     busyNoticeDelayMs: Long = GENERATION_BUSY_NOTICE_DELAY_MS,
+    embedded: Boolean = false,
 ) {
-    val colors = Thi360Theme.colors
-    val statusColors = Thi360Theme.statusColors
-
     var showBusyNotice by remember(panel.partId, panel.isFailed) { mutableStateOf(false) }
 
     LaunchedEffect(panel.partId, panel.isFailed, busyNoticeDelayMs) {
@@ -68,12 +66,27 @@ internal fun GenerationPanel(
         }
     }
 
+    val panelTag = if (panel.isFailed) PlayerTestTags.GENERATION_FAILED_PANEL else PlayerTestTags.GENERATION_PANEL
+    if (embedded) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag(panelTag),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            GenerationCard(
+                panel = panel,
+                showBusyNotice = showBusyNotice,
+                onRetry = onRetry,
+            )
+        }
+        return
+    }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .testTag(
-                if (panel.isFailed) PlayerTestTags.GENERATION_FAILED_PANEL else PlayerTestTags.GENERATION_PANEL,
-            ),
+            .testTag(panelTag),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -82,14 +95,33 @@ internal fun GenerationPanel(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.bgSurface,
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier
-                        .widthIn(max = 560.dp)
-                        .fillMaxWidth(),
-                ) {
+                GenerationCard(
+                    panel = panel,
+                    showBusyNotice = showBusyNotice,
+                    onRetry = onRetry,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenerationCard(
+    panel: GenerationPanelUi,
+    showBusyNotice: Boolean,
+    onRetry: () -> Unit,
+) {
+    val colors = Thi360Theme.colors
+    val statusColors = Thi360Theme.statusColors
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.bgSurface,
+        border = BorderStroke(1.dp, colors.border),
+        modifier = Modifier
+            .widthIn(max = 560.dp)
+            .fillMaxWidth(),
+    ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -279,8 +311,5 @@ internal fun GenerationPanel(
                             }
                         }
                     }
-                }
-            }
-        }
     }
 }
