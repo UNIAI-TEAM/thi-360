@@ -16,10 +16,13 @@ export type CartQuoteTotals = components["schemas"]["CartQuoteTotals"];
 
 export type CartQuoteAction = (request: CartQuoteRequest) => Promise<CartQuote>;
 
+export function serializeCartLines(lines: readonly CartLineRequest[]): string {
+  return lines.map((line) => `${line.code.trim().toLowerCase()}:${line.quantity}`).join("|");
+}
+
 export function serializeCartQuoteInput(lines: readonly CartLineRequest[], voucherCode?: string): string {
-  const linesKey = lines.map((line) => `${line.code.trim().toLowerCase()}:${line.quantity}`).join("|");
   const normalizedVoucher = voucherCode?.trim() ?? "";
-  return `${linesKey}::${normalizedVoucher}`;
+  return `${serializeCartLines(lines)}::${normalizedVoucher}`;
 }
 
 export function cartQuoteQueryKey(

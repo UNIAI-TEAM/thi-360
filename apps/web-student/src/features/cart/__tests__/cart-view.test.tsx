@@ -1,10 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import enMessages from "@/messages/en.json";
 import { ApiStatusError } from "@/lib/api/client";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
+import type { StudentSession } from "@/features/session/api";
 import { addLineToCart, emptyCart, readCart, writeCart } from "../cart-store";
 import { CartView } from "../cart-view";
 import type { CartQuote, CartQuoteAction } from "../use-cart-quote";
@@ -101,6 +102,11 @@ const QUOTE_AC9_CHANGED: CartQuote = {
   lines: [
     {
       ...QUOTE_AC7.lines[0]!,
+      units: QUOTE_AC7.lines[0]!.units.map((unit) => ({
+        ...unit,
+        promotion: { id: "promo-10", name: "Giam 10%", discountVnd: 10_000 },
+        amountDueVnd: 90_000,
+      })),
       groups: [
         {
           count: 2,
@@ -113,6 +119,11 @@ const QUOTE_AC9_CHANGED: CartQuote = {
     },
     {
       ...QUOTE_AC7.lines[1]!,
+      units: QUOTE_AC7.lines[1]!.units.map((unit) => ({
+        ...unit,
+        promotion: { id: "promo-b", name: "Giam 20k", discountVnd: 20_000 },
+        amountDueVnd: 280_000,
+      })),
       groups: [
         {
           count: 1,
@@ -212,14 +223,12 @@ describe("CartView", () => {
         return {
           ...QUOTE_AC7,
           voucher: { code: "MIN200", state: "MIN_SUBTOTAL", discountVnd: 0, shortfallVnd: 120_000 },
-          quoteFingerprint: "fp-min",
         };
       }
       if (req.voucherCode === "NOTBETTER") {
         return {
           ...QUOTE_AC7,
           voucher: { code: "NOTBETTER", state: "NOT_BETTER", discountVnd: 0 },
-          quoteFingerprint: "fp-nb",
         };
       }
       if (req.voucherCode === "FAST") {
@@ -237,7 +246,18 @@ describe("CartView", () => {
         ...QUOTE_AC7,
         lines: req.lines.map((line, index) => {
           const base = QUOTE_AC7.lines.find((l) => l.code === line.code) ?? QUOTE_AC7.lines[0]!;
-          return { ...base, position: index + 1, quantity: line.quantity };
+          const unitTemplate = base.units[0]!;
+          return {
+            ...base,
+            position: index + 1,
+            quantity: line.quantity,
+            units: Array.from({ length: line.quantity }, (_, unitIdx) => ({
+              ...unitTemplate,
+              ordinal: unitIdx + 1,
+            })),
+            groups: base.groups.map((g) => ({ ...g, count: line.quantity })),
+            lineTotalVnd: unitTemplate.amountDueVnd * line.quantity,
+          };
         }),
       };
     });
@@ -375,5 +395,393 @@ describe("CartView", () => {
     const clone = container.cloneNode(true) as HTMLElement;
     clone.querySelectorAll("[data-exam-content]").forEach((node) => node.remove());
     expect(clone.textContent).not.toMatch(/[ăâđêôơưàáạảãèéẹẻẽìíịỉĩòóọỏõùúụủũỳýỵỷỹ]/i);
+  });
+
+  it("R1-1: giá máy chủ đổi (tổng không đổi) khi nhập mã INVALID/NOT_BETTER, gỡ mã hoặc đổi số lượng vẫn hiện Giá đã thay đổi và khoá Thanh toán tới khi đồng ý", async () => {
+    const user = userEvent.setup();
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+
+    // 1. Nhập mã INVALID khi giá A/B đổi (tổng vẫn 460.000 đ) -> phải đồng ý giá mới
+    const invalidView = renderWithProviders(
+      <CartView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        requestQuote={async (req) =>
+          req.voucherCode
+            ? { ...QUOTE_AC9_CHANGED, voucher: { code: req.voucherCode, state: "INVALID", discountVnd: 0 } }
+            : QUOTE_AC7
+        }
+      />,
+    );
+    await screen.findByText("2 × 80.000 đ");
+    await user.type(screen.getByLabelText("Nhập mã giảm giá"), "INVALID-CODE");
+    await user.click(screen.getByRole("button", { name: "Áp dụng" }));
+
+    expect(await screen.findByText("2 × 90.000 đ")).toBeInTheDocument();
+    expect(screen.getAllByText("Giá đã thay đổi")).toHaveLength(2);
+    expect(screen.getByText("Giá cũ 160.000 đ → Giá mới 180.000 đ")).toBeInTheDocument();
+    expect(screen.getByText("Giá cũ 300.000 đ → Giá mới 280.000 đ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: "Thanh toán" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+    invalidView.unmount();
+
+    // 2. Nhập mã NOT_BETTER khi giá đổi -> khoá Thanh toán tới khi đồng ý
+    const notBetterView = renderWithProviders(
+      <CartView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        requestQuote={async (req) =>
+          req.voucherCode
+            ? { ...QUOTE_AC9_CHANGED, voucher: { code: req.voucherCode, state: "NOT_BETTER", discountVnd: 0 } }
+            : QUOTE_AC7
+        }
+      />,
+    );
+    await screen.findByText("2 × 80.000 đ");
+    await user.type(screen.getByLabelText("Nhập mã giảm giá"), "NB-CODE");
+    await user.click(screen.getByRole("button", { name: "Áp dụng" }));
+
+    expect(await screen.findByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+    notBetterView.unmount();
+
+    // 3. Đang áp mã SAVE50 rồi gỡ mã đúng lúc giá gốc đổi -> khoá Thanh toán tới khi đồng ý
+    let removedStage = false;
+    const removeVoucherView = renderWithProviders(
+      <CartView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        requestQuote={async (req) => {
+          if (req.voucherCode === "SAVE50") {
+            removedStage = true;
+            return {
+              ...QUOTE_AC7,
+              voucher: { code: "SAVE50", state: "APPLIED", discountVnd: 50_000 },
+              totals: { listVnd: 500_000, promotionVnd: 40_000, voucherVnd: 50_000, amountDueVnd: 410_000 },
+              quoteFingerprint: "fp-save50",
+            };
+          }
+          return removedStage ? QUOTE_AC9_CHANGED : QUOTE_AC7;
+        }}
+      />,
+    );
+    await screen.findByText("2 × 80.000 đ");
+    await user.type(screen.getByLabelText("Nhập mã giảm giá"), "SAVE50");
+    await user.click(screen.getByRole("button", { name: "Áp dụng" }));
+    await screen.findByText(/Đã áp dụng mã SAVE50/);
+
+    await user.click(screen.getByRole("button", { name: "Gỡ mã" }));
+    expect(await screen.findByRole("button", { name: "Đồng ý giá mới" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+    removeVoucherView.unmount();
+
+    // 4. Đổi số lượng A (2 -> 3) đúng lúc giá B đổi (300k -> 280k) -> đánh dấu B đổi giá và khoá Thanh toán
+    const qtyChangeView = renderWithProviders(
+      <CartView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        requestQuote={async (req) => {
+          const qtyA = req.lines[0]!.quantity;
+          if (qtyA === 2) return QUOTE_AC7;
+          return {
+            ...QUOTE_AC7,
+            lines: [
+              {
+                ...QUOTE_AC7.lines[0]!,
+                quantity: qtyA,
+                units: Array.from({ length: qtyA }, (_, idx) => ({
+                  ordinal: idx + 1,
+                  listPriceVnd: 100_000,
+                  promotion: { id: "promo-1", name: "Giam 20%", discountVnd: 20_000 },
+                  voucherShareVnd: 0,
+                  amountDueVnd: 80_000,
+                })),
+                groups: [{ count: qtyA, listPriceVnd: 100_000, promotionId: "promo-1", priceAfterPromotionVnd: 80_000 }],
+                lineTotalVnd: qtyA * 80_000,
+              },
+              QUOTE_AC9_CHANGED.lines[1]!,
+            ],
+            totals: { listVnd: qtyA * 100_000 + 300_000, promotionVnd: qtyA * 20_000 + 20_000, voucherVnd: 0, amountDueVnd: qtyA * 80_000 + 280_000 },
+            quoteFingerprint: "fp-qty3-b-changed",
+          };
+        }}
+      />,
+    );
+    await screen.findByText("2 × 80.000 đ");
+    await user.click(screen.getByRole("button", { name: "Tăng số lượng De thi thu A" }));
+    expect(await screen.findByText("Giá cũ 300.000 đ → Giá mới 280.000 đ")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Đồng ý giá mới" }));
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+    qtyChangeView.unmount();
+  });
+
+  it("R1-2: không dùng báo giá cũ cho giỏ đã đổi khi gặp 429; khoá Thanh toán khi báo giá hiện tại lỗi và phục hồi bằng Gỡ mã", async () => {
+    const user = userEvent.setup();
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+
+    const quoteOnlyB: CartQuote = {
+      lines: [QUOTE_AC7.lines[1]!],
+      totals: { listVnd: 300_000, promotionVnd: 0, voucherVnd: 0, amountDueVnd: 300_000 },
+      purchasable: true,
+      quoteFingerprint: "fp-only-b",
+    };
+
+    const view1 = renderWithProviders(
+      <CartView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        requestQuote={async (req) => {
+          if (req.voucherCode === "FAST") {
+            throw new ApiStatusError(429, "Rate limited", { code: "RATE_LIMITED" });
+          }
+          return req.lines.length === 1 ? quoteOnlyB : QUOTE_AC7;
+        }}
+      />,
+    );
+
+    await screen.findByText("2 × 80.000 đ");
+    await user.type(screen.getByLabelText("Nhập mã giảm giá"), "FAST");
+    await user.click(screen.getByRole("button", { name: "Áp dụng" }));
+    expect(await screen.findByText(/quá nhanh/)).toBeInTheDocument();
+    // 429 trên mã hiện tại -> CTA Thanh toán phải bị khoá (không còn báo giá hợp lệ cho snapshot hiện tại).
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: "Thanh toán" })).toBeNull();
+
+    // Xoá A -> giỏ chỉ còn B, báo giá cho B + FAST tiếp tục 429 -> không được hiện A hay tổng 460.000 đ cũ.
+    await user.click(screen.getByRole("button", { name: "Xoá De thi thu A" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Xoá" }));
+
+    await waitFor(() => expect(readCart(STUDENT_SESSION.id).lines).toHaveLength(1));
+    expect(await screen.findByRole("heading", { level: 2, name: "Không tải được báo giá giỏ hàng" })).toBeInTheDocument();
+    expect(screen.queryByText("De thi thu A")).toBeNull();
+    expect(screen.queryByText("460.000 đ")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Thanh toán" })).toBeNull();
+
+    // Gỡ mã từ màn lỗi -> gọi báo giá không mã cho B và phục hồi CTA Thanh toán.
+    await user.click(screen.getByRole("button", { name: "Gỡ mã" }));
+    expect(await screen.findByText("Bo de B")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+    view1.unmount();
+
+    // Đang áp SAVE50 rồi đổi sang FAST bị 429 -> ẩn thông báo SAVE50, khoá CTA tới khi gỡ mã.
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+    renderWithProviders(
+      <CartView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        requestQuote={async (req) => {
+          if (req.voucherCode === "SAVE50") {
+            return {
+              ...QUOTE_AC7,
+              voucher: { code: "SAVE50", state: "APPLIED", discountVnd: 50_000 },
+              totals: { listVnd: 500_000, promotionVnd: 40_000, voucherVnd: 50_000, amountDueVnd: 410_000 },
+              quoteFingerprint: "fp-save50",
+            };
+          }
+          if (req.voucherCode === "FAST") {
+            throw new ApiStatusError(429, "Rate limited", { code: "RATE_LIMITED" });
+          }
+          return QUOTE_AC7;
+        }}
+      />,
+    );
+    await screen.findByText("2 × 80.000 đ");
+    const voucherInput = screen.getByLabelText("Nhập mã giảm giá");
+    await user.type(voucherInput, "SAVE50");
+    await user.click(screen.getByRole("button", { name: "Áp dụng" }));
+    expect(await screen.findByText(/Đã áp dụng mã SAVE50/)).toBeInTheDocument();
+
+    await user.clear(voucherInput);
+    await user.type(voucherInput, "FAST");
+    await user.click(screen.getByRole("button", { name: "Áp dụng" }));
+    expect(await screen.findByText(/quá nhanh/)).toBeInTheDocument();
+    expect(screen.queryByText(/Đã áp dụng mã SAVE50/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Thanh toán" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Gỡ mã" }));
+    expect(await screen.findByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+  });
+
+  it("R1-3: đổi tài khoản A -> B và A -> khách/lỗi -> B cô lập hoàn toàn state, không lộ dữ liệu giỏ A ở bất kỳ frame nào", async () => {
+    const user = userEvent.setup();
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+    const sessionB: StudentSession = { ...STUDENT_SESSION, id: "account-B", username: "student02" };
+    writeCart(addLineToCart(emptyCart(sessionB.id), "PRIVATE-B").state);
+
+    let resolveQuoteB!: (quote: CartQuote) => void;
+    const requestQuote = vi.fn<CartQuoteAction>((req) => {
+      if (req.lines[0]?.code === "PRIVATE-B") {
+        return new Promise<CartQuote>((resolve) => {
+          resolveQuoteB = resolve;
+        });
+      }
+      return Promise.resolve(QUOTE_AC7);
+    });
+
+    let currentSession: StudentSession | Error = STUDENT_SESSION;
+    const { client } = renderWithProviders(
+      <CartView
+        loadCurrentSession={async () => {
+          if (currentSession instanceof Error) throw currentSession;
+          return currentSession;
+        }}
+        requestQuote={requestQuote}
+      />,
+    );
+
+    await screen.findByText("De thi thu A");
+    // Nhập mã và mở ConfirmDialog ở tài khoản A trước khi đổi phiên
+    await user.type(screen.getByLabelText("Nhập mã giảm giá"), "VOUCHER-A");
+    await user.click(screen.getByRole("button", { name: "Xoá De thi thu A" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+
+    // Đổi thẳng A -> B trong lúc báo giá B đang pending
+    currentSession = sessionB;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["session", "me"] });
+    });
+
+    await waitFor(() => {
+      expect(requestQuote).toHaveBeenCalledWith({ lines: [{ code: "PRIVATE-B", quantity: 1 }] });
+    });
+    expect(screen.queryByText("De thi thu A")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("status", { name: "Đang tải giỏ hàng" })).toBeInTheDocument();
+
+    resolveQuoteB({
+      lines: [
+        {
+          position: 1,
+          code: "PRIVATE-B",
+          productType: "EXAM",
+          productName: "De rieng cua B",
+          versionNo: 1,
+          quantity: 1,
+          attemptsPerUnit: 1,
+          status: "AVAILABLE",
+          units: [{ ordinal: 1, listPriceVnd: 120_000, voucherShareVnd: 0, amountDueVnd: 120_000 }],
+          groups: [{ count: 1, listPriceVnd: 120_000, priceAfterPromotionVnd: 120_000 }],
+          lineTotalVnd: 120_000,
+        },
+      ],
+      totals: { listVnd: 120_000, promotionVnd: 0, voucherVnd: 0, amountDueVnd: 120_000 },
+      purchasable: true,
+      quoteFingerprint: "fp-b",
+    });
+
+    expect(await screen.findByText("De rieng cua B")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nhập mã giảm giá")).toHaveValue("");
+    expect(screen.queryByText("De thi thu A")).toBeNull();
+
+    // A -> lỗi phiên (mất phiên) -> B cùng mã sản phẩm EXAM-A với A: không lộ dữ liệu A, không sửa nhầm giỏ A.
+    currentSession = new Error("unauthorized");
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["session", "me"] });
+    });
+    expect(await screen.findByRole("heading", { level: 2, name: "Không tải được báo giá giỏ hàng" })).toBeInTheDocument();
+    expect(screen.queryByText("De rieng cua B")).toBeNull();
+
+    writeCart(addLineToCart(emptyCart(sessionB.id), "EXAM-A").state);
+    currentSession = sessionB;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["session", "me"] });
+    });
+    expect(await screen.findByText("De thi thu A")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Xoá De thi thu A" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Xoá" }));
+
+    await waitFor(() => expect(readCart(sessionB.id).lines).toHaveLength(0));
+    expect(readCart(STUDENT_SESSION.id).lines.map((l) => l.code)).toEqual(["EXAM-A", "BUNDLE-B"]);
+  });
+
+  it("R1-4: bấm Áp dụng lại cùng mã sau 429 hoặc INVALID sẽ gọi lại API và chặn trùng khi đang gửi", async () => {
+    const user = userEvent.setup();
+    seedCart([
+      ["EXAM-A", 2],
+      ["BUNDLE-B", 1],
+    ]);
+
+    let fastAttempts = 0;
+    let promoActive = false;
+    let releaseSlow!: (quote: CartQuote) => void;
+    const requestQuote = vi.fn<CartQuoteAction>(async (req) => {
+      if (req.voucherCode === "FAST") {
+        fastAttempts += 1;
+        if (fastAttempts === 1) {
+          throw new ApiStatusError(429, "Rate limited", { code: "RATE_LIMITED" });
+        }
+        return {
+          ...QUOTE_AC7,
+          voucher: { code: "FAST", state: "APPLIED", discountVnd: 30_000 },
+          totals: { listVnd: 500_000, promotionVnd: 40_000, voucherVnd: 30_000, amountDueVnd: 430_000 },
+          quoteFingerprint: "fp-fast-ok",
+        };
+      }
+      if (req.voucherCode === "LATER") {
+        if (!promoActive) {
+          return {
+            ...QUOTE_AC7,
+            voucher: { code: "LATER", state: "INVALID", discountVnd: 0 },
+          };
+        }
+        return new Promise<CartQuote>((resolve) => {
+          releaseSlow = resolve;
+        });
+      }
+      return QUOTE_AC7;
+    });
+
+    renderWithProviders(
+      <CartView loadCurrentSession={async () => STUDENT_SESSION} requestQuote={requestQuote} />,
+    );
+
+    await screen.findByText("De thi thu A");
+    const voucherInput = screen.getByLabelText("Nhập mã giảm giá");
+    const applyBtn = screen.getByRole("button", { name: "Áp dụng" });
+
+    // 1. Gặp 429 rồi bấm Áp dụng lại cùng mã -> gọi lại API và thành công khi hết giới hạn.
+    await user.type(voucherInput, "FAST");
+    await user.click(applyBtn);
+    expect(await screen.findByText(/quá nhanh/)).toBeInTheDocument();
+    const callsAfter429 = requestQuote.mock.calls.length;
+
+    await user.click(applyBtn);
+    expect(await screen.findByText(/Đã áp dụng mã FAST/)).toBeInTheDocument();
+    expect(requestQuote.mock.calls.length).toBe(callsAfter429 + 1);
+    expect(screen.getByRole("link", { name: "Thanh toán" })).toHaveAttribute("href", "/checkout?from=cart");
+
+    // 2. Gặp INVALID rồi mã được kích hoạt -> bấm Áp dụng lại cùng mã gửi lại API; bấm lặp khi đang gửi không tạo request trùng.
+    await user.clear(voucherInput);
+    await user.type(voucherInput, "LATER");
+    await user.click(applyBtn);
+    expect(await screen.findByText(/không tồn tại hoặc không hợp lệ/)).toBeInTheDocument();
+
+    promoActive = true;
+    const callsBeforeRetry = requestQuote.mock.calls.length;
+    await user.click(applyBtn);
+    await waitFor(() => expect(requestQuote.mock.calls.length).toBe(callsBeforeRetry + 1));
+
+    // Đang gửi -> nút Áp dụng bị khoá, không sinh thêm request.
+    expect(applyBtn).toBeDisabled();
+    await user.click(applyBtn);
+    expect(requestQuote.mock.calls.length).toBe(callsBeforeRetry + 1);
+
+    releaseSlow({
+      ...QUOTE_AC7,
+      voucher: { code: "LATER", state: "APPLIED", discountVnd: 40_000 },
+      totals: { listVnd: 500_000, promotionVnd: 40_000, voucherVnd: 40_000, amountDueVnd: 420_000 },
+      quoteFingerprint: "fp-later-ok",
+    });
+    expect(await screen.findByText(/Đã áp dụng mã LATER/)).toBeInTheDocument();
   });
 });

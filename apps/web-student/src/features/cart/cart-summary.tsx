@@ -22,6 +22,7 @@ export function CartSummary({
   quote,
   appliedVoucherCode,
   voucherRateLimited,
+  hasValidCurrentQuote,
   hasUnavailable,
   hasPriceChanged,
   isUpdating,
@@ -32,6 +33,7 @@ export function CartSummary({
   quote: CartQuote;
   appliedVoucherCode: string;
   voucherRateLimited: boolean;
+  hasValidCurrentQuote: boolean;
   hasUnavailable: boolean;
   hasPriceChanged: boolean;
   isUpdating: boolean;
@@ -45,7 +47,7 @@ export function CartSummary({
   const [emptyError, setEmptyError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const voucher = quote.voucher;
+  const voucher = voucherRateLimited ? undefined : quote.voucher;
   const voucherStateError =
     voucher && ERROR_VOUCHER_STATES.has(voucher.state) ? voucher : null;
   const hasInputError = emptyError || voucherRateLimited || voucherStateError !== null;
@@ -86,12 +88,15 @@ export function CartSummary({
   }
 
   const voucherErrorText = renderVoucherErrorMessage();
-  const canCheckout = quote.purchasable && !hasUnavailable && !hasPriceChanged && !isUpdating;
+  const canCheckout =
+    hasValidCurrentQuote && quote.purchasable && !hasUnavailable && !hasPriceChanged && !isUpdating;
   const blockReasonId = hasUnavailable || !quote.purchasable
     ? "cart-unavailable-notice"
     : hasPriceChanged
       ? "cart-price-changed-notice"
-      : undefined;
+      : !hasValidCurrentQuote && voucherErrorText
+        ? "cart-voucher-error"
+        : undefined;
 
   return (
     <aside
