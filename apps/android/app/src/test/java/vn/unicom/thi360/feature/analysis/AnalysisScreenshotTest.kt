@@ -938,7 +938,6 @@ class AnalysisScreenshotTest {
                     AnalysisScreen(
                         uiState = cr1UiState(model, AiBlockState.Ready(mixedOutput)),
                         showCompactBrandHeader = true,
-                        onSelectHistoryTab = {},
                         onSelectKind = {},
                         onSelectSubject = {},
                         onSelectRange = {},
