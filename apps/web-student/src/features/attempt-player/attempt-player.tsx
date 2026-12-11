@@ -57,7 +57,7 @@ import {
   RotateCw,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type AfterStartChoiceView,
   AttemptApiError,
@@ -183,6 +183,419 @@ const KNOWN_RETRY_START_ERRORS = new Set<string>([
 
 /** Quay lui giao diện Ghép đôi của màn làm bài: đổi về "select". */
 const MATCHING_UI: NonNullable<QuestionProps["matchUi"]> = "drag";
+
+const DEFERRED_CARD_STYLE: CSSProperties = {
+  contentVisibility: "auto",
+  containIntrinsicSize: "auto none auto 260px",
+};
+
+interface PlayerUnitEntry {
+  unit: SegmentedQuestionUnit;
+  unitIndex: number;
+  part: AttemptPartStateView;
+  partId: string;
+  partOrd: number;
+  partReadOnly: boolean;
+  navGroupCode?: string;
+}
+
+interface ResolvedSubjectGroup {
+  key: string;
+  subjectCode: string;
+  subjectName: string;
+  headingTitle: string;
+  isExamContent: boolean;
+  fromDisplayNo: number;
+  toDisplayNo: number;
+  questionCount: number;
+  units: Array<{ unit: SegmentedQuestionUnit; unitIndex: number }>;
+}
+
+interface PartSectionModel {
+  part: AttemptPartStateView;
+  partId: string;
+  partOrd: number;
+  partLabel: string;
+  isChoiceOrGenerating: boolean;
+  isReadOnly: boolean;
+  units: PlayerUnitEntry[];
+  hasDisplaySegments: boolean;
+  segmentUnitGroups: Array<{
+    key: string;
+    segment: AttemptDisplaySegmentView | null;
+    positionOffset: number;
+    units: Array<{ unit: SegmentedQuestionUnit; unitIndex: number }>;
+  }>;
+  subjectUnitGroups: ResolvedSubjectGroup[];
+  fromDisplayNo: number | null;
+  toDisplayNo: number | null;
+  questionCount: number;
+}
+
+interface PartChoiceInteractionState {
+  errorCode: string | null;
+  busySec: number | null;
+  submitting: boolean;
+  retrying: boolean;
+}
+
+const DEFAULT_PART_CHOICE_STATE: PartChoiceInteractionState = {
+  errorCode: null,
+  busySec: null,
+  submitting: false,
+  retrying: false,
+};
+
+function resolvePartDisplayName(
+  part: AttemptPartStateView,
+  choiceTitleMap: Record<number, { name: string }>,
+  fallbackIndex: number,
+): string {
+  const ord = part.ord ?? fallbackIndex + 1;
+  const chosen = choiceTitleMap[ord]?.name?.trim();
+  if (chosen) return chosen;
+  if (part.partName?.trim()) return part.partName.trim();
+  return part.partCode?.trim() || `#${ord}`;
+}
+
+function normalizePartStatusKey(state?: string): "PENDING" | "AWAITING_CHOICE" | "GENERATING" | "GENERATION_FAILED" | "OPEN" | "CLOSED" | "SKIPPED" {
+  if (state === "GEN_FAILED" || state === "GENERATION_FAILED") return "GENERATION_FAILED";
+  switch (state) {
+    case "AWAITING_CHOICE":
+    case "GENERATING":
+    case "OPEN":
+    case "CLOSED":
+    case "SKIPPED":
+      return state;
+    default:
+      return "PENDING";
+  }
+}
+
+function countSegmentedUnitQuestions(unit: SegmentedQuestionUnit): number {
+  if (unit.kind === "QUESTION_SET") {
+    return unit.childItems.reduce((sum, child) => sum + Math.max(1, child.unitCount ?? 1), 0);
+  }
+  return Math.max(1, unit.parentItem.unitCount ?? 1);
+}
+
+function buildFlattenedFreeUnits(
+  parts: readonly AttemptPartStateView[],
+  attemptId: string,
+): Array<{ unit: SegmentedQuestionUnit; partId: string }> {
+  const sorted = [...parts].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
+  const flattened: Array<{ unit: SegmentedQuestionUnit; partId: string }> = [];
+  for (const part of sorted) {
+    const partId = part.partId ?? "";
+    const partUnits = buildSegmentedQuestionUnits(part.items, attemptId, part.displaySegments);
+    for (const unit of partUnits) {
+      flattened.push({ unit, partId });
+    }
+  }
+  return flattened;
+}
+
+function findUnitMatchInList(
+  list: ReadonlyArray<{ unit: SegmentedQuestionUnit; partId: string }>,
+  preferredPartId?: string,
+  preferredItemId?: string,
+): { unitIndex: number; partId: string; leafItemId: string | null } | null {
+  if (list.length === 0) return null;
+  if (preferredItemId) {
+    const matchesItem = (unit: SegmentedQuestionUnit) =>
+      unit.id === preferredItemId ||
+      unit.parentItem.itemId === preferredItemId ||
+      unit.leafItems.some((c) => c.itemId === preferredItemId);
+
+    let matchedIdx = preferredPartId
+      ? list.findIndex(({ partId, unit }) => partId === preferredPartId && matchesItem(unit))
+      : -1;
+    if (matchedIdx < 0) {
+      matchedIdx = list.findIndex(({ unit }) => matchesItem(unit));
+    }
+    if (matchedIdx >= 0) {
+      const matchedEntry = list[matchedIdx]!;
+      const matchedLeaf = matchedEntry.unit.leafItems.find((c) => c.itemId === preferredItemId);
+      return {
+        unitIndex: matchedIdx,
+        partId: matchedEntry.partId,
+        leafItemId: matchedLeaf?.itemId ?? matchedEntry.unit.leafItems[0]?.itemId ?? null,
+      };
+    }
+  }
+  if (preferredPartId) {
+    const matchedIdx = list.findIndex(({ partId }) => partId === preferredPartId);
+    if (matchedIdx >= 0) {
+      const matchedEntry = list[matchedIdx]!;
+      return {
+        unitIndex: matchedIdx,
+        partId: matchedEntry.partId,
+        leafItemId: matchedEntry.unit.leafItems[0]?.itemId ?? null,
+      };
+    }
+  }
+  return null;
+}
+
+interface AttemptUnitCardProps {
+  unit: SegmentedQuestionUnit;
+  unitIndex: number;
+  partId: string;
+  attachments: AttemptAttachmentView[];
+  attachmentsLabel: string;
+  answersByItem: Record<string, ApiAnswerValue | null>;
+  flagsByItem: Record<string, boolean>;
+  audioAdaptersByAsset: Record<string, AudioPlayAdapter>;
+  audioSnapshotsByAsset: Record<string, AudioPlaybackSnapshot>;
+  maxAudioPlays: number;
+  sessionId: string | null;
+  isSessionClaimPending: boolean;
+  isReadOnly: boolean;
+  isMatchingLocked: boolean;
+  audioClosedReason: AudioClosedReason | null;
+  audioStopSignal: number;
+  isOnline: boolean;
+  scoring: AttemptStateResponse["scoringPresentation"];
+  onRecordAnswer: (
+    itemId: string,
+    qType: NonNullable<AttemptItemView["questionType"]>,
+    apiAns: ApiAnswerValue | null,
+    partId: string,
+  ) => void;
+  onToggleFlag: (itemId: string) => void;
+  onAudioStateChange: (assetId: string, snap: AudioPlaybackSnapshot) => void;
+  onAudioClosed: (reason: AudioClosedReason) => void;
+  onAudioSessionRevoked: () => void;
+  onAudioUnauthorized: () => void;
+}
+
+function areUnitCardPropsEqual(prev: AttemptUnitCardProps, next: AttemptUnitCardProps): boolean {
+  if (
+    prev.unit !== next.unit ||
+    prev.unitIndex !== next.unitIndex ||
+    prev.partId !== next.partId ||
+    prev.attachments !== next.attachments ||
+    prev.attachmentsLabel !== next.attachmentsLabel ||
+    prev.maxAudioPlays !== next.maxAudioPlays ||
+    prev.sessionId !== next.sessionId ||
+    prev.isSessionClaimPending !== next.isSessionClaimPending ||
+    prev.isReadOnly !== next.isReadOnly ||
+    prev.isMatchingLocked !== next.isMatchingLocked ||
+    prev.audioClosedReason !== next.audioClosedReason ||
+    prev.audioStopSignal !== next.audioStopSignal ||
+    prev.isOnline !== next.isOnline ||
+    prev.scoring !== next.scoring ||
+    prev.onRecordAnswer !== next.onRecordAnswer ||
+    prev.onToggleFlag !== next.onToggleFlag ||
+    prev.onAudioStateChange !== next.onAudioStateChange ||
+    prev.onAudioClosed !== next.onAudioClosed ||
+    prev.onAudioSessionRevoked !== next.onAudioSessionRevoked ||
+    prev.onAudioUnauthorized !== next.onAudioUnauthorized
+  ) {
+    return false;
+  }
+
+  if (prev.unit.kind === "QUESTION_SET") {
+    for (const child of prev.unit.childItems) {
+      const cid = child.itemId ?? "";
+      if (!cid) continue;
+      if (
+        prev.answersByItem[cid] !== next.answersByItem[cid] ||
+        Boolean(prev.flagsByItem[cid]) !== Boolean(next.flagsByItem[cid])
+      ) {
+        return false;
+      }
+    }
+  } else {
+    const id = prev.unit.id;
+    if (
+      prev.answersByItem[id] !== next.answersByItem[id] ||
+      Boolean(prev.flagsByItem[id]) !== Boolean(next.flagsByItem[id])
+    ) {
+      return false;
+    }
+  }
+
+  for (const att of prev.attachments) {
+    if (!isAudioMime(att.mime)) continue;
+    const assetId = att.assetId || extractAttemptAssetId(att.url);
+    if (!assetId) continue;
+    if (
+      prev.audioAdaptersByAsset[assetId] !== next.audioAdaptersByAsset[assetId] ||
+      prev.audioSnapshotsByAsset[assetId] !== next.audioSnapshotsByAsset[assetId]
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+const AttemptUnitCard = memo(function AttemptUnitCard({
+  unit,
+  unitIndex,
+  partId,
+  attachments,
+  attachmentsLabel,
+  answersByItem,
+  flagsByItem,
+  audioAdaptersByAsset,
+  audioSnapshotsByAsset,
+  maxAudioPlays,
+  sessionId,
+  isSessionClaimPending,
+  isReadOnly,
+  isMatchingLocked,
+  audioClosedReason,
+  audioStopSignal,
+  isOnline,
+  scoring,
+  onRecordAnswer,
+  onToggleFlag,
+  onAudioStateChange,
+  onAudioClosed,
+  onAudioSessionRevoked,
+  onAudioUnauthorized,
+}: AttemptUnitCardProps) {
+  const hasEssayInUnit = unitHasEssay(unit);
+  const shouldDeferPaint =
+    unitIndex >= 10 &&
+    unit.kind === "LEAF" &&
+    !hasEssayInUnit &&
+    unit.kitQuestion.body.type !== "MATCHING" &&
+    attachments.length === 0;
+
+  const getLocalAnswer = (itemId: string): ApiAnswerValue | null => answersByItem[itemId] ?? null;
+  const getLocalFlagged = (itemId: string): boolean => Boolean(flagsByItem[itemId]);
+
+  return (
+    <div
+      id={`attempt-unit-${unitIndex}`}
+      data-attempt-unit=""
+      data-unit-index={unitIndex}
+      style={shouldDeferPaint ? DEFERRED_CARD_STYLE : undefined}
+      className="rounded-2xl border border-border bg-surface p-4 shadow-xs scroll-mt-[calc(var(--attempt-sticky-top,5.5rem)+0.5rem)] [&_section]:scroll-mt-[calc(var(--attempt-sticky-top,5.5rem)+0.5rem)] sm:p-5"
+    >
+      {attachments.length > 0 ? (
+        <div
+          aria-label={attachmentsLabel}
+          className="mb-4 space-y-2 rounded-xl border border-border bg-subtle p-3.5"
+        >
+          {attachments.map((att, idx) => {
+            const safeUrl = att.url;
+            if (!safeUrl) return null;
+            if (isAudioMime(att.mime)) {
+              const resolvedAssetId = att.assetId || extractAttemptAssetId(safeUrl);
+              const adapter = resolvedAssetId ? audioAdaptersByAsset[resolvedAssetId] : undefined;
+              if (!resolvedAssetId || !adapter) return null;
+              const initialAudioState =
+                audioSnapshotsByAsset[resolvedAssetId] ??
+                toAudioPlaybackSnapshot(undefined, maxAudioPlays);
+              return (
+                <AttemptAudioPlayer
+                  key={`${resolvedAssetId}:${sessionId ?? "pending"}`}
+                  assetId={resolvedAssetId}
+                  fileName={att.fileName}
+                  initialState={initialAudioState}
+                  maxPlays={maxAudioPlays}
+                  adapter={adapter}
+                  disabled={isReadOnly || isSessionClaimPending || !sessionId}
+                  initializing={isSessionClaimPending}
+                  closedReason={audioClosedReason}
+                  stopSignal={audioStopSignal}
+                  isOnline={isOnline}
+                  onStateChange={(snap) => onAudioStateChange(resolvedAssetId, snap)}
+                  onClosed={onAudioClosed}
+                  onSessionRevoked={onAudioSessionRevoked}
+                  onUnauthorized={onAudioUnauthorized}
+                />
+              );
+            }
+            return (
+              <a
+                key={att.assetId ?? idx}
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(
+                  "inline-flex items-center gap-2 text-caption font-medium text-primary-text hover:underline",
+                  focusRing,
+                )}
+              >
+                <FileText className="size-4 shrink-0" aria-hidden="true" />
+                <span>{att.fileName ?? safeUrl}</span>
+              </a>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {unit.kind === "QUESTION_SET" ? (
+        <Question
+          mode="answer"
+          question={unit.kitQuestion}
+          blankNumbers={unit.blankNumbers}
+          value={buildQuestionSetKitValue(unit.childItems, getLocalAnswer)}
+          flaggedIds={Object.fromEntries(
+            unit.childItems
+              .map((child) => child.itemId)
+              .filter((id): id is string => Boolean(id))
+              .map((id) => [id, getLocalFlagged(id)]),
+          )}
+          onToggleChildFlag={onToggleFlag}
+          matchUi={MATCHING_UI}
+          locked={isMatchingLocked}
+          scoring={scoring}
+          renderEditor={
+            hasEssayInUnit
+              ? (props) => <LazyEssayEditor {...props} readOnly={isReadOnly || props.readOnly} />
+              : undefined
+          }
+          onChange={(nextValue) => {
+            if (!nextValue || typeof nextValue !== "object" || !("children" in nextValue)) {
+              return;
+            }
+            const childMap = nextValue.children ?? {};
+            for (const child of unit.childItems) {
+              const cid = child.itemId;
+              const cType = child.questionType;
+              if (!cid || !cType || cType === "QUESTION_SET") continue;
+              const nextKitChild = childMap[cid];
+              const nextApiAns = toApiAnswer(cType, nextKitChild);
+              const prevApiAns = getLocalAnswer(cid);
+              if (JSON.stringify(prevApiAns) !== JSON.stringify(nextApiAns)) {
+                onRecordAnswer(cid, cType, nextApiAns, partId);
+              }
+            }
+          }}
+        >
+          {unit.childKitQuestions}
+        </Question>
+      ) : (
+        <Question
+          mode="answer"
+          question={unit.kitQuestion}
+          value={toKitAnswer(getLocalAnswer(unit.id))}
+          flagged={getLocalFlagged(unit.id)}
+          onToggleFlag={() => onToggleFlag(unit.id)}
+          matchUi={MATCHING_UI}
+          locked={isMatchingLocked}
+          scoring={scoring}
+          renderEditor={
+            hasEssayInUnit
+              ? (props) => <LazyEssayEditor {...props} readOnly={isReadOnly || props.readOnly} />
+              : undefined
+          }
+          onChange={(nextValue) => {
+            const qType = unit.parentItem.questionType;
+            if (!qType || qType === "QUESTION_SET") return;
+            onRecordAnswer(unit.id, qType, toApiAnswer(qType, nextValue), partId);
+          }}
+        />
+      )}
+    </div>
+  );
+}, areUnitCardPropsEqual);
 
 type AttemptEndReason = "SUBMITTED" | "TIME_UP" | "CHOICE_TIMEOUT" | "FAULT_CLOSED";
 
@@ -400,15 +813,17 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
   const [loadPhase, setLoadPhase] = useState<"loading" | "ready" | "not_found" | "error">("loading");
   const [attemptState, setAttemptState] = useState<AttemptStateResponse | null>(null);
-  const attemptStateRef = useRef<AttemptStateResponse | null>(null);
   const [closedEndReason, setClosedEndReason] = useState<AttemptEndReason | null>(null);
   const [closedFinishedAt, setClosedFinishedAt] = useState<{ attemptId: string; finishedAt: string } | null>(null);
   const [afterStartChoices, setAfterStartChoices] = useState<AfterStartChoiceView[]>([]);
   const [extraChoiceSubjects, setExtraChoiceSubjects] = useState<ChoiceSubjectView[]>([]);
   const [serverClock, setServerClock] = useState<ServerClockAnchor | null>(null);
   const [selectedPartOrd, setSelectedPartOrd] = useState<number | null>(null);
-  const [unitIndex, setUnitIndex] = useState(0);
-  const [currentLeafItemId, setCurrentLeafItemId] = useState<string | null>(null);
+  const [activeTarget, setActiveTarget] = useState<{
+    unitIndex: number;
+    partId: string | null;
+    itemId: string | null;
+  }>({ unitIndex: 0, partId: null, itemId: null });
   const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false);
   const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState(0);
   const [questionBarSlot, setQuestionBarSlot] = useState<HTMLDivElement | null>(null);
@@ -422,10 +837,9 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   const [sessionSnap, setSessionSnap] = useState<EditSessionSnapshot>(INITIAL_EDIT_SESSION_SNAP);
   const [tabRole, setTabRole] = useState<TabLockRole>("acquiring");
 
-  const [choiceErrorCode, setChoiceErrorCode] = useState<string | null>(null);
-  const [choiceBusySec, setChoiceBusySec] = useState<number | null>(null);
-  const [choiceSubmitting, setChoiceSubmitting] = useState(false);
-  const [choiceRetrying, setChoiceRetrying] = useState(false);
+  const [choiceStateByPart, setChoiceStateByPart] = useState<
+    Record<string, PartChoiceInteractionState>
+  >({});
   const [abortRetrying, setAbortRetrying] = useState(false);
   const [abortRetryError, setAbortRetryError] = useState<string | null>(null);
   // Auto-retry runs only for a chain carried from a start/retry click in this tab; without one (reload, lost
@@ -455,6 +869,12 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   const tabLockRef = useRef<AttemptTabLock | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const programmaticScrollUntilRef = useRef(0);
+  const pendingRestoreScrollRef = useRef<{ itemId: string; unitIndex: number } | null>(null);
+  const activePositionRef = useRef<{ unitIndex: number; partId: string; itemId: string }>({
+    unitIndex: 0,
+    partId: "",
+    itemId: "",
+  });
   const choiceIdempotencyRef = useRef<{ key: string; target: string } | null>(null);
   const submitIdempotencyRef = useRef<string | null>(null);
   const expiredHandledDeadlineRef = useRef<string | null>(null);
@@ -486,8 +906,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
   const applyFreshServerState = useCallback(
     (nextState: AttemptStateResponse, fallbackPos?: { partId?: string; itemId?: string } | null) => {
-      const prevState = attemptStateRef.current;
-      attemptStateRef.current = nextState;
       setAttemptState(nextState);
       setServerClock((prev) =>
         prev ? reanchorServerClock(prev, nextState.serverNow) : createServerClockAnchor(nextState.serverNow),
@@ -548,38 +966,71 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         const parts = [...(nextState.parts ?? [])].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
         if (currentOrd !== null) {
           const existing = parts.find((p) => p.ord === currentOrd);
-          const prevExisting = prevState?.parts?.find((p) => p.ord === currentOrd);
-          const firstPart = parts[0];
-          const freeInitialChoiceJustOpenedAll =
-            nextState.navigationMode === "FREE" &&
-            prevExisting != null &&
-            isChoiceOrGeneratingState(prevExisting.state) &&
-            existing?.state === "OPEN" &&
-            firstPart != null &&
-            firstPart.ord !== currentOrd &&
-            firstPart.state === "OPEN";
-          if (freeInitialChoiceJustOpenedAll) {
-            return firstPart.ord ?? 0;
-          }
           if (existing && (existing.state === "OPEN" || isChoiceOrGeneratingState(existing.state))) {
             return currentOrd;
           }
         }
         return resolveInitialPartOrd(nextState, fallbackPos?.partId);
       });
+
+      if (nextState.navigationMode === "FREE") {
+        setActiveTarget((prev) => {
+          if (prev.itemId || prev.partId) return prev;
+          const flattened = buildFlattenedFreeUnits(nextState.parts ?? [], attemptId);
+          const first = flattened[0];
+          if (!first) return prev;
+          return {
+            unitIndex: 0,
+            partId: first.partId || null,
+            itemId: first.unit.leafItems[0]?.itemId ?? first.unit.id ?? null,
+          };
+        });
+      }
     },
     [attemptId, userId],
   );
 
-  const reloadServerState = useCallback(async () => {
-    const fresh = await resolvedDepsRef.current.loadAttemptStateFn(attemptId);
-    saveQueueRef.current?.hydrateFromState(fresh);
-    syncMapsFromQueue(saveQueueRef.current);
-    applyFreshServerState(fresh);
-    return fresh;
-  }, [attemptId, applyFreshServerState, syncMapsFromQueue]);
-
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [restoreScrollNonce, setRestoreScrollNonce] = useState(0);
+
+  const reloadServerState = useCallback(
+    async (options?: { restorePosition?: boolean }) => {
+      const fresh = await resolvedDepsRef.current.loadAttemptStateFn(attemptId);
+      saveQueueRef.current?.hydrateFromState(fresh);
+      syncMapsFromQueue(saveQueueRef.current);
+      applyFreshServerState(fresh);
+      if (options?.restorePosition && fresh.navigationMode === "FREE") {
+        const pos = parseLastPosition(fresh.lastPosition as Record<string, unknown> | undefined);
+        if (pos?.itemId || pos?.partId) {
+          const flattened = buildFlattenedFreeUnits(fresh.parts ?? [], attemptId);
+          const match = findUnitMatchInList(flattened, pos.partId, pos.itemId);
+          if (match) {
+            const restoredPartId = match.partId || null;
+            activePositionRef.current = {
+              unitIndex: match.unitIndex,
+              partId: match.partId,
+              itemId: match.leafItemId ?? "",
+            };
+            setActiveTarget({
+              unitIndex: match.unitIndex,
+              partId: restoredPartId,
+              itemId: match.leafItemId,
+            });
+            const firstLeafId = flattened[0]?.unit.leafItems[0]?.itemId;
+            if (match.unitIndex > 0 || (match.leafItemId && match.leafItemId !== firstLeafId)) {
+              pendingRestoreScrollRef.current = {
+                itemId: match.leafItemId ?? "",
+                unitIndex: match.unitIndex,
+              };
+              setRestoreScrollNonce((n) => n + 1);
+            }
+          }
+        }
+      }
+      return fresh;
+    },
+    [attemptId, applyFreshServerState, syncMapsFromQueue],
+  );
 
   const handleAttemptUnauthorized = useCallback(() => {
     if (unauthorizedPromiseRef.current) {
@@ -775,28 +1226,58 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         saveQueue.hydrateFromState(initialState, drafts);
         syncMapsFromQueueRef.current(saveQueue);
 
-        const targetPartOrd = resolveInitialPartOrd(initialState, meta?.lastPosition?.partId);
-        const targetPart = (initialState.parts ?? []).find((p) => p.ord === targetPartOrd);
-        const preferredItemId =
-          parseLastPosition(initialState.lastPosition as Record<string, unknown> | undefined)?.itemId ??
-          meta?.lastPosition?.itemId;
-        if (targetPart && preferredItemId) {
-          const units = buildSegmentedQuestionUnits(
-            targetPart.items,
-            attemptId,
-            targetPart.displaySegments,
-          );
-          const matchedUnitIdx = units.findIndex(
-            (u) =>
-              u.id === preferredItemId ||
-              u.parentItem.itemId === preferredItemId ||
-              u.leafItems.some((c) => c.itemId === preferredItemId),
-          );
-          if (matchedUnitIdx >= 0) {
-            setUnitIndex(matchedUnitIdx);
-            const matchedUnit = units[matchedUnitIdx];
-            const matchedLeaf = matchedUnit?.leafItems.find((c) => c.itemId === preferredItemId);
-            setCurrentLeafItemId(matchedLeaf?.itemId ?? matchedUnit?.leafItems[0]?.itemId ?? null);
+        const parsedServerPos = parseLastPosition(
+          initialState.lastPosition as Record<string, unknown> | undefined,
+        );
+        const preferredPartId = parsedServerPos?.partId ?? meta?.lastPosition?.partId;
+        const preferredItemId = parsedServerPos?.itemId ?? meta?.lastPosition?.itemId;
+        if (initialState.navigationMode === "FREE") {
+          if (preferredItemId || preferredPartId) {
+            const flattened = buildFlattenedFreeUnits(initialState.parts ?? [], attemptId);
+            const match = findUnitMatchInList(flattened, preferredPartId, preferredItemId);
+            if (match) {
+              activePositionRef.current = {
+                unitIndex: match.unitIndex,
+                partId: match.partId,
+                itemId: match.leafItemId ?? "",
+              };
+              setActiveTarget({
+                unitIndex: match.unitIndex,
+                partId: match.partId || null,
+                itemId: match.leafItemId,
+              });
+              const firstLeafId = flattened[0]?.unit.leafItems[0]?.itemId;
+              if (match.unitIndex > 0 || (match.leafItemId && match.leafItemId !== firstLeafId)) {
+                pendingRestoreScrollRef.current = {
+                  itemId: match.leafItemId ?? "",
+                  unitIndex: match.unitIndex,
+                };
+                setRestoreScrollNonce((n) => n + 1);
+              }
+            }
+          }
+        } else {
+          const targetPartOrd = resolveInitialPartOrd(initialState, meta?.lastPosition?.partId);
+          const targetPart = (initialState.parts ?? []).find((p) => p.ord === targetPartOrd);
+          if (targetPart && preferredItemId) {
+            const partUnits = buildSegmentedQuestionUnits(
+              targetPart.items,
+              attemptId,
+              targetPart.displaySegments,
+            ).map((unit) => ({ unit, partId: targetPart.partId ?? "" }));
+            const match = findUnitMatchInList(partUnits, undefined, preferredItemId);
+            if (match) {
+              activePositionRef.current = {
+                unitIndex: match.unitIndex,
+                partId: match.partId,
+                itemId: match.leafItemId ?? "",
+              };
+              setActiveTarget({
+                unitIndex: match.unitIndex,
+                partId: match.partId || null,
+                itemId: match.leafItemId,
+              });
+            }
           }
         }
 
@@ -854,20 +1335,411 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     [attemptState],
   );
 
-  const activePart = useMemo(() => {
+  const isFreeMode = attemptState?.navigationMode === "FREE";
+
+  const sequentialActivePart = useMemo(() => {
     if (parts.length === 0) return null;
     return parts.find((p) => p.ord === selectedPartOrd) ?? parts[0] ?? null;
   }, [parts, selectedPartOrd]);
 
+  const choiceTitleMap = useMemo(
+    () => buildChoiceTitleMap(attemptState, afterStartChoices),
+    [attemptState, afterStartChoices],
+  );
+
+  const isSecondaryTab = tabRole === "secondary_readonly";
+  const isEvicted = sessionSnap.status === "evicted";
+  const isSessionClaimPending =
+    tabRole === "acquiring" || sessionSnap.status === "idle" || sessionSnap.status === "claiming";
+  const isSessionLocked =
+    isSecondaryTab ||
+    isEvicted ||
+    sessionSnap.status === "takeover_required" ||
+    attemptState?.state !== "IN_PROGRESS";
+
+  const showMultiPartSections = isFreeMode && parts.length > 1;
+
+  const renderedParts = useMemo(
+    () => (isFreeMode ? parts : sequentialActivePart ? [sequentialActivePart] : []),
+    [isFreeMode, parts, sequentialActivePart],
+  );
+
+  const rawPartSections = useMemo(() => {
+    const rawChoices = attemptState?.choices as Record<string, unknown> | undefined;
+    let runningUnitIndex = 0;
+
+    return renderedParts.map((part, idx) => {
+      const partOrd = part.ord ?? idx + 1;
+      const partId = part.partId ?? "";
+      const partLabel = resolvePartDisplayName(part, choiceTitleMap, idx);
+      const isChoiceOrGenerating = isChoiceOrGeneratingState(part.state);
+      const partReadOnly = isSessionLocked || part.state !== "OPEN";
+      const builtUnits = buildSegmentedQuestionUnits(part.items, attemptId, part.displaySegments);
+      const startIndex = runningUnitIndex;
+
+      const unitEntries: PlayerUnitEntry[] = builtUnits.map((unit, localIdx) => ({
+        unit,
+        unitIndex: startIndex + localIdx,
+        part,
+        partId,
+        partOrd,
+        partReadOnly,
+      }));
+      runningUnitIndex += builtUnits.length;
+
+      const hasDisplaySegments = Boolean(part.displaySegments && part.displaySegments.length > 0);
+      const rawEntry =
+        (part.ord != null ? rawChoices?.[String(part.ord)] : undefined) ?? (part.choice as unknown);
+      const choiceSubjects = parseChoiceMap(rawEntry as Record<string, unknown> | undefined)?.subjectCodes;
+
+      const segmentUnitGroups = hasDisplaySegments
+        ? groupUnitsByDisplaySegment(builtUnits).map((g) => ({
+            ...g,
+            units: g.units.map((u) => ({
+              unit: u.unit,
+              unitIndex: startIndex + u.unitIndex,
+            })),
+          }))
+        : [];
+
+      const rawSubjectGroups = hasDisplaySegments
+        ? []
+        : groupUnitsBySubject(builtUnits, choiceSubjects).map((g) => ({
+            ...g,
+            units: g.units.map((u) => ({
+              unit: u.unit,
+              unitIndex: startIndex + u.unitIndex,
+            })),
+          }));
+
+      let fromDisplayNo: number | null = null;
+      let toDisplayNo: number | null = null;
+      let questionCount = 0;
+      for (const unit of builtUnits) {
+        fromDisplayNo = fromDisplayNo === null ? unit.displayStart : Math.min(fromDisplayNo, unit.displayStart);
+        toDisplayNo = toDisplayNo === null ? unit.displayEnd : Math.max(toDisplayNo, unit.displayEnd);
+        questionCount += countSegmentedUnitQuestions(unit);
+      }
+
+      return {
+        part,
+        partId,
+        partOrd,
+        partLabel,
+        isChoiceOrGenerating,
+        isReadOnly: partReadOnly,
+        units: unitEntries,
+        hasDisplaySegments,
+        segmentUnitGroups,
+        rawSubjectGroups,
+        fromDisplayNo,
+        toDisplayNo,
+        questionCount,
+      };
+    });
+  }, [attemptId, attemptState?.choices, choiceTitleMap, isSessionLocked, renderedParts]);
+
+  const choiceSubjectsByCode = useMemo(() => {
+    const map = new Map<string, ChoiceSubjectView>();
+    for (const choice of afterStartChoices) {
+      for (const opt of choice.options ?? []) {
+        for (const sub of opt.subjects ?? []) {
+          if (sub.code && !map.has(sub.code)) {
+            map.set(sub.code, sub);
+          }
+        }
+      }
+    }
+    for (const sub of extraChoiceSubjects) {
+      if (sub.code && !map.has(sub.code)) {
+        map.set(sub.code, sub);
+      }
+    }
+    return map;
+  }, [afterStartChoices, extraChoiceSubjects]);
+
+  useEffect(() => {
+    const allRawSubjectGroups = rawPartSections.flatMap((s) => s.rawSubjectGroups);
+    if (allRawSubjectGroups.length === 0) return;
+    const missingUnknownSubject = allRawSubjectGroups.some((g) => {
+      const upper = g.subjectCode.trim().toUpperCase();
+      return !isKnownSubjectCode(upper) && !choiceSubjectsByCode.has(g.subjectCode) && !choiceSubjectsByCode.has(upper);
+    });
+    if (!missingUnknownSubject) return;
+
+    let active = true;
+    void resolvedDepsRef.current
+      .loadAttemptSubjectsFn(attemptId, userId)
+      .then((subjects) => {
+        if (active && subjects.length > 0) {
+          setExtraChoiceSubjects(subjects);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [attemptId, choiceSubjectsByCode, rawPartSections, userId]);
+
+  const { partSections, playerUnits, itemPartIdMap, navSegmentsConfig } = useMemo(() => {
+    const resolvedSections: PartSectionModel[] = [];
+    const flattenedUnits: PlayerUnitEntry[] = [];
+    const partIdByItem = new Map<string, string>();
+    const unitGroupCodeByIndex = new Map<number, string>();
+
+    for (const raw of rawPartSections) {
+      const subjectUnitGroups: ResolvedSubjectGroup[] = raw.rawSubjectGroups.map((group) => {
+        const normalized = group.subjectCode.trim().toUpperCase();
+        let subjectName = group.subjectCode;
+        let isExamContent = false;
+
+        if (isKnownSubjectCode(normalized)) {
+          subjectName = t(`subjects.codes.${normalized}`);
+        } else {
+          const meta = choiceSubjectsByCode.get(group.subjectCode) ?? choiceSubjectsByCode.get(normalized);
+          if (meta) {
+            subjectName = pickName({ nameVi: meta.nameVi, nameEn: meta.nameEn }, locale) || group.subjectCode;
+            isExamContent = locale.startsWith("en") && Boolean(meta.nameVi) && !Boolean(meta.nameEn);
+          }
+        }
+
+        return {
+          ...group,
+          subjectName,
+          headingTitle: isExamContent ? subjectName : t("subjects.heading", { name: subjectName }),
+          isExamContent,
+        };
+      });
+
+      const section: PartSectionModel = {
+        part: raw.part,
+        partId: raw.partId,
+        partOrd: raw.partOrd,
+        partLabel: raw.partLabel,
+        isChoiceOrGenerating: raw.isChoiceOrGenerating,
+        isReadOnly: raw.isReadOnly,
+        units: raw.units,
+        hasDisplaySegments: raw.hasDisplaySegments,
+        segmentUnitGroups: raw.segmentUnitGroups,
+        subjectUnitGroups,
+        fromDisplayNo: raw.fromDisplayNo,
+        toDisplayNo: raw.toDisplayNo,
+        questionCount: raw.questionCount,
+      };
+      resolvedSections.push(section);
+
+      for (const entry of raw.units) {
+        flattenedUnits.push(entry);
+        if (entry.partId) {
+          partIdByItem.set(entry.unit.id, entry.partId);
+          for (const leaf of entry.unit.leafItems) {
+            if (leaf.itemId) {
+              partIdByItem.set(leaf.itemId, entry.partId);
+            }
+          }
+        }
+      }
+    }
+
+    let navConfig: {
+      segments?: AttemptDisplaySegmentView[];
+      segmentsAreExamContent: boolean;
+      examContentSegmentCodes?: ReadonlySet<string>;
+    };
+
+    if (!showMultiPartSections) {
+      const only = resolvedSections[0];
+      if (only?.hasDisplaySegments) {
+        navConfig = {
+          segments: only.part.displaySegments,
+          segmentsAreExamContent: true,
+        };
+      } else if (only && only.subjectUnitGroups.length > 0) {
+        const examContentCodes = new Set<string>();
+        const synthesized: AttemptDisplaySegmentView[] = only.subjectUnitGroups.map((group, idx) => {
+          const code = `${group.subjectCode}-${idx}`;
+          if (group.isExamContent) {
+            examContentCodes.add(code);
+          }
+          return {
+            code,
+            name: group.subjectName,
+            fromPosition: group.fromDisplayNo,
+            toPosition: group.toDisplayNo,
+          };
+        });
+        navConfig = {
+          segments: synthesized,
+          segmentsAreExamContent: false,
+          examContentSegmentCodes: examContentCodes,
+        };
+      } else {
+        navConfig = { segments: undefined, segmentsAreExamContent: true };
+      }
+    } else {
+      const synthesized: AttemptDisplaySegmentView[] = [];
+      const examContentCodes = new Set<string>();
+      const partsWithDisplaySegmentsCount = resolvedSections.filter(
+        (s) => s.units.length > 0 && s.hasDisplaySegments,
+      ).length;
+
+      for (const section of resolvedSections) {
+        if (section.units.length === 0) continue;
+
+        if (section.hasDisplaySegments) {
+          section.segmentUnitGroups.forEach((segGroup, sIdx) => {
+            const code = `part-${section.partOrd}::seg-${sIdx}`;
+            const segTitle = segGroup.segment
+              ? segGroup.segment.name || segGroup.segment.code || section.partLabel
+              : section.partLabel;
+            const name =
+              partsWithDisplaySegmentsCount > 1 && segGroup.segment
+                ? `${section.partLabel} · ${segTitle}`
+                : segTitle;
+            examContentCodes.add(code);
+            let minPos: number | undefined;
+            let maxPos: number | undefined;
+            for (const { unit, unitIndex: uIdx } of segGroup.units) {
+              unitGroupCodeByIndex.set(uIdx, code);
+              minPos = minPos === undefined ? unit.displayStart : Math.min(minPos, unit.displayStart);
+              maxPos = maxPos === undefined ? unit.displayEnd : Math.max(maxPos, unit.displayEnd);
+            }
+            synthesized.push({
+              code,
+              name,
+              fromPosition: minPos,
+              toPosition: maxPos,
+            });
+          });
+        } else if (section.subjectUnitGroups.length > 0) {
+          section.subjectUnitGroups.forEach((subjGroup, sIdx) => {
+            const code = `part-${section.partOrd}::subj-${sIdx}`;
+            if (subjGroup.isExamContent) {
+              examContentCodes.add(code);
+            }
+            for (const { unitIndex: uIdx } of subjGroup.units) {
+              unitGroupCodeByIndex.set(uIdx, code);
+            }
+            synthesized.push({
+              code,
+              name: subjGroup.subjectName,
+              fromPosition: subjGroup.fromDisplayNo,
+              toPosition: subjGroup.toDisplayNo,
+            });
+          });
+        } else {
+          const code = `part-${section.partOrd}`;
+          examContentCodes.add(code);
+          for (const entry of section.units) {
+            unitGroupCodeByIndex.set(entry.unitIndex, code);
+          }
+          synthesized.push({
+            code,
+            name: section.partLabel,
+            fromPosition: section.fromDisplayNo ?? undefined,
+            toPosition: section.toDisplayNo ?? undefined,
+          });
+        }
+      }
+
+      navConfig =
+        synthesized.length > 0
+          ? {
+              segments: synthesized,
+              segmentsAreExamContent: false,
+              examContentSegmentCodes: examContentCodes,
+            }
+          : { segments: undefined, segmentsAreExamContent: true };
+    }
+
+    const enrichedUnits =
+      unitGroupCodeByIndex.size > 0
+        ? flattenedUnits.map((entry) => ({
+            ...entry,
+            navGroupCode: unitGroupCodeByIndex.get(entry.unitIndex),
+          }))
+        : flattenedUnits;
+
+    return {
+      partSections: resolvedSections,
+      playerUnits: enrichedUnits,
+      itemPartIdMap: partIdByItem,
+      navSegmentsConfig: navConfig,
+    };
+  }, [choiceSubjectsByCode, locale, rawPartSections, showMultiPartSections, t]);
+
+  // Giữ danh tính câu đang xem theo itemId/partId để khi phần phía trước sinh xong chèn thêm câu
+  // không làm lệch câu hiện hành hay đích phím tắt.
+  const resolvedActive = useMemo(() => {
+    if (playerUnits.length === 0) {
+      return { unitIndex: 0, entry: null as PlayerUnitEntry | null, leafItemId: "" };
+    }
+
+    if (activeTarget.itemId || activeTarget.partId) {
+      const matched = findUnitMatchInList(
+        playerUnits,
+        activeTarget.partId ?? undefined,
+        activeTarget.itemId ?? undefined,
+      );
+      if (matched) {
+        const entry = playerUnits[matched.unitIndex]!;
+        const leafItemId =
+          matched.leafItemId ?? entry.unit.leafItems[0]?.itemId ?? entry.unit.id;
+        return { unitIndex: matched.unitIndex, entry, leafItemId };
+      }
+      if (activeTarget.partId) {
+        const firstEntry = playerUnits[0]!;
+        return {
+          unitIndex: 0,
+          entry: firstEntry,
+          leafItemId: firstEntry.unit.leafItems[0]?.itemId ?? firstEntry.unit.id,
+        };
+      }
+    }
+
+    const fallbackIndex = Math.max(0, Math.min(activeTarget.unitIndex, playerUnits.length - 1));
+    const entry = playerUnits[fallbackIndex] ?? null;
+    const leafItemId = entry ? (entry.unit.leafItems[0]?.itemId ?? entry.unit.id) : "";
+    return { unitIndex: fallbackIndex, entry, leafItemId };
+  }, [activeTarget.itemId, activeTarget.partId, activeTarget.unitIndex, playerUnits]);
+
+  const safeUnitIndex = resolvedActive.unitIndex;
+  const activeUnitEntry = resolvedActive.entry;
+  const activeUnit = activeUnitEntry?.unit ?? null;
+  const activeLeafItemId = resolvedActive.leafItemId;
+
+  useEffect(() => {
+    if (!activeUnitEntry || !activeLeafItemId) {
+      activePositionRef.current = { unitIndex: 0, partId: "", itemId: "" };
+      return;
+    }
+    activePositionRef.current = {
+      unitIndex: safeUnitIndex,
+      partId: activeUnitEntry.partId,
+      itemId: activeLeafItemId,
+    };
+  }, [activeLeafItemId, activeUnitEntry, safeUnitIndex]);
+
+  const activePart = useMemo(() => {
+    if (!isFreeMode) return sequentialActivePart;
+    if (activeUnitEntry) return activeUnitEntry.part;
+    return (
+      parts.find((p) => isChoiceOrGeneratingState(p.state)) ??
+      parts.find((p) => p.state === "OPEN") ??
+      parts[0] ??
+      null
+    );
+  }, [activeUnitEntry, isFreeMode, parts, sequentialActivePart]);
+
   const activePartId = activePart?.partId;
 
-  // Sang phần khác (chọn ở thanh phần, hoàn thành phần, chuyển tiếp tự động) thì về câu đầu của phần mới;
-  // không giữ độ cuộn của phần trước. Lần đầu mở bài giữ vị trí khôi phục từ lastPosition.
+  // Sang phần khác ở chế độ SEQUENTIAL (hoàn thành phần, chuyển tiếp tự động) thì về câu đầu của phần mới;
+  // không áp cho chế độ FREE một màn hình vì cuộn tự nhiên qua các phần.
   const previousPartIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const previous = previousPartIdRef.current;
     previousPartIdRef.current = activePartId;
-    if (!previous || !activePartId || previous === activePartId) return;
+    if (isFreeMode || !previous || !activePartId || previous === activePartId) return;
     programmaticScrollUntilRef.current = Date.now() + 450;
     const frame = window.requestAnimationFrame(() => {
       const first = document.getElementById("attempt-unit-0");
@@ -875,7 +1747,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       else window.scrollTo({ top: 0, behavior: "auto" });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [activePartId]);
+  }, [activePartId, isFreeMode]);
 
   const handleReconcileFinishPart = useCallback(async () => {
     setFinishDialogStatus("reconciling");
@@ -883,8 +1755,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       const fresh = await reloadServerState();
       const targetPart = (fresh.parts ?? []).find((p) => p.partId === activePartId);
       if (!targetPart || targetPart.state !== "OPEN" || fresh.state !== "IN_PROGRESS") {
-        setUnitIndex(0);
-        setCurrentLeafItemId(null);
+        setActiveTarget({ unitIndex: 0, partId: null, itemId: null });
         setFinishDialogOpen(false);
         setFinishDialogStatus("idle");
       } else {
@@ -954,15 +1825,14 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     submitDialogStatus,
   ]);
 
-  const choiceTitleMap = useMemo(
-    () => buildChoiceTitleMap(attemptState, afterStartChoices),
-    [attemptState, afterStartChoices],
-  );
+  const hasAwaitingChoicePart = isFreeMode
+    ? parts.some((p) => p.state === "AWAITING_CHOICE")
+    : activePart?.state === "AWAITING_CHOICE";
 
   useEffect(() => {
     if (
       attemptState?.state === "IN_PROGRESS" &&
-      activePart?.state === "AWAITING_CHOICE" &&
+      hasAwaitingChoicePart &&
       afterStartChoices.length === 0
     ) {
       let active = true;
@@ -976,15 +1846,19 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         active = false;
       };
     }
-  }, [activePart?.state, afterStartChoices.length, attemptId, attemptState?.state, userId]);
+  }, [afterStartChoices.length, attemptId, attemptState?.state, hasAwaitingChoicePart, userId]);
+
+  const hasGeneratingPart = isFreeMode
+    ? parts.some((p) => p.state === "GENERATING")
+    : activePart?.state === "GENERATING";
 
   useEffect(() => {
-    if (attemptState?.state !== "IN_PROGRESS" || activePart?.state !== "GENERATING") return;
+    if (attemptState?.state !== "IN_PROGRESS" || !hasGeneratingPart) return;
     const interval = window.setInterval(() => {
       void reloadServerStateRef.current().catch(() => undefined);
     }, 1500);
     return () => window.clearInterval(interval);
-  }, [activePart?.state, attemptState?.state]);
+  }, [attemptState?.state, hasGeneratingPart]);
 
   const activeDeadlineIso =
     attemptState?.timing === "SHARED" ? attemptState.deadlineAt : activePart?.deadlineAt;
@@ -1016,10 +1890,14 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     };
   }, [activeDeadlineIso, activePart?.state, attemptState?.state, attemptState?.timing, serverClock, timerKey]);
 
-  const awaitingChoiceDeadlineIso =
-    attemptState?.state === "IN_PROGRESS" && activePart?.state === "AWAITING_CHOICE"
-      ? activePart.choiceDeadlineAt
-      : undefined;
+  const awaitingChoiceDeadlineIso = useMemo(() => {
+    if (attemptState?.state !== "IN_PROGRESS") return undefined;
+    if (!isFreeMode) {
+      return activePart?.state === "AWAITING_CHOICE" ? activePart.choiceDeadlineAt : undefined;
+    }
+    const awaiting = parts.find((p) => p.state === "AWAITING_CHOICE" && Boolean(p.choiceDeadlineAt));
+    return awaiting?.choiceDeadlineAt;
+  }, [activePart?.choiceDeadlineAt, activePart?.state, attemptState?.state, isFreeMode, parts]);
 
   const hasServerClock = serverClock !== null;
   const serverClockRef = useRef(serverClock);
@@ -1068,28 +1946,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     };
   }, [awaitingChoiceDeadlineIso, hasServerClock]);
 
-  const units = useMemo(
-    () =>
-      activePart
-        ? buildSegmentedQuestionUnits(activePart.items, attemptId, activePart.displaySegments)
-        : [],
-    [activePart, attemptId],
-  );
-
-  const safeUnitIndex = units.length > 0 ? Math.min(unitIndex, units.length - 1) : 0;
-  const activeUnit = units[safeUnitIndex] ?? null;
-
-  const activeLeafItemId = useMemo(() => {
-    if (!activeUnit) return "";
-    if (
-      currentLeafItemId &&
-      activeUnit.leafItems.some((leaf) => leaf.itemId === currentLeafItemId)
-    ) {
-      return currentLeafItemId;
-    }
-    return activeUnit.leafItems[0]?.itemId ?? activeUnit.id;
-  }, [activeUnit, currentLeafItemId]);
-
   const activeLeafDisplayNo = useMemo(() => {
     if (!activeUnit) return 1;
     const matched = activeUnit.leafItems.find((leaf) => leaf.itemId === activeLeafItemId);
@@ -1099,8 +1955,8 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   const maxAudioPlays = attemptState?.audioPolicy?.maxPlays ?? 2;
 
   const unitAttachmentsByIndex = useMemo(
-    () => units.map((unit) => getUnitAttachments(unit, attemptId)),
-    [attemptId, units],
+    () => playerUnits.map(({ unit }) => getUnitAttachments(unit, attemptId)),
+    [attemptId, playerUnits],
   );
 
   const activeSessionId = sessionSnap.sessionId ?? null;
@@ -1125,16 +1981,11 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     return map;
   }, [activeSessionId, attemptId, maxAudioPlays, resolvedDeps, unitAttachmentsByIndex]);
 
-  const isSecondaryTab = tabRole === "secondary_readonly";
-  const isEvicted = sessionSnap.status === "evicted";
-  const isSessionClaimPending =
-    tabRole === "acquiring" || sessionSnap.status === "idle" || sessionSnap.status === "claiming";
-  const isSessionLocked =
-    isSecondaryTab ||
-    isEvicted ||
-    sessionSnap.status === "takeover_required" ||
-    attemptState?.state !== "IN_PROGRESS";
-  const isReadOnly = isSessionLocked || activePart?.state !== "OPEN";
+  const hasAnyOpenPart = parts.some((p) => p.state === "OPEN");
+  const isReadOnly = isFreeMode
+    ? isSessionLocked || !hasAnyOpenPart
+    : isSessionLocked || activePart?.state !== "OPEN";
+  const activeUnitReadOnly = activeUnitEntry ? activeUnitEntry.partReadOnly : isReadOnly;
 
   useEffect(() => {
     if (loadPhase !== "ready") return;
@@ -1153,129 +2004,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     const observer = new ResizeObserver(() => measure());
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isHeaderCollapsed, isSecondaryTab, loadPhase, saveStatus.isOnline]);
-
-  const choiceSubjectsByCode = useMemo(() => {
-    const map = new Map<string, ChoiceSubjectView>();
-    for (const choice of afterStartChoices) {
-      for (const opt of choice.options ?? []) {
-        for (const sub of opt.subjects ?? []) {
-          if (sub.code && !map.has(sub.code)) {
-            map.set(sub.code, sub);
-          }
-        }
-      }
-    }
-    for (const sub of extraChoiceSubjects) {
-      if (sub.code && !map.has(sub.code)) {
-        map.set(sub.code, sub);
-      }
-    }
-    return map;
-  }, [afterStartChoices, extraChoiceSubjects]);
-
-  const hasDisplaySegments = Boolean(
-    activePart?.displaySegments && activePart.displaySegments.length > 0,
-  );
-
-  const activePartChoiceSubjects = useMemo(() => {
-    const rawChoices = attemptState?.choices as Record<string, unknown> | undefined;
-    const rawEntry =
-      (activePart?.ord != null ? rawChoices?.[String(activePart.ord)] : undefined) ??
-      (activePart?.choice as unknown);
-    return parseChoiceMap(rawEntry as Record<string, unknown> | undefined)?.subjectCodes;
-  }, [activePart?.choice, activePart?.ord, attemptState?.choices]);
-
-  const segmentUnitGroups = useMemo(
-    () => (hasDisplaySegments ? groupUnitsByDisplaySegment(units) : []),
-    [hasDisplaySegments, units],
-  );
-
-  const rawSubjectGroups = useMemo(
-    () => (hasDisplaySegments ? [] : groupUnitsBySubject(units, activePartChoiceSubjects)),
-    [activePartChoiceSubjects, hasDisplaySegments, units],
-  );
-
-  useEffect(() => {
-    if (rawSubjectGroups.length === 0) return;
-    const missingUnknownSubject = rawSubjectGroups.some((g) => {
-      const upper = g.subjectCode.trim().toUpperCase();
-      return !isKnownSubjectCode(upper) && !choiceSubjectsByCode.has(g.subjectCode) && !choiceSubjectsByCode.has(upper);
-    });
-    if (!missingUnknownSubject) return;
-
-    let active = true;
-    void resolvedDepsRef.current
-      .loadAttemptSubjectsFn(attemptId, userId)
-      .then((subjects) => {
-        if (active && subjects.length > 0) {
-          setExtraChoiceSubjects(subjects);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [attemptId, choiceSubjectsByCode, rawSubjectGroups, userId]);
-
-  const subjectUnitGroups = useMemo(() => {
-    return rawSubjectGroups.map((group) => {
-      const normalized = group.subjectCode.trim().toUpperCase();
-      let subjectName = group.subjectCode;
-      let isExamContent = false;
-
-      if (isKnownSubjectCode(normalized)) {
-        subjectName = t(`subjects.codes.${normalized}`);
-      } else {
-        const meta = choiceSubjectsByCode.get(group.subjectCode) ?? choiceSubjectsByCode.get(normalized);
-        if (meta) {
-          subjectName = pickName({ nameVi: meta.nameVi, nameEn: meta.nameEn }, locale) || group.subjectCode;
-          isExamContent = locale.startsWith("en") && Boolean(meta.nameVi) && !Boolean(meta.nameEn);
-        }
-      }
-
-      return {
-        ...group,
-        subjectName,
-        headingTitle: isExamContent ? subjectName : t("subjects.heading", { name: subjectName }),
-        isExamContent,
-      };
-    });
-  }, [choiceSubjectsByCode, locale, rawSubjectGroups, t]);
-
-  const navSegmentsConfig = useMemo<{
-    segments?: AttemptDisplaySegmentView[];
-    segmentsAreExamContent: boolean;
-    examContentSegmentCodes?: ReadonlySet<string>;
-  }>(() => {
-    if (hasDisplaySegments) {
-      return {
-        segments: activePart?.displaySegments,
-        segmentsAreExamContent: true,
-      };
-    }
-    if (subjectUnitGroups.length > 0) {
-      const examContentCodes = new Set<string>();
-      const synthesized: AttemptDisplaySegmentView[] = subjectUnitGroups.map((group, idx) => {
-        const code = `${group.subjectCode}-${idx}`;
-        if (group.isExamContent) {
-          examContentCodes.add(code);
-        }
-        return {
-          code,
-          name: group.subjectName,
-          fromPosition: group.fromDisplayNo,
-          toPosition: group.toDisplayNo,
-        };
-      });
-      return {
-        segments: synthesized,
-        segmentsAreExamContent: false,
-        examContentSegmentCodes: examContentCodes,
-      };
-    }
-    return { segments: undefined, segmentsAreExamContent: true };
-  }, [activePart?.displaySegments, hasDisplaySegments, subjectUnitGroups]);
+  }, [isFreeMode, isHeaderCollapsed, isSecondaryTab, loadPhase, saveStatus.isOnline]);
 
   const dirtySet = useMemo(() => new Set(saveStatus.dirtyItemIds), [saveStatus.dirtyItemIds]);
 
@@ -1289,32 +2018,72 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     [flagsByItem],
   );
 
+  const itemPartIdMapRef = useRef(itemPartIdMap);
+  useEffect(() => {
+    itemPartIdMapRef.current = itemPartIdMap;
+  }, [itemPartIdMap]);
+
+  const flagsByItemRef = useRef(flagsByItem);
+  useEffect(() => {
+    flagsByItemRef.current = flagsByItem;
+  }, [flagsByItem]);
+
   const recordAnswerUpdate = useCallback(
-    (itemId: string, qType: NonNullable<AttemptItemView["questionType"]>, apiAns: ApiAnswerValue | null) => {
+    (
+      itemId: string,
+      qType: NonNullable<AttemptItemView["questionType"]>,
+      apiAns: ApiAnswerValue | null,
+      explicitPartId?: string,
+    ) => {
       setAnswersByItem((prev) => ({ ...prev, [itemId]: apiAns }));
-      saveQueueRef.current?.recordAnswerChange(itemId, qType, apiAns, activePart?.partId ?? "");
+      const resolvedPartId = explicitPartId || itemPartIdMapRef.current.get(itemId) || "";
+      saveQueueRef.current?.recordAnswerChange(itemId, qType, apiAns, resolvedPartId);
     },
-    [activePart?.partId],
+    [],
   );
 
-  const toggleItemFlag = useCallback(
-    (itemId: string) => {
-      const nextFlagged = !Boolean(flagsByItem[itemId]);
-      setFlagsByItem((prev) => ({ ...prev, [itemId]: nextFlagged }));
-      saveQueueRef.current?.recordFlagChange(itemId, nextFlagged);
-    },
-    [flagsByItem],
-  );
+  const toggleItemFlag = useCallback((itemId: string) => {
+    const nextFlagged = !Boolean(flagsByItemRef.current[itemId]);
+    flagsByItemRef.current = { ...flagsByItemRef.current, [itemId]: nextFlagged };
+    setFlagsByItem((prev) => ({ ...prev, [itemId]: nextFlagged }));
+    saveQueueRef.current?.recordFlagChange(itemId, nextFlagged);
+  }, []);
+
+  const handleAudioStateChange = useCallback((assetId: string, snap: AudioPlaybackSnapshot) => {
+    setAudioSnapshotsByAsset((prev) => ({
+      ...prev,
+      [assetId]: snap,
+    }));
+  }, []);
+
+  const handleAudioClosed = useCallback((reason: AudioClosedReason) => {
+    if (reason === "TIME_UP") {
+      setClosedEndReason("TIME_UP");
+    }
+    void reloadServerStateRef.current().catch(() => undefined);
+  }, []);
+
+  const handleAudioSessionRevoked = useCallback(() => {
+    setAudioStopSignal((n) => n + 1);
+    editSessionRef.current?.markEvicted();
+  }, []);
+
+  const handleAudioUnauthorized = useCallback(() => {
+    void handleAttemptUnauthorizedRef.current();
+  }, []);
 
   const navItems: QuestionNavItem[] = useMemo(() => {
     const items: QuestionNavItem[] = [];
-    units.forEach((unit, uIdx) => {
+    for (const entry of playerUnits) {
+      const { unit, unitIndex: uIdx, partId, navGroupCode } = entry;
       for (const leaf of unit.leafItems) {
         const id = leaf.itemId ?? "";
         if (!id) continue;
         const ans = getAnswer(id);
         items.push({
           itemId: id,
+          partId,
+          groupCode: navGroupCode,
           displayNo: leaf.displayNo ?? uIdx + 1,
           unitIndex: uIdx,
           completion: classifyItemCompletion(leaf, ans),
@@ -1323,57 +2092,98 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
           isCurrent: id === activeLeafItemId,
         });
       }
-    });
-    return items;
-  }, [activeLeafItemId, dirtySet, getAnswer, getFlagged, units]);
-
-  const scrollQuestionItemIntoView = useCallback((itemId: string, fallbackUnitIndex: number) => {
-    if (typeof document === "undefined") return;
-    const headingEl = itemId ? document.getElementById(`${itemId}-title`) : null;
-    const sectionEl = headingEl?.closest("section") ?? headingEl;
-    const unitEl = document.getElementById(`attempt-unit-${fallbackUnitIndex}`);
-    const targetEl = sectionEl ?? unitEl;
-    if (targetEl && typeof targetEl.scrollIntoView === "function") {
-      const reduceMotion =
-        typeof window !== "undefined" &&
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      targetEl.scrollIntoView({
-        behavior: reduceMotion ? "auto" : "smooth",
-        block: "start",
-      });
     }
-  }, []);
+    return items;
+  }, [activeLeafItemId, dirtySet, getAnswer, getFlagged, playerUnits]);
+
+  const scrollQuestionItemIntoView = useCallback(
+    (itemId: string, fallbackUnitIndex: number, behaviorOverride?: ScrollBehavior) => {
+      if (typeof document === "undefined") return;
+      const headingEl = itemId ? document.getElementById(`${itemId}-title`) : null;
+      const sectionEl = headingEl?.closest("section") ?? headingEl;
+      const unitEl = document.getElementById(`attempt-unit-${fallbackUnitIndex}`);
+      const targetEl = sectionEl ?? unitEl;
+      if (targetEl && typeof targetEl.scrollIntoView === "function") {
+        const reduceMotion =
+          typeof window !== "undefined" &&
+          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        targetEl.scrollIntoView({
+          behavior: behaviorOverride ?? (reduceMotion ? "auto" : "smooth"),
+          block: "start",
+        });
+      }
+    },
+    [],
+  );
+
+  // Khôi phục cuộn tới đúng câu đã lưu sau khi tải lại / tiếp quản phiên ở chế độ FREE.
+  useEffect(() => {
+    const pending = pendingRestoreScrollRef.current;
+    if (!pending || loadPhase !== "ready" || playerUnits.length === 0) return;
+    pendingRestoreScrollRef.current = null;
+    programmaticScrollUntilRef.current = Date.now() + 450;
+    const frame = window.requestAnimationFrame(() => {
+      scrollQuestionItemIntoView(pending.itemId, pending.unitIndex, "auto");
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [loadPhase, playerUnits.length, restoreScrollNonce, scrollQuestionItemIntoView]);
 
   const goToUnit = useCallback(
     (nextIndex: number) => {
-      if (units.length === 0) return;
-      const clamped = Math.max(0, Math.min(nextIndex, units.length - 1));
-      const targetUnit = units[clamped];
-      const itemId = targetUnit?.leafItems[0]?.itemId ?? targetUnit?.id;
-      programmaticScrollUntilRef.current = Date.now() + 450;
-      setUnitIndex(clamped);
-      setCurrentLeafItemId(itemId ?? null);
-      const partId = activePart?.partId;
+      if (playerUnits.length === 0) return;
+      const clamped = Math.max(0, Math.min(nextIndex, playerUnits.length - 1));
+      const targetEntry = playerUnits[clamped];
+      const itemId = targetEntry?.unit.leafItems[0]?.itemId ?? targetEntry?.unit.id;
+      const partId = targetEntry?.partId || activePart?.partId || "";
+      programmaticScrollUntilRef.current = Date.now() + 900;
+      activePositionRef.current = {
+        unitIndex: clamped,
+        partId,
+        itemId: itemId ?? "",
+      };
+      setActiveTarget({
+        unitIndex: clamped,
+        partId: partId || null,
+        itemId: itemId ?? null,
+      });
       if (partId && itemId) {
         saveQueueRef.current?.setPosition({ partId, itemId }, true);
       }
       scrollQuestionItemIntoView(itemId ?? "", clamped);
     },
-    [activePart?.partId, scrollQuestionItemIntoView, units],
+    [activePart?.partId, playerUnits, scrollQuestionItemIntoView],
+  );
+
+  const handleSelectUnitFallback = useCallback(
+    (nextUnitIdx: number) => {
+      const entry = playerUnits[nextUnitIdx];
+      const itemId = entry?.unit.leafItems[0]?.itemId ?? entry?.unit.id ?? null;
+      const partId = entry?.partId || null;
+      setActiveTarget({ unitIndex: nextUnitIdx, partId, itemId });
+    },
+    [playerUnits],
   );
 
   const handleSelectNavItem = useCallback(
     (item: QuestionNavItem) => {
-      programmaticScrollUntilRef.current = Date.now() + 450;
-      setUnitIndex(item.unitIndex);
-      setCurrentLeafItemId(item.itemId);
-      const partId = activePart?.partId;
+      const partId = item.partId || playerUnits[item.unitIndex]?.partId || activePart?.partId || "";
+      programmaticScrollUntilRef.current = Date.now() + 900;
+      activePositionRef.current = {
+        unitIndex: item.unitIndex,
+        partId,
+        itemId: item.itemId,
+      };
+      setActiveTarget({
+        unitIndex: item.unitIndex,
+        partId: partId || null,
+        itemId: item.itemId,
+      });
       if (partId && item.itemId) {
         saveQueueRef.current?.setPosition({ partId, itemId: item.itemId }, true);
       }
       scrollQuestionItemIntoView(item.itemId, item.unitIndex);
     },
-    [activePart?.partId, scrollQuestionItemIntoView],
+    [activePart?.partId, playerUnits, scrollQuestionItemIntoView],
   );
 
   // Passive scroll listener to update active question ("Đang xem") while scrolling continuously
@@ -1381,8 +2191,8 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     if (
       typeof window === "undefined" ||
       attemptState?.state !== "IN_PROGRESS" ||
-      activePart?.state !== "OPEN" ||
-      units.length === 0
+      (!isFreeMode && activePart?.state !== "OPEN") ||
+      playerUnits.length === 0
     ) {
       return;
     }
@@ -1391,7 +2201,12 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
 
     const updateActiveOnScroll = () => {
       rafId = null;
-      if (Date.now() < programmaticScrollUntilRef.current) return;
+      if (
+        pendingRestoreScrollRef.current !== null ||
+        Date.now() < programmaticScrollUntilRef.current
+      ) {
+        return;
+      }
 
       const headerBottom = headerRef.current?.getBoundingClientRect().bottom ?? 84;
       const anchorY = headerBottom + 32;
@@ -1400,8 +2215,8 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       let chosenLeafId: string | null = null;
       let hasMeasurableRects = false;
 
-      for (let uIdx = 0; uIdx < units.length; uIdx++) {
-        const unit = units[uIdx]!;
+      outer: for (let uIdx = 0; uIdx < playerUnits.length; uIdx++) {
+        const unit = playerUnits[uIdx]!.unit;
         for (const leaf of unit.leafItems) {
           const leafId = leaf.itemId ?? "";
           const headingEl = leafId ? document.getElementById(`${leafId}-title`) : null;
@@ -1416,14 +2231,46 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
           if (chosenUnitIdx === null || rect.top <= anchorY) {
             chosenUnitIdx = uIdx;
             chosenLeafId = leafId || unit.id;
+          } else {
+            break outer;
           }
         }
       }
 
       if (!hasMeasurableRects || chosenUnitIdx === null) return;
-      setUnitIndex((prev) => (prev === chosenUnitIdx ? prev : chosenUnitIdx));
-      if (chosenLeafId) {
-        setCurrentLeafItemId((prev) => (prev === chosenLeafId ? prev : chosenLeafId));
+      const chosenEntry = playerUnits[chosenUnitIdx];
+      const chosenPartId = chosenEntry?.partId ?? "";
+      const resolvedLeafId =
+        chosenLeafId || chosenEntry?.unit.leafItems[0]?.itemId || chosenEntry?.unit.id || "";
+      const prevPos = activePositionRef.current;
+      const targetChanged =
+        chosenUnitIdx !== prevPos.unitIndex ||
+        chosenPartId !== prevPos.partId ||
+        resolvedLeafId !== prevPos.itemId;
+      const logicalPositionChanged =
+        chosenPartId !== prevPos.partId || resolvedLeafId !== prevPos.itemId;
+
+      if (!targetChanged) return;
+
+      activePositionRef.current = {
+        unitIndex: chosenUnitIdx,
+        partId: chosenPartId,
+        itemId: resolvedLeafId,
+      };
+      setActiveTarget({
+        unitIndex: chosenUnitIdx,
+        partId: chosenPartId || null,
+        itemId: resolvedLeafId || null,
+      });
+
+      if (
+        logicalPositionChanged &&
+        !isReadOnly &&
+        !isSessionClaimPending &&
+        chosenPartId &&
+        resolvedLeafId
+      ) {
+        saveQueueRef.current?.setPosition({ partId: chosenPartId, itemId: resolvedLeafId }, false);
       }
     };
 
@@ -1439,13 +2286,21 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, [activePart?.state, attemptState?.state, units]);
+  }, [
+    activePart?.state,
+    attemptState?.state,
+    isFreeMode,
+    isReadOnly,
+    isSessionClaimPending,
+    playerUnits,
+  ]);
 
   // Global keyboard shortcuts (AC-29)
   useEffect(() => {
     if (
       attemptState?.state !== "IN_PROGRESS" ||
-      activePart?.state !== "OPEN" ||
+      (!isFreeMode && activePart?.state !== "OPEN") ||
+      playerUnits.length === 0 ||
       finishDialogOpen ||
       submitDialogOpen ||
       sessionSnap.status === "takeover_required"
@@ -1468,14 +2323,14 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       }
 
       if (event.key === "ArrowRight" || event.key === "n" || event.key === "N") {
-        if (safeUnitIndex < units.length - 1) {
+        if (safeUnitIndex < playerUnits.length - 1) {
           event.preventDefault();
           goToUnit(safeUnitIndex + 1);
         }
         return;
       }
 
-      if (isReadOnly) return;
+      if (activeUnitReadOnly) return;
 
       if (event.key === "f" || event.key === "F") {
         const leaf =
@@ -1501,10 +2356,15 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         const option = orderedOptions[optionIdx];
         if (option?.id && activeUnit.id) {
           event.preventDefault();
-          recordAnswerUpdate(activeUnit.id, "SINGLE_CHOICE", {
-            type: "SINGLE_CHOICE",
-            optionId: option.id,
-          });
+          recordAnswerUpdate(
+            activeUnit.id,
+            "SINGLE_CHOICE",
+            {
+              type: "SINGLE_CHOICE",
+              optionId: option.id,
+            },
+            activeUnitEntry?.partId,
+          );
         }
       }
     };
@@ -1515,17 +2375,138 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     activeLeafItemId,
     activePart?.state,
     activeUnit,
+    activeUnitEntry?.partId,
+    activeUnitReadOnly,
     attemptState?.state,
     finishDialogOpen,
     goToUnit,
-    isReadOnly,
+    isFreeMode,
+    playerUnits.length,
     recordAnswerUpdate,
     safeUnitIndex,
     sessionSnap.status,
     submitDialogOpen,
     toggleItemFlag,
-    units.length,
   ]);
+
+  const patchPartChoiceState = useCallback(
+    (partId: string, patch: Partial<PartChoiceInteractionState>) => {
+      setChoiceStateByPart((prev) => ({
+        ...prev,
+        [partId]: { ...(prev[partId] ?? DEFAULT_PART_CHOICE_STATE), ...patch },
+      }));
+    },
+    [],
+  );
+
+  const handleConfirmPartChoice = useCallback(
+    async (
+      targetPartId: string | undefined,
+      optionCode: string,
+      selectedSubjects?: string[],
+    ) => {
+      const partId = targetPartId;
+      const sessionId = editSessionRef.current?.getSessionId();
+      if (!partId || !sessionId) return;
+
+      const targetSig = `${partId}:${optionCode}:${(selectedSubjects ?? []).join(",")}`;
+      if (!choiceIdempotencyRef.current || choiceIdempotencyRef.current.target !== targetSig) {
+        choiceIdempotencyRef.current = { target: targetSig, key: randomUuid() };
+      }
+
+      patchPartChoiceState(partId, { submitting: true, errorCode: null, busySec: null });
+
+      try {
+        await resolvedDepsRef.current.confirmPartChoiceFn(
+          attemptId,
+          partId,
+          sessionId,
+          choiceIdempotencyRef.current.key,
+          {
+            optionCode,
+            ...(selectedSubjects && selectedSubjects.length > 0 ? { subjectCodes: selectedSubjects } : {}),
+          },
+        );
+        await reloadServerState();
+      } catch (error) {
+        if (error instanceof ApiStatusError && error.status === 401) {
+          void handleAttemptUnauthorized();
+          return;
+        }
+        if (error instanceof ApiStatusError && error.status === 429) {
+          patchPartChoiceState(partId, {
+            busySec: error instanceof AttemptApiError ? (error.retryAfterSeconds ?? 5) : 5,
+            errorCode: "RATE_LIMITED",
+          });
+        } else if (error instanceof ApiStatusError) {
+          if (error.code === "ATTEMPT_SESSION_REVOKED") {
+            editSessionRef.current?.markEvicted();
+          } else if (
+            error.code === "CHOICE_WINDOW_CLOSED" ||
+            error.code === "CHOICE_LOCKED" ||
+            error.code === "PART_NOT_AWAITING" ||
+            error.code === "PART_GENERATING"
+          ) {
+            if (error.code === "CHOICE_WINDOW_CLOSED") {
+              setClosedEndReason("CHOICE_TIMEOUT");
+            }
+            void reloadServerState().catch(() => undefined);
+          }
+          patchPartChoiceState(partId, { errorCode: error.code ?? "generic" });
+        } else {
+          patchPartChoiceState(partId, { errorCode: "generic" });
+        }
+      } finally {
+        patchPartChoiceState(partId, { submitting: false });
+      }
+    },
+    [attemptId, handleAttemptUnauthorized, patchPartChoiceState, reloadServerState],
+  );
+
+  const handleRetryGeneration = useCallback(
+    async (targetPartId: string | undefined) => {
+      const partId = targetPartId;
+      const sessionId = editSessionRef.current?.getSessionId();
+      if (!partId || !sessionId) return;
+
+      patchPartChoiceState(partId, { retrying: true, errorCode: null, busySec: null });
+      try {
+        await resolvedDepsRef.current.retryPartGenerationFn(attemptId, partId, sessionId, randomUuid(), {});
+        await reloadServerState();
+      } catch (error) {
+        if (error instanceof ApiStatusError && error.status === 401) {
+          void handleAttemptUnauthorized();
+          return;
+        }
+        if (error instanceof ApiStatusError && error.status === 429) {
+          patchPartChoiceState(partId, {
+            busySec: error instanceof AttemptApiError ? (error.retryAfterSeconds ?? 5) : 5,
+            errorCode: "RATE_LIMITED",
+          });
+        } else if (error instanceof ApiStatusError) {
+          if (error.code === "ATTEMPT_SESSION_REVOKED") {
+            editSessionRef.current?.markEvicted();
+          } else if (
+            error.code === "CHOICE_WINDOW_CLOSED" ||
+            error.code === "CHOICE_LOCKED" ||
+            error.code === "PART_NOT_AWAITING" ||
+            error.code === "PART_GENERATING"
+          ) {
+            if (error.code === "CHOICE_WINDOW_CLOSED") {
+              setClosedEndReason("CHOICE_TIMEOUT");
+            }
+            void reloadServerState().catch(() => undefined);
+          }
+          patchPartChoiceState(partId, { errorCode: error.code ?? "generic" });
+        } else {
+          patchPartChoiceState(partId, { errorCode: "generic" });
+        }
+      } finally {
+        patchPartChoiceState(partId, { retrying: false });
+      }
+    },
+    [attemptId, handleAttemptUnauthorized, patchPartChoiceState, reloadServerState],
+  );
 
   if (loadPhase === "loading") {
     return (
@@ -1678,7 +2659,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
             try {
               const snap = await editSessionRef.current?.claim(true);
               if (snap?.status === "active") {
-                await reloadServerState();
+                await reloadServerState({ restorePosition: true });
               }
             } finally {
               setTakeoverPending(false);
@@ -1690,12 +2671,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   }
 
   const activePartLeaves = activePart ? getLeafItems(activePart.items) : [];
-  const finishMissingCount = activePartLeaves.filter(
-    (item) => classifyItemCompletion(item, getAnswer(item.itemId ?? "")) === "blank",
-  ).length;
-  const finishPartialCount = activePartLeaves.filter(
-    (item) => classifyItemCompletion(item, getAnswer(item.itemId ?? "")) === "partial",
-  ).length;
 
   const allLeafItems: AttemptItemView[] = [];
   const partBreakdown: SubmitPartBreakdownRow[] = [];
@@ -1703,6 +2678,10 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
   let totalEssayWords = 0;
   let hasAnyEssay = false;
   let hasUnsavedEssay = false;
+  let totalAnswered = 0;
+  let totalPartial = 0;
+  let totalBlank = 0;
+  let totalFlagged = 0;
 
   for (const part of parts) {
     const partLeaves = getLeafItems(part.items);
@@ -1716,8 +2695,17 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       const status = classifyItemCompletion(leaf, ans);
       if (status === "complete") {
         answeredInPart += 1;
+        totalAnswered += 1;
       } else {
         missingInPart += 1;
+        if (status === "partial") {
+          totalPartial += 1;
+        } else {
+          totalBlank += 1;
+        }
+      }
+      if (getFlagged(id)) {
+        totalFlagged += 1;
       }
 
       const essayStatus = getEssayLimitStatus(leaf, ans);
@@ -1748,14 +2736,16 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     }
   }
 
-  const totalAnswered = allLeafItems.filter(
-    (leaf) => classifyItemCompletion(leaf, getAnswer(leaf.itemId ?? "")) === "complete",
-  ).length;
-  const totalPartial = allLeafItems.filter(
-    (leaf) => classifyItemCompletion(leaf, getAnswer(leaf.itemId ?? "")) === "partial",
-  ).length;
-  const totalBlank = allLeafItems.length - totalAnswered - totalPartial;
-  const totalFlagged = allLeafItems.filter((leaf) => getFlagged(leaf.itemId ?? "")).length;
+  const finishMissingCount = isFreeMode
+    ? totalBlank
+    : activePartLeaves.filter(
+        (item) => classifyItemCompletion(item, getAnswer(item.itemId ?? "")) === "blank",
+      ).length;
+  const finishPartialCount = isFreeMode
+    ? totalPartial
+    : activePartLeaves.filter(
+        (item) => classifyItemCompletion(item, getAnswer(item.itemId ?? "")) === "partial",
+      ).length;
 
   const remainingMs =
     timerTick.deadlineKey === timerKey
@@ -1767,114 +2757,16 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       : t("timer.partRemaining", { ord: activePart?.ord ?? 1 });
   const durationParts = remainingMs !== null ? getClockDurationParts(remainingMs) : null;
   const isTimerUrgent = remainingMs !== null && remainingMs <= 60_000;
+  const isTimerExpired = remainingMs !== null && remainingMs <= 0;
 
-  const isFreeMode = attemptState.navigationMode === "FREE";
+  const hasPendingChoiceOrGeneratingPart = parts.some((p) => isChoiceOrGeneratingState(p.state));
   const canFinishPart =
     !isFreeMode &&
     activePart?.state === "OPEN" &&
     parts.some((p) => (p.ord ?? 0) > (activePart.ord ?? 0) && p.state !== "CLOSED" && p.state !== "SKIPPED");
   const canSubmitAttempt = isFreeMode
-    ? attemptState.state === "IN_PROGRESS" && activePart?.state === "OPEN"
+    ? attemptState.state === "IN_PROGRESS" && hasAnyOpenPart && !hasPendingChoiceOrGeneratingPart
     : activePart?.state === "OPEN" && !canFinishPart;
-
-  async function handleConfirmPartChoice(optionCode: string, selectedSubjects?: string[]) {
-    const partId = activePart?.partId;
-    const sessionId = editSessionRef.current?.getSessionId();
-    if (!partId || !sessionId) return;
-
-    const targetSig = `${partId}:${optionCode}:${(selectedSubjects ?? []).join(",")}`;
-    if (!choiceIdempotencyRef.current || choiceIdempotencyRef.current.target !== targetSig) {
-      choiceIdempotencyRef.current = { target: targetSig, key: randomUuid() };
-    }
-
-    setChoiceSubmitting(true);
-    setChoiceErrorCode(null);
-    setChoiceBusySec(null);
-
-    try {
-      await resolvedDepsRef.current.confirmPartChoiceFn(
-        attemptId,
-        partId,
-        sessionId,
-        choiceIdempotencyRef.current.key,
-        {
-          optionCode,
-          ...(selectedSubjects && selectedSubjects.length > 0 ? { subjectCodes: selectedSubjects } : {}),
-        },
-      );
-      await reloadServerState();
-    } catch (error) {
-      if (error instanceof ApiStatusError && error.status === 401) {
-        void handleAttemptUnauthorized();
-        return;
-      }
-      if (error instanceof ApiStatusError && error.status === 429) {
-        setChoiceBusySec(error instanceof AttemptApiError ? (error.retryAfterSeconds ?? 5) : 5);
-        setChoiceErrorCode("RATE_LIMITED");
-      } else if (error instanceof ApiStatusError) {
-        if (error.code === "ATTEMPT_SESSION_REVOKED") {
-          editSessionRef.current?.markEvicted();
-        } else if (
-          error.code === "CHOICE_WINDOW_CLOSED" ||
-          error.code === "CHOICE_LOCKED" ||
-          error.code === "PART_NOT_AWAITING" ||
-          error.code === "PART_GENERATING"
-        ) {
-          if (error.code === "CHOICE_WINDOW_CLOSED") {
-            setClosedEndReason("CHOICE_TIMEOUT");
-          }
-          void reloadServerState().catch(() => undefined);
-        }
-        setChoiceErrorCode(error.code ?? "generic");
-      } else {
-        setChoiceErrorCode("generic");
-      }
-    } finally {
-      setChoiceSubmitting(false);
-    }
-  }
-
-  async function handleRetryGeneration() {
-    const partId = activePart?.partId;
-    const sessionId = editSessionRef.current?.getSessionId();
-    if (!partId || !sessionId) return;
-
-    setChoiceRetrying(true);
-    setChoiceErrorCode(null);
-    setChoiceBusySec(null);
-    try {
-      await resolvedDepsRef.current.retryPartGenerationFn(attemptId, partId, sessionId, randomUuid(), {});
-      await reloadServerState();
-    } catch (error) {
-      if (error instanceof ApiStatusError && error.status === 401) {
-        void handleAttemptUnauthorized();
-        return;
-      }
-      if (error instanceof ApiStatusError && error.status === 429) {
-        setChoiceBusySec(error instanceof AttemptApiError ? (error.retryAfterSeconds ?? 5) : 5);
-        setChoiceErrorCode("RATE_LIMITED");
-      } else if (error instanceof ApiStatusError) {
-        if (error.code === "ATTEMPT_SESSION_REVOKED") {
-          editSessionRef.current?.markEvicted();
-        } else if (
-          error.code === "CHOICE_WINDOW_CLOSED" ||
-          error.code === "CHOICE_LOCKED" ||
-          error.code === "PART_NOT_AWAITING" ||
-          error.code === "PART_GENERATING"
-        ) {
-          if (error.code === "CHOICE_WINDOW_CLOSED") {
-            setClosedEndReason("CHOICE_TIMEOUT");
-          }
-          void reloadServerState().catch(() => undefined);
-        }
-        setChoiceErrorCode(error.code ?? "generic");
-      } else {
-        setChoiceErrorCode("generic");
-      }
-    } finally {
-      setChoiceRetrying(false);
-    }
-  }
 
   async function handleFinishPart() {
     setAudioStopSignal((n) => n + 1);
@@ -1900,8 +2792,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         setClosedFinishedAt({ attemptId, finishedAt: response.finishedAt });
       }
       await reloadServerState();
-      setUnitIndex(0);
-      setCurrentLeafItemId(null);
+      setActiveTarget({ unitIndex: 0, partId: null, itemId: null });
       setFinishDialogOpen(false);
       setFinishDialogStatus("idle");
     } catch (error) {
@@ -1987,11 +2878,6 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
     }
   }
 
-  const activeChoiceSpec =
-    afterStartChoices.find(
-      (c) => c.ord === activePart?.ord || (activePart?.partCode && c.partCode === activePart.partCode),
-    ) ?? null;
-
   const saveStatusReasonText =
     saveStatus.reason === "rate_limited"
       ? t("saveStatus.reasons.rate_limited", { seconds: saveStatus.retryAfterSeconds ?? 5 })
@@ -2008,27 +2894,20 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
           ? `${t("saveStatus.unsaved")} · ${saveStatusReasonText}`
           : t("saveStatus.unsaved");
 
-  let activeAudioClosedReason: AudioClosedReason | null = null;
+  let globalAudioClosedReason: AudioClosedReason | null = null;
   if (isEvicted || sessionSnap.status === "takeover_required") {
-    activeAudioClosedReason = "EVICTED";
-  } else if (closedEndReason === "TIME_UP" || (remainingMs !== null && remainingMs <= 0)) {
-    activeAudioClosedReason = "TIME_UP";
+    globalAudioClosedReason = "EVICTED";
+  } else if (closedEndReason === "TIME_UP" || isTimerExpired) {
+    globalAudioClosedReason = "TIME_UP";
   } else if (
     submitDialogStatus === "submitting" ||
     closedEndReason === "SUBMITTED" ||
     CLOSED_STATES.has(attemptState.state)
   ) {
-    activeAudioClosedReason = "SUBMITTED";
-  } else if (
-    finishDialogStatus === "submitting" ||
-    activePart?.state === "CLOSED" ||
-    activePart?.state === "SKIPPED"
-  ) {
-    activeAudioClosedReason = "PART_CLOSED";
+    globalAudioClosedReason = "SUBMITTED";
+  } else if (finishDialogStatus === "submitting") {
+    globalAudioClosedReason = "PART_CLOSED";
   }
-
-  // Đồng hồ về 0 thì khóa ngay, không chờ máy chủ đóng phần ở lần tải lại trạng thái.
-  const isMatchingLocked = isReadOnly || (remainingMs !== null && remainingMs <= 0);
 
   const stickyTopCss =
     measuredHeaderHeight > 0
@@ -2038,157 +2917,162 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
         : "5.25rem";
 
   const activePartChipLabel = activePart
-    ? choiceTitleMap[activePart.ord ?? 0]?.name?.trim() ||
-      activePart.partName?.trim() ||
-      activePart.partCode?.trim() ||
-      `#${activePart.ord ?? 1}`
+    ? resolvePartDisplayName(activePart, choiceTitleMap, 0)
     : null;
 
+  const attachmentsLabel = t("player.attachmentsLabel");
+
   function renderUnitCard(unit: SegmentedQuestionUnit, uIdx: number) {
-    const attachments = unitAttachmentsByIndex[uIdx] ?? [];
-    const hasEssayInUnit = unitHasEssay(unit);
+    const entry = playerUnits[uIdx];
+    const partId = entry?.partId ?? activePart?.partId ?? "";
+    const partReadOnly = entry ? entry.partReadOnly : isReadOnly;
+    // Đồng hồ về 0 thì khóa ngay, không chờ máy chủ đóng phần ở lần tải lại trạng thái.
+    const partMatchingLocked = partReadOnly || isTimerExpired;
+    const partState = entry?.part.state;
+    const unitAudioClosedReason: AudioClosedReason | null =
+      globalAudioClosedReason ??
+      (partState === "CLOSED" || partState === "SKIPPED" ? "PART_CLOSED" : null);
 
     return (
-      <div
+      <AttemptUnitCard
         key={unit.id}
-        id={`attempt-unit-${uIdx}`}
-        data-attempt-unit=""
-        data-unit-index={uIdx}
-        className="rounded-2xl border border-border bg-surface p-4 shadow-xs scroll-mt-[calc(var(--attempt-sticky-top,5.5rem)+0.5rem)] [&_section]:scroll-mt-[calc(var(--attempt-sticky-top,5.5rem)+0.5rem)] sm:p-5"
-      >
-        {attachments.length > 0 ? (
-          <div
-            aria-label={t("player.attachmentsLabel")}
-            className="mb-4 space-y-2 rounded-xl border border-border bg-subtle p-3.5"
-          >
-            {attachments.map((att, idx) => {
-              const safeUrl = att.url;
-              if (!safeUrl) return null;
-              if (isAudioMime(att.mime)) {
-                const resolvedAssetId = att.assetId || extractAttemptAssetId(safeUrl);
-                const adapter = resolvedAssetId ? audioAdaptersByAsset[resolvedAssetId] : undefined;
-                if (!resolvedAssetId || !adapter) return null;
-                const initialAudioState =
-                  audioSnapshotsByAsset[resolvedAssetId] ??
-                  toAudioPlaybackSnapshot(undefined, maxAudioPlays);
-                return (
-                  <AttemptAudioPlayer
-                    key={`${resolvedAssetId}:${sessionSnap.sessionId ?? "pending"}`}
-                    assetId={resolvedAssetId}
-                    fileName={att.fileName}
-                    initialState={initialAudioState}
-                    maxPlays={maxAudioPlays}
-                    adapter={adapter}
-                    disabled={isReadOnly || isSessionClaimPending || !sessionSnap.sessionId}
-                    initializing={isSessionClaimPending}
-                    closedReason={activeAudioClosedReason}
-                    stopSignal={audioStopSignal}
-                    isOnline={saveStatus.isOnline}
-                    onStateChange={(snap) =>
-                      setAudioSnapshotsByAsset((prev) => ({
-                        ...prev,
-                        [resolvedAssetId]: snap,
-                      }))
-                    }
-                    onClosed={(reason) => {
-                      if (reason === "TIME_UP") {
-                        setClosedEndReason("TIME_UP");
-                      }
-                      void reloadServerStateRef.current().catch(() => undefined);
-                    }}
-                    onSessionRevoked={() => {
-                      setAudioStopSignal((n) => n + 1);
-                      editSessionRef.current?.markEvicted();
-                    }}
-                    onUnauthorized={() => void handleAttemptUnauthorizedRef.current()}
-                  />
-                );
-              }
-              return (
-                <a
-                  key={att.assetId ?? idx}
-                  href={safeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={cn(
-                    "inline-flex items-center gap-2 text-caption font-medium text-primary-text hover:underline",
-                    focusRing,
-                  )}
-                >
-                  <FileText className="size-4 shrink-0" aria-hidden="true" />
-                  <span>{att.fileName ?? safeUrl}</span>
-                </a>
-              );
-            })}
-          </div>
-        ) : null}
-
-        {unit.kind === "QUESTION_SET" ? (
-          <Question
-            mode="answer"
-            question={unit.kitQuestion}
-            blankNumbers={unit.blankNumbers}
-            value={buildQuestionSetKitValue(unit.childItems, getAnswer)}
-            flaggedIds={Object.fromEntries(
-              unit.childItems
-                .map((child) => child.itemId)
-                .filter((id): id is string => Boolean(id))
-                .map((id) => [id, getFlagged(id)]),
-            )}
-            onToggleChildFlag={toggleItemFlag}
-            matchUi={MATCHING_UI}
-            locked={isMatchingLocked}
-            scoring={attemptState?.scoringPresentation}
-            renderEditor={
-              hasEssayInUnit
-                ? (props) => <LazyEssayEditor {...props} readOnly={isReadOnly || props.readOnly} />
-                : undefined
-            }
-            onChange={(nextValue) => {
-              if (!nextValue || typeof nextValue !== "object" || !("children" in nextValue)) {
-                return;
-              }
-              const childMap = nextValue.children ?? {};
-              for (const child of unit.childItems) {
-                const cid = child.itemId;
-                const cType = child.questionType;
-                if (!cid || !cType || cType === "QUESTION_SET") continue;
-                const nextKitChild = childMap[cid];
-                const nextApiAns = toApiAnswer(cType, nextKitChild);
-                const prevApiAns = getAnswer(cid);
-                if (JSON.stringify(prevApiAns) !== JSON.stringify(nextApiAns)) {
-                  recordAnswerUpdate(cid, cType, nextApiAns);
-                }
-              }
-            }}
-          >
-            {unit.childKitQuestions}
-          </Question>
-        ) : (
-          <Question
-            mode="answer"
-            question={unit.kitQuestion}
-            value={toKitAnswer(getAnswer(unit.id))}
-            flagged={getFlagged(unit.id)}
-            onToggleFlag={() => toggleItemFlag(unit.id)}
-            matchUi={MATCHING_UI}
-            locked={isMatchingLocked}
-            scoring={attemptState?.scoringPresentation}
-            renderEditor={
-              hasEssayInUnit
-                ? (props) => <LazyEssayEditor {...props} readOnly={isReadOnly || props.readOnly} />
-                : undefined
-            }
-            onChange={(nextValue) => {
-              const qType = unit.parentItem.questionType;
-              if (!qType || qType === "QUESTION_SET") return;
-              recordAnswerUpdate(unit.id, qType, toApiAnswer(qType, nextValue));
-            }}
-          />
-        )}
-      </div>
+        unit={unit}
+        unitIndex={uIdx}
+        partId={partId}
+        attachments={unitAttachmentsByIndex[uIdx] ?? []}
+        attachmentsLabel={attachmentsLabel}
+        answersByItem={answersByItem}
+        flagsByItem={flagsByItem}
+        audioAdaptersByAsset={audioAdaptersByAsset}
+        audioSnapshotsByAsset={audioSnapshotsByAsset}
+        maxAudioPlays={maxAudioPlays}
+        sessionId={activeSessionId}
+        isSessionClaimPending={isSessionClaimPending}
+        isReadOnly={partReadOnly}
+        isMatchingLocked={partMatchingLocked}
+        audioClosedReason={unitAudioClosedReason}
+        audioStopSignal={audioStopSignal}
+        isOnline={saveStatus.isOnline}
+        scoring={attemptState?.scoringPresentation}
+        onRecordAnswer={recordAnswerUpdate}
+        onToggleFlag={toggleItemFlag}
+        onAudioStateChange={handleAudioStateChange}
+        onAudioClosed={handleAudioClosed}
+        onAudioSessionRevoked={handleAudioSessionRevoked}
+        onAudioUnauthorized={handleAudioUnauthorized}
+      />
     );
   }
+
+  function renderPartChoiceCard(part: AttemptPartStateView) {
+    const partKey = part.partId ?? String(part.ord ?? 0);
+    const choiceSpec =
+      afterStartChoices.find(
+        (c) => c.ord === part.ord || (part.partCode && c.partCode === part.partCode),
+      ) ?? null;
+    const partChoiceState = choiceStateByPart[partKey] ?? DEFAULT_PART_CHOICE_STATE;
+
+    return (
+      <PartChoiceView
+        key={`choice-${partKey}`}
+        part={part}
+        afterStartChoice={choiceSpec}
+        locale={locale}
+        serverClock={serverClock ?? createServerClockAnchor(attemptState!.serverNow)}
+        errorCode={partChoiceState.errorCode}
+        busyRetryAfterSec={partChoiceState.busySec}
+        isSubmitting={partChoiceState.submitting}
+        isRetrying={partChoiceState.retrying}
+        readOnly={isSessionLocked}
+        onConfirmChoice={(optionCode, selectedSubjects) =>
+          handleConfirmPartChoice(part.partId, optionCode, selectedSubjects)
+        }
+        onRetryGeneration={() => handleRetryGeneration(part.partId)}
+      />
+    );
+  }
+
+  function renderPartUnitsContent(section: PartSectionModel, nestedHeadingLevel: 2 | 3) {
+    if (section.segmentUnitGroups.length > 0) {
+      return section.segmentUnitGroups.map((group) =>
+        group.segment ? (
+          <section
+            key={`${section.partOrd}-${group.key}`}
+            data-segment-group={group.segment.code ?? ""}
+            className="flex flex-col gap-4 rounded-2xl border border-border bg-subtle/45 p-3.5 sm:p-4"
+          >
+            <SegmentHeader
+              segment={group.segment}
+              headingLevel={nestedHeadingLevel}
+              isSegmentStart={true}
+              positionOffset={group.positionOffset}
+            />
+            {group.units.map(({ unit, unitIndex: uIdx }) => renderUnitCard(unit, uIdx))}
+          </section>
+        ) : (
+          group.units.map(({ unit, unitIndex: uIdx }) => renderUnitCard(unit, uIdx))
+        ),
+      );
+    }
+
+    if (section.subjectUnitGroups.length > 0) {
+      const SubjectHeading = nestedHeadingLevel === 3 ? "h3" : "h2";
+      return section.subjectUnitGroups.map((group, groupIdx) => {
+        const headingId = `attempt-subject-${section.partOrd}-${group.subjectCode}-${groupIdx}`;
+        return (
+          <section
+            key={`${section.partOrd}-${group.key}`}
+            data-subject-group={group.subjectCode}
+            aria-labelledby={headingId}
+            className="flex flex-col gap-4 rounded-2xl border border-border-primary/80 bg-primary-50/25 p-3.5 sm:p-5"
+          >
+            <div
+              data-subject-header={group.subjectCode}
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface px-4 py-3 shadow-xs"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="h-5 w-1 shrink-0 rounded-full bg-primary-600"
+                />
+                <SubjectHeading
+                  id={headingId}
+                  {...(group.isExamContent ? { "data-exam-content": "" } : {})}
+                  className="min-w-0 text-title font-bold text-text"
+                >
+                  {group.headingTitle}
+                </SubjectHeading>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-caption font-medium text-text-secondary tabular-nums">
+                <span className="inline-flex h-6 items-center rounded-full border border-border bg-subtle px-2.5">
+                  {t("subjects.range", {
+                    from: group.fromDisplayNo,
+                    to: group.toDisplayNo,
+                  })}
+                </span>
+                <span className="inline-flex h-6 items-center rounded-full border border-border bg-subtle px-2.5">
+                  {t("subjects.questionCount", { count: group.questionCount })}
+                </span>
+              </div>
+            </div>
+
+            {group.units.map(({ unit, unitIndex: uIdx }) => renderUnitCard(unit, uIdx))}
+          </section>
+        );
+      });
+    }
+
+    return section.units.map(({ unit, unitIndex: uIdx }) => renderUnitCard(unit, uIdx));
+  }
+
+  const visibleFreeSections = isFreeMode
+    ? partSections.filter((s) => s.units.length > 0 || s.isChoiceOrGenerating)
+    : [];
+  const hasVisibleFreeChoiceSection = visibleFreeSections.some((s) => s.isChoiceOrGenerating);
+  const outerFieldsetDisabled = isFreeMode
+    ? isSessionLocked || (!hasAnyOpenPart && !hasVisibleFreeChoiceSection)
+    : isReadOnly;
 
   return (
     <div
@@ -2342,41 +3226,13 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
             </div>
           </div>
 
-          {!isHeaderCollapsed ? (
+          {!isHeaderCollapsed && !isFreeMode ? (
             <div className="order-3 w-full min-w-0">
-            <PartNavigation
-              parts={parts}
-              currentPartOrd={activePart?.ord ?? null}
-              navigationMode={attemptState.navigationMode ?? "SEQUENTIAL"}
-              choiceMap={choiceTitleMap}
-              disabled={isSessionLocked}
-              onSelectPart={(ord) => {
-                setSelectedPartOrd(ord);
-                setUnitIndex(0);
-                setCurrentLeafItemId(null);
-                const targetPart = parts.find((p) => p.ord === ord);
-                const targetUnits = targetPart
-                  ? buildSegmentedQuestionUnits(
-                      targetPart.items,
-                      attemptId,
-                      targetPart.displaySegments,
-                    )
-                  : [];
-                const targetItemId = targetUnits[0]?.leafItems[0]?.itemId ?? targetUnits[0]?.id;
-                if (targetPart?.partId && targetItemId) {
-                  const hadDirtyItems = (saveQueueRef.current?.getDirtyItemIds().length ?? 0) > 0;
-                  saveQueueRef.current?.setPosition(
-                    { partId: targetPart.partId, itemId: targetItemId },
-                    true,
-                  );
-                  if (!hadDirtyItems) {
-                    void saveQueueRef.current?.flushNow();
-                  }
-                } else if (saveQueueRef.current && saveQueueRef.current.getDirtyItemIds().length > 0) {
-                  void saveQueueRef.current.flushNow();
-                }
-              }}
-            />
+              <PartNavigation
+                parts={parts}
+                currentPartOrd={activePart?.ord ?? null}
+                choiceMap={choiceTitleMap}
+              />
             </div>
           ) : null}
         </div>
@@ -2407,113 +3263,135 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       </header>
 
       <main className="mx-auto flex w-full flex-1 flex-col gap-6 px-4 py-4 lg:py-5 min-[1440px]:max-w-[1464px] min-[1440px]:px-6">
-        {activePart && isChoiceOrGeneratingState(activePart.state) ? (
-          <PartChoiceView
-            part={activePart}
-            afterStartChoice={activeChoiceSpec}
-            locale={locale}
-            serverClock={serverClock ?? createServerClockAnchor(attemptState.serverNow)}
-            errorCode={choiceErrorCode}
-            busyRetryAfterSec={choiceBusySec}
-            isSubmitting={choiceSubmitting}
-            isRetrying={choiceRetrying}
-            readOnly={isSessionLocked}
-            onConfirmChoice={handleConfirmPartChoice}
-            onRetryGeneration={handleRetryGeneration}
-          />
-        ) : units.length > 0 ? (
+        {!isFreeMode ? (
+          activePart && isChoiceOrGeneratingState(activePart.state) ? (
+            renderPartChoiceCard(activePart)
+          ) : playerUnits.length > 0 && partSections[0] ? (
+            <QuestionNav
+              items={navItems}
+              segments={navSegmentsConfig.segments}
+              segmentsAreExamContent={navSegmentsConfig.segmentsAreExamContent}
+              examContentSegmentCodes={navSegmentsConfig.examContentSegmentCodes}
+              currentUnitIndex={safeUnitIndex}
+              totalUnits={playerUnits.length}
+              currentDisplayNumber={activeLeafDisplayNo}
+              totalDisplayItems={navItems.length}
+              onSelectUnit={handleSelectUnitFallback}
+              onSelectItem={handleSelectNavItem}
+              controlsBarContainer={questionBarSlot}
+              footer={<p className="text-caption text-text-muted">{t("player.shortcutHint")}</p>}
+            >
+              <fieldset
+                key={activePart?.partId ?? activePart?.ord ?? "part"}
+                disabled={outerFieldsetDisabled}
+                aria-disabled={outerFieldsetDisabled || undefined}
+                data-attempt-question-fieldset=""
+                className="motion-safe:animate-content-in flex min-w-0 flex-col gap-5"
+              >
+                {renderPartUnitsContent(partSections[0], 2)}
+              </fieldset>
+            </QuestionNav>
+          ) : (
+            <div className="rounded-2xl border border-border bg-surface p-8 text-center text-body text-text-muted">
+              {t("player.noActiveQuestion")}
+            </div>
+          )
+        ) : playerUnits.length === 0 ? (
+          hasVisibleFreeChoiceSection ? (
+            <div className="flex flex-col gap-6">
+              {visibleFreeSections
+                .filter((s) => s.isChoiceOrGenerating)
+                .map((s) => renderPartChoiceCard(s.part))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-border bg-surface p-8 text-center text-body text-text-muted">
+              {t("player.noActiveQuestion")}
+            </div>
+          )
+        ) : (
           <QuestionNav
             items={navItems}
             segments={navSegmentsConfig.segments}
             segmentsAreExamContent={navSegmentsConfig.segmentsAreExamContent}
             examContentSegmentCodes={navSegmentsConfig.examContentSegmentCodes}
             currentUnitIndex={safeUnitIndex}
-            totalUnits={units.length}
+            totalUnits={playerUnits.length}
             currentDisplayNumber={activeLeafDisplayNo}
             totalDisplayItems={navItems.length}
-            onSelectUnit={(nextUnitIdx) => setUnitIndex(nextUnitIdx)}
+            onSelectUnit={handleSelectUnitFallback}
             onSelectItem={handleSelectNavItem}
             controlsBarContainer={questionBarSlot}
             footer={<p className="text-caption text-text-muted">{t("player.shortcutHint")}</p>}
           >
             <fieldset
-              key={activePart?.partId ?? activePart?.ord ?? "part"}
-              disabled={isReadOnly}
-              aria-disabled={isReadOnly || undefined}
+              key="free-all-parts"
+              disabled={outerFieldsetDisabled}
+              aria-disabled={outerFieldsetDisabled || undefined}
               data-attempt-question-fieldset=""
               className="motion-safe:animate-content-in flex min-w-0 flex-col gap-5"
             >
-              {segmentUnitGroups.length > 0
-                ? segmentUnitGroups.map((group) =>
-                    group.segment ? (
+              {!showMultiPartSections && partSections[0]
+                ? renderPartUnitsContent(partSections[0], 2)
+                : visibleFreeSections.map((section) => {
+                    if (section.isChoiceOrGenerating) {
+                      return (
+                        <div
+                          key={section.partId || section.partOrd}
+                          data-part-group={section.part.partCode || String(section.partOrd)}
+                          data-part-ord={section.partOrd}
+                        >
+                          {renderPartChoiceCard(section.part)}
+                        </div>
+                      );
+                    }
+
+                    const partHeadingId = `attempt-part-${section.partOrd}`;
+                    const partHeaderSegment: AttemptDisplaySegmentView = {
+                      code: section.part.partCode ?? String(section.partOrd),
+                      name: section.partLabel,
+                      fromPosition: section.fromDisplayNo ?? undefined,
+                      toPosition: section.toDisplayNo ?? undefined,
+                      maxPoints: section.part.maxPoints,
+                    };
+                    const partStatusLabel =
+                      section.part.state && section.part.state !== "OPEN"
+                        ? t(`parts.states.${normalizePartStatusKey(section.part.state)}`)
+                        : undefined;
+                    const needsInnerReadOnlyFieldset = section.isReadOnly && !outerFieldsetDisabled;
+                    const body = renderPartUnitsContent(section, 3);
+
+                    return (
                       <section
-                        key={group.key}
-                        data-segment-group={group.segment.code ?? ""}
+                        key={section.partId || section.partOrd}
+                        data-part-group={section.part.partCode || String(section.partOrd)}
+                        data-part-ord={section.partOrd}
+                        aria-labelledby={partHeadingId}
                         className="flex flex-col gap-4 rounded-2xl border border-border bg-subtle/45 p-3.5 sm:p-4"
                       >
                         <SegmentHeader
-                          segment={group.segment}
-                          isSegmentStart={true}
-                          positionOffset={group.positionOffset}
+                          variant="part"
+                          partOrd={section.partOrd}
+                          headingId={partHeadingId}
+                          segment={partHeaderSegment}
+                          questionCount={section.questionCount}
+                          statusLabel={partStatusLabel}
                         />
-                        {group.units.map(({ unit, unitIndex: uIdx }) => renderUnitCard(unit, uIdx))}
-                      </section>
-                    ) : (
-                      group.units.map(({ unit, unitIndex: uIdx }) => renderUnitCard(unit, uIdx))
-                    ),
-                  )
-                : subjectUnitGroups.length > 0
-                  ? subjectUnitGroups.map((group, groupIdx) => {
-                      const headingId = `attempt-subject-${group.subjectCode}-${groupIdx}`;
-                      return (
-                        <section
-                          key={group.key}
-                          data-subject-group={group.subjectCode}
-                          aria-labelledby={headingId}
-                          className="flex flex-col gap-4 rounded-2xl border border-border-primary/80 bg-primary-50/25 p-3.5 sm:p-5"
-                        >
-                          <div
-                            data-subject-header={group.subjectCode}
-                            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface px-4 py-3 shadow-xs"
+                        {needsInnerReadOnlyFieldset ? (
+                          <fieldset
+                            disabled
+                            aria-disabled="true"
+                            className="flex min-w-0 flex-col gap-4"
                           >
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <span
-                                aria-hidden="true"
-                                className="h-5 w-1 shrink-0 rounded-full bg-primary-600"
-                              />
-                              <h2
-                                id={headingId}
-                                {...(group.isExamContent ? { "data-exam-content": "" } : {})}
-                                className="min-w-0 text-title font-bold text-text"
-                              >
-                                {group.headingTitle}
-                              </h2>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2 text-caption font-medium text-text-secondary tabular-nums">
-                              <span className="inline-flex h-6 items-center rounded-full border border-border bg-subtle px-2.5">
-                                {t("subjects.range", {
-                                  from: group.fromDisplayNo,
-                                  to: group.toDisplayNo,
-                                })}
-                              </span>
-                              <span className="inline-flex h-6 items-center rounded-full border border-border bg-subtle px-2.5">
-                                {t("subjects.questionCount", { count: group.questionCount })}
-                              </span>
-                            </div>
-                          </div>
-
-                          {group.units.map(({ unit, unitIndex: uIdx }) => renderUnitCard(unit, uIdx))}
-                        </section>
-                      );
-                    })
-                  : units.map((unit, uIdx) => renderUnitCard(unit, uIdx))}
+                            {body}
+                          </fieldset>
+                        ) : (
+                          body
+                        )}
+                      </section>
+                    );
+                  })}
             </fieldset>
           </QuestionNav>
-        ) : (
-          <div className="rounded-2xl border border-border bg-surface p-8 text-center text-body text-text-muted">
-            {t("player.noActiveQuestion")}
-          </div>
         )}
       </main>
 
@@ -2530,7 +3408,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
           try {
             const snap = await editSessionRef.current?.claim(true);
             if (snap?.status === "active") {
-              await reloadServerState();
+              await reloadServerState({ restorePosition: true });
             }
           } finally {
             setTakeoverPending(false);
@@ -2556,7 +3434,7 @@ export function AttemptPlayer({ attemptId, userId, session = null, deps = EMPTY_
       />
 
       <SubmitConfirmDialog
-        open={submitDialogOpen && sessionSnap.status !== "takeover_required"}
+        open={submitDialogOpen && canSubmitAttempt && sessionSnap.status !== "takeover_required"}
         onOpenChange={setSubmitDialogOpen}
         answeredCount={totalAnswered}
         partialCount={totalPartial}
