@@ -6606,6 +6606,15 @@
           "notEnoughData" : {
             "$ref" : "#/components/schemas/NotEnoughDataNote"
           },
+          "preliminary" : {
+            "type" : "boolean"
+          },
+          "preliminaryNotes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PreliminaryNote"
+            },
+            "type" : "array"
+          },
           "priorities" : {
             "items" : {
               "$ref" : "#/components/schemas/PriorityItem"
@@ -17671,6 +17680,36 @@
             "maximum" : 100,
             "minimum" : -100,
             "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "PreliminaryNote" : {
+        "properties" : {
+          "evidence" : {
+            "type" : "string"
+          },
+          "focus" : {
+            "type" : "string"
+          },
+          "group" : {
+            "type" : "string"
+          },
+          "nextAction" : {
+            "type" : "string"
+          },
+          "observation" : {
+            "type" : "string"
+          },
+          "targetId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "targetKind" : {
+            "type" : "string"
+          },
+          "targetName" : {
+            "type" : "string"
           }
         },
         "type" : "object"

@@ -216,7 +216,7 @@ public final class CommentarySchemaValidator {
             return new ParseResult.Invalid<>("trend is required when stability or trend is evaluated");
         }
 
-        CommentaryOutput output = new CommentaryOutput(summary, priorities, strengths, notEnoughData, trend);
+        CommentaryOutput output = new CommentaryOutput(summary, priorities, strengths, notEnoughData, trend, null, null);
         if (!ContentGuard.isSafeContent(output.toContentMap())) {
             return new ParseResult.Invalid<>("unsafe content detected");
         }
