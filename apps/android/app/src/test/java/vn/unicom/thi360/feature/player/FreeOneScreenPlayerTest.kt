@@ -1,5 +1,8 @@
 package vn.unicom.thi360.feature.player
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
@@ -8,6 +11,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import java.math.BigDecimal
 import java.nio.file.Files
 import java.time.OffsetDateTime
@@ -403,6 +408,68 @@ class FreeOneScreenPlayerTest {
         assertEquals(3, ui.partTabs.size)
         assertEquals(2, ui.allGridCells.size)
         assertEquals(PlayerTopAction.FinishPart(parts[0].partId!!), ui.topAction)
+    }
+
+    @Test
+    fun sequentialNextPartStartsAtTopAfterDeepScrollInPreviousPart() {
+        val base = PlayerTestFixtures.attemptState("in-progress-shared")
+        fun longPart(ord: Int, state: AttemptPartStateView.State) = AttemptPartStateView(
+            partId = UUID.randomUUID(),
+            ord = ord,
+            partName = "Phần $ord",
+            state = state,
+            questionCount = 15,
+            items = (1..15).map { no -> leafItem((ord - 1) * 15 + no, "seq-p$ord-q$no") },
+        )
+        val p1 = longPart(1, AttemptPartStateView.State.OPEN)
+        val p2 = longPart(2, AttemptPartStateView.State.PENDING)
+        val part1Attempt = PlayerTestFixtures.withFutureDeadlines(
+            base.copy(
+                navigationMode = AttemptStateResponse.NavigationMode.SEQUENTIAL,
+                timing = AttemptStateResponse.Timing.PER_PART,
+                parts = listOf(p1, p2),
+            ),
+        )
+        val p1FirstLeaf = p1.items!!.first().itemId!!
+        val p2FirstLeaf = p2.items!!.first().itemId!!
+
+        var engineState by mutableStateOf(PlayerTestFixtures.activeEngineState(part1Attempt))
+        composeRule.setContent {
+            PlayerTestTheme {
+                PlayerScreen(
+                    attemptId = part1Attempt.attemptId.toString(),
+                    engineState = engineState,
+                    localUi = PlayerLocalUi(),
+                    onVisibleItemChanged = { partId, itemId ->
+                        engineState = engineState.copy(position = EnginePosition(partId, itemId))
+                    },
+                )
+            }
+        }
+
+        repeat(4) {
+            composeRule.onNodeWithTag(PlayerTestTags.CONTENT_LIST).performTouchInput {
+                swipeUp(startY = bottom * 0.85f, endY = top + 40f, durationMillis = 150L)
+            }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag(PlayerTestTags.contentItem(p1FirstLeaf.toString())).assertDoesNotExist()
+
+        // Part 1 closes; the reloaded snapshot opens Part 2 at its first question on the same composition.
+        val part2Attempt = PlayerTestFixtures.withFutureDeadlines(
+            part1Attempt.copy(
+                parts = listOf(
+                    p1.copy(state = AttemptPartStateView.State.CLOSED),
+                    p2.copy(state = AttemptPartStateView.State.OPEN),
+                ),
+            ),
+        )
+        val part2Position = EnginePosition(p2.partId!!, p2FirstLeaf)
+        engineState = PlayerTestFixtures.activeEngineState(part2Attempt, positionOverride = part2Position)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(PlayerTestTags.contentItem(p2FirstLeaf.toString())).assertIsDisplayed()
+        assertEquals(part2Position, engineState.position)
     }
 
     @Test

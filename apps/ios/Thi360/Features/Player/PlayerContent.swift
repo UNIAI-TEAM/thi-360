@@ -386,8 +386,9 @@ struct PlayerContent: View {
             }) {
                 let unitKey = rows[unitIdx].id
                 let scrollIdx = includePrecedingHeaders(for: unitIdx)
+                // Row 0 is a real target: SEQUENTIAL keeps this scroll view when the next part opens.
                 if scrollIdx == 0 && unitKey == preferredItemId {
-                    return nil
+                    return PlayerRestoreTarget(rowId: rows[0].id, leafItemId: nil)
                 }
                 return PlayerRestoreTarget(
                     rowId: unitKey,
@@ -406,9 +407,6 @@ struct PlayerContent: View {
                 }
             }) {
                 let scrollIdx = includePrecedingHeaders(for: panelIdx)
-                if scrollIdx == 0 {
-                    return nil
-                }
                 return PlayerRestoreTarget(rowId: rows[scrollIdx].id, leafItemId: nil)
             }
             if let firstUnitIdx = rows.firstIndex(where: { row in
@@ -418,9 +416,6 @@ struct PlayerContent: View {
                 return false
             }) {
                 let scrollIdx = includePrecedingHeaders(for: firstUnitIdx)
-                if scrollIdx == 0 {
-                    return nil
-                }
                 return PlayerRestoreTarget(rowId: rows[scrollIdx].id, leafItemId: nil)
             }
             if let headerIdx = rows.firstIndex(where: { row in
@@ -429,9 +424,6 @@ struct PlayerContent: View {
                 }
                 return false
             }) {
-                if headerIdx == 0 {
-                    return nil
-                }
                 return PlayerRestoreTarget(rowId: rows[headerIdx].id, leafItemId: nil)
             }
         }

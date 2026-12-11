@@ -395,7 +395,8 @@ internal fun PlayerContent(
             position = positionProvider(),
             fallbackItemId = currentItemIdProvider(),
         )
-        if (scrollIdx != null && scrollIdx > 0) {
+        // Index 0 is a real target: SEQUENTIAL reuses this list state when the next part opens.
+        if (scrollIdx != null) {
             programmaticScrollDepth += 1
             try {
                 listState.scrollToItem(scrollIdx)

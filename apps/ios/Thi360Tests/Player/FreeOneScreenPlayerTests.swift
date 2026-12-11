@@ -361,6 +361,57 @@ final class FreeOneScreenPlayerTests: XCTestCase {
         XCTAssertFalse(fakePlayback.isPlaying, "Switching active part in SEQUENTIAL mode must stop previous part audio")
     }
 
+    func testSequentialNextPartRestoreTargetsTopRowSoPreviousPartScrollIsNotKept() async throws {
+        let harness = try PlayerTestHarness(initialStateVariant: "in-progress-per-part")
+        defer { harness.dispose() }
+        await harness.settle()
+        XCTAssertEqual(harness.engine.state.position?.partId, harness.server.partId(at: 0))
+
+        // Part 1 closes; the reloaded snapshot opens Part 2 on the same PlayerContent (scope key changes).
+        harness.server.mutateState { json in
+            if var parts = json["parts"] as? [[String: Any]], parts.count >= 2 {
+                let templateItem = (parts[0]["items"] as? [[String: Any]])?.first ?? [:]
+                parts[0]["state"] = "CLOSED"
+                parts[1]["state"] = "OPEN"
+                parts[1]["items"] = (1...8).map { no -> [String: Any] in
+                    var copy = templateItem
+                    copy["itemId"] = "seq-p2-q\(no)"
+                    copy["displayNo"] = no
+                    copy["parentItemId"] = NSNull()
+                    copy["questionType"] = "SHORT_ANSWER"
+                    copy["questionBody"] = ["type": "SHORT_ANSWER"]
+                    copy["answer"] = NSNull()
+                    copy["answerSeq"] = 0
+                    return copy
+                }
+                parts[1]["questionCount"] = 8
+                json["parts"] = parts
+            }
+        }
+        harness.engine.refresh()
+        await harness.settle()
+        let part2Id = harness.server.partId(at: 1)
+        XCTAssertEqual(harness.engine.state.position, Position(partId: part2Id, itemId: "seq-p2-q1"))
+
+        let ui = PlayerUI.make(
+            state: harness.engine.state,
+            layout: .compact,
+            local: PlayerLocalUI(),
+            bodies: harness.bodyStore.bodies(for: harness.attemptId)
+        )
+        XCTAssertFalse(ui.isFreeMultiPart)
+        let rows = PlayerContent.buildContentRows(from: ui.unitGroups)
+        XCTAssertFalse(rows.isEmpty)
+        // A nil target would leave the scroll offset from Part 1 in place.
+        let target = PlayerContent.resolveRestoreTarget(
+            rows: rows,
+            position: ui.savedPosition,
+            fallbackItemId: ui.currentItemId,
+            firstGridItemId: ui.allGridCells.first?.itemId
+        )
+        XCTAssertEqual(target, PlayerRestoreTarget(rowId: rows[0].id, leafItemId: nil))
+    }
+
     func testInlinePanelPositionTrackingRestoreAndTransitionChoiceToGeneratingToOpen() async throws {
         let part1Id = "00000000-0000-7000-8000-00000000b101"
         let part2Id = "00000000-0000-7000-8000-00000000b102"
