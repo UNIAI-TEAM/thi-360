@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, cn, ConfirmDialog, EmptyState, LiveStatus, notify, Skeleton, StickyBar } from "@thi360/ui";
+import { Button, Card, cn, ConfirmDialog, EmptyState, LiveStatus, notify, Skeleton } from "@thi360/ui";
 import { ArrowLeft, ArrowRight, ClipboardCheck, Info, LayoutList, Save, TriangleAlert } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
@@ -67,7 +67,7 @@ import { ExamStructurePartPanel } from "./exam-structure-part-panel";
 import { buildQuickCheckItems, type QuickCheckItem } from "./exam-structure-quick-check";
 import { ExamStructureSubjectPanel } from "./exam-structure-subject-panel";
 import { SectionCheckStatusContext, SectionCheckStatusHint } from "./section-check-status";
-import { EditorStepContext } from "./editor-step-toolbar";
+import { EditorStepToolbar } from "./editor-step-toolbar";
 import { ExamStructureAlertsBanner, ExamStructureStatusStrip } from "./exam-structure-summary";
 import { ExamName, reviewHref, richNodes } from "./exam-review-shared";
 import { showsStructureVersion, StructureVersionPicker } from "./structure-version-picker";
@@ -416,7 +416,7 @@ function StructureEditor({
   useEffect(() => {
     if (!focusKey || !formRegionRef.current) return;
     const { target } = JSON.parse(focusKey) as { target: FormTarget };
-    focusFormTarget(formRegionRef.current, target);
+    focusFormTarget(formRegionRef.current, target, toolbarRef.current);
   }, [focusKey]);
   const [liveMessage, setLiveMessage] = useState("");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -854,60 +854,50 @@ function StructureEditor({
 
   return (
     <div className="@container flex flex-col gap-4">
+      <EditorStepToolbar
+        testId="structure-toolbar"
+        toolbarRef={toolbarRef}
+        step="structure"
+        saveStatus={
+          save.isPending || saveInfo.isPending
+            ? { state: "saving" }
+            : hasUnsavedChanges
+              ? { state: "unsaved" }
+              : { state: "saved", savedAt: exam.updatedAt }
+        }
+      >
+        <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleBack}>
+          <ArrowLeft />
+          <span>{t("back")}</span>
+        </Button>
+        {hasUnsavedChanges && (
+          <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={() => setConfirmDiscard(true)}>
+            {t("discard")}
+          </Button>
+        )}
+        <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleSaveDraftAndExit}>
+          <Save />
+          <span>{t("saveDraftAndExit")}</span>
+        </Button>
+        <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleQuickCheck}>
+          <ClipboardCheck />
+          <span>{t("quickCheck.button")}</span>
+        </Button>
+        <Button type="button" size="sm" loading={save.isPending} onClick={handleContinue}>
+          <span>{fromReview ? t("saveAndReturnReview") : t("continueToScoring")}</span>
+          <ArrowRight />
+        </Button>
+      </EditorStepToolbar>
+
       <div data-testid="structure-workspace" className="overflow-clip rounded-lg border border-border bg-surface shadow-xs">
-        <StickyBar
-          data-testid="structure-toolbar"
-          ref={toolbarRef}
-          topOffset="calc(0px - var(--main-pad-top, 0px))"
-          innerClassName="rounded-none border-0 border-b"
-          start={
-            <div className="flex min-w-0 flex-col gap-1">
-              <EditorStepContext
-                step="structure"
-                saveStatus={
-                  save.isPending || saveInfo.isPending
-                    ? { state: "saving" }
-                    : hasUnsavedChanges
-                      ? { state: "unsaved" }
-                      : { state: "saved", savedAt: exam.updatedAt }
-                }
-              />
-              <ExamStructureStatusStrip
-                summary={effectiveSummary}
-                load={summaryLoad}
-                local={{ allocated: totals.allocated, total: totals.totalQuestions, missing: totals.missing }}
-                statusNote={statusNote}
-                issueCount={issues.length}
-                canOpenOverview={!reviewMode && current?.kind !== "exam" && Boolean(effectiveSummary && effectiveSummary.rows.length > 0)}
-                onOpenOverview={() => select({ kind: "exam" })}
-              />
-            </div>
-          }
-          end={
-            <>
-              <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleBack}>
-                <ArrowLeft />
-                <span>{t("back")}</span>
-              </Button>
-              {hasUnsavedChanges && (
-                <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={() => setConfirmDiscard(true)}>
-                  {t("discard")}
-                </Button>
-              )}
-              <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleSaveDraftAndExit}>
-                <Save />
-                <span>{t("saveDraftAndExit")}</span>
-              </Button>
-              <Button type="button" variant="secondary" size="sm" disabled={save.isPending} onClick={handleQuickCheck}>
-                <ClipboardCheck />
-                <span>{t("quickCheck.button")}</span>
-              </Button>
-              <Button type="button" size="sm" loading={save.isPending} onClick={handleContinue}>
-                <span>{fromReview ? t("saveAndReturnReview") : t("continueToScoring")}</span>
-                <ArrowRight />
-              </Button>
-            </>
-          }
+        <ExamStructureStatusStrip
+          summary={effectiveSummary}
+          load={summaryLoad}
+          local={{ allocated: totals.allocated, total: totals.totalQuestions, missing: totals.missing }}
+          statusNote={statusNote}
+          issueCount={issues.length}
+          canOpenOverview={!reviewMode && current?.kind !== "exam" && Boolean(effectiveSummary && effectiveSummary.rows.length > 0)}
+          onOpenOverview={() => select({ kind: "exam" })}
         />
         <LiveStatus message={liveMessage} />
 

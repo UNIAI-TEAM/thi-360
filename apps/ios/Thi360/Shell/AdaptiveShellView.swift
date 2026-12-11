@@ -784,14 +784,21 @@ private struct ToolbarVerticalEdgeReader<Content: View>: View {
     @ViewBuilder let content: (HorizontalEdge?) -> Content
 
     var body: some View {
+        #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
             ToolbarVerticalEdgeReader27(content: content)
         } else {
             content(nil)
         }
+        #else
+        content(nil)
+        #endif
     }
 }
 
+// `toolbarVerticalEdge` chỉ có trong SDK iOS 27.1 (Xcode 27, Swift 6.4). Máy dựng bằng Xcode 26
+// (Swift 6.3) không biết khoá này, nên phần đọc chỉ được biên dịch khi trình biên dịch đủ mới.
+#if compiler(>=6.4)
 @available(iOS 27.1, *)
 private struct ToolbarVerticalEdgeReader27<Content: View>: View {
     @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
@@ -801,6 +808,7 @@ private struct ToolbarVerticalEdgeReader27<Content: View>: View {
         content(toolbarVerticalEdge)
     }
 }
+#endif
 
 private extension View {
     /// Đặt thanh điều hướng dọc ở mép `edge`. Nếu vùng an toàn ở mép đó đủ rộng

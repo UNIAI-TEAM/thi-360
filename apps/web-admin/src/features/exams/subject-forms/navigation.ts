@@ -91,8 +91,41 @@ const FOCUSABLE = "input:not([disabled]), select:not([disabled]), textarea:not([
 
 export const ROW_TARGET_EVENT = "thi360:form-row-target";
 
+function scrollParentOf(node: HTMLElement): HTMLElement | null {
+  let current = node.parentElement;
+  while (current && current !== document.body && current !== document.documentElement) {
+    const { overflowY } = getComputedStyle(current);
+    if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") return current;
+    current = current.parentElement;
+  }
+  return null;
+}
+
+/** Chừa đủ khoảng trống cho thanh dính (đệm trên vùng cuộn + `top` + chiều cao thanh + 8px đệm) để cuộn/focus tới ô lỗi không bị thanh che. */
+export function toolbarScrollMargin(toolbar?: HTMLElement | null): number {
+  if (!toolbar) return 0;
+  const height = toolbar.getBoundingClientRect().height;
+  if (height <= 0) return 0;
+  const scrollParent = scrollParentOf(toolbar);
+  const rootPaddingTop = scrollParent ? Number.parseFloat(getComputedStyle(scrollParent).paddingTop) || 0 : 0;
+  const top = Math.max(0, Number.parseFloat(getComputedStyle(toolbar).top) || 0);
+  return Math.ceil(rootPaddingTop + top + height) + 8;
+}
+
+function focusWithToolbarClearance(control: HTMLElement, toolbar?: HTMLElement | null): void {
+  const clearance = toolbarScrollMargin(toolbar);
+  if (clearance <= 0) {
+    control.focus();
+    return;
+  }
+  const prevMargin = control.style.scrollMarginTop;
+  control.style.scrollMarginTop = `${clearance}px`;
+  control.focus();
+  control.style.scrollMarginTop = prevMargin;
+}
+
 /** Đặt focus vào phần tử đích; phần tử không nhận focus thì vào điều khiển đầu tiên bên trong, không có thì vào chính nó. */
-export function focusFormTarget(root: ParentNode, target: FormTarget): boolean {
+export function focusFormTarget(root: ParentNode, target: FormTarget, toolbar?: HTMLElement | null): boolean {
   if (target.kind === "MATRIX_FIELD" && (target.field.ruleId || target.field.name === MATRIX_MAPID_RULES_FIELD)) {
     if (target.field.ruleId && focusMapidRule(target.field.ruleId, root)) return true;
     const element = findFormTargetElement(root, target);
@@ -101,7 +134,7 @@ export function focusFormTarget(root: ParentNode, target: FormTarget): boolean {
       ? (element.querySelector<HTMLElement>(FOCUSABLE) ?? element)
       : element;
     if (!control.matches(FOCUSABLE)) control.tabIndex = -1;
-    control.focus();
+    focusWithToolbarClearance(control, toolbar);
     return true;
   }
   const element = findFormTargetElement(root, target);
@@ -113,6 +146,6 @@ export function focusFormTarget(root: ParentNode, target: FormTarget): boolean {
   for (let fold = element.closest("details"); fold; fold = fold.parentElement?.closest("details") ?? null) fold.open = true;
   const control = element.matches(FOCUSABLE) ? element : (element.querySelector<HTMLElement>(FOCUSABLE) ?? element);
   if (control === element && !element.matches(FOCUSABLE)) element.tabIndex = -1;
-  control.focus();
+  focusWithToolbarClearance(control, toolbar);
   return true;
 }

@@ -6631,7 +6631,7 @@
       },
       "effectNote": "Pre-filled from the exam kind defaults; override only the subjects or parts that differ.",
       "back": "Back",
-      "saveDraft": "Save draft",
+      "discard": "Undo changes",
       "saveDraftAndExit": "Save draft and exit",
       "continue": "Continue: Listing",
       "saveAndReturnReview": "Save and return to check",
@@ -6725,7 +6725,6 @@
         "actionsTitle": "Quick actions",
         "copyToOtherUnits": "Copy rules to other subjects/parts",
         "restoreAll": "Restore all to defaults",
-        "completeStep3": "Complete Step 3",
         "lockedByScale": "All subjects/parts must match their scale before completing Step 3.",
         "lockedByMissing": "Complete all scoring rules and review flags before completing Step 3."
       },

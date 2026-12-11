@@ -578,7 +578,7 @@ describe("Khung bước 2: kiểm tra cấu trúc và lưu nháp (UNI-1720)", ()
     expect(backend.app(QDA)?.parts.find((item) => item.id === "part-42")?.maxPoints).toBe(50);
   });
 
-  it("nút thao tác nằm ở thanh công cụ đầu khung Master-Detail", async () => {
+  it("nút thao tác nằm ở EditorStepToolbar dạng thẻ nổi ngoài structure-workspace; dải trạng thái nằm đầu workspace", async () => {
     const titleRow = document.createElement("div");
     document.body.append(titleRow);
     window.history.replaceState(null, "", `/exams/${QDA}/structure?section=sec-41`);
@@ -589,6 +589,24 @@ describe("Khung bước 2: kiểm tra cấu trúc và lưu nháp (UNI-1720)", ()
     );
     await screen.findByRole("navigation", { name: "Cấu trúc" });
     const toolbar = screen.getByTestId("structure-toolbar");
+    const workspace = screen.getByTestId("structure-workspace");
+    const statusStrip = screen.getByTestId("structure-status-strip");
+    const toolbarInner = toolbar.querySelector('[data-slot="sticky-bar-inner"]') as HTMLElement;
+
+    expect(workspace.contains(toolbar)).toBe(false);
+    expect(toolbar.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(toolbar).toHaveAttribute("data-slot", "sticky-bar");
+    expect(toolbar.style.top).toBe("8px");
+    expect(toolbarInner).toHaveClass("rounded-lg", "border", "border-border-strong", "bg-surface", "shadow-none");
+    expect(within(toolbar).getByTestId("editor-step-context")).toHaveTextContent("Bước 2/5");
+    expect(within(toolbar).getByTestId("editor-step-context")).toHaveTextContent("Cấu trúc và ma trận");
+    expect(within(toolbar).getByTestId("editor-save-status")).toBeInTheDocument();
+    expect(within(toolbar).queryByTestId("structure-headline")).not.toBeInTheDocument();
+
+    expect(workspace.firstElementChild).toBe(statusStrip);
+    expect(statusStrip).not.toHaveClass("sticky");
+    expect(await within(statusStrip).findByTestId("structure-headline")).toBeInTheDocument();
+
     for (const name of ["Quay lại", "Lưu nháp và thoát", "Kiểm tra cấu trúc", "Tiếp tục: Thiết lập điểm"]) {
       expect(within(toolbar).getByRole("button", { name })).toBeInTheDocument();
       expect(within(titleRow).queryByRole("button", { name })).not.toBeInTheDocument();

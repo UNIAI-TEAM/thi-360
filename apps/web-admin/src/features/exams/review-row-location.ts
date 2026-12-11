@@ -1,7 +1,7 @@
 import { findBlockContext } from "./check";
 import { examTabHref, isFromReview, REVIEW_ROW_PARAM } from "./editor-tabs";
 import type { CheckIssue } from "./review-types";
-import { childPositionField, isTsaTargetField, ROW_TARGET_EVENT } from "./subject-forms/navigation";
+import { childPositionField, isTsaTargetField, ROW_TARGET_EVENT, toolbarScrollMargin } from "./subject-forms/navigation";
 import type { ExamPart } from "./types";
 
 export function reviewRowHref(examId: string, issue: CheckIssue, parts: readonly ExamPart[]): string | null {
@@ -61,7 +61,7 @@ export function revealReviewRow(
     if (control === el && el.tabIndex < 0) el.tabIndex = -1;
     control.focus({ preventScroll: true });
     const margin = control.style.scrollMarginTop;
-    control.style.scrollMarginTop = `${toolbar?.getBoundingClientRect().height ?? 0}px`;
+    control.style.scrollMarginTop = `${toolbarScrollMargin(toolbar)}px`;
     control.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
     control.style.scrollMarginTop = margin;
     timer = window.setTimeout(clear, 3500);

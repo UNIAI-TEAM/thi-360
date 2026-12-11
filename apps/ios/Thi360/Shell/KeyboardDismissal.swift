@@ -1,9 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// App-wide way out of the keyboard (UNI-3225): a tap anywhere outside a text input ends editing.
-/// Exam inputs keep their own "Xong" bar (ExamTextField); this covers every other screen
-/// (login, register OTP number pad, profile, search, support editor) without per-screen code.
+/// App-wide way out of the keyboard (UNI-3225): a tap anywhere outside a text input ends editing,
+/// on every screen (exam answers, login, register OTP number pad, profile, search, support editor)
+/// without per-screen code and without a "Done" bar above the keyboard.
 @MainActor
 final class KeyboardDismissal: NSObject, UIGestureRecognizerDelegate {
     static let shared = KeyboardDismissal()
@@ -38,6 +38,9 @@ final class KeyboardDismissal: NSObject, UIGestureRecognizerDelegate {
 
     @objc private func endEditing(_ recognizer: UITapGestureRecognizer) {
         recognizer.view?.endEditing(true)
+        // The first responder is not always a subview the window walk reaches (newer SwiftUI fields),
+        // so also tell whatever holds the keyboard to let go.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     /// Taps that land on a text input (or inside one) keep the keyboard, so moving between fields works.
