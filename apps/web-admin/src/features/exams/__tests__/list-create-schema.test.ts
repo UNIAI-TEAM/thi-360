@@ -11,6 +11,7 @@ import {
   hasAfterStartChoiceParts,
   isMergeLockedByAfterStartChoice,
   latestTemplate,
+  legacyDefaultNavigationMode,
   matchingTemplates,
   partCodesForKind,
   resolveScope,
@@ -23,6 +24,8 @@ import {
   toCreateExamRequest,
   yearsDiffer,
 } from "../create-exam-schema";
+import { examToFormValues } from "../create-exam-edit";
+import { examFixture } from "./fake-exams-backend";
 import { overviewDiff, overviewRowsFromTemplate, updateRowCell, validateOverview } from "../create-exam-overview";
 import type { ExamKind, ExamOverviewRow, ExamScope, ExamTemplate } from "../types";
 import { FIXTURE_TEMPLATES } from "./exam-fixture";
@@ -467,10 +470,21 @@ describe("V-ACT và THPTQG: phạm vi mới và thời lượng bài theo phần
       expect(defaultNavigationMode(kind, "PER_PART", 3, { subjectCode: "TOAN", parts: fixedParts })).toBe("FREE");
       expect(defaultNavigationMode(kind, "PER_PART", 1, { subjectCode: "VAN" })).toBe("FREE");
 
-      // Môn Tiếng Anh (ANH) -> SEQUENTIAL (cả khi truyền subjectCode lẫn suy từ parts)
+      // Môn Tiếng Anh (ANH) -> SEQUENTIAL (cả khi truyền subjectCode, có khoảng trắng/thường, lẫn suy từ parts)
       expect(defaultNavigationMode(kind, "SHARED", 2, { subjectCode: "ANH", parts: englishParts })).toBe("SEQUENTIAL");
       expect(defaultNavigationMode(kind, "PER_PART", 3, { subjectCode: "anh", parts: englishParts })).toBe("SEQUENTIAL");
+      expect(defaultNavigationMode(`  ${kind.toLowerCase()}  `, "SHARED", 2, { subjectCode: "  Anh  " })).toBe("SEQUENTIAL");
+      expect(defaultNavigationMode(`  ${kind.toLowerCase()}  `, "SHARED", 2, { subjectCode: "  toan  " })).toBe("FREE");
       expect(defaultNavigationMode(kind, "SHARED", 2, { parts: englishParts })).toBe("SEQUENTIAL");
+      // Phần pha môn (ANH + TOAN) khi không có subjectCode cấp bài -> không coi là bài ANH -> FREE
+      expect(
+        defaultNavigationMode(kind, "SHARED", 2, {
+          parts: [
+            { mode: "FIXED", subjectCode: "ANH" },
+            { mode: "FIXED", subjectCode: "TOAN" },
+          ],
+        }),
+      ).toBe("FREE");
 
       // Có phần tự chọn mở sau khi bắt đầu trên đề nhiều phần -> khóa gộp và mặc định SEQUENTIAL
       expect(isMergeLockedByAfterStartChoice(kind, choiceParts)).toBe(true);
@@ -513,5 +527,84 @@ describe("V-ACT và THPTQG: phạm vi mới và thời lượng bài theo phần
       timing: "PER_PART",
       navigationMode: "SEQUENTIAL",
     });
+
+    // Giữ lựa chọn công tắc (preservedNavigationMode): giữ SEQUENTIAL/FREE tương thích timing, nhưng blocksMerge vẫn ưu tiên
+    expect(scopeDefaults(sptMultiPart, kindOption("SPT"), "SUBJECT", "STANDARD", "TOAN", "SEQUENTIAL")).toMatchObject({
+      timing: "PER_PART",
+      navigationMode: "SEQUENTIAL",
+    });
+    expect(
+      scopeDefaults({ ...sptMultiPart, subjectCode: "ANH" }, kindOption("SPT"), "SUBJECT", "STANDARD", "ANH", "FREE"),
+    ).toMatchObject({
+      timing: "SHARED",
+      navigationMode: "FREE",
+    });
+    const sptChoiceTemplate: ExamTemplate = {
+      ...sptMultiPart,
+      subjectCode: "INFORMATICS",
+      parts: [
+        sptMultiPart.parts[0]!,
+        { ...sptMultiPart.parts[1]!, mode: "CHOICE", options: [{ kind: "BRANCH", code: "CS", name: "KHMT" }] },
+      ],
+    };
+    expect(scopeDefaults(sptChoiceTemplate, kindOption("SPT"), "SUBJECT", "STANDARD", "INFORMATICS", "FREE")).toMatchObject({
+      timing: "PER_PART",
+      navigationMode: "SEQUENTIAL",
+    });
+  });
+
+  it("UNI-3246 R1: fallback đọc bài cũ thiếu navigationMode giữ quy tắc cũ (chỉ THPTQG có thể FREE)", () => {
+    for (const kind of ["SPT", "SP2E", "HSCA"] as const) {
+      expect(legacyDefaultNavigationMode(kind, "SHARED", 2)).toBe("SEQUENTIAL");
+      expect(legacyDefaultNavigationMode(kind, "SHARED", 1)).toBe("SEQUENTIAL");
+      expect(legacyDefaultNavigationMode(kind, "PER_PART", 1)).toBe("SEQUENTIAL");
+      expect(legacyDefaultNavigationMode(kind, "PER_PART", 3)).toBe("SEQUENTIAL");
+    }
+    expect(legacyDefaultNavigationMode("THPTQG", "SHARED", 3)).toBe("FREE");
+    expect(legacyDefaultNavigationMode("THPTQG", "PER_PART", 1)).toBe("FREE");
+    expect(legacyDefaultNavigationMode("THPTQG", "PER_PART", 3)).toBe("SEQUENTIAL");
+
+    const base = examFixture("ex-hsa-f-001");
+    // Bài cũ SPT/SP2E/HSCA thiếu trường navigationMode (SHARED hoặc 1 phần) -> fallback SEQUENTIAL theo quy tắc cũ
+    for (const kind of ["SPT", "SP2E", "HSCA"] as const) {
+      const legacyShared = {
+        ...base,
+        kind,
+        scope: "SUBJECT" as const,
+        subjectCode: "TOAN",
+        timing: "SHARED" as const,
+        navigationMode: undefined,
+      };
+      expect(examToFormValues(legacyShared).navigationMode).toBe("SEQUENTIAL");
+
+      const legacyOnePart = {
+        ...legacyShared,
+        timing: "PER_PART" as const,
+        parts: [base.parts[0]!],
+      };
+      expect(examToFormValues(legacyOnePart).navigationMode).toBe("SEQUENTIAL");
+
+      // Khi bài đã có navigationMode rõ ràng -> giữ nguyên giá trị đã lưu
+      expect(examToFormValues({ ...legacyShared, navigationMode: "FREE" }).navigationMode).toBe("FREE");
+      expect(examToFormValues({ ...legacyShared, navigationMode: "SEQUENTIAL" }).navigationMode).toBe("SEQUENTIAL");
+    }
+
+    // THPTQG thiếu navigationMode giữ quy tắc cũ
+    expect(
+      examToFormValues({ ...base, kind: "THPTQG", scope: "SUBJECT", timing: "SHARED", navigationMode: undefined }).navigationMode,
+    ).toBe("FREE");
+    expect(
+      examToFormValues({ ...base, kind: "THPTQG", scope: "SUBJECT", timing: "PER_PART", navigationMode: undefined }).navigationMode,
+    ).toBe("SEQUENTIAL");
+    expect(
+      examToFormValues({
+        ...base,
+        kind: "THPTQG",
+        scope: "SUBJECT",
+        timing: "PER_PART",
+        parts: [base.parts[0]!],
+        navigationMode: undefined,
+      }).navigationMode,
+    ).toBe("FREE");
   });
 });

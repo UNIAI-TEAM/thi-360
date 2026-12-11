@@ -59,11 +59,18 @@ class ExamNavigationRulesTest {
                     .isEqualTo("SEQUENTIAL");
             assertThat(ExamNavigationRules.defaultNewExamNavigationMode(kind, "ANH", "SHARED", onePart))
                     .isEqualTo("SEQUENTIAL");
+            assertThat(ExamNavigationRules.defaultNewExamNavigationMode("  " + kind.toLowerCase() + "  ", "  Anh  ",
+                    "SHARED", threeParts)).isEqualTo("SEQUENTIAL");
+            assertThat(ExamNavigationRules.defaultNewExamNavigationMode("  " + kind.toLowerCase() + "  ", "  toan  ",
+                    "SHARED", threeParts)).isEqualTo("FREE");
 
-            // Khi không truyền subjectCode nhưng toàn bộ section của doc là môn ANH -> SEQUENTIAL
+            // Khi không truyền subjectCode: toàn bộ section là ANH -> SEQUENTIAL; pha môn khác -> FREE
             ExamStructureDocument englishDoc = multiPartFixedWithSubject("ANH", null, null);
             assertThat(ExamNavigationRules.defaultNewExamNavigationMode(kind, null, "SHARED", englishDoc))
                     .isEqualTo("SEQUENTIAL");
+            ExamStructureDocument mixedDoc = multiPartFixedWithSubjects(List.of("ANH", "TOAN"));
+            assertThat(ExamNavigationRules.defaultNewExamNavigationMode(kind, null, "SHARED", mixedDoc))
+                    .isEqualTo("FREE");
         }
 
         // Các kỳ thi khác giữ SEQUENTIAL
@@ -115,11 +122,27 @@ class ExamNavigationRulesTest {
         assertThat(sp2eToan.navigationMode()).isEqualTo("FREE");
         assertThat(sp2eToan.timing()).isEqualTo("SHARED");
 
-        // Bài đã tạo (baseNavigationMode != null) giữ nguyên công tắc hiện có khi không gửi navigationMode mới
+        // Bài đã tạo (baseNavigationMode != null) giữ nguyên công tắc hiện có khi không gửi navigationMode mới,
+        // kể cả khi đổi môn/phạm vi sang môn thường hoặc môn ANH, đồng thời vẫn kiểm tra cặp timing/mode và blocksMerge.
         ExamNavigationRules.Resolved existingSpt = ExamNavigationRules.resolve(
                 "SPT", "TOAN", threeParts, "PER_PART", "SEQUENTIAL", "SHARED", null, messages);
         assertThat(existingSpt.navigationMode()).isEqualTo("SEQUENTIAL");
         assertThat(existingSpt.timing()).isEqualTo("SHARED");
+
+        ExamNavigationRules.Resolved existingSp2eSeqToLy = ExamNavigationRules.resolve(
+                "SP2E", "LY", threeParts, "SHARED", "SEQUENTIAL", null, null, messages);
+        assertThat(existingSp2eSeqToLy.navigationMode()).isEqualTo("SEQUENTIAL");
+        assertThat(existingSp2eSeqToLy.timing()).isEqualTo("SHARED");
+
+        ExamNavigationRules.Resolved existingSp2eFreeToAnh = ExamNavigationRules.resolve(
+                "SP2E", "ANH", threeParts, "SHARED", "FREE", null, null, messages);
+        assertThat(existingSp2eFreeToAnh.navigationMode()).isEqualTo("FREE");
+        assertThat(existingSp2eFreeToAnh.timing()).isEqualTo("SHARED");
+
+        assertThatThrownBy(() -> ExamNavigationRules.resolve(
+                "SPT", "LY", threeParts, "PER_PART", "FREE", "PER_PART", null, messages))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasFieldOrPropertyWithValue("code", ExamErrorCodes.NAVIGATION_INVALID);
     }
 
     @Test
@@ -284,6 +307,17 @@ class ExamNavigationRulesTest {
         for (int i = 0; i < durations.length; i++) {
             ExamSection section = new ExamSection("s" + (i + 1), subjectCode, 20, null, null, null, null, List.of());
             parts.add(new ExamPart("p" + (i + 1), i + 1, "Phần " + (i + 1), durations[i], 20, 20, 20,
+                    new PartParticipation(ParticipationMode.ALL, null), null, List.of(section), List.of()));
+        }
+        return new ExamStructureDocument(parts);
+    }
+
+    private static ExamStructureDocument multiPartFixedWithSubjects(List<String> subjectCodes) {
+        List<ExamPart> parts = new java.util.ArrayList<>();
+        for (int i = 0; i < subjectCodes.size(); i++) {
+            ExamSection section = new ExamSection(
+                    "s" + (i + 1), subjectCodes.get(i), 20, null, null, null, null, List.of());
+            parts.add(new ExamPart("p" + (i + 1), i + 1, "Phần " + (i + 1), null, 20, 20, 20,
                     new PartParticipation(ParticipationMode.ALL, null), null, List.of(section), List.of()));
         }
         return new ExamStructureDocument(parts);

@@ -7,6 +7,7 @@ import {
   findTemplate,
   isMergeLockedByAfterStartChoice,
   latestTemplate as latestScopeTemplate,
+  legacyDefaultNavigationMode,
   yearsDiffer,
 } from "../create-exam-schema";
 import { splitEvenly, sum } from "../matrix";
@@ -68,10 +69,7 @@ export function examFixture(id: string): ExamDetail {
   const exam = data.exams.find((item) => item.id === id);
   if (!exam) throw new Error(`khong co bai mau ${id}`);
   const copy = structuredClone(exam);
-  copy.navigationMode ??=
-    copy.timing === "PER_PART" && copy.parts.length > 1
-      ? "SEQUENTIAL"
-      : defaultNavigationMode(copy.kind, copy.timing, copy.parts.length, { subjectCode: copy.subjectCode, parts: copy.parts });
+  copy.navigationMode ??= legacyDefaultNavigationMode(copy.kind, copy.timing, copy.parts.length);
   return copy;
 }
 
@@ -110,11 +108,7 @@ export function toWireExam(exam: ExamDetail): WireDetail {
     partCodes: exam.partCodes ?? (exam.partCode ? [exam.partCode] : []),
     subjectCode: exam.subjectCode ?? undefined,
     timing: exam.timing,
-    navigationMode:
-      exam.navigationMode ??
-      (exam.timing === "PER_PART" && exam.parts.length > 1
-        ? "SEQUENTIAL"
-        : defaultNavigationMode(exam.kind, exam.timing, exam.parts.length, { subjectCode: exam.subjectCode, parts: exam.parts })),
+    navigationMode: exam.navigationMode ?? legacyDefaultNavigationMode(exam.kind, exam.timing, exam.parts.length),
     maxScore: exam.maxScore ?? undefined,
     referenceMax: exam.referenceMax ?? undefined,
     practiceScoring: exam.practiceScoring,
@@ -909,22 +903,11 @@ export class ExamsBackend {
     const baseTiming: ExamTiming = scopeChanged ? (template?.timing ?? kindOption(request.kind)?.timing ?? "PER_PART") : (exam.timing as ExamTiming);
     const requestedTiming = body.timing as ExamTiming | undefined;
     const rawParts = scopeChanged ? regenerateIds(this.buildParts(request, template, requestedTiming ?? baseTiming), slug(exam.id)) : mapExamDetail(exam).parts;
-    const navigationMode: ExamNavigationMode =
-      (body.navigationMode as ExamNavigationMode | undefined) ??
-      (scopeChanged
-        ? requestedTiming === "PER_PART" && rawParts.length > 1
-          ? "SEQUENTIAL"
-          : defaultNavigationMode(request.kind, requestedTiming ?? baseTiming, rawParts.length, {
-              subjectCode: request.subjectCode,
-              parts: rawParts,
-            })
-        : ((exam.navigationMode as ExamNavigationMode | undefined) ??
-          (baseTiming === "PER_PART" && rawParts.length > 1
-            ? "SEQUENTIAL"
-            : defaultNavigationMode(request.kind, baseTiming, rawParts.length, {
-                subjectCode: request.subjectCode,
-                parts: rawParts,
-              }))));
+    // Khớp ExamService.updateInfo (UNI-3246): PATCH không áp mặc định tạo mới; bỏ trống navigationMode thì giữ giá trị đã lưu.
+    const savedNavigationMode: ExamNavigationMode =
+      (exam.navigationMode as ExamNavigationMode | undefined) ??
+      legacyDefaultNavigationMode(exam.kind as ExamKind, exam.timing as ExamTiming, exam.parts.length);
+    const navigationMode: ExamNavigationMode = (body.navigationMode as ExamNavigationMode | undefined) ?? savedNavigationMode;
     const timing: ExamTiming =
       requestedTiming ?? (navigationMode === "FREE" && rawParts.length > 1 ? "SHARED" : baseTiming);
     const normalizedParts = timing === "SHARED" ? rawParts.map((part) => ({ ...part, durationMinutes: null })) : rawParts;

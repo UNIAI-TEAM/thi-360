@@ -430,6 +430,14 @@ export function isMergeLockedByAfterStartChoice(kind: ExamKind, parts: readonly 
 }
 
 /**
+ * Mặc định theo hành vi cũ trước UNI-3246 (chỉ THPTQG dùng FREE khi SHARED hoặc ≤ 1 phần; kỳ khác SEQUENTIAL).
+ * Chỉ dùng làm fallback khi đọc bài đã tồn tại hoặc fixture cũ thiếu trường `navigationMode`.
+ */
+export function legacyDefaultNavigationMode(kind: ExamKind, timing: ExamTiming, partCount: number): ExamNavigationMode {
+  return kind.trim().toUpperCase() === "THPTQG" && (timing === "SHARED" || partCount <= 1) ? "FREE" : "SEQUENTIAL";
+}
+
+/**
  * Mặc định chế độ điều hướng khi tạo bài mới (UNI-3146, UNI-3246):
  * - SPT, SP2E, HSCA: mặc định FREE (tắt chia phần), trừ môn Tiếng Anh (`ANH`) hoặc bài nhiều phần có phần tự chọn
  *   sau khi bắt đầu (`isMergeLockedByAfterStartChoice`) thì giữ SEQUENTIAL.
@@ -473,6 +481,7 @@ export function scopeDefaults(
   scope: ApiExamScope,
   buildMode?: ExamBuildMode,
   subjectCode?: string | null,
+  preservedNavigationMode: ExamNavigationMode | null = null,
 ): ScopeDefaults {
   const baseTiming = template?.timing ?? kind?.timing ?? "PER_PART";
   const review = scope === "SUBJECT" && buildMode === "REVIEW";
@@ -480,10 +489,16 @@ export function scopeDefaults(
   const parts = template?.parts ?? [];
   const partCount = parts.length;
   const effectiveSubject = subjectCode?.trim() || template?.subjectCode || null;
-  const navigationMode = defaultNavigationMode(kindCode, baseTiming, partCount, {
-    subjectCode: effectiveSubject,
-    parts,
-  });
+  const mergeLocked = isMergeLockedByAfterStartChoice(kindCode, parts);
+  const navigationMode: ExamNavigationMode =
+    preservedNavigationMode !== null
+      ? preservedNavigationMode === "FREE" && mergeLocked
+        ? "SEQUENTIAL"
+        : preservedNavigationMode
+      : defaultNavigationMode(kindCode, baseTiming, partCount, {
+          subjectCode: effectiveSubject,
+          parts,
+        });
   // Khớp ExamNavigationRules.resolve: tắt chia phần (FREE) trên bài nhiều phần đi kèm đồng hồ chung (SHARED).
   const timing: ExamTiming = navigationMode === "FREE" && partCount > 1 ? "SHARED" : baseTiming;
   const partDurationSum = parts.reduce(

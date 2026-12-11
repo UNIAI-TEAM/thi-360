@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContentReference } from "@/features/content/types";
@@ -117,6 +117,9 @@ beforeEach(() => {
     if (!reference.subjects.some((s) => s.code === "TOAN")) {
       reference.subjects.push({ code: "TOAN", name: "Toán học (TOAN)" });
     }
+    if (!reference.subjects.some((s) => s.code === "LY")) {
+      reference.subjects.push({ code: "LY", name: "Vật lí (LY)" });
+    }
   };
   const basePart = FIXTURE_TEMPLATES.find((item) => item.code === "SPT_MATH_2025")!.parts[0]!;
   const hscaToan: ExamTemplate = {
@@ -137,6 +140,14 @@ beforeEach(() => {
       { ...structuredClone(basePart), order: 1, name: "Phần 1 · Trắc nghiệm", durationMinutes: null, subjectCode: "TOAN" },
       { ...structuredClone(basePart), order: 2, name: "Phần 2 · Điền đáp án", durationMinutes: null, subjectCode: "TOAN" },
     ],
+  };
+  const hscaLy: ExamTemplate = {
+    ...structuredClone(hscaToan),
+    code: "HSCA_SUBJECT_LY",
+    subjectCode: "LY",
+    name: "H-SCA – Vật lí",
+    durationMinutes: 60,
+    parts: hscaToan.parts.map((p) => ({ ...structuredClone(p), subjectCode: "LY" })),
   };
   const hscaAnh: ExamTemplate = {
     code: "HSCA_SUBJECT_ANH",
@@ -175,6 +186,13 @@ beforeEach(() => {
       { ...structuredClone(basePart), order: 1, name: "Phần I · Trắc nghiệm", durationMinutes: null, subjectCode: "TOAN" },
       { ...structuredClone(basePart), order: 2, name: "Phần II · Đúng/Sai", durationMinutes: null, subjectCode: "TOAN" },
     ],
+  };
+  const sptLyMulti: ExamTemplate = {
+    ...structuredClone(sptToanMulti),
+    code: "SPT_LY_MULTI",
+    subjectCode: "LY",
+    name: "SPT – Vật lí 2 phần",
+    parts: sptToanMulti.parts.map((p) => ({ ...structuredClone(p), subjectCode: "LY" })),
   };
   const sptAnhMulti: ExamTemplate = {
     code: "SPT_ANH_MULTI",
@@ -229,8 +247,10 @@ beforeEach(() => {
   backend.withWireTemplates([
     toWireTemplate(tsaFullTemplate()),
     toWireTemplate(hscaToan),
+    toWireTemplate(hscaLy),
     toWireTemplate(hscaAnh),
     toWireTemplate(sptToanMulti),
+    toWireTemplate(sptLyMulti),
     toWireTemplate(sptAnhMulti),
     toWireTemplate(sptInfoChoice),
   ]);
@@ -470,4 +490,146 @@ describe("UNI-3146: mục 3 Cấu trúc tổng quan — bỏ dòng phụ và cô
     expect(infoToggle).toHaveAttribute("aria-checked", "true");
     expect(infoToggle).toBeDisabled();
   }, 20_000);
+
+  it("UNI-3246 R1: trên form tạo, đã tự bấm công tắc thì đổi kỳ/môn giữ lựa chọn (ưu tiên khóa blocksMerge), kể cả bấm 2 lần về mặc định", async () => {
+    const user = await renderCreate();
+    await pickKind(user, "HSCA");
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Tiếng Anh \(ANH\)/ }));
+
+    // 1. Tự tắt công tắc trên HSCA ANH (SEQUENTIAL -> FREE) rồi đổi kỳ sang SPT + chọn ANH -> vẫn giữ FREE + SHARED
+    const anhToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(anhToggle).toHaveAttribute("aria-checked", "true");
+    await user.click(anhToggle);
+    expect(anhToggle).toHaveAttribute("aria-checked", "false");
+
+    await pickKind(user, "SPT");
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Tiếng Anh \(ANH\)/ }));
+    const sptAnhToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(sptAnhToggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("textbox", { name: /^Thời lượng chung/ })).toBeInTheDocument();
+
+    // 2. Đổi sang SPT Tin học (blocksMerge) -> ưu tiên khóa bật SEQUENTIAL; rời sang SPT Vật lí -> vẫn giữ lựa chọn FREE
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Tin học/ }));
+    const lockedToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(lockedToggle).toHaveAttribute("aria-checked", "true");
+    expect(lockedToggle).toBeDisabled();
+
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Vật lí \(LY\)/ }));
+    const sptLyToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(sptLyToggle).toHaveAttribute("aria-checked", "false");
+    expect(sptLyToggle).not.toBeDisabled();
+
+    // 3. Tự bật lên SEQUENTIAL trên SPT Vật lí rồi đổi sang SPT Toán (môn thường khác) -> vẫn giữ SEQUENTIAL + PER_PART
+    await user.click(sptLyToggle);
+    expect(sptLyToggle).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Toán học \(TOAN\)/ }));
+    const sptToanToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(sptToanToggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("textbox", { name: /^Thời lượng chung/ })).toBeNull();
+    expect(screen.getAllByRole("textbox", { name: /^Thời lượng của/ })).toHaveLength(2);
+  }, 25_000);
+
+  it("UNI-3246 R1: bấm công tắc 2 lần quay về đúng giá trị mặc định vẫn tính là đã chọn và giữ qua lần đổi môn sau", async () => {
+    const user = await renderCreate();
+    await pickKind(user, "HSCA");
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Toán học \(TOAN\)/ }));
+
+    const toggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await user.click(toggle); // bật -> SEQUENTIAL
+    await user.click(toggle); // tắt lại -> FREE (trùng mặc định ban đầu nhưng là lựa chọn thủ công)
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+
+    // Đổi sang HSCA ANH (mặc định là SEQUENTIAL) -> vẫn giữ FREE người dùng đã chọn
+    await user.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user.click(await screen.findByRole("option", { name: /Tiếng Anh \(ANH\)/ }));
+    const anhToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(anhToggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("textbox", { name: /^Thời lượng chung/ })).toHaveValue("60");
+  }, 20_000);
+
+  it("UNI-3246 R1: chế độ sửa đổi môn trên bài đã lưu giữ nguyên navigationMode cũ (không áp mặc định tạo mới)", async () => {
+    const base = backend.app("ex-hsa-f-001");
+    const makeHscaExam = (id: string, code: string, navigationMode: "SEQUENTIAL" | "FREE"): ExamDetail => ({
+      ...base,
+      id,
+      code,
+      name: `H-SCA ${navigationMode}`,
+      status: "DRAFT",
+      servingVersion: null,
+      kind: "HSCA",
+      scope: "SUBJECT",
+      subjectCode: "TOAN",
+      timing: "SHARED",
+      durationMinutes: 90,
+      navigationMode,
+      templateCode: "HSCA_SUBJECT_TOAN",
+      parts: base.parts.slice(0, 2).map((part, index) => ({
+        ...part,
+        id: `${id}-p-${index + 1}`,
+        name: index === 0 ? "Phần 1 · Trắc nghiệm" : "Phần 2 · Điền đáp án",
+        mode: "FIXED",
+        participation: { mode: "ALL", choose: null },
+        options: [],
+        durationMinutes: null,
+      })),
+    });
+
+    // 1. Bài lưu sẵn SEQUENTIAL đổi sang môn thường LY -> vẫn giữ SEQUENTIAL (không tự tắt thành FREE)
+    const seqExam = makeHscaExam("ex-hsca-edit-seq", "HSCA-ED-SEQ", "SEQUENTIAL");
+    backend.seedExam(seqExam);
+    const user1 = userEvent.setup();
+    const { unmount } = renderExamsUi(
+      <ExamEditorLayout>
+        <ExamGeneralForm mode="edit" exam={seqExam} />
+      </ExamEditorLayout>,
+    );
+    await waitFor(() => expect(screen.getByRole("combobox", { name: /^Môn/ })).toHaveTextContent(/Toán học \(TOAN\)/));
+    const seqToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(seqToggle).toHaveAttribute("aria-checked", "true");
+    await user1.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user1.click(await screen.findByRole("option", { name: /Vật lí \(LY\)/ }));
+    expect(await screen.findByTestId("overview-split-parts-switch")).toHaveAttribute("aria-checked", "true");
+    await user1.click(screen.getAllByRole("button", { name: SUBMIT })[0]!);
+    const seqDialog = await screen.findByRole("dialog");
+    await user1.click(within(seqDialog).getByRole("button", { name: "Nạp lại cấu trúc" }));
+    await waitFor(() => expect(backend.calls("PATCH", `${EXAMS_PATH}/${seqExam.id}`)).toHaveLength(1));
+    expect(backend.calls("PATCH", `${EXAMS_PATH}/${seqExam.id}`)[0]!.body).toMatchObject({
+      subjectCode: "LY",
+      navigationMode: "SEQUENTIAL",
+      timing: "SHARED",
+    });
+    unmount();
+
+    // 2. Bài lưu sẵn FREE đổi sang ANH -> vẫn giữ FREE (không tự bật thành SEQUENTIAL)
+    const freeExam = makeHscaExam("ex-hsca-edit-free", "HSCA-ED-FREE", "FREE");
+    backend.seedExam(freeExam);
+    const user2 = userEvent.setup();
+    renderExamsUi(
+      <ExamEditorLayout>
+        <ExamGeneralForm mode="edit" exam={freeExam} />
+      </ExamEditorLayout>,
+    );
+    await waitFor(() => expect(screen.getByRole("combobox", { name: /^Môn/ })).toHaveTextContent(/Toán học \(TOAN\)/));
+    const freeToggle = await screen.findByTestId("overview-split-parts-switch");
+    expect(freeToggle).toHaveAttribute("aria-checked", "false");
+    await user2.click(screen.getByRole("combobox", { name: /^Môn/ }));
+    await user2.click(await screen.findByRole("option", { name: /Tiếng Anh \(ANH\)/ }));
+    expect(await screen.findByTestId("overview-split-parts-switch")).toHaveAttribute("aria-checked", "false");
+    await user2.click(screen.getAllByRole("button", { name: SUBMIT })[0]!);
+    const freeDialog = await screen.findByRole("dialog");
+    await user2.click(within(freeDialog).getByRole("button", { name: "Nạp lại cấu trúc" }));
+    await waitFor(() => expect(backend.calls("PATCH", `${EXAMS_PATH}/${freeExam.id}`)).toHaveLength(1));
+    expect(backend.calls("PATCH", `${EXAMS_PATH}/${freeExam.id}`)[0]!.body).toMatchObject({
+      subjectCode: "ANH",
+      navigationMode: "FREE",
+      timing: "SHARED",
+    });
+  }, 25_000);
 });

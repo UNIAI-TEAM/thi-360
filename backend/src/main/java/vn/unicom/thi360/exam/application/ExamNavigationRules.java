@@ -143,9 +143,11 @@ public final class ExamNavigationRules {
     /**
      * Chuẩn hóa và kiểm tra cặp {@code (timing, navigationMode)} từ yêu cầu tạo/sửa bài thi.
      *
-     * <p>Khi tạo bài mới (hoặc đổi phạm vi, {@code baseNavigationMode == null}) và client không gửi rõ
-     * {@code navigationMode}, máy chủ áp dụng {@link #defaultNewExamNavigationMode}; nếu client gửi rõ
-     * {@code timing = PER_PART} trên bài nhiều phần thì giữ {@code SEQUENTIAL} để cặp giá trị hợp lệ. Khi chế độ
+     * <p>Chỉ áp dụng {@link #defaultNewExamNavigationMode} khi tạo bài mới ({@code baseNavigationMode == null}) và
+     * client không gửi rõ {@code navigationMode}; nếu client gửi rõ {@code timing = PER_PART} trên bài nhiều phần thì
+     * giữ {@code SEQUENTIAL} để cặp giá trị hợp lệ. Với bài đã tồn tại ({@code baseNavigationMode != null}), yêu cầu
+     * cập nhật không gửi {@code navigationMode} sẽ giữ nguyên chế độ đã lưu (kể cả khi đổi phạm vi/môn/phần/năm/kiểu
+     * dựng) và vẫn kiểm tra tính hợp lệ của cặp {@code (timing, navigationMode)} cùng {@link #blocksMerge}. Khi chế độ
      * hiệu lực là {@code FREE} trên bài từ 2 phần trở lên mà client bỏ trống {@code timing}, máy chủ tự chuyển
      * {@code timing = SHARED} (gộp một bài). Nếu client gửi rõ {@code FREE} kèm {@code PER_PART} trên bài nhiều phần,
      * hoặc gộp bài có phần tự chọn sau khi bắt đầu bị {@link #blocksMerge} khóa, máy chủ từ chối 422.

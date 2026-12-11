@@ -794,7 +794,7 @@ public class ExamService {
                 String baseTiming = template != null && template.getTiming() != null
                         ? template.getTiming() : profile.getTiming();
                 ExamNavigationRules.Resolved navResolved = ExamNavigationRules.resolve(
-                        kindItem.code(), choice.subjectCode(), doc, baseTiming, null,
+                        kindItem.code(), choice.subjectCode(), doc, baseTiming, exam.getNavigationMode(),
                         request.timing(), request.navigationMode(), messages);
                 String timing = navResolved.timing();
                 Integer partDurationSum = ExamNavigationRules.sumPartDurations(doc);

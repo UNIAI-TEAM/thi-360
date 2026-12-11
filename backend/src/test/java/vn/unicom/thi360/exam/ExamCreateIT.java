@@ -1262,6 +1262,91 @@ class ExamCreateIT extends AbstractIntegrationTest {
         assertThat(renamedSpt.path("timing").asText()).isEqualTo("PER_PART");
     }
 
+    @Test
+    void patchScopeChangePreservesSavedNavigationModeAndStillEnforcesMergeLock() throws Exception {
+        // 1. Bài SP2E Toán lưu sẵn SEQUENTIAL + SHARED: PATCH đổi sang môn thường LY không áp mặc định mới (giữ SEQUENTIAL)
+        var sp2eSeq = postExam("{\"kind\":\"SP2E\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\","
+                + "\"navigationMode\":\"SEQUENTIAL\",\"name\":\"SP2E seq\",\"code\":\"SP2E-SQ-" + shortId() + "\"}");
+        assertThat(sp2eSeq.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(sp2eSeq.path("timing").asText()).isEqualTo("SHARED");
+
+        var sp2eSeqToLy = patchExam(sp2eSeq.path("id").asText(),
+                "{\"subjectCode\":\"LY\",\"expectedRevision\":" + sp2eSeq.path("revision").asLong() + "}");
+        assertThat(sp2eSeqToLy.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(sp2eSeqToLy.path("timing").asText()).isEqualTo("SHARED");
+
+        // 2. PATCH đổi năm cấu trúc/ma trận cũng giữ SEQUENTIAL
+        var sp2eYearChanged = patchExam(sp2eSeq.path("id").asText(),
+                "{\"structureYear\":2025,\"matrixYear\":2025,\"expectedRevision\":"
+                        + sp2eSeqToLy.path("revision").asLong() + "}");
+        assertThat(sp2eYearChanged.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+
+        // 3. PATCH đổi buildMode -> REVIEW giữ nguyên SEQUENTIAL
+        var sp2eReview = patchExam(sp2eSeq.path("id").asText(),
+                "{\"buildMode\":\"REVIEW\",\"expectedRevision\":"
+                        + sp2eYearChanged.path("revision").asLong() + "}");
+        assertThat(sp2eReview.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+
+        // 4. Bài SPT Toán lưu sẵn SEQUENTIAL + PER_PART: PATCH đổi sang LY không phát sinh yêu cầu durationMinutes
+        var sptSeq = postExam("{\"kind\":\"SPT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\","
+                + "\"timing\":\"PER_PART\",\"navigationMode\":\"SEQUENTIAL\","
+                + "\"name\":\"SPT seq\",\"code\":\"SPT-SQ-" + shortId() + "\"}");
+        var sptSeqToLy = patchExam(sptSeq.path("id").asText(),
+                "{\"subjectCode\":\"LY\",\"expectedRevision\":" + sptSeq.path("revision").asLong() + "}");
+        assertThat(sptSeqToLy.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(sptSeqToLy.path("timing").asText()).isEqualTo("PER_PART");
+
+        // 5. PATCH đổi sang phạm vi Theo phần nhiều phần giữ SEQUENTIAL + PER_PART
+        var sptSeqPart = patchExam(sptSeq.path("id").asText(),
+                "{\"scope\":\"PART\",\"partCodes\":[\"P1\",\"P2\"],\"expectedRevision\":"
+                        + sptSeqToLy.path("revision").asLong() + "}");
+        assertThat(sptSeqPart.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(sptSeqPart.path("timing").asText()).isEqualTo("PER_PART");
+
+        // 6. Bài SP2E Toán FREE: PATCH đổi sang ANH và đổi buildMode REVIEW vẫn giữ FREE (không tự bật SEQUENTIAL)
+        var sp2eFree = postExam("{\"kind\":\"SP2E\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\","
+                + "\"name\":\"SP2E free\",\"code\":\"SP2E-FR-" + shortId() + "\"}");
+        assertThat(sp2eFree.path("navigationMode").asText()).isEqualTo("FREE");
+        var sp2eFreeToAnh = patchExam(sp2eFree.path("id").asText(),
+                "{\"subjectCode\":\"ANH\",\"expectedRevision\":" + sp2eFree.path("revision").asLong() + "}");
+        assertThat(sp2eFreeToAnh.path("navigationMode").asText()).isEqualTo("FREE");
+        assertThat(sp2eFreeToAnh.path("timing").asText()).isEqualTo("SHARED");
+
+        var sp2eFreeReview = patchExam(sp2eFree.path("id").asText(),
+                "{\"buildMode\":\"REVIEW\",\"expectedRevision\":"
+                        + sp2eFreeToAnh.path("revision").asLong() + "}");
+        assertThat(sp2eFreeReview.path("navigationMode").asText()).isEqualTo("FREE");
+
+        // 7. Bài SPT Toán FREE: PATCH sang SPT Tin học (có phần tự chọn sau khi bắt đầu) mà không gửi navigationMode
+        //    phải bị chặn 422 EXAM_MERGE_NOT_ALLOWED; gửi kèm navigationMode=SEQUENTIAL thì thành công.
+        var sptFree = postExam("{\"kind\":\"SPT\",\"scope\":\"SUBJECT\",\"subjectCode\":\"TOAN\","
+                + "\"durationMinutes\":90,\"name\":\"SPT free\",\"code\":\"SPT-FR-" + shortId() + "\"}");
+        assertThat(sptFree.path("navigationMode").asText()).isEqualTo("FREE");
+
+        mockMvc.perform(patch("/api/v1/admin/exams/{id}", sptFree.path("id").asText())
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"subjectCode\":\"INFORMATICS\",\"expectedRevision\":"
+                                + sptFree.path("revision").asLong() + "}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EXAM_MERGE_NOT_ALLOWED"));
+
+        // Gửi timing=PER_PART khi bài đang FREE nhiều phần (không đổi mode) -> 422 EXAM_NAVIGATION_INVALID
+        mockMvc.perform(patch("/api/v1/admin/exams/{id}", sptFree.path("id").asText())
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"subjectCode\":\"LY\",\"timing\":\"PER_PART\",\"expectedRevision\":"
+                                + sptFree.path("revision").asLong() + "}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EXAM_NAVIGATION_INVALID"));
+
+        var sptFreeToInfoExplicit = patchExam(sptFree.path("id").asText(),
+                "{\"subjectCode\":\"INFORMATICS\",\"navigationMode\":\"SEQUENTIAL\",\"expectedRevision\":"
+                        + sptFree.path("revision").asLong() + "}");
+        assertThat(sptFreeToInfoExplicit.path("navigationMode").asText()).isEqualTo("SEQUENTIAL");
+        assertThat(sptFreeToInfoExplicit.path("timing").asText()).isEqualTo("PER_PART");
+    }
+
     private com.fasterxml.jackson.databind.JsonNode postExam(String jsonBody) throws Exception {
         return mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
                         .with(asUser(Permissions.EXAM_MODIFY))
