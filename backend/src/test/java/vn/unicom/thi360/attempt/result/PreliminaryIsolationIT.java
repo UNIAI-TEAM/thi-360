@@ -53,8 +53,6 @@ import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.questionbank.api.BulkQuestionStatusRequest;
 import vn.unicom.thi360.questionbank.api.SaveQuestionRequest;
 import vn.unicom.thi360.questionbank.domain.QuestionBody;
-import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
-import vn.unicom.thi360.questionbank.spi.QuestionSourcePort.VersionKey;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.reporting.query.AppliedReports;
 import vn.unicom.thi360.reporting.query.ReportFilter;
@@ -87,7 +85,6 @@ class PreliminaryIsolationIT extends AbstractIntegrationTest {
     @Autowired private MutableClock mutableClock;
     @Autowired private EntitlementGrantService grantService;
     @Autowired private PublishedExamPort publishedExamPort;
-    @Autowired private QuestionSourcePort questionSourcePort;
     @Autowired private AttemptRepository attemptRepository;
     @Autowired private AttemptItemRepository attemptItemRepository;
     @Autowired private OutboxRelay outboxRelay;
@@ -129,6 +126,7 @@ class PreliminaryIsolationIT extends AbstractIntegrationTest {
         when(operationsAccess.reportGroups(owner)).thenReturn(Set.of(MetricGroup.EXAM_LEARNING));
 
         UUID adminId = UUID.randomUUID();
+        UUID mcqQ = createReadySingleChoiceQuestion(adminId);
         UUID essayQ1 = createReadyEssayQuestion(adminId);
         UUID essayQ2 = createReadyEssayQuestion(adminId);
 
@@ -138,21 +136,35 @@ class PreliminaryIsolationIT extends AbstractIntegrationTest {
                 grantService, student, examId, 2, List.of(), serving.version().versionNo());
 
         Attempt attempt = startAttempt(student, grantLine.entitlementId());
-        List<AttemptItem> items = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId());
-        assertThat(items).hasSize(5);
+        List<AttemptItem> allItems = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId());
+        List<AttemptItem> leafItems = allItems.stream()
+                .filter(i -> i.getQuestionType() != QuestionType.QUESTION_SET)
+                .toList();
+        assertThat(leafItems).hasSizeGreaterThanOrEqualTo(5);
+
+        for (AttemptItem item : allItems) {
+            if (item.getQuestionType() == QuestionType.QUESTION_SET) {
+                jdbc.update("UPDATE attempt.attempt_item SET in_scope = false WHERE id = ?", item.getId());
+            } else {
+                jdbc.update("UPDATE attempt.attempt_item SET parent_item_id = NULL WHERE id = ?", item.getId());
+            }
+        }
+        for (int i = 5; i < leafItems.size(); i++) {
+            jdbc.update("UPDATE attempt.attempt_item SET in_scope = false WHERE id = ?", leafItems.get(i).getId());
+        }
 
         List<FinalAnswerChange> answers = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
-            AttemptItem mcq = items.get(i);
+            AttemptItem mcq = leafItems.get(i);
             jdbc.update(
-                    "UPDATE attempt.attempt_item SET points_max = 10.0000, scoring_rule = NULL WHERE id = ?",
+                    "UPDATE attempt.attempt_item SET question_id = ?, question_version_no = 1, question_type = 'SINGLE_CHOICE', points_max = 10.0000, scoring_rule = NULL, option_order = '[\"o1\",\"o2\"]'::jsonb WHERE id = ?",
+                    mcqQ,
                     mcq.getId());
-            answers.add(new FinalAnswerChange(
-                    mcq.getId(), 1L, new AnswerValue.SingleChoice(firstCorrectOptionId(mcq))));
+            answers.add(new FinalAnswerChange(mcq.getId(), 1L, new AnswerValue.SingleChoice("o1")));
         }
 
-        AttemptItem essay1 = items.get(3);
-        AttemptItem essay2 = items.get(4);
+        AttemptItem essay1 = leafItems.get(3);
+        AttemptItem essay2 = leafItems.get(4);
         jdbc.update(
                 "UPDATE attempt.attempt_item SET question_id = ?, question_version_no = 1, question_type = 'ESSAY', points_max = 10.0000, scoring_rule = NULL WHERE id = ?",
                 essayQ1,
@@ -411,16 +423,28 @@ class PreliminaryIsolationIT extends AbstractIntegrationTest {
         return objectMapper.readTree(res.getResponse().getContentAsString());
     }
 
-    private String firstCorrectOptionId(AttemptItem item) {
-        var versions = questionSourcePort.loadVersions(
-                List.of(new VersionKey(item.getQuestionId(), item.getQuestionVersionNo())));
-        JsonNode options = versions.getFirst().snapshot().path("body").path("options");
-        for (JsonNode opt : options) {
-            if (opt.path("correct").asBoolean(false)) {
-                return opt.path("id").asText();
-            }
-        }
-        throw new AssertionError("No correct option for " + item.getQuestionId());
+    private UUID createReadySingleChoiceQuestion(UUID adminId) throws Exception {
+        SaveQuestionRequest req = new SaveQuestionRequest(
+                QuestionType.SINGLE_CHOICE,
+                "TOAN",
+                "G12",
+                "NB",
+                null,
+                null,
+                List.of(),
+                List.of(),
+                "<p>Câu hỏi trắc nghiệm cách ly</p>",
+                "<p>Lời giải</p>",
+                List.of(),
+                List.of(),
+                new QuestionBody.SingleChoiceBody(
+                        QuestionType.SINGLE_CHOICE,
+                        List.of(
+                                new QuestionBody.ChoiceOption("o1", "<p>Đúng</p>", true),
+                                new QuestionBody.ChoiceOption("o2", "<p>Sai</p>", false)),
+                        true),
+                "T17-ISO-SC-" + UUID.randomUUID().toString().substring(0, 8));
+        return createAndReady(adminId, req);
     }
 
     private UUID createReadyEssayQuestion(UUID adminId) throws Exception {
@@ -439,6 +463,10 @@ class PreliminaryIsolationIT extends AbstractIntegrationTest {
                 List.of(),
                 new QuestionBody.EssayBody(QuestionType.ESSAY, "<p>Hướng dẫn</p>", List.of(), null, 500),
                 "T17-ISO-" + UUID.randomUUID().toString().substring(0, 8));
+        return createAndReady(adminId, req);
+    }
+
+    private UUID createAndReady(UUID adminId, SaveQuestionRequest req) throws Exception {
         MvcResult created = mockMvc.perform(
                         post("/api/v1/admin/questions")
                                 .with(asUser(adminId, "q-admin-iso", Permissions.QUESTION_MODIFY))
