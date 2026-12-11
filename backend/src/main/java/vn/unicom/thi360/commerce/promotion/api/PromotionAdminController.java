@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.unicom.thi360.commerce.pricing.PriceQuote;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartQuote;
 import vn.unicom.thi360.commerce.promotion.application.PromotionAdminService;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionKind;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionStatus;
@@ -28,6 +29,8 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionTimeState;
 import vn.unicom.thi360.commerce.promotion.domain.RedemptionState;
 import vn.unicom.thi360.commerce.storefront.api.ProductGoneResponse;
 import vn.unicom.thi360.identity.spi.Permissions;
+import vn.unicom.thi360.shared.api.ApiError;
+import vn.unicom.thi360.shared.api.CartStubNotImplementedException;
 import vn.unicom.thi360.shared.api.PageResponse;
 import vn.unicom.thi360.shared.security.RequirePermission;
 
@@ -132,5 +135,20 @@ public class PromotionAdminController {
     @PostMapping(value = "/price-preview", consumes = MediaType.APPLICATION_JSON_VALUE)
     public PriceQuote pricePreview(@Valid @RequestBody PromotionPricePreviewRequest request) {
         return service.pricePreview(request);
+    }
+
+    @Operation(operationId = "previewPromotionCart", summary = "Thử giá khuyến mãi trên giỏ 1–5 sản phẩm")
+    @ApiResponse(responseCode = "200", description = "Kết quả thử giá trên giỏ",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = CartQuote.class)))
+    @ApiResponse(responseCode = "400", description = "VALIDATION_FAILED hoặc CART_INVALID",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "PROMOTION_NOT_FOUND",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
+    @RequirePermission(Permissions.PROMOTION_VIEW)
+    @PostMapping(value = "/cart-preview", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public CartQuote cartPreview(@Valid @RequestBody PromotionCartPreviewRequest request) {
+        throw new CartStubNotImplementedException();
     }
 }

@@ -1818,6 +1818,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/line-returns/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hủy yêu cầu trả lại đơn vị đang chờ hoàn tay */
+        post: operations["cancelLineReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/line-returns/{id}/restore-attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Khôi phục lượt thi cho yêu cầu trả lại đã bị đảo giao dịch */
+        post: operations["restoreLineReturnAttempts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/operations/entries": {
         parameters: {
             query?: never;
@@ -1913,6 +1947,40 @@ export interface paths {
         put?: never;
         /** Tiếp tục cấp quyền thủ công cho đơn đã thanh toán */
         post: operations["recoverOrderFulfillment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{code}/lines/{lineId}/return-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Xem trước số tiền và đơn vị có thể trả lại của một dòng đơn */
+        get: operations["quoteOrderLineReturn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{code}/lines/{lineId}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tạo yêu cầu trả lại đơn vị theo dòng đơn (idempotent) */
+        post: operations["createOrderLineReturn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2074,6 +2142,23 @@ export interface paths {
         put?: never;
         /** Tạo khuyến mãi tự động hoặc voucher (idempotent) */
         post: operations["createPromotion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/cart-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Thử giá khuyến mãi trên giỏ 1–5 sản phẩm */
+        post: operations["previewPromotionCart"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4432,6 +4517,23 @@ export interface paths {
         post?: never;
         /** Xóa ảnh đại diện (không có ảnh thì không làm gì) */
         delete: operations["removeMyAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/cart-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Báo giá giỏ hàng kèm mã giảm giá tùy chọn */
+        post: operations["quoteMyCart"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7164,6 +7266,104 @@ export interface components {
             /** Format: int64 */
             listPrice: number;
         };
+        /** @description Một dòng sản phẩm trong yêu cầu giỏ hàng */
+        CartLineRequest: {
+            /** @description Mã sản phẩm */
+            code: string;
+            /**
+             * Format: int32
+             * @description Số lượng (1–10)
+             */
+            quantity: number;
+        };
+        /** @description Kết quả báo giá giỏ hàng */
+        CartQuote: {
+            lines: components["schemas"]["CartQuoteLine"][];
+            purchasable: boolean;
+            quoteFingerprint: string;
+            totals: components["schemas"]["CartQuoteTotals"];
+            voucher?: components["schemas"]["CartQuoteVoucher"];
+        };
+        /** @description Nhóm đơn vị có cùng mức giá sau khuyến mãi tự động */
+        CartQuoteGroup: {
+            /** Format: int32 */
+            count: number;
+            /** Format: int64 */
+            listPriceVnd: number;
+            /** Format: int64 */
+            priceAfterPromotionVnd: number;
+            /** Format: uuid */
+            promotionId?: string;
+        };
+        /** @description Chi tiết báo giá của một dòng sản phẩm trong giỏ hàng */
+        CartQuoteLine: {
+            /** Format: int32 */
+            attemptsPerUnit?: number;
+            code: string;
+            groups: components["schemas"]["CartQuoteGroup"][];
+            /** Format: int64 */
+            lineTotalVnd: number;
+            /** Format: int32 */
+            position: number;
+            productName?: string;
+            /** @enum {string} */
+            productType?: "EXAM" | "BUNDLE";
+            /** Format: int32 */
+            quantity: number;
+            /** @enum {string} */
+            status: "AVAILABLE" | "UNAVAILABLE";
+            units: components["schemas"]["CartQuoteUnit"][];
+            /** Format: int32 */
+            versionNo?: number;
+        };
+        /** @description Yêu cầu báo giá giỏ hàng kèm mã giảm giá tùy chọn */
+        CartQuoteRequest: {
+            /** @description Danh sách dòng sản phẩm (1–20 dòng) */
+            lines: components["schemas"]["CartLineRequest"][];
+            /** @description Mã giảm giá tùy chọn */
+            voucherCode?: string;
+        };
+        /** @description Tổng giá niêm yết, giảm giá và số tiền phải trả của giỏ hàng */
+        CartQuoteTotals: {
+            /** Format: int64 */
+            amountDueVnd: number;
+            /** Format: int64 */
+            listVnd: number;
+            /** Format: int64 */
+            promotionVnd: number;
+            /** Format: int64 */
+            voucherVnd: number;
+        };
+        /** @description Giá và phân bổ giảm giá của từng đơn vị trong dòng giỏ hàng */
+        CartQuoteUnit: {
+            /** Format: int64 */
+            amountDueVnd: number;
+            /** Format: int64 */
+            listPriceVnd: number;
+            /** Format: int32 */
+            ordinal: number;
+            promotion?: components["schemas"]["CartQuoteUnitPromotion"];
+            /** Format: int64 */
+            voucherShareVnd: number;
+        };
+        /** @description Khuyến mãi tự động đã áp cho đơn vị */
+        CartQuoteUnitPromotion: {
+            /** Format: int64 */
+            discountVnd: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description Trạng thái và số giảm của mã giảm giá trong báo giá giỏ hàng */
+        CartQuoteVoucher: {
+            code: string;
+            /** Format: int64 */
+            discountVnd: number;
+            /** Format: int64 */
+            shortfallVnd?: number;
+            /** @enum {string} */
+            state: "APPLIED" | "NOT_BETTER" | "INVALID" | "EXPIRED" | "EXHAUSTED" | "USER_LIMIT" | "NOT_APPLICABLE" | "NOT_ELIGIBLE" | "MIN_SUBTOTAL";
+        };
         /** @description Nút con cháu hiệu lực trong cây danh mục */
         CatalogDescendantNodeResponse: {
             /** @description Mã nút */
@@ -8421,6 +8621,12 @@ export interface components {
              * @enum {string}
              */
             timing?: "PER_PART" | "SHARED";
+        };
+        /** @description Yêu cầu trả lại đơn vị theo dòng đơn */
+        CreateLineReturnRequest: {
+            reason: string;
+            /** Format: int32 */
+            units: number;
         };
         CreateOrderRequest: {
             code: string;
@@ -11200,6 +11406,39 @@ export interface components {
             /** @enum {string} */
             type?: "EXAM" | "BUNDLE";
         };
+        /** @description Yêu cầu kèm lý do cho thao tác hủy hoặc khôi phục lượt trên yêu cầu trả lại */
+        LineReturnActionRequest: {
+            reason: string;
+        };
+        /** @description Báo giá trả lại đơn vị cho một dòng đơn */
+        LineReturnQuote: {
+            /** Format: int64 */
+            amountVnd: number;
+            blockedBy?: string;
+            /** Format: int32 */
+            maxUnits: number;
+            ordinals: number[];
+        };
+        /** @description Thông tin yêu cầu trả lại đơn vị theo dòng đơn */
+        LineReturnView: {
+            /** Format: int64 */
+            amountVnd: number;
+            /** Format: date-time */
+            attemptsRestoredAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            decisionId?: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            lineId: string;
+            ordinals: number[];
+            /** Format: uuid */
+            refundId?: string;
+            /** @enum {string} */
+            state: "PROCESSING" | "WAITING_MANUAL" | "COMPLETED" | "CANCELLED" | "REVERSED";
+        };
         Link: {
             /** @enum {string} */
             action: "LINK" | "UNLINK";
@@ -13586,6 +13825,21 @@ export interface components {
             /** Format: date-time */
             endsAt: string;
             name: string;
+        };
+        /** @description Một dòng sản phẩm trong yêu cầu thử với giỏ */
+        PromotionCartPreviewLine: {
+            /** Format: uuid */
+            productId: string;
+            /** @enum {string} */
+            productType: "EXAM" | "BUNDLE";
+            /** Format: int32 */
+            quantity: number;
+        };
+        /** @description Yêu cầu thử giá khuyến mãi trên giỏ 1–5 sản phẩm */
+        PromotionCartPreviewRequest: {
+            lines: components["schemas"]["PromotionCartPreviewLine"][];
+            /** Format: uuid */
+            promotionId: string;
         };
         /** @description Bản ghi lịch sử thay đổi khuyến mãi (BS §10) */
         PromotionChangeLogView: {
@@ -33732,6 +33986,274 @@ export interface operations {
             };
         };
     };
+    cancelLineReturn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineReturnActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Đã hủy yêu cầu trả lại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineReturnView"];
+                };
+            };
+            /** @description Dữ liệu không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không có quyền thực hiện thao tác này */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description LINE_RETURN_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description LINE_RETURN_NOT_CANCELLABLE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    restoreLineReturnAttempts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineReturnActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Đã khôi phục lượt thi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineReturnView"];
+                };
+            };
+            /** @description Dữ liệu không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không có quyền thực hiện thao tác này */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description LINE_RETURN_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description LINE_RETURN_NOT_RESTORABLE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getOperationsEntries: {
         parameters: {
             query?: never;
@@ -34468,6 +34990,276 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    quoteOrderLineReturn: {
+        parameters: {
+            query?: {
+                units?: number;
+            };
+            header?: never;
+            path: {
+                code: string;
+                lineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Báo giá trả lại đơn vị */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineReturnQuote"];
+                };
+            };
+            /** @description Dữ liệu không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không có quyền thực hiện thao tác này */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description ORDER_NOT_FOUND hoặc ORDER_LINE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createOrderLineReturn: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                code: string;
+                lineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLineReturnRequest"];
+            };
+        };
+        responses: {
+            /** @description Đã tạo hoặc phát lại yêu cầu trả lại đơn vị */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineReturnView"];
+                };
+            };
+            /** @description IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không có quyền thực hiện thao tác này */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description ORDER_NOT_FOUND hoặc ORDER_LINE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED hoặc REFUND_ACTIVE_EXISTS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Precondition Failed */
@@ -36079,6 +36871,138 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewPromotionCart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionCartPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Kết quả thử giá trên giỏ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartQuote"];
+                };
+            };
+            /** @description VALIDATION_FAILED hoặc CART_INVALID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không có quyền thực hiện thao tác này */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không tìm thấy khuyến mãi */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Conflict */
@@ -56860,6 +57784,138 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    quoteMyCart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CartQuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Báo giá giỏ hàng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartQuote"];
+                };
+            };
+            /** @description CART_INVALID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chưa xác thực hoặc phiên đăng nhập đã hết hạn */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Không có quyền thực hiện thao tác này */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description RATE_LIMITED: vượt giới hạn kiểm tra mã giảm giá */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Internal Server Error */
