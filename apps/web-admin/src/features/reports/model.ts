@@ -40,6 +40,7 @@ export function columns(group: Group, mode: Mode) {
     COMMERCE: [
       "people",
       "paidOrders",
+      "quantity",
       "primary",
       "excess",
       "gross",

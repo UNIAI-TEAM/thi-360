@@ -133,12 +133,29 @@ public class AdminOrderQueryRepository {
 
     public List<OrderReceiptDay> receipts(ReportWindow window) {
         return jdbc.query("""
-                SELECT to_char(paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day,
-                       coalesce(bundle_id, exam_id) AS product, max(product_name) AS name, product_type,
-                       count(*) AS orders, sum(amount_due_vnd) AS amount
-                FROM commerce.purchase_order
-                WHERE paid_at >= :start AND paid_at < :until AND amount_due_vnd > 0
-                GROUP BY day, product, product_type ORDER BY day, product
+                WITH line_totals AS (
+                    SELECT l.id AS line_id,
+                           l.order_id,
+                           l.product_type,
+                           COALESCE(l.bundle_id, l.exam_id) AS product_id,
+                           l.product_name,
+                           COALESCE(SUM(u.amount_due_vnd), 0) AS line_amount_vnd
+                    FROM commerce.purchase_order_line l
+                    JOIN commerce.purchase_order_unit u ON u.line_id = l.id
+                    GROUP BY l.id, l.order_id, l.product_type, l.bundle_id, l.exam_id, l.product_name
+                )
+                SELECT to_char(o.paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day,
+                       COALESCE(lt.product_id, COALESCE(o.bundle_id, o.exam_id)) AS product,
+                       MAX(COALESCE(lt.product_name, o.product_name)) AS name,
+                       COALESCE(lt.product_type, o.product_type) AS product_type,
+                       COUNT(DISTINCT o.id) AS orders,
+                       SUM(COALESCE(lt.line_amount_vnd, o.amount_due_vnd)) AS amount
+                FROM commerce.purchase_order o
+                LEFT JOIN line_totals lt ON lt.order_id = o.id
+                WHERE o.paid_at >= :start AND o.paid_at < :until AND o.amount_due_vnd > 0
+                  AND COALESCE(lt.line_amount_vnd, o.amount_due_vnd) > 0
+                GROUP BY day, product, COALESCE(lt.product_type, o.product_type)
+                ORDER BY day, product
                 """, Map.of("start", Timestamp.from(window.from()), "until", Timestamp.from(window.until())),
                 (rs, n) -> new OrderReceiptDay(rs.getString("day"), rs.getObject("product", UUID.class),
                         rs.getString("name"), rs.getString("product_type"), rs.getLong("orders"), rs.getLong("amount")));
