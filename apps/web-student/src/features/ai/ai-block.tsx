@@ -36,6 +36,7 @@ export interface AiBlockProps<TContent = unknown> {
   renderContent: (output: AiOutput<TContent>) => ReactNode;
   reportHref?: string | ((outputId: string) => string);
   open?: boolean;
+  titleBadge?: ReactNode;
   headerAction?: ReactNode;
   className?: string;
 }
@@ -80,6 +81,7 @@ export function AiBlock<TContent = unknown>({
   renderContent,
   reportHref,
   open = true,
+  titleBadge,
   headerAction,
   className,
 }: AiBlockProps<TContent>) {
@@ -136,6 +138,7 @@ export function AiBlock<TContent = unknown>({
             <Sparkles aria-hidden className="size-4 shrink-0" />
             <span className="min-w-0 wrap-break-word">{title}</span>
           </h4>
+          {titleBadge}
           {isUpdatingPrevious && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-info-bg px-2.5 py-0.5 text-caption font-medium text-info">
               <LoaderCircle

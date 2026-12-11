@@ -634,6 +634,7 @@ Ghi lại các thành phần đã gộp trên nhánh cho màn Cấu hình AI (đ
   - *Toàn kỳ thi:* mỗi môn thiếu dữ liệu (đã có lượt) là **một dòng bấm được**, không liệt kê tên mạch; bấm mở trang môn cùng kỳ thi và khoảng thời gian.
   - *Trang một môn (`SubjectMissingSummary`):* dòng tóm tắt `"{câu}/{cần} câu · {n} lượt làm"` (chữ `font-medium text-text`) · `"Cần thêm: N câu mới · N lượt làm · k mạch chưa đủ"` (`text-text-secondary`; bỏ phần bằng 0; chưa rõ độ phủ thì ghi `"chưa xác định được độ phủ"`). Danh sách mạch thiếu nằm sau nút `Button variant="secondary" size="sm"` có chevron và `aria-expanded` (`"Xem k mạch chưa đủ"` / `"Ẩn k mạch chưa đủ"`, đúng số ít/số nhiều tiếng Anh): **đóng** khi còn thiếu câu hoặc lượt, **mở** khi chỉ thiếu mạch; danh sách là khung `rounded-xl border-border bg-subtle/60 text-caption`, sắp theo số câu thiếu giảm dần.
   - Tóm tắt này thay cho dòng *Luyện tiếp* kiểu thiếu dữ liệu; dòng *Luyện tiếp* của mục *Cần củng cố* giữ nguyên.
+- **Nhận xét AI sơ bộ (CR-3, R-25, UNI-3214):** khi `preliminary = true`, khối `AiBlock` của phạm vi gắn chip trung tính *Sơ bộ* (`Chip variant="tag"`, `h-6 border-border bg-neutral-bg text-neutral`) cạnh tiêu đề và dòng phụ giải thích trước `summary`; danh sách `preliminaryNotes` (*Nhận xét sơ bộ*) luôn hiện sau mục ưu tiên/thế mạnh ở cả hai chế độ bằng thẻ nền `bg-subtle` viền `border-border` (không tô màu *Thế mạnh* / *Cần củng cố*), gồm tiêu đề `targetName`, câu mở `focus` và ba dòng `dl` (*Kết quả* nguyên văn, *Quan sát*, *Nên làm*) trước khối *Còn thiếu* và `trend`.
 
 ## 6. Icon và hình ảnh
 

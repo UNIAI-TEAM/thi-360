@@ -1,0 +1,32 @@
+{
+  "summary": "Nhận xét sơ bộ dựa trên 1 lượt làm: bạn trả lời đúng 9/17 câu (53%), hoàn thành 15/17 câu, còn 2 câu bỏ trống. Phần Giới hạn làm khá tốt, còn Cấp số cộng sai nhiều hơn.",
+  "priorities": [],
+  "strengths": [],
+  "preliminary": true,
+  "preliminaryNotes": [
+    {
+      "targetKind": "TOPIC",
+      "targetId": "00000000-0000-7000-8300-000000000102",
+      "targetName": "Cấp số cộng",
+      "group": "LOWER",
+      "focus": "Cấp số cộng là phần có kết quả thấp nhất trong lượt này.",
+      "evidence": "Đúng 2/6 câu (33%), sai 4 câu, qua 1 lượt làm",
+      "observation": "Các câu sai đều ở bước tìm số hạng tổng quát \\(u_n = u_1 + (n - 1)d\\).",
+      "nextAction": "Xem lại 4 câu sai trong lượt vừa làm, rồi làm thêm một đề Toán để có thêm dữ liệu."
+    },
+    {
+      "targetKind": "TOPIC",
+      "targetId": "00000000-0000-7000-8300-000000000103",
+      "targetName": "Giới hạn",
+      "group": "HIGHER",
+      "focus": "Giới hạn là phần làm đúng nhiều nhất trong lượt này.",
+      "evidence": "Đúng 5/6 câu (83%), sai 1 câu, qua 1 lượt làm",
+      "observation": "Các câu tính giới hạn dãy số đều làm đúng; câu sai duy nhất là giới hạn một bên của hàm số.",
+      "nextAction": "Giữ nhịp luyện đều, chú ý thêm giới hạn một bên."
+    }
+  ],
+  "notEnoughData": {
+    "whatIsMissing": "Cần thêm 28 câu và 2 lượt làm để hệ thống đánh giá chính thức môn Toán học.",
+    "recommendedNextStep": "Làm thêm 2 lượt làm đề Toán học đầy đủ."
+  }
+}

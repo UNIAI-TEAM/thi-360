@@ -8102,6 +8102,8 @@ export interface components {
         };
         CommentaryOutput: {
             notEnoughData?: components["schemas"]["NotEnoughDataNote"];
+            preliminary?: boolean;
+            preliminaryNotes?: components["schemas"]["PreliminaryNote"][];
             priorities?: components["schemas"]["PriorityItem"][];
             strengths?: components["schemas"]["StrengthItem"][];
             summary?: string;
@@ -13144,6 +13146,17 @@ export interface components {
             code?: "IMPROVING" | "DECLINING" | "FLAT" | "NOT_ENOUGH";
             /** Format: double */
             deltaPoints?: number;
+        };
+        PreliminaryNote: {
+            evidence?: string;
+            focus?: string;
+            group?: string;
+            nextAction?: string;
+            observation?: string;
+            /** Format: uuid */
+            targetId?: string;
+            targetKind?: string;
+            targetName?: string;
         };
         PreparePartView: {
             /** @enum {string} */

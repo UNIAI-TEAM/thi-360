@@ -2257,7 +2257,15 @@
       "trendLabel": "Trend commentary (AI)",
       "strengthKeepUp": "Keep up",
       "notEnoughMissing": "What is missing",
-      "notEnoughNextStep": "Recommended next step"
+      "notEnoughNextStep": "Recommended next step",
+      "preliminaryBadge": "Preliminary",
+      "preliminarySubtitle": "Based on your results so far; not enough data for a full evaluation yet.",
+      "preliminaryNotesTitle": "Preliminary notes",
+      "preliminaryFields": {
+        "evidence": "Result",
+        "observation": "Observation",
+        "nextAction": "Next action"
+      }
     },
     "suggestions": {
       "title": "Take a practice test",

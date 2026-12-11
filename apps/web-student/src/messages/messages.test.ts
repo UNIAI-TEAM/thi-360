@@ -17,7 +17,21 @@ function collectLeaves(obj: unknown, prefix = ""): Array<{ path: string; value: 
 }
 
 function extractPlaceholders(text: string): string[] {
-  return Array.from(new Set(Array.from(text.matchAll(/\{([a-zA-Z0-9_]+)\}/g), (m) => m[1]!))).sort();
+  const names = new Set<string>();
+  let depth = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === "{") {
+      if (depth === 0) {
+        const match = /^([a-zA-Z0-9_]+)\s*[,}]/.exec(text.slice(i + 1));
+        if (match) names.add(match[1]!);
+      }
+      depth += 1;
+    } else if (ch === "}" && depth > 0) {
+      depth -= 1;
+    }
+  }
+  return Array.from(names).sort();
 }
 
 describe("i18n messages", () => {

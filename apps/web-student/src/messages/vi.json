@@ -2257,7 +2257,15 @@
       "trendLabel": "Nhận xét xu hướng (AI)",
       "strengthKeepUp": "Gợi ý duy trì",
       "notEnoughMissing": "Còn thiếu",
-      "notEnoughNextStep": "Việc nên làm"
+      "notEnoughNextStep": "Việc nên làm",
+      "preliminaryBadge": "Sơ bộ",
+      "preliminarySubtitle": "Dựa trên kết quả đã làm, chưa đủ dữ liệu để đánh giá chính thức.",
+      "preliminaryNotesTitle": "Nhận xét sơ bộ",
+      "preliminaryFields": {
+        "evidence": "Kết quả",
+        "observation": "Quan sát",
+        "nextAction": "Nên làm"
+      }
     },
     "suggestions": {
       "title": "Làm bài thi thử",

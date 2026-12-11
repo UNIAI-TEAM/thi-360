@@ -13,7 +13,9 @@ public record CommentaryOutput(
         List<PriorityItem> priorities,
         List<StrengthItem> strengths,
         NotEnoughDataNote notEnoughData,
-        String trend) {
+        String trend,
+        Boolean preliminary,
+        List<PreliminaryNote> preliminaryNotes) {
 
     public static final int SCHEMA_VERSION = 1;
     public static final int PROMPT_VERSION = 2;
@@ -22,6 +24,7 @@ public record CommentaryOutput(
         Objects.requireNonNull(summary, "summary must not be null");
         priorities = priorities == null ? List.of() : List.copyOf(priorities);
         strengths = strengths == null ? List.of() : List.copyOf(strengths);
+        preliminaryNotes = preliminaryNotes == null ? null : List.copyOf(preliminaryNotes);
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -45,6 +48,18 @@ public record CommentaryOutput(
 
     public record NotEnoughDataNote(String whatIsMissing, String recommendedNextStep) {}
 
+    /** R-25: a preliminary note for one result target when the scope has no evaluated target yet. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PreliminaryNote(
+            String targetKind,
+            UUID targetId,
+            String targetName,
+            String group,
+            String focus,
+            String evidence,
+            String observation,
+            String nextAction) {}
+
     public Map<String, Object> toContentMap() {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("summary", summary);
@@ -59,6 +74,27 @@ public record CommentaryOutput(
         if (trend != null) {
             map.put("trend", trend);
         }
+        if (preliminary != null) {
+            map.put("preliminary", preliminary);
+        }
+        if (preliminaryNotes != null) {
+            map.put("preliminaryNotes", preliminaryNotes.stream().map(CommentaryOutput::toMap).toList());
+        }
+        return map;
+    }
+
+    private static Map<String, Object> toMap(PreliminaryNote note) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("targetKind", note.targetKind());
+        map.put("targetId", note.targetId().toString());
+        if (note.targetName() != null) {
+            map.put("targetName", note.targetName());
+        }
+        map.put("group", note.group());
+        map.put("focus", note.focus());
+        map.put("evidence", note.evidence());
+        map.put("observation", note.observation());
+        map.put("nextAction", note.nextAction());
         return map;
     }
 
