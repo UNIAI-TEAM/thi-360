@@ -40,6 +40,9 @@ public class EntitlementGrant {
     @Column(name = "order_id", updatable = false)
     private UUID orderId;
 
+    @Column(name = "order_line_id", updatable = false)
+    private UUID orderLineId;
+
     @Column(name = "order_code", updatable = false)
     private String orderCode;
 
@@ -112,9 +115,17 @@ public class EntitlementGrant {
     public static EntitlementGrant purchase(UUID id, UUID entitlementId, UUID orderId, String orderCode, UUID examId,
             List<String> optionCodes, int attempts, Map<String, Object> benefits,
             int examVersionNo, Instant grantedAt, String grantedBy) {
+        return purchase(id, entitlementId, orderId, null, orderCode, examId,
+                optionCodes, attempts, benefits, examVersionNo, grantedAt, grantedBy);
+    }
+
+    public static EntitlementGrant purchase(UUID id, UUID entitlementId, UUID orderId, UUID orderLineId,
+            String orderCode, UUID examId, List<String> optionCodes, int attempts, Map<String, Object> benefits,
+            int examVersionNo, Instant grantedAt, String grantedBy) {
         EntitlementGrant grant = new EntitlementGrant(id, entitlementId, GrantSource.PURCHASE, examId, optionCodes,
                 attempts, benefits, examVersionNo, grantedAt, grantedBy);
         grant.orderId = orderId;
+        grant.orderLineId = orderLineId;
         grant.orderCode = orderCode;
         return grant;
     }
@@ -168,6 +179,10 @@ public class EntitlementGrant {
 
     public UUID getOrderId() {
         return orderId;
+    }
+
+    public UUID getOrderLineId() {
+        return orderLineId;
     }
 
     public UUID getExamId() {
