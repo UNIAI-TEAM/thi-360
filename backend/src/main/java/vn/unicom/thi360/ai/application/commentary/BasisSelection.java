@@ -14,6 +14,7 @@ import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.BasisItem;
 public final class BasisSelection {
 
     public static final int MAX_ITEMS_PER_TARGET = 10;
+    public static final int MAX_ITEMS_PER_PRELIMINARY_TARGET = 5;
 
     private static final Comparator<BasisItem> SELECTION_ORDER = Comparator
             .comparingInt((BasisItem item) -> outcomeRank(item.outcome()))

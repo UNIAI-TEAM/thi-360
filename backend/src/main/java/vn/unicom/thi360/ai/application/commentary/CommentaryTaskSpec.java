@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.FocusTargetContext;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.PreliminaryTargetContext;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.SelectedQuestion;
 import vn.unicom.thi360.ai.application.task.TaskSpec;
 import vn.unicom.thi360.ai.domain.AiBlockState;
@@ -140,6 +141,11 @@ public class CommentaryTaskSpec implements TaskSpec<CommentaryContext, Commentar
         Set<UUID> cited = new LinkedHashSet<>();
         for (FocusTargetContext fc : context.focusTargets()) {
             for (SelectedQuestion sq : fc.selectedQuestions()) {
+                cited.add(sq.item().itemId());
+            }
+        }
+        for (PreliminaryTargetContext pc : context.preliminaryTargets()) {
+            for (SelectedQuestion sq : pc.selectedQuestions()) {
                 cited.add(sq.item().itemId());
             }
         }

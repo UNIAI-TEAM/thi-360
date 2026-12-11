@@ -1,9 +1,12 @@
 package vn.unicom.thi360.ai.commentary;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -20,8 +23,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContext.FocusTargetContext;
+import vn.unicom.thi360.ai.application.commentary.CommentaryContext.PreliminaryTargetContext;
 import vn.unicom.thi360.ai.application.commentary.CommentaryContextBuilder;
 import vn.unicom.thi360.ai.application.task.AiTaskWorker;
 import vn.unicom.thi360.ai.commentary.CommentaryTestSupport.DbHelper;
@@ -41,6 +46,7 @@ import vn.unicom.thi360.attempt.analysis.AnalysisFixtures.KnowledgeChain;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisBasis;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisMode;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisScope;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.DifficultySummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.ExamLevelSummary;
@@ -50,7 +56,10 @@ import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LabelSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LevelSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingStrandRefSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingSubjectSummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingUnit;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PracticePlanSummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PreliminaryGroup;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PreliminaryTarget;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.QuestionTypeSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.Range;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.StabilitySummary;
@@ -68,6 +77,7 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
     private static final Instant NOW = ZonedDateTime.of(2026, 12, 9, 15, 0, 0, 0, VN).toInstant();
 
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private ObjectMapper objectMapper;
     @Autowired private MutableClock mutableClock;
     @Autowired private StubAssetContentPort assetContentPort;
     @Autowired private AiSecretCipher secretCipher;
@@ -363,19 +373,22 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
                 new TrendSummary("IMPROVING", 20.0, 4),
                 new PracticePlanSummary(
                         "FILL_GAP", null, null, null, null, null,
-                        List.of(new MissingStrandRefSummary("S1", "Hình học", 2)), false));
+                        List.of(new MissingStrandRefSummary("S1", "Hình học", 2)), false),
+                AnalysisMode.STANDARD,
+                List.of(),
+                List.of());
 
         String baseFp = CommentaryContextBuilder.computeFingerprint(
-                "vi", baseBasis, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength));
+                "vi", baseBasis, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of());
         String sameFp = CommentaryContextBuilder.computeFingerprint(
-                "vi", baseBasis, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength));
+                "vi", baseBasis, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of());
         assertThat(sameFp).isEqualTo(baseFp);
 
         AnalysisBasis changedScopeLevel = copyBasisWith(baseBasis, new LevelSummary("FAIR", 0.66, 0.52, 0.78),
                 baseBasis.examLevel(), baseBasis.questionTypeStats(), baseBasis.difficultyStats(),
                 baseBasis.stability(), baseBasis.trend(), baseBasis.practicePlan());
         assertThat(CommentaryContextBuilder.computeFingerprint(
-                "vi", changedScopeLevel, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength)))
+                "vi", changedScopeLevel, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of()))
                 .isNotEqualTo(baseFp);
 
         AnalysisBasis changedMissingSubjectName = copyBasisWith(baseBasis, baseBasis.scopeLevel(),
@@ -385,7 +398,7 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
                 baseBasis.questionTypeStats(), baseBasis.difficultyStats(),
                 baseBasis.stability(), baseBasis.trend(), baseBasis.practicePlan());
         assertThat(CommentaryContextBuilder.computeFingerprint(
-                "vi", changedMissingSubjectName, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength)))
+                "vi", changedMissingSubjectName, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of()))
                 .isNotEqualTo(baseFp);
 
         AnalysisBasis changedQuestionType = copyBasisWith(baseBasis, baseBasis.scopeLevel(), baseBasis.examLevel(),
@@ -394,7 +407,7 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
                         new LevelSummary("WEAK", 0.333, 0.138, 0.609), needsWork, 0)),
                 baseBasis.difficultyStats(), baseBasis.stability(), baseBasis.trend(), baseBasis.practicePlan());
         assertThat(CommentaryContextBuilder.computeFingerprint(
-                "vi", changedQuestionType, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength)))
+                "vi", changedQuestionType, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of()))
                 .isNotEqualTo(baseFp);
 
         AnalysisBasis changedDifficultyDisplayName = copyBasisWith(baseBasis, baseBasis.scopeLevel(), baseBasis.examLevel(),
@@ -404,21 +417,21 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
                         new LevelSummary("AVERAGE", 0.60, 0.387, 0.781))),
                 baseBasis.stability(), baseBasis.trend(), baseBasis.practicePlan());
         assertThat(CommentaryContextBuilder.computeFingerprint(
-                "vi", changedDifficultyDisplayName, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength)))
+                "vi", changedDifficultyDisplayName, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of()))
                 .isNotEqualTo(baseFp);
 
         AnalysisBasis changedStability = copyBasisWith(baseBasis, baseBasis.scopeLevel(), baseBasis.examLevel(),
                 baseBasis.questionTypeStats(), baseBasis.difficultyStats(),
                 new StabilitySummary("STEADY", 8.0, 4), baseBasis.trend(), baseBasis.practicePlan());
         assertThat(CommentaryContextBuilder.computeFingerprint(
-                "vi", changedStability, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength)))
+                "vi", changedStability, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of()))
                 .isNotEqualTo(baseFp);
 
         AnalysisBasis changedTrend = copyBasisWith(baseBasis, baseBasis.scopeLevel(), baseBasis.examLevel(),
                 baseBasis.questionTypeStats(), baseBasis.difficultyStats(),
                 baseBasis.stability(), new TrendSummary("DECLINING", -6.0, 4), baseBasis.practicePlan());
         assertThat(CommentaryContextBuilder.computeFingerprint(
-                "vi", changedTrend, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength)))
+                "vi", changedTrend, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of()))
                 .isNotEqualTo(baseFp);
 
         AnalysisBasis changedScopePlan = copyBasisWith(baseBasis, baseBasis.scopeLevel(), baseBasis.examLevel(),
@@ -428,7 +441,7 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
                         "FILL_GAP", null, null, null, null, null,
                         List.of(new MissingStrandRefSummary("S1", "Hình học", 3)), false));
         assertThat(CommentaryContextBuilder.computeFingerprint(
-                "vi", changedScopePlan, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength)))
+                "vi", changedScopePlan, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of()))
                 .isNotEqualTo(baseFp);
 
         FocusTarget changedFocusPlan = new FocusTarget(
@@ -440,7 +453,7 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
                 baseFocus.wilsonUpper(), baseFocus.basisItems(), baseFocus.level(),
                 new PracticePlanSummary("PRACTICE", 10, "VD", List.of("SHORT_ANSWER"), null, null, null, false));
         assertThat(CommentaryContextBuilder.computeFingerprint(
-                "vi", baseBasis, List.of(new FocusTargetContext(changedFocusPlan, List.of())), List.of(baseStrength)))
+                "vi", baseBasis, List.of(new FocusTargetContext(changedFocusPlan, List.of())), List.of(baseStrength), List.of()))
                 .isNotEqualTo(baseFp);
 
         StrengthTarget changedStrengthLevel = new StrengthTarget(
@@ -452,8 +465,129 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
                 baseStrength.correctCount(), baseStrength.wilsonLower(),
                 new LevelSummary("EXCELLENT", 0.92, 0.75, 0.98));
         assertThat(CommentaryContextBuilder.computeFingerprint(
-                "vi", baseBasis, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(changedStrengthLevel)))
+                "vi", baseBasis, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(changedStrengthLevel), List.of()))
                 .isNotEqualTo(baseFp);
+
+        AnalysisBasis preliminaryModeBasis = copyBasisWithR25(
+                baseBasis, AnalysisMode.PRELIMINARY, List.of(), List.of());
+        assertThat(CommentaryContextBuilder.computeFingerprint(
+                "vi", preliminaryModeBasis, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of()))
+                .isNotEqualTo(baseFp);
+
+        PreliminaryTarget prelimTarget = new PreliminaryTarget(
+                TargetKind.TOPIC, AnalysisFixtures.TOAN_ID, "TOAN", "Toán học", "Math",
+                UUID.randomUUID(), "XS", "Xác suất", "Probability",
+                PreliminaryGroup.LOWER, 5, 1, 2, 0, 3, List.of());
+        assertThat(CommentaryContextBuilder.computeFingerprint(
+                "vi", baseBasis, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength),
+                List.of(new PreliminaryTargetContext(prelimTarget, List.of()))))
+                .isNotEqualTo(baseFp);
+
+        AnalysisBasis withMissingUnit = copyBasisWithR25(
+                baseBasis, AnalysisMode.PRELIMINARY, List.of(),
+                List.of(new MissingUnit(
+                        TargetKind.SUBJECT, AnalysisFixtures.VAN_ID, "VAN", "Ngữ văn", "Literature", "UNPRACTICED", null)));
+        assertThat(CommentaryContextBuilder.computeFingerprint(
+                "vi", withMissingUnit, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of()))
+                .isNotEqualTo(CommentaryContextBuilder.computeFingerprint(
+                        "vi", preliminaryModeBasis, List.of(new FocusTargetContext(baseFocus, List.of())), List.of(baseStrength), List.of()));
+    }
+
+    @Test
+    void ac113a_wholeExamStandardWithStrengthSubjectAndNotEnoughSubjectEmitsBothStrengthAndPreliminaryNote()
+            throws Exception {
+        UUID student = db.createStudent("ac113a-mixed-whole-exam");
+        KnowledgeChain mathTopic = db.analysis().insertKnowledgeChain("M113A", "Chương Toán", "Đại số", "Phương trình");
+        KnowledgeChain vanTopic = db.analysis().insertKnowledgeChain("V113A", "Chương Văn", "Đọc hiểu", "Ý chính");
+        UUID exam = db.analysis().insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "FULL", null, "HSA Tổng hợp", Map.of());
+
+        for (int a = 0; a < 3; a++) {
+            List<ItemSpec> items = new ArrayList<>();
+            for (int i = 0; i < 16; i++) {
+                ItemOutcome outcome = i < 15 ? ItemOutcome.CORRECT : ItemOutcome.WRONG;
+                items.add(ItemSpec.simple(
+                        UUID.randomUUID(), AnalysisFixtures.TOAN_ID, outcome,
+                        NOW.minusSeconds(5000L - a * 1000L - i * 10L), List.of(mathTopic.leafId())));
+            }
+            if (a == 2) {
+                for (int i = 0; i < 10; i++) {
+                    ItemOutcome outcome = i < 4 ? ItemOutcome.CORRECT : ItemOutcome.WRONG;
+                    items.add(ItemSpec.simple(
+                            UUID.randomUUID(), AnalysisFixtures.VAN_ID, outcome,
+                            NOW.minusSeconds(500L - i * 10L), List.of(vanTopic.leafId())));
+                }
+            }
+            UUID attemptId = db.analysis().insertAttempt(
+                    student, exam, 1, "HSA Full " + (a + 1), "HSA", "FULL", null,
+                    AttemptState.SCORED, null, NOW.minusSeconds(4000L - a * 1000L),
+                    BigDecimal.valueOf(15), BigDecimal.valueOf(items.size()), items);
+            db.linkGrantForAttempt(student, exam, attemptId, true);
+        }
+
+        try (FakeAiProvider provider = new FakeAiProvider()) {
+            String key = "sk-test-comm-ac113a";
+            String mixedReply = """
+                    {
+                      "summary": "Toán học đã đạt nhãn Thế mạnh qua 3 lượt làm, còn Ngữ văn mới có 10 câu nên chỉ nhận xét bước đầu.",
+                      "priorities": [],
+                      "strengths": [
+                        {
+                          "targetKind": "SUBJECT",
+                          "targetId": "%s",
+                          "focus": "Toán học",
+                          "evidence": "Đúng 45/48 câu qua 3 lượt làm trong 90 ngày",
+                          "keepUpAction": "Duy trì luyện đề Toán đều đặn."
+                        }
+                      ],
+                      "preliminaryNotes": [
+                        {
+                          "targetKind": "SUBJECT",
+                          "targetId": "%s",
+                          "group": "LOWER",
+                          "focus": "Kết quả bước đầu ở Ngữ văn mới có 10 câu.",
+                          "observation": "Bạn sai 6 câu trong 10 câu đầu tiên ở Ngữ văn.",
+                          "nextAction": "Xem lại 6 câu sai rồi làm thêm đề Ngữ văn."
+                        }
+                      ],
+                      "trend": "Qua 3 lượt làm, kết quả ổn định với độ lệch 9,7 điểm %%; chưa đủ lượt làm để đánh giá xu hướng."
+                    }
+                    """.formatted(AnalysisFixtures.TOAN_ID, AnalysisFixtures.VAN_ID);
+            provider.expectKey(key).chatReply(mixedReply, "gpt-6.1-terra", 260, 110);
+            AiTaskTestSupport.configureMain(
+                    jdbc, secretCipher, true, 1L, ProviderKind.CUSTOM,
+                    ApiStyle.CHAT_COMPLETIONS, provider.baseUrl(), "gpt-6.1-terra", key);
+
+            mockMvc.perform(post("/api/v1/me/practice-analysis/commentary")
+                            .param("kind", "HSA")
+                            .param("range", "D90")
+                            .with(AttemptTestFixtures.asExamUser(student, "ac113a-mixed-whole-exam")))
+                    .andExpect(status().isOk());
+            assertThat(worker.drainAll()).isEqualTo(1);
+
+            String requestBody = provider.lastRequest().bodyAsText();
+            assertThat(requestBody)
+                    .contains("\\\"mode\\\":\\\"STANDARD\\\"")
+                    .contains("\\\"preliminaryTargets\\\"")
+                    .doesNotContain("\\\"missingUnits\\\"");
+
+            MvcResult getRes = mockMvc.perform(get("/api/v1/me/practice-analysis/commentary")
+                            .param("kind", "HSA")
+                            .param("range", "D90")
+                            .with(AttemptTestFixtures.asExamUser(student, "ac113a-mixed-whole-exam")))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            JsonNode root = objectMapper.readTree(getRes.getResponse().getContentAsString());
+            assertThat(root.at("/state/kind").asText()).isEqualTo("Ready");
+            assertThat(root.at("/state/output/content/preliminary").isMissingNode()).isTrue();
+            assertThat(root.at("/state/output/content/strengths")).hasSize(1);
+            assertThat(root.at("/state/output/content/preliminaryNotes")).hasSize(1);
+            assertThat(root.at("/state/output/content/preliminaryNotes/0/targetId").asText())
+                    .isEqualTo(AnalysisFixtures.VAN_ID.toString());
+            assertThat(root.at("/state/output/content/preliminaryNotes/0/group").asText()).isEqualTo("LOWER");
+            assertThat(root.at("/state/output/content/preliminaryNotes/0/evidence").asText())
+                    .isEqualTo("Đúng 4/10 câu (40%), sai 6 câu, qua 1 lượt làm trong 90 ngày");
+        }
     }
 
     private static AnalysisBasis copyBasisWith(
@@ -474,6 +608,26 @@ class CommentaryPayloadIT extends AbstractIntegrationTest {
                 base.scopeLabel(), base.examVersions(), base.strands(),
                 base.focusTargets(), base.strengthTargets(), base.validBasisItems(),
                 base.reviewableAttemptIds(),
-                scopeLevel, examLevel, questionTypeStats, difficultyStats, stability, trend, practicePlan);
+                scopeLevel, examLevel, questionTypeStats, difficultyStats, stability, trend, practicePlan,
+                base.mode(), base.preliminaryTargets(), base.missingUnits());
+    }
+
+    private static AnalysisBasis copyBasisWithR25(
+            AnalysisBasis base,
+            AnalysisMode mode,
+            List<PreliminaryTarget> preliminaryTargets,
+            List<MissingUnit> missingUnits) {
+        return new AnalysisBasis(
+                base.analysisRunId(), base.ruleVersion(), base.inputDigest(), base.scope(),
+                base.rangeFrom(), base.computedAt(), base.attemptCount(), base.countableCount(),
+                base.answeredCount(), base.correctCount(), base.partialCount(), base.wrongCount(),
+                base.blankCount(), base.completionRate(), base.accuracyRate(),
+                base.hasStrengthWeaknessBenefit(), base.crossSubjectPriorityEnabled(),
+                base.scopeLabel(), base.examVersions(), base.strands(),
+                base.focusTargets(), base.strengthTargets(), base.validBasisItems(),
+                base.reviewableAttemptIds(),
+                base.scopeLevel(), base.examLevel(), base.questionTypeStats(), base.difficultyStats(),
+                base.stability(), base.trend(), base.practicePlan(),
+                mode, preliminaryTargets, missingUnits);
     }
 }

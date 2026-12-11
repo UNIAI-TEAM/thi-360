@@ -106,7 +106,8 @@ public final class PracticeAnalysisEngine {
             List<DifficultyStats.Row> difficultyStats,
             Stability stability,
             Trend trend,
-            PracticePlan scopePracticePlan) {}
+            PracticePlan scopePracticePlan,
+            PreliminarySelection.Result preliminary) {}
 
     private static final Comparator<LabelSample.SampleItem> BASIS_DISPLAY_ORDER = Comparator
             .comparingInt((LabelSample.SampleItem item) -> outcomePriority(item.answer().outcome()))
@@ -399,6 +400,16 @@ public final class PracticeAnalysisEngine {
                 : DifficultyStats.compute(labelSample.forSubject(scope.subjectItemId()), levels);
         PracticePlan scopePracticePlan = scope.isWholeExam() ? null : subjectRows.getFirst().practicePlan();
 
+        Map<UUID, List<LabelSample.SampleItem>> subjectBasisById = new HashMap<>(evaluatedSubjects.size() * 2);
+        for (FocusList.EvaluatedSubject es : evaluatedSubjects) {
+            subjectBasisById.put(es.subjectItemId(), es.sampleItems());
+        }
+        PreliminarySelection.Result preliminary = scope.isWholeExam()
+                ? PreliminarySelection.selectWholeExam(
+                        metrics.overall().attemptCount(), subjectRows, subjectBasisById, focusResult)
+                : PreliminarySelection.selectSingleSubject(
+                        metrics.overall().attemptCount(), subjectRows.getFirst(), singleSubjectTopicRows, focusResult);
+
         String inputDigest = computeInputDigest(
                 ownerId,
                 scope,
@@ -436,7 +447,8 @@ public final class PracticeAnalysisEngine {
                 scopeDifficultyStats,
                 stabilityTrend.stability(),
                 stabilityTrend.trend(),
-                scopePracticePlan);
+                scopePracticePlan,
+                preliminary);
     }
 
     private static List<AnalysisNotice> buildNotices(

@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.UUID;
 import vn.unicom.thi360.ai.domain.MediaKind;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisBasis;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisMode;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisScope;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.BasisItem;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.DifficultySummary;
@@ -15,7 +16,9 @@ import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.ExamLevelSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.FocusTarget;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LabelSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LevelSummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.MissingUnit;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PracticePlanSummary;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PreliminaryTarget;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.QuestionTypeSummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.StabilitySummary;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.StrengthTarget;
@@ -29,6 +32,7 @@ public record CommentaryContext(
         AnalysisBasis basis,
         List<FocusTargetContext> focusTargets,
         List<StrengthTarget> strengthTargets,
+        List<PreliminaryTargetContext> preliminaryTargets,
         String scopeKey,
         String fingerprint,
         String resultKey) {
@@ -42,6 +46,7 @@ public record CommentaryContext(
         Objects.requireNonNull(basis, "basis must not be null");
         focusTargets = focusTargets == null ? List.of() : List.copyOf(focusTargets);
         strengthTargets = strengthTargets == null ? List.of() : List.copyOf(strengthTargets);
+        preliminaryTargets = preliminaryTargets == null ? List.of() : List.copyOf(preliminaryTargets);
         Objects.requireNonNull(scopeKey, "scopeKey must not be null");
         Objects.requireNonNull(fingerprint, "fingerprint must not be null");
         Objects.requireNonNull(resultKey, "resultKey must not be null");
@@ -77,6 +82,19 @@ public record CommentaryContext(
             FocusTarget target,
             List<SelectedQuestion> selectedQuestions) {
         public FocusTargetContext {
+            Objects.requireNonNull(target, "target must not be null");
+            selectedQuestions = selectedQuestions == null ? List.of() : List.copyOf(selectedQuestions);
+        }
+
+        public TargetKey targetKey() {
+            return new TargetKey(target.kind(), targetId(target));
+        }
+    }
+
+    public record PreliminaryTargetContext(
+            PreliminaryTarget target,
+            List<SelectedQuestion> selectedQuestions) {
+        public PreliminaryTargetContext {
             Objects.requireNonNull(target, "target must not be null");
             selectedQuestions = selectedQuestions == null ? List.of() : List.copyOf(selectedQuestions);
         }
@@ -172,6 +190,20 @@ public record CommentaryContext(
                 : target.subjectItemId();
     }
 
+    public static UUID targetId(PreliminaryTarget target) {
+        return target.kind() == TargetKind.TOPIC && target.topicItemId() != null
+                ? target.topicItemId()
+                : target.subjectItemId();
+    }
+
+    public AnalysisMode mode() {
+        return basis.mode();
+    }
+
+    public List<MissingUnit> missingUnits() {
+        return basis.missingUnits();
+    }
+
     public static String scopeKeyOf(UUID ownerId, AnalysisScope scope, String locale) {
         String subjectPart = scope.subjectItemId() == null ? "ALL" : scope.subjectItemId().toString();
         return "commentary:"
@@ -191,14 +223,7 @@ public record CommentaryContext(
     }
 
     public boolean requiresNotEnoughDataNote() {
-        if (!focusTargets.isEmpty() || !strengthTargets.isEmpty()) {
-            return false;
-        }
-        if (basis.scopeLabel() != null) {
-            return basis.scopeLabel().code()
-                    == vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LabelCode.NOT_ENOUGH;
-        }
-        return false;
+        return basis.mode() == AnalysisMode.PRELIMINARY;
     }
 
     public boolean requiresTrend() {

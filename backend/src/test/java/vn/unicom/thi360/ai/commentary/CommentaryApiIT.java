@@ -218,12 +218,24 @@ class CommentaryApiIT extends AbstractIntegrationTest {
             String key = "sk-test-comm-ac9-3333";
             provider.expectKey(key)
                     .chatReply(
-                            CommentaryTestSupport.validNotEnoughDataJson("Bản tiếng Việt chưa đủ mẫu"),
+                            CommentaryTestSupport.validPreliminarySingleNoteJson(
+                                    "Bản tiếng Việt chưa đủ mẫu",
+                                    "TOPIC",
+                                    topic.topicId(),
+                                    "LOWER",
+                                    "Sai cả 5 câu trong lượt đầu tiên.",
+                                    "Xem lại 5 câu sai rồi làm thêm đề mới."),
                             "gpt-6.1-terra",
                             111,
                             22)
                     .responsesReply(
-                            CommentaryTestSupport.validNotEnoughDataJson("English commentary not enough data"),
+                            CommentaryTestSupport.validPreliminarySingleNoteJson(
+                                    "English commentary not enough data",
+                                    "TOPIC",
+                                    topic.topicId(),
+                                    "LOWER",
+                                    "Missed all 5 questions in the first attempt.",
+                                    "Review the 5 wrong questions and take more attempts."),
                             "gpt-6.1-terra",
                             333,
                             44);
@@ -244,6 +256,11 @@ class CommentaryApiIT extends AbstractIntegrationTest {
             assertThat(readyVi.at("/state/output/content/summary").asText())
                     .isEqualTo("Bản tiếng Việt chưa đủ mẫu");
             assertThat(readyVi.at("/state/output/content/priorities")).isEmpty();
+            assertThat(readyVi.at("/state/output/content/preliminary").asBoolean()).isTrue();
+            assertThat(readyVi.at("/state/output/content/preliminaryNotes")).hasSize(1);
+            assertThat(readyVi.at("/state/output/content/preliminaryNotes/0/targetName").asText()).isEqualTo("Logarit");
+            assertThat(readyVi.at("/state/output/content/preliminaryNotes/0/evidence").asText())
+                    .isEqualTo("Đúng 0/5 câu (0%), sai 5 câu, qua 1 lượt làm trong 90 ngày");
 
             Map<String, Object> chatCall = jdbc.queryForMap(
                     """
@@ -275,6 +292,9 @@ class CommentaryApiIT extends AbstractIntegrationTest {
             assertThat(readyEn.at("/state/output/content/summary").asText())
                     .isEqualTo("English commentary not enough data");
             assertThat(readyEn.at("/state/output/content/priorities")).isEmpty();
+            assertThat(readyEn.at("/state/output/content/preliminary").asBoolean()).isTrue();
+            assertThat(readyEn.at("/state/output/content/preliminaryNotes/0/evidence").asText())
+                    .isEqualTo("0/5 correct (0%), 5 wrong, across 1 attempt in the last 90 days");
 
             Map<String, Object> responsesCall = jdbc.queryForMap(
                     """

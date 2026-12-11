@@ -65,6 +65,7 @@ class Cr1FixtureContractTest {
 
         map.put("commentary-v2.json", commentary);
         map.put("commentary-v1-legacy.json", commentary);
+        map.put("commentary-v3-preliminary.json", commentary);
         return Map.copyOf(map);
     }
 
@@ -81,7 +82,7 @@ class Cr1FixtureContractTest {
     }
 
     @Test
-    void directoryContainsExactFifteenExpectedFixtures() throws IOException {
+    void directoryContainsExactSixteenExpectedFixtures() throws IOException {
         assertThat(fixturesDir).isDirectory();
         List<String> actualFiles;
         try (Stream<Path> stream = Files.list(fixturesDir)) {
@@ -91,7 +92,7 @@ class Cr1FixtureContractTest {
                     .sorted()
                     .toList();
         }
-        assertThat(actualFiles).hasSize(15);
+        assertThat(actualFiles).hasSize(16);
         assertThat(actualFiles).containsExactlyInAnyOrderElementsOf(EXPECTED_FIXTURES.keySet());
     }
 
@@ -173,6 +174,14 @@ class Cr1FixtureContractTest {
                 strictMapper.readValue(readFixture("commentary-v1-legacy.json"), CommentaryOutput.class);
         assertThat(v1.trend()).isNull();
         assertThat(v1.priorities().getFirst().practicePlan()).isNull();
+
+        CommentaryOutput v3 =
+                strictMapper.readValue(readFixture("commentary-v3-preliminary.json"), CommentaryOutput.class);
+        assertThat(v3.preliminary()).isTrue();
+        assertThat(v3.preliminaryNotes()).hasSize(2);
+        assertThat(v3.preliminaryNotes().getFirst().group()).isEqualTo("LOWER");
+        assertThat(v3.preliminaryNotes().get(1).group()).isEqualTo("HIGHER");
+        assertThat(v3.notEnoughData()).isNotNull();
     }
 
     @Test

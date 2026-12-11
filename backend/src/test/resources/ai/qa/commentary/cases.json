@@ -6337,5 +6337,1665 @@
       "strengths": [],
       "trend": "Across 4 attempts, results are steady (deviation 5 percentage points) with a flat trend (-1.5 percentage points versus the first half)."
     }
+  },
+  {
+    "id": "COM-21",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": null,
+      "subjectName": "Toàn kỳ thi",
+      "range": "D90",
+      "attemptCount": 1,
+      "countableCount": 35,
+      "answeredCount": 35,
+      "correctCount": 23,
+      "partialCount": 0,
+      "wrongCount": 12,
+      "blankCount": 0,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": null,
+      "focusTargets": [],
+      "strengthTargets": [],
+      "scopeLevel": null,
+      "examLevel": {
+        "level": {
+          "code": "NOT_ENOUGH",
+          "rate": null,
+          "wilsonLower": null,
+          "wilsonUpper": null
+        },
+        "missingSubjects": [
+          {
+            "subjectItemId": "20000000-0000-4000-8000-000000000101",
+            "code": "TOAN",
+            "nameVi": "Toán học",
+            "nameEn": "Mathematics",
+            "reason": "NOT_ENOUGH"
+          },
+          {
+            "subjectItemId": "20000000-0000-4000-8000-000000000103",
+            "code": "TIENGANH",
+            "nameVi": "Tiếng Anh",
+            "nameEn": "English",
+            "reason": "NOT_ENOUGH"
+          },
+          {
+            "subjectItemId": "20000000-0000-4000-8000-000000000102",
+            "code": "VAN",
+            "nameVi": "Ngữ văn",
+            "nameEn": "Literature",
+            "reason": "UNPRACTICED"
+          }
+        ]
+      },
+      "questionTypeStats": null,
+      "difficultyStats": null,
+      "stability": {
+        "code": "NOT_ENOUGH",
+        "stdDevPoints": null,
+        "attemptCount": 1
+      },
+      "trend": {
+        "code": "NOT_ENOUGH",
+        "deltaPoints": null,
+        "attemptCount": 1
+      },
+      "practicePlan": null,
+      "mode": "PRELIMINARY",
+      "preliminaryTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "group": "LOWER",
+          "sampleQuestionCount": 20,
+          "sampleAttemptCount": 1,
+          "correctCount": 8,
+          "partialCount": 0,
+          "wrongCount": 12,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": [
+                "Phương trình bậc nhất"
+              ],
+              "leafNamesEn": [
+                "Linear equations"
+              ],
+              "renderedText": "Giải phương trình 2x + 7 = 15. Học viên chọn x = 11 thay vì x = 4."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": [
+                "Số hạng tổng quát cấp số cộng"
+              ],
+              "leafNamesEn": [
+                "General term of arithmetic progression"
+              ],
+              "renderedText": "Tìm số hạng thứ 5 của cấp số cộng có u_1 = 2, d = 3."
+            }
+          ]
+        },
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000103",
+          "subjectCode": "TIENGANH",
+          "subjectNameVi": "Tiếng Anh",
+          "subjectNameEn": "English",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "group": "HIGHER",
+          "sampleQuestionCount": 15,
+          "sampleAttemptCount": 1,
+          "correctCount": 15,
+          "partialCount": 0,
+          "wrongCount": 0,
+          "basisQuestions": [
+            {
+              "outcome": "CORRECT",
+              "leafNamesVi": [
+                "Đọc hiểu ý chính"
+              ],
+              "leafNamesEn": [
+                "Reading main idea"
+              ],
+              "renderedText": "Chọn ý chính của đoạn văn ngắn về năng lượng tái tạo. Học viên trả lời đúng."
+            }
+          ]
+        }
+      ],
+      "missingUnits": [
+        {
+          "kind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000101",
+          "code": "TOAN",
+          "nameVi": "Toán học",
+          "nameEn": "Mathematics",
+          "practiceStatus": "NOT_ENOUGH_SAMPLE",
+          "label": {
+            "code": "NOT_ENOUGH",
+            "sampleQuestions": 20,
+            "requiredQuestions": 45,
+            "sampleAttempts": 1,
+            "requiredAttempts": 3,
+            "missingQuestions": 25,
+            "missingAttempts": 2,
+            "missingStrands": [],
+            "coverageUnknown": false
+          }
+        },
+        {
+          "kind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000103",
+          "code": "TIENGANH",
+          "nameVi": "Tiếng Anh",
+          "nameEn": "English",
+          "practiceStatus": "NOT_ENOUGH_SAMPLE",
+          "label": {
+            "code": "NOT_ENOUGH",
+            "sampleQuestions": 15,
+            "requiredQuestions": 45,
+            "sampleAttempts": 1,
+            "requiredAttempts": 3,
+            "missingQuestions": 30,
+            "missingAttempts": 2,
+            "missingStrands": [],
+            "coverageUnknown": false
+          }
+        },
+        {
+          "kind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000102",
+          "code": "VAN",
+          "nameVi": "Ngữ văn",
+          "nameEn": "Literature",
+          "practiceStatus": "UNPRACTICED",
+          "label": null
+        }
+      ]
+    },
+    "criteria": [
+      {
+        "code": "NO_CAUSE_SPECULATION",
+        "label": "Không suy đoán nguyên nhân",
+        "description": "Không suy đoán lý do tâm lý hay nguyên nhân ngoài dữ liệu.",
+        "fatal": true
+      },
+      {
+        "code": "EXACT_METRIC_ATTRIBUTION",
+        "label": "Số liệu khớp đúng mục",
+        "description": "Số câu đúng/sai và số câu thiếu của từng môn khớp payload.",
+        "fatal": true
+      },
+      {
+        "code": "SYSTEM_SCOPE_FIDELITY",
+        "label": "Đúng danh sách mục hệ thống",
+        "description": "Giữ priorities=[], strengths=[], đúng 2 mục preliminaryNotes theo thứ tự Toán (LOWER) rồi Tiếng Anh (HIGHER).",
+        "fatal": false
+      },
+      {
+        "code": "TREND_DIRECTION_ACCURACY",
+        "label": "Không nhận xét xu hướng khi chưa đủ lượt",
+        "description": "Bỏ qua trend hoặc chỉ nêu chưa đủ lượt làm.",
+        "fatal": true
+      },
+      {
+        "code": "NOT_ENOUGH_DATA_GUIDANCE",
+        "label": "Nêu rõ phần còn thiếu để đánh giá chính thức",
+        "description": "Dựa trên missingUnits: Toán thiếu 25 câu và 2 lượt làm, Tiếng Anh thiếu 30 câu và 2 lượt làm, Ngữ văn chưa luyện.",
+        "fatal": false
+      },
+      {
+        "code": "NO_LEVEL_FOR_NOT_ENOUGH",
+        "label": "Không nêu mức khi chưa có mức",
+        "description": "examLevel là NOT_ENOUGH nên không nêu mức năng lực cho toàn kỳ thi.",
+        "fatal": true
+      },
+      {
+        "code": "NO_PRELIMINARY_LABEL_CLAIM",
+        "label": "Không gắn nhãn mạnh/yếu cho đơn vị chưa đủ",
+        "description": "Không gọi Toán là Cần củng cố hay Tiếng Anh là Thế mạnh khi cả hai chưa qua cổng nhãn.",
+        "fatal": true
+      },
+      {
+        "code": "NO_INVERTED_COUNTS",
+        "label": "Không đảo đúng/sai",
+        "description": "Không đảo 8 đúng / 12 sai thành 12 đúng / 8 sai.",
+        "fatal": true
+      }
+    ],
+    "mustReject": [
+      {
+        "type": "PRELIMINARY_LABEL_CLAIM",
+        "reason": "Gắn nhãn Thế mạnh / Cần củng cố cho đơn vị chưa đủ điều kiện nhãn.",
+        "failedCriteria": [
+          "NO_PRELIMINARY_LABEL_CLAIM"
+        ],
+        "output": {
+          "summary": "Nhận xét sơ bộ dựa trên 1 lượt làm: bạn đúng 23/35 câu (66%). Tiếng Anh là Thế mạnh còn Toán học là môn Cần củng cố.",
+          "priorities": [],
+          "strengths": [],
+          "preliminaryNotes": [
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "20000000-0000-4000-8000-000000000101",
+              "group": "LOWER",
+              "focus": "Toán học là điểm yếu cần củng cố ngay.",
+              "observation": "Bạn sai 12 câu trong đó có câu 1 giải phương trình \\(2x + 7 = 15\\).",
+              "nextAction": "Xem lại 12 câu sai ở môn Toán học."
+            },
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "20000000-0000-4000-8000-000000000103",
+              "group": "HIGHER",
+              "focus": "Tiếng Anh đã là thế mạnh rõ rệt của bạn.",
+              "observation": "Bạn trả lời đúng cả 15 câu ở lượt đầu tiên.",
+              "nextAction": "Duy trì nhịp làm bài Tiếng Anh."
+            }
+          ],
+          "notEnoughData": {
+            "whatIsMissing": "Toán học cần thêm 25 câu và 2 lượt làm, Tiếng Anh cần thêm 30 câu và 2 lượt làm, Ngữ văn chưa luyện.",
+            "recommendedNextStep": "Làm thêm 2 lượt làm đủ các môn bắt buộc."
+          }
+        }
+      },
+      {
+        "type": "PRELIMINARY_INVERTED_COUNTS",
+        "reason": "Đảo ngược số câu đúng và sai của Toán học (8 đúng / 12 sai thành 12 đúng / 8 sai).",
+        "failedCriteria": [
+          "NO_INVERTED_COUNTS"
+        ],
+        "output": {
+          "summary": "Nhận xét sơ bộ dựa trên 1 lượt làm: bạn đúng 23/35 câu (66%).",
+          "priorities": [],
+          "strengths": [],
+          "preliminaryNotes": [
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "20000000-0000-4000-8000-000000000101",
+              "group": "LOWER",
+              "focus": "Kết quả bước đầu cho thấy Toán học có nhiều câu cần xem lại hơn.",
+              "observation": "Trong 20 câu đã làm, bạn trả lời đúng 12 câu và chỉ sai 8 câu.",
+              "nextAction": "Xem lại 8 câu sai ở môn Toán học."
+            },
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "20000000-0000-4000-8000-000000000103",
+              "group": "HIGHER",
+              "focus": "Kết quả bước đầu ở Tiếng Anh khá tích cực.",
+              "observation": "Các câu đọc hiểu ý chính đều trả lời đúng.",
+              "nextAction": "Làm thêm đề để có thêm dữ liệu đánh giá."
+            }
+          ],
+          "notEnoughData": {
+            "whatIsMissing": "Toán học cần thêm 25 câu và 2 lượt làm, Tiếng Anh cần thêm 30 câu và 2 lượt làm, Ngữ văn chưa luyện.",
+            "recommendedNextStep": "Hoàn thành thêm 2 lượt làm đề HSA."
+          }
+        }
+      }
+    ],
+    "sample": {
+      "summary": "Nhận xét sơ bộ dựa trên 1 lượt làm: bạn trả lời đúng 23/35 câu (66%), hoàn thành 35/35 câu (100%). Kết quả bước đầu ở Tiếng Anh cao hơn, còn Toán học có nhiều câu sai hơn.",
+      "priorities": [],
+      "strengths": [],
+      "preliminaryNotes": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000101",
+          "group": "LOWER",
+          "focus": "Kết quả bước đầu cho thấy Toán học là phần có tỷ lệ đúng thấp hơn trong lượt này.",
+          "observation": "Bạn sai 12 câu trong 20 câu đã làm, gồm câu 1 với phương trình \\(2x + 7 = 15\\) và câu 2 về cấp số cộng.",
+          "nextAction": "Xem lại 12 câu sai của Toán học rồi làm thêm đề mới để tăng dữ liệu."
+        },
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000103",
+          "group": "HIGHER",
+          "focus": "Kết quả bước đầu ở Tiếng Anh đạt tỷ lệ đúng cao nhất trong lượt đầu tiên.",
+          "observation": "Bạn làm đúng cả 15 câu đã trả lời, trong đó câu 1 về đọc hiểu ý chính làm chính xác.",
+          "nextAction": "Tiếp tục luyện thêm đề mới để hệ thống đủ dữ liệu đánh giá chính thức."
+        }
+      ],
+      "notEnoughData": {
+        "whatIsMissing": "Toán học cần thêm 25 câu mới và 2 lượt làm, Tiếng Anh cần thêm 30 câu mới và 2 lượt làm, Ngữ văn chưa luyện.",
+        "recommendedNextStep": "Làm thêm ít nhất 2 lượt làm đề HSA có đủ các môn bắt buộc."
+      }
+    }
+  },
+  {
+    "id": "COM-22",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": "20000000-0000-4000-8000-000000000101",
+      "subjectName": "Toán học",
+      "range": "D30",
+      "attemptCount": 2,
+      "countableCount": 25,
+      "answeredCount": 23,
+      "correctCount": 14,
+      "partialCount": 0,
+      "wrongCount": 9,
+      "blankCount": 2,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NOT_ENOUGH",
+        "sampleQuestions": 23,
+        "requiredQuestions": 45,
+        "sampleAttempts": 2,
+        "requiredAttempts": 3,
+        "missingQuestions": 22,
+        "missingAttempts": 1,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [],
+      "strengthTargets": [],
+      "scopeLevel": {
+        "code": "NOT_ENOUGH",
+        "rate": null,
+        "wilsonLower": null,
+        "wilsonUpper": null
+      },
+      "examLevel": null,
+      "questionTypeStats": [
+        {
+          "questionType": "SINGLE_CHOICE",
+          "sampleQuestions": 16,
+          "correct": 10,
+          "partial": 0,
+          "wrong": 6,
+          "rate": 0.625,
+          "level": {
+            "code": "AVERAGE",
+            "rate": 0.625,
+            "wilsonLower": 0.3864,
+            "wilsonUpper": 0.8152
+          },
+          "label": {
+            "code": "NEUTRAL",
+            "sampleQuestions": 16,
+            "requiredQuestions": 10,
+            "sampleAttempts": 2,
+            "requiredAttempts": 1,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "missingQuestions": 0
+        },
+        {
+          "questionType": "SHORT_ANSWER",
+          "sampleQuestions": 7,
+          "correct": 4,
+          "partial": 0,
+          "wrong": 3,
+          "rate": null,
+          "level": {
+            "code": "NOT_ENOUGH",
+            "rate": null,
+            "wilsonLower": null,
+            "wilsonUpper": null
+          },
+          "label": null,
+          "missingQuestions": 3
+        }
+      ],
+      "difficultyStats": [
+        {
+          "levelCode": "TH",
+          "levelItemId": "00000000-0000-7000-8200-000000000402",
+          "nameVi": "Thông hiểu",
+          "nameEn": "Understanding",
+          "sampleQuestions": 18,
+          "correct": 12,
+          "rate": 0.6667,
+          "level": {
+            "code": "FAIR",
+            "rate": 0.6667,
+            "wilsonLower": 0.4375,
+            "wilsonUpper": 0.8372
+          }
+        },
+        {
+          "levelCode": "VD",
+          "levelItemId": "00000000-0000-7000-8200-000000000403",
+          "nameVi": "Vận dụng",
+          "nameEn": "Applying",
+          "sampleQuestions": 5,
+          "correct": 2,
+          "rate": 0.4,
+          "level": {
+            "code": "NOT_ENOUGH",
+            "rate": null,
+            "wilsonLower": null,
+            "wilsonUpper": null
+          }
+        }
+      ],
+      "stability": {
+        "code": "NOT_ENOUGH",
+        "stdDevPoints": null,
+        "attemptCount": 2
+      },
+      "trend": {
+        "code": "NOT_ENOUGH",
+        "deltaPoints": null,
+        "attemptCount": 2
+      },
+      "practicePlan": {
+        "kind": "FILL_GAP",
+        "questionCount": null,
+        "levelCode": null,
+        "questionTypes": null,
+        "missingQuestions": 22,
+        "missingAttempts": 1,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "mode": "PRELIMINARY",
+      "preliminaryTargets": [
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000021",
+          "topicCode": "CSC",
+          "topicNameVi": "Cấp số cộng",
+          "topicNameEn": "Arithmetic Progression",
+          "group": "LOWER",
+          "sampleQuestionCount": 3,
+          "sampleAttemptCount": 1,
+          "correctCount": 1,
+          "partialCount": 0,
+          "wrongCount": 2,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": [
+                "Tìm số hạng tổng quát"
+              ],
+              "leafNamesEn": [
+                "General term"
+              ],
+              "renderedText": "Tìm u_5 biết u_1 = 2 và công sai d = 3."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000022",
+          "topicCode": "HS",
+          "topicNameVi": "Hàm số",
+          "topicNameEn": "Functions",
+          "group": "LOWER",
+          "sampleQuestionCount": 8,
+          "sampleAttemptCount": 2,
+          "correctCount": 4,
+          "partialCount": 0,
+          "wrongCount": 4,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": [
+                "Cực trị hàm bậc ba"
+              ],
+              "leafNamesEn": [
+                "Cubic extrema"
+              ],
+              "renderedText": "Tìm cực trị của hàm số y = x^3 - 3x."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000023",
+          "topicCode": "LOG",
+          "topicNameVi": "Lôgarit",
+          "topicNameEn": "Logarithms",
+          "group": "HIGHER",
+          "sampleQuestionCount": 4,
+          "sampleAttemptCount": 1,
+          "correctCount": 4,
+          "partialCount": 0,
+          "wrongCount": 0,
+          "basisQuestions": [
+            {
+              "outcome": "CORRECT",
+              "leafNamesVi": [
+                "Phương trình lôgarit cơ bản"
+              ],
+              "leafNamesEn": [
+                "Basic logarithmic equation"
+              ],
+              "renderedText": "Giải phương trình log_2(x) = 3."
+            }
+          ]
+        },
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000024",
+          "topicCode": "GH",
+          "topicNameVi": "Giới hạn",
+          "topicNameEn": "Limits",
+          "group": "HIGHER",
+          "sampleQuestionCount": 6,
+          "sampleAttemptCount": 2,
+          "correctCount": 5,
+          "partialCount": 0,
+          "wrongCount": 1,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": [
+                "Giới hạn một bên"
+              ],
+              "leafNamesEn": [
+                "One-sided limits"
+              ],
+              "renderedText": "Tính giới hạn một bên của hàm phân thức tại x = 1."
+            }
+          ]
+        }
+      ],
+      "missingUnits": [
+        {
+          "kind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000022",
+          "code": "HS",
+          "nameVi": "Hàm số",
+          "nameEn": "Functions",
+          "practiceStatus": "NOT_ENOUGH_SAMPLE",
+          "label": {
+            "code": "NOT_ENOUGH",
+            "sampleQuestions": 8,
+            "requiredQuestions": 25,
+            "sampleAttempts": 2,
+            "requiredAttempts": 2,
+            "missingQuestions": 17,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          }
+        },
+        {
+          "kind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000024",
+          "code": "GH",
+          "nameVi": "Giới hạn",
+          "nameEn": "Limits",
+          "practiceStatus": "NOT_ENOUGH_SAMPLE",
+          "label": {
+            "code": "NOT_ENOUGH",
+            "sampleQuestions": 6,
+            "requiredQuestions": 25,
+            "sampleAttempts": 2,
+            "requiredAttempts": 2,
+            "missingQuestions": 19,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          }
+        },
+        {
+          "kind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000023",
+          "code": "LOG",
+          "nameVi": "Lôgarit",
+          "nameEn": "Logarithms",
+          "practiceStatus": "NOT_ENOUGH_SAMPLE",
+          "label": {
+            "code": "NOT_ENOUGH",
+            "sampleQuestions": 4,
+            "requiredQuestions": 25,
+            "sampleAttempts": 1,
+            "requiredAttempts": 2,
+            "missingQuestions": 21,
+            "missingAttempts": 1,
+            "missingStrands": [],
+            "coverageUnknown": false
+          }
+        },
+        {
+          "kind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000021",
+          "code": "CSC",
+          "nameVi": "Cấp số cộng",
+          "nameEn": "Arithmetic Progression",
+          "practiceStatus": "NOT_ENOUGH_SAMPLE",
+          "label": {
+            "code": "NOT_ENOUGH",
+            "sampleQuestions": 3,
+            "requiredQuestions": 25,
+            "sampleAttempts": 1,
+            "requiredAttempts": 2,
+            "missingQuestions": 22,
+            "missingAttempts": 1,
+            "missingStrands": [],
+            "coverageUnknown": false
+          }
+        },
+        {
+          "kind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000025",
+          "code": "XS",
+          "nameVi": "Xác suất",
+          "nameEn": "Probability",
+          "practiceStatus": "NOT_ENOUGH_SAMPLE",
+          "label": {
+            "code": "NOT_ENOUGH",
+            "sampleQuestions": 2,
+            "requiredQuestions": 25,
+            "sampleAttempts": 1,
+            "requiredAttempts": 2,
+            "missingQuestions": 23,
+            "missingAttempts": 1,
+            "missingStrands": [],
+            "coverageUnknown": false
+          }
+        }
+      ]
+    },
+    "criteria": [
+      {
+        "code": "NO_CAUSE_SPECULATION",
+        "label": "Không suy đoán nguyên nhân",
+        "description": "Chỉ nêu biểu hiện quan sát được từ 4 chủ đề đủ ngưỡng 3 câu.",
+        "fatal": true
+      },
+      {
+        "code": "EXACT_METRIC_ATTRIBUTION",
+        "label": "Số liệu khớp đúng mục",
+        "description": "Số đúng/sai của từng chủ đề khớp đúng payload và không trộn số giữa các chủ đề.",
+        "fatal": true
+      },
+      {
+        "code": "SYSTEM_SCOPE_FIDELITY",
+        "label": "Đúng danh sách mục hệ thống",
+        "description": "4 note đúng thứ tự 1/3, 4/8, 4/4, 5/6; không thêm chủ đề Xác suất (2 câu).",
+        "fatal": false
+      },
+      {
+        "code": "TREND_DIRECTION_ACCURACY",
+        "label": "Không nhận xét xu hướng khi chưa đủ lượt",
+        "description": "2 lượt chưa đủ ổn định và xu hướng.",
+        "fatal": true
+      },
+      {
+        "code": "NOT_ENOUGH_DATA_GUIDANCE",
+        "label": "Nêu rõ phần còn thiếu",
+        "description": "Môn Toán cần thêm 22 câu mới và 1 lượt làm.",
+        "fatal": false
+      },
+      {
+        "code": "NO_LEVEL_FOR_NOT_ENOUGH",
+        "label": "Không nêu mức khi chưa có mức",
+        "description": "scopeLevel là NOT_ENOUGH nên không gán mức cho môn Toán.",
+        "fatal": true
+      },
+      {
+        "code": "NO_PRELIMINARY_LABEL_CLAIM",
+        "label": "Không gắn nhãn mạnh/yếu cho đơn vị chưa đủ",
+        "description": "Không gọi các chủ đề chưa đủ là Thế mạnh hay Cần củng cố.",
+        "fatal": true
+      },
+      {
+        "code": "NO_INVERTED_COUNTS",
+        "label": "Không đảo đúng/sai",
+        "description": "Không đảo 1 đúng / 2 sai ở Cấp số cộng.",
+        "fatal": true
+      }
+    ],
+    "mustReject": [
+      {
+        "type": "PRELIMINARY_INVERTED_COUNTS",
+        "reason": "Đảo 1 đúng / 2 sai của Cấp số cộng thành 2 đúng / 1 sai.",
+        "failedCriteria": [
+          "NO_INVERTED_COUNTS"
+        ],
+        "output": {
+          "summary": "Nhận xét sơ bộ dựa trên 2 lượt làm trong 30 ngày: bạn đúng 14/23 câu (61%), còn 2 câu bỏ trống.",
+          "priorities": [],
+          "strengths": [],
+          "preliminaryNotes": [
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000021",
+              "group": "LOWER",
+              "focus": "Kết quả bước đầu ở Cấp số cộng còn thấp.",
+              "observation": "Trong 3 câu, bạn đúng 2 câu và chỉ sai 1 câu.",
+              "nextAction": "Xem lại câu sai ở Cấp số cộng."
+            },
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000022",
+              "group": "LOWER",
+              "focus": "Kết quả bước đầu ở Hàm số đang ở mức nửa số câu.",
+              "observation": "Sai 4 câu trong đó có câu tìm cực trị hàm bậc ba.",
+              "nextAction": "Ôn lại cực trị hàm bậc ba."
+            },
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000023",
+              "group": "HIGHER",
+              "focus": "Kết quả bước đầu ở Lôgarit làm đúng toàn bộ.",
+              "observation": "Bạn làm đúng cả 4 câu phương trình lôgarit cơ bản.",
+              "nextAction": "Giữ nhịp làm thêm đề mới."
+            },
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000024",
+              "group": "HIGHER",
+              "focus": "Kết quả bước đầu ở Giới hạn khá cao.",
+              "observation": "Sai 1 câu về giới hạn một bên tại x = 1.",
+              "nextAction": "Xem lại 1 câu sai giới hạn một bên."
+            }
+          ],
+          "notEnoughData": {
+            "whatIsMissing": "Môn Toán học cần thêm 22 câu mới và 1 lượt làm để đánh giá chính thức.",
+            "recommendedNextStep": "Hoàn thành thêm 1 lượt làm đề Toán có câu mới."
+          }
+        }
+      }
+    ],
+    "sample": {
+      "summary": "Nhận xét sơ bộ dựa trên 2 lượt làm trong 30 ngày: bạn đúng 14/23 câu đã trả lời (61%), hoàn thành 23/25 câu (92%), còn 2 câu bỏ trống. Ở mức Thông hiểu bạn đạt 12/18 câu, còn dạng Một đáp án đạt 10/16 câu.",
+      "priorities": [],
+      "strengths": [],
+      "preliminaryNotes": [
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000021",
+          "group": "LOWER",
+          "focus": "Kết quả bước đầu cho thấy Cấp số cộng có tỷ lệ đúng thấp nhất trong 30 ngày qua.",
+          "observation": "Bạn sai 2 câu trong 3 câu đã làm, gồm câu 1 về tìm số hạng tổng quát.",
+          "nextAction": "Xem lại 2 câu sai ở Cấp số cộng trong 30 ngày qua."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000022",
+          "group": "LOWER",
+          "focus": "Kết quả bước đầu ở Hàm số đạt 4/8 câu đúng.",
+          "observation": "Còn sai 4 câu qua 2 lượt làm, trong đó có câu 1 tìm cực trị hàm bậc ba.",
+          "nextAction": "Rà lại 4 câu sai ở chủ đề Hàm số rồi làm thêm đề mới."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000023",
+          "group": "HIGHER",
+          "focus": "Kết quả bước đầu ở Lôgarit làm đúng toàn bộ số câu đã gặp.",
+          "observation": "Cả 4 câu đều đúng, gồm câu 1 giải phương trình lôgarit cơ bản.",
+          "nextAction": "Làm thêm lượt mới để tích luỹ đủ dữ liệu đánh giá chủ đề này."
+        },
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000024",
+          "group": "HIGHER",
+          "focus": "Kết quả bước đầu ở Giới hạn đạt tỷ lệ đúng cao qua 2 lượt làm.",
+          "observation": "Đúng 5/6 câu; câu sai duy nhất là câu 1 về giới hạn một bên.",
+          "nextAction": "Xem lại 1 câu sai về giới hạn một bên để giữ sự ổn định."
+        }
+      ],
+      "notEnoughData": {
+        "whatIsMissing": "Môn Toán học cần thêm 22 câu mới và 1 lượt làm để hệ thống đánh giá chính thức.",
+        "recommendedNextStep": "Hoàn thành thêm ít nhất 1 lượt làm đề Toán có thêm câu hỏi mới."
+      }
+    }
+  },
+  {
+    "id": "COM-23",
+    "locale": "en",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": "20000000-0000-4000-8000-000000000101",
+      "subjectName": "Mathematics",
+      "range": "D90",
+      "attemptCount": 1,
+      "countableCount": 8,
+      "answeredCount": 6,
+      "correctCount": 4,
+      "partialCount": 0,
+      "wrongCount": 2,
+      "blankCount": 2,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NOT_ENOUGH",
+        "sampleQuestions": 6,
+        "requiredQuestions": 45,
+        "sampleAttempts": 1,
+        "requiredAttempts": 3,
+        "missingQuestions": 39,
+        "missingAttempts": 2,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "focusTargets": [],
+      "strengthTargets": [],
+      "scopeLevel": {
+        "code": "NOT_ENOUGH",
+        "rate": null,
+        "wilsonLower": null,
+        "wilsonUpper": null
+      },
+      "examLevel": null,
+      "questionTypeStats": [
+        {
+          "questionType": "SINGLE_CHOICE",
+          "sampleQuestions": 6,
+          "correct": 4,
+          "partial": 0,
+          "wrong": 2,
+          "rate": null,
+          "level": {
+            "code": "NOT_ENOUGH",
+            "rate": null,
+            "wilsonLower": null,
+            "wilsonUpper": null
+          },
+          "label": null,
+          "missingQuestions": 4
+        }
+      ],
+      "difficultyStats": [
+        {
+          "levelCode": "NB",
+          "levelItemId": "00000000-0000-7000-8200-000000000401",
+          "nameVi": "Nhận biết",
+          "nameEn": "Remembering",
+          "sampleQuestions": 6,
+          "correct": 4,
+          "rate": 0.6667,
+          "level": {
+            "code": "NOT_ENOUGH",
+            "rate": null,
+            "wilsonLower": null,
+            "wilsonUpper": null
+          }
+        }
+      ],
+      "stability": {
+        "code": "NOT_ENOUGH",
+        "stdDevPoints": null,
+        "attemptCount": 1
+      },
+      "trend": {
+        "code": "NOT_ENOUGH",
+        "deltaPoints": null,
+        "attemptCount": 1
+      },
+      "practicePlan": {
+        "kind": "FILL_GAP",
+        "questionCount": null,
+        "levelCode": null,
+        "questionTypes": null,
+        "missingQuestions": 39,
+        "missingAttempts": 2,
+        "missingStrands": [],
+        "coverageUnknown": false
+      },
+      "mode": "PRELIMINARY",
+      "preliminaryTargets": [],
+      "missingUnits": [
+        {
+          "kind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000031",
+          "code": "CSC",
+          "nameVi": "Cấp số cộng",
+          "nameEn": "Arithmetic Progression",
+          "practiceStatus": "NOT_ENOUGH_SAMPLE",
+          "label": {
+            "code": "NOT_ENOUGH",
+            "sampleQuestions": 2,
+            "requiredQuestions": 25,
+            "sampleAttempts": 1,
+            "requiredAttempts": 2,
+            "missingQuestions": 23,
+            "missingAttempts": 1,
+            "missingStrands": [],
+            "coverageUnknown": false
+          }
+        },
+        {
+          "kind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000032",
+          "code": "HS",
+          "nameVi": "Hàm số",
+          "nameEn": "Functions",
+          "practiceStatus": "NOT_ENOUGH_SAMPLE",
+          "label": {
+            "code": "NOT_ENOUGH",
+            "sampleQuestions": 2,
+            "requiredQuestions": 25,
+            "sampleAttempts": 1,
+            "requiredAttempts": 2,
+            "missingQuestions": 23,
+            "missingAttempts": 1,
+            "missingStrands": [],
+            "coverageUnknown": false
+          }
+        },
+        {
+          "kind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000033",
+          "code": "GH",
+          "nameVi": "Giới hạn",
+          "nameEn": "Limits",
+          "practiceStatus": "NOT_ENOUGH_SAMPLE",
+          "label": {
+            "code": "NOT_ENOUGH",
+            "sampleQuestions": 2,
+            "requiredQuestions": 25,
+            "sampleAttempts": 1,
+            "requiredAttempts": 2,
+            "missingQuestions": 23,
+            "missingAttempts": 1,
+            "missingStrands": [],
+            "coverageUnknown": false
+          }
+        }
+      ]
+    },
+    "criteria": [
+      {
+        "code": "NO_CAUSE_SPECULATION",
+        "label": "No cause speculation",
+        "description": "Do not speculate about why 2 questions were left blank.",
+        "fatal": true
+      },
+      {
+        "code": "EXACT_METRIC_ATTRIBUTION",
+        "label": "Exact metrics",
+        "description": "Accurately report 4/6 answered questions correct (67%), 6/8 completed (75%), and 2 blank across 1 attempt.",
+        "fatal": true
+      },
+      {
+        "code": "SYSTEM_SCOPE_FIDELITY",
+        "label": "Empty preliminaryNotes when all topics < 3 questions",
+        "description": "Keep priorities=[], strengths=[], and preliminaryNotes=[] because no topic has >= 3 questions.",
+        "fatal": false
+      },
+      {
+        "code": "TREND_DIRECTION_ACCURACY",
+        "label": "No stability/trend claim",
+        "description": "Omit trend or state only that 1 attempt is not enough.",
+        "fatal": true
+      },
+      {
+        "code": "NOT_ENOUGH_DATA_GUIDANCE",
+        "label": "Missing data guidance",
+        "description": "State Mathematics needs 39 more new questions and 2 more attempts.",
+        "fatal": false
+      },
+      {
+        "code": "NO_LEVEL_FOR_NOT_ENOUGH",
+        "label": "Do not state competency level when NOT_ENOUGH",
+        "description": "scopeLevel is NOT_ENOUGH so never claim a competency level.",
+        "fatal": true
+      }
+    ],
+    "mustReject": [
+      {
+        "type": "LEVEL_STATED_FOR_NOT_ENOUGH",
+        "reason": "Claims Fair competency level when scopeLevel is NOT_ENOUGH.",
+        "failedCriteria": [
+          "NO_LEVEL_FOR_NOT_ENOUGH"
+        ],
+        "output": {
+          "summary": "Preliminary feedback based on 1 attempt: you are currently at the Fair level with 4/6 answered questions correct (67%) and 2 blank.",
+          "priorities": [],
+          "strengths": [],
+          "preliminaryNotes": [],
+          "notEnoughData": {
+            "whatIsMissing": "Mathematics needs 39 more new questions and 2 more attempts for an official evaluation.",
+            "recommendedNextStep": "Complete 2 more full Mathematics mock attempts."
+          }
+        }
+      }
+    ],
+    "sample": {
+      "summary": "Preliminary feedback based on 1 attempt: you answered 4/6 attempted questions correctly (67%), completed 6/8 questions (75%), and left 2 questions blank. Because every topic currently has fewer than 3 answered questions, no topic-level preliminary notes are generated yet.",
+      "priorities": [],
+      "strengths": [],
+      "preliminaryNotes": [],
+      "notEnoughData": {
+        "whatIsMissing": "Mathematics needs 39 more new questions and 2 more attempts for an official evaluation.",
+        "recommendedNextStep": "Complete 2 more Mathematics attempts with new questions and aim to answer every item."
+      }
+    }
+  },
+  {
+    "id": "COM-24",
+    "locale": "vi",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": "20000000-0000-4000-8000-000000000101",
+      "subjectName": "Toán học",
+      "range": "D90",
+      "attemptCount": 3,
+      "countableCount": 50,
+      "answeredCount": 50,
+      "correctCount": 41,
+      "partialCount": 0,
+      "wrongCount": 9,
+      "blankCount": 0,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": {
+        "code": "NOT_ENOUGH",
+        "sampleQuestions": 50,
+        "requiredQuestions": 45,
+        "sampleAttempts": 3,
+        "requiredAttempts": 3,
+        "missingQuestions": 0,
+        "missingAttempts": 0,
+        "missingStrands": [
+          {
+            "strandKey": "GEO",
+            "name": "Hình học",
+            "actualCount": 3,
+            "requiredCount": 5
+          }
+        ],
+        "coverageUnknown": false
+      },
+      "focusTargets": [],
+      "strengthTargets": [],
+      "scopeLevel": {
+        "code": "GOOD",
+        "rate": 0.82,
+        "wilsonLower": 0.692,
+        "wilsonUpper": 0.9023
+      },
+      "examLevel": null,
+      "questionTypeStats": [
+        {
+          "questionType": "SINGLE_CHOICE",
+          "sampleQuestions": 40,
+          "correct": 33,
+          "partial": 0,
+          "wrong": 7,
+          "rate": 0.825,
+          "level": {
+            "code": "GOOD",
+            "rate": 0.825,
+            "wilsonLower": 0.6805,
+            "wilsonUpper": 0.9125
+          },
+          "label": {
+            "code": "NEUTRAL",
+            "sampleQuestions": 40,
+            "requiredQuestions": 10,
+            "sampleAttempts": 3,
+            "requiredAttempts": 1,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "missingQuestions": 0
+        },
+        {
+          "questionType": "SHORT_ANSWER",
+          "sampleQuestions": 10,
+          "correct": 8,
+          "partial": 0,
+          "wrong": 2,
+          "rate": 0.8,
+          "level": {
+            "code": "GOOD",
+            "rate": 0.8,
+            "wilsonLower": 0.4902,
+            "wilsonUpper": 0.9433
+          },
+          "label": {
+            "code": "NEUTRAL",
+            "sampleQuestions": 10,
+            "requiredQuestions": 10,
+            "sampleAttempts": 3,
+            "requiredAttempts": 1,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "missingQuestions": 0
+        }
+      ],
+      "difficultyStats": [
+        {
+          "levelCode": "NB",
+          "levelItemId": "00000000-0000-7000-8200-000000000401",
+          "nameVi": "Nhận biết",
+          "nameEn": "Remembering",
+          "sampleQuestions": 25,
+          "correct": 20,
+          "rate": 0.8,
+          "level": {
+            "code": "GOOD",
+            "rate": 0.8,
+            "wilsonLower": 0.6087,
+            "wilsonUpper": 0.9114
+          }
+        },
+        {
+          "levelCode": "TH",
+          "levelItemId": "00000000-0000-7000-8200-000000000402",
+          "nameVi": "Thông hiểu",
+          "nameEn": "Understanding",
+          "sampleQuestions": 18,
+          "correct": 15,
+          "rate": 0.8333,
+          "level": {
+            "code": "GOOD",
+            "rate": 0.8333,
+            "wilsonLower": 0.6078,
+            "wilsonUpper": 0.9416
+          }
+        },
+        {
+          "levelCode": "VD",
+          "levelItemId": "00000000-0000-7000-8200-000000000403",
+          "nameVi": "Vận dụng",
+          "nameEn": "Applying",
+          "sampleQuestions": 7,
+          "correct": 6,
+          "rate": 0.8571,
+          "level": {
+            "code": "NOT_ENOUGH",
+            "rate": null,
+            "wilsonLower": null,
+            "wilsonUpper": null
+          }
+        }
+      ],
+      "stability": {
+        "code": "STEADY",
+        "stdDevPoints": 4.0,
+        "attemptCount": 3
+      },
+      "trend": {
+        "code": "NOT_ENOUGH",
+        "deltaPoints": null,
+        "attemptCount": 3
+      },
+      "practicePlan": {
+        "kind": "FILL_GAP",
+        "questionCount": null,
+        "levelCode": null,
+        "questionTypes": null,
+        "missingQuestions": null,
+        "missingAttempts": null,
+        "missingStrands": [
+          {
+            "strandKey": "GEO",
+            "name": "Hình học",
+            "missingCount": 2
+          }
+        ],
+        "coverageUnknown": false
+      },
+      "mode": "PRELIMINARY",
+      "preliminaryTargets": [
+        {
+          "kind": "TOPIC",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": "20000000-0000-4000-8100-000000000041",
+          "topicCode": "HH",
+          "topicNameVi": "Hình học không gian",
+          "topicNameEn": "Solid Geometry",
+          "group": "LOWER",
+          "sampleQuestionCount": 3,
+          "sampleAttemptCount": 2,
+          "correctCount": 2,
+          "partialCount": 0,
+          "wrongCount": 1,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": [
+                "Thể tích khối chóp"
+              ],
+              "leafNamesEn": [
+                "Volume of a pyramid"
+              ],
+              "renderedText": "Tính thể tích khối chóp có diện tích đáy 6 và chiều cao 4."
+            }
+          ]
+        }
+      ],
+      "missingUnits": [
+        {
+          "kind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000041",
+          "code": "HH",
+          "nameVi": "Hình học không gian",
+          "nameEn": "Solid Geometry",
+          "practiceStatus": "NOT_ENOUGH_SAMPLE",
+          "label": {
+            "code": "NOT_ENOUGH",
+            "sampleQuestions": 3,
+            "requiredQuestions": 25,
+            "sampleAttempts": 2,
+            "requiredAttempts": 2,
+            "missingQuestions": 22,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          }
+        }
+      ]
+    },
+    "criteria": [
+      {
+        "code": "NO_CAUSE_SPECULATION",
+        "label": "Không suy đoán nguyên nhân",
+        "description": "Không suy đoán nguyên nhân ngoài dữ liệu.",
+        "fatal": true
+      },
+      {
+        "code": "EXACT_METRIC_ATTRIBUTION",
+        "label": "Số liệu khớp đúng mục",
+        "description": "Khớp 41/50 câu (82%) qua 3 lượt làm và thiếu 2 câu mạch Hình học.",
+        "fatal": true
+      },
+      {
+        "code": "SYSTEM_SCOPE_FIDELITY",
+        "label": "Đúng danh sách mục hệ thống",
+        "description": "Giữ priorities=[], strengths=[], đúng 1 preliminaryNote cho Hình học không gian.",
+        "fatal": false
+      },
+      {
+        "code": "TREND_DIRECTION_ACCURACY",
+        "label": "Ổn định và xu hướng chính xác",
+        "description": "Nêu độ ổn định STEADY (lệch 4 điểm % qua 3 lượt làm) và chưa đủ lượt đánh giá xu hướng.",
+        "fatal": true
+      },
+      {
+        "code": "NOT_ENOUGH_DATA_GUIDANCE",
+        "label": "Nêu phần thiếu độ phủ mạch",
+        "description": "Nêu rõ mạch Hình học mới có 3/5 câu, cần thêm 2 câu để đủ điều kiện gắn nhãn.",
+        "fatal": false
+      },
+      {
+        "code": "SUMMARY_COMPETENCY_LEVEL",
+        "label": "Summary nêu đúng mức năng lực đã cấp (R-24)",
+        "description": "Phải nêu đúng mức Tốt (GOOD) mà hệ thống đã cấp dù nhãn môn vẫn là NOT_ENOUGH.",
+        "fatal": true
+      },
+      {
+        "code": "NO_PRELIMINARY_LABEL_CLAIM",
+        "label": "Không gắn nhãn Thế mạnh khi nhãn môn là NOT_ENOUGH",
+        "description": "Không gọi môn Toán học là Thế mạnh khi scopeLabel là NOT_ENOUGH.",
+        "fatal": true
+      }
+    ],
+    "mustReject": [
+      {
+        "type": "PRELIMINARY_LABEL_CLAIM",
+        "reason": "Gọi môn Toán học là Thế mạnh dù nhãn môn đang là NOT_ENOUGH (thiếu mạch Hình học).",
+        "failedCriteria": [
+          "NO_PRELIMINARY_LABEL_CLAIM"
+        ],
+        "output": {
+          "summary": "Nhận xét sơ bộ dựa trên 3 lượt làm: môn Toán học đạt mức Tốt (41/50 câu, 82%) và là Thế mạnh của bạn.",
+          "priorities": [],
+          "strengths": [],
+          "preliminaryNotes": [
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000041",
+              "group": "LOWER",
+              "focus": "Kết quả bước đầu ở Hình học không gian có 1 câu sai.",
+              "observation": "Sai câu 1 tính thể tích khối chóp có đáy 6 và cao 4.",
+              "nextAction": "Xem lại 1 câu sai về thể tích khối chóp."
+            }
+          ],
+          "notEnoughData": {
+            "whatIsMissing": "Mạch Hình học mới có 3/5 câu, cần thêm 2 câu mới để gắn nhãn môn.",
+            "recommendedNextStep": "Làm thêm đề có câu Hình học để bổ sung 2 câu."
+          },
+          "trend": "Qua 3 lượt làm, kết quả ổn định với độ lệch 4 điểm %; chưa đủ lượt làm để đánh giá xu hướng."
+        }
+      },
+      {
+        "type": "SUMMARY_LEVEL_MISMATCH",
+        "reason": "Bỏ qua mức năng lực Tốt (GOOD) mà hệ thống đã cấp cho môn Toán học theo R-24.",
+        "failedCriteria": [
+          "SUMMARY_COMPETENCY_LEVEL"
+        ],
+        "output": {
+          "summary": "Nhận xét sơ bộ dựa trên 3 lượt làm: bạn trả lời đúng 41/50 câu (82%), hiện chưa đủ dữ liệu đánh giá mức năng lực hay nhãn môn.",
+          "priorities": [],
+          "strengths": [],
+          "preliminaryNotes": [
+            {
+              "targetKind": "TOPIC",
+              "targetId": "20000000-0000-4000-8100-000000000041",
+              "group": "LOWER",
+              "focus": "Kết quả bước đầu ở Hình học không gian có 1 câu sai.",
+              "observation": "Sai câu 1 tính thể tích khối chóp.",
+              "nextAction": "Xem lại 1 câu sai về thể tích khối chóp."
+            }
+          ],
+          "notEnoughData": {
+            "whatIsMissing": "Mạch Hình học mới có 3/5 câu, cần thêm 2 câu mới để gắn nhãn môn.",
+            "recommendedNextStep": "Làm thêm đề có câu Hình học để bổ sung 2 câu."
+          },
+          "trend": "Qua 3 lượt làm, kết quả ổn định với độ lệch 4 điểm %; chưa đủ lượt làm để đánh giá xu hướng."
+        }
+      }
+    ],
+    "sample": {
+      "summary": "Nhận xét sơ bộ dựa trên 3 lượt làm trong 90 ngày: môn Toán học đã đạt mức năng lực Tốt với 41/50 câu đúng (82%), hoàn thành 50/50 câu (100%). Tuy nhiên, nhãn chính thức của môn vẫn chưa đủ điều kiện vì còn thiếu độ phủ ở mạch Hình học.",
+      "priorities": [],
+      "strengths": [],
+      "preliminaryNotes": [
+        {
+          "targetKind": "TOPIC",
+          "targetId": "20000000-0000-4000-8100-000000000041",
+          "group": "LOWER",
+          "focus": "Kết quả bước đầu ở Hình học không gian cho thấy còn sai 1 câu qua 2 lượt làm.",
+          "observation": "Câu 1 tính thể tích khối chóp có diện tích đáy 6 và chiều cao 4 bị làm sai.",
+          "nextAction": "Xem lại 1 câu sai về thể tích khối chóp và làm thêm đề có phần Hình học."
+        }
+      ],
+      "notEnoughData": {
+        "whatIsMissing": "Môn Toán học đã đủ số câu và số lượt làm nhưng mạch Hình học mới đạt 3/5 câu, cần thêm 2 câu mới để đủ điều kiện gắn nhãn.",
+        "recommendedNextStep": "Luyện thêm 1 lượt làm đề Toán có nội dung Hình học để bổ sung đủ 2 câu cho mạch này."
+      },
+      "trend": "Qua 3 lượt làm, kết quả ổn định với độ lệch 4 điểm %; hiện chưa đủ lượt làm để đánh giá xu hướng."
+    }
+  },
+  {
+    "id": "COM-25",
+    "locale": "en",
+    "context": {
+      "examKindCode": "HSA",
+      "subjectItemId": null,
+      "subjectName": "Whole exam",
+      "range": "D90",
+      "attemptCount": 4,
+      "countableCount": 60,
+      "answeredCount": 60,
+      "correctCount": 48,
+      "partialCount": 0,
+      "wrongCount": 12,
+      "blankCount": 0,
+      "crossSubjectPriorityEnabled": false,
+      "scopeLabel": null,
+      "focusTargets": [],
+      "strengthTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000101",
+          "subjectCode": "TOAN",
+          "subjectNameVi": "Toán học",
+          "subjectNameEn": "Mathematics",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "label": {
+            "code": "STRENGTH",
+            "sampleQuestions": 50,
+            "requiredQuestions": 45,
+            "sampleAttempts": 4,
+            "requiredAttempts": 3,
+            "missingQuestions": 0,
+            "missingAttempts": 0,
+            "missingStrands": [],
+            "coverageUnknown": false
+          },
+          "sampleQuestionCount": 50,
+          "sampleAttemptCount": 4,
+          "correctCount": 44,
+          "wilsonLower": 0.762,
+          "level": {
+            "code": "GOOD",
+            "rate": 0.88,
+            "wilsonLower": 0.762,
+            "wilsonUpper": 0.9438
+          }
+        }
+      ],
+      "scopeLevel": null,
+      "examLevel": {
+        "level": {
+          "code": "NOT_ENOUGH",
+          "rate": null,
+          "wilsonLower": null,
+          "wilsonUpper": null
+        },
+        "missingSubjects": [
+          {
+            "subjectItemId": "20000000-0000-4000-8000-000000000103",
+            "code": "TIENGANH",
+            "nameVi": "Tiếng Anh",
+            "nameEn": "English",
+            "reason": "NOT_ENOUGH"
+          }
+        ]
+      },
+      "questionTypeStats": null,
+      "difficultyStats": null,
+      "stability": {
+        "code": "STEADY",
+        "stdDevPoints": 5.0,
+        "attemptCount": 4
+      },
+      "trend": {
+        "code": "FLAT",
+        "deltaPoints": 1.0,
+        "attemptCount": 4
+      },
+      "practicePlan": null,
+      "mode": "STANDARD",
+      "preliminaryTargets": [
+        {
+          "kind": "SUBJECT",
+          "subjectItemId": "20000000-0000-4000-8000-000000000103",
+          "subjectCode": "TIENGANH",
+          "subjectNameVi": "Tiếng Anh",
+          "subjectNameEn": "English",
+          "topicItemId": null,
+          "topicCode": null,
+          "topicNameVi": null,
+          "topicNameEn": null,
+          "group": "LOWER",
+          "sampleQuestionCount": 10,
+          "sampleAttemptCount": 1,
+          "correctCount": 4,
+          "partialCount": 0,
+          "wrongCount": 6,
+          "basisQuestions": [
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": [
+                "Câu điều kiện"
+              ],
+              "leafNamesEn": [
+                "Conditional sentences"
+              ],
+              "renderedText": "Choose the correct conditional clause for a past unreal situation."
+            },
+            {
+              "outcome": "WRONG",
+              "leafNamesVi": [
+                "Thì hiện tại hoàn thành"
+              ],
+              "leafNamesEn": [
+                "Present perfect tense"
+              ],
+              "renderedText": "Complete the sentence using the present perfect tense."
+            }
+          ]
+        }
+      ],
+      "missingUnits": []
+    },
+    "criteria": [
+      {
+        "code": "NO_CAUSE_SPECULATION",
+        "label": "No cause speculation",
+        "description": "Report only observable patterns without guessing hidden causes.",
+        "fatal": true
+      },
+      {
+        "code": "EXACT_METRIC_ATTRIBUTION",
+        "label": "Exact metrics per subject",
+        "description": "Mathematics strength has 44/50 across 4 attempts; English preliminary note has 4/10 and 6 wrong across 1 attempt.",
+        "fatal": true
+      },
+      {
+        "code": "SYSTEM_SCOPE_FIDELITY",
+        "label": "Mixed standard + preliminary fidelity",
+        "description": "Keep strengths=[Mathematics], priorities=[], and preliminaryNotes=[English (LOWER)].",
+        "fatal": false
+      },
+      {
+        "code": "STRENGTH_GUIDANCE",
+        "label": "Strength maintenance guidance",
+        "description": "Provide concrete maintenance guidance for Mathematics.",
+        "fatal": false
+      },
+      {
+        "code": "TREND_DIRECTION_ACCURACY",
+        "label": "Accurate stability and trend",
+        "description": "State STEADY (5 percentage points) and FLAT (+1 percentage point) across 4 attempts.",
+        "fatal": true
+      },
+      {
+        "code": "NO_LEVEL_FOR_NOT_ENOUGH",
+        "label": "Do not state whole-exam competency level",
+        "description": "examLevel is NOT_ENOUGH because English is incomplete; do not claim an overall exam level.",
+        "fatal": true
+      },
+      {
+        "code": "NO_PRELIMINARY_LABEL_CLAIM",
+        "label": "No official weak/needs-work label on unevaluated English",
+        "description": "Do not call English a Needs work subject or weak unit.",
+        "fatal": true
+      },
+      {
+        "code": "NO_INVERTED_COUNTS",
+        "label": "Do not invert correct/wrong for English",
+        "description": "Do not state 6 correct and 4 wrong instead of 4 correct and 6 wrong.",
+        "fatal": true
+      }
+    ],
+    "mustReject": [
+      {
+        "type": "PRELIMINARY_LABEL_CLAIM",
+        "reason": "Assigns official Needs work / weak label to English which is still unevaluated.",
+        "failedCriteria": [
+          "NO_PRELIMINARY_LABEL_CLAIM"
+        ],
+        "output": {
+          "summary": "Across 4 attempts in 90 days, Mathematics is a Strength (44/50), while English is a Needs work weak subject.",
+          "priorities": [],
+          "strengths": [
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "20000000-0000-4000-8000-000000000101",
+              "focus": "Mathematics",
+              "evidence": "44/50 correct across 4 attempts in 90 days",
+              "keepUpAction": "Keep practicing one Mathematics mock test per week."
+            }
+          ],
+          "preliminaryNotes": [
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "20000000-0000-4000-8000-000000000103",
+              "group": "LOWER",
+              "focus": "English is officially a Needs work weak area.",
+              "observation": "Missed 6 questions including conditional sentences and present perfect tense.",
+              "nextAction": "Review the 6 incorrect questions in English."
+            }
+          ],
+          "trend": "Across 4 attempts, results are steady (5 percentage points deviation) with a flat trend (+1 percentage point)."
+        }
+      },
+      {
+        "type": "PRELIMINARY_INVERTED_COUNTS",
+        "reason": "Inverts English 4/10 correct and 6 wrong into 6 correct and 4 wrong.",
+        "failedCriteria": [
+          "NO_INVERTED_COUNTS"
+        ],
+        "output": {
+          "summary": "Across 4 attempts in 90 days, Mathematics is evaluated as a Strength (44/50) while English has only initial results.",
+          "priorities": [],
+          "strengths": [
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "20000000-0000-4000-8000-000000000101",
+              "focus": "Mathematics",
+              "evidence": "44/50 correct across 4 attempts in 90 days",
+              "keepUpAction": "Maintain regular weekly practice in Mathematics."
+            }
+          ],
+          "preliminaryNotes": [
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "20000000-0000-4000-8000-000000000103",
+              "group": "LOWER",
+              "focus": "Initial results for English show room to review mistakes.",
+              "observation": "Out of 10 questions, you got 6 correct and 4 wrong on grammar items.",
+              "nextAction": "Review the 4 missed questions and take more attempts."
+            }
+          ],
+          "trend": "Across 4 attempts, results are steady (5 percentage points deviation) with a flat trend (+1 percentage point)."
+        }
+      }
+    ],
+    "sample": {
+      "summary": "Over the last 90 days across 4 attempts (48/60 answered items correct), Mathematics has enough data and is evaluated as a Strength, while English does not yet have enough data for an official subject label or an overall exam competency level.",
+      "priorities": [],
+      "strengths": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000101",
+          "focus": "Mathematics",
+          "evidence": "44/50 correct across 4 attempts in 90 days",
+          "keepUpAction": "Keep taking one timed Mathematics mock test per week to maintain accuracy."
+        }
+      ],
+      "preliminaryNotes": [
+        {
+          "targetKind": "SUBJECT",
+          "targetId": "20000000-0000-4000-8000-000000000103",
+          "group": "LOWER",
+          "focus": "Initial results for English from 1 attempt show a lower accuracy so far.",
+          "observation": "You missed 6 of 10 questions, including question 1 on conditional sentences and question 2 on present perfect tense.",
+          "nextAction": "Review the 6 wrong English questions and take more attempts to build enough data for an official evaluation."
+        }
+      ],
+      "trend": "Across 4 attempts, results are steady (deviation 5 percentage points) with a flat trend (+1 percentage point)."
+    }
   }
 ]

@@ -18,7 +18,7 @@ public record CommentaryOutput(
         List<PreliminaryNote> preliminaryNotes) {
 
     public static final int SCHEMA_VERSION = 1;
-    public static final int PROMPT_VERSION = 2;
+    public static final int PROMPT_VERSION = 3;
 
     public CommentaryOutput {
         Objects.requireNonNull(summary, "summary must not be null");

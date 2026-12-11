@@ -59,6 +59,7 @@ import vn.unicom.thi360.attempt.analysis.domain.LevelView;
 import vn.unicom.thi360.attempt.analysis.domain.PracticeAnalysisEngine;
 import vn.unicom.thi360.attempt.analysis.domain.PracticePlan;
 import vn.unicom.thi360.attempt.analysis.domain.PracticePlanCalculator;
+import vn.unicom.thi360.attempt.analysis.domain.PreliminarySelection;
 import vn.unicom.thi360.attempt.analysis.domain.ProgressCalculator.SubjectInfo;
 import vn.unicom.thi360.attempt.analysis.domain.ProgressPoint;
 import vn.unicom.thi360.attempt.analysis.domain.QuestionTypeStats;
@@ -323,7 +324,10 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                         : null,
                 toSpiStability(result.stability()),
                 toSpiTrend(result.trend()),
-                toSpiPracticePlan(result.scopePracticePlan()));
+                toSpiPracticePlan(result.scopePracticePlan()),
+                AnalysisMode.valueOf(result.preliminary().mode().name()),
+                result.preliminary().targets().stream().map(PracticeAnalysisService::toSpiPreliminaryTarget).toList(),
+                result.preliminary().missingUnits().stream().map(PracticeAnalysisService::toSpiMissingUnit).toList());
     }
 
     private record ComputedRun(
@@ -1037,5 +1041,36 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
                 item.sampleCorrectCount(),
                 item.label().wilsonLower(),
                 toSpiLevel(view.level()));
+    }
+
+    private static PreliminaryTarget toSpiPreliminaryTarget(PreliminarySelection.Target target) {
+        return new PreliminaryTarget(
+                TargetKind.valueOf(target.kind().name()),
+                target.subjectItemId(),
+                target.subjectCode(),
+                target.subjectNameVi(),
+                target.subjectNameEn(),
+                target.topicItemId(),
+                target.topicCode(),
+                target.topicNameVi(),
+                target.topicNameEn(),
+                PreliminaryGroup.valueOf(target.group().name()),
+                target.sampleQuestionCount(),
+                target.sampleAttemptCount(),
+                target.sampleCorrectCount(),
+                target.samplePartialCount(),
+                target.sampleWrongCount(),
+                target.sampleItems().stream().map(PracticeAnalysisService::toSpiBasisItem).toList());
+    }
+
+    private static MissingUnit toSpiMissingUnit(PreliminarySelection.MissingUnit unit) {
+        return new MissingUnit(
+                TargetKind.valueOf(unit.kind().name()),
+                unit.targetId(),
+                unit.code(),
+                unit.nameVi(),
+                unit.nameEn(),
+                unit.practiceStatus().name(),
+                unit.notEnough() != null ? toSpiLabel(unit.notEnough()) : null);
     }
 }

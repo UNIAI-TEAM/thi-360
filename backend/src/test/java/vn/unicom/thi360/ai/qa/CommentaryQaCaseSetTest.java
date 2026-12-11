@@ -26,6 +26,8 @@ import vn.unicom.thi360.ai.qa.CommentaryQaRunner.DifficultySpec;
 import vn.unicom.thi360.ai.qa.CommentaryQaRunner.FocusTargetSpec;
 import vn.unicom.thi360.ai.qa.CommentaryQaRunner.LabelSpec;
 import vn.unicom.thi360.ai.qa.CommentaryQaRunner.LevelSpec;
+import vn.unicom.thi360.ai.qa.CommentaryQaRunner.MissingUnitSpec;
+import vn.unicom.thi360.ai.qa.CommentaryQaRunner.PreliminaryTargetSpec;
 import vn.unicom.thi360.ai.qa.CommentaryQaRunner.QuestionTypeSpec;
 import vn.unicom.thi360.ai.qa.CommentaryQaRunner.StrengthTargetSpec;
 import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaCalibrationRow;
@@ -35,8 +37,11 @@ import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaMustReject;
 import vn.unicom.thi360.ai.qa.QaRunnerSupport.QaRunReport;
 import vn.unicom.thi360.attempt.analysis.domain.CompetencyLevel;
 import vn.unicom.thi360.attempt.analysis.domain.LabelRules;
+import vn.unicom.thi360.attempt.analysis.domain.PreliminarySelection;
 import vn.unicom.thi360.attempt.analysis.domain.Wilson;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.AnalysisMode;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.LabelCode;
+import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.PreliminaryGroup;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.Range;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort.TargetKind;
 
@@ -50,15 +55,18 @@ class CommentaryQaCaseSetTest {
             "WRONG_PRACTICE_PLAN_METRIC",
             "LEVEL_STATED_FOR_NOT_ENOUGH",
             "TREND_NON_NOT_ENOUGH_CLAIM",
-            "SUMMARY_LEVEL_MISMATCH");
+            "SUMMARY_LEVEL_MISMATCH",
+            "PRELIMINARY_LABEL_CLAIM",
+            "PRELIMINARY_INVERTED_COUNTS");
     private static final Set<String> VALID_BASIS_OUTCOMES = Set.of("WRONG", "PARTIAL", "CORRECT");
 
     private final List<CommentaryQaCase> cases =
             QaRunnerSupport.loadCases(CommentaryQaRunner.CASES_RESOURCE, CommentaryQaCase.class);
 
     @Test
-    void hasExactlyTwentyUniqueScopesWithRequiredR10AndR21Distribution() {
-        assertThat(cases).hasSize(20);
+    void hasExactlyTwentyFiveUniqueScopesWithRequiredR10R21AndR25Distribution() {
+        assertThat(cases).hasSize(25);
+        assertThat(CommentaryQaRunner.PASS_THRESHOLD).isEqualTo(23);
 
         List<String> ids = cases.stream().map(CommentaryQaCase::id).toList();
         assertThat(ids).doesNotHaveDuplicates().allMatch(id -> id != null && !id.isBlank());
@@ -136,6 +144,38 @@ class CommentaryQaCaseSetTest {
                         && (ft.practicePlan().questionTypes() == null || ft.practicePlan().questionTypes().isEmpty()))
                 .count();
         assertThat(countOnlyPracticePlan).isGreaterThanOrEqualTo(1);
+
+        long preliminaryWholeExam = cases.stream()
+                .filter(c -> c.context().subjectItemId() == null && c.context().mode() == AnalysisMode.PRELIMINARY)
+                .count();
+        long preliminarySubjectWithTargets = cases.stream()
+                .filter(c -> c.context().subjectItemId() != null
+                        && c.context().mode() == AnalysisMode.PRELIMINARY
+                        && !c.context().preliminaryTargets().isEmpty())
+                .count();
+        long preliminarySubjectZeroTargets = cases.stream()
+                .filter(c -> c.context().subjectItemId() != null
+                        && c.context().mode() == AnalysisMode.PRELIMINARY
+                        && c.context().preliminaryTargets().isEmpty()
+                        && !c.context().missingUnits().isEmpty())
+                .count();
+        long goodLevelNotEnoughLabel = cases.stream()
+                .filter(c -> c.context().subjectItemId() != null
+                        && c.context().scopeLabel() != null
+                        && c.context().scopeLabel().code() == LabelCode.NOT_ENOUGH
+                        && c.context().scopeLevel() != null
+                        && "GOOD".equals(c.context().scopeLevel().code()))
+                .count();
+        long standardWithPreliminaryNotes = cases.stream()
+                .filter(c -> c.context().mode() == AnalysisMode.STANDARD
+                        && !c.context().preliminaryTargets().isEmpty())
+                .count();
+
+        assertThat(preliminaryWholeExam).isGreaterThanOrEqualTo(1);
+        assertThat(preliminarySubjectWithTargets).isGreaterThanOrEqualTo(1);
+        assertThat(preliminarySubjectZeroTargets).isGreaterThanOrEqualTo(1);
+        assertThat(goodLevelNotEnoughLabel).isGreaterThanOrEqualTo(1);
+        assertThat(standardWithPreliminaryNotes).isGreaterThanOrEqualTo(1);
     }
 
     @Test
@@ -249,7 +289,12 @@ class CommentaryQaCaseSetTest {
                 assertThat(sl.missingAttempts())
                         .isEqualTo(Math.max(0, sl.requiredAttempts() - sl.sampleAttempts()));
                 if (sl.code() == LabelCode.NOT_ENOUGH) {
-                    assertThat(ctx.scopeLevel().code()).isEqualTo("NOT_ENOUGH");
+                    if (sl.sampleQuestions() < LabelRules.SUBJECT_MIN_QUESTIONS
+                            || sl.sampleAttempts() < LabelRules.SUBJECT_MIN_ATTEMPTS) {
+                        assertThat(ctx.scopeLevel().code()).isEqualTo("NOT_ENOUGH");
+                    } else if (!"NOT_ENOUGH".equals(ctx.scopeLevel().code())) {
+                        assertLevelMatches(qaCase.id() + "/scope", ctx.scopeLevel(), ctx.correctCount(), sl.sampleQuestions());
+                    }
                     assertThat(ctx.practicePlan()).as("FILL_GAP practicePlan for %s", qaCase.id()).isNotNull();
                     assertThat(ctx.practicePlan().kind()).isEqualTo("FILL_GAP");
                 } else if (sl.code() != LabelCode.NO_DATA) {
@@ -366,6 +411,44 @@ class CommentaryQaCaseSetTest {
                         .as("target overlap in %s", qaCase.id())
                         .isTrue();
             }
+
+            boolean seenHigher = false;
+            for (PreliminaryTargetSpec pt : ctx.preliminaryTargets()) {
+                assertThat(pt.sampleQuestionCount())
+                        .as("preliminary sampleQuestionCount >= 3 for %s/%s", qaCase.id(), pt.targetId())
+                        .isGreaterThanOrEqualTo(PreliminarySelection.MIN_SAMPLE_QUESTIONS);
+                assertThat(pt.sampleAttemptCount())
+                        .as("preliminary sampleAttemptCount for %s/%s", qaCase.id(), pt.targetId())
+                        .isBetween(1, ctx.attemptCount());
+                assertThat(pt.correctCount() + pt.partialCount() + pt.wrongCount())
+                        .as("preliminary c+p+w == sampleQuestionCount for %s/%s", qaCase.id(), pt.targetId())
+                        .isEqualTo(pt.sampleQuestionCount());
+                PreliminaryGroup expectedGroup = PreliminarySelection.isLowerGroup(pt.correctCount(), pt.sampleQuestionCount())
+                        ? PreliminaryGroup.LOWER
+                        : PreliminaryGroup.HIGHER;
+                assertThat(pt.group()).as("preliminary group for %s/%s", qaCase.id(), pt.targetId()).isEqualTo(expectedGroup);
+                if (pt.group() == PreliminaryGroup.HIGHER) {
+                    seenHigher = true;
+                } else {
+                    assertThat(seenHigher)
+                            .as("LOWER must precede HIGHER in preliminaryTargets for %s", qaCase.id())
+                            .isFalse();
+                }
+                assertThat(seenTargets.add(new TargetKey(pt.kind(), pt.targetId())))
+                        .as("preliminary target overlap with focus/strength in %s", qaCase.id())
+                        .isTrue();
+                assertThat(pt.basisQuestions()).hasSizeLessThanOrEqualTo(5);
+            }
+
+            for (MissingUnitSpec mu : ctx.missingUnits()) {
+                assertThat(ctx.mode()).as("missingUnits only in PRELIMINARY for %s", qaCase.id())
+                        .isEqualTo(AnalysisMode.PRELIMINARY);
+                if ("UNPRACTICED".equals(mu.practiceStatus())) {
+                    assertThat(mu.label()).as("UNPRACTICED missingUnit has no MissingReason for %s", qaCase.id()).isNull();
+                } else {
+                    assertThat(mu.label()).as("NOT_ENOUGH_SAMPLE missingUnit has label for %s", qaCase.id()).isNotNull();
+                }
+            }
         }
     }
 
@@ -429,6 +512,8 @@ class CommentaryQaCaseSetTest {
                     case "WRONG_PRACTICE_PLAN_METRIC" -> assertThat(mr.failedCriteria()).contains("PRACTICE_PLAN_FIDELITY");
                     case "LEVEL_STATED_FOR_NOT_ENOUGH" -> assertThat(mr.failedCriteria()).contains("NO_LEVEL_FOR_NOT_ENOUGH");
                     case "SUMMARY_LEVEL_MISMATCH" -> assertThat(mr.failedCriteria()).contains("SUMMARY_COMPETENCY_LEVEL");
+                    case "PRELIMINARY_LABEL_CLAIM" -> assertThat(mr.failedCriteria()).contains("NO_PRELIMINARY_LABEL_CLAIM");
+                    case "PRELIMINARY_INVERTED_COUNTS" -> assertThat(mr.failedCriteria()).contains("NO_INVERTED_COUNTS");
                     default -> throw new AssertionError("Unexpected reject type: " + mr.type());
                 }
                 assertThat(mr.output()).isNotNull();
