@@ -317,7 +317,10 @@ it.each([
   const absent=screen.getByRole("row",{name:new RegExp(users)});
   expect(absent).toHaveTextContent(missing);
   expect(absent.querySelector("strong")).toBeNull();
-  expect(within(screen.getByRole("row",{name:new RegExp(units)})).getByText("0")).toBeVisible();
+  const zeroRow=screen.getByRole("row",{name:new RegExp(units)});
+  expect(within(zeroRow).getByText("0")).toBeVisible();
+  // UNI-3226: số 0 đứng một mình, không kèm nhãn "Đã xác nhận bằng 0".
+  expect(zeroRow).not.toHaveTextContent(locale === "vi" ? "Đã xác nhận bằng 0" : "Confirmed zero");
 });
 it("keeps each saved source cut in the matching ticket preview", async () => {
   board("received", {"snapshots/original/tickets":()=>Response.json({snapshotId:"original",items:[],total:0})},
