@@ -13,7 +13,9 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -30,7 +32,8 @@ class CashLineAllocationMigrationIT {
     private static final Instant D3 = T.plusSeconds(86460);
     private static final LocalDate DAY = LocalDate.parse("2026-12-01");
 
-    private record IsolatedDb(String jdbcUrl, JdbcTemplate db, org.flywaydb.core.api.configuration.FluentConfiguration flyway) {}
+    private record IsolatedDb(DriverManagerDataSource dataSource, JdbcTemplate db,
+            org.flywaydb.core.api.configuration.FluentConfiguration flyway) {}
 
     private IsolatedDb createPreMigrationDatabase() throws Exception {
         String name = "alloc_mig_" + UUID.randomUUID().toString().replace("-", "");
@@ -45,7 +48,8 @@ class CashLineAllocationMigrationIT {
                 .schemas(ApplicationFlyway.schemas())
                 .placeholders(Map.of("auditAppRole", PG.getUsername()));
         fly.target("202612111800").load().migrate();
-        return new IsolatedDb(url, new JdbcTemplate(new DriverManagerDataSource(url, PG.getUsername(), PG.getPassword())), fly);
+        var ds = new DriverManagerDataSource(url, PG.getUsername(), PG.getPassword());
+        return new IsolatedDb(ds, new JdbcTemplate(ds), fly);
     }
 
     @Test
@@ -63,24 +67,26 @@ class CashLineAllocationMigrationIT {
         UUID trPrimary = UUID.randomUUID();
         UUID trExcess = UUID.randomUUID();
 
-        db.update("""
-                INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
-                    exam_id,exam_version_no,product_code,product_name,list_price_vnd,promotion_discount_vnd,
-                    voucher_discount_vnd,discount_applied,amount_due_vnd,attempts_granted,payment_method,state,
-                    paid_at,created_at,updated_at,creation_channel)
-                VALUES (?,'ORD-LEGACY-1',?,'legacy','Legacy User','EXAM',?,1,'EX-A','Exam A',100000,0,0,'NONE',
-                    100000,1,'VNPAY','PAID',?,?,?,'WEB')
-                """, orderId, buyer, examA, Timestamp.from(T), Timestamp.from(T.minusSeconds(10)), Timestamp.from(T));
-        db.update("""
-                INSERT INTO commerce.purchase_order_line(id,order_id,position,product_type,exam_id,exam_version_no,
-                    product_code,product_name,option_codes,benefits,quantity,attempts_per_unit,created_at)
-                VALUES (?,?,1,'EXAM',?,1,'EX-A','Exam A','{}'::text[],'{}'::jsonb,1,1,?)
-                """, lineId, orderId, examA, Timestamp.from(T.minusSeconds(10)));
-        db.update("""
-                INSERT INTO commerce.purchase_order_unit(id,line_id,order_id,ordinal,list_price_vnd,
-                    promotion_discount_vnd,voucher_discount_vnd,amount_due_vnd)
-                VALUES (?,?,?,1,100000,0,0,100000)
-                """, UUID.randomUUID(), lineId, orderId);
+        new TransactionTemplate(new DataSourceTransactionManager(iso.dataSource())).executeWithoutResult(status -> {
+            db.update("""
+                    INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
+                        exam_id,exam_version_no,product_code,product_name,list_price_vnd,promotion_discount_vnd,
+                        voucher_discount_vnd,discount_applied,amount_due_vnd,attempts_granted,payment_method,state,
+                        paid_at,created_at,updated_at,creation_channel)
+                    VALUES (?,'ORD-LEGACY-1',?,'legacy','Legacy User','EXAM',?,1,'EX-A','Exam A',100000,0,0,'NONE',
+                        100000,1,'VNPAY','PAID',?,?,?,'WEB')
+                    """, orderId, buyer, examA, Timestamp.from(T), Timestamp.from(T.minusSeconds(10)), Timestamp.from(T));
+            db.update("""
+                    INSERT INTO commerce.purchase_order_line(id,order_id,position,product_type,exam_id,exam_version_no,
+                        product_code,product_name,option_codes,benefits,quantity,attempts_per_unit,created_at)
+                    VALUES (?,?,1,'EXAM',?,1,'EX-A','Exam A','{}'::text[],'{}'::jsonb,1,1,?)
+                    """, lineId, orderId, examA, Timestamp.from(T.minusSeconds(10)));
+            db.update("""
+                    INSERT INTO commerce.purchase_order_unit(id,line_id,order_id,ordinal,list_price_vnd,
+                        promotion_discount_vnd,voucher_discount_vnd,amount_due_vnd)
+                    VALUES (?,?,?,1,100000,0,0,100000)
+                    """, UUID.randomUUID(), lineId, orderId);
+        });
 
         db.update("""
                 INSERT INTO reporting.cash_order_history(history_id,observed,order_id,buyer_id,product_type,product_id,

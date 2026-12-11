@@ -320,6 +320,9 @@ class AdminOrderListIT extends AbstractIntegrationTest {
     void receiptsByLine() throws Exception {
         var examA = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
         var examChild = fixtures.insertOnSaleProduct("HSA", 150_000L, 1);
+        var autoPromo = fixtures.createAutoPromotion(
+                "Promo A", DiscountType.AMOUNT, 20_000L, null,
+                Instant.now().minusSeconds(600), Instant.now().plusSeconds(3600), null, PromotionScope.ALL);
         UUID bundleId = UUID.randomUUID();
         String bundleCode = "BND" + CommerceTestFixtures.shortToken();
         UUID examKindItemId = catalogLookup.findActiveItem("EXAM", "HSA").orElseThrow().id();
@@ -335,7 +338,7 @@ class AdminOrderListIT extends AbstractIntegrationTest {
                 PaymentMethod.VNPAY,
                 List.of(
                         CommerceTestFixtures.OrderLineSnapshot.exam(
-                                examA, 2, examA.attemptsGranted(), null, 20_000L, 0L,
+                                examA, 2, examA.attemptsGranted(), autoPromo.getId(), 20_000L, 0L,
                                 List.of("OPT-A"), java.util.Map.of("aiExplanation", true)),
                         CommerceTestFixtures.OrderLineSnapshot.bundle(
                                 bundleId, 1, bundleCode, "Bundle B", 1, 1,
