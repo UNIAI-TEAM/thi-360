@@ -253,4 +253,32 @@ class RouteOpenersTest {
         composeRule.runOnIdle { nav.switchTab(Destination.MyExams) }
         assertEquals(listOf("my_exams/my-exams", "my_exams/orders"), controller.leafStack())
     }
+
+    @Test
+    fun openAnalysisSwitchesToAnalysisTabWithTargetAsSingleRootAndPreservesOriginTab() {
+        val (nav, controller) = mountShell()
+
+        composeRule.runOnIdle { nav.switchTab(Destination.History) }
+        composeRule.runOnIdle { nav.openResult("att-99") }
+        assertEquals(
+            listOf("history/history?resetFilters={resetFilters}", "history/result/{attemptId}"),
+            controller.leafStack(),
+        )
+
+        composeRule.runOnIdle { nav.openAnalysis(kind = "HSA", subjectCode = "TOAN") }
+        assertEquals(Destination.Analysis, nav.currentTab())
+        assertEquals(
+            listOf(AppRoute.rootRouteFor(Destination.Analysis)),
+            controller.leafStack(),
+        )
+        assertEquals("HSA", controller.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_ANALYSIS_KIND))
+        assertEquals("TOAN", controller.currentBackStackEntry?.arguments?.getString(AppRoute.ARG_ANALYSIS_SUBJECT_CODE))
+
+        // History tab back stack (including Result) stays intact when switching back.
+        composeRule.runOnIdle { nav.switchTab(Destination.History) }
+        assertEquals(
+            listOf("history/history?resetFilters={resetFilters}", "history/result/{attemptId}"),
+            controller.leafStack(),
+        )
+    }
 }

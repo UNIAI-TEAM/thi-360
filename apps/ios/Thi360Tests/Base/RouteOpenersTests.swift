@@ -30,6 +30,28 @@ final class RouteOpenersTests: XCTestCase {
         XCTAssertNil(router.presentedAttempt)
     }
 
+    func testOpenAnalysisSwitchesToAnalysisTabAndPassesTargetPreservingOriginStack() {
+        let router = AppRouter(initialDestination: .history)
+        router.openResult(attemptId: "att-1")
+
+        let target = AnalysisRouteTarget(kindCode: "HSA", subjectCode: "TOAN", subjectItemId: nil, range: nil)
+        router.openAnalysis(target)
+
+        XCTAssertEqual(router.selectedDestination, .analysis)
+        XCTAssertEqual(router.analysisTarget, target)
+        XCTAssertEqual(router.analysisTargetVersion, 1)
+        XCTAssertEqual(router.path(for: .analysis), [])
+        XCTAssertEqual(router.path(for: .history), [.result(attemptId: "att-1")])
+
+        router.openPrepare(entitlementId: "ent-from-analysis")
+        XCTAssertEqual(router.path(for: .analysis), [.prepare(entitlementId: "ent-from-analysis")])
+
+        router.openAnalysis(target)
+        XCTAssertEqual(router.selectedDestination, .analysis)
+        XCTAssertEqual(router.path(for: .analysis), [])
+        XCTAssertEqual(router.analysisTargetVersion, 2)
+    }
+
     func testOpenProfileAndProfileVerifyEmail() {
         let router = AppRouter(initialDestination: .account)
         router.openProfile()

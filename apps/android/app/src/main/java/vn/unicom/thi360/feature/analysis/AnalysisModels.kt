@@ -7,11 +7,6 @@ import vn.unicom.thi360.core.network.generated.model.CommentaryOutput
 import vn.unicom.thi360.core.ui.LoadState
 import vn.unicom.thi360.feature.ai.AiBlockState
 
-enum class AnalysisSectionTab {
-    HISTORY,
-    ANALYSIS,
-}
-
 enum class AnalysisRange(val wireValue: String) {
     D30("D30"),
     D90("D90"),

@@ -1616,36 +1616,19 @@
         }
       }
     },
-    "analysis.tabs.analysis" : {
+    "analysis.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Practice analysis"
+            "value" : "Summary of strengths, focus areas, and progress across scored attempts."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Phân tích luyện thi"
-          }
-        }
-      }
-    },
-    "analysis.tabs.history" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Practice history"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lịch sử làm bài"
+            "value" : "Tổng hợp điểm mạnh, phần cần củng cố và tiến bộ từ các lượt đã chấm."
           }
         }
       }

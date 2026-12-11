@@ -239,6 +239,23 @@
         }
       }
     },
+    "shell.route.name.analysis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Practice analysis"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phân tích luyện thi"
+          }
+        }
+      }
+    },
     "shell.route.name.attempt" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -473,6 +490,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tài khoản"
+          }
+        }
+      }
+    },
+    "shell.tab.analysis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analysis"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phân tích"
           }
         }
       }

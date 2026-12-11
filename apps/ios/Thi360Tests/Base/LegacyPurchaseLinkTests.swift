@@ -16,8 +16,8 @@ final class LegacyPurchaseLinkTests: XCTestCase {
         webBaseURL: URL(string: "http://localhost:3000")!
     )
 
-    func testShellHasThreeDestinationsAndOpensOnMyExams() {
-        XCTAssertEqual(Destination.allCases, [.myExams, .history, .account])
+    func testShellHasFourDestinationsAndOpensOnMyExams() {
+        XCTAssertEqual(Destination.allCases, [.myExams, .history, .analysis, .account])
         XCTAssertEqual(AppRouter().selectedDestination, .myExams)
 
         let router = AppRouter(initialDestination: .history)

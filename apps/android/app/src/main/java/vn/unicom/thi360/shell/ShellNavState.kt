@@ -9,7 +9,7 @@ import androidx.navigation.compose.rememberNavController
 
 // Bump when a destination leaves the shell graph: the new value changes the saved-state key, so a back
 // stack of the previous graph is ignored instead of crashing on a destination it can no longer find.
-private const val SHELL_GRAPH_VERSION = 1
+private const val SHELL_GRAPH_VERSION = 2
 private const val SHELL_GRAPH_VERSION_KEY = "shell_graph_version"
 
 internal val LocalShellGraphVersion = staticCompositionLocalOf { SHELL_GRAPH_VERSION }

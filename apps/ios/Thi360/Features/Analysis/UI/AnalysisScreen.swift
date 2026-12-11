@@ -1,88 +1,11 @@
 import SwiftUI
 
-enum HistoryAnalysisSegment: String, CaseIterable, Equatable, Sendable {
-    case history
-    case analysis
-}
-
-struct HistoryAnalysisTabBar: View {
-    @Binding var selected: HistoryAnalysisSegment
-    let locale: AppLocale
-
-    @Environment(\.brandPalette) private var palette
-
-    var body: some View {
-        HStack(spacing: 4) {
-            tabButton(
-                segment: .history,
-                title: AnalysisStrings.text("analysis.tabs.history", locale: locale),
-                identifier: "history.tab.history"
-            )
-            tabButton(
-                segment: .analysis,
-                title: AnalysisStrings.text("analysis.tabs.analysis", locale: locale),
-                identifier: "history.tab.analysis"
-            )
-        }
-        .padding(4)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(palette.bgSubtleColor)
-        )
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("history.tabBar")
-    }
-
-    private func tabButton(
-        segment: HistoryAnalysisSegment,
-        title: String,
-        identifier: String
-    ) -> some View {
-        let isSelected = selected == segment
-        return Button {
-            selected = segment
-        } label: {
-            VStack(spacing: 0) {
-                Text(title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(isSelected ? palette.primaryTextColor : palette.textSecondaryColor)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, minHeight: 40)
-                    .padding(.horizontal, 8)
-
-                if isSelected {
-                    Rectangle()
-                        .fill(palette.primaryTextColor)
-                        .frame(height: 2)
-                        .padding(.horizontal, 12)
-                }
-            }
-            .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(isSelected ? palette.bgSurfaceColor : Color.clear)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
-        .accessibilityIdentifier(identifier)
-        .resultProbe(
-            id: identifier,
-            label: title,
-            isButton: true,
-            isEnabled: true,
-            isSelected: isSelected,
-            action: { selected = segment }
-        )
-    }
-}
-
 struct AnalysisScreen: View {
     @Bindable var viewModel: AnalysisViewModel
     let locale: AppLocale
     var showsNavigationTitle: Bool = true
-    var embeddedInScrollView: Bool = false
+    var showsPageHeader: Bool = false
+    var showsBrandHeader: Bool = false
     var autoLoadOnAppear: Bool = true
     var fixedContentWidth: CGFloat? = nil
     var formulaEngine: any FormulaEngine = SwaTexFormulaEngine.shared
@@ -102,20 +25,38 @@ struct AnalysisScreen: View {
     }
 
     var body: some View {
-        Group {
-            if embeddedInScrollView {
-                stateContent
-            } else {
-                ScrollView {
-                    stateContent
-                        .frame(maxWidth: 920, alignment: .leading)
-                        .padding(.horizontal, horizontalPadding)
-                        .padding(.vertical, 16)
-                        .frame(maxWidth: .infinity, alignment: .center)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if showsBrandHeader {
+                    BrandWordmarkHeader(locale: locale)
                 }
-                .background(palette.bgPageColor.ignoresSafeArea())
+
+                if showsPageHeader {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(AnalysisStrings.text("analysis.pageTitle", locale: locale))
+                            .font(.largeTitle.weight(.bold))
+                            .foregroundStyle(palette.textColor)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("analysis.heading")
+
+                        Text(AnalysisStrings.text("analysis.subtitle", locale: locale))
+                            .font(.subheadline)
+                            .foregroundStyle(palette.textMutedColor)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("analysis.subtitle")
+                    }
+                }
+
+                stateContent
             }
+            .frame(maxWidth: 920, alignment: .leading)
+            .padding(.horizontal, horizontalPadding)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
+        .accessibilityIdentifier("analysis.scrollView")
+        .background(palette.bgPageColor.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("analysis.screen")
         .modifier(AnalysisNavTitleModifier(
@@ -713,63 +654,6 @@ private struct AnalysisNavTitleModifier: ViewModifier {
                 .navigationBarTitleDisplayMode(.inline)
         } else {
             content
-        }
-    }
-}
-
-struct AnalysisTabHostView: View {
-    @Bindable var router: AppRouter
-    let locale: AppLocale
-    var webBaseURL: URL = AppEnvironment.current.webBaseURL
-
-    @Environment(\.sessionStore) private var sessionStore
-    @Environment(\.connectivityMonitor) private var connectivityMonitor
-    @Environment(\.openURL) private var openURL
-    @State private var viewModel: AnalysisViewModel?
-
-    var body: some View {
-        Group {
-            if let sessionStore {
-                if let vm = viewModel {
-                    AnalysisScreen(
-                        viewModel: vm,
-                        locale: locale,
-                        showsNavigationTitle: false,
-                        embeddedInScrollView: true,
-                        onOpenPrepare: { entitlementId in
-                            router.openPrepare(entitlementId: entitlementId)
-                        },
-                        onOpenReviewItem: { attemptId, itemId in
-                            router.openReview(attemptId: attemptId, focusItemId: itemId)
-                        },
-                        onOpenStorefront: { kindCode in
-                            let url = AnalysisFormat.storefrontURL(webBaseURL: webBaseURL, kindCode: kindCode)
-                            openURL(url)
-                        },
-                        onGoMyExams: {
-                            router.switchTab(.myExams, reload: true)
-                        },
-                        onReportAi: { outputId in
-                            router.openSupport(.aiFeedback(outputId: outputId))
-                        }
-                    )
-                } else {
-                    Color.clear
-                        .frame(minHeight: 120)
-                        .onAppear {
-                            viewModel = AnalysisViewModel(
-                                api: AnalysisAPI(apiClient: sessionStore.apiClient),
-                                connectivityMonitor: connectivityMonitor
-                            )
-                        }
-                }
-            } else {
-                Text(AnalysisStrings.text("analysis.empty.title", locale: locale))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 16)
-            }
         }
     }
 }

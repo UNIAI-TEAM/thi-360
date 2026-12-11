@@ -53,6 +53,9 @@ class ShellLayoutTest {
         assertTrue(isTwoPaneWidthDp(1280))
 
         assertEquals(Destination.MyExams, Destination.fromRouteOrNull("my_exams"))
+        assertEquals(Destination.History, Destination.fromRouteOrNull("history"))
+        assertEquals(Destination.Analysis, Destination.fromRouteOrNull("analysis"))
+        assertEquals(Destination.Account, Destination.fromRouteOrNull("account"))
         assertNull(Destination.fromRouteOrNull("login"))
         assertNull(Destination.fromRouteOrNull("lock"))
         assertNull(Destination.fromRouteOrNull(null))
@@ -60,11 +63,15 @@ class ShellLayoutTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
-    fun compactPhoneWidthShowsBottomBarWithThreeDestinations() {
+    fun compactPhoneWidthShowsBottomBarWithFourDestinations() {
         composeRule.setContent { Thi360App() }
 
         composeRule.onNodeWithTag(ShellTestTags.BOTTOM_BAR).assertIsDisplayed()
         composeRule.onNodeWithTag(ShellTestTags.NAV_RAIL).assertDoesNotExist()
+        assertEquals(
+            listOf(Destination.MyExams, Destination.History, Destination.Analysis, Destination.Account),
+            Destination.entries,
+        )
         Destination.entries.forEach { destination ->
             composeRule.onNodeWithTag(ShellTestTags.navItem(destination)).assertIsDisplayed()
         }

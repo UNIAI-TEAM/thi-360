@@ -59,6 +59,8 @@ import vn.unicom.thi360.feature.ai.AiRefreshAction
 import vn.unicom.thi360.feature.ai.AiRepository
 import vn.unicom.thi360.feature.ai.toAiBlockState
 import vn.unicom.thi360.feature.richcontent.formula.SourceBoxFormulaEngine
+import vn.unicom.thi360.shell.Destination
+import vn.unicom.thi360.shell.ShellTestTags
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -159,7 +161,6 @@ class AnalysisScreenshotTest {
                         AnalysisScreen(
                             uiState = uiState,
                             showCompactBrandHeader = shellWidth == ShellWidth.Narrow,
-                            onSelectHistoryTab = {},
                             onSelectKind = {},
                             onSelectSubject = {},
                             onSelectRange = {},
@@ -265,7 +266,7 @@ class AnalysisScreenshotTest {
     @Config(qualifiers = "w412dp-h1800dp-xhdpi")
     fun analysis_exam_vi_light() {
         captureScreen("analysis_exam_vi_light", ThemeMode.LIGHT, AppLocale.VI, examLoadedState(AppLocale.VI))
-        composeRule.onNodeWithTag(AnalysisTestTags.TAB_ANALYSIS).assertTextContains("Phân tích luyện thi")
+        composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.Analysis)).assertTextContains("Phân tích luyện thi")
         composeRule.onNodeWithText("Nên ôn gì trước?").assertExists()
         composeRule.onNodeWithText("Practice analysis").assertDoesNotExist()
     }
@@ -559,7 +560,6 @@ class AnalysisScreenshotTest {
                     AnalysisScreen(
                         uiState = cr1UiState(coverageUnknown),
                         showCompactBrandHeader = true,
-                        onSelectHistoryTab = {},
                         onSelectKind = {},
                         onSelectSubject = {},
                         onSelectRange = {},
@@ -607,7 +607,6 @@ class AnalysisScreenshotTest {
                     AnalysisScreen(
                         uiState = cr1UiState(twoMissing),
                         showCompactBrandHeader = true,
-                        onSelectHistoryTab = {},
                         onSelectKind = {},
                         onSelectSubject = {},
                         onSelectRange = {},
@@ -643,7 +642,6 @@ class AnalysisScreenshotTest {
                     AnalysisScreen(
                         uiState = cr1UiState(topicMissing),
                         showCompactBrandHeader = true,
-                        onSelectHistoryTab = {},
                         onSelectKind = {},
                         onSelectSubject = {},
                         onSelectRange = {},
@@ -679,7 +677,6 @@ class AnalysisScreenshotTest {
                     AnalysisScreen(
                         uiState = cr1UiState(legacy, legacyCommentary),
                         showCompactBrandHeader = true,
-                        onSelectHistoryTab = {},
                         onSelectKind = {},
                         onSelectSubject = {},
                         onSelectRange = {},

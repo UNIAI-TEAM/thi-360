@@ -3,9 +3,6 @@ package vn.unicom.thi360.feature.analysis
 object AnalysisTestTags {
     const val SCREEN = "analysis_screen"
     const val LIST = "analysis_list"
-    const val TABS_BAR = "analysis_tabs_bar"
-    const val TAB_HISTORY = "analysis_tab_history"
-    const val TAB_ANALYSIS = "analysis_tab_analysis"
 
     const val FILTER_SECTION = "analysis_filter_section"
     const val KIND_DROPDOWN = "analysis_kind_dropdown"

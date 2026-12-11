@@ -22,7 +22,11 @@ final class ShellLayoutTests: XCTestCase {
 
         let tabBars = findViews(ofType: UITabBar.self, in: controller.view)
         XCTAssertEqual(tabBars.count, 1)
-        XCTAssertEqual(tabBars.first?.items?.count, 3)
+        XCTAssertEqual(tabBars.first?.items?.count, 4)
+        XCTAssertEqual(
+            tabBars.first?.items?.compactMap(\.title),
+            ["Bài thi của tôi", "Lịch sử", "Phân tích", "Tài khoản"]
+        )
     }
 
     func testIPadRegularResolvesToSidebar() {
@@ -261,7 +265,7 @@ final class ShellLayoutTests: XCTestCase {
 
         let tabBars = findViews(ofType: UITabBar.self, in: controller.view)
         XCTAssertEqual(tabBars.count, 1)
-        XCTAssertEqual(tabBars.first?.items?.count, 3)
+        XCTAssertEqual(tabBars.first?.items?.count, 4)
     }
 
     func testStatePreservedAcrossCompactAndRegularTransitions() {

@@ -3,6 +3,7 @@
     <string name="app_name">Thi360</string>
     <string name="nav_my_exams">Bài thi của tôi</string>
     <string name="nav_history">Lịch sử</string>
+    <string name="nav_analysis">Phân tích</string>
     <string name="nav_account">Tài khoản</string>
     <string name="nav_primary_description">Điều hướng chính</string>
     <string name="account_placeholder_description">Thông tin tài khoản đầy đủ sẽ được bổ sung ở đợt sau. Bạn có thể đổi ngôn ngữ và chế độ hiển thị ngay tại đây.</string>

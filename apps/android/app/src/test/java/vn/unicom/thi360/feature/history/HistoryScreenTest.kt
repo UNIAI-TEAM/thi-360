@@ -101,6 +101,7 @@ class HistoryScreenTest {
             .assertTextEquals("Lịch sử luyện thi")
         composeRule.onNodeWithTag(HistoryTestTags.COUNT_BADGE).assertTextEquals("7 lượt")
         composeRule.onNodeWithTag(HistoryTestTags.SUBTITLE).assertIsDisplayed()
+        composeRule.onAllNodesWithText("Phân tích luyện thi").assertCountEquals(0)
         composeRule.onAllNodesWithText("Chưa có nội dung").assertCountEquals(0)
 
         val req = server.lastRequest("GET", "/api/v1/me/attempts")!!

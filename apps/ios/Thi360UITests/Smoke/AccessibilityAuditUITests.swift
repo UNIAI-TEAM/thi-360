@@ -142,7 +142,7 @@ final class AccessibilityAuditUITests: XCTestCase {
         XCTAssertTrue(myExamsHeading.waitForExistence(timeout: uiTimeout), "My Exams heading must exist")
         assertNonEmptyLabel(myExamsHeading, context: "My Exams heading")
 
-        let tabTitles = ["Bài thi của tôi", "Lịch sử", "Tài khoản"]
+        let tabTitles = ["Bài thi của tôi", "Lịch sử", "Phân tích", "Tài khoản"]
         for title in tabTitles {
             let tabButton = app.tabBars.buttons[title].firstMatch
             assertInteractiveTarget(tabButton, context: "Tab '\(title)'")

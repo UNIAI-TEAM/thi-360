@@ -100,6 +100,7 @@ sealed interface AppRoute {
         fun rootRouteFor(tab: Destination): String = when (tab) {
             Destination.MyExams -> tabRoute(tab, MY_EXAMS_PATH)
             Destination.History -> tabRoute(tab, HISTORY_PATTERN)
+            Destination.Analysis -> tabRoute(tab, ANALYSIS_PATTERN)
             Destination.Account -> tabRoute(tab, ACCOUNT_ROOT_PATH)
         }
 

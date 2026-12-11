@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="analysis_tab_history">Attempt history</string>
-    <string name="analysis_tab_analysis">Practice analysis</string>
-    <string name="analysis_tabs_label">Switch between Attempt history and Practice analysis</string>
-
     <string name="analysis_pageTitle">Practice analysis</string>
     <string name="analysis_subtitle">Aggregated metrics from scored attempts, strengths, priority areas, and progress over time.</string>
     <string name="analysis_loading">Loading practice analysis…</string>

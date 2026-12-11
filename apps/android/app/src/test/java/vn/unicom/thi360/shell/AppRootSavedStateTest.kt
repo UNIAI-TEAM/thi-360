@@ -108,7 +108,7 @@ class AppRootSavedStateTest {
     private fun assertOpensAtMyExamsAndEveryTabWorks() {
         composeRule.onNodeWithTag(ShellTestTags.navItem(Destination.MyExams)).assertIsSelected()
         composeRule.onNodeWithTag(ShellTestTags.screenTitle(Destination.MyExams)).assertIsDisplayed()
-        for (tab in listOf(Destination.History, Destination.Account, Destination.MyExams)) {
+        for (tab in listOf(Destination.History, Destination.Analysis, Destination.Account, Destination.MyExams)) {
             harness.openTab(tab)
             composeRule.onNodeWithTag(ShellTestTags.screenTitle(tab)).assertIsDisplayed()
         }

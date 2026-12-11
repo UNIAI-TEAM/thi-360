@@ -80,12 +80,13 @@ import vn.unicom.thi360.feature.myexams.MyExamsIcons
 import vn.unicom.thi360.feature.myexams.NavigationClickGuard
 import vn.unicom.thi360.feature.result.ResultFormat
 import vn.unicom.thi360.feature.richcontent.formula.FormulaEngine
+import vn.unicom.thi360.shell.Destination
+import vn.unicom.thi360.shell.ShellTestTags
 
 @Composable
 fun AnalysisScreen(
     uiState: AnalysisUiState,
     showCompactBrandHeader: Boolean,
-    onSelectHistoryTab: () -> Unit,
     onSelectKind: (String) -> Unit,
     onSelectSubject: (String?) -> Unit,
     onSelectRange: (AnalysisRange) -> Unit,
@@ -135,14 +136,6 @@ fun AnalysisScreen(
         ) {
             item(key = "analysis_header") {
                 AnalysisHeader(showCompactBrandHeader = showCompactBrandHeader)
-            }
-
-            item(key = "analysis_tabs") {
-                AnalysisTabsBar(
-                    activeTab = AnalysisSectionTab.ANALYSIS,
-                    onSelectHistory = { clickGuard.run(onSelectHistoryTab) },
-                    onSelectAnalysis = {},
-                )
             }
 
             item(key = "analysis_filters") {
@@ -390,7 +383,9 @@ private fun AnalysisHeader(showCompactBrandHeader: Boolean) {
                 MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
             },
             color = colors.text,
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier
+                .semantics { heading() }
+                .testTag(ShellTestTags.screenTitle(Destination.Analysis)),
         )
         Text(
             text = stringResource(R.string.analysis_subtitle),

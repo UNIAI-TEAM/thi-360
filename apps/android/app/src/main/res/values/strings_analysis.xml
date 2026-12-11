@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="analysis_tab_history">Lịch sử làm bài</string>
-    <string name="analysis_tab_analysis">Phân tích luyện thi</string>
-    <string name="analysis_tabs_label">Chuyển giữa Lịch sử làm bài và Phân tích luyện thi</string>
-
     <string name="analysis_pageTitle">Phân tích luyện thi</string>
     <string name="analysis_subtitle">Số liệu tổng hợp từ các lượt đã chấm, điểm mạnh, mục cần ưu tiên và tiến bộ theo thời gian.</string>
     <string name="analysis_loading">Đang tải phân tích luyện thi…</string>
