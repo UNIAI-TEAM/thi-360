@@ -56,12 +56,14 @@ import vn.unicom.thi360.commerce.payment.gateway.VnpayGateway;
 import vn.unicom.thi360.commerce.payment.gateway.VnpayGateway.PayRequest;
 import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.AppliedAutoPromotion;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.AppliedVoucher;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartPricingResult;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartQuoteCommand;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.DiscountApplied;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.PricedProduct;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteCalculation;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteRequest;
 import vn.unicom.thi360.commerce.pricing.PriceQuote;
 import vn.unicom.thi360.commerce.pricing.VoucherQuoteRateLimiter;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.PromotionRevisionChangedException;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.ReserveRequest;
@@ -318,13 +320,10 @@ public class OrderService {
                 .orElse(null);
         UUID existingPendingId = existingPending == null ? null : existingPending.getId();
 
-        PricedProduct pricedProduct = new PricedProduct(
-                stored.examId(), stored.bundleId(), stored.examKindItemId(), stored.listPriceVnd());
-        QuoteCalculation initialCalc = priceCalculator.calculateQuote(
-                new QuoteRequest(pricedProduct, userId, normalizedVoucher, existingPendingId, now));
+        CartPricingResult initialCalc = quoteSingleProduct(stored, userId, normalizedVoucher, existingPendingId, now);
 
         if (!Integer.valueOf(stored.versionNo()).equals(request.expectedVersionNo())
-                || !Long.valueOf(initialCalc.finalPrice()).equals(request.expectedAmountDue())) {
+                || !Long.valueOf(initialCalc.pricing().amountDueVnd()).equals(request.expectedAmountDue())) {
             throw new OrderPriceChangedException(PriceQuote.from(stored, initialCalc, true));
         }
 
@@ -340,14 +339,16 @@ public class OrderService {
         }
         addIfNonNull(promotionIdsToLock, initialDiscounts.promotionId());
         addIfNonNull(promotionIdsToLock, initialDiscounts.voucherId());
-        if (initialCalc.promotion() != null) {
-            addIfNonNull(promotionIdsToLock, initialCalc.promotion().id());
+        AppliedAutoPromotion initialAuto = initialCalc.singleAppliedAuto();
+        if (initialAuto != null) {
+            addIfNonNull(promotionIdsToLock, initialAuto.id());
         }
-        if (initialCalc.voucher() != null) {
-            addIfNonNull(promotionIdsToLock, initialCalc.voucher().id());
+        AppliedVoucher initialVoucher = initialCalc.appliedVoucher();
+        if (initialVoucher != null) {
+            addIfNonNull(promotionIdsToLock, initialVoucher.id());
         }
 
-        QuoteCalculation calc = initialCalc;
+        CartPricingResult calc = initialCalc;
         DiscountSnapshot discounts = initialDiscounts;
         Map<UUID, Long> lockedPromotionRevisions = Map.of();
         if (!promotionIdsToLock.isEmpty()) {
@@ -358,11 +359,10 @@ public class OrderService {
                     existingPending = purchaseOrderRepository.findById(existingPendingId).orElse(null);
                 }
             }
-            calc = priceCalculator.calculateQuote(
-                    new QuoteRequest(pricedProduct, userId, normalizedVoucher, existingPendingId, now));
+            calc = quoteSingleProduct(stored, userId, normalizedVoucher, existingPendingId, now);
             discounts = resolveDiscounts(calc);
             if (!Integer.valueOf(stored.versionNo()).equals(request.expectedVersionNo())
-                    || !Long.valueOf(calc.finalPrice()).equals(request.expectedAmountDue())
+                    || !Long.valueOf(calc.pricing().amountDueVnd()).equals(request.expectedAmountDue())
                     || calc.discountApplied() != initialCalc.discountApplied()
                     || !discounts.equals(initialDiscounts)
                     || (discounts.promotionId() != null && !lockedPromotionRevisions.containsKey(discounts.promotionId()))
@@ -407,7 +407,8 @@ public class OrderService {
 
         UUID newOrderId = Ids.newId();
         String newOrderCode = codeGenerator.nextOrderCode();
-        boolean isFree = calc.finalPrice() == 0L;
+        long amountDueVnd = calc.pricing().amountDueVnd();
+        boolean isFree = amountDueVnd == 0L;
         boolean isBundle = stored.productType() == ProductType.BUNDLE || stored.bundleId() != null;
 
         PurchaseOrder newOrder;
@@ -462,7 +463,7 @@ public class OrderService {
                             discounts.voucherCode(),
                             discounts.voucherDiscountVnd(),
                             calc.discountApplied(),
-                            calc.finalPrice(),
+                            amountDueVnd,
                             attemptsPerExam,
                             bundleBenefits,
                             now.plus(orderExpireDuration),
@@ -538,7 +539,7 @@ public class OrderService {
                             discounts.voucherCode(),
                             discounts.voucherDiscountVnd(),
                             calc.discountApplied(),
-                            calc.finalPrice(),
+                            amountDueVnd,
                             stored.attemptsGranted(),
                             detailSnapshot.benefits(),
                             now.plus(orderExpireDuration),
@@ -738,6 +739,19 @@ public class OrderService {
                 .orElse("vn");
     }
 
+    private CartPricingResult quoteSingleProduct(
+            StoredProduct stored, UUID userId, String voucherCode, UUID excludedPendingOrderId, Instant now) {
+        CartPricingResult result = priceCalculator.quoteCart(new CartQuoteCommand(
+                userId,
+                List.of(new CartLineRequest(stored.code(), 1)),
+                voucherCode,
+                excludedPendingOrderId,
+                null,
+                now));
+        result.throwIfVoucherError();
+        return result;
+    }
+
     private PriceQuote recalculateFreshQuote(UUID userId, String productCode, String voucherCode) {
         return txTemplate.execute(status -> {
             Instant now = clock.instant();
@@ -747,10 +761,7 @@ public class OrderService {
             UUID survivingPendingId = purchaseOrderRepository
                     .findPendingPaymentOrderId(userId, normalizedProductCode)
                     .orElse(null);
-            PricedProduct pricedProduct = new PricedProduct(
-                    stored.examId(), stored.bundleId(), stored.examKindItemId(), stored.listPriceVnd());
-            QuoteCalculation freshCalc = priceCalculator.calculateQuote(
-                    new QuoteRequest(pricedProduct, userId, voucherCode, survivingPendingId, now));
+            CartPricingResult freshCalc = quoteSingleProduct(stored, userId, voucherCode, survivingPendingId, now);
             return PriceQuote.from(stored, freshCalc, true);
         });
     }
@@ -780,7 +791,7 @@ public class OrderService {
     private boolean canReusePendingOrder(
             PurchaseOrder existing,
             StoredProduct stored,
-            QuoteCalculation calc,
+            CartPricingResult calc,
             DiscountSnapshot discounts,
             Instant now) {
         if (existing.getState() != OrderState.PENDING_PAYMENT || existing.getPaymentMethod() != PaymentMethod.VNPAY) {
@@ -789,7 +800,7 @@ public class OrderService {
         if (existing.getExpiresAt() != null && !existing.getExpiresAt().isAfter(now)) {
             return false;
         }
-        if (calc.finalPrice() <= 0L) {
+        if (calc.pricing().amountDueVnd() <= 0L) {
             return false;
         }
         Integer existingVersion = stored.bundleId() != null
@@ -800,8 +811,8 @@ public class OrderService {
                 && Objects.equals(existing.getExamId(), stored.examId())
                 && Integer.valueOf(stored.versionNo()).equals(existingVersion)
                 && existing.getAttemptsGranted() == stored.attemptsGranted()
-                && existing.getListPriceVnd() == calc.listPrice()
-                && existing.getAmountDueVnd() == calc.finalPrice()
+                && existing.getListPriceVnd() == calc.pricing().listVnd()
+                && existing.getAmountDueVnd() == calc.pricing().amountDueVnd()
                 && existing.getDiscountApplied() == calc.discountApplied()
                 && Objects.equals(existing.getPromotionId(), discounts.promotionId())
                 && Objects.equals(existing.getVoucherId(), discounts.voucherId())
@@ -837,19 +848,21 @@ public class OrderService {
         return codes.isEmpty() ? List.of() : List.copyOf(codes);
     }
 
-    private static DiscountSnapshot resolveDiscounts(QuoteCalculation calc) {
+    private static DiscountSnapshot resolveDiscounts(CartPricingResult calc) {
+        AppliedAutoPromotion auto = calc.singleAppliedAuto();
+        AppliedVoucher voucher = calc.appliedVoucher();
         return switch (calc.discountApplied()) {
             case NONE -> new DiscountSnapshot(null, 0L, null, null, 0L);
             case PROMOTION_ONLY -> new DiscountSnapshot(
-                    calc.promotion().id(), calc.promotionDiscount(), null, null, 0L);
+                    auto.id(), calc.pricing().promotionVnd(), null, null, 0L);
             case VOUCHER_ONLY -> new DiscountSnapshot(
-                    null, 0L, calc.voucher().id(), calc.voucher().code(), calc.voucherDiscount());
+                    null, 0L, voucher.id(), voucher.code(), calc.pricing().voucherVnd());
             case COMBINED -> new DiscountSnapshot(
-                    calc.promotion().id(),
-                    calc.promotionDiscount(),
-                    calc.voucher().id(),
-                    calc.voucher().code(),
-                    calc.voucherDiscount());
+                    auto.id(),
+                    calc.pricing().promotionVnd(),
+                    voucher.id(),
+                    voucher.code(),
+                    calc.pricing().voucherVnd());
         };
     }
 

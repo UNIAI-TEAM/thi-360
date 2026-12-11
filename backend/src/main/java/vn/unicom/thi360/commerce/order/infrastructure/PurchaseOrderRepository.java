@@ -53,6 +53,14 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
     Optional<UUID> findPendingPaymentOrderId(
             @Param("userId") UUID userId, @Param("productCodeNormalized") String productCodeNormalized);
 
+    @Query(value = """
+            SELECT id FROM commerce.purchase_order
+            WHERE user_id = :userId AND state = 'PENDING_PAYMENT'
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            """, nativeQuery = true)
+    Optional<UUID> findPendingPaymentOrderIdByUserId(@Param("userId") UUID userId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT o FROM PurchaseOrder o WHERE o.id IN :ids ORDER BY o.id ASC")
     List<PurchaseOrder> lockAllByIdInOrderByIdAsc(@Param("ids") List<UUID> ids);

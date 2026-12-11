@@ -38,8 +38,11 @@ import vn.unicom.thi360.commerce.payment.gateway.VnpayGateway;
 import vn.unicom.thi360.commerce.payment.gateway.VnpayGateway.PayRequest;
 import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartPricingResult;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.DiscountApplied;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteCalculation;
+import vn.unicom.thi360.commerce.pricing.cart.CartPricing;
+import vn.unicom.thi360.commerce.pricing.cart.UnitPrice;
+import vn.unicom.thi360.commerce.pricing.cart.VoucherOutcome;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
 import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepository.StoredProduct;
@@ -191,8 +194,13 @@ class OrderCodeGeneratorAndLocaleTest {
         when(paymentRepo.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
         PriceCalculator priceCalculator = mock(PriceCalculator.class);
-        when(priceCalculator.calculateQuote(any())).thenReturn(new QuoteCalculation(
-                200_000L, 200_000L, null, 0L, null, 0L, DiscountApplied.NONE, false, false));
+        CartPricing mockPricing = new CartPricing(
+                List.of(new UnitPrice(1, 1, 200_000L, null, 0L, 0L, 200_000L)),
+                new VoucherOutcome.None(),
+                200_000L, 0L, 0L, 200_000L,
+                Map.of(), "fp-mock");
+        when(priceCalculator.quoteCart(any())).thenReturn(new CartPricingResult(
+                mockPricing, List.of(), List.of(), null, null, Map.of(), null));
 
         UserDirectory userDirectory = mock(UserDirectory.class);
         when(userDirectory.findById(userId)).thenReturn(Optional.of(

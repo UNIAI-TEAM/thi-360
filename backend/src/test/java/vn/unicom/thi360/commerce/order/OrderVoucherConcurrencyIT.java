@@ -175,7 +175,7 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                         "UPDATE commerce.promotion SET used_count = 1 WHERE id = ?", autoPromo.getId()));
             }
             return calc;
-        }).when(priceCalculator).calculateQuote(any());
+        }).when(priceCalculator).quoteCart(any());
 
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
@@ -221,7 +221,7 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 assertThat(adminUpdated.await(15, TimeUnit.SECONDS)).isTrue();
             }
             return calc;
-        }).when(priceCalculator).calculateQuote(any());
+        }).when(priceCalculator).quoteCart(any());
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             Future<?> adminFuture = pool.submit(() -> {
@@ -297,7 +297,7 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 assertThat(adminUpdated.await(15, TimeUnit.SECONDS)).isTrue();
             }
             return calc;
-        }).when(priceCalculator).calculateQuote(any());
+        }).when(priceCalculator).quoteCart(any());
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             Future<?> adminFuture = pool.submit(() -> {

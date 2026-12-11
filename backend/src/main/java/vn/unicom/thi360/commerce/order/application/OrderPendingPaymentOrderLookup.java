@@ -24,6 +24,14 @@ public class OrderPendingPaymentOrderLookup implements PendingPaymentOrderLookup
     }
 
     @Override
+    public Optional<UUID> findPendingPaymentOrderId(UUID userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        return purchaseOrderRepository.findPendingPaymentOrderIdByUserId(userId);
+    }
+
+    @Override
     public Optional<UUID> findPendingPaymentOrderId(UUID userId, String productCodeNormalized) {
         if (userId == null || productCodeNormalized == null || productCodeNormalized.isBlank()) {
             return Optional.empty();
