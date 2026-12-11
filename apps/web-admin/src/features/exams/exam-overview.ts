@@ -64,7 +64,6 @@ export function pointsRows(parts: readonly ExamPart[], combinations: readonly St
   const rows: PointsRow[] = [];
   for (const part of parts) {
     for (const { section, count } of pathOf(part, combinations, () => true)) {
-      // Nhóm tạm bỏ qua không tham gia chia: lọc trước `groupCounts` để nhóm bỏ qua không lấy mất phần số câu của môn (R2-06).
       const { blocks, counts: perGroup } = activeGroupCounts(section, count);
       const taken = blocks.map((block, index) => ({ block, count: perGroup[index] ?? 0 }));
       const eachValues = new Set(taken.map((item) => blockPointsEach(item.block)));
