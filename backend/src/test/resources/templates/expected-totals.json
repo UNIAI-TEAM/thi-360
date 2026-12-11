@@ -507,7 +507,7 @@
   },
   "HSCA_SUBJECT_VAN": {
     "questions": 22,
-    "maxPoints": null,
+    "maxPoints": 22,
     "durationMinutes": null,
     "examKind": "HSCA",
     "scope": "SUBJECT",
@@ -551,7 +551,7 @@
   },
   "SP2E_VAN_2026": {
     "questions": 22,
-    "maxPoints": null,
+    "maxPoints": 7,
     "durationMinutes": 90,
     "examKind": "SP2E",
     "scope": "SUBJECT",
@@ -694,7 +694,7 @@
   },
   "SPT_MATH_2025": {
     "questions": 25,
-    "maxPoints": null,
+    "maxPoints": 10,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -705,7 +705,7 @@
   },
   "SPT_LY_2025": {
     "questions": 21,
-    "maxPoints": null,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -716,7 +716,7 @@
   },
   "SPT_HOA_2025": {
     "questions": 27,
-    "maxPoints": null,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -727,7 +727,7 @@
   },
   "SPT_SINH_2025": {
     "questions": 22,
-    "maxPoints": null,
+    "maxPoints": 10,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -738,7 +738,7 @@
   },
   "SPT_SU_2025": {
     "questions": 25,
-    "maxPoints": null,
+    "maxPoints": 10,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -749,7 +749,7 @@
   },
   "SPT_DIA_2025": {
     "questions": 20,
-    "maxPoints": null,
+    "maxPoints": 8,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -760,7 +760,7 @@
   },
   "SPT_ECON_LAW_2025": {
     "questions": 21,
-    "maxPoints": null,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -771,7 +771,7 @@
   },
   "SPT_TECH_INDUSTRY_2025": {
     "questions": 24,
-    "maxPoints": null,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -782,7 +782,7 @@
   },
   "SPT_TECH_AGRICULTURE_2025": {
     "questions": 24,
-    "maxPoints": null,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -793,7 +793,7 @@
   },
   "SPT_VAN_2025": {
     "questions": 12,
-    "maxPoints": null,
+    "maxPoints": 5,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -804,7 +804,7 @@
   },
   "SPT_ANH_2025": {
     "questions": 33,
-    "maxPoints": null,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -815,7 +815,7 @@
   },
   "SPT_INFORMATICS_2025": {
     "questions": 25,
-    "maxPoints": null,
+    "maxPoints": 10,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",

@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +34,7 @@ import vn.unicom.thi360.identity.spi.Permissions;
 class EssayGroupTemplatesIT extends AbstractIntegrationTest {
     @Autowired private ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private EntityManager entityManager;
 
     /**
      * AC-2 (ĐT 77): bài tạo từ VSAT_SUBJECT_VAN có phần Viết 1 câu tự luận 30 điểm, max_score mẫu 150,
@@ -182,40 +184,110 @@ class EssayGroupTemplatesIT extends AbstractIntegrationTest {
                         .content(restoreScoring.toString()))
                 .andExpect(status().isOk());
 
-        // Dựng tay một bài SPT Toán STANDARD (không gắn template_code, không templateGroupCode) cùng cấu trúc và maxScore = 7.
-        ObjectNode createHand = mapper.createObjectNode()
-                .put("kind", "SPT")
-                .put("scope", "SUBJECT")
-                .put("subjectCode", "TOAN")
-                .put("name", "SPT Toán dựng tay")
-                .put("code", "SPT-HAND-" + UUID.randomUUID().toString().substring(0, 8))
-                .put("durationMinutes", 90);
-        JsonNode handBuilt = mapper.readTree(mockMvc.perform(post("/api/v1/admin/exams")
-                        .with(asUser(Permissions.EXAM_MODIFY))
-                        .header("Idempotency-Key", UUID.randomUUID().toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(createHand.toString()))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString());
-        String handId = handBuilt.path("id").asText();
+        // Dựng tay một bài SPT Toán hoàn toàn độc lập (không nạp mẫu, không tạo scoring sheet từ TEMPLATE).
+        UUID handId = UUID.randomUUID();
+        UUID sptKindId = jdbc.queryForObject(
+                "SELECT id FROM catalog.catalog_item WHERE code = 'SPT' AND group_id = '00000000-0000-7000-8100-000000000001'::uuid",
+                UUID.class);
+        UUID toanSubjectId = jdbc.queryForObject(
+                "SELECT id FROM catalog.catalog_item WHERE code = 'TOAN' AND group_id = '00000000-0000-7000-8100-000000000002'::uuid",
+                UUID.class);
+        String handCode = "SPT-HAND-" + handId.toString().substring(0, 8);
+        jdbc.update("""
+                INSERT INTO exam.exam (id, code, code_normalized, name, kind_item_id, scope, subject_item_id,
+                    template_code, build_mode, structure_year, matrix_year, years_confirmed, timing,
+                    navigation_mode, duration_minutes, max_score, practice_scoring, status, check_status,
+                    question_count, has_essay, has_english_option, combination_count, has_unpublished_changes, revision)
+                VALUES (?, ?, ?, 'SPT Toán dựng tay', ?, 'SUBJECT', ?, NULL, 'STANDARD', 2025, 2025, true,
+                    'SHARED', 'FREE', 90, 7, 'RAW', 'DRAFT', 'UNCHECKED', 0, false, false, 0, false, 0)
+                """, handId, handCode, handCode.toLowerCase(java.util.Locale.ROOT), sptKindId, toanSubjectId);
+        jdbc.update("""
+                INSERT INTO exam.exam_structure (exam_id, parts, exam_quotas, structure_hash)
+                VALUES (?, '{"parts":[]}'::jsonb, '[]'::jsonb, 'hand-empty')
+                """, handId);
+        entityManager.flush();
+        entityManager.clear();
+
         String handBase = "/api/v1/admin/exams/" + handId;
-        jdbc.update("UPDATE exam.exam SET template_code = NULL WHERE id = ?::uuid", handId);
+        JsonNode handExam = mapper.readTree(mockMvc.perform(get(handBase).with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(handExam.path("templateCode").isNull() || handExam.path("templateCode").isMissingNode())
+                .as("hand-built exam must not reference a template").isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM exam.exam_scoring WHERE exam_id = ?",
+                Integer.class, handId)).as("hand-built exam starts with no template scoring sheet").isZero();
 
         JsonNode handStructBefore = mapper.readTree(mockMvc.perform(get(handBase + "/structure")
                         .with(asUser(Permissions.EXAM_VIEW)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-        ArrayNode clonedParts = (ArrayNode) tplStruct.path("parts").deepCopy();
-        stripTemplateMeta(clonedParts);
+        // Khai cấu trúc độc lập từ số liệu yêu cầu SPT Toán (không sao chép từ tplStruct).
+        JsonNode handParts = mapper.readTree("""
+                [
+                  {"id":"hb-p1","order":1,"name":"Phần I · Trắc nghiệm","questionCount":16,"questionCountOnPaper":16,
+                   "questionCountRequired":16,"maxPoints":4,"participation":{"mode":"ALL"},"options":[],
+                   "sections":[{"id":"hb-s1","subjectCode":"TOAN","questionCount":16,"blocks":[
+                     {"id":"hb-b1","name":"Một đáp án","questionType":"SINGLE_CHOICE","questionCount":16,
+                      "requiredPointsPerQuestion":0.25}]}]},
+                  {"id":"hb-p2","order":2,"name":"Phần II · Đúng/Sai","questionCount":2,"questionCountOnPaper":2,
+                   "questionCountRequired":2,"maxPoints":2,"participation":{"mode":"ALL"},"options":[],
+                   "sections":[{"id":"hb-s2","subjectCode":"TOAN","questionCount":2,"blocks":[
+                     {"id":"hb-b2","name":"Đúng/Sai","questionType":"TRUE_FALSE","questionCount":2,
+                      "requiredPointsPerQuestion":1,"itemShape":{"statements":4},
+                      "expectedScoring":{"trueFalseMethod":"COUNT_TABLE","trueFalseTable":[0.1,0.25,0.5,1]}}]}]},
+                  {"id":"hb-p3","order":3,"name":"Phần III · Trả lời ngắn","questionCount":7,"questionCountOnPaper":7,
+                   "questionCountRequired":7,"maxPoints":1,"participation":{"mode":"ALL"},"options":[],
+                   "sections":[{"id":"hb-s3","subjectCode":"TOAN","questionCount":7,"blocks":[
+                     {"id":"hb-b3","name":"Trả lời ngắn","questionType":"SHORT_ANSWER","questionCount":4,
+                      "requiredPointsPerQuestion":0.25},
+                     {"id":"hb-b4","name":"Tự luận","questionType":"ESSAY","questionCount":3}]}]}
+                ]
+                """);
         ObjectNode handPut = mapper.createObjectNode()
                 .put("expectedRevision", handStructBefore.path("revision").asLong());
-        handPut.set("parts", clonedParts);
-        handPut.set("examQuotas", tplStruct.path("examQuotas"));
+        handPut.set("parts", handParts);
+        handPut.putArray("examQuotas");
         mockMvc.perform(put(handBase + "/structure")
                         .with(asUser(Permissions.EXAM_MODIFY))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(handPut.toString()))
                 .andExpect(status().isOk());
+
+        // Khai và lưu biểu điểm độc lập cho bài dựng tay (không có nguồn TEMPLATE).
+        JsonNode handScoringBefore = mapper.readTree(mockMvc.perform(get(handBase + "/scoring")
+                        .with(asUser(Permissions.EXAM_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(handScoringBefore.path("source").path("templateCode").isNull()
+                || handScoringBefore.path("source").path("templateCode").isMissingNode())
+                .as("hand-built scoring must have no TEMPLATE source").isTrue();
+        ObjectNode handScoringPut = mapper.createObjectNode()
+                .put("expectedRevision", handScoringBefore.path("revision").asLong());
+        ArrayNode handOverrides = mapper.createArrayNode();
+        handOverrides.addObject().put("scope", "PART").put("partId", "hb-p1").put("subjectCode", "TOAN")
+                .put("questionType", "SINGLE_CHOICE")
+                .putObject("rule").put("mode", "FIXED_POINTS").put("points", 0.25)
+                .put("wrongPoints", 0).put("blankPoints", 0);
+        ObjectNode tfRule = handOverrides.addObject().put("scope", "PART").put("partId", "hb-p2")
+                .put("subjectCode", "TOAN").put("questionType", "TRUE_FALSE")
+                .putObject("rule").put("mode", "COUNT_TABLE").put("blankPoints", 0);
+        tfRule.putArray("levels").add(0).add(0.1).add(0.25).add(0.5).add(1);
+        handOverrides.addObject().put("scope", "PART").put("partId", "hb-p3").put("subjectCode", "TOAN")
+                .put("questionType", "SHORT_ANSWER")
+                .putObject("rule").put("mode", "FIXED_POINTS").put("points", 0.25)
+                .put("wrongPoints", 0).put("blankPoints", 0);
+        handOverrides.addObject().put("scope", "PART").put("partId", "hb-p3").put("subjectCode", "TOAN")
+                .put("questionType", "ESSAY")
+                .putObject("rule").put("mode", "MANUAL").put("points", 1);
+        handScoringPut.set("overrides", handOverrides);
+        JsonNode handScoringSaved = mapper.readTree(mockMvc.perform(put(handBase + "/scoring")
+                        .with(asUser(Permissions.EXAM_MODIFY))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(handScoringPut.toString()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(handScoringSaved.path("examTotal").decimalValue()).isEqualByComparingTo("10");
+        assertThat(findCell(handScoringSaved, "ESSAY").path("maxPerQuestion").decimalValue()).isEqualByComparingTo("1");
 
         JsonNode tplCheck = mapper.readTree(mockMvc.perform(post(templateBase + "/check")
                         .with(asUser(Permissions.EXAM_MODIFY)))
@@ -384,17 +456,6 @@ class EssayGroupTemplatesIT extends AbstractIntegrationTest {
             if (questionType.equals(cell.path("questionType").asText())) return cell;
         }
         return null;
-    }
-
-    private static void stripTemplateMeta(JsonNode node) {
-        if (node.isObject()) {
-            ObjectNode obj = (ObjectNode) node;
-            obj.remove("templateGroupCode");
-            obj.remove("id");
-            obj.elements().forEachRemaining(EssayGroupTemplatesIT::stripTemplateMeta);
-        } else if (node.isArray()) {
-            node.forEach(EssayGroupTemplatesIT::stripTemplateMeta);
-        }
     }
 
     private static Set<String> codesBySeverity(JsonNode check, String severity) {

@@ -6,8 +6,36 @@
       "status" : "PASS"
     }, {
       "group" : "STRUCTURE",
-      "issues" : [ ],
-      "status" : "PASS"
+      "issues" : [ {
+        "affectedCodes" : [ ],
+        "answerType" : null,
+        "available" : null,
+        "blockId" : "b-spt-essay",
+        "blockName" : "Tự luận",
+        "code" : "MANUAL_GRADING_REQUIRED",
+        "competencyCode" : null,
+        "difficultyCode" : null,
+        "dimension" : null,
+        "excludedPoints" : null,
+        "gradeCode" : null,
+        "group" : "STRUCTURE",
+        "key" : "MANUAL_GRADING_REQUIRED|b-spt-essay|||||||",
+        "location" : {
+          "blockId" : "b-spt-essay",
+          "partId" : "p-spt-3",
+          "sectionId" : "s-spt-3"
+        },
+        "optionId" : null,
+        "partId" : "p-spt-3",
+        "partName" : "Phần III · Trả lời ngắn",
+        "questionCodes" : null,
+        "required" : null,
+        "sectionId" : "s-spt-3",
+        "severity" : "WARNING",
+        "subjectCode" : "TOAN",
+        "subjectCount" : null
+      } ],
+      "status" : "WARN"
     }, {
       "group" : "MATRIX",
       "issues" : [ ],
@@ -34,8 +62,8 @@
       "status" : "PASS"
     } ],
     "invalidReason" : null,
-    "issueCount" : "n:0",
-    "maxScore" : "n:4",
+    "issueCount" : "n:1",
+    "maxScore" : "n:5",
     "partCount" : "n:3",
     "paths" : [ {
       "blocks" : [ {
@@ -106,9 +134,83 @@
         "setCount" : null,
         "setSize" : null,
         "subjectCode" : "TOAN"
+      }, {
+        "available" : "n:3",
+        "availableSets" : null,
+        "blockId" : "b-spt-essay",
+        "blockName" : "Tự luận",
+        "issues" : [ {
+          "affectedCodes" : [ ],
+          "answerType" : null,
+          "available" : null,
+          "blockId" : "b-spt-essay",
+          "blockName" : "Tự luận",
+          "code" : "MANUAL_GRADING_REQUIRED",
+          "competencyCode" : null,
+          "difficultyCode" : null,
+          "dimension" : null,
+          "excludedPoints" : null,
+          "gradeCode" : null,
+          "group" : "STRUCTURE",
+          "key" : "MANUAL_GRADING_REQUIRED|b-spt-essay|||||||",
+          "location" : {
+            "blockId" : "b-spt-essay",
+            "partId" : "p-spt-3",
+            "sectionId" : "s-spt-3"
+          },
+          "optionId" : null,
+          "partId" : "p-spt-3",
+          "partName" : "Phần III · Trả lời ngắn",
+          "questionCodes" : null,
+          "required" : null,
+          "sectionId" : "s-spt-3",
+          "severity" : "WARNING",
+          "subjectCode" : "TOAN",
+          "subjectCount" : null
+        } ],
+        "optionId" : null,
+        "partId" : "p-spt-3",
+        "partName" : "Phần III · Trả lời ngắn",
+        "partOrder" : "n:3",
+        "questionType" : "ESSAY",
+        "required" : "n:1",
+        "requirement" : null,
+        "result" : "FOUND",
+        "sectionId" : "s-spt-3",
+        "setCount" : null,
+        "setSize" : null,
+        "subjectCode" : "TOAN"
       } ],
       "choices" : [ ],
-      "issues" : [ ],
+      "issues" : [ {
+        "affectedCodes" : [ ],
+        "answerType" : null,
+        "available" : null,
+        "blockId" : "b-spt-essay",
+        "blockName" : "Tự luận",
+        "code" : "MANUAL_GRADING_REQUIRED",
+        "competencyCode" : null,
+        "difficultyCode" : null,
+        "dimension" : null,
+        "excludedPoints" : null,
+        "gradeCode" : null,
+        "group" : "STRUCTURE",
+        "key" : "MANUAL_GRADING_REQUIRED|b-spt-essay|||||||",
+        "location" : {
+          "blockId" : "b-spt-essay",
+          "partId" : "p-spt-3",
+          "sectionId" : "s-spt-3"
+        },
+        "optionId" : null,
+        "partId" : "p-spt-3",
+        "partName" : "Phần III · Trả lời ngắn",
+        "questionCodes" : null,
+        "required" : null,
+        "sectionId" : "s-spt-3",
+        "severity" : "WARNING",
+        "subjectCode" : "TOAN",
+        "subjectCount" : null
+      } ],
       "partIds" : [ "p-spt-1", "p-spt-2", "p-spt-3" ],
       "pathId" : "default",
       "result" : "VALID",
@@ -134,15 +236,15 @@
         "byDifficulty" : [ ],
         "byGrade" : [ ],
         "optionId" : null,
-        "questionCount" : "n:4",
+        "questionCount" : "n:5",
         "sectionId" : "s-spt-3",
         "subjectCode" : "TOAN"
       } ],
       "totalMinutes" : "n:45",
-      "totalPoints" : "n:4",
-      "totalQuestions" : "n:10"
+      "totalPoints" : "n:5",
+      "totalQuestions" : "n:11"
     } ],
-    "printedQuestions" : "n:10",
+    "printedQuestions" : "n:11",
     "sectionStates" : [ {
       "partId" : "p-spt-1",
       "sectionId" : "s-spt-1",
@@ -161,10 +263,10 @@
     } ],
     "stale" : false,
     "status" : "VALID",
-    "totalPoints" : "n:4"
+    "totalPoints" : "n:5"
   },
   "units" : [ {
-    "fingerprint" : "12b1d489cd09961857be87bfd6404a86b8edca5d1c3570fa4290fe9029c6e1f5",
+    "fingerprint" : "59831dab30db71aa30de37ea0cdd53aa882b8091e14da393d6d04e24e79470c7",
     "unit" : "[\"TOAN\",[\"s-spt-1\",\"s-spt-2\",\"s-spt-3\"]]"
   } ]
 }

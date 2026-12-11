@@ -41,36 +41,8 @@
     "status" : "PASS"
   }, {
     "group" : "SOURCE",
-    "issues" : [ {
-      "affectedCodes" : [ ],
-      "answerType" : null,
-      "available" : "n:0",
-      "blockId" : "uuid-1",
-      "blockName" : "Tự luận",
-      "code" : "CELL_SHORTAGE",
-      "competencyCode" : null,
-      "difficultyCode" : null,
-      "dimension" : null,
-      "excludedPoints" : null,
-      "gradeCode" : null,
-      "group" : "SOURCE",
-      "key" : "CELL_SHORTAGE|uuid-1|||||||",
-      "location" : {
-        "blockId" : "uuid-1",
-        "partId" : "uuid-2",
-        "sectionId" : "uuid-3"
-      },
-      "optionId" : null,
-      "partId" : "uuid-2",
-      "partName" : "Phần III · Trả lời ngắn",
-      "questionCodes" : null,
-      "required" : "n:3",
-      "sectionId" : "uuid-3",
-      "severity" : "ERROR",
-      "subjectCode" : "TOAN",
-      "subjectCount" : null
-    } ],
-    "status" : "FAIL"
+    "issues" : [ ],
+    "status" : "PASS"
   }, {
     "group" : "QUESTION_SET",
     "issues" : [ ],
@@ -139,7 +111,7 @@
     "status" : "PASS"
   } ],
   "invalidReason" : null,
-  "issueCount" : "n:4",
+  "issueCount" : "n:3",
   "maxScore" : "n:7",
   "partCount" : "n:3",
   "paths" : [ {
@@ -198,7 +170,7 @@
       "setSize" : null,
       "subjectCode" : "TOAN"
     }, {
-      "available" : "n:0",
+      "available" : "n:3",
       "availableSets" : null,
       "blockId" : "uuid-1",
       "blockName" : "Tự luận",
@@ -230,34 +202,6 @@
         "severity" : "WARNING",
         "subjectCode" : "TOAN",
         "subjectCount" : null
-      }, {
-        "affectedCodes" : [ ],
-        "answerType" : null,
-        "available" : "n:0",
-        "blockId" : "uuid-1",
-        "blockName" : "Tự luận",
-        "code" : "CELL_SHORTAGE",
-        "competencyCode" : null,
-        "difficultyCode" : null,
-        "dimension" : null,
-        "excludedPoints" : null,
-        "gradeCode" : null,
-        "group" : "SOURCE",
-        "key" : "CELL_SHORTAGE|uuid-1|||||||",
-        "location" : {
-          "blockId" : "uuid-1",
-          "partId" : "uuid-2",
-          "sectionId" : "uuid-3"
-        },
-        "optionId" : null,
-        "partId" : "uuid-2",
-        "partName" : "Phần III · Trả lời ngắn",
-        "questionCodes" : null,
-        "required" : "n:3",
-        "sectionId" : "uuid-3",
-        "severity" : "ERROR",
-        "subjectCode" : "TOAN",
-        "subjectCount" : null
       } ],
       "optionId" : null,
       "partId" : "uuid-2",
@@ -266,7 +210,7 @@
       "questionType" : "ESSAY",
       "required" : "n:3",
       "requirement" : null,
-      "result" : "NOT_FOUND",
+      "result" : "FOUND",
       "sectionId" : "uuid-3",
       "setCount" : null,
       "setSize" : null,
@@ -351,34 +295,6 @@
       "severity" : "ERROR",
       "subjectCode" : null,
       "subjectCount" : null
-    }, {
-      "affectedCodes" : [ ],
-      "answerType" : null,
-      "available" : "n:0",
-      "blockId" : "uuid-1",
-      "blockName" : "Tự luận",
-      "code" : "CELL_SHORTAGE",
-      "competencyCode" : null,
-      "difficultyCode" : null,
-      "dimension" : null,
-      "excludedPoints" : null,
-      "gradeCode" : null,
-      "group" : "SOURCE",
-      "key" : "CELL_SHORTAGE|uuid-1|||||||",
-      "location" : {
-        "blockId" : "uuid-1",
-        "partId" : "uuid-2",
-        "sectionId" : "uuid-3"
-      },
-      "optionId" : null,
-      "partId" : "uuid-2",
-      "partName" : "Phần III · Trả lời ngắn",
-      "questionCodes" : null,
-      "required" : "n:3",
-      "sectionId" : "uuid-3",
-      "severity" : "ERROR",
-      "subjectCode" : "TOAN",
-      "subjectCount" : null
     } ],
     "partIds" : [ "uuid-5", "uuid-8", "uuid-2" ],
     "pathId" : "default",
@@ -417,17 +333,17 @@
   "sectionStates" : [ {
     "partId" : "uuid-5",
     "sectionId" : "uuid-6",
-    "state" : "INCOMPLETE",
+    "state" : "CHECKED",
     "subjectCode" : "TOAN"
   }, {
     "partId" : "uuid-8",
     "sectionId" : "uuid-9",
-    "state" : "INCOMPLETE",
+    "state" : "CHECKED",
     "subjectCode" : "TOAN"
   }, {
     "partId" : "uuid-2",
     "sectionId" : "uuid-3",
-    "state" : "INCOMPLETE",
+    "state" : "CHECKED",
     "subjectCode" : "TOAN"
   } ],
   "stale" : false,

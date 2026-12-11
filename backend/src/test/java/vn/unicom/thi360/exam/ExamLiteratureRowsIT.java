@@ -36,22 +36,24 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
 
     /** Kind, scale of its VAN template and points of one question of its last counted row. */
     @ParameterizedTest
-    @CsvSource({"HSA,50,1", "QDA,50,1", "SP2E,10,0.2", "VSAT,150,6", "BCA,25,25", "THPTQG,10,4"})
+    @CsvSource({"HSA,50,1", "QDA,50,1", "SP2E,10,0.2", "SPT,3,0.3", "HSCA,20,1", "VSAT,150,6", "BCA,25,25", "THPTQG,10,4"})
     void addedSingleRowMovesTheCountsAndTheScale(String kind, BigDecimal scale, BigDecimal each) throws Exception {
         String base = create(kind, "SUBJECT", null, "VAN", null);
         assertScale(base, scale);
+        BigDecimal alignedScale = alignD13EssayScale(base);
         JsonNode before = structure(base);
         ObjectNode edited = before.deepCopy();
         assertThat(addRow(edited, 1, null).path("requiredPointsPerQuestion").decimalValue()).isEqualByComparingTo(each);
         save(base, before, edited);
-        assertScale(base, scale.add(each));
+        assertScale(base, alignedScale.add(each));
         assertNoStructuralIssue(base);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"HSA", "QDA", "BCA", "SP2E", "VSAT"})
+    @ValueSource(strings = {"HSA", "QDA", "BCA", "SP2E", "SPT", "HSCA", "VSAT"})
     void addedRowsAreGeneratedWithTheirTypeAndTheExamPublishes(String kind) throws Exception {
         String base = create(kind, "SUBJECT", null, "VAN", null);
+        alignD13EssayScale(base);
         JsonNode before = structure(base);
         fillSource(addRow(before.deepCopy(), 2, null).path("requiredPointsPerQuestion").decimalValue());
         JsonNode template = check(base);
@@ -175,20 +177,6 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         assertNoStructuralIssue(base);
     }
 
-    /** UNI-3254: SPT and HSCA literature templates include active essay rows; after aligning scale they move with edits. */
-    @ParameterizedTest
-    @CsvSource({"SPT,5,0.3", "HSCA,22,1"})
-    void sptAndHscaLiteratureMoveScaleOnceScaleIncludesActiveEssays(String kind, BigDecimal alignedScale, BigDecimal each)
-            throws Exception {
-        String base = create(kind, "SUBJECT", null, "VAN", null);
-        patchExam(base, "\"maxScore\":" + alignedScale);
-        JsonNode before = structure(base);
-        ObjectNode edited = before.deepCopy();
-        assertThat(addRow(edited, 1, null).path("requiredPointsPerQuestion").decimalValue()).isEqualByComparingTo(each);
-        save(base, before, edited);
-        assertScale(base, alignedScale.add(each));
-    }
-
     /** UNI-3086: dòng mới thuộc ô biểu điểm đã có lấy điểm đã phản chiếu của ô khi dịch thang, không lấy điểm gửi lên. */
     @Test
     void addedRowInExistingCellMovesScaleByMirroredCellPoints() throws Exception {
@@ -239,9 +227,11 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
 
     /** AC-B4 on a copy, whose parts all look alike: a row more in every part that is counted. */
     @ParameterizedTest
-    @ValueSource(strings = {"SP2E", "VSAT"})
+    @ValueSource(strings = {"HSCA", "SP2E", "SPT", "VSAT"})
     void aCopyTakesRowsInEveryLiteraturePart(String kind) throws Exception {
-        String base = copy(create(kind, "SUBJECT", null, "VAN", null));
+        String source = create(kind, "SUBJECT", null, "VAN", null);
+        alignD13EssayScale(source);
+        String base = copy(source);
         BigDecimal scale = exam(base).path("maxScore").decimalValue();
         JsonNode before = structure(base);
         ObjectNode edited = before.deepCopy();
@@ -249,7 +239,7 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
         for (JsonNode part : edited.path("parts")) {
             ObjectNode section = (ObjectNode) part.path("sections").get(0);
             if (section.path("questionCount").asInt() > 0) {
-                added = added.add(addRow(edited, section, 1, null).path("requiredPointsPerQuestion").decimalValue());
+                added = added.add(addMatchingPartRow(edited, section).path("requiredPointsPerQuestion").decimalValue());
             }
         }
         save(base, before, edited);
@@ -554,13 +544,52 @@ class ExamLiteratureRowsIT extends AbstractSubjectLimitsIT {
                 .contentType(MediaType.APPLICATION_JSON).content(body.toString())).andExpect(status().isOk());
     }
 
-    /** Single-choice and five-question sets of Ngữ văn for the added rows; the rest of a paper draws on the dev data. */
+    /**
+     * D-13 (UNI-3254): SPT and HSCA literature templates keep their objective-only maxScore while active essay rows
+     * receive the exam kind's default 1 pt/question. Align maxScore to the scoring sheet total before editing.
+     */
+    private BigDecimal alignD13EssayScale(String base) throws Exception {
+        BigDecimal current = exam(base).path("maxScore").decimalValue();
+        JsonNode sheet = scoring(base);
+        BigDecimal actualTotal = sheet.hasNonNull("examTotal") ? sheet.path("examTotal").decimalValue() : current;
+        if (actualTotal.compareTo(current) != 0) {
+            patchExam(base, "\"maxScore\":" + actualTotal.stripTrailingZeros().toPlainString());
+            return actualTotal;
+        }
+        return current;
+    }
+
+    private static ObjectNode addMatchingPartRow(ObjectNode structure, ObjectNode section) {
+        ArrayNode rows = (ArrayNode) section.path("blocks");
+        boolean essayOnly = rows.size() > 0;
+        JsonNode last = null;
+        for (JsonNode row : rows) {
+            last = row;
+            if (!"ESSAY".equals(row.path("questionType").asText())) essayOnly = false;
+        }
+        if (essayOnly) {
+            BigDecimal each = last != null && last.hasNonNull("requiredPointsPerQuestion")
+                    ? last.path("requiredPointsPerQuestion").decimalValue() : BigDecimal.ONE;
+            ObjectNode row = rows.addObject().put("name", "Added essay " + UUID.randomUUID())
+                    .put("questionType", "ESSAY").put("questionCount", 1).put("requiredPointsPerQuestion", each);
+            grow(structure, section, 1, each);
+            return row;
+        }
+        return addRow(structure, section, 1, null);
+    }
+
+    /** Single-choice, essay and five-question sets of Ngữ văn for the added rows; the rest draws on the dev data. */
     private void fillSource(BigDecimal points) {
         UUID van = jdbc.queryForObject("SELECT i.id FROM catalog.catalog_item i JOIN catalog.catalog_group g ON g.id = i.group_id "
                 + "WHERE g.code = 'SUBJECT' AND i.code = 'VAN'", UUID.class);
         for (int i = 0; i < 10; i++) {
             UUID id = UUID.randomUUID();
             insert(id, "SINGLE_CHOICE", van, points, "{\"content\":\"q\",\"points\":" + points + ",\"body\":{\"type\":\"SINGLE_CHOICE\"," + OPTIONS + "}}");
+        }
+        for (int i = 0; i < 3; i++) {
+            UUID id = UUID.randomUUID();
+            insert(id, "ESSAY", van, BigDecimal.ONE,
+                    "{\"content\":\"essay\",\"points\":1,\"body\":{\"type\":\"ESSAY\",\"gradingGuide\":\"<p>Guide</p>\",\"rubric\":[],\"wordLimit\":500}}");
         }
         for (int i = 0; i < 3; i++) set(van, points);
     }

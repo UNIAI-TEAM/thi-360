@@ -1,8 +1,8 @@
 {
-  "checkFingerprint" : "7c48bde67a7a7bdf10bd7d17e2d3143717d264479cc1a953852efe122932ad3c",
+  "checkFingerprint" : "a933a8975732e343b98914a03278e32392a83524a6052efff8a6cc56bec17e1c",
   "examQuotas" : [ ],
   "overview" : {
-    "maxScore" : "n:4",
+    "maxScore" : "n:5",
     "parts" : [ {
       "maxPoints" : "n:1",
       "name" : "Phần I · Trắc nghiệm",
@@ -24,17 +24,17 @@
         "subjectCode" : "TOAN"
       } ]
     }, {
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:2",
       "name" : "Phần III · Trả lời ngắn",
-      "questionCount" : "n:4",
-      "questionCountOnPaper" : "n:4",
-      "questionCountRequired" : "n:4",
+      "questionCount" : "n:5",
+      "questionCountOnPaper" : "n:5",
+      "questionCountRequired" : "n:5",
       "sections" : [ {
-        "questionCount" : "n:4",
+        "questionCount" : "n:5",
         "subjectCode" : "TOAN"
       } ]
     } ],
-    "questionCount" : "n:10",
+    "questionCount" : "n:11",
     "referenceMax" : null
   },
   "parts" : {
@@ -146,7 +146,7 @@
     }, {
       "durationMinutes" : "n:15",
       "id" : "p-spt-3",
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:2",
       "name" : "Phần III · Trả lời ngắn",
       "options" : [ ],
       "order" : "n:3",
@@ -154,9 +154,9 @@
         "choose" : null,
         "mode" : "ALL"
       },
-      "questionCount" : "n:4",
-      "questionCountOnPaper" : "n:4",
-      "questionCountRequired" : "n:4",
+      "questionCount" : "n:5",
+      "questionCountOnPaper" : "n:5",
+      "questionCountRequired" : "n:5",
       "sections" : [ {
         "blocks" : [ {
           "answerFormats" : [ ],
@@ -171,18 +171,31 @@
           "slots" : [ ],
           "tagCodes" : [ ],
           "topicQuotas" : [ ]
+        }, {
+          "answerFormats" : [ ],
+          "childConditions" : [ ],
+          "id" : "b-spt-essay",
+          "name" : "Tự luận",
+          "questionCount" : "n:1",
+          "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
+          "shuffleEditable" : false,
+          "shuffleUnits" : true,
+          "slots" : [ ],
+          "tagCodes" : [ ],
+          "topicQuotas" : [ ]
         } ],
         "id" : "s-spt-3",
         "knowledgeScope" : {
           "competencyCodes" : [ ],
           "nodeIds" : [ "ba5e0001-0000-7000-8000-000000000021" ]
         },
-        "questionCount" : "n:4",
+        "questionCount" : "n:5",
         "subjectCode" : "TOAN",
         "topicQuotas" : [ ]
       } ],
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "7abc991fd79df36b6f46454109f3080d4798ba35d5744a9b6c99622b754a2859"
+  "structureHash" : "be8e6ed9eccb22f0f18d74a88860f912c347b6194ea1f791dfc65049908d9984"
 }

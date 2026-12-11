@@ -213,6 +213,30 @@
         "type": "SHORT_ANSWER",
         "text": "22"
       }
+    },
+    {
+      "question": "BASE-SPT-TOAN-E01",
+      "answer": {
+        "type": "ESSAY",
+        "html": "<p>Bai lam thi sinh trinh bay day du cac y chinh.</p>",
+        "wordCount": 10
+      }
+    },
+    {
+      "question": "BASE-SPT-TOAN-E02",
+      "answer": {
+        "type": "ESSAY",
+        "html": "<p>Bai lam thi sinh trinh bay day du cac y chinh.</p>",
+        "wordCount": 10
+      }
+    },
+    {
+      "question": "BASE-SPT-TOAN-E03",
+      "answer": {
+        "type": "ESSAY",
+        "html": "<p>Bai lam thi sinh trinh bay day du cac y chinh.</p>",
+        "wordCount": 10
+      }
     }
   ]
 }
