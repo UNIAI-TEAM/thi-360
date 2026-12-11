@@ -78,7 +78,7 @@ import { ExamOverviewTable } from "./exam-overview-table";
 import { reviewHref } from "./exam-review-shared";
 import { UnsavedChangesDialog, useUnsavedChangesGuard } from "@/features/shell/unsaved-changes-guard";
 import { ReloadStructureDialog } from "./reload-structure-dialog";
-import { EditorStepToolbar } from "./editor-step-toolbar";
+import { type EditorSaveStatus, EditorStepToolbar } from "./editor-step-toolbar";
 
 const EXAMS_HREF = "/exams";
 const CREATE_PERMISSION = "EXAM.MODIFY";
@@ -976,6 +976,14 @@ function ExamGeneralFormBody({
   };
 
   const isBusy = createExam.isPending || confirmingYears || update.isPending || structureUpdate.isPending;
+  const showToolbar = canModify && !isDiscontinued;
+  const toolbarSaveStatus: EditorSaveStatus = isBusy
+    ? { state: "saving" }
+    : hasUnsavedChanges
+      ? { state: "unsaved" }
+      : mode === "create"
+        ? { state: "new" }
+        : { state: "saved", savedAt: exam?.updatedAt ?? null };
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -992,6 +1000,66 @@ function ExamGeneralFormBody({
         </p>
       )}
 
+      {showToolbar && (
+        <EditorStepToolbar testId="general-toolbar" step="general" saveStatus={toolbarSaveStatus}>
+          {mode === "create" ? (
+            <>
+              <Button asChild size="sm" variant="secondary">
+                <Link href={backHref}>{t("cancel")}</Link>
+              </Button>
+              <Button
+                size="sm"
+                type="button"
+                variant="secondary"
+                loading={isBusy && activeSubmitIntent === "exit"}
+                disabled={isBusy || templatesStatus === "loading"}
+                onClick={handleSaveDraftAndExit}
+              >
+                <Save aria-hidden className="size-4" />
+                {t("saveDraftAndExit")}
+              </Button>
+              <Button
+                size="sm"
+                type="submit"
+                form={formId}
+                loading={isBusy && activeSubmitIntent !== "exit"}
+                disabled={templatesStatus === "loading"}
+              >
+                {t("continueToStructure")}
+                <ArrowRight aria-hidden className="size-4" />
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button size="sm" type="button" variant="secondary" disabled={!hasUnsavedChanges || isBusy} onClick={onDiscard}>
+                {tGeneral("discard")}
+              </Button>
+              <Button
+                size="sm"
+                type="button"
+                variant="secondary"
+                loading={isBusy && activeSubmitIntent === "exit"}
+                disabled={isBusy || templatesStatus === "loading"}
+                onClick={handleSaveDraftAndExit}
+              >
+                <Save aria-hidden className="size-4" />
+                {t("saveDraftAndExit")}
+              </Button>
+              <Button
+                size="sm"
+                type="submit"
+                form={formId}
+                loading={isBusy && activeSubmitIntent !== "exit"}
+                disabled={templatesStatus === "loading"}
+              >
+                {fromReview ? tGeneral("saveAndReturnReview") : t("continueToStructure")}
+                <ArrowRight aria-hidden className="size-4" />
+              </Button>
+            </>
+          )}
+        </EditorStepToolbar>
+      )}
+
       <div className="@container">
         <div className="grid grid-cols-1 items-start gap-6 @5xl:grid-cols-[minmax(0,1fr)_21rem]">
           <form
@@ -1001,64 +1069,6 @@ function ExamGeneralFormBody({
             onSubmit={(event) => void submitWithIntent(mode === "create" ? "continue" : fromReview ? "review" : "continue")(event)}
             className="flex min-w-0 flex-col gap-5"
           >
-            {canModify && !isDiscontinued && (
-              <EditorStepToolbar testId="general-toolbar">
-                {mode === "create" ? (
-                  <>
-                    <Button asChild size="sm" variant="secondary">
-                      <Link href={backHref}>{t("cancel")}</Link>
-                    </Button>
-                    <Button
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                      loading={isBusy && activeSubmitIntent === "exit"}
-                      disabled={isBusy || templatesStatus === "loading"}
-                      onClick={handleSaveDraftAndExit}
-                    >
-                      <Save aria-hidden className="size-4" />
-                      {t("saveDraftAndExit")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      type="submit"
-                      loading={isBusy && activeSubmitIntent !== "exit"}
-                      disabled={templatesStatus === "loading"}
-                    >
-                      {t("continueToStructure")}
-                      <ArrowRight aria-hidden className="size-4" />
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button size="sm" type="button" variant="secondary" disabled={!hasUnsavedChanges || isBusy} onClick={onDiscard}>
-                      {tGeneral("discard")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                      loading={isBusy && activeSubmitIntent === "exit"}
-                      disabled={isBusy || templatesStatus === "loading"}
-                      onClick={handleSaveDraftAndExit}
-                    >
-                      <Save aria-hidden className="size-4" />
-                      {t("saveDraftAndExit")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      type="submit"
-                      loading={isBusy && activeSubmitIntent !== "exit"}
-                      disabled={templatesStatus === "loading"}
-                    >
-                      {fromReview ? tGeneral("saveAndReturnReview") : t("continueToStructure")}
-                      <ArrowRight aria-hidden className="size-4" />
-                    </Button>
-                  </>
-                )}
-              </EditorStepToolbar>
-            )}
-
             {submitError && (
               <p role="alert" className="rounded-md border border-danger/40 bg-danger-bg px-3 py-2 text-body text-danger">
                 {submitError}
@@ -1294,10 +1304,16 @@ function ExamGeneralFormBody({
                 />
               )}
             </FormSection>
-
           </form>
 
-          <div className="scroll-shadows-y flex min-w-0 flex-col gap-4 @5xl:sticky @5xl:top-4 @5xl:max-h-[calc(100dvh-5.5rem)] @5xl:overflow-y-auto">
+          <div
+            className={cn(
+              "scroll-shadows-y flex min-w-0 flex-col gap-4 @5xl:sticky @5xl:overflow-y-auto",
+              showToolbar
+                ? "@5xl:top-20 @5xl:max-h-[calc(100dvh-9.5rem)]"
+                : "@5xl:top-4 @5xl:max-h-[calc(100dvh-5.5rem)]",
+            )}
+          >
             <CreateExamSummaryPanel
               data={{
                 kindLabel: kindLabel(selection.kind),

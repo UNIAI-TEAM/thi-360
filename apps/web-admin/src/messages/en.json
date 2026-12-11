@@ -5271,7 +5271,6 @@
       "emptyAction": "Open General information",
       "save": "Save",
       "discard": "Discard changes",
-      "unsavedChip": "Unsaved changes",
       "saved": "Structure and matrix saved.",
       "savedRecheck": "Structure and matrix saved. The exam needs to be checked again before publishing.",
       "saveError": "Could not save the structure. Your changes are still on screen; try again later.",
@@ -5973,7 +5972,6 @@
       "errorDescription": "Check your connection and try again.",
       "retry": "Try again",
       "formLabel": "Listing",
-      "updatedAt": "Last edited: {time}",
       "effectNote": "Price, attempts and benefits only take effect when published again. Editing the listing does not require a new configuration check.",
       "readOnly": "You can only view the listing. Editing needs permission to modify exams.",
       "save": "Save",
@@ -6996,6 +6994,23 @@
         "listing": "4. Listing",
         "review": "5. Check, preview and publish",
         "versions": "Version history"
+      },
+      "toolbar": {
+        "stepCounter": "Step {current}/{total}",
+        "stepNames": {
+          "general": "General information",
+          "structure": "Structure and matrix",
+          "scoring": "Scoring",
+          "listing": "Listing",
+          "review": "Check, preview and publish"
+        },
+        "saveStatus": {
+          "saving": "Saving…",
+          "unsaved": "Unsaved changes",
+          "savedAt": "Saved {time}",
+          "saved": "Saved",
+          "notSavedYet": "Not saved yet"
+        }
       },
       "structureSummaryLabel": "Structure summary",
       "printedQuestionsSuffix": "({printed} on paper)",

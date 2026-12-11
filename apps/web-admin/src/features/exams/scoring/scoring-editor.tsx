@@ -8,6 +8,7 @@ import {
   CheckCheck,
   CircleAlert,
   Copy,
+  Info,
   Lock,
   PenLine,
   RotateCcw,
@@ -249,10 +250,15 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
       {/* Thanh công cụ bước 3 */}
       <EditorStepToolbar
         testId="scoring-toolbar"
-        start={
-          <p className="text-caption text-text-muted">
-            {t("effectNote")}
-          </p>
+        step="scoring"
+        saveStatus={
+          canEdit
+            ? save.isPending
+              ? { state: "saving" }
+              : dirty
+                ? { state: "unsaved" }
+                : { state: "saved" }
+            : null
         }
       >
         <Button
@@ -298,6 +304,15 @@ export function ScoringEditor({ exam, scoring, canEdit, onConflict, onSaved }: S
           </Button>
         )}
       </EditorStepToolbar>
+
+      <p
+        role="note"
+        data-testid="scoring-effect-note"
+        className="flex items-start gap-2 rounded-lg border border-border bg-subtle px-3.5 py-2 text-caption text-text-secondary"
+      >
+        <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-text-muted" />
+        <span>{t("effectNote")}</span>
+      </p>
 
       {!canEdit ? (
         <p role="note" className="flex items-start gap-2 rounded-lg border border-border bg-subtle px-3.5 py-2.5 text-body text-text-secondary">

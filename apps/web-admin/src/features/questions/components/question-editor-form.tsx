@@ -5,7 +5,7 @@ import { isEmptyContent, planWordFill, type FillWrite } from "@/components/rich-
 import { clearWordPending, markWordPending } from "@/components/rich-text/insert/word/pending-marks";
 import { isWordHtml } from "@/components/rich-text/insert/word/detect";
 import type { WordPasteResult } from "@/components/rich-text/insert/word/word-paste-dialog";
-import { Button, ConfirmDialog, DetailHeader, LiveStatus, notify } from "@thi360/ui";
+import { Button, ConfirmDialog, DetailHeader, LiveStatus, notify, StickyBar } from "@thi360/ui";
 import { ClipboardPaste, Info } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
@@ -238,39 +238,45 @@ export function QuestionEditorForm(props: QuestionEditorFormProps) {
       <EditorWarningsProvider warnings={readinessWarnings}>
       <EditorAnnounceProvider announce={setLiveMessage}>
         <div className="flex flex-col gap-5">
-          <DetailHeader
-            back={
-              question
-                ? { href: leaveHref, label: tCommon("backTo.questionDetail") }
-                : { href: listBackHref, label: tCommon("backTo.questions") }
-            }
-            linkComponent={Link}
-            // Đầu trang dính trên cùng khi cuộn biểu mẫu dài để Hủy / Lưu luôn trong tầm tay (UNI-2878). `top` âm bằng
-            // phần lối quay lại (pt-3 + 24px, hoặc 44px khi chạm + gap 12px − 12px chừa thoáng): lối quay lại cuộn đi,
-            // hàng tiêu đề và nút ở lại. Lề âm trải nền hết bề ngang vùng nội dung để chữ cuộn bên dưới không lộ ra.
-            className="sticky -top-9 z-20 -mx-[var(--gutter,1rem)] -mt-3 border-b border-border bg-page/95 px-[var(--gutter,1rem)] pt-3 pb-3 backdrop-blur-xs pointer-coarse:-top-14"
-            title={question ? t("editTitle") : t("createTitle")}
-            description={description}
-            actions={
-              <>
-                {!question && (
-                  <Button asChild variant="link">
-                    <Link href="/questions/new">{t("changeType")}</Link>
+          {/* Đầu trang dính trên cùng khi cuộn biểu mẫu dài để Hủy / Lưu luôn trong tầm tay (UNI-2878, UNI-3228).
+              `top` âm bằng phần lối quay lại (pt-3 + 24px, hoặc 44px khi chạm + gap 12px − 12px chừa thoáng):
+              lối quay lại cuộn đi, hàng tiêu đề và nút ở lại; nền đặc `bg-page` che chữ cuộn bên dưới. */}
+          <StickyBar
+            surface="page"
+            bleed
+            topOffset={null}
+            className="-top-9 -mt-3 pointer-coarse:-top-14"
+          >
+            <DetailHeader
+              back={
+                question
+                  ? { href: leaveHref, label: tCommon("backTo.questionDetail") }
+                  : { href: listBackHref, label: tCommon("backTo.questions") }
+              }
+              linkComponent={Link}
+              title={question ? t("editTitle") : t("createTitle")}
+              description={description}
+              actions={
+                <>
+                  {!question && (
+                    <Button asChild variant="link">
+                      <Link href="/questions/new">{t("changeType")}</Link>
+                    </Button>
+                  )}
+                  <Button type="button" variant="secondary" onClick={() => openWordPaste(null)} disabled={pending}>
+                    <ClipboardPaste aria-hidden />
+                    {tRich("insert.word.label")}
                   </Button>
-                )}
-                <Button type="button" variant="secondary" onClick={() => openWordPaste(null)} disabled={pending}>
-                  <ClipboardPaste aria-hidden />
-                  {tRich("insert.word.label")}
-                </Button>
-                <Button type="button" variant="secondary" onClick={cancel} disabled={pending}>
-                  {t("cancel")}
-                </Button>
-                <Button type="submit" form={formId} loading={pending}>
-                  {question ? t("save") : t("saveDraft")}
-                </Button>
-              </>
-            }
-          />
+                  <Button type="button" variant="secondary" onClick={cancel} disabled={pending}>
+                    {t("cancel")}
+                  </Button>
+                  <Button type="submit" form={formId} loading={pending}>
+                    {question ? t("save") : t("saveDraft")}
+                  </Button>
+                </>
+              }
+            />
+          </StickyBar>
           {question && <VersionNotice question={question} />}
           {conflict && (
             <div
