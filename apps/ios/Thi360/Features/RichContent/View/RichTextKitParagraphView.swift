@@ -1531,8 +1531,11 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
         coordinator.lastSignature = signature
         coordinator.lastMeasuredWidthHalfPt = -1
 
-        let retryForwarder: (@MainActor (AttemptAssetRef) -> Void)? = onRetryImage == nil ? nil : { [weak retryBox] ref in
-            retryBox?.onRetryImage?(ref)
+        var retryForwarder: (@MainActor (AttemptAssetRef) -> Void)?
+        if onRetryImage != nil {
+            retryForwarder = { [weak retryBox] ref in
+                retryBox?.onRetryImage?(ref)
+            }
         }
 
         let built = RichInlineBuilder.buildAttributedString(
