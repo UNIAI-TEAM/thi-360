@@ -1,7 +1,7 @@
 "use client";
 
-import { cn, StickyBar } from "@thi360/ui";
-import { useFormatter, useTranslations } from "next-intl";
+import { cn, formatTime, StickyBar } from "@thi360/ui";
+import { useTranslations } from "next-intl";
 import type { ReactNode, Ref } from "react";
 import { EXAM_EDITOR_TABS, type ExamEditorTab } from "../editor-tabs";
 
@@ -10,16 +10,6 @@ export type EditorSaveStatus =
   | { state: "unsaved" }
   | { state: "saved"; savedAt?: string | null }
   | { state: "new" };
-
-function formatSavedClock(
-  format: ReturnType<typeof useFormatter>,
-  savedAt: string | null | undefined,
-): string | null {
-  if (!savedAt) return null;
-  const date = new Date(savedAt);
-  if (Number.isNaN(date.getTime())) return null;
-  return format.dateTime(date, { hour: "2-digit", minute: "2-digit", hour12: false });
-}
 
 /**
  * Ngữ cảnh bước đang soạn ("Bước n/N · <tên bước>") và trạng thái lưu ("Đã lưu HH:mm" / "Đã lưu" /
@@ -36,7 +26,6 @@ export function EditorStepContext({
   className?: string;
 }) {
   const t = useTranslations("exams.editor.toolbar");
-  const format = useFormatter();
 
   const current = Math.max(1, EXAM_EDITOR_TABS.indexOf(step) + 1);
   const total = EXAM_EDITOR_TABS.length;
@@ -62,7 +51,7 @@ export function EditorStepContext({
     } else {
       dotClass = "bg-success";
       textClass = "text-text-muted";
-      const time = formatSavedClock(format, saveStatus.savedAt);
+      const time = formatTime(saveStatus.savedAt) || null;
       statusText = time ? t("saveStatus.savedAt", { time }) : t("saveStatus.saved");
     }
   }
