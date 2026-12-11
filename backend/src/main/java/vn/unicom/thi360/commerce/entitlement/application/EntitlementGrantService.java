@@ -3,6 +3,7 @@ package vn.unicom.thi360.commerce.entitlement.application;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,6 +30,12 @@ import vn.unicom.thi360.shared.ids.Ids;
 public class EntitlementGrantService {
 
     static final String GRANTED_BY_SYSTEM = "SYSTEM";
+
+    /** Matches PostgreSQL {@code uuid} ASC ordering (unsigned 128-bit big-endian) for lock ordering (B3). */
+    public static final Comparator<UUID> UNSIGNED_UUID_ORDER = (a, b) -> {
+        int msb = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
+        return msb != 0 ? msb : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
+    };
 
     private final EntitlementRowLocker locker;
     private final EntitlementGrantRepository grantRepository;
@@ -57,7 +64,7 @@ public class EntitlementGrantService {
             distinctExams.add(line.examId());
         }
         List<UUID> sortedExamIds = distinctExams.stream()
-                .sorted(EntitlementGrantService::compareUuidUnsigned)
+                .sorted(UNSIGNED_UUID_ORDER)
                 .toList();
 
         Map<UUID, Entitlement> entitlementsByExam = new HashMap<>(sortedExamIds.size() * 2);
@@ -90,11 +97,6 @@ public class EntitlementGrantService {
             results.add(new GrantOrderResult.Line(line.examId(), entitlement.getId(), grant.getId(), true));
         }
         return new GrantOrderResult(results);
-    }
-
-    private static int compareUuidUnsigned(UUID a, UUID b) {
-        int msb = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
-        return msb != 0 ? msb : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
     }
 
     /**

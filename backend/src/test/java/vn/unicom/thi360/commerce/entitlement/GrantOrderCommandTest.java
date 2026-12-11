@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.entitlement.application.GrantLine;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderCommand;
 
@@ -95,5 +96,21 @@ class GrantOrderCommandTest {
                         new GrantLine(null, examA, 1, 1, List.of(), Map.of()))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("exam " + examA + " appears twice in the order");
+    }
+
+    @Test
+    void unsignedUuidOrderMatchesPostgresAcrossHighBitSignBoundary() {
+        UUID msbLow = UUID.fromString("7fffffff-0000-4000-8000-000000000001");
+        UUID msbHigh = UUID.fromString("80000000-0000-4000-8000-000000000002");
+        assertThat(msbLow.compareTo(msbHigh)).isPositive();
+        assertThat(EntitlementGrantService.UNSIGNED_UUID_ORDER.compare(msbLow, msbHigh)).isNegative();
+        assertThat(List.of(msbHigh, msbLow).stream()
+                .sorted(EntitlementGrantService.UNSIGNED_UUID_ORDER)
+                .toList()).containsExactly(msbLow, msbHigh);
+
+        UUID lsbLow = UUID.fromString("10000000-0000-4000-7fff-ffffffffffff");
+        UUID lsbHigh = UUID.fromString("10000000-0000-4000-8000-000000000000");
+        assertThat(lsbLow.compareTo(lsbHigh)).isPositive();
+        assertThat(EntitlementGrantService.UNSIGNED_UUID_ORDER.compare(lsbLow, lsbHigh)).isNegative();
     }
 }
