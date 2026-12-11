@@ -444,7 +444,7 @@ public final class QuestionBodyValidator {
                 }
             }
             case QuestionBody.EssayBody b -> {
-                // D20: hướng dẫn chấm bắt buộc; tiêu chí chấm tùy chọn, có thì tổng = điểm câu.
+                // D20 & R-6: hướng dẫn chấm bắt buộc; tiêu chí chấm tùy chọn, mỗi tiêu chí có tỷ trọng > 0.
                 if (isBlankHtml(b.gradingGuide())) {
                     errors.add(QuestionFieldError.of("NO_GRADING_GUIDE", "body.gradingGuide"));
                 }
