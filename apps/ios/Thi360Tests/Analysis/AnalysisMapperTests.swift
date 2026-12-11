@@ -758,10 +758,87 @@ final class AnalysisMapperTests: XCTestCase {
         XCTAssertTrue(commentaryV2.trend?.contains("11,2") == true)
         XCTAssertNotNil(commentaryV2.priorities.first?.practicePlan)
         XCTAssertTrue(commentaryV2.priorities.first?.practicePlan?.contains("10 câu") == true)
+        XCTAssertFalse(commentaryV2.preliminary)
+        XCTAssertTrue(commentaryV2.preliminaryNotes.isEmpty)
 
         let commentaryV1 = try decoder.decode(AnalysisCommentaryContent.self, from: loadCr1Fixture("commentary-v1-legacy.json"))
         XCTAssertNil(commentaryV1.trend)
         XCTAssertNil(commentaryV1.priorities.first?.practicePlan)
+        XCTAssertFalse(commentaryV1.preliminary)
+        XCTAssertTrue(commentaryV1.preliminaryNotes.isEmpty)
+    }
+
+    func testCr3PreliminaryCommentaryFixtureAndMixedStandardModeDecode() throws {
+        let decoder = JSONDecoder()
+
+        let preliminary = try decoder.decode(
+            AnalysisCommentaryContent.self,
+            from: loadCr1Fixture("commentary-v3-preliminary.json")
+        )
+        XCTAssertTrue(preliminary.preliminary)
+        XCTAssertTrue(preliminary.priorities.isEmpty)
+        XCTAssertTrue(preliminary.strengths.isEmpty)
+        XCTAssertEqual(preliminary.preliminaryNotes.count, 2)
+        guard preliminary.preliminaryNotes.count == 2 else { return }
+
+        let firstNote = preliminary.preliminaryNotes[0]
+        XCTAssertEqual(firstNote.targetKind, .topic)
+        XCTAssertEqual(firstNote.targetId, "00000000-0000-7000-8300-000000000102")
+        XCTAssertEqual(firstNote.targetName, "Cấp số cộng")
+        XCTAssertEqual(firstNote.group, .lower)
+        XCTAssertEqual(firstNote.focus, "Cấp số cộng là phần có kết quả thấp nhất trong lượt này.")
+        XCTAssertEqual(firstNote.evidence, "Đúng 2/6 câu (33%), sai 4 câu, qua 1 lượt làm")
+        XCTAssertTrue(firstNote.observation.contains(#"\(u_n = u_1 + (n - 1)d\)"#))
+        XCTAssertEqual(firstNote.nextAction, "Xem lại 4 câu sai trong lượt vừa làm, rồi làm thêm một đề Toán để có thêm dữ liệu.")
+
+        let secondNote = preliminary.preliminaryNotes[1]
+        XCTAssertEqual(secondNote.targetKind, .topic)
+        XCTAssertEqual(secondNote.targetId, "00000000-0000-7000-8300-000000000103")
+        XCTAssertEqual(secondNote.targetName, "Giới hạn")
+        XCTAssertEqual(secondNote.group, .higher)
+        XCTAssertEqual(secondNote.evidence, "Đúng 5/6 câu (83%), sai 1 câu, qua 1 lượt làm")
+
+        let missing = try XCTUnwrap(preliminary.notEnoughData)
+        XCTAssertEqual(missing.whatIsMissing, "Cần thêm 28 câu và 2 lượt làm để hệ thống đánh giá chính thức môn Toán học.")
+        XCTAssertEqual(missing.recommendedNextStep, "Làm thêm 2 lượt làm đề Toán học đầy đủ.")
+
+        let mixedJSON = Data("""
+        {
+          "summary": "Toán đã có đánh giá chính thức; Tiếng Anh mới có kết quả bước đầu.",
+          "priorities": [
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "00000000-0000-7000-8200-000000000201",
+              "focus": "Toán học",
+              "evidence": "Đúng 20/45 câu qua 3 lượt làm",
+              "observation": "Sai nhiều ở câu trả lời ngắn.",
+              "whyPriority": "Thuộc nhãn Cần củng cố.",
+              "nextAction": "Ôn lại câu sai.",
+              "selfCheck": "Kiểm tra lại bước biến đổi."
+            }
+          ],
+          "strengths": [],
+          "preliminaryNotes": [
+            {
+              "targetKind": "SUBJECT",
+              "targetId": "00000000-0000-7000-8200-000000000203",
+              "targetName": "Tiếng Anh",
+              "group": "LOWER",
+              "focus": "Kết quả bước đầu môn Tiếng Anh.",
+              "evidence": "Đúng 4/10 câu (40%), sai 6 câu, qua 1 lượt làm",
+              "observation": "Sai chủ yếu ở đọc hiểu.",
+              "nextAction": "Làm thêm 2 lượt có Tiếng Anh."
+            }
+          ]
+        }
+        """.utf8)
+        let mixed = try decoder.decode(AnalysisCommentaryContent.self, from: mixedJSON)
+        XCTAssertFalse(mixed.preliminary)
+        XCTAssertEqual(mixed.priorities.count, 1)
+        XCTAssertEqual(mixed.preliminaryNotes.count, 1)
+        XCTAssertEqual(mixed.preliminaryNotes[0].targetKind, .subject)
+        XCTAssertEqual(mixed.preliminaryNotes[0].targetName, "Tiếng Anh")
+        XCTAssertEqual(mixed.preliminaryNotes[0].group, .lower)
     }
 
     func testR23MissingSummaryBranchesSortingZeroRulesAndEnglishSingularPlural() throws {

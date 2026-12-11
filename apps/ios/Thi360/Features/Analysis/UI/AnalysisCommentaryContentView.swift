@@ -10,6 +10,16 @@ struct AnalysisCommentaryContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if content.preliminary {
+                let subtitle = AnalysisStrings.text("analysis.commentary.preliminarySubtitle", locale: locale)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(palette.textSecondaryColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("analysis.commentary.preliminarySubtitle")
+                    .resultProbe(id: "analysis.commentary.preliminarySubtitle", label: subtitle)
+            }
+
             if !content.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 AiText(
                     text: content.summary,
@@ -18,24 +28,6 @@ struct AnalysisCommentaryContentView: View {
                     formulaEngine: formulaEngine
                 )
                 .resultProbe(id: "analysis.commentary.summary", label: content.summary)
-            }
-
-            if let trend = content.trend?.trimmingCharacters(in: .whitespacesAndNewlines), !trend.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    labeledField(
-                        labelKey: "analysis.commentary.trendHeading",
-                        value: trend,
-                        probeId: "analysis.commentary.trend"
-                    )
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(palette.bgSubtleColor)
-                )
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("analysis.commentary.trendCard")
             }
 
             if !content.priorities.isEmpty {
@@ -60,6 +52,22 @@ struct AnalysisCommentaryContentView: View {
                 }
             }
 
+            if !content.preliminaryNotes.isEmpty {
+                let heading = AnalysisStrings.text("analysis.commentary.preliminaryNotesHeading", locale: locale)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(heading)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(palette.textColor)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("analysis.commentary.preliminaryNotesHeading")
+                        .resultProbe(id: "analysis.commentary.preliminaryNotesHeading", label: heading)
+
+                    ForEach(Array(content.preliminaryNotes.enumerated()), id: \.element.id) { idx, item in
+                        preliminaryNoteCard(item, index: idx)
+                    }
+                }
+            }
+
             if let note = content.notEnoughData {
                 VStack(alignment: .leading, spacing: 6) {
                     labeledField(
@@ -80,8 +88,74 @@ struct AnalysisCommentaryContentView: View {
                         .fill(palette.bgSubtleColor)
                 )
             }
+
+            if let trend = content.trend?.trimmingCharacters(in: .whitespacesAndNewlines), !trend.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    labeledField(
+                        labelKey: "analysis.commentary.trendHeading",
+                        value: trend,
+                        probeId: "analysis.commentary.trend"
+                    )
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(palette.bgSubtleColor)
+                )
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("analysis.commentary.trendCard")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func preliminaryNoteCard(_ item: AnalysisCommentaryPreliminaryNote, index: Int) -> some View {
+        let prefix = "analysis.commentary.preliminaryNote.\(index)"
+        return VStack(alignment: .leading, spacing: 8) {
+            if !item.targetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(verbatim: item.targetName)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(palette.textColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .resultProbe(id: "\(prefix).targetName", label: item.targetName)
+            }
+
+            if !item.focus.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                AiText(
+                    text: item.focus,
+                    locale: locale,
+                    fixedWidth: fixedWidth,
+                    formulaEngine: formulaEngine
+                )
+                .resultProbe(id: "\(prefix).focus", label: item.focus)
+            }
+
+            labeledField(
+                labelKey: "analysis.commentary.preliminary.result",
+                value: item.evidence,
+                probeId: "\(prefix).evidence"
+            )
+            labeledField(
+                labelKey: "analysis.commentary.field.observation",
+                value: item.observation,
+                probeId: "\(prefix).observation"
+            )
+            labeledField(
+                labelKey: "analysis.commentary.preliminary.nextAction",
+                value: item.nextAction,
+                probeId: "\(prefix).nextAction"
+            )
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(palette.bgSubtleColor)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(prefix)
     }
 
     private func priorityCard(_ item: AnalysisCommentaryPriority, index: Int) -> some View {

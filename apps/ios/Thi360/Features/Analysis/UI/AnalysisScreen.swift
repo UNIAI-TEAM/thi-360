@@ -280,7 +280,9 @@ struct AnalysisScreen: View {
     }
 
     private func loadedContent(_ model: PracticeAnalysisModel) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
+        let isPreliminaryCommentary = viewModel.state.commentaryState.displayedOutput?.content.preliminary == true
+
+        return VStack(alignment: .leading, spacing: 18) {
             filterBar(model.filters)
 
             summaryBanner(model)
@@ -290,6 +292,10 @@ struct AnalysisScreen: View {
             AiBlockView(
                 state: viewModel.state.commentaryState,
                 title: AnalysisStrings.text("analysis.commentary.title", locale: locale),
+                titleBadge: isPreliminaryCommentary
+                    ? AnalysisStrings.text("analysis.commentary.preliminaryBadge", locale: locale)
+                    : nil,
+                titleBadgeProbeId: isPreliminaryCommentary ? "analysis.commentary.preliminaryBadge" : nil,
                 locale: locale,
                 isOpen: true,
                 showNoBenefitCard: true,

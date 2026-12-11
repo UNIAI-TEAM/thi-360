@@ -1253,6 +1253,62 @@ struct AnalysisCommentaryStrength: Identifiable, Equatable, Hashable, Sendable, 
     }
 }
 
+enum AnalysisPreliminaryGroup: String, Codable, Equatable, Hashable, Sendable {
+    case lower = "LOWER"
+    case higher = "HIGHER"
+}
+
+struct AnalysisCommentaryPreliminaryNote: Identifiable, Equatable, Hashable, Sendable, Decodable {
+    let targetKind: AnalysisTargetKind
+    let targetId: String
+    let targetName: String
+    let group: AnalysisPreliminaryGroup
+    let focus: String
+    let evidence: String
+    let observation: String
+    let nextAction: String
+
+    var id: String { "\(targetKind.rawValue):\(targetId)" }
+
+    private enum CodingKeys: String, CodingKey {
+        case targetKind, targetId, targetName, group, focus, evidence, observation, nextAction
+    }
+
+    init(
+        targetKind: AnalysisTargetKind,
+        targetId: String,
+        targetName: String,
+        group: AnalysisPreliminaryGroup,
+        focus: String,
+        evidence: String,
+        observation: String,
+        nextAction: String
+    ) {
+        self.targetKind = targetKind
+        self.targetId = targetId
+        self.targetName = targetName
+        self.group = group
+        self.focus = focus
+        self.evidence = evidence
+        self.observation = observation
+        self.nextAction = nextAction
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawKind = try container.decode(String.self, forKey: .targetKind)
+        targetKind = AnalysisTargetKind(rawValue: rawKind) ?? .topic
+        targetId = try container.decode(String.self, forKey: .targetId)
+        targetName = try container.decode(String.self, forKey: .targetName)
+        let rawGroup = try container.decode(String.self, forKey: .group)
+        group = AnalysisPreliminaryGroup(rawValue: rawGroup) ?? .lower
+        focus = try container.decode(String.self, forKey: .focus)
+        evidence = try container.decode(String.self, forKey: .evidence)
+        observation = try container.decode(String.self, forKey: .observation)
+        nextAction = try container.decode(String.self, forKey: .nextAction)
+    }
+}
+
 struct AnalysisCommentaryNotEnoughData: Equatable, Hashable, Sendable, Decodable {
     let whatIsMissing: String
     let recommendedNextStep: String
@@ -1264,9 +1320,11 @@ struct AnalysisCommentaryContent: Equatable, Hashable, Sendable, Decodable {
     let strengths: [AnalysisCommentaryStrength]
     let notEnoughData: AnalysisCommentaryNotEnoughData?
     let trend: String?
+    let preliminary: Bool
+    let preliminaryNotes: [AnalysisCommentaryPreliminaryNote]
 
     private enum CodingKeys: String, CodingKey {
-        case summary, priorities, strengths, notEnoughData, trend
+        case summary, priorities, strengths, notEnoughData, trend, preliminary, preliminaryNotes
     }
 
     init(
@@ -1274,13 +1332,17 @@ struct AnalysisCommentaryContent: Equatable, Hashable, Sendable, Decodable {
         priorities: [AnalysisCommentaryPriority] = [],
         strengths: [AnalysisCommentaryStrength] = [],
         notEnoughData: AnalysisCommentaryNotEnoughData? = nil,
-        trend: String? = nil
+        trend: String? = nil,
+        preliminary: Bool = false,
+        preliminaryNotes: [AnalysisCommentaryPreliminaryNote] = []
     ) {
         self.summary = summary
         self.priorities = priorities
         self.strengths = strengths
         self.notEnoughData = notEnoughData
         self.trend = trend
+        self.preliminary = preliminary
+        self.preliminaryNotes = preliminaryNotes
     }
 
     init(from decoder: Decoder) throws {
@@ -1290,6 +1352,8 @@ struct AnalysisCommentaryContent: Equatable, Hashable, Sendable, Decodable {
         strengths = try container.decodeIfPresent([AnalysisCommentaryStrength].self, forKey: .strengths) ?? []
         notEnoughData = try container.decodeIfPresent(AnalysisCommentaryNotEnoughData.self, forKey: .notEnoughData)
         trend = try container.decodeIfPresent(String.self, forKey: .trend)
+        preliminary = try container.decodeIfPresent(Bool.self, forKey: .preliminary) ?? false
+        preliminaryNotes = try container.decodeIfPresent([AnalysisCommentaryPreliminaryNote].self, forKey: .preliminaryNotes) ?? []
     }
 }
 
