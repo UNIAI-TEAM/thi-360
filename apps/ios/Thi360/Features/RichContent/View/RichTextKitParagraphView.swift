@@ -111,28 +111,15 @@ enum InlineImageResolvedState: Equatable, @unchecked Sendable {
 }
 
 final class InlineImageTextAttachment: NSTextAttachment {
-    static let retryUTIType = "vn.unicom.thi360.richcontent.inlineImageRetry"
-
-    private static let registerRetryViewProviderOnce: Void = {
-        NSTextAttachment.registerViewProviderClass(
-            InlineImageRetryAttachmentViewProvider.self,
-            forFileType: InlineImageTextAttachment.retryUTIType
-        )
-    }()
-
     let imageData: RichImageData
     let displaySize: CGSize
     let loadState: InlineImageAttachmentState
     let plateColor: UIColor?
     let errorMessage: String?
-    let renderedBadgeImage: UIImage?
     let onRetry: (@MainActor () -> Void)?
 
     var isRetryable: Bool {
-        if case .blocked = imageData.ref {
-            return false
-        }
-        return loadState == .failed && onRetry != nil
+        onRetry != nil
     }
 
     init(
@@ -156,17 +143,10 @@ final class InlineImageTextAttachment: NSTextAttachment {
         self.loadState = loadState
         self.plateColor = plateColor
         self.errorMessage = errorMessage
-        self.renderedBadgeImage = retryable ? renderedImage : nil
         self.onRetry = retryable ? onRetry : nil
-        if retryable {
-            _ = Self.registerRetryViewProviderOnce
-            super.init(data: Data("retry".utf8), ofType: Self.retryUTIType)
-            self.allowsTextAttachmentView = true
-        } else {
-            super.init(data: nil, ofType: nil)
-            self.allowsTextAttachmentView = false
-            self.image = renderedImage
-        }
+        super.init(data: nil, ofType: nil)
+        self.allowsTextAttachmentView = false
+        self.image = renderedImage
         let yOffset = -((displaySize.height - baseFont.capHeight) / 2)
         self.bounds = CGRect(x: 0, y: yOffset, width: displaySize.width, height: displaySize.height)
         let trimmedAlt = imageData.alt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -185,44 +165,24 @@ final class InlineImageTextAttachment: NSTextAttachment {
     required init?(coder: NSCoder) {
         nil
     }
-
-    override func viewProvider(
-        for parentView: UIView?,
-        location: any NSTextLocation,
-        textContainer: NSTextContainer?
-    ) -> NSTextAttachmentViewProvider? {
-        guard isRetryable else { return nil }
-        return InlineImageRetryAttachmentViewProvider(
-            textAttachment: self,
-            parentView: parentView,
-            textLayoutManager: textContainer?.textLayoutManager,
-            location: location
-        )
-    }
 }
 
+/// Transparent retry target laid over a failed inline image; the attachment itself draws the error badge.
+/// RichTextKitTextView positions it from the attachment frame because on iOS 26 the non-editable
+/// UITextView never mounted an NSTextAttachmentViewProvider view for this attachment (UNI-3250).
 @MainActor
 final class InlineImageRetryButton: UIButton {
-    private let onRetry: @MainActor () -> Void
+    let attachment: InlineImageTextAttachment
 
-    init(
-        badgeImage: UIImage?,
-        displaySize: CGSize,
-        accessibilityLabel: String?,
-        onRetry: @escaping @MainActor () -> Void
-    ) {
-        self.onRetry = onRetry
-        super.init(frame: CGRect(origin: .zero, size: displaySize))
+    init(attachment: InlineImageTextAttachment) {
+        self.attachment = attachment
+        super.init(frame: CGRect(origin: .zero, size: attachment.displaySize))
         backgroundColor = .clear
-        if let badgeImage {
-            layer.contents = badgeImage.cgImage
-            layer.contentsScale = badgeImage.scale
-            layer.contentsGravity = .resizeAspect
-        }
+        layer.cornerRadius = 6
         isAccessibilityElement = true
         accessibilityTraits = .button
         accessibilityIdentifier = "richContent.image.error"
-        self.accessibilityLabel = accessibilityLabel
+        accessibilityLabel = attachment.accessibilityLabel
         addTarget(self, action: #selector(handleTap), for: .touchUpInside)
     }
 
@@ -232,7 +192,7 @@ final class InlineImageRetryButton: UIButton {
 
     override var isHighlighted: Bool {
         didSet {
-            alpha = isHighlighted ? 0.65 : 1.0
+            backgroundColor = isHighlighted ? UIColor.label.withAlphaComponent(0.12) : .clear
         }
     }
 
@@ -244,66 +204,12 @@ final class InlineImageRetryButton: UIButton {
     }
 
     @objc private func handleTap() {
-        onRetry()
+        attachment.onRetry?()
     }
 
     override func accessibilityActivate() -> Bool {
-        onRetry()
+        attachment.onRetry?()
         return true
-    }
-}
-
-final class InlineImageRetryAttachmentViewProvider: NSTextAttachmentViewProvider {
-    override init(
-        textAttachment: NSTextAttachment,
-        parentView: UIView?,
-        textLayoutManager: NSTextLayoutManager?,
-        location: any NSTextLocation
-    ) {
-        super.init(
-            textAttachment: textAttachment,
-            parentView: parentView,
-            textLayoutManager: textLayoutManager,
-            location: location
-        )
-        tracksTextAttachmentViewBounds = true
-    }
-
-    override func loadView() {
-        guard let attachment = textAttachment as? InlineImageTextAttachment else {
-            view = UIView(frame: CGRect(x: 0, y: 0, width: 48, height: 28))
-            return
-        }
-        let retryHandler = attachment.onRetry
-        let button = MainActor.assumeIsolated {
-            InlineImageRetryButton(
-                badgeImage: attachment.renderedBadgeImage,
-                displaySize: attachment.displaySize,
-                accessibilityLabel: attachment.accessibilityLabel,
-                onRetry: { retryHandler?() }
-            )
-        }
-        view = button
-    }
-
-    override func attachmentBounds(
-        for attributes: [NSAttributedString.Key: Any],
-        location: any NSTextLocation,
-        textContainer: NSTextContainer?,
-        proposedLineFragment: CGRect,
-        position: CGPoint
-    ) -> CGRect {
-        guard let attachment = textAttachment as? InlineImageTextAttachment else {
-            return CGRect(x: 0, y: -4, width: 48, height: 28)
-        }
-        var bounds = attachment.bounds
-        if let containerWidth = textContainer?.size.width,
-           containerWidth > 0,
-           containerWidth < .greatestFiniteMagnitude
-        {
-            bounds.size.width = min(bounds.size.width, max(floor(containerWidth), 1))
-        }
-        return bounds
     }
 }
 
@@ -509,7 +415,7 @@ final class RichTextKitTextView: UITextView {
     weak var slotHostPool: RichSlotHostPool?
     private(set) var attributedTextRebuildCount: Int = 0
     private var lastViewportBounds: CGSize = .zero
-    private var hadInteractiveAttachments = false
+    private var inlineImageRetryButtons: [InlineImageRetryButton] = []
 
     func recordAttributedTextRebuild() {
         attributedTextRebuildCount += 1
@@ -531,42 +437,25 @@ final class RichTextKitTextView: UITextView {
         setContentHuggingPriority(.required, for: .vertical)
     }
 
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil && (hasInteractiveAttachments || hadInteractiveAttachments) {
-            lastViewportBounds = .zero
-            setNeedsLayout()
-        }
-    }
-
     override func layoutSubviews() {
         super.layoutSubviews()
-        let needsViewportLayout = hasInteractiveAttachments || hadInteractiveAttachments
-        if window != nil && needsViewportLayout && lastViewportBounds != bounds.size && bounds.width > 0 && bounds.height > 0 {
+        if hasInteractiveSlots && lastViewportBounds != bounds.size && bounds.width > 0 && bounds.height > 0 {
             lastViewportBounds = bounds.size
-            hadInteractiveAttachments = hasInteractiveAttachments
-            if let layoutManager = textLayoutManager {
-                layoutManager.ensureLayout(for: layoutManager.documentRange)
-                layoutManager.textViewportLayoutController.layoutViewport()
-            }
+            textLayoutManager?.textViewportLayoutController.layoutViewport()
         }
+        layoutInlineImageRetryButtons()
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard hasInteractiveAttachments else { return nil }
+        for button in inlineImageRetryButtons.reversed()
+            where button.point(inside: convert(point, to: button), with: event)
+        {
+            return button
+        }
+        guard hasInteractiveSlots else { return nil }
         let hit = super.hitTest(point, with: event)
-        if let hit, hit !== self {
-            return hit
-        }
-        if hasRetryableInlineImages {
-            for button in mountedInlineImageRetryButtons() {
-                let buttonPoint = convert(point, to: button)
-                if button.point(inside: buttonPoint, with: event) {
-                    return button
-                }
-            }
-        }
-        return nil
+        return hit === self ? nil : hit
     }
 
     override var isAccessibilityElement: Bool {
@@ -595,7 +484,7 @@ final class RichTextKitTextView: UITextView {
                     elements.append(contentsOf: Self.collectAccessibleElements(from: slotView))
                 }
             }
-            elements.append(contentsOf: mountedInlineImageRetryButtons())
+            elements.append(contentsOf: inlineImageRetryButtons)
             return elements
         }
         set {
@@ -603,29 +492,43 @@ final class RichTextKitTextView: UITextView {
         }
     }
 
-    private func mountedInlineImageRetryButtons() -> [InlineImageRetryButton] {
-        var found: [InlineImageRetryButton] = []
-        func walk(_ view: UIView) {
-            guard !view.isHidden, view.alpha > 0.01 else { return }
-            if let button = view as? InlineImageRetryButton {
-                found.append(button)
-                return
+    private func layoutInlineImageRetryButtons() {
+        var reusable = inlineImageRetryButtons
+        var placed: [InlineImageRetryButton] = []
+        for (attachment, frame) in retryableInlineImageFrames() {
+            let button: InlineImageRetryButton
+            if let index = reusable.firstIndex(where: { $0.attachment === attachment }) {
+                button = reusable.remove(at: index)
+            } else {
+                button = InlineImageRetryButton(attachment: attachment)
+                addSubview(button)
             }
-            for subview in view.subviews {
-                walk(subview)
-            }
+            button.frame = frame
+            placed.append(button)
         }
-        for subview in subviews {
-            walk(subview)
+        for stale in reusable {
+            stale.removeFromSuperview()
         }
-        return found.sorted { lhs, rhs in
-            let lFrame = lhs.convert(lhs.bounds, to: self)
-            let rFrame = rhs.convert(rhs.bounds, to: self)
-            if abs(lFrame.minY - rFrame.minY) > 1 {
-                return lFrame.minY < rFrame.minY
-            }
-            return lFrame.minX < rFrame.minX
+        inlineImageRetryButtons = placed
+    }
+
+    private func retryableInlineImageFrames() -> [(InlineImageTextAttachment, CGRect)] {
+        guard hasRetryableInlineImages, let layoutManager = textLayoutManager, textStorage.length > 0 else { return [] }
+        var frames: [(InlineImageTextAttachment, CGRect)] = []
+        let documentStart = layoutManager.documentRange.location
+        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
+            guard let attachment = value as? InlineImageTextAttachment,
+                  attachment.isRetryable,
+                  let location = layoutManager.location(documentStart, offsetBy: range.location)
+            else { return }
+            layoutManager.ensureLayout(for: NSTextRange(location: location))
+            guard let fragment = layoutManager.textLayoutFragment(for: location) else { return }
+            let frame = fragment.frameForTextAttachment(at: location)
+            guard frame.width > 0, frame.height > 0 else { return }
+            let origin = fragment.layoutFragmentFrame.origin
+            frames.append((attachment, frame.offsetBy(dx: origin.x + textContainerInset.left, dy: origin.y + textContainerInset.top)))
         }
+        return frames
     }
 
     private static func collectAccessibleElements(from view: UIView) -> [Any] {
