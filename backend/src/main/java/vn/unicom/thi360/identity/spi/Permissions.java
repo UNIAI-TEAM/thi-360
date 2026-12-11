@@ -27,6 +27,7 @@ public final class Permissions {
     public static final String ORDER_RECOVER = "ORDER.RECOVER";
     public static final String GRADING_VIEW = "GRADING.VIEW";
     public static final String GRADING_MODIFY = "GRADING.MODIFY";
+    public static final String GRADING_MANAGE = "GRADING.MANAGE";
     public static final String ATTEMPT_VIEW = "ATTEMPT.VIEW";
     public static final String ATTEMPT_COMPENSATE = "ATTEMPT.COMPENSATE";
     public static final String SUPPORT_VIEW = "SUPPORT.VIEW";

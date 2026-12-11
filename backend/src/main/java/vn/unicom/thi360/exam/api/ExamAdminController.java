@@ -33,8 +33,8 @@ import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.api.PageQuery;
 import vn.unicom.thi360.shared.api.ApiError;
 import vn.unicom.thi360.shared.api.PageResponse;
+import vn.unicom.thi360.shared.api.NotImplementedStubException;
 import vn.unicom.thi360.shared.security.RequirePermission;
-import vn.unicom.thi360.shared.api.NotImplementedException;
 
 @Tag(name = "Exam", description = "Bài thi, cấu trúc và mẫu")
 @RestController
@@ -130,6 +130,18 @@ public class ExamAdminController {
     @Operation(summary = "Sửa thông tin bài thi")
     public ExamDetailResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateExamInfoRequest request) {
         return exams.updateExamInfo(id, request);
+    }
+
+    @PatchMapping("/exams/{id}/ai-essay-draft")
+    @RequirePermission(Permissions.EXAM_MODIFY)
+    @Operation(operationId = "updateExamAiEssayDraft", summary = "Bật hoặc tắt AI chấm nháp tự luận cho bài thi")
+    @ApiResponse(responseCode = "200", description = "Cấu hình AI chấm nháp đã cập nhật",
+            content = @Content(schema = @Schema(implementation = ExamAiEssayDraftResponse.class)))
+    @ApiResponse(responseCode = "403", description = "FORBIDDEN",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    public ExamAiEssayDraftResponse aiEssayDraft(
+            @PathVariable UUID id, @Valid @RequestBody UpdateExamAiEssayDraftRequest request) {
+        throw new NotImplementedStubException();
     }
 
     @DeleteMapping("/exams/{id}")

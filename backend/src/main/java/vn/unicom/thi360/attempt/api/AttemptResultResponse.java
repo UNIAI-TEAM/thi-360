@@ -63,7 +63,109 @@ public record AttemptResultResponse(
         @Schema(
                 description = "Đánh giá năng lực cho riêng lượt thi này (R-17); vắng mặt khi lượt lỗi hoặc chưa có câu đã chấm",
                 nullable = true)
-        AttemptEvaluationView evaluation) {
+        AttemptEvaluationView evaluation,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(
+                description = "Điểm sơ bộ của AI cho các câu tự luận còn chờ chấm (R-3)",
+                nullable = true)
+        PreliminaryResultView preliminary,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(
+                description = "Còn câu tự luận đang có tác vụ AI chấm nháp chạy nền (R-8)",
+                nullable = true)
+        Boolean essayAiPending,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(
+                description = "Trạng thái và điều kiện gửi phúc khảo của lượt thi (R-14)",
+                nullable = true)
+        AppealStatusView appeal) {
+
+    public AttemptResultResponse(
+            UUID attemptId,
+            UUID officialRevisionId,
+            UUID examId,
+            int examVersionNo,
+            String examName,
+            String examKindCode,
+            String scope,
+            String partCode,
+            String partName,
+            String subjectCode,
+            Map<String, AttemptChoiceSummary> choices,
+            Integer attemptNo,
+            AttemptState state,
+            boolean regrading,
+            String regradingLabel,
+            String pendingReviewLabel,
+            String statusMessage,
+            EndReason endReason,
+            Instant startedAt,
+            Instant finishedAt,
+            Instant gradedAt,
+            String practiceScoring,
+            BigDecimal rawScore,
+            BigDecimal displayScore,
+            BigDecimal rawMaxScore,
+            BigDecimal scaleMax,
+            String scoreLabel,
+            String practiceScoreNote,
+            boolean reviewAvailable,
+            String faultFlag,
+            String faultReason,
+            boolean compensated,
+            String faultMessage,
+            UnitStatsView statistics,
+            List<PartResultView> parts,
+            List<SubjectResultView> subjects,
+            List<VactComponentView> vactComponents,
+            List<SegmentResultView> segments,
+            ScoringPresentation scoringPresentation,
+            AttemptEvaluationView evaluation) {
+        this(
+                attemptId,
+                officialRevisionId,
+                examId,
+                examVersionNo,
+                examName,
+                examKindCode,
+                scope,
+                partCode,
+                partName,
+                subjectCode,
+                choices,
+                attemptNo,
+                state,
+                regrading,
+                regradingLabel,
+                pendingReviewLabel,
+                statusMessage,
+                endReason,
+                startedAt,
+                finishedAt,
+                gradedAt,
+                practiceScoring,
+                rawScore,
+                displayScore,
+                rawMaxScore,
+                scaleMax,
+                scoreLabel,
+                practiceScoreNote,
+                reviewAvailable,
+                faultFlag,
+                faultReason,
+                compensated,
+                faultMessage,
+                statistics,
+                parts,
+                subjects,
+                vactComponents,
+                segments,
+                scoringPresentation,
+                evaluation,
+                null,
+                null,
+                null);
+    }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(name = "AttemptResultUnitStats")
@@ -200,4 +302,57 @@ public record AttemptResultResponse(
             int pendingReview,
             List<AttemptQuestionTypeStatView> questionTypeStats,
             List<AttemptDifficultyStatView> difficultyStats) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(name = "AttemptPreliminaryCriterion")
+    public record PreliminaryCriterionView(
+            String id,
+            String name,
+            BigDecimal points,
+            BigDecimal max,
+            String reason) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(name = "AttemptPreliminaryItem")
+    public record PreliminaryItemView(
+            UUID itemId,
+            Integer number,
+            BigDecimal points,
+            BigDecimal max,
+            List<PreliminaryCriterionView> criteria,
+            String summary) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(name = "AttemptPreliminaryTotal")
+    public record PreliminaryTotalView(
+            BigDecimal rawScore,
+            BigDecimal displayScore,
+            BigDecimal scaleMax) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(name = "AttemptPreliminaryResult")
+    public record PreliminaryResultView(
+            List<PreliminaryItemView> items,
+            @Schema(nullable = true) PreliminaryTotalView total) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(name = "AttemptOpenAppeal")
+    public record OpenAppealView(String state) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(name = "AttemptLastAppeal")
+    public record LastAppealView(
+            String state,
+            @Schema(nullable = true) String rejectReason,
+            @Schema(nullable = true) BigDecimal before,
+            @Schema(nullable = true) BigDecimal after) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(name = "AttemptAppealStatus")
+    public record AppealStatusView(
+            boolean canSubmit,
+            @Schema(nullable = true) Instant windowEndsAt,
+            int remaining,
+            @Schema(nullable = true) OpenAppealView openCase,
+            @Schema(nullable = true) LastAppealView last) {}
 }

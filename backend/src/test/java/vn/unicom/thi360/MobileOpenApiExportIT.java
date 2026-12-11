@@ -86,7 +86,7 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         JsonNode exportedPaths = exportedRoot.path("paths");
         OpenApiExportIT.assertEvidenceDownload(exportedPaths.required("/api/v1/me/support/files/{id}/content"));
         OpenApiExportIT.assertEvidenceUpload(exportedPaths);
-        assertThat(MOBILE_OPERATIONS).hasSize(64);
+        assertThat(MOBILE_OPERATIONS).hasSize(69);
         JsonNode intake = exportedPaths.required("/api/v1/me/support/intake-state").required("get");
         assertThat(intake.required("operationId").asText()).isEqualTo("getMySupportIntakeState");
         assertThat(intake.at("/responses/200/content/application~1json/schema/$ref").asText())
@@ -137,6 +137,14 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         assertRequiredHeader(startAttemptOp, "Idempotency-Key");
         assertThat(startAttemptOp.path("responses").has("202")).isTrue();
 
+        JsonNode submitAppealOp = exportedPaths.path("/api/v1/me/attempts/{attemptId}/appeals").path("post");
+        assertThat(submitAppealOp.isObject()).isTrue();
+        assertRequiredHeader(submitAppealOp, "Idempotency-Key");
+        assertThat(exportedPaths.path("/api/v1/me/notifications").has("get")).isTrue();
+        assertThat(exportedPaths.path("/api/v1/me/notifications/unread-count").has("get")).isTrue();
+        assertThat(exportedPaths.path("/api/v1/me/notifications/{id}/read").has("post")).isTrue();
+        assertThat(exportedPaths.path("/api/v1/me/notifications/read-all").has("post")).isTrue();
+
         JsonNode schemas = exportedRoot.path("components").path("schemas");
         for (String requiredSchema : List.of(
                 "MobileTokenResponse",
@@ -165,10 +173,48 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
                 "CommentaryResponse",
                 "CommentaryBlockState",
                 "CommentaryOutputDto",
-                "CommentaryOutput")) {
+                "CommentaryOutput",
+                "StudentNotificationView",
+                "PageResponseStudentNotificationView",
+                "UnreadNotificationCountResponse",
+                "SubmitAppealRequest",
+                "AppealView",
+                "AttemptPreliminaryResult",
+                "AttemptPreliminaryItem",
+                "AttemptPreliminaryCriterion",
+                "AttemptPreliminaryTotal",
+                "AttemptAppealStatus",
+                "AttemptOpenAppeal",
+                "AttemptLastAppeal")) {
             assertThat(schemas.has(requiredSchema))
                     .as("mobile schema %s must exist", requiredSchema)
                     .isTrue();
+        }
+        assertThat(schemas.path("AttemptReviewEssayCriterionScore").path("properties").has("max"))
+                .as("AttemptReviewEssayCriterionScore.max must exist")
+                .isTrue();
+        for (String studentSchema : List.of(
+                "AttemptResultResponse",
+                "AttemptReviewResponse",
+                "AttemptReviewItem",
+                "AttemptReviewEssayFeedback",
+                "AttemptReviewEssayCriterionScore",
+                "AttemptPreliminaryResult",
+                "AttemptPreliminaryItem",
+                "AttemptPreliminaryCriterion",
+                "AttemptPreliminaryTotal",
+                "AttemptAppealStatus",
+                "AttemptOpenAppeal",
+                "AttemptLastAppeal",
+                "AppealView",
+                "SubmitAppealRequest",
+                "StudentNotificationView")) {
+            JsonNode props = schemas.path(studentSchema).path("properties");
+            for (String forbidden : List.of("rubric", "gradingGuide", "sampleAnswer")) {
+                assertThat(props.has(forbidden))
+                        .as("Student mobile schema %s must not contain %s", studentSchema, forbidden)
+                        .isFalse();
+            }
         }
         JsonNode deletionCheckProps = schemas.path("AccountDeletionCheckResponse").path("properties");
         for (String prop : List.of("canDelete", "blockers", "unusedAttempts", "pendingGrading")) {
@@ -789,6 +835,11 @@ class MobileOpenApiExportIT extends AbstractIntegrationTest {
         ops.put("/api/v1/me/attempts/{attemptId}/ai-explanations/{itemId}", List.of("post"));
         ops.put("/api/v1/me/practice-analysis", List.of("get"));
         ops.put("/api/v1/me/practice-analysis/commentary", List.of("get", "post"));
+        ops.put("/api/v1/me/notifications", List.of("get"));
+        ops.put("/api/v1/me/notifications/unread-count", List.of("get"));
+        ops.put("/api/v1/me/notifications/{id}/read", List.of("post"));
+        ops.put("/api/v1/me/notifications/read-all", List.of("post"));
+        ops.put("/api/v1/me/attempts/{attemptId}/appeals", List.of("post"));
         return ops;
     }
 }

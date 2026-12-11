@@ -39,7 +39,7 @@ public class AdminGradingController {
     }
 
     @Operation(operationId = "listGradingItems", summary = "Danh sách hàng chờ chấm tự luận ẩn danh")
-    @RequirePermission(Permissions.GRADING_VIEW)
+    @RequirePermission(anyOf = {Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.GRADING_MANAGE})
     @GetMapping
     public PageResponse<GradingQueueItemView> listItems(
             @Parameter(description = "Trạng thái hàng chờ (WAITING, IN_PROGRESS, DONE)")
@@ -52,13 +52,23 @@ public class AdminGradingController {
             @RequestParam(required = false) String from,
             @Parameter(description = "Lọc ngày/giờ nộp đến (ISO-8601 hoặc yyyy-MM-dd)")
             @RequestParam(required = false) String to,
+            @Parameter(description = "Lọc theo người được giao: me, none hoặc userId")
+            @RequestParam(required = false) String assignee,
+            @Parameter(description = "Lọc câu trễ hạn chấm")
+            @RequestParam(required = false) Boolean overdue,
+            @Parameter(description = "Lọc theo trạng thái AI: UNCERTAIN hoặc FAILED",
+                    schema = @Schema(allowableValues = {"UNCERTAIN", "FAILED"}))
+            @RequestParam(required = false) String ai,
+            @Parameter(description = "Sắp xếp (due)",
+                    schema = @Schema(allowableValues = {"due"}))
+            @RequestParam(required = false) String sort,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         return essayGradingService.listItems(state, exam, kind, from, to, page, size);
     }
 
     @Operation(operationId = "getGradingItemCounts", summary = "Số đếm hàng chờ chấm theo trạng thái (BS §11)")
-    @RequirePermission(Permissions.GRADING_VIEW)
+    @RequirePermission(anyOf = {Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.GRADING_MANAGE})
     @GetMapping("/counts")
     public GradingQueueCountsResponse getCounts(
             @RequestParam(required = false) String exam,
@@ -69,7 +79,7 @@ public class AdminGradingController {
     }
 
     @Operation(operationId = "getGradingItemDetail", summary = "Chi tiết câu tự luận theo đúng phiên bản đã phát (ẩn danh)")
-    @RequirePermission(Permissions.GRADING_VIEW)
+    @RequirePermission(anyOf = {Permissions.GRADING_VIEW, Permissions.GRADING_MODIFY, Permissions.GRADING_MANAGE})
     @GetMapping("/{itemId}")
     public GradingItemDetailResponse getItemDetail(@PathVariable UUID itemId) {
         return essayGradingService.getItemDetail(itemId);

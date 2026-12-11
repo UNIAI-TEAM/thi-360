@@ -51,19 +51,19 @@ class AdminAttemptPermissionsIT extends AbstractAttemptDsIT {
     }
 
     @Test
-    void gradingModifyAloneAllowsGradingMutationsAndRegradeOnly() throws Exception {
+    void gradingModifyAloneAllowsGradingReadMutationsAndRegradeOnly() throws Exception {
         RequestPostProcessor user = asUser(Permissions.GRADING_MODIFY);
         UUID id = UUID.randomUUID();
 
+        assertThat(call(get("/api/v1/admin/grading/items"), user)).isEqualTo(200);
+        assertThat(call(get("/api/v1/admin/grading/items/counts"), user)).isEqualTo(200);
+        assertThat(call(get("/api/v1/admin/grading/items/{id}", id), user)).isEqualTo(404);
         assertThat(call(post("/api/v1/admin/grading/items/{id}/claim", id), user)).isEqualTo(404);
         assertThat(call(putDraft(id), user)).isEqualTo(404);
         assertThat(call(postFinalize(id), user)).isEqualTo(404);
         assertThat(call(postReopen(id), user)).isEqualTo(404);
         assertThat(call(post("/api/v1/admin/attempts/{id}/regrade", id), user)).isEqualTo(404);
 
-        assertThat(call(get("/api/v1/admin/grading/items"), user)).isEqualTo(403);
-        assertThat(call(get("/api/v1/admin/grading/items/counts"), user)).isEqualTo(403);
-        assertThat(call(get("/api/v1/admin/grading/items/{id}", id), user)).isEqualTo(403);
         assertThat(call(get("/api/v1/admin/attempts"), user)).isEqualTo(403);
         assertThat(call(get("/api/v1/admin/attempts/{id}", id), user)).isEqualTo(403);
         assertThat(call(postFault(id), user)).isEqualTo(403);

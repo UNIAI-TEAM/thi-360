@@ -52,6 +52,18 @@ class Wave3PermissionsTests {
     }
 
     @Test
+    void gradingManageUsesBit32AndExtraKindWithManageAccess() {
+        Permission manage = Permission.fromCode(Permissions.GRADING_MANAGE);
+        assertThat(manage).isEqualTo(Permission.GRADING_MANAGE);
+        assertThat(manage.bitIndex()).isEqualTo(32);
+        assertThat(manage.scope()).isEqualTo(Access.MANAGE);
+        assertThat(manage.object()).isEqualTo(PermissionObject.GRADING);
+        assertThat(manage.kind()).isEqualTo(Permission.Kind.EXTRA);
+        assertThat(manage.assignable()).isTrue();
+        assertThat(Permission.findByBit(32)).contains(Permission.GRADING_MANAGE);
+    }
+
+    @Test
     void everyNewObjectHasExactlyOneViewPermission() {
         for (PermissionObject object : NEW_OBJECTS) {
             List<Permission> views = Arrays.stream(Permission.values())
