@@ -240,6 +240,11 @@ struct RichImageView: View {
         return CGSize(width: width, height: height)
     }
 
+    static func figureTargetWidth(availableWidth: CGFloat, widthSpec: FigureImageWidth) -> CGFloat {
+        let clampedAvailable = max(availableWidth, 1)
+        return max(min((clampedAvailable * widthSpec.columnFraction).rounded(), clampedAvailable), 1)
+    }
+
     static func resolvedDisplaySize(
         sizing: RichImageSizing,
         availableWidth: CGFloat,
@@ -254,14 +259,14 @@ struct RichImageView: View {
 
         switch sizing {
         case let .figure(widthSpec):
-            let targetWidth = max(floor(clampedAvailable * widthSpec.columnFraction), 1)
+            let targetWidth = figureTargetWidth(availableWidth: clampedAvailable, widthSpec: widthSpec)
             if let nat = natSize {
                 let ratio = nat.width / nat.height
-                return CGSize(width: targetWidth, height: max(floor(targetWidth / ratio), figureMinHeight))
+                return CGSize(width: targetWidth, height: max((targetWidth / ratio).rounded(), figureMinHeight))
             }
             if let w = attrW, let h = attrH {
                 let ratio = w / h
-                return CGSize(width: targetWidth, height: max(floor(targetWidth / ratio), figureMinHeight))
+                return CGSize(width: targetWidth, height: max((targetWidth / ratio).rounded(), figureMinHeight))
             }
             return CGSize(width: targetWidth, height: figurePlaceholderHeight)
 
@@ -309,7 +314,7 @@ struct RichImageView: View {
     }
 
     private var targetWidth: CGFloat {
-        max(floor(max(availableWidth, 1) * widthSpec.columnFraction), 1)
+        Self.figureTargetWidth(availableWidth: availableWidth, widthSpec: widthSpec)
     }
 
     private var toneCacheKey: String {

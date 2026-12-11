@@ -296,7 +296,14 @@ final class InlineImageRetryAttachmentViewProvider: NSTextAttachmentViewProvider
         guard let attachment = textAttachment as? InlineImageTextAttachment else {
             return CGRect(x: 0, y: -4, width: 48, height: 28)
         }
-        return attachment.bounds
+        var bounds = attachment.bounds
+        if let containerWidth = textContainer?.size.width,
+           containerWidth > 0,
+           containerWidth < .greatestFiniteMagnitude
+        {
+            bounds.size.width = min(bounds.size.width, max(floor(containerWidth), 1))
+        }
+        return bounds
     }
 }
 
@@ -524,13 +531,24 @@ final class RichTextKitTextView: UITextView {
         setContentHuggingPriority(.required, for: .vertical)
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil && (hasInteractiveAttachments || hadInteractiveAttachments) {
+            lastViewportBounds = .zero
+            setNeedsLayout()
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let needsViewportLayout = hasInteractiveAttachments || hadInteractiveAttachments
-        if needsViewportLayout && lastViewportBounds != bounds.size && bounds.width > 0 && bounds.height > 0 {
+        if window != nil && needsViewportLayout && lastViewportBounds != bounds.size && bounds.width > 0 && bounds.height > 0 {
             lastViewportBounds = bounds.size
             hadInteractiveAttachments = hasInteractiveAttachments
-            textLayoutManager?.textViewportLayoutController.layoutViewport()
+            if let layoutManager = textLayoutManager {
+                layoutManager.ensureLayout(for: layoutManager.documentRange)
+                layoutManager.textViewportLayoutController.layoutViewport()
+            }
         }
     }
 
@@ -1537,7 +1555,6 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
             onRetryImage: retryForwarder
         )
 
-        let hadInteractive = uiView.hasInteractiveSlots || uiView.hasRetryableInlineImages
         uiView.slotHostPool = coordinator.slotPool
         uiView.hasInteractiveSlots = built.hasSlots
         uiView.hasRetryableInlineImages = built.hasRetryableInlineImages
@@ -1546,9 +1563,8 @@ struct RichTextKitParagraphRepresentable: UIViewRepresentable {
         uiView.attributedText = built.attributed
         uiView.recordAttributedTextRebuild()
         uiView.invalidateIntrinsicContentSize()
-        if hadInteractive || built.hasSlots || built.hasRetryableInlineImages {
-            uiView.setNeedsLayout()
-        }
+        uiView.setNeedsLayout()
+        uiView.setNeedsDisplay()
     }
 
     private func makeSignature(width: CGFloat, traits: UITraitCollection) -> RenderSignature {

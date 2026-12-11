@@ -125,15 +125,16 @@ final class RichImageTests: XCTestCase {
             intrinsicPixelSize: CGSize(width: 23, height: 41)
         )
         XCTAssertEqual(figureFull.width, 350, accuracy: 0.01)
-        XCTAssertEqual(figureFull.height, 623, accuracy: 1.0)
+        XCTAssertEqual(figureFull.height, 624, accuracy: 0.01)
 
-        // Figure medium and small keep their column fractions
+        // Figure medium and small keep their column fractions rounded to nearest point (matching web/Android)
         let figureMedium = RichImageView.resolvedDisplaySize(
             sizing: .figure(.medium),
             availableWidth: 350,
             intrinsicPixelSize: CGSize(width: 160, height: 100)
         )
         XCTAssertEqual(figureMedium.width, 245, accuracy: 0.01)
+        XCTAssertEqual(figureMedium.height, 153, accuracy: 0.01)
 
         let figureSmall = RichImageView.resolvedDisplaySize(
             sizing: .figure(.small),
@@ -141,6 +142,16 @@ final class RichImageTests: XCTestCase {
             intrinsicPixelSize: CGSize(width: 160, height: 100)
         )
         XCTAssertEqual(figureSmall.width, 140, accuracy: 0.01)
+        XCTAssertEqual(figureSmall.height, 88, accuracy: 0.01)
+
+        // Non-integer available width never overflows the column after rounding
+        let fractionalFull = RichImageView.resolvedDisplaySize(
+            sizing: .figure(.full),
+            availableWidth: 350.6,
+            intrinsicPixelSize: CGSize(width: 200, height: 100)
+        )
+        XCTAssertEqual(fractionalFull.width, 350.6, accuracy: 0.01)
+        XCTAssertEqual(fractionalFull.height, 175, accuracy: 0.01)
 
         // pixelSize reads real CGImage pixels rather than scale-divided UIImage.size
         let format = UIGraphicsImageRendererFormat()
@@ -614,7 +625,7 @@ final class RichImageTests: XCTestCase {
         window.layoutIfNeeded()
 
         let expectedInnerWidth = columnWidth - 24
-        let expectedMediumWidth = floor(expectedInnerWidth * 0.7)
+        let expectedMediumWidth = (expectedInnerWidth * 0.7).rounded()
 
         let imageViews = RecoveryViewTestHelper.findViews(ofType: UIImageView.self, in: controller.view)
             .filter { $0.bounds.width > 50 }
