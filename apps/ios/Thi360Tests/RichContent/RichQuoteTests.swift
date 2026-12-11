@@ -178,9 +178,17 @@ final class RichQuoteTests: XCTestCase {
         )
         defer { w1.isHidden = true }
 
-        let loadedImages = RecoveryViewTestHelper.findViews(ofType: UIImageView.self, in: c1.view)
-            .filter { $0.accessibilityLabel == "Quote illustration" }
-        XCTAssertFalse(loadedImages.isEmpty, "RichQuoteView must forward AttemptAssetSource so valid images render")
+        var loadedInlineImages: [InlineImageTextAttachment] = []
+        for tv in RecoveryViewTestHelper.findViews(ofType: RichTextKitTextView.self, in: c1.view) {
+            guard let attr = tv.attributedText else { continue }
+            attr.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attr.length)) { value, _, _ in
+                if let att = value as? InlineImageTextAttachment, att.accessibilityLabel == "Quote illustration" {
+                    loadedInlineImages.append(att)
+                }
+            }
+        }
+        XCTAssertFalse(loadedInlineImages.isEmpty, "RichQuoteView must forward AttemptAssetSource so valid images render")
+        XCTAssertEqual(loadedInlineImages.first?.loadState, .loaded)
 
         let blockedQuoteHTML = #"<blockquote class="quote" data-kind="prose" data-line-numbers="0"><p><img src="https://evil.example/x.png" alt="Blocked quote image"></p></blockquote>"#
         let blockedDoc = RichHTMLParser.parse(blockedQuoteHTML)
@@ -197,14 +205,21 @@ final class RichQuoteTests: XCTestCase {
         )
         defer { w2.isHidden = true }
 
-        let errorBtn = try XCTUnwrap(
-            RecoveryViewTestHelper.findViews(ofType: UIButton.self, in: c2.view)
-                .first { $0.accessibilityIdentifier == "richContent.image.error" }
-        )
-        let labels = RecoveryViewTestHelper.findViews(ofType: UILabel.self, in: errorBtn).compactMap(\.text)
-        XCTAssertTrue(
-            labels.contains(RichContentStrings.imageLoadError(locale: .en)),
+        var failedInlineImage: InlineImageTextAttachment?
+        for tv in RecoveryViewTestHelper.findViews(ofType: RichTextKitTextView.self, in: c2.view) {
+            guard let attr = tv.attributedText else { continue }
+            attr.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attr.length)) { value, _, _ in
+                if let att = value as? InlineImageTextAttachment, att.loadState == .failed {
+                    failedInlineImage = att
+                }
+            }
+        }
+        let errorAttachment = try XCTUnwrap(failedInlineImage, "Expected failed InlineImageTextAttachment for blocked quote image")
+        XCTAssertEqual(
+            errorAttachment.errorMessage,
+            RichContentStrings.imageLoadError(locale: .en),
             "RichQuoteView must forward locale (.en) into nested image error messages"
         )
+        XCTAssertTrue(errorAttachment.accessibilityLabel?.contains("Blocked quote image") == true)
     }
 }
