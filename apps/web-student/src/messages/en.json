@@ -2012,14 +2012,14 @@
   "workspace": {
     "skip": "Skip to content",
     "orders": {
-      "ledger": "Transaction ledger",
       "filter": "Filter by order status",
       "all": "All statuses",
       "noMatch": "No orders with this status",
       "summary": "Order amounts on this page",
       "paid": "Paid",
       "pending": "Awaiting payment",
-      "onPage": "Orders on page {page}: {count}"
+      "count": "{count, plural, one {# order} other {# orders}}",
+      "onPage": "{count, plural, one {# order} other {# orders}} · page {page}"
     }
   },
   "support": {

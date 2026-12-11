@@ -399,9 +399,21 @@ export function OrdersView({
             </div>
 
             {(hasOrders || statusFilter) && (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-h2 font-bold">{workspace("ledger")}</h2>
-                <div className="w-56 max-w-full"><Select aria-label={workspace("filter")} value={state} onValueChange={(v) => updateFilter({ state: v as OrderFilterStateValue, page: 1 })}
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                {hasOrders && ordersQuery.data && (
+                  <dl aria-label={workspace("summary")} className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+                    {(["paid","pending"] as const).map(key => {
+                      const rows = currentOrders.filter(o => key === "paid" ? o.state === "PAID" || o.state === "FULFILLED" : o.state === "PENDING_PAYMENT");
+                      if (key === "pending" && rows.length === 0) return null;
+                      return <div key={key} className="flex items-baseline gap-2">
+                        <dt className="text-body text-text-secondary">{workspace(key)}</dt>
+                        <dd className="text-title font-bold tabular-nums text-text">{storefront("price",{amount:rows.reduce((sum,o)=>sum+o.amountDueVnd,0)})}</dd>
+                        <dd className="text-caption text-text-muted">{ordersQuery.data.totalPages > 1 ? workspace("onPage",{count:rows.length,page:page+1}) : workspace("count",{count:rows.length})}</dd>
+                      </div>;
+                    })}
+                  </dl>
+                )}
+                <div className="ml-auto w-56 max-w-full"><Select aria-label={workspace("filter")} value={state} onValueChange={(v) => updateFilter({ state: v as OrderFilterStateValue, page: 1 })}
                   options={[{value:"ALL", label:workspace("all")}, ...Object.keys(ORDER_STATE_TONE).map(value => ({value, label:t(`states.${value as OrderSummary["state"]}`)}))]} /></div>
               </div>
             )}
@@ -500,16 +512,6 @@ export function OrdersView({
 
             {hasOrders && ordersQuery.data && (
               <div className="motion-safe:animate-content-in flex flex-col gap-5 sm:gap-6">
-                <dl aria-label={workspace("summary")} className="grid gap-3 sm:grid-cols-2">
-                  {(["paid","pending"] as const).map(key => {
-                    const rows = currentOrders.filter(o => key === "paid" ? o.state === "PAID" || o.state === "FULFILLED" : o.state === "PENDING_PAYMENT");
-                    return <div key={key} className={cn("rounded-xl border border-border p-4", key === "paid" ? "bg-primary-50" : "bg-surface")}>
-                      <dt className="text-field-label text-text-secondary">{workspace(key)}</dt>
-                      <dd className="mt-1 text-h2 font-bold tabular-nums">{storefront("price",{amount:rows.reduce((sum,o)=>sum+o.amountDueVnd,0)})}</dd>
-                      <dd className="text-caption text-text-muted">{workspace("onPage",{count:rows.length,page:page+1})}</dd>
-                    </div>;
-                  })}
-                </dl>
                 <div ref={ordersContainerRef} className="min-w-0">
                   {cardMode ? (
                     <CardList
