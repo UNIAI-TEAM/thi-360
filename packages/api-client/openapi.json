@@ -21731,6 +21731,10 @@
             "description" : "Thang điểm tối đa (chỉ có khi trạng thái là SCORED)",
             "type" : [ "number", "null" ]
           },
+          "practice" : {
+            "description" : "Lượt làm đề ôn tập (build_mode = REVIEW)",
+            "type" : "boolean"
+          },
           "scope" : {
             "description" : "Phạm vi bài thi",
             "type" : "string"
@@ -21750,7 +21754,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "attemptId", "examId", "examKindCode", "examName", "scope", "status" ],
+        "required" : [ "attemptId", "examId", "examKindCode", "examName", "practice", "scope", "status" ],
         "type" : "object"
       },
       "StudentLearningEntitlement" : {
@@ -21816,15 +21820,8 @@
       "StudentLearningResponse" : {
         "description" : "Dữ liệu hồ sơ học tập của học viên (quyền sử dụng và lịch sử lượt thi)",
         "properties" : {
-          "assessments" : {
-            "description" : "Kết quả đánh giá năng lực",
-            "items" : {
-              "type" : "object"
-            },
-            "type" : "array"
-          },
           "attempts" : {
-            "description" : "Lịch sử lượt thi",
+            "description" : "Lịch sử lượt thi và ôn luyện",
             "items" : {
               "$ref" : "#/components/schemas/StudentLearningAttempt"
             },
@@ -21841,13 +21838,6 @@
             },
             "type" : "array"
           },
-          "practice" : {
-            "description" : "Lịch sử ôn luyện",
-            "items" : {
-              "type" : "object"
-            },
-            "type" : "array"
-          },
           "supportRequests" : {
             "description" : "Yêu cầu hỗ trợ",
             "items" : {
@@ -21861,7 +21851,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "assessments", "attempts", "dataAvailable", "entitlements", "practice", "supportRequests", "userId" ],
+        "required" : [ "attempts", "dataAvailable", "entitlements", "supportRequests", "userId" ],
         "type" : "object"
       },
       "SubjectAnswerTypes" : {
@@ -62995,7 +62985,7 @@
             "description" : "Bad Gateway"
           }
         },
-        "summary" : "Dữ liệu hồ sơ học tập của học viên (từ module thi, rỗng khi chưa kết nối)",
+        "summary" : "Dữ liệu hồ sơ học tập của học viên",
         "tags" : [ "Admin Users" ]
       }
     },
@@ -63911,6 +63901,179 @@
         },
         "summary" : "Thay thế toàn bộ vai trò của tài khoản",
         "tags" : [ "Admin User Authz" ]
+      }
+    },
+    "/api/v1/admin/users/{userId}/practice-analysis" : {
+      "get" : {
+        "operationId" : "getAdminUserPracticeAnalysis",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Mã kỳ thi (vd. HSA, QDA, THPTQG). Bỏ trống để chọn kỳ thi có lượt gần nhất",
+          "in" : "query",
+          "name" : "kind",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "ID môn học trong danh mục (tùy chọn)",
+          "in" : "query",
+          "name" : "subjectItemId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Khoảng thời gian (D30, D90, ALL; mặc định D90)",
+          "in" : "query",
+          "name" : "range",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PracticeAnalysisResponse"
+                }
+              }
+            },
+            "description" : "Số liệu đánh giá năng lực, điểm mạnh, mục cần cải thiện và tiến bộ"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Tham số lọc không hợp lệ"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unauthorized"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Thiếu quyền USER.LEARNING_VIEW"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Không tìm thấy tài khoản học viên hoặc kỳ thi/môn học"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "412" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Precondition Failed"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Unprocessable Entity"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Too Many Requests"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          }
+        },
+        "summary" : "Đọc kết quả phân tích năng lực luyện thi của một học viên",
+        "tags" : [ "Admin Practice Analysis" ]
       }
     },
     "/api/v1/appearance" : {
@@ -77465,6 +77628,9 @@
   }, {
     "description" : "Quản trị bộ đề thi",
     "name" : "Bundles"
+  }, {
+    "description" : "Phân tích đánh giá năng lực học viên cho quản trị viên",
+    "name" : "Admin Practice Analysis"
   }, {
     "description" : "Ngân hàng câu hỏi: lưu, trạng thái, tìm kiếm",
     "name" : "Admin Question Bank"

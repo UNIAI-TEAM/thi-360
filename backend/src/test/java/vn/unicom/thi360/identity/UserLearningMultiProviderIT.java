@@ -55,8 +55,6 @@ class UserLearningMultiProviderIT extends AbstractIntegrationTest {
                             2,
                             EntitlementLearningStatus.ACTIVE)),
                     List.of(),
-                    List.of(),
-                    List.of(),
                     List.of(Map.of("ticket", "S-commerce-" + userId)));
         }
 
@@ -73,14 +71,13 @@ class UserLearningMultiProviderIT extends AbstractIntegrationTest {
                             "Multi Provider Exam",
                             "HSA",
                             "FULL",
+                            false,
                             1,
                             AttemptLearningStatus.IN_PROGRESS,
                             Instant.parse("2026-11-20T10:00:00Z"),
                             null,
                             null,
                             null)),
-                    List.of(),
-                    List.of(),
                     List.of(Map.of("ticket", "S-attempt-" + userId)));
         }
     }

@@ -15,7 +15,6 @@ import {
   type TableCards,
 } from "@thi360/ui";
 import {
-  Award,
   BookOpen,
   ClipboardList,
   KeyRound,
@@ -27,36 +26,24 @@ import { Fragment, type ReactNode, useMemo } from "react";
 import { formatDisplayScore } from "@/features/exams/display-number";
 import { usePermissions } from "@/features/session/session-provider";
 import { ProfileSupportEntry } from "@/features/support/profile-entry";
-import { type StudentLearning, type UsersApiDeps, USERS_QUERY_KEYS } from "../api";
+import {
+  defaultUsersApiDeps,
+  type StudentLearning,
+  type UsersApiDeps,
+  USERS_QUERY_KEYS,
+} from "../api";
+import { CompetencyAssessmentCard } from "./competency-assessment-card";
 
 type StudentLearningEntitlement = StudentLearning["entitlements"][number];
 type StudentLearningAttempt = StudentLearning["attempts"][number];
-type StaticBlockKey = "assessments" | "practice" | "supportRequests";
-type LearningBlockKey = "entitlements" | "attempts" | StaticBlockKey;
+type LearningBlockKey = "entitlements" | "attempts" | "assessments" | "practice" | "supportRequests";
 
-interface SkeletonBlockConfig {
-  key: LearningBlockKey;
-  fullWidth?: boolean;
-}
-
-interface StaticBlockConfig {
-  key: StaticBlockKey;
-  icon: ReactNode;
-  fullWidth?: boolean;
-}
-
-const SKELETON_BLOCKS: readonly SkeletonBlockConfig[] = [
-  { key: "entitlements", fullWidth: true },
-  { key: "attempts", fullWidth: true },
-  { key: "assessments" },
-  { key: "practice" },
-  { key: "supportRequests", fullWidth: true },
-];
-
-const STATIC_EMPTY_BLOCKS: readonly StaticBlockConfig[] = [
-  { key: "assessments", icon: <Award /> },
-  { key: "practice", icon: <BookOpen /> },
-  { key: "supportRequests", icon: <LifeBuoy />, fullWidth: true },
+const SKELETON_BLOCKS: readonly LearningBlockKey[] = [
+  "entitlements",
+  "attempts",
+  "assessments",
+  "practice",
+  "supportRequests",
 ];
 
 const ENTITLEMENT_STATUS_TONES: Record<StudentLearningEntitlement["status"], StatusTone> = {
@@ -138,12 +125,85 @@ function AttemptStatusChip({ status }: { status: StudentLearningAttempt["status"
   );
 }
 
+interface AttemptHistoryCardProps {
+  blockKey: "attempts" | "practice";
+  title: string;
+  emptyTitle: string;
+  emptyDescription: string;
+  tableAriaLabel: string;
+  icon: ReactNode;
+  attempts: StudentLearningAttempt[];
+  columns: ColumnDef<StudentLearningAttempt>[];
+  cards: TableCards<StudentLearningAttempt>;
+  format: ReturnType<typeof useFormatter>;
+}
+
+function AttemptHistoryCard({
+  blockKey,
+  title,
+  emptyTitle,
+  emptyDescription,
+  tableAriaLabel,
+  icon,
+  attempts,
+  columns,
+  cards,
+  format,
+}: AttemptHistoryCardProps) {
+  return (
+    <Card
+      data-slot="learning-profile-block"
+      data-block={blockKey}
+      padding="none"
+      className="flex flex-col overflow-hidden @2xl:col-span-2"
+    >
+      <div className={attempts.length > 0 ? "border-b border-border px-4 py-3" : "px-6 pt-6 pb-2"}>
+        <SectionTitle
+          title={title}
+          count={attempts.length > 0 ? format.number(attempts.length) : undefined}
+        />
+      </div>
+      {attempts.length === 0 ? (
+        <EmptyState
+          icon={icon}
+          headingLevel={3}
+          title={emptyTitle}
+          description={emptyDescription}
+          className="py-8"
+        />
+      ) : (
+        <Table
+          aria-label={tableAriaLabel}
+          columns={columns}
+          data={attempts}
+          getRowId={(row) => row.attemptId}
+          cards={cards}
+          empty={
+            <EmptyState
+              icon={icon}
+              headingLevel={3}
+              title={emptyTitle}
+              description={emptyDescription}
+              className="py-8"
+            />
+          }
+        />
+      )}
+    </Card>
+  );
+}
+
 export interface LearningProfileTabProps {
   userId: string;
   getUserLearning: UsersApiDeps["getUserLearning"];
+  getUserPracticeAnalysis?: UsersApiDeps["getUserPracticeAnalysis"];
 }
 
-export function LearningProfileTab({ userId, getUserLearning }: LearningProfileTabProps) {
+export function LearningProfileTab({
+  userId,
+  getUserLearning,
+  getUserPracticeAnalysis = defaultUsersApiDeps.getUserPracticeAnalysis,
+}: LearningProfileTabProps) {
   const t = useTranslations("users");
   const common = useTranslations("common");
   const format = useFormatter();
@@ -373,6 +433,20 @@ export function LearningProfileTab({ userId, getUserLearning }: LearningProfileT
     [t, format],
   );
 
+  const { examAttempts, practiceAttempts } = useMemo(() => {
+    const all = learningQuery.data?.attempts ?? [];
+    const exam: StudentLearningAttempt[] = [];
+    const practice: StudentLearningAttempt[] = [];
+    for (const attempt of all) {
+      if (attempt.practice) {
+        practice.push(attempt);
+      } else {
+        exam.push(attempt);
+      }
+    }
+    return { examAttempts: exam, practiceAttempts: practice };
+  }, [learningQuery.data?.attempts]);
+
   if (!canViewLearning) {
     return null;
   }
@@ -384,11 +458,8 @@ export function LearningProfileTab({ userId, getUserLearning }: LearningProfileT
         aria-label={common("loading")}
         className="grid grid-cols-1 gap-4 @2xl:grid-cols-2"
       >
-        {SKELETON_BLOCKS.map((block) => (
-          <Card
-            key={block.key}
-            className={block.fullWidth ? "flex flex-col gap-4 @2xl:col-span-2" : "flex flex-col gap-4"}
-          >
+        {SKELETON_BLOCKS.map((key) => (
+          <Card key={key} className="flex flex-col gap-4 @2xl:col-span-2">
             <Skeleton className="h-6 w-48" />
             <Skeleton className="h-32 w-full" />
           </Card>
@@ -469,63 +540,56 @@ export function LearningProfileTab({ userId, getUserLearning }: LearningProfileT
         )}
       </Card>
 
+      <AttemptHistoryCard
+        blockKey="attempts"
+        title={t("learning.blocks.attempts.title")}
+        emptyTitle={t("learning.emptyTitle")}
+        emptyDescription={t("learning.blocks.attempts.description")}
+        tableAriaLabel={t("learning.attemptsTable.ariaLabel")}
+        icon={<ClipboardList />}
+        attempts={examAttempts}
+        columns={attemptColumns}
+        cards={attemptCards}
+        format={format}
+      />
+
+      <CompetencyAssessmentCard
+        userId={userId}
+        enabled={canViewLearning}
+        getUserPracticeAnalysis={getUserPracticeAnalysis}
+      />
+
+      <AttemptHistoryCard
+        blockKey="practice"
+        title={t("learning.blocks.practice.title")}
+        emptyTitle={t("learning.emptyTitle")}
+        emptyDescription={t("learning.blocks.practice.description")}
+        tableAriaLabel={t("learning.practiceTable.ariaLabel")}
+        icon={<BookOpen />}
+        attempts={practiceAttempts}
+        columns={attemptColumns}
+        cards={attemptCards}
+        format={format}
+      />
+
       <Card
         data-slot="learning-profile-block"
-        data-block="attempts"
-        padding="none"
-        className="flex flex-col overflow-hidden @2xl:col-span-2"
+        data-block="supportRequests"
+        className="flex flex-col gap-2 @2xl:col-span-2"
       >
-        <div className={data.attempts.length > 0 ? "border-b border-border px-4 py-3" : "px-6 pt-6 pb-2"}>
-          <SectionTitle
-            title={t("learning.blocks.attempts.title")}
-            count={data.attempts.length > 0 ? format.number(data.attempts.length) : undefined}
-          />
-        </div>
-        {data.attempts.length === 0 ? (
+        <SectionTitle title={t("learning.blocks.supportRequests.title")} />
+        {can("SUPPORT.VIEW") ? (
+          <ProfileSupportEntry accountId={userId} />
+        ) : (
           <EmptyState
-            icon={<ClipboardList />}
+            icon={<LifeBuoy />}
             headingLevel={3}
             title={t("learning.emptyTitle")}
-            description={t("learning.blocks.attempts.description")}
+            description={t("learning.blocks.supportRequests.description")}
             className="py-8"
-          />
-        ) : (
-          <Table
-            aria-label={t("learning.attemptsTable.ariaLabel")}
-            columns={attemptColumns}
-            data={data.attempts}
-            getRowId={(row) => row.attemptId}
-            cards={attemptCards}
-            empty={
-              <EmptyState
-                icon={<ClipboardList />}
-                headingLevel={3}
-                title={t("learning.emptyTitle")}
-                description={t("learning.blocks.attempts.description")}
-                className="py-8"
-              />
-            }
           />
         )}
       </Card>
-
-      {STATIC_EMPTY_BLOCKS.map((block) => (
-        <Card
-          key={block.key}
-          data-slot="learning-profile-block"
-          data-block={block.key}
-          className={block.fullWidth ? "flex flex-col gap-2 @2xl:col-span-2" : "flex flex-col gap-2"}
-        >
-          <SectionTitle title={t(`learning.blocks.${block.key}.title`)} />
-          {block.key==="supportRequests" && can("SUPPORT.VIEW") ? <ProfileSupportEntry accountId={userId}/> : <EmptyState
-            icon={block.icon}
-            headingLevel={3}
-            title={t("learning.emptyTitle")}
-            description={t(`learning.blocks.${block.key}.description`)}
-            className="py-8"
-          />}
-        </Card>
-      ))}
     </div>
   );
 }

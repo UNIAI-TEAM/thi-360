@@ -354,6 +354,7 @@ function UserDetailContent({ userId, deps }: { userId: string; deps: UsersApiDep
             <LearningProfileTab
               userId={user.id}
               getUserLearning={deps.getUserLearning}
+              getUserPracticeAnalysis={deps.getUserPracticeAnalysis}
             />
           </TabsContent>
         )}

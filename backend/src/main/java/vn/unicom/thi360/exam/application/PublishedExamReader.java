@@ -212,6 +212,69 @@ public class PublishedExamReader implements PublishedExamPort {
         return resolved;
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<VersionKey, String> loadBuildModes(Collection<VersionKey> keys) {
+        if (keys == null || keys.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> examIds = new LinkedHashSet<>();
+        for (VersionKey key : keys) {
+            if (key != null && key.examId() != null) {
+                examIds.add(key.examId());
+            }
+        }
+        if (examIds.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<UUID, Map<Integer, String>> byExamAndVersion = new HashMap<>(examIds.size() * 2);
+        Map<UUID, String> fallbackByExam = new HashMap<>(examIds.size() * 2);
+        UUID[] idArray = examIds.toArray(UUID[]::new);
+
+        jdbc.query(
+                "SELECT e.id, v.version_no, COALESCE(NULLIF(v.config->>'buildMode', ''), e.build_mode, 'STANDARD'), "
+                        + "COALESCE(e.build_mode, 'STANDARD') "
+                        + "FROM exam.exam e "
+                        + "LEFT JOIN exam.exam_version v ON v.exam_id = e.id "
+                        + "WHERE e.id = ANY(?) "
+                        + "ORDER BY e.id, v.version_no DESC NULLS LAST",
+                ps -> ps.setArray(1, ps.getConnection().createArrayOf("uuid", idArray)),
+                rs -> {
+                    UUID examId = rs.getObject(1, UUID.class);
+                    Integer versionNo = rs.getObject(2, Integer.class);
+                    String versionBuildMode = rs.getString(3);
+                    String examBuildMode = rs.getString(4);
+                    if (examId == null) {
+                        return;
+                    }
+                    if (examBuildMode != null && !examBuildMode.isBlank()) {
+                        fallbackByExam.putIfAbsent(examId, examBuildMode);
+                    }
+                    if (versionNo != null && versionBuildMode != null && !versionBuildMode.isBlank()) {
+                        byExamAndVersion
+                                .computeIfAbsent(examId, ignored -> new HashMap<>())
+                                .put(versionNo, versionBuildMode);
+                    }
+                });
+
+        Map<VersionKey, String> resolved = new LinkedHashMap<>();
+        for (VersionKey key : keys) {
+            if (key == null || key.examId() == null || resolved.containsKey(key)) {
+                continue;
+            }
+            Map<Integer, String> byVersion = byExamAndVersion.get(key.examId());
+            String buildMode = key.versionNo() > 0 && byVersion != null ? byVersion.get(key.versionNo()) : null;
+            if (buildMode == null) {
+                buildMode = fallbackByExam.get(key.examId());
+            }
+            if (buildMode != null && !buildMode.isBlank()) {
+                resolved.put(key, buildMode);
+            }
+        }
+        return resolved;
+    }
+
     private String extractPartNamesFromSnapshot(String partsJson) {
         JsonNode parts = json(partsJson).path("parts");
         if (!parts.isArray() || parts.isEmpty()) {

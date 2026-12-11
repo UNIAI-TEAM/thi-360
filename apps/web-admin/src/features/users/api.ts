@@ -7,6 +7,7 @@ export type UserSummary = components["schemas"]["UserSummaryResponse"];
 export type UserDetail = components["schemas"]["UserDetailResponse"];
 export type UserRoleSummary = components["schemas"]["UserRoleSummary"];
 export type StudentLearning = components["schemas"]["StudentLearningResponse"];
+export type StudentPracticeAnalysis = components["schemas"]["PracticeAnalysisResponse"];
 export type PageResponseUserSummary = components["schemas"]["PageResponseUserSummaryResponse"];
 export type CreateUserRequest = components["schemas"]["CreateUserRequest"];
 export type UpdateUserRequest = components["schemas"]["UpdateUserRequest"];
@@ -24,6 +25,9 @@ export type PageResponseAuditEvent = components["schemas"]["PageResponseAuditEve
 
 export type ListUsersQuery = NonNullable<operations["listUsers"]["parameters"]["query"]>;
 export type ListAuditEventsQuery = NonNullable<operations["listAuditEvents"]["parameters"]["query"]>;
+export type StudentPracticeAnalysisQuery = NonNullable<
+  operations["getAdminUserPracticeAnalysis"]["parameters"]["query"]
+>;
 
 export const USERS_QUERY_KEYS = {
   all: ["users"] as const,
@@ -31,6 +35,8 @@ export const USERS_QUERY_KEYS = {
   list: (query: ListUsersQuery) => ["users", "list", query] as const,
   detail: (id: string) => ["users", "detail", id] as const,
   learning: (id: string) => ["users", "learning", id] as const,
+  practiceAnalysis: (id: string, kind?: string) =>
+    ["users", "practice-analysis", id, kind ?? ""] as const,
   roles: () => ["users", "roles"] as const,
   audit: (userId: string, query: Omit<ListAuditEventsQuery, "targetType" | "targetId">) =>
     ["users", "audit", userId, query] as const,
@@ -83,6 +89,18 @@ export async function getUserLearning(id: string): Promise<StudentLearning> {
   const client = createBrowserApiClient();
   const { data, error, response } = await client.GET("/api/v1/admin/users/{id}/learning", {
     params: { path: { id } },
+  });
+  if (!response.ok || !data) throw toUsersApiError(response.status, error);
+  return data;
+}
+
+export async function getUserPracticeAnalysis(
+  userId: string,
+  query?: StudentPracticeAnalysisQuery,
+): Promise<StudentPracticeAnalysis> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.GET("/api/v1/admin/users/{userId}/practice-analysis", {
+    params: { path: { userId }, query },
   });
   if (!response.ok || !data) throw toUsersApiError(response.status, error);
   return data;
@@ -229,6 +247,7 @@ export interface UsersApiDeps {
   listUsers: typeof listUsers;
   getUser: typeof getUser;
   getUserLearning: typeof getUserLearning;
+  getUserPracticeAnalysis: typeof getUserPracticeAnalysis;
   createUser: typeof createUser;
   updateUser: typeof updateUser;
   deactivateUser: typeof deactivateUser;
@@ -250,6 +269,7 @@ export const defaultUsersApiDeps: UsersApiDeps = {
   listUsers,
   getUser,
   getUserLearning,
+  getUserPracticeAnalysis,
   createUser,
   updateUser,
   deactivateUser,

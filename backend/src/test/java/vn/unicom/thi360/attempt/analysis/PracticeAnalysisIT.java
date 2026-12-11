@@ -31,6 +31,7 @@ import vn.unicom.thi360.attempt.analysis.AnalysisFixtures.TopicQuotaSpec;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
 import vn.unicom.thi360.attempt.spi.PracticeAnalysisPort;
+import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.questionbank.spi.QuestionType;
 import vn.unicom.thi360.shared.testapi.MutableClock;
 
@@ -682,6 +683,76 @@ class PracticeAnalysisIT extends AbstractIntegrationTest {
         JsonNode reopened = getAnalysis(student, url);
         assertThat(reopened.path("analysisRunId").asText()).isEqualTo(v3RunId.toString());
         assertThat(fixtures.countAnalysisRuns(student)).isEqualTo(2);
+    }
+
+    @Test
+    void adminEndpointReturnsStudentAnalysisEnforcesPermissionAndHandlesEmptyOrMissingUser() throws Exception {
+        UUID student = fixtures.createStudent("admin-pa-student");
+        UUID emptyStudent = fixtures.createStudent("admin-pa-empty");
+        UUID hsaExam = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.HSA_KIND_ID, "HSA", "FULL", null, "HSA Full", Map.of());
+        UUID qdaExam = fixtures.insertPublishedExamVersion(
+                AnalysisFixtures.QDA_KIND_ID, "QDA", "FULL", null, "QDA Full", Map.of());
+
+        Instant yesterday = NOW.minusSeconds(86400);
+        Instant lastWeek = NOW.minusSeconds(7L * 86400);
+
+        fixtures.insertAttempt(
+                student, qdaExam, 1, "QDA Full", "QDA", "FULL", null,
+                AttemptState.SCORED, null, lastWeek, new BigDecimal("100"), new BigDecimal("150"),
+                List.of(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, lastWeek, List.of())));
+        fixtures.insertAttempt(
+                student, hsaExam, 1, "HSA Full", "HSA", "FULL", null,
+                AttemptState.SCORED, null, yesterday, new BigDecimal("115"), new BigDecimal("150"),
+                List.of(ItemSpec.simple(UUID.randomUUID(), AnalysisFixtures.TOAN_ID, ItemOutcome.CORRECT, yesterday, List.of())));
+
+        // 1. Admin with USER.LEARNING_VIEW reads target student's analysis (default kind = HSA)
+        MvcResult adminRes = mockMvc.perform(get("/api/v1/admin/users/{userId}/practice-analysis", student)
+                        .with(asUser(Permissions.USER_LEARNING_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode adminBody = objectMapper.readTree(adminRes.getResponse().getContentAsString());
+        assertThat(adminBody.at("/filters/selectedKindCode").asText()).isEqualTo("HSA");
+        assertThat(adminBody.at("/filters/availableKinds")).hasSize(2);
+        assertThat(adminBody.at("/summary/attemptCount").asInt()).isEqualTo(1);
+        assertThat(adminBody.at("/fullExamScores/0/displayScore").decimalValue()).isEqualByComparingTo("115");
+
+        // 2. Selecting another kind via query parameter works
+        MvcResult qdaRes = mockMvc.perform(get("/api/v1/admin/users/{userId}/practice-analysis?kind=QDA", student)
+                        .with(asUser(Permissions.USER_LEARNING_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode qdaBody = objectMapper.readTree(qdaRes.getResponse().getContentAsString());
+        assertThat(qdaBody.at("/filters/selectedKindCode").asText()).isEqualTo("QDA");
+        assertThat(qdaBody.at("/fullExamScores/0/displayScore").decimalValue()).isEqualByComparingTo("100");
+
+        // 3. Super admin (platform admin) passes every gate
+        mockMvc.perform(get("/api/v1/admin/users/{userId}/practice-analysis", student)
+                        .with(asPlatformAdmin()))
+                .andExpect(status().isOk());
+
+        // 4. Missing USER.LEARNING_VIEW -> 403; unauthenticated -> 401
+        mockMvc.perform(get("/api/v1/admin/users/{userId}/practice-analysis", student)
+                        .with(asUser(Permissions.USER_VIEW)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/users/{userId}/practice-analysis", student))
+                .andExpect(status().isUnauthorized());
+
+        // 5. Student with no scored attempts -> 200 with empty availableKinds & NO_SCORED_ATTEMPTS
+        MvcResult emptyRes = mockMvc.perform(get("/api/v1/admin/users/{userId}/practice-analysis", emptyStudent)
+                        .with(asUser(Permissions.USER_LEARNING_VIEW)))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode emptyBody = objectMapper.readTree(emptyRes.getResponse().getContentAsString());
+        assertThat(emptyBody.at("/filters/selectedKindCode").isNull()).isTrue();
+        assertThat(emptyBody.at("/filters/availableKinds")).isEmpty();
+        assertThat(emptyBody.at("/summary/attemptCount").asInt()).isZero();
+        assertThat(emptyBody.at("/notices/0/code").asText()).isEqualTo("NO_SCORED_ATTEMPTS");
+
+        // 6. Unknown user -> 404
+        mockMvc.perform(get("/api/v1/admin/users/{userId}/practice-analysis", UUID.randomUUID())
+                        .with(asUser(Permissions.USER_LEARNING_VIEW)))
+                .andExpect(status().isNotFound());
     }
 
     private static int findDifficultyCount(JsonNode diffArray, String levelCode) {

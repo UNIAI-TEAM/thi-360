@@ -77,6 +77,33 @@ public interface PublishedExamPort {
     }
 
     /**
+     * Batch-resolves the frozen {@code buildMode} ({@code STANDARD} or {@code REVIEW}) of exam versions,
+     * preferring the requested {@code versionNo > 0} and falling back to the exam's serving version / exam build mode.
+     * Unknown exams are omitted from the returned map.
+     */
+    default Map<VersionKey, String> loadBuildModes(Collection<VersionKey> keys) {
+        if (keys == null || keys.isEmpty()) {
+            return Map.of();
+        }
+        Map<VersionKey, String> resolved = new LinkedHashMap<>();
+        for (VersionKey key : keys) {
+            if (key == null || key.examId() == null || resolved.containsKey(key)) {
+                continue;
+            }
+            Optional<PublishedVersion> versionOpt = key.versionNo() > 0
+                    ? loadVersion(key.examId(), key.versionNo())
+                    : Optional.empty();
+            PublishedVersion version = versionOpt
+                    .or(() -> findServing(key.examId()).map(ServingExam::version))
+                    .orElse(null);
+            if (version != null && version.buildMode() != null && !version.buildMode().isBlank()) {
+                resolved.put(key, version.buildMode());
+            }
+        }
+        return resolved;
+    }
+
+    /**
      * The scoring sheet frozen with a version (UNI-3061): the effective rule of every block id of the snapshot and the
      * exam-level rounding and bands. Empty when the exam has no such version. A block absent from {@code rules} has no
      * rule (its version was published before scoring sheets and could not be converted): the caller grades it with the

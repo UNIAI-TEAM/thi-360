@@ -88,9 +88,56 @@ class EntitlementLearningProviderIT extends EntitlementIntegrationTest {
                 .andExpect(jsonPath("$.dataAvailable").value(false))
                 .andExpect(jsonPath("$.entitlements", hasSize(0)))
                 .andExpect(jsonPath("$.attempts", hasSize(0)))
-                .andExpect(jsonPath("$.assessments", hasSize(0)))
-                .andExpect(jsonPath("$.practice", hasSize(0)))
                 .andExpect(jsonPath("$.supportRequests", hasSize(0)));
+    }
+
+    /** UNI-3192 Bổ sung 1: multiple entitlements for the same exam (PURCHASE + CLASS) merge into one row. */
+    @Test
+    void learningMergesMultipleEntitlementsForSameExamIntoSingleRow() throws Exception {
+        UUID userId = account();
+        UUID sharedExam = newId();
+        UUID classId = newId();
+        UUID classEntitlementId = newId();
+
+        // 1. PURCHASE entitlement: 100 total, 2 used -> 98 left (ACTIVE)
+        GrantOrderResult.Line purchase = grant(userId, sharedExam, 100);
+        for (int i = 0; i < 2; i++) {
+            UUID att = newId();
+            port.reserve(userId, purchase.entitlementId(), att);
+            port.confirmUse(att);
+        }
+
+        // 2. CLASS entitlement on the SAME exam: 1 total, 1 used -> 0 left (EXHAUSTED)
+        try {
+            jdbc.update(
+                    """
+                    INSERT INTO commerce.entitlement (
+                        id, user_id, exam_id, source, source_ref,
+                        attempts_total, attempts_used, attempts_reserved, attempts_revoked,
+                        created_at, updated_at, version
+                    )
+                    VALUES (?, ?, ?, 'CLASS', ?, 1, 1, 0, 0, now(), now(), 0)
+                    """,
+                    classEntitlementId,
+                    userId,
+                    sharedExam,
+                    classId);
+
+            mockMvc.perform(get("/api/v1/admin/users/{id}/learning", userId)
+                            .with(asUser(Permissions.USER_LEARNING_VIEW)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.dataAvailable").value(true))
+                    .andExpect(jsonPath("$.entitlements", hasSize(1)))
+                    .andExpect(jsonPath("$.entitlements[0].examId").value(sharedExam.toString()))
+                    .andExpect(jsonPath("$.entitlements[0].attemptsTotal").value(101))
+                    .andExpect(jsonPath("$.entitlements[0].attemptsUsed").value(3))
+                    .andExpect(jsonPath("$.entitlements[0].attemptsReserved").value(0))
+                    .andExpect(jsonPath("$.entitlements[0].attemptsRevoked").value(0))
+                    .andExpect(jsonPath("$.entitlements[0].attemptsLeft").value(98))
+                    .andExpect(jsonPath("$.entitlements[0].status").value("ACTIVE"));
+        } finally {
+            jdbc.update("DELETE FROM commerce.entitlement WHERE id = ?", classEntitlementId);
+        }
     }
 
     private UUID account() {

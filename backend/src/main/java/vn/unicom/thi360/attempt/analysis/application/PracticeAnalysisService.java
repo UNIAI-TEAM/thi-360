@@ -81,6 +81,7 @@ import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.RequiredGroup;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.VersionKey;
+import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.questionbank.spi.QuestionLevelLookup;
 import vn.unicom.thi360.questionbank.spi.QuestionLevelLookup.LevelRef;
 import vn.unicom.thi360.shared.api.NotFoundException;
@@ -92,6 +93,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
     private static final int MAX_HTTP_BASIS_ITEMS = 20;
 
     private final AttemptAccessGate accessGate;
+    private final UserDirectory userDirectory;
     private final PracticeAnalysisRepository repository;
     private final CatalogLookup catalogLookup;
     private final PublishedExamPort publishedExamPort;
@@ -102,6 +104,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
 
     public PracticeAnalysisService(
             AttemptAccessGate accessGate,
+            UserDirectory userDirectory,
             PracticeAnalysisRepository repository,
             CatalogLookup catalogLookup,
             PublishedExamPort publishedExamPort,
@@ -110,6 +113,7 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
             PracticeSuggestionService suggestionService,
             Clock clock) {
         this.accessGate = Objects.requireNonNull(accessGate);
+        this.userDirectory = Objects.requireNonNull(userDirectory);
         this.repository = Objects.requireNonNull(repository);
         this.catalogLookup = Objects.requireNonNull(catalogLookup);
         this.publishedExamPort = Objects.requireNonNull(publishedExamPort);
@@ -121,6 +125,18 @@ public class PracticeAnalysisService implements PracticeAnalysisPort {
 
     public PracticeAnalysisResponse getForCurrentLearner(String kind, UUID subjectItemId, String rangeRaw) {
         UUID ownerId = accessGate.requireLearner();
+        return getForOwner(ownerId, kind, subjectItemId, rangeRaw);
+    }
+
+    public PracticeAnalysisResponse getForAdminUser(UUID userId, String kind, UUID subjectItemId, String rangeRaw) {
+        Objects.requireNonNull(userId, "userId must not be null");
+        userDirectory.findDetailById(userId)
+                .filter(u -> !u.platformAdmin() && !"PROVISIONING".equals(u.status()))
+                .orElseThrow(() -> new NotFoundException("NOT_FOUND", null));
+        return getForOwner(userId, kind, subjectItemId, rangeRaw);
+    }
+
+    private PracticeAnalysisResponse getForOwner(UUID ownerId, String kind, UUID subjectItemId, String rangeRaw) {
         AnalysisRange range = parseRange(rangeRaw);
         Instant now = Instant.now(clock);
 

@@ -3,7 +3,9 @@ package vn.unicom.thi360.commerce.entitlement.application;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import vn.unicom.thi360.commerce.entitlement.access.domain.ExamAccessState;
 import vn.unicom.thi360.commerce.entitlement.access.infrastructure.ExamAccessReadRepository;
 import vn.unicom.thi360.commerce.entitlement.access.infrastructure.ExamAccessReadRepository.ProductRef;
 import vn.unicom.thi360.commerce.entitlement.domain.Entitlement;
@@ -64,24 +67,44 @@ public class EntitlementLearningProvider implements StudentLearningProvider {
         }
 
         Map<UUID, ExamSummary> examsById = resolveExamSummaries(entitlements);
-        List<EntitlementItem> items = entitlements.stream()
-                .map(e -> {
-                    ExamSummary summary = examsById.get(e.getExamId());
-                    return new EntitlementItem(
-                            e.getId(),
-                            e.getExamId(),
-                            summary == null ? null : summary.code(),
-                            summary == null ? null : summary.name(),
-                            mapSource(e.getSource()),
-                            e.getAttemptsTotal(),
-                            e.getAttemptsUsed(),
-                            e.getAttemptsReserved(),
-                            e.getAttemptsRevoked(),
-                            e.attemptsLeft(),
-                            computeStatus(e));
-                })
-                .toList();
-        return new StudentLearningData(true, items, List.of(), List.of(), List.of(), List.of());
+        Map<UUID, List<Entitlement>> groupedByExam = new LinkedHashMap<>();
+        for (Entitlement entitlement : entitlements) {
+            groupedByExam
+                    .computeIfAbsent(entitlement.getExamId(), ignored -> new ArrayList<>())
+                    .add(entitlement);
+        }
+        List<EntitlementItem> items = new ArrayList<>(groupedByExam.size());
+        for (Map.Entry<UUID, List<Entitlement>> entry : groupedByExam.entrySet()) {
+            UUID examId = entry.getKey();
+            List<Entitlement> group = entry.getValue();
+            Entitlement first = group.getFirst();
+            int attemptsTotal = 0;
+            int attemptsUsed = 0;
+            int attemptsReserved = 0;
+            int attemptsRevoked = 0;
+            int attemptsLeft = 0;
+            for (Entitlement entitlement : group) {
+                attemptsTotal += entitlement.getAttemptsTotal();
+                attemptsUsed += entitlement.getAttemptsUsed();
+                attemptsReserved += entitlement.getAttemptsReserved();
+                attemptsRevoked += entitlement.getAttemptsRevoked();
+                attemptsLeft += Math.max(0, entitlement.attemptsLeft());
+            }
+            ExamSummary summary = examsById.get(examId);
+            items.add(new EntitlementItem(
+                    first.getId(),
+                    examId,
+                    summary == null ? null : summary.code(),
+                    summary == null ? null : summary.name(),
+                    mapSource(first.getSource()),
+                    attemptsTotal,
+                    attemptsUsed,
+                    attemptsReserved,
+                    attemptsRevoked,
+                    attemptsLeft,
+                    computeStatus(attemptsUsed, attemptsReserved, attemptsRevoked, attemptsLeft)));
+        }
+        return new StudentLearningData(true, items, List.of(), List.of());
     }
 
     private Map<UUID, ExamSummary> resolveExamSummaries(List<Entitlement> entitlements) {
@@ -153,16 +176,16 @@ public class EntitlementLearningProvider implements StudentLearningProvider {
         };
     }
 
-    private static EntitlementLearningStatus computeStatus(Entitlement entitlement) {
-        if (entitlement.attemptsLeft() > 0) {
-            return EntitlementLearningStatus.ACTIVE;
-        }
-        if (entitlement.getAttemptsReserved() > 0) {
-            return EntitlementLearningStatus.IN_USE;
-        }
-        if (entitlement.getAttemptsUsed() == 0 && entitlement.getAttemptsRevoked() > 0) {
-            return EntitlementLearningStatus.REVOKED;
-        }
-        return EntitlementLearningStatus.EXHAUSTED;
+    private static EntitlementLearningStatus computeStatus(
+            int attemptsUsed, int attemptsReserved, int attemptsRevoked, int attemptsLeft) {
+        ExamAccessState accessState = ExamAccessState.of(true, attemptsLeft, attemptsReserved > 0, false);
+        return switch (accessState) {
+            case IN_PROGRESS -> EntitlementLearningStatus.IN_USE;
+            case CAN_START -> EntitlementLearningStatus.ACTIVE;
+            case EXHAUSTED, CHECKING, NONE ->
+                    attemptsUsed == 0 && attemptsRevoked > 0
+                            ? EntitlementLearningStatus.REVOKED
+                            : EntitlementLearningStatus.EXHAUSTED;
+        };
     }
 }
