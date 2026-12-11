@@ -33,6 +33,7 @@ import vn.unicom.thi360.feature.attemptengine.SaveStatus
 import vn.unicom.thi360.feature.attemptengine.UnconfirmedCommandKind
 import vn.unicom.thi360.feature.question.model.QuestionMode
 import vn.unicom.thi360.feature.result.DurationParts
+import vn.unicom.thi360.feature.result.ResolvedScore
 import vn.unicom.thi360.feature.result.ResultFormat
 
 enum class PlayerLayout {
@@ -298,6 +299,10 @@ data class ClosedSummaryUi(
     val duration: DurationParts?,
     val answeredCount: Int,
     val totalCount: Int,
+    val resolvedScore: ResolvedScore? = null,
+    val isVact: Boolean = false,
+    val isGradingTimedOut: Boolean = false,
+    val isReloadingGrading: Boolean = false,
 )
 
 @Immutable
@@ -477,6 +482,7 @@ data class PlayerUi(
             partChoiceLoad: LoadState<PartChoiceMetadata> = LoadState.Loading,
             dismissedRefusal: CommandState.Refused? = null,
             precomputedUnitGroups: List<UnitGroup>? = null,
+            closedGrading: ClosedGradingUiState = ClosedGradingUiState(),
         ): PlayerUi {
             val attempt = state.attempt
             val surface = resolvePrimarySurface(state)
@@ -648,7 +654,7 @@ data class PlayerUi(
             }
 
             val closedSummary = if (surface == PlayerPrimarySurface.Closed) {
-                buildClosedSummary(sortedParts, attempt, state)
+                buildClosedSummary(sortedParts, attempt, state, closedGrading)
             } else {
                 null
             }
@@ -1071,6 +1077,7 @@ data class PlayerUi(
             sortedParts: List<AttemptPartStateView>,
             attempt: AttemptStateResponse?,
             state: EngineState,
+            closedGrading: ClosedGradingUiState = ClosedGradingUiState(),
         ): ClosedSummaryUi {
             var answered = 0
             var total = 0
@@ -1099,22 +1106,47 @@ data class PlayerUi(
                     }
                 }
             }
-            val submittedAt = state.closedFinishedAt
+            val gradingResult = closedGrading.result
+            val stats = gradingResult?.statistics
+            val statsTotal = stats?.totalCount ?: 0
+            if (total == 0 && statsTotal > 0) {
+                val statsBlank = stats?.blankCount ?: 0
+                total = statsTotal
+                answered = (statsTotal - statsBlank).coerceAtLeast(0)
+            }
+            val effectiveAttemptState = gradingResult?.state?.toAttemptState() ?: attempt?.state
+            val startedAt = gradingResult?.startedAt ?: attempt?.startedAt
+            val submittedAt = gradingResult?.finishedAt
+                ?: state.closedFinishedAt
                 ?: sortedParts.mapNotNull { it.closedAt }.maxOrNull()
-            val duration = ResultFormat.computeActualDuration(attempt?.startedAt, submittedAt)
+            val duration = ResultFormat.computeActualDuration(startedAt, submittedAt)
+            val resolvedScore = gradingResult?.let(ResultFormat::resolveDisplayScore)
+            val effectiveKindCode = (gradingResult?.examKindCode ?: attempt?.examKindCode)
+                ?.trim()
+                ?.takeIf(String::isNotBlank)
+            val isVact = gradingResult?.let(ResultFormat::isVact)
+                ?: (effectiveKindCode?.equals("VACT", ignoreCase = true) == true)
+            val isGradingTimedOut = closedGrading.isTimedOut &&
+                effectiveAttemptState == AttemptStateResponse.State.GRADING
             return ClosedSummaryUi(
-                examTitle = attempt?.examName?.trim().orEmpty(),
-                examKindCode = attempt?.examKindCode?.trim()?.takeIf(String::isNotBlank),
+                examTitle = gradingResult?.examName?.trim()?.takeIf(String::isNotBlank)
+                    ?: attempt?.examName?.trim().orEmpty(),
+                examKindCode = effectiveKindCode,
                 singleComponentCode = distinctComponentCodes.singleOrNull(),
-                partCode = attempt?.partCode?.trim()?.takeIf(String::isNotBlank),
-                singlePartName = sortedParts.singleOrNull()?.partName?.trim()?.takeIf(String::isNotBlank),
-                scope = attempt?.scope?.trim()?.takeIf(String::isNotBlank),
-                attemptNo = attempt?.attemptNo?.takeIf { it > 0 },
-                attemptState = attempt?.state,
+                partCode = (gradingResult?.partCode ?: attempt?.partCode)?.trim()?.takeIf(String::isNotBlank),
+                singlePartName = gradingResult?.partName?.trim()?.takeIf(String::isNotBlank)
+                    ?: sortedParts.singleOrNull()?.partName?.trim()?.takeIf(String::isNotBlank),
+                scope = (gradingResult?.scope ?: attempt?.scope)?.trim()?.takeIf(String::isNotBlank),
+                attemptNo = (gradingResult?.attemptNo ?: attempt?.attemptNo)?.takeIf { it > 0 },
+                attemptState = effectiveAttemptState,
                 submittedAt = submittedAt,
                 duration = duration,
                 answeredCount = answered,
                 totalCount = total,
+                resolvedScore = resolvedScore,
+                isVact = isVact,
+                isGradingTimedOut = isGradingTimedOut,
+                isReloadingGrading = closedGrading.isReloadingFromTimeout,
             )
         }
     }

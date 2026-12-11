@@ -76,6 +76,31 @@ struct QuestionSetView<Attachments: View>: View {
         QuestionStrings.questionRangeLabel(from: displayRange.from, to: displayRange.to, locale: locale)
     }
 
+    private var effectiveBlankNumbers: [Int] {
+        if let blankNumbers, !blankNumbers.isEmpty {
+            return blankNumbers
+        }
+        return children.map(\.displayNo)
+    }
+
+    private var stickyCandidate: StickyPassageCandidate {
+        StickyPassageCandidate(
+            setId: item.id,
+            rangeLabel: rangeBarText,
+            captionText: captionText,
+            plainExcerpt: QuestionSetPassageSummary.extractPlainExcerpt(
+                stemHtml: item.stem,
+                passageHtml: passage,
+                blankNumbers: effectiveBlankNumbers,
+                fallbackLabel: QuestionStrings.stickyPassageMediaFallback(locale: locale)
+            ),
+            stemHtml: item.stem,
+            passageHtml: passage,
+            blankNumbers: effectiveBlankNumbers,
+            richContentMode: mode.richContentMode
+        )
+    }
+
     var body: some View {
         Group {
             if isSideBySide {
@@ -93,12 +118,18 @@ struct QuestionSetView<Attachments: View>: View {
     }
 
     private var compactStackedLayout: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            passageCard(contentWidth: fixedWidth.map { max($0 - 28, 80) }, showRangeBar: false)
-            childrenStack(contentWidth: fixedWidth)
-            setSolutionBlock(contentWidth: fixedWidth.map { max($0 - 32, 80) })
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        StickyPassageCompactContainer(
+            candidate: stickyCandidate,
+            passage: {
+                passageCard(contentWidth: fixedWidth.map { max($0 - 28, 80) }, showRangeBar: false)
+            },
+            children: {
+                childrenStack(contentWidth: fixedWidth)
+            },
+            footer: {
+                setSolutionBlock(contentWidth: fixedWidth.map { max($0 - 32, 80) })
+            }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("question.\(item.id).setCompact")
         .questionProbe(id: "question.\(item.id).setCompact", label: captionText)
@@ -137,26 +168,23 @@ struct QuestionSetView<Attachments: View>: View {
     private var inlineSplitLayout: some View {
         let paneWidth = fixedWidth.map { max(($0 - 20) / 2, 240) }
 
-        return HStack(alignment: .top, spacing: 20) {
-            passageCard(
-                contentWidth: paneWidth.map { max($0 - 28, 120) },
-                showRangeBar: true
-            )
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .accessibilityIdentifier("question.\(item.id).passageScroll")
-            .questionProbe(id: "question.\(item.id).passageScroll", label: rangeBarText)
-
-            VStack(alignment: .leading, spacing: 18) {
-                childrenStack(contentWidth: paneWidth)
-                setSolutionBlock(contentWidth: paneWidth.map { max($0 - 32, 120) })
+        return StickyInlineSplitRow(
+            setId: item.id,
+            rangeBarText: rangeBarText,
+            captionText: captionText,
+            passage: {
+                passageCard(
+                    contentWidth: paneWidth.map { max($0 - 28, 120) },
+                    showRangeBar: true
+                )
+            },
+            children: {
+                VStack(alignment: .leading, spacing: 18) {
+                    childrenStack(contentWidth: paneWidth)
+                    setSolutionBlock(contentWidth: paneWidth.map { max($0 - 32, 120) })
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .accessibilityIdentifier("question.\(item.id).childrenScroll")
-            .questionProbe(id: "question.\(item.id).childrenScroll")
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("question.\(item.id).setRegularSplit")
-        .questionProbe(id: "question.\(item.id).setRegularSplit", label: captionText)
+        )
     }
 
     @ViewBuilder
@@ -199,12 +227,6 @@ struct QuestionSetView<Attachments: View>: View {
             }
 
             if !passage.isEmpty {
-                let effectiveBlankNumbers: [Int] = {
-                    if let blankNumbers, !blankNumbers.isEmpty {
-                        return blankNumbers
-                    }
-                    return children.map(\.displayNo)
-                }()
                 QuestionRichText(
                     document: RichHTMLParser.parse(passage),
                     assets: assets,
@@ -229,6 +251,7 @@ struct QuestionSetView<Attachments: View>: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("question.\(item.id).passageCard")
+        .questionProbe(id: "question.\(item.id).passageCard", label: captionText)
     }
 
     private func childrenStack(contentWidth: CGFloat?) -> some View {

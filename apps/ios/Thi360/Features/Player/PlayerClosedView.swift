@@ -1,10 +1,12 @@
 import SwiftUI
+import UIKit
 
 struct PlayerClosedView: View {
     let ui: PlayerUI
     let locale: AppLocale
     let onViewResult: () -> Void
     let onBackToMyExams: () -> Void
+    var onReloadGrading: () -> Void = {}
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
@@ -36,12 +38,35 @@ struct PlayerClosedView: View {
     }
 
     private var descriptionText: String {
+        let summary = ui.closedSummary
+        if summary?.attemptState == .GRADING {
+            if summary?.isGradingTimedOut == true {
+                return ResultStrings.text("result.grading.timeoutDescription", locale: locale)
+            }
+            return ResultStrings.text("result.grading.description", locale: locale)
+        }
+        if summary?.attemptState == .SCORED {
+            return PlayerStrings.text("attempt.closed.descriptionGraded", locale: locale)
+        }
         switch ui.closedReason {
         case .timeUp, .choiceTimeout, .notOpen:
             return PlayerStrings.text("attempt.closed.descriptionEnded", locale: locale)
         default:
             return PlayerStrings.text("attempt.closed.description", locale: locale)
         }
+    }
+
+    private var formattedScoreDisplay: (label: String, value: String, maxSuffix: String?)? {
+        guard let summary = ui.closedSummary,
+              let resolved = summary.resolvedScore
+        else {
+            return nil
+        }
+        let labelKey = summary.isVact ? "result.vact.scoreLabel" : "result.total.title"
+        let label = ResultStrings.text(labelKey, locale: locale)
+        let scoreStr = ResultFormat.formatScore(resolved.score, locale: locale)
+        let maxSuffix = resolved.max.map { "/\(ResultFormat.formatScore($0, locale: locale))" }
+        return (label, scoreStr, maxSuffix)
     }
 
     private var subtitleMetaLine: String? {
@@ -184,6 +209,21 @@ struct PlayerClosedView: View {
         }
         .accessibilityElement(children: .contain)
         .playerProbe("player.closed")
+        .onChange(of: ui.closedSummary?.attemptState) { oldState, newState in
+            guard oldState == .GRADING, let newState, newState != .GRADING else { return }
+            let statusLabel = PlayerStrings.closedStatusLabel(for: newState, locale: locale)
+            let announcement = [statusLabel, descriptionText]
+                .compactMap { $0 }
+                .filter { !$0.isEmpty }
+                .joined(separator: ". ")
+            if !announcement.isEmpty {
+                UIAccessibility.post(notification: .announcement, argument: announcement)
+            }
+        }
+        .onChange(of: ui.closedSummary?.isGradingTimedOut) { oldValue, newValue in
+            guard oldValue != true, newValue == true else { return }
+            UIAccessibility.post(notification: .announcement, argument: descriptionText)
+        }
     }
 
     private var heroBanner: some View {
@@ -216,6 +256,13 @@ struct PlayerClosedView: View {
                     .foregroundStyle(palette.textSecondaryColor)
                     .fixedSize(horizontal: false, vertical: true)
                     .playerProbe("player.closed.description", label: descriptionText)
+
+                if ui.closedSummary?.isGradingTimedOut == true {
+                    reloadGradingButton(
+                        title: ResultStrings.text("result.grading.reload", locale: locale),
+                        isReloading: ui.closedSummary?.isReloadingGrading == true
+                    )
+                }
 
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
@@ -292,11 +339,55 @@ struct PlayerClosedView: View {
         .playerProbe("player.closed.backToMyExamsButton", label: title, isButton: true)
     }
 
+    private func reloadGradingButton(title: String, isReloading: Bool) -> some View {
+        Button(action: onReloadGrading) {
+            HStack(spacing: 8) {
+                if isReloading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(palette.primaryTextColor)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(palette.primaryTextColor)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(palette.bgSurfaceColor)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(palette.primaryFillColor.opacity(0.45), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(isReloading)
+        .accessibilityLabel(title)
+        .playerProbe("player.closed.reloadButton", label: title, isButton: true, isEnabled: !isReloading)
+    }
+
     private var detailsSection: some View {
         let hasExamHeader = !ui.examTitle.isEmpty || subtitleMetaLine != nil || statusBadge != nil
         return VStack(alignment: .leading, spacing: 16) {
             if hasExamHeader {
                 examHeaderRow
+
+                Rectangle()
+                    .fill(palette.borderColor)
+                    .frame(height: 1)
+            }
+
+            if let scoreDisplay = formattedScoreDisplay {
+                scoreHighlightRow(scoreDisplay)
 
                 Rectangle()
                     .fill(palette.borderColor)
@@ -455,6 +546,38 @@ struct PlayerClosedView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .playerProbe(id, label: "\(label): \(value)")
+    }
+
+    private func scoreHighlightRow(
+        _ display: (label: String, value: String, maxSuffix: String?)
+    ) -> some View {
+        let combinedValue = display.value + (display.maxSuffix ?? "")
+        return HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(display.label)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.textMutedColor)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(display.value)
+                    .font(.title2.weight(.bold).monospacedDigit())
+                    .foregroundStyle(palette.primaryTextColor)
+                if let maxSuffix = display.maxSuffix {
+                    Text(maxSuffix)
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(palette.textMutedColor)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(palette.bgSubtleColor)
+        )
+        .accessibilityElement(children: .combine)
+        .playerProbe("player.closed.score", label: "\(display.label): \(combinedValue)")
     }
 }
 

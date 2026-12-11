@@ -18,7 +18,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -41,8 +43,12 @@ import vn.unicom.thi360.core.network.generated.model.SingleChoiceAnswer
 import vn.unicom.thi360.feature.question.model.ChoiceOptionItem
 import vn.unicom.thi360.feature.question.model.QuestionItem
 import vn.unicom.thi360.feature.question.model.QuestionMode
+import vn.unicom.thi360.feature.question.ui.QuestionSetPassageSummary
+import vn.unicom.thi360.feature.question.ui.QuestionSetStickyHost
 import vn.unicom.thi360.feature.question.ui.QuestionSetView
 import vn.unicom.thi360.feature.question.ui.QuestionTestTags
+import vn.unicom.thi360.feature.richcontent.model.RichParseOptions
+import vn.unicom.thi360.feature.richcontent.parser.RichHtmlParser
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h720dp-xhdpi")
@@ -310,5 +316,152 @@ class QuestionSetViewTest {
         }
         assertTrue("Expected blank (31) ____ in '$combinedText'", combinedText.contains("(31) ____"))
         assertTrue("Expected blank (32) ____ in '$combinedText'", combinedText.contains("(32) ____"))
+    }
+
+    @Test
+    fun narrowSingleColumnShowsStickyStripExpandsCollapsesOnKeyboardAndAvoidsDuplicateAttachments() {
+        val longPassage = (1..12).joinToString("") { idx ->
+            "<p>Đoạn dẫn thứ $idx trình bày dữ liệu nghiên cứu về năng lượng tái tạo và hiệu suất pin mặt trời.</p>"
+        }
+        val tallChildren = (1..6).map { idx ->
+            QuestionItem.SingleChoice(
+                id = "narrow-child-$idx",
+                displayNo = idx,
+                stem = "<p>Câu hỏi con số $idx dựa vào đoạn dẫn chung?</p>",
+                options = listOf(
+                    ChoiceOptionItem("n$idx-a", "<p>Phương án A câu $idx</p>"),
+                    ChoiceOptionItem("n$idx-b", "<p>Phương án B câu $idx</p>"),
+                    ChoiceOptionItem("n$idx-c", "<p>Phương án C câu $idx</p>"),
+                    ChoiceOptionItem("n$idx-d", "<p>Phương án D câu $idx</p>"),
+                ),
+            )
+        }
+        val setItem = QuestionItem.QuestionSet(
+            id = "narrow-sticky-set",
+            displayNo = 1,
+            stem = "",
+            passage = longPassage,
+            children = tallChildren,
+        )
+
+        lateinit var sheetScroll: androidx.compose.foundation.ScrollState
+        lateinit var scope: CoroutineScope
+        var imeVisible by mutableStateOf(false)
+
+        composeRule.setContent {
+            sheetScroll = rememberScrollState()
+            scope = rememberCoroutineScope()
+            QuestionTestHost {
+                QuestionSetStickyHost(
+                    modifier = Modifier
+                        .width(360.dp)
+                        .height(640.dp),
+                    imeVisibleOverride = imeVisible,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(360.dp)
+                            .height(640.dp)
+                            .verticalScroll(sheetScroll),
+                    ) {
+                        QuestionSetView(
+                            item = setItem,
+                            answers = emptyMap(),
+                            mode = QuestionMode.Answering,
+                            attachments = {
+                                Box(modifier = Modifier.height(48.dp).testTag("single_audio_player"))
+                            },
+                        )
+                        Spacer(modifier = Modifier.height(900.dp))
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        // At top of passage: sticky bar must not show
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_BAR).assertDoesNotExist()
+        assertEquals(1, composeRule.onAllNodesWithTag("single_audio_player").fetchSemanticsNodes().size)
+
+        // Scroll past the inline passage into child questions
+        val passageNode = composeRule.onNodeWithTag(QuestionTestTags.SET_PASSAGE_PANE)
+            .fetchSemanticsNode()
+        val scrollPastPassage = (passageNode.positionInWindow.y + passageNode.size.height + 60f).toInt()
+        composeRule.runOnIdle {
+            scope.launch { sheetScroll.scrollTo(scrollPastPassage) }
+        }
+        composeRule.waitForIdle()
+
+        // Collapsed sticky bar appears with label + plain excerpt
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_BAR).assertIsDisplayed()
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_TOGGLE)
+            .assertTextContains("Đoạn dẫn chung", substring = true)
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_EXCERPT, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("Đoạn dẫn thứ 1", substring = true)
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_EXPANDED_BODY).assertDoesNotExist()
+
+        // Tap to expand: shows rich passage, capped at ~50% height, and never creates a second audio player
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_TOGGLE).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_EXPANDED_BODY).assertIsDisplayed()
+        val expandedHeight = composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_EXPANDED_BODY)
+            .fetchSemanticsNode().boundsInWindow.height
+        val hostHeight = composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_BAR)
+            .fetchSemanticsNode().parent!!.boundsInWindow.height
+        assertTrue(
+            "Expanded passage height ($expandedHeight) must stay within ~55% of viewport ($hostHeight)",
+            expandedHeight <= hostHeight * 0.56f,
+        )
+        assertEquals(
+            "Audio/attachments must never be duplicated when sticky passage expands",
+            1,
+            composeRule.onAllNodesWithTag("single_audio_player").fetchSemanticsNodes().size,
+        )
+
+        // Keyboard opens -> automatically collapses expanded passage and hides excerpt
+        composeRule.runOnIdle { imeVisible = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_EXPANDED_BODY).assertDoesNotExist()
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_EXCERPT, useUnmergedTree = true).assertDoesNotExist()
+
+        // Keyboard closes -> collapsed excerpt returns
+        composeRule.runOnIdle { imeVisible = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_EXCERPT, useUnmergedTree = true).assertIsDisplayed()
+
+        // Scroll past the end of the question set -> sticky bar disappears
+        composeRule.runOnIdle {
+            scope.launch { sheetScroll.scrollTo(sheetScroll.maxValue) }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(QuestionTestTags.SET_STICKY_BAR).assertDoesNotExist()
+    }
+
+    @Test
+    fun plainExcerptExtractsFormulasBlanksAndFallsBackForMediaOnly() {
+        val docWithFormulaAndBlank = RichHtmlParser.parse(
+            """<p>Xét phản ứng <span class="math-inline">\ce{H2 + O2 -> H2O}</span> tại vị trí <span class="blank" data-blank="1"></span>.</p>""",
+            RichParseOptions(blankNumbers = listOf(31)),
+        )
+        val excerpt = QuestionSetPassageSummary.extractPlainExcerpt(
+            stemDoc = null,
+            passageDoc = docWithFormulaAndBlank,
+            blankNumbers = listOf(31),
+            fallbackLabel = "Fallback",
+        )
+        assertTrue("Expected cleaned formula in '$excerpt'", excerpt.contains("H2 + O2"))
+        assertTrue("Expected resolved blank (31) ____ in '$excerpt'", excerpt.contains("(31) ____"))
+
+        val imageOnlyDoc = RichHtmlParser.parse(
+            """<figure class="image" data-width="full" data-zoom="true"><img src="attempt-asset://00000000-0000-7000-8000-000000000010" alt=""></figure>""",
+        )
+        val fallback = QuestionSetPassageSummary.extractPlainExcerpt(
+            stemDoc = null,
+            passageDoc = imageOnlyDoc,
+            blankNumbers = emptyList(),
+            fallbackLabel = "Đoạn dẫn có công thức hoặc hình ảnh.",
+        )
+        assertEquals("Đoạn dẫn có công thức hoặc hình ảnh.", fallback)
     }
 }

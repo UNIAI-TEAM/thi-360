@@ -58,6 +58,10 @@ object QuestionTestTags {
     const val SET_TWO_COLUMN = "question_set_two_column"
     const val SET_PASSAGE_PANE = "question_set_passage_pane"
     const val SET_CHILDREN_PANE = "question_set_children_pane"
+    const val SET_STICKY_BAR = "question_set_sticky_bar"
+    const val SET_STICKY_TOGGLE = "question_set_sticky_toggle"
+    const val SET_STICKY_EXCERPT = "question_set_sticky_excerpt"
+    const val SET_STICKY_EXPANDED_BODY = "question_set_sticky_expanded_body"
 
     const val REVIEW_TABLE_STACKED = "question_review_table_stacked"
     const val REVIEW_TABLE_WIDE = "question_review_table_wide"

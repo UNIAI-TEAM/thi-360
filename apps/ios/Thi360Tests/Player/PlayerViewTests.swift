@@ -427,7 +427,7 @@ final class PlayerViewTests: XCTestCase {
         defer { viWin.isHidden = true }
         XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.backLink", in: viVC.view, window: viWin)?.label, "Bài thi của tôi")
         XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.heading", in: viVC.view, window: viWin)?.label, "Nộp bài thành công")
-        XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.description", in: viVC.view, window: viWin)?.label, "Bài làm của bạn đã được ghi nhận.")
+        XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.description", in: viVC.view, window: viWin)?.label, "Đã chấm xong, kết quả đã sẵn sàng.")
         XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.examTitle", in: viVC.view, window: viWin)?.label, "Rush B")
         XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.metaLine", in: viVC.view, window: viWin)?.label, "HSA · Toán học · Lần 1")
         XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.statusBadge", in: viVC.view, window: viWin)?.label, "Đã chấm")
@@ -445,7 +445,7 @@ final class PlayerViewTests: XCTestCase {
         defer { enWin.isHidden = true }
         XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.backLink", in: enVC.view, window: enWin)?.label, "My exams")
         XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.heading", in: enVC.view, window: enWin)?.label, "Submitted successfully")
-        XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.description", in: enVC.view, window: enWin)?.label, "Your answers have been recorded.")
+        XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.description", in: enVC.view, window: enWin)?.label, "Graded. Your result is ready.")
         XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.metaLine", in: enVC.view, window: enWin)?.label, "HSA · Mathematics · Attempt 1")
         XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.statusBadge", in: enVC.view, window: enWin)?.label, "Scored")
         XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.submittedAt", in: enVC.view, window: enWin)?.label, "Submitted at: 15:17 · 20/11/2026")
@@ -454,11 +454,16 @@ final class PlayerViewTests: XCTestCase {
         let (_, darkWidePNG) = try HostedViewInspector.renderPNG(window: enWin, size: CGSize(width: 1180, height: 820))
         XCTAssertGreaterThan(darkWidePNG.count, 2048)
 
-        var notOpenState = state
+        let (pendingNotOpenAttempt, pendingNotOpenBodies) = try PlayerTestFixtures.decodeAttemptState(variant: "closed-submitted") { json in
+            json["state"] = "PENDING_REVIEW"
+        }
+        var notOpenState = EngineState.initial(isOnline: true)
+        notOpenState.load = .loaded(value: (), stale: false)
+        notOpenState.attempt = pendingNotOpenAttempt
         notOpenState.closed = .notOpen
         notOpenState.session = .readOnly(.closed(.notOpen))
         let (notOpenWin, notOpenVC) = PlayerViewTestHost.host(
-            PlayerView(attemptId: closedAttempt.attemptId, engineState: notOpenState, bodies: closedBodies, locale: .vi),
+            PlayerView(attemptId: pendingNotOpenAttempt.attemptId, engineState: notOpenState, bodies: pendingNotOpenBodies, locale: .vi),
             size: CGSize(width: 390, height: 844),
             sizeClass: .compact,
             locale: .vi
@@ -469,6 +474,91 @@ final class PlayerViewTests: XCTestCase {
             PlayerViewTestHost.findNode(id: "player.closed.description", in: notOpenVC.view, window: notOpenWin)?.label,
             "Lượt thi này đã kết thúc và không thể chỉnh sửa câu trả lời."
         )
+    }
+
+    func testClosedScreenAutoGradingTimeoutAndResolvedScore() throws {
+        let (gradingAttempt, gradingBodies) = try PlayerTestFixtures.decodeAttemptState(variant: "closed-submitted") { json in
+            json["state"] = "GRADING"
+        }
+        var state = EngineState.initial(isOnline: true)
+        state.load = .loaded(value: (), stale: false)
+        state.attempt = gradingAttempt
+        state.closed = .submitted
+        state.session = .readOnly(.closed(.submitted))
+
+        // 1. Active GRADING state shows grading description and no reload button.
+        let (gradingWin, gradingVC) = PlayerViewTestHost.host(
+            PlayerView(
+                attemptId: gradingAttempt.attemptId,
+                engineState: state,
+                bodies: gradingBodies,
+                locale: .vi
+            ),
+            size: CGSize(width: 390, height: 844),
+            sizeClass: .compact,
+            locale: .vi
+        )
+        defer { gradingWin.isHidden = true }
+        XCTAssertEqual(
+            PlayerViewTestHost.findNode(id: "player.closed.description", in: gradingVC.view, window: gradingWin)?.label,
+            ResultStrings.text("result.grading.description", locale: .vi)
+        )
+        XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.statusBadge", in: gradingVC.view, window: gradingWin)?.label, "Đang chấm")
+        XCTAssertNil(PlayerViewTestHost.findNode(id: "player.closed.reloadButton", in: gradingVC.view, window: gradingWin))
+
+        // 2. Timed out GRADING state shows timeout description + Reload button.
+        let (timeoutWin, timeoutVC) = PlayerViewTestHost.host(
+            PlayerView(
+                attemptId: gradingAttempt.attemptId,
+                engineState: state,
+                bodies: gradingBodies,
+                locale: .en,
+                closedGrading: ClosedGradingState(result: nil, isTimedOut: true, isReloading: false)
+            ),
+            size: CGSize(width: 390, height: 844),
+            sizeClass: .compact,
+            locale: .en
+        )
+        defer { timeoutWin.isHidden = true }
+        XCTAssertEqual(
+            PlayerViewTestHost.findNode(id: "player.closed.description", in: timeoutVC.view, window: timeoutWin)?.label,
+            ResultStrings.text("result.grading.timeoutDescription", locale: .en)
+        )
+        XCTAssertEqual(
+            PlayerViewTestHost.findNode(id: "player.closed.reloadButton", in: timeoutVC.view, window: timeoutWin)?.label,
+            ResultStrings.text("result.grading.reload", locale: .en)
+        )
+
+        // 3. Polled SCORED result updates badge, description, and shows resolved score.
+        let scoredResult = try ResultTestFixtures.decodeResult(variant: "grading") { json in
+            json["state"] = "SCORED"
+            json["regrading"] = false
+            json["displayScore"] = 4.5
+            json["rawScore"] = 4.5
+            json["scaleMax"] = 5.0
+            json["rawMaxScore"] = 5.0
+        }
+        let (scoredWin, scoredVC) = PlayerViewTestHost.host(
+            PlayerView(
+                attemptId: gradingAttempt.attemptId,
+                engineState: state,
+                bodies: gradingBodies,
+                locale: .vi,
+                closedGrading: ClosedGradingState(result: scoredResult, isTimedOut: false, isReloading: false)
+            ),
+            size: CGSize(width: 390, height: 844),
+            sizeClass: .compact,
+            locale: .vi
+        )
+        defer { scoredWin.isHidden = true }
+        XCTAssertEqual(PlayerViewTestHost.findNode(id: "player.closed.statusBadge", in: scoredVC.view, window: scoredWin)?.label, "Đã chấm")
+        XCTAssertEqual(
+            PlayerViewTestHost.findNode(id: "player.closed.description", in: scoredVC.view, window: scoredWin)?.label,
+            "Đã chấm xong, kết quả đã sẵn sàng."
+        )
+        let scoreLabel = PlayerViewTestHost.findNode(id: "player.closed.score", in: scoredVC.view, window: scoredWin)?.label ?? ""
+        XCTAssertTrue(scoreLabel.contains("4,5/5"), "Expected formatted score 4,5/5, got: \(scoreLabel)")
+        XCTAssertNil(PlayerViewTestHost.findNode(id: "player.closed.reloadButton", in: scoredVC.view, window: scoredWin))
     }
 
     func testClosedScreenPartialAnswersSkippedPartAndComponentCodeMeta() throws {

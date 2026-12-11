@@ -238,6 +238,10 @@ struct ClosedSummaryUI: Equatable, Sendable {
     let finishedAt: Date?
     let answeredCount: Int
     let totalCount: Int
+    let resolvedScore: ResolvedDisplayScore?
+    let isVact: Bool
+    let isGradingTimedOut: Bool
+    let isReloadingGrading: Bool
 }
 
 struct ChoicePanelUI: Equatable, Sendable {
@@ -333,7 +337,8 @@ struct PlayerUI: Equatable, Sendable {
         local: PlayerLocalUI,
         bodies: [ItemID: AttemptQuestionBodyValue] = [:],
         partChoiceLoad: LoadState<PartChoiceMetadata> = .loading,
-        dismissedRefusalCode: String? = nil
+        dismissedRefusalCode: String? = nil,
+        closedGrading: ClosedGradingState = ClosedGradingState()
     ) -> PlayerUI {
         let attempt = state.attempt
         let surface = resolvePrimarySurface(state)
@@ -664,7 +669,8 @@ struct PlayerUI: Equatable, Sendable {
                     sortedParts: sortedParts,
                     attempt: $0,
                     state: state,
-                    bodies: bodies
+                    bodies: bodies,
+                    closedGrading: closedGrading
                 )
             }
         } else {
@@ -1139,7 +1145,8 @@ struct PlayerUI: Equatable, Sendable {
         sortedParts: [Components.Schemas.AttemptPartStateView],
         attempt: Components.Schemas.AttemptStateResponse,
         state: EngineState,
-        bodies: [ItemID: AttemptQuestionBodyValue]
+        bodies: [ItemID: AttemptQuestionBodyValue],
+        closedGrading: ClosedGradingState
     ) -> ClosedSummaryUI {
         var answered = 0
         var total = 0
@@ -1165,22 +1172,38 @@ struct PlayerUI: Equatable, Sendable {
             }
         }
 
+        let polledResult = closedGrading.result
+        if total == 0, let stats = polledResult?.statistics, stats.totalCount > 0 {
+            total = stats.totalCount
+            answered = max(0, stats.totalCount - stats.blankCount)
+        }
+
         let latestPartClosedAt = sortedParts.compactMap(\.closedAt).max()
-        let resolvedFinishedAt = state.finishedAt ?? latestPartClosedAt
+        let resolvedStartedAt = polledResult?.startedAt ?? attempt.startedAt
+        let resolvedFinishedAt = polledResult?.finishedAt ?? state.finishedAt ?? latestPartClosedAt
+        let resolvedAttemptState = polledResult?.state.asAttemptStatePayload ?? attempt.state
+        let resolvedScore = polledResult.flatMap(ResultFormat.resolveDisplayScore(for:))
+        let isVact = polledResult?.isVact ?? (trimmedNonEmpty(attempt.examKindCode)?.uppercased() == "VACT")
+        let isGradingTimedOut = resolvedAttemptState == .GRADING && closedGrading.isTimedOut
+        let isReloadingGrading = isGradingTimedOut && closedGrading.isReloading
         let singlePartName = sortedParts.count == 1 ? trimmedNonEmpty(sortedParts[0].partName) : nil
 
         return ClosedSummaryUI(
-            examKindCode: trimmedNonEmpty(attempt.examKindCode),
+            examKindCode: trimmedNonEmpty(attempt.examKindCode) ?? polledResult?.examKindCode,
             singleComponentCode: distinctComponentCodes.count == 1 ? distinctComponentCodes.first : nil,
             scope: trimmedNonEmpty(attempt.scope),
-            partCode: trimmedNonEmpty(attempt.partCode),
-            singlePartName: singlePartName,
-            attemptNo: attempt.attemptNo.map(Int.init),
-            attemptState: attempt.state,
-            startedAt: attempt.startedAt,
+            partCode: trimmedNonEmpty(attempt.partCode) ?? polledResult?.partCode,
+            singlePartName: singlePartName ?? polledResult?.partName,
+            attemptNo: attempt.attemptNo.map(Int.init) ?? polledResult?.attemptNo,
+            attemptState: resolvedAttemptState,
+            startedAt: resolvedStartedAt,
             finishedAt: resolvedFinishedAt,
             answeredCount: answered,
-            totalCount: total
+            totalCount: total,
+            resolvedScore: resolvedScore,
+            isVact: isVact,
+            isGradingTimedOut: isGradingTimedOut,
+            isReloadingGrading: isReloadingGrading
         )
     }
 

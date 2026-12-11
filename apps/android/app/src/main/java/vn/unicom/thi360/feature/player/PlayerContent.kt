@@ -59,6 +59,7 @@ import vn.unicom.thi360.feature.attemptengine.ItemId
 import vn.unicom.thi360.feature.attemptengine.PartId
 import vn.unicom.thi360.feature.question.model.QuestionItem
 import vn.unicom.thi360.feature.question.model.QuestionMode
+import vn.unicom.thi360.feature.question.ui.QuestionSetStickyHost
 import vn.unicom.thi360.feature.question.ui.QuestionSetView
 import vn.unicom.thi360.feature.question.ui.QuestionView
 import vn.unicom.thi360.feature.result.ResultFormat
@@ -291,17 +292,18 @@ internal fun PlayerContent(
 
     val answers = answersSnapshot.answers
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier
-            .fillMaxSize()
-            .testTag(PlayerTestTags.CONTENT_LIST),
-        contentPadding = PaddingValues(
-            horizontal = if (ui.layout == PlayerLayout.Wide) 16.dp else 12.dp,
-            vertical = 16.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    QuestionSetStickyHost(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(PlayerTestTags.CONTENT_LIST),
+            contentPadding = PaddingValues(
+                horizontal = if (ui.layout == PlayerLayout.Wide) 16.dp else 12.dp,
+                vertical = 16.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         items(
             items = rows,
             key = { it.rowKey },
@@ -370,6 +372,7 @@ internal fun PlayerContent(
                 }
             }
         }
+    }
     }
 }
 

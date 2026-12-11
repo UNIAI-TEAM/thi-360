@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import vn.unicom.thi360.core.network.generated.model.AttemptDisplaySegmentView
 import vn.unicom.thi360.core.network.generated.model.AttemptItemView
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
+import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.network.generated.model.Cloze
 import vn.unicom.thi360.core.network.generated.model.ClozeAnswer
@@ -42,6 +43,7 @@ import vn.unicom.thi360.feature.attemptengine.LocalAnswer
 import vn.unicom.thi360.feature.attemptengine.SaveStatus
 import vn.unicom.thi360.feature.attemptengine.UnsavedReason
 import vn.unicom.thi360.feature.question.ui.QuestionTestTags
+import vn.unicom.thi360.feature.result.PollPhase
 import vn.unicom.thi360.shell.ShellTestTags
 
 @RunWith(RobolectricTestRunner::class)
@@ -133,7 +135,7 @@ class PlayerScreenTest {
         composeRule.runOnIdle { reason = AttemptClosedReason.Submitted }
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_HEADING).assertTextContains("Nộp bài thành công")
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_SUBTITLE)
-            .assertTextContains("Bài làm của bạn đã được ghi nhận.")
+            .assertTextContains("Bài làm đã được ghi nhận. Hệ thống đang tính điểm, màn hình sẽ tự cập nhật.")
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_EXAM_TITLE)
             .assertTextContains("HSA theo phần Toán (thu nhỏ)")
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_EXAM_META)
@@ -190,6 +192,8 @@ class PlayerScreenTest {
         }
 
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_HEADING).assertTextContains("Nộp bài thành công")
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_SUBTITLE)
+            .assertTextContains("Đã chấm xong, kết quả đã sẵn sàng.")
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_STATUS_BADGE).assertTextContains("Đã chấm")
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_STAT_SUBMITTED_AT)
             .assertTextContains("15:17 · 07/12/2026", substring = true)
@@ -201,7 +205,7 @@ class PlayerScreenTest {
         composeRule.runOnIdle { locale = AppLocale.EN }
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_HEADING).assertTextContains("Submitted successfully")
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_SUBTITLE)
-            .assertTextContains("Your answers have been recorded.")
+            .assertTextContains("Graded. Your result is ready.")
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_EXAM_META)
             .assertTextContains("HSA · Mathematics · Attempt 1")
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_STATUS_BADGE).assertTextContains("Scored")
@@ -211,6 +215,81 @@ class PlayerScreenTest {
             .assertTextContains("7 min", substring = true)
         composeRule.onNodeWithTag(PlayerTestTags.CLOSED_STAT_ANSWERED)
             .assertTextContains("1/5 questions", substring = true)
+    }
+
+    @Test
+    fun closedScreenUpdatesFromGradingToScoredAndHandlesTimeoutReload() {
+        val gradingAttempt = PlayerTestFixtures.attemptState("closed-submitted")
+        var closedGrading by mutableStateOf(ClosedGradingUiState(pollPhase = PollPhase.Polling(120_000L)))
+        var locale by mutableStateOf(AppLocale.VI)
+        var reloadClicks = 0
+
+        composeRule.setContent {
+            PlayerTestTheme(locale = locale) {
+                PlayerScreen(
+                    attemptId = gradingAttempt.attemptId.toString(),
+                    engineState = EngineState(
+                        load = LoadState.Loaded(Unit),
+                        attempt = gradingAttempt,
+                        closed = AttemptClosedReason.Submitted,
+                    ),
+                    localUi = PlayerLocalUi(),
+                    closedGrading = closedGrading,
+                    onReloadGrading = { reloadClicks += 1 },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_STATUS_BADGE).assertTextContains("Đang chấm")
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_SUBTITLE)
+            .assertTextContains("Bài làm đã được ghi nhận. Hệ thống đang tính điểm, màn hình sẽ tự cập nhật.")
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_RELOAD_GRADING).assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            closedGrading = ClosedGradingUiState(pollPhase = PollPhase.TimedOut)
+        }
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_SUBTITLE)
+            .assertTextContains("Quá trình chấm mất nhiều thời gian hơn dự kiến.", substring = true)
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_RELOAD_GRADING)
+            .assertIsDisplayed()
+            .assertTextContains("Tải lại")
+            .performClick()
+        assertEquals(1, reloadClicks)
+
+        composeRule.runOnIdle { locale = AppLocale.EN }
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_SUBTITLE)
+            .assertTextContains("Scoring is taking longer than expected.", substring = true)
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_RELOAD_GRADING).assertTextContains("Reload")
+
+        val scoredResult = AttemptResultResponse(
+            attemptId = gradingAttempt.attemptId,
+            examId = gradingAttempt.examId!!,
+            examVersionNo = 1,
+            examName = gradingAttempt.examName ?: "HSA",
+            examKindCode = "HSA",
+            scope = "PART",
+            attemptNo = 1,
+            state = AttemptResultResponse.State.SCORED,
+            regrading = false,
+            startedAt = OffsetDateTime.parse("2026-12-07T08:10:00Z"),
+            finishedAt = OffsetDateTime.parse("2026-12-07T08:17:00Z"),
+            displayScore = BigDecimal("4.5"),
+            rawScore = BigDecimal("4.5"),
+            scaleMax = BigDecimal("5"),
+            rawMaxScore = BigDecimal("5"),
+            reviewAvailable = true,
+        )
+        composeRule.runOnIdle {
+            locale = AppLocale.VI
+            closedGrading = ClosedGradingUiState(result = scoredResult, pollPhase = PollPhase.Idle)
+        }
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_STATUS_BADGE).assertTextContains("Đã chấm")
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_SUBTITLE)
+            .assertTextContains("Đã chấm xong, kết quả đã sẵn sàng.")
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_SCORE)
+            .assertIsDisplayed()
+            .assertTextContains("4,5", substring = true)
+        composeRule.onNodeWithTag(PlayerTestTags.CLOSED_RELOAD_GRADING).assertDoesNotExist()
     }
 
     @Test

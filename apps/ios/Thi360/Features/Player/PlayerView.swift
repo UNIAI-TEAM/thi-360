@@ -60,6 +60,7 @@ struct PlayerHostView: View {
     let busyNoticeDelay: Duration
     let idiomOverride: UIUserInterfaceIdiom?
     let managesScenePhase: Bool
+    let resultRepository: ResultRepository?
     let onCloseAttempt: () -> Void
     let onBackToMyExams: () -> Void
     let onViewResult: () -> Void
@@ -69,6 +70,7 @@ struct PlayerHostView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.playerAttachmentHost) private var attachmentHost
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.sessionStore) private var sessionStore
 
     @SceneStorage("player.localUI.v1") private var storedLocalUIJSON: String = ""
     @SceneStorage("player.localUI.attemptId.v1") private var storedLocalUIAttemptId: String = ""
@@ -81,6 +83,7 @@ struct PlayerHostView: View {
     @State private var scrollRequest: ScrollToItemRequest?
     @State private var startContext: StartContext?
     @State private var eventObserver = PlayerEventObserver()
+    @State private var closedGradingVM: ClosedGradingViewModel
 
     init(
         attemptId: String,
@@ -96,6 +99,8 @@ struct PlayerHostView: View {
         busyNoticeDelay: Duration = GenerationPanel.defaultBusyNoticeDelay,
         idiomOverride: UIUserInterfaceIdiom? = nil,
         managesScenePhase: Bool = true,
+        resultRepository: ResultRepository? = nil,
+        gradingPollerFactory: (@Sendable () -> GradingPoller)? = nil,
         onCloseAttempt: @escaping () -> Void,
         onBackToMyExams: @escaping () -> Void,
         onViewResult: @escaping () -> Void,
@@ -115,6 +120,12 @@ struct PlayerHostView: View {
         self.busyNoticeDelay = busyNoticeDelay
         self.idiomOverride = idiomOverride
         self.managesScenePhase = managesScenePhase
+        self.resultRepository = resultRepository
+        self._closedGradingVM = State(
+            initialValue: ClosedGradingViewModel(
+                pollerFactory: gradingPollerFactory ?? { GradingPoller() }
+            )
+        )
         self.onCloseAttempt = onCloseAttempt
         self.onBackToMyExams = onBackToMyExams
         self.onViewResult = onViewResult
@@ -146,6 +157,39 @@ struct PlayerHostView: View {
         return nil
     }
 
+    private var isClosedSurface: Bool {
+        guard let attempt = engine.state.attempt else { return false }
+        if attempt.state == .STARTING || attempt.state == .ABORTED {
+            return false
+        }
+        return engine.state.closed != nil || PartSelection.closedAttemptStates.contains(attempt.state)
+    }
+
+    private func resolveClosedGradingRepository() -> ResultRepository? {
+        if let resultRepository {
+            return resultRepository
+        }
+        guard let sessionStore else { return nil }
+        return ResultRepositoryRegistry.shared.repository(
+            sessionStore: sessionStore,
+            catalogOptionsCache: nil
+        )
+    }
+
+    private func syncClosedGrading() {
+        let repo = resolveClosedGradingRepository()
+        let fetchResult: (@Sendable (String) async throws -> AttemptResult)? = repo.map { repository in
+            { id in try await repository.result(attemptId: id) }
+        }
+        closedGradingVM.sync(
+            attemptId: attemptId,
+            isClosed: isClosedSurface,
+            attemptState: engine.state.attempt?.state,
+            isSceneActive: scenePhase == .active,
+            fetchResult: fetchResult
+        )
+    }
+
     var body: some View {
         let bodies = bodyStore.bodies(for: attemptId)
 
@@ -166,11 +210,13 @@ struct PlayerHostView: View {
             formulaEngine: formulaEngine,
             busyNoticeDelay: busyNoticeDelay,
             idiomOverride: idiomOverride,
+            closedGrading: closedGradingVM.state,
             onRetryLoad: { engine.refresh() },
             onWaitingReady: { engine.refresh() },
             onCloseAttempt: onCloseAttempt,
             onBackToMyExams: onBackToMyExams,
             onViewResult: onViewResult,
+            onReloadGrading: { closedGradingVM.reloadFromTimeout() },
             onReplaceAttempt: onReplaceAttempt,
             onOpenPrepare: onOpenPrepare,
             onToggleCollapse: {
@@ -281,9 +327,11 @@ struct PlayerHostView: View {
         .onAppear {
             restoreLocalUIIfNeeded()
             bindEventObserver()
+            syncClosedGrading()
         }
         .onDisappear {
             eventObserver.stop()
+            closedGradingVM.stop()
         }
         .onChange(of: attemptId) { _, _ in
             hasLoadedLocalUI = false
@@ -292,6 +340,13 @@ struct PlayerHostView: View {
             dismissedRefusalCode = nil
             scrollRequest = nil
             bindEventObserver()
+            syncClosedGrading()
+        }
+        .onChange(of: isClosedSurface) { _, _ in
+            syncClosedGrading()
+        }
+        .onChange(of: engine.state.attempt?.state) { _, _ in
+            syncClosedGrading()
         }
         .onChange(of: horizontalSizeClass) { _, newSizeClass in
             if newSizeClass == .regular && localUI.gridOpen {
@@ -321,6 +376,7 @@ struct PlayerHostView: View {
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
+            closedGradingVM.handleSceneActiveChanged(newPhase == .active)
             guard managesScenePhase else { return }
             switch newPhase {
             case .background, .inactive:
@@ -406,11 +462,13 @@ struct PlayerView: View {
     let formulaEngine: any FormulaEngine
     let busyNoticeDelay: Duration
     let idiomOverride: UIUserInterfaceIdiom?
+    let closedGrading: ClosedGradingState
     let onRetryLoad: () -> Void
     let onWaitingReady: () -> Void
     let onCloseAttempt: () -> Void
     let onBackToMyExams: () -> Void
     let onViewResult: () -> Void
+    let onReloadGrading: () -> Void
     let onReplaceAttempt: (String) -> Void
     let onOpenPrepare: (String) -> Void
     let onToggleCollapse: () -> Void
@@ -457,11 +515,13 @@ struct PlayerView: View {
         formulaEngine: any FormulaEngine = SwaTexFormulaEngine.shared,
         busyNoticeDelay: Duration = GenerationPanel.defaultBusyNoticeDelay,
         idiomOverride: UIUserInterfaceIdiom? = nil,
+        closedGrading: ClosedGradingState = ClosedGradingState(),
         onRetryLoad: @escaping () -> Void = {},
         onWaitingReady: @escaping () -> Void = {},
         onCloseAttempt: @escaping () -> Void = {},
         onBackToMyExams: @escaping () -> Void = {},
         onViewResult: @escaping () -> Void = {},
+        onReloadGrading: @escaping () -> Void = {},
         onReplaceAttempt: @escaping (String) -> Void = { _ in },
         onOpenPrepare: @escaping (String) -> Void = { _ in },
         onToggleCollapse: @escaping () -> Void = {},
@@ -502,11 +562,13 @@ struct PlayerView: View {
         self.formulaEngine = formulaEngine
         self.busyNoticeDelay = busyNoticeDelay
         self.idiomOverride = idiomOverride
+        self.closedGrading = closedGrading
         self.onRetryLoad = onRetryLoad
         self.onWaitingReady = onWaitingReady
         self.onCloseAttempt = onCloseAttempt
         self.onBackToMyExams = onBackToMyExams
         self.onViewResult = onViewResult
+        self.onReloadGrading = onReloadGrading
         self.onReplaceAttempt = onReplaceAttempt
         self.onOpenPrepare = onOpenPrepare
         self.onToggleCollapse = onToggleCollapse
@@ -547,7 +609,8 @@ struct PlayerView: View {
             local: localUI,
             bodies: bodies,
             partChoiceLoad: partChoiceLoad,
-            dismissedRefusalCode: dismissedRefusalCode
+            dismissedRefusalCode: dismissedRefusalCode,
+            closedGrading: closedGrading
         )
 
         GeometryReader { proxy in
@@ -818,7 +881,8 @@ struct PlayerView: View {
             ui: ui,
             locale: locale,
             onViewResult: onViewResult,
-            onBackToMyExams: onBackToMyExams
+            onBackToMyExams: onBackToMyExams,
+            onReloadGrading: onReloadGrading
         )
     }
 

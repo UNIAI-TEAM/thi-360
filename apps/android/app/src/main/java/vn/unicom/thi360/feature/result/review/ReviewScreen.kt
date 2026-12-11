@@ -97,6 +97,7 @@ import vn.unicom.thi360.feature.ai.LocalAiRepositoryOverride
 import vn.unicom.thi360.feature.question.model.ItemOutcome
 import vn.unicom.thi360.feature.question.model.QuestionItem
 import vn.unicom.thi360.feature.question.ui.LocalQuestionAfterSolution
+import vn.unicom.thi360.feature.question.ui.QuestionSetStickyHost
 import vn.unicom.thi360.feature.question.ui.QuestionSetView
 import vn.unicom.thi360.feature.question.ui.QuestionView
 import vn.unicom.thi360.feature.result.ResultClickGuard
@@ -1053,12 +1054,15 @@ private fun ReviewQuestionList(
     val colors = Thi360Theme.colors
     val currentLabel = stringResource(R.string.review_nav_currentItem)
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier.testTag(ReviewTestTags.QUESTION_LIST),
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    QuestionSetStickyHost(modifier = modifier) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(ReviewTestTags.QUESTION_LIST),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         itemsIndexed(groups, key = { _, group -> group.id }) { index, group ->
             val isActive = index == activeGroupIndex
             val cardBorderColor by animateColorAsState(
@@ -1133,6 +1137,7 @@ private fun ReviewQuestionList(
                 }
             }
         }
+    }
     }
 }
 

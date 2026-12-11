@@ -538,13 +538,18 @@ struct ReviewView: View {
             VStack(spacing: 0) {
                 narrowPaletteBar(groups: groups, scrollProxy: proxy)
 
-                ScrollView {
-                    questionGroupsList(groups: groups, cardInnerWidth: cardInnerWidth)
-                        .padding(16)
-                }
-                .accessibilityIdentifier("review.questions.scroll")
-                .task(id: viewModel.pendingScrollGroupId) {
-                    await scrollToPendingGroup(proxy: proxy)
+                QuestionSetStickyHost(
+                    assets: viewModel.assetSource,
+                    locale: locale
+                ) {
+                    ScrollView {
+                        questionGroupsList(groups: groups, cardInnerWidth: cardInnerWidth)
+                            .padding(16)
+                    }
+                    .accessibilityIdentifier("review.questions.scroll")
+                    .task(id: viewModel.pendingScrollGroupId) {
+                        await scrollToPendingGroup(proxy: proxy)
+                    }
                 }
             }
             .accessibilityIdentifier("review.layout.narrow")
@@ -566,14 +571,19 @@ struct ReviewView: View {
                     .frame(width: sidebarWidth)
                     .frame(maxHeight: .infinity, alignment: .top)
 
-                ScrollView {
-                    questionGroupsList(groups: groups, cardInnerWidth: cardInnerWidth)
-                        .padding(.bottom, 20)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .accessibilityIdentifier("review.questions.scroll")
-                .task(id: viewModel.pendingScrollGroupId) {
-                    await scrollToPendingGroup(proxy: proxy)
+                QuestionSetStickyHost(
+                    assets: viewModel.assetSource,
+                    locale: locale
+                ) {
+                    ScrollView {
+                        questionGroupsList(groups: groups, cardInnerWidth: cardInnerWidth)
+                            .padding(.bottom, 20)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .accessibilityIdentifier("review.questions.scroll")
+                    .task(id: viewModel.pendingScrollGroupId) {
+                        await scrollToPendingGroup(proxy: proxy)
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -1034,101 +1044,209 @@ struct ReviewView: View {
             to: displayRange.to,
             locale: locale
         )
-        let passageWidth = max(cardInnerWidth - 28, 80)
+        let rangeBarText = QuestionStrings.questionRangeLabel(
+            from: displayRange.from,
+            to: displayRange.to,
+            locale: locale
+        )
         let effectiveBlankNumbers: [Int] = {
             if let blankNumbers = group.blankNumbers, !blankNumbers.isEmpty {
                 return blankNumbers
             }
             return children.map(\.displayNo)
         }()
+        let useSideBySide = cardInnerWidth >= 620
+        let paneWidth = max((cardInnerWidth - 20) / 2, 240)
+        let stickyCandidate = StickyPassageCandidate(
+            setId: group.item.id,
+            rangeLabel: rangeBarText,
+            captionText: captionText,
+            plainExcerpt: QuestionSetPassageSummary.extractPlainExcerpt(
+                stemHtml: group.item.stem,
+                passageHtml: passage,
+                blankNumbers: effectiveBlankNumbers,
+                fallbackLabel: QuestionStrings.stickyPassageMediaFallback(locale: locale)
+            ),
+            stemHtml: group.item.stem,
+            passageHtml: passage,
+            blankNumbers: effectiveBlankNumbers,
+            richContentMode: group.mode.richContentMode
+        )
 
         return Group {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(captionText)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(palette.primaryTextColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("question.\(group.item.id).passageCaption")
-
-                    if let stem = group.item.stem, !stem.isEmpty {
-                        QuestionRichText(
-                            document: RichHTMLParser.parse(stem),
-                            assets: viewModel.assetSource,
-                            mode: group.mode.richContentMode,
-                            locale: locale,
-                            fixedWidth: passageWidth
+            if useSideBySide {
+                StickyInlineSplitRow(
+                    setId: group.item.id,
+                    rangeBarText: rangeBarText,
+                    captionText: captionText,
+                    passage: {
+                        reviewSetPassageCard(
+                            group: group,
+                            passage: passage,
+                            captionText: captionText,
+                            rangeBarText: rangeBarText,
+                            effectiveBlankNumbers: effectiveBlankNumbers,
+                            contentWidth: max(paneWidth - 28, 120),
+                            showRangeBar: true
                         )
+                    },
+                    children: {
+                        VStack(alignment: .leading, spacing: 18) {
+                            reviewSetChildrenStack(
+                                group: group,
+                                children: children,
+                                contentWidth: paneWidth
+                            )
+                            reviewSetSolutionBlock(group: group, contentWidth: paneWidth)
+                        }
                     }
-
-                    if !passage.isEmpty {
-                        QuestionRichText(
-                            document: RichHTMLParser.parse(passage),
-                            assets: viewModel.assetSource,
-                            mode: group.mode.richContentMode,
-                            blankNumbers: effectiveBlankNumbers,
-                            locale: locale,
-                            fixedWidth: passageWidth
-                        )
-                        .accessibilityIdentifier("question.\(group.item.id).passageBody")
-                    }
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(palette.bgSubtleColor)
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(palette.borderColor, lineWidth: 1)
+            } else {
+                StickyPassageCompactContainer(
+                    candidate: stickyCandidate,
+                    passage: {
+                        reviewSetPassageCard(
+                            group: group,
+                            passage: passage,
+                            captionText: captionText,
+                            rangeBarText: rangeBarText,
+                            effectiveBlankNumbers: effectiveBlankNumbers,
+                            contentWidth: max(cardInnerWidth - 28, 80),
+                            showRangeBar: false
+                        )
+                    },
+                    children: {
+                        reviewSetChildrenStack(
+                            group: group,
+                            children: children,
+                            contentWidth: cardInnerWidth
+                        )
+                    },
+                    footer: {
+                        reviewSetSolutionBlock(group: group, contentWidth: cardInnerWidth)
+                    }
                 )
                 .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("question.\(group.item.id).passageCard")
-
-                VStack(alignment: .leading, spacing: 20) {
-                    ForEach(children) { child in
-                        let childReview = group.mode.reviewData?.childReview(for: child.id) ?? ItemReview()
-                        VStack(alignment: .leading, spacing: 12) {
-                            QuestionView(
-                                item: child,
-                                answer: group.childAnswers[child.id],
-                                answers: group.childAnswers,
-                                mode: .review(childReview),
-                                assets: viewModel.assetSource,
-                                locale: locale,
-                                fixedWidth: cardInnerWidth
-                            )
-                            .environment(\.horizontalSizeClass, .compact)
-
-                            reviewAiExplanationSection(
-                                for: child,
-                                outcome: childReview.outcome,
-                                availableWidth: cardInnerWidth
-                            )
-                        }
-                        .id(child.id)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if let solutionHtml = group.mode.reviewData?.visibleSolutionHtml {
-                    SolutionBlockView(
-                        html: solutionHtml,
-                        assets: viewModel.assetSource,
-                        formulaEngine: SwaTexFormulaEngine.shared,
-                        locale: locale,
-                        fixedWidth: max(cardInnerWidth - 32, 80)
-                    )
-                }
+                .accessibilityIdentifier("question.\(group.item.id).setCompact")
+                .questionProbe(id: "question.\(group.item.id).setCompact", label: captionText)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("question.\(group.item.id).setCompact")
-            .questionProbe(id: "question.\(group.item.id).setCompact", label: captionText)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("question.\(group.item.id).setContainer")
+    }
+
+    private func reviewSetPassageCard(
+        group: ReviewGroup,
+        passage: String,
+        captionText: String,
+        rangeBarText: String,
+        effectiveBlankNumbers: [Int],
+        contentWidth: CGFloat,
+        showRangeBar: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if showRangeBar {
+                HStack(spacing: 8) {
+                    Text(rangeBarText)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(palette.primaryTextColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(palette.primaryContainerColor))
+                        .accessibilityIdentifier("question.\(group.item.id).rangeBar")
+
+                    Text(captionText)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.textSecondaryColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Text(captionText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.primaryTextColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("question.\(group.item.id).passageCaption")
+            }
+
+            if let stem = group.item.stem, !stem.isEmpty {
+                QuestionRichText(
+                    document: RichHTMLParser.parse(stem),
+                    assets: viewModel.assetSource,
+                    mode: group.mode.richContentMode,
+                    locale: locale,
+                    fixedWidth: contentWidth
+                )
+            }
+
+            if !passage.isEmpty {
+                QuestionRichText(
+                    document: RichHTMLParser.parse(passage),
+                    assets: viewModel.assetSource,
+                    mode: group.mode.richContentMode,
+                    blankNumbers: effectiveBlankNumbers,
+                    locale: locale,
+                    fixedWidth: contentWidth
+                )
+                .accessibilityIdentifier("question.\(group.item.id).passageBody")
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(palette.bgSubtleColor)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.borderColor, lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("question.\(group.item.id).passageCard")
+    }
+
+    private func reviewSetChildrenStack(
+        group: ReviewGroup,
+        children: [QuestionItem],
+        contentWidth: CGFloat
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ForEach(children) { child in
+                let childReview = group.mode.reviewData?.childReview(for: child.id) ?? ItemReview()
+                VStack(alignment: .leading, spacing: 12) {
+                    QuestionView(
+                        item: child,
+                        answer: group.childAnswers[child.id],
+                        answers: group.childAnswers,
+                        mode: .review(childReview),
+                        assets: viewModel.assetSource,
+                        locale: locale,
+                        fixedWidth: contentWidth
+                    )
+                    .environment(\.horizontalSizeClass, .compact)
+
+                    reviewAiExplanationSection(
+                        for: child,
+                        outcome: childReview.outcome,
+                        availableWidth: contentWidth
+                    )
+                }
+                .id(child.id)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func reviewSetSolutionBlock(group: ReviewGroup, contentWidth: CGFloat) -> some View {
+        if let solutionHtml = group.mode.reviewData?.visibleSolutionHtml {
+            SolutionBlockView(
+                html: solutionHtml,
+                assets: viewModel.assetSource,
+                formulaEngine: SwaTexFormulaEngine.shared,
+                locale: locale,
+                fixedWidth: max(contentWidth - 32, 80)
+            )
+        }
     }
 
     @ViewBuilder

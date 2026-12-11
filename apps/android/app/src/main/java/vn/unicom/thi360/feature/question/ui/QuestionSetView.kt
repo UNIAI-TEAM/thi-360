@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,14 +82,28 @@ fun QuestionSetView(
     val fromNo = item.children.minOfOrNull { it.displayNo } ?: item.displayNo
     val toNo = item.children.maxOfOrNull { it.displayNo } ?: item.displayNo
     val blankNumbers = remember(item.blankNumbers, item.children) { item.effectiveBlankNumbers }
+    val stemDoc = remember(item.stem) {
+        if (item.stem.isNotBlank()) RichHtmlParser.parse(item.stem) else null
+    }
     val passageDoc = remember(item.passage, blankNumbers) {
         RichHtmlParser.parse(item.passage, RichParseOptions(blankNumbers = blankNumbers))
     }
+    val hasPassageContent = passageDoc.blocks.isNotEmpty() || (stemDoc != null && stemDoc.blocks.isNotEmpty())
 
     val fromFmt = OptionOrdering.formatInteger(fromNo, locale)
     val toFmt = OptionOrdering.formatInteger(toNo, locale)
     val caption = stringResource(R.string.question_setPassageCaption, fromFmt, toFmt)
     val rangeLabel = stringResource(R.string.question_rangeLabel, fromFmt, toFmt)
+    val mediaFallbackLabel = stringResource(R.string.question_stickyPassageMediaFallback)
+    val plainExcerpt = remember(stemDoc, passageDoc, blankNumbers, mediaFallbackLabel) {
+        QuestionSetPassageSummary.extractPlainExcerpt(
+            stemDoc = stemDoc,
+            passageDoc = passageDoc,
+            blankNumbers = blankNumbers,
+            fallbackLabel = mediaFallbackLabel,
+        )
+    }
+    val stickyController = LocalStickyPassageController.current
     val passageScrollState = rememberScrollState()
     val childrenScrollState = rememberScrollState()
 
@@ -102,6 +118,66 @@ fun QuestionSetView(
             .testTag(QuestionTestTags.SET_ROOT),
     ) {
         val isTwoColumn = forceTwoColumn ?: (maxWidth >= SET_TWO_COLUMN_BREAKPOINT_DP)
+        val richMode = mode.toRichContentMode()
+        val stickyEntry = remember(
+            item.id,
+            rangeLabel,
+            plainExcerpt,
+            stemDoc,
+            passageDoc,
+            blankNumbers,
+            richMode,
+            assets,
+            formulaEngine,
+        ) {
+            StickyPassageEntry(
+                setId = item.id,
+                rangeLabel = rangeLabel,
+                excerpt = plainExcerpt,
+                stemDoc = stemDoc,
+                passageDoc = passageDoc,
+                blankNumbers = blankNumbers,
+                mode = richMode,
+                assets = assets,
+                formulaEngine = formulaEngine,
+            )
+        }
+        val stickyBounds = remember(item.id) { SingleColumnStickyBounds() }
+        val thresholdPx = with(density) { 8.dp.toPx() }
+        val minChildrenVisiblePx = with(density) { 48.dp.toPx() }
+        fun syncStickyState() {
+            val ctrl = stickyController ?: return
+            if (isTwoColumn || !hasPassageContent) {
+                ctrl.remove(item.id)
+                return
+            }
+            val vpTop = ctrl.viewportTopPx
+            val vpBottom = ctrl.viewportBottomPx
+            if (vpTop.isNaN() || vpBottom.isNaN() || !stickyBounds.isReady) return
+            val passageScrolledPastTop = stickyBounds.passageBottomY <= vpTop + thresholdPx
+            val childrenStillVisible = stickyBounds.childrenBottomY > vpTop + minChildrenVisiblePx &&
+                stickyBounds.childrenTopY < vpBottom
+            ctrl.report(stickyEntry, passageScrolledPastTop && childrenStillVisible)
+        }
+
+        DisposableEffect(stickyController, item.id, isTwoColumn, hasPassageContent) {
+            if (isTwoColumn || !hasPassageContent) {
+                stickyController?.remove(item.id)
+            }
+            onDispose {
+                stickyController?.remove(item.id)
+            }
+        }
+        LaunchedEffect(
+            stickyController,
+            stickyController?.viewportTopPx,
+            stickyController?.viewportBottomPx,
+            stickyEntry,
+            isTwoColumn,
+            hasPassageContent,
+        ) {
+            syncStickyState()
+        }
         val hasBoundedHeight = constraints.hasBoundedHeight && maxHeight != Dp.Infinity
         val defaultUnboundedLimit = (screenHeightDp - 96.dp).coerceIn(240.dp, SET_UNBOUNDED_PANE_MAX_HEIGHT)
         val observedViewportLimit = if (visibleViewportHeightPx > 0) {
@@ -137,12 +213,11 @@ fun QuestionSetView(
                 fontWeight = FontWeight.SemiBold,
             )
 
-            if (item.stem.isNotBlank()) {
-                val stemDoc = remember(item.stem) { RichHtmlParser.parse(item.stem) }
+            if (stemDoc != null) {
                 RichContentView(
                     document = stemDoc,
                     assets = assets,
-                    mode = mode.toRichContentMode(),
+                    mode = richMode,
                     formulaEngine = formulaEngine,
                 )
             }
@@ -274,6 +349,10 @@ fun QuestionSetView(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                stickyBounds.passageBottomY = coords.positionInWindow().y + coords.size.height
+                                syncStickyState()
+                            }
                             .clip(passageShape)
                             .background(brand.bgSurface)
                             .border(1.dp, brand.border, passageShape)
@@ -283,7 +362,7 @@ fun QuestionSetView(
                         RichContentView(
                             document = passageDoc,
                             assets = assets,
-                            mode = mode.toRichContentMode(),
+                            mode = richMode,
                             blankNumbers = blankNumbers,
                             formulaEngine = formulaEngine,
                         )
@@ -292,6 +371,12 @@ fun QuestionSetView(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                val top = coords.positionInWindow().y
+                                stickyBounds.childrenTopY = top
+                                stickyBounds.childrenBottomY = top + coords.size.height
+                                syncStickyState()
+                            }
                             .testTag(QuestionTestTags.SET_CHILDREN_PANE),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
@@ -355,4 +440,13 @@ private fun QuestionSetChildrenList(
             )
         }
     }
+}
+
+private class SingleColumnStickyBounds {
+    var passageBottomY: Float = Float.NaN
+    var childrenTopY: Float = Float.NaN
+    var childrenBottomY: Float = Float.NaN
+
+    val isReady: Boolean
+        get() = !passageBottomY.isNaN() && !childrenTopY.isNaN() && !childrenBottomY.isNaN()
 }

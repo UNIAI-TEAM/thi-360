@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,9 +69,11 @@ import vn.unicom.thi360.R
 import vn.unicom.thi360.core.network.generated.model.AttemptStateResponse
 import vn.unicom.thi360.core.network.generated.model.ChoiceSubjectView
 import vn.unicom.thi360.core.preferences.ThemeMode
+import vn.unicom.thi360.core.theme.LocalAppLocale
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.feature.attemptengine.AttemptClosedReason
 import vn.unicom.thi360.feature.result.DurationParts
+import vn.unicom.thi360.feature.result.ResolvedScore
 import vn.unicom.thi360.feature.result.ResultFormat
 
 private val CLOSED_TIME_FORMATTER: DateTimeFormatter =
@@ -87,6 +90,7 @@ internal fun PlayerClosedScreen(
     subjectsByCode: Map<String, ChoiceSubjectView>,
     onViewResult: () -> Unit,
     onBackToMyExams: () -> Unit,
+    onReloadGrading: () -> Unit = {},
 ) {
     val colors = Thi360Theme.colors
     val statusColors = Thi360Theme.statusColors
@@ -98,11 +102,16 @@ internal fun PlayerClosedScreen(
         AttemptClosedReason.NotOpen -> R.string.attempt_closed_headingClosed
         else -> R.string.attempt_closed_heading
     }
-    val subtitleRes = when (reason) {
-        AttemptClosedReason.TimeUp,
-        AttemptClosedReason.ChoiceTimeout,
-        AttemptClosedReason.NotOpen,
-        -> R.string.attempt_closed_description
+    val attemptState = summary?.attemptState
+    val isGrading = attemptState == AttemptStateResponse.State.GRADING
+    val isGradingTimedOut = isGrading && summary.isGradingTimedOut
+    val subtitleRes = when {
+        isGrading && isGradingTimedOut -> R.string.result_grading_timeoutDescription
+        isGrading -> R.string.result_grading_description
+        attemptState == AttemptStateResponse.State.SCORED -> R.string.attempt_closed_descriptionGraded
+        reason == AttemptClosedReason.TimeUp ||
+            reason == AttemptClosedReason.ChoiceTimeout ||
+            reason == AttemptClosedReason.NotOpen -> R.string.attempt_closed_description
         else -> R.string.attempt_closed_subtitleSubmitted
     }
 
@@ -197,8 +206,13 @@ internal fun PlayerClosedScreen(
                                     ClosedHeroCopyAndActions(
                                         headingText = stringResource(headingRes),
                                         subtitleText = stringResource(subtitleRes),
+                                        resolvedScore = summary?.resolvedScore,
+                                        isVact = summary?.isVact == true,
+                                        isGradingTimedOut = isGradingTimedOut,
+                                        isReloadingGrading = summary?.isReloadingGrading == true,
                                         onViewResult = onViewResult,
                                         onBackToMyExams = onBackToMyExams,
+                                        onReloadGrading = onReloadGrading,
                                         modifier = Modifier.weight(1f),
                                     )
                                     AnswerSheetIllustration(
@@ -223,8 +237,13 @@ internal fun PlayerClosedScreen(
                                     ClosedHeroCopyAndActions(
                                         headingText = stringResource(headingRes),
                                         subtitleText = stringResource(subtitleRes),
+                                        resolvedScore = summary?.resolvedScore,
+                                        isVact = summary?.isVact == true,
+                                        isGradingTimedOut = isGradingTimedOut,
+                                        isReloadingGrading = summary?.isReloadingGrading == true,
                                         onViewResult = onViewResult,
                                         onBackToMyExams = onBackToMyExams,
+                                        onReloadGrading = onReloadGrading,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
@@ -364,12 +383,18 @@ internal fun PlayerClosedScreen(
 private fun ClosedHeroCopyAndActions(
     headingText: String,
     subtitleText: String,
+    resolvedScore: ResolvedScore?,
+    isVact: Boolean,
+    isGradingTimedOut: Boolean,
+    isReloadingGrading: Boolean,
     onViewResult: () -> Unit,
     onBackToMyExams: () -> Unit,
+    onReloadGrading: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Thi360Theme.colors
     val statusColors = Thi360Theme.statusColors
+    val locale = LocalAppLocale.current
 
     Column(
         modifier = modifier,
@@ -411,8 +436,50 @@ private fun ClosedHeroCopyAndActions(
             text = subtitleText,
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
-            modifier = Modifier.testTag(PlayerTestTags.CLOSED_SUBTITLE),
+            modifier = Modifier
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag(PlayerTestTags.CLOSED_SUBTITLE),
         )
+
+        if (resolvedScore != null) {
+            val scoreLabel = stringResource(
+                if (isVact) R.string.result_vact_scoreLabel else R.string.result_total_title,
+            )
+            val scoreValue = ResultFormat.formatScore(resolvedScore.score, locale)
+            val maxValue = resolvedScore.max?.let { ResultFormat.formatScore(it, locale) }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                itemVerticalAlignment = Alignment.Bottom,
+                modifier = Modifier
+                    .semantics(mergeDescendants = true) {}
+                    .testTag(PlayerTestTags.CLOSED_SCORE),
+            ) {
+                Text(
+                    text = scoreLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textMuted,
+                )
+                Text(
+                    text = scoreValue,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = colors.primaryText,
+                )
+                if (maxValue != null) {
+                    Text(
+                        text = "/$maxValue",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = colors.textMuted,
+                    )
+                }
+            }
+        }
 
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -459,6 +526,29 @@ private fun ClosedHeroCopyAndActions(
                     color = colors.text,
                     fontWeight = FontWeight.Medium,
                 )
+            }
+            if (isGradingTimedOut) {
+                TextButton(
+                    onClick = onReloadGrading,
+                    enabled = !isReloadingGrading,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(PlayerTestTags.CLOSED_RELOAD_GRADING),
+                ) {
+                    if (isReloadingGrading) {
+                        CircularProgressIndicator(
+                            color = colors.primaryText,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = stringResource(R.string.result_grading_reload),
+                        color = colors.primaryText,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
