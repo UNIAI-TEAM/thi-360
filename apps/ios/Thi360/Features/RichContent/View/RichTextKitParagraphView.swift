@@ -170,6 +170,8 @@ final class InlineImageTextAttachment: NSTextAttachment {
 /// Transparent retry target laid over a failed inline image; the attachment itself draws the error badge.
 /// RichTextKitTextView positions it from the attachment frame because on iOS 26 the non-editable
 /// UITextView never mounted an NSTextAttachmentViewProvider view for this attachment (UNI-3250).
+/// It claims touches only inside its own frame; RichTextKitTextView.hitTest grants the 44 pt minimum target
+/// where no text, slot or other image competes for the touch.
 @MainActor
 final class InlineImageRetryButton: UIButton {
     let attachment: InlineImageTextAttachment
@@ -194,13 +196,6 @@ final class InlineImageRetryButton: UIButton {
         didSet {
             backgroundColor = isHighlighted ? UIColor.label.withAlphaComponent(0.12) : .clear
         }
-    }
-
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        let minSide: CGFloat = 44
-        let dx = max((minSide - bounds.width) / 2, 0)
-        let dy = max((minSide - bounds.height) / 2, 0)
-        return bounds.insetBy(dx: -dx, dy: -dy).contains(point)
     }
 
     @objc private func handleTap() {
@@ -364,8 +359,8 @@ final class RichSlotHostPool {
         return controller.view
     }
 
-    func mountedViews() -> [UIView] {
-        entries.keys.sorted().compactMap { entries[$0]?.controller.view }
+    func mountedView(for slotID: String) -> UIView? {
+        entries[slotID]?.controller.view
     }
 
     func measure(slotID: String, maxWidth: CGFloat) -> CGSize {
@@ -452,11 +447,13 @@ final class RichTextKitTextView: UITextView {
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard hasInteractiveAttachments else { return nil }
-        for button in inlineImageRetryButtons.reversed()
-            where button.point(inside: convert(point, to: button), with: event)
-        {
-            return button
+        guard hasInteractiveAttachments, bounds.contains(point) else { return nil }
+        let retryButtons = retryButtonsInContentOrder()
+        if let direct = retryButtons.first(where: { $0.frame.contains(point) }) {
+            return direct
+        }
+        if let extended = extendedRetryTarget(at: point, among: retryButtons) {
+            return extended
         }
         guard hasInteractiveSlots else { return nil }
         let hit = super.hitTest(point, with: event)
@@ -484,12 +481,19 @@ final class RichTextKitTextView: UITextView {
                 textElement.accessibilityTraits = .staticText
                 elements.append(textElement)
             }
-            if let slotViews = slotHostPool?.mountedViews() {
-                for slotView in slotViews {
-                    elements.append(contentsOf: Self.collectAccessibleElements(from: slotView))
+            let retryButtons = retryButtonsByAttachment()
+            for item in interactiveAttachmentsInContentOrder() {
+                switch item {
+                case let .slot(slotID):
+                    if let slotView = slotHostPool?.mountedView(for: slotID) {
+                        elements.append(contentsOf: Self.collectAccessibleElements(from: slotView))
+                    }
+                case let .retryImage(attachment):
+                    if let button = retryButtons[ObjectIdentifier(attachment)] {
+                        elements.append(button)
+                    }
                 }
             }
-            elements.append(contentsOf: inlineImageRetryButtons)
             return elements
         }
         set {
@@ -497,21 +501,89 @@ final class RichTextKitTextView: UITextView {
         }
     }
 
+    private enum InteractiveAttachment {
+        case slot(String)
+        case retryImage(InlineImageTextAttachment)
+    }
+
+    private static let minimumRetryTargetSide: CGFloat = 44
+
     private func layoutInlineImageRetryButtons() {
-        var reusable = inlineImageRetryButtons
+        var reusable = retryButtonsByAttachment()
         for (attachment, frame) in retryableInlineImageFrames() {
-            let button: InlineImageRetryButton
-            if let index = reusable.firstIndex(where: { $0.attachment === attachment }) {
-                button = reusable.remove(at: index)
-            } else {
-                button = InlineImageRetryButton(attachment: attachment)
-            }
+            let button = reusable.removeValue(forKey: ObjectIdentifier(attachment))
+                ?? InlineImageRetryButton(attachment: attachment)
             button.frame = frame
-            addSubview(button)
+            if button.superview !== self {
+                addSubview(button)
+            }
         }
-        for stale in reusable {
+        for stale in reusable.values {
             stale.removeFromSuperview()
         }
+    }
+
+    private func retryButtonsByAttachment() -> [ObjectIdentifier: InlineImageRetryButton] {
+        var buttons: [ObjectIdentifier: InlineImageRetryButton] = [:]
+        for button in inlineImageRetryButtons {
+            buttons[ObjectIdentifier(button.attachment)] = button
+        }
+        return buttons
+    }
+
+    private func interactiveAttachmentsInContentOrder() -> [InteractiveAttachment] {
+        guard textStorage.length > 0 else { return [] }
+        var items: [InteractiveAttachment] = []
+        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, _, _ in
+            if let slot = value as? SlotTextAttachment {
+                items.append(.slot(slot.slotID))
+            } else if let image = value as? InlineImageTextAttachment, image.isRetryable {
+                items.append(.retryImage(image))
+            }
+        }
+        return items
+    }
+
+    private func retryButtonsInContentOrder() -> [InlineImageRetryButton] {
+        guard hasRetryableInlineImages else { return [] }
+        let buttons = retryButtonsByAttachment()
+        return interactiveAttachmentsInContentOrder().compactMap { item in
+            guard case let .retryImage(attachment) = item else { return nil }
+            return buttons[ObjectIdentifier(attachment)]
+        }
+    }
+
+    /// The 44 pt minimum target only covers space no laid-out line occupies, so neighbouring glyphs and slots keep
+    /// their own touches. Where several targets overlap, the nearest badge wins, then the earlier one in the text.
+    private func extendedRetryTarget(at point: CGPoint, among buttons: [InlineImageRetryButton]) -> InlineImageRetryButton? {
+        let candidates = buttons.filter { Self.minimumRetryTarget(around: $0.frame).contains(point) }
+        guard !candidates.isEmpty, !isOnLaidOutLine(point) else { return nil }
+        return candidates.min { Self.distance(from: point, to: $0.frame) < Self.distance(from: point, to: $1.frame) }
+    }
+
+    private func isOnLaidOutLine(_ point: CGPoint) -> Bool {
+        guard let layoutManager = textLayoutManager else { return false }
+        let containerPoint = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
+        var onLine = false
+        layoutManager.enumerateTextLayoutFragments(from: layoutManager.documentRange.location, options: [.ensuresLayout]) { fragment in
+            let origin = fragment.layoutFragmentFrame.origin
+            onLine = fragment.textLineFragments.contains {
+                $0.typographicBounds.offsetBy(dx: origin.x, dy: origin.y).contains(containerPoint)
+            }
+            return !onLine
+        }
+        return onLine
+    }
+
+    private static func minimumRetryTarget(around frame: CGRect) -> CGRect {
+        frame.insetBy(
+            dx: -max((minimumRetryTargetSide - frame.width) / 2, 0),
+            dy: -max((minimumRetryTargetSide - frame.height) / 2, 0)
+        )
+    }
+
+    private static func distance(from point: CGPoint, to rect: CGRect) -> CGFloat {
+        hypot(max(rect.minX - point.x, 0, point.x - rect.maxX), max(rect.minY - point.y, 0, point.y - rect.maxY))
     }
 
     private func retryableInlineImageFrames() -> [(InlineImageTextAttachment, CGRect)] {

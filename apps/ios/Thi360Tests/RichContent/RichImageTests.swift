@@ -550,6 +550,211 @@ final class RichImageTests: XCTestCase {
         XCTAssertEqual(RecordingAssetURLProtocol.snapshotRequests().count, 2)
     }
 
+    func testInlineRetryTargetYieldsToAdjacentSlotAndNeighbouringText() async throws {
+        let imageId = "9b8f8b1f-9b8f-4b8f-9b8f-9b8f8b8f8b71"
+        RecordingAssetURLProtocol.reset()
+        RecordingAssetURLProtocol.handler = { req in
+            (HTTPURLResponse(url: req.url!, statusCode: 500, httpVersion: "HTTP/1.1", headerFields: nil)!, Data())
+        }
+        let source = makeAssetSource()
+        defer { source.purgeAll() }
+
+        let html = #"<p>a<img src="/api/v1/admin/question-assets/\#(imageId)" alt="x" data-asset-id="\#(imageId)">[[s1]] tiếp theo là một câu thật dài để dòng kế tiếp có chữ nằm ngay bên dưới huy hiệu ảnh lỗi.</p>"#
+        let (window, tv) = try await hostRetryParagraph(html, source: source, slots: ["s1": Self.slotField("s1")])
+        defer { window.isHidden = true }
+        let button = try await waitForRetryButtons(count: 1, in: tv)[0]
+        let badge = button.frame
+        let target = Self.minimumTarget(around: badge)
+        let field = try XCTUnwrap(RecoveryViewTestHelper.findViews(ofType: UITextField.self, in: tv).first)
+        let slotFrame = field.convert(field.bounds, to: tv)
+
+        XCTAssertTrue(tv.hitTest(CGPoint(x: badge.midX, y: badge.midY), with: nil) === button, "Tapping the badge must retry")
+
+        let slotEdge = CGPoint(x: slotFrame.minX + 1, y: slotFrame.midY)
+        XCTAssertTrue(target.contains(slotEdge), "Geometry: slot edge \(slotEdge) must sit inside the 44 pt target \(target) of badge \(badge)")
+        let slotHit = try XCTUnwrap(tv.hitTest(slotEdge, with: nil), "Slot edge must stay hittable")
+        XCTAssertTrue(slotHit === field || slotHit.isDescendant(of: field), "Slot edge must reach the slot, got \(slotHit)")
+
+        let glyphBefore = CGPoint(x: badge.minX - 2, y: badge.midY)
+        XCTAssertTrue(target.contains(glyphBefore), "Geometry: glyph point \(glyphBefore) must sit inside target \(target)")
+        XCTAssertFalse(tv.hitTest(glyphBefore, with: nil) is InlineImageRetryButton, "The glyph before the badge must not retry")
+
+        let lines = Self.lineRects(in: tv)
+        let nextLine = try XCTUnwrap(lines.first { $0.minY >= badge.midY }, "Expected a wrapped line below the badge, lines \(lines)")
+        let below = CGPoint(x: badge.midX, y: nextLine.minY + 1)
+        XCTAssertTrue(target.contains(below), "Geometry: next-line point \(below) must sit inside target \(target), lines \(lines)")
+        XCTAssertFalse(tv.hitTest(below, with: nil) is InlineImageRetryButton, "Text on the next line must not retry")
+    }
+
+    func testAdjacentInlineRetryTargetsPickTheBadgeUnderTheTouch() async throws {
+        let firstId = "9b8f8b1f-9b8f-4b8f-9b8f-9b8f8b8f8b72"
+        let secondId = "9b8f8b1f-9b8f-4b8f-9b8f-9b8f8b8f8b73"
+        RecordingAssetURLProtocol.reset()
+        RecordingAssetURLProtocol.handler = { req in
+            (HTTPURLResponse(url: req.url!, statusCode: 500, httpVersion: "HTTP/1.1", headerFields: nil)!, Data())
+        }
+        let source = makeAssetSource()
+        defer { source.purgeAll() }
+
+        let html = #"<p><img src="/api/v1/admin/question-assets/\#(firstId)" alt="a" data-asset-id="\#(firstId)"><img src="/api/v1/admin/question-assets/\#(secondId)" alt="b" data-asset-id="\#(secondId)"></p>"#
+        let (window, tv) = try await hostRetryParagraph(html, source: source)
+        defer { window.isHidden = true }
+        let buttons = try await waitForRetryButtons(count: 2, in: tv)
+        let first = try XCTUnwrap(buttons.first { $0.attachment.imageData.alt == "a" })
+        let second = try XCTUnwrap(buttons.first { $0.attachment.imageData.alt == "b" })
+        XCTAssertLessThan(first.frame.minX, second.frame.minX)
+
+        let firstRightEdge = CGPoint(x: first.frame.maxX - 1, y: first.frame.midY)
+        XCTAssertTrue(Self.minimumTarget(around: second.frame).contains(firstRightEdge), "Geometry: targets must overlap")
+        XCTAssertTrue(tv.hitTest(firstRightEdge, with: nil) === first, "Inside badge a must hit a, not the later badge")
+        XCTAssertTrue(tv.hitTest(CGPoint(x: second.frame.minX + 1, y: second.frame.midY), with: nil) === second)
+
+        let afterLineEnd = CGPoint(x: second.frame.maxX + 2, y: second.frame.midY)
+        XCTAssertTrue(Self.minimumTarget(around: second.frame).contains(afterLineEnd), "Geometry: badge b must be narrower than 40 pt")
+        XCTAssertTrue(tv.hitTest(afterLineEnd, with: nil) === second, "Empty space after the line keeps the 44 pt target")
+    }
+
+    func testInlineRetryAndSlotAccessibilityFollowContentOrder() async throws {
+        let idA = "9b8f8b1f-9b8f-4b8f-9b8f-9b8f8b8f8b74"
+        let idB = "9b8f8b1f-9b8f-4b8f-9b8f-9b8f8b8f8b75"
+        let idC = "9b8f8b1f-9b8f-4b8f-9b8f-9b8f8b8f8b76"
+        let png = samplePNGData()
+        let lock = NSLock()
+        var requestsForB = 0
+        RecordingAssetURLProtocol.reset()
+        RecordingAssetURLProtocol.handler = { req in
+            let path = req.url!.path
+            var succeed = path.contains(idC)
+            if path.contains(idB) {
+                lock.lock()
+                requestsForB += 1
+                succeed = requestsForB > 1
+                lock.unlock()
+            }
+            let status = succeed ? 200 : 500
+            let headers = succeed ? ["Content-Type": "image/png"] : [:]
+            return (HTTPURLResponse(url: req.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!, succeed ? png : Data())
+        }
+        let source = makeAssetSource()
+        defer { source.purgeAll() }
+
+        func img(_ id: String, _ alt: String) -> String {
+            #"<img src="/api/v1/admin/question-assets/\#(id)" alt="\#(alt)" data-asset-id="\#(id)" width="24" height="24">"#
+        }
+        let html = "<p>Mở \(img(idA, "A")) rồi [[zeta]] tiếp \(img(idB, "B")) và \(img(idC, "C")) sau đó [[alpha]] hết.</p>"
+        let (window, tv) = try await hostRetryParagraph(
+            html,
+            source: source,
+            slots: ["zeta": Self.slotField("zeta"), "alpha": Self.slotField("alpha")]
+        )
+        defer { window.isHidden = true }
+
+        let buttons = try await waitForRetryButtons(count: 2, in: tv)
+        XCTAssertEqual(Self.controlOrder(in: tv), ["image:A", "slot:zeta", "image:B", "slot:alpha"])
+
+        try XCTUnwrap(buttons.first { $0.attachment.imageData.alt == "B" }).sendActions(for: .touchUpInside)
+        _ = try await waitForRetryButtons(count: 1, in: tv)
+        XCTAssertEqual(Self.controlOrder(in: tv), ["image:A", "slot:zeta", "slot:alpha"])
+    }
+
+    private func hostRetryParagraph(
+        _ html: String,
+        source: AttemptAssetSource,
+        slots: [String: () -> AnyView] = [:]
+    ) async throws -> (UIWindow, RichTextKitTextView) {
+        let doc = RichHTMLParser.parse(html, options: RichParseOptions(slotMarkers: true))
+        let view = RichContentView(document: doc, assets: source, slots: slots, locale: .vi, fixedWidth: 350)
+            .padding(16)
+            .environment(\.brandPalette, .defaultLight)
+            .environment(\.statusPalette, .light)
+        let (window, controller) = RecoveryViewTestHelper.host(
+            view,
+            size: CGSize(width: 382, height: 320),
+            sizeClass: .compact,
+            themeMode: .light
+        )
+        let tv = try XCTUnwrap(RecoveryViewTestHelper.findViews(ofType: RichTextKitTextView.self, in: controller.view).first)
+        return (window, tv)
+    }
+
+    private func waitForRetryButtons(count: Int, in tv: RichTextKitTextView, timeout: TimeInterval = 3.0) async throws -> [InlineImageRetryButton] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var buttons: [InlineImageRetryButton] = []
+        while Date() < deadline {
+            tv.window?.layoutIfNeeded()
+            buttons = RecoveryViewTestHelper.findViews(ofType: InlineImageRetryButton.self, in: tv)
+            if buttons.count == count {
+                return buttons
+            }
+            try await Task.sleep(nanoseconds: 40_000_000)
+        }
+        XCTFail("Expected \(count) inline retry buttons, found \(buttons.count)")
+        return buttons
+    }
+
+    private static func slotField(_ id: String) -> () -> AnyView {
+        {
+            AnyView(
+                TextField("Ô \(id)", text: .constant(""))
+                    .frame(width: 80, height: 24)
+                    .accessibilityIdentifier("richContent.slot.\(id)")
+            )
+        }
+    }
+
+    private static func minimumTarget(around frame: CGRect) -> CGRect {
+        frame.insetBy(dx: -max((44 - frame.width) / 2, 0), dy: -max((44 - frame.height) / 2, 0))
+    }
+
+    private static func lineRects(in tv: RichTextKitTextView) -> [CGRect] {
+        guard let layoutManager = tv.textLayoutManager else { return [] }
+        var rects: [CGRect] = []
+        layoutManager.enumerateTextLayoutFragments(from: layoutManager.documentRange.location, options: [.ensuresLayout]) { fragment in
+            let origin = fragment.layoutFragmentFrame.origin
+            rects.append(contentsOf: fragment.textLineFragments.map { $0.typographicBounds.offsetBy(dx: origin.x, dy: origin.y) })
+            return true
+        }
+        return rects
+    }
+
+    /// Controls after the paragraph text element, in order. A slot can expose several SwiftUI elements; they are
+    /// attributed to the slot whose text field shares their owning view and collapsed into one entry.
+    private static func controlOrder(in tv: RichTextKitTextView) -> [String] {
+        let fields = RecoveryViewTestHelper.findViews(ofType: UITextField.self, in: tv)
+        func owningView(of element: Any) -> UIView? {
+            var current: Any? = element
+            while let node = current {
+                if let view = node as? UIView { return view }
+                if let accessibilityElement = node as? UIAccessibilityElement {
+                    current = accessibilityElement.accessibilityContainer
+                } else if let object = node as? NSObject, object.responds(to: NSSelectorFromString("accessibilityContainer")) {
+                    current = object.value(forKey: "accessibilityContainer")
+                } else {
+                    current = nil
+                }
+            }
+            return nil
+        }
+        var order: [String] = []
+        for element in (tv.accessibilityElements ?? []).dropFirst() {
+            let entry: String
+            if let button = element as? InlineImageRetryButton {
+                entry = "image:\(button.attachment.imageData.alt)"
+            } else if let owner = owningView(of: element), owner !== tv,
+                      let field = fields.first(where: { $0 === owner || $0.isDescendant(of: owner) || owner.isDescendant(of: $0) }),
+                      let placeholder = field.placeholder
+            {
+                entry = "slot:\(placeholder.replacingOccurrences(of: "Ô ", with: ""))"
+            } else {
+                entry = "other:\(type(of: element))"
+            }
+            if order.last != entry || !entry.hasPrefix("slot:") {
+                order.append(entry)
+            }
+        }
+        return order
+    }
+
     private func waitForLoadedInlineAttachment(
         in root: UIView,
         alt: String,
