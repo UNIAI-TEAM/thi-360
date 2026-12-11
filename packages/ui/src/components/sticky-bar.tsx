@@ -27,19 +27,14 @@ export interface StickyBarProps extends Omit<HTMLAttributes<HTMLElement>, "child
   /** Nội dung tùy biến thay cho bố cục `start`/`end` (ví dụ bọc `DetailHeader`). */
   children?: ReactNode;
   /**
-   * Khoảng dính tính từ mép trên thực của vùng cuộn: số px (`0`), biểu thức CSS (`"var(--review-sticky-top, 0px)"`),
-   * hoặc `null` để nhường cho lớp `top-*` trong `className` (ví dụ `-top-9 pointer-coarse:-top-14`). Mặc định `0`.
-   * Khi `bleed` bật và `topOffset !== null`, tự trừ `var(--main-pad-top, 0px)` để thanh dính sát mép trên `#main`.
+   * Khoảng dính tính từ mép trên vùng cuộn: số px (`8`), biểu thức CSS (`"calc(var(--review-sticky-top, 0px) + 16px)"`),
+   * hoặc `null` để nhường cho lớp `top-*` trong `className` (ví dụ `-top-9 pointer-coarse:-top-14`). Mặc định `8`.
    */
   topOffset?: number | string | null;
-  /** Kéo nền tràn ngang hết lề `--gutter` của vùng nội dung `#main` và bù `--main-pad-top` để sát mép trên (mặc định `false`). */
-  bleed?: boolean;
   /** Token nền đặc: `"surface"` (mặc định) hoặc `"page"`. Không dùng nền bán trong suốt. */
   surface?: StickyBarSurface;
   /** Độ thoáng dọc: `"default"` (`py-3`) hoặc `"compact"` (`py-2`). */
   padding?: StickyBarPadding;
-  /** Hiện đường viền mảnh phía trên khi thanh nằm giữa trang trên nền `bg-page` (mặc định `false`). */
-  borderedTop?: boolean;
   /** Điều khiển trực tiếp trạng thái dính từ ngoài (bỏ qua `IntersectionObserver` nội bộ khi truyền). */
   stuck?: boolean;
   /** Gọi khi trạng thái dính đổi giữa `false` và `true`. */
@@ -75,24 +70,16 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
   }
 }
 
-function resolveTopStyle(
-  topOffset: number | string | null | undefined,
-  bleed: boolean,
-): string | undefined {
+function resolveTopStyle(topOffset: number | string | null | undefined): string | undefined {
   if (topOffset === null) return undefined;
-  const raw =
-    topOffset === undefined
-      ? "0px"
-      : typeof topOffset === "number"
-        ? `${topOffset}px`
-        : topOffset;
-  return bleed ? `calc(${raw} - var(--main-pad-top, 0px))` : raw;
+  if (topOffset === undefined) return "8px";
+  return typeof topOffset === "number" ? `${topOffset}px` : topOffset;
 }
 
 /**
  * Thanh dính dùng chung (DESIGN.md, `UNI-3228`):
- * - Nền đặc theo token (`bg-surface` hoặc `bg-page`, đúng sáng/tối), không bán trong suốt, không làm chữ form xuyên qua.
- * - Liền mép ngang vùng chứa (hoặc tràn lề `--gutter` và sát mép trên qua `--main-pad-top` khi `bleed`), viền dưới đậm (`border-border-strong`).
+ * - Dạng thẻ nổi trong đúng cột nội dung (không tràn lề ngang), nền đặc theo token (`bg-surface` hoặc `bg-page`,
+ *   đúng sáng/tối), không bán trong suốt, viền đủ 4 cạnh `border-border-strong` và bo góc như `Card` (`rounded-lg`).
  * - Phẳng ở vị trí ban đầu, chỉ bật `shadow-md` khi đang dính (tầng 1: `@container sticky-bar scroll-state(stuck: top)`;
  *   tầng 2 fallback mọi trình duyệt: `IntersectionObserver` quan sát đầu dò `1px` theo đúng điểm dính thực
  *   `rootPaddingTop + topPx` có dấu cho cả scrollport có padding và offset âm). Tôn trọng `prefers-reduced-motion`.
@@ -103,11 +90,9 @@ export function StickyBar({
   end,
   footer,
   children,
-  topOffset = 0,
-  bleed = false,
+  topOffset = 8,
   surface = "surface",
   padding = "default",
-  borderedTop = false,
   stuck: controlledStuck,
   onStuckChange,
   className,
@@ -199,9 +184,9 @@ export function StickyBar({
       observer?.disconnect();
       resizeObserver?.disconnect();
     };
-  }, [controlledStuck, topOffset, bleed]);
+  }, [controlledStuck, topOffset]);
 
-  const topValue = resolveTopStyle(topOffset, bleed);
+  const topValue = resolveTopStyle(topOffset);
   const mergedStyle: CSSProperties | undefined =
     topValue !== undefined ? { top: topValue, ...style } : style;
 
@@ -239,16 +224,14 @@ export function StickyBar({
     );
 
   const innerClasses = cn(
-    "flex flex-col gap-2 border-b border-border-strong transition-shadow duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none",
+    "flex flex-col gap-2 rounded-lg border border-border-strong px-4 transition-shadow duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none sm:px-5",
     surface === "page" ? "bg-page" : "bg-surface",
-    borderedTop && "border-t border-t-border",
-    bleed ? "px-[var(--gutter,1rem)]" : "px-4 sm:px-5",
     padding === "compact" ? "py-2" : "py-3",
     isStuck ? "shadow-md" : "shadow-none",
     innerClassName,
   );
 
-  const outerClasses = cn("sticky-bar-shell sticky z-20", bleed && "-mx-[var(--gutter,1rem)]", className);
+  const outerClasses = cn("sticky-bar-shell sticky z-20", className);
 
   const sharedProps = {
     ...rest,

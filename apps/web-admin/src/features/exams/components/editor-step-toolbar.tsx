@@ -87,8 +87,9 @@ export function EditorStepContext({
 
 /**
  * Hàng thao tác của các bước 1, 3, 4, 5 trong trình soạn bài thi: dùng chung `StickyBar` (UNI-3228) —
- * nền đặc, liền mép trên hết bề ngang vùng nội dung, chỉ đổ bóng khi đang dính, bên trái hiện ngữ cảnh bước
- * + trạng thái lưu (cùng tab nội dung ở bước 5), bên phải giữ các nút theo thứ tự Quay lại → phụ → chính (UNI-2876).
+ * thẻ nổi nền đặc viền 4 cạnh bo góc trong đúng cột nội dung (thẳng mép với các Card bên dưới), chỉ đổ bóng
+ * khi đang dính, bên trái hiện ngữ cảnh bước + trạng thái lưu (cùng tab nội dung ở bước 5), bên phải giữ các
+ * nút theo thứ tự Quay lại → phụ → chính (UNI-2876).
  */
 export function EditorStepToolbar({
   step,
@@ -127,8 +128,6 @@ export function EditorStepToolbar({
     <StickyBar
       ref={toolbarRef}
       data-testid={testId}
-      bleed
-      borderedTop
       start={startContent}
       end={children}
       footer={footer}

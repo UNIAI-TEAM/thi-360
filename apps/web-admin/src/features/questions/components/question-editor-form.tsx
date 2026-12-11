@@ -242,7 +242,6 @@ export function QuestionEditorForm(props: QuestionEditorFormProps) {
               lối quay lại cuộn đi, hàng tiêu đề và nút ở lại; nền đặc `bg-page` che chữ cuộn bên dưới. */}
           <StickyBar
             surface="page"
-            bleed
             topOffset={null}
             className="-top-9 -mt-3 pointer-coarse:-top-14"
           >

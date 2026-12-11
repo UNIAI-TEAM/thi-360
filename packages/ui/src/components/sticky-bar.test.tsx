@@ -78,7 +78,7 @@ afterEach(() => {
 });
 
 describe("StickyBar", () => {
-  it("dựng nền đặc bg-surface, viền border-border-strong, phẳng khi chưa dính và đủ vùng start/end/footer", () => {
+  it("dựng thẻ nổi nền đặc bg-surface, viền 4 cạnh border-border-strong, bo góc rounded-lg, top mặc định 8px, phẳng khi chưa dính", () => {
     render(
       <StickyBar
         data-testid="bar"
@@ -94,9 +94,19 @@ describe("StickyBar", () => {
     expect(outer).toHaveAttribute("data-slot", "sticky-bar");
     expect(outer).toHaveAttribute("data-stuck", "false");
     expect(outer).toHaveClass("sticky", "sticky-bar-shell", "z-20");
-    expect(outer.style.top).toBe("0px");
+    expect(outer.className).not.toMatch(/-mx-/);
+    expect(outer.style.top).toBe("8px");
 
-    expect(inner).toHaveClass("bg-surface", "border-b", "border-border-strong", "shadow-none", "motion-reduce:transition-none");
+    expect(inner).toHaveClass(
+      "bg-surface",
+      "rounded-lg",
+      "border",
+      "border-border-strong",
+      "px-4",
+      "sm:px-5",
+      "shadow-none",
+      "motion-reduce:transition-none",
+    );
     expect(inner.className).not.toMatch(/bg-surface\/\d+|backdrop-blur/);
     expect(inner).not.toHaveClass("shadow-md");
 
@@ -147,12 +157,12 @@ describe("StickyBar", () => {
     expect(onStuckChange).toHaveBeenCalledWith(false);
   });
 
-  it("tìm đúng phần tử cha có overflow-y: auto và cộng padding-top của scrollport vào ngưỡng dính", () => {
+  it("tìm đúng phần tử cha có overflow-y: auto và cộng padding-top của scrollport với top mặc định 8px vào ngưỡng dính", () => {
     const io = installFakeIntersectionObserver();
 
     render(
       <div data-testid="scrollport" style={{ overflowY: "auto", paddingTop: "24px" }}>
-        <StickyBar data-testid="bar" topOffset={0} start={<span>Trái</span>} />
+        <StickyBar data-testid="bar" start={<span>Trái</span>} />
       </div>,
     );
 
@@ -161,8 +171,8 @@ describe("StickyBar", () => {
     expect(io.instances[0]!.options?.root).toBe(screen.getByTestId("scrollport"));
     expect(io.instances[0]!.observed[0]).toBe(probe);
     expect(probe.style.top).toBe("0px");
-    // padding-top 24px + top 0px => dính tại y=24px => rootMargin -25px.
-    expect(io.instances[0]!.options?.rootMargin).toBe("-25px 0px 0px 0px");
+    // padding-top 24px + top 8px => dính tại y=32px => rootMargin -33px.
+    expect(io.instances[0]!.options?.rootMargin).toBe("-33px 0px 0px 0px");
   });
 
   it("hồi quy R1: offset âm trong scrollport có padding dời đầu dò xuống đúng điểm dính thực (-36 + 24 = -12)", () => {
@@ -180,18 +190,16 @@ describe("StickyBar", () => {
     expect(io.instances[0]!.options?.rootMargin).toBe("-1px 0px 0px 0px");
   });
 
-  it("hỗ trợ bleed, surface=page, topOffset dạng biến CSS/null, as=header, controlled stuck và ref", () => {
+  it("hỗ trợ surface=page, padding=compact, topOffset dạng biến CSS/null, as=header, controlled stuck và ref", () => {
     const ref = createRef<HTMLElement>();
     const { rerender } = render(
       <StickyBar
         as="header"
         ref={ref}
         data-testid="hdr"
-        bleed
         surface="page"
-        borderedTop
         padding="compact"
-        topOffset="var(--review-sticky-top, 0px)"
+        topOffset="calc(var(--review-sticky-top, 0px) + 16px)"
         stuck
       >
         <h1>Tiêu đề</h1>
@@ -203,11 +211,11 @@ describe("StickyBar", () => {
 
     expect(outer.tagName).toBe("HEADER");
     expect(ref.current).toBe(outer);
-    expect(outer).toHaveClass("-mx-[var(--gutter,1rem)]");
+    expect(outer.className).not.toMatch(/-mx-/);
     expect(outer).toHaveAttribute("data-stuck", "true");
-    expect(outer.style.top).toBe("calc(var(--review-sticky-top, 0px) - var(--main-pad-top, 0px))");
+    expect(outer.style.top).toBe("calc(var(--review-sticky-top, 0px) + 16px)");
 
-    expect(inner).toHaveClass("bg-page", "border-t", "border-t-border", "px-[var(--gutter,1rem)]", "py-2", "shadow-md");
+    expect(inner).toHaveClass("bg-page", "rounded-lg", "border", "border-border-strong", "px-4", "sm:px-5", "py-2", "shadow-md");
     expect(outer).toHaveTextContent("Tiêu đề");
 
     rerender(

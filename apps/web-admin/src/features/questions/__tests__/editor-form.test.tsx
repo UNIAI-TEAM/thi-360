@@ -86,9 +86,10 @@ describe("biểu mẫu soạn câu hỏi", () => {
     const header = heading.closest('[data-slot="detail-header"]') as HTMLElement;
     const stickyBar = header.closest('[data-slot="sticky-bar"]') as HTMLElement;
     const stickyInner = stickyBar.querySelector('[data-slot="sticky-bar-inner"]') as HTMLElement;
-    // `top` âm cho lối quay lại cuộn đi, hàng tiêu đề và nút ở lại; nền đặc `bg-page` che chữ cuộn bên dưới.
+    // `top` âm cho lối quay lại cuộn đi, hàng tiêu đề và nút ở lại; nền đặc `bg-page` dạng thẻ thẳng mép cột nội dung.
     expect(stickyBar).toHaveClass("sticky", "-top-9", "z-20");
-    expect(stickyInner).toHaveClass("bg-page", "border-b", "border-border-strong");
+    expect(stickyBar.className).not.toMatch(/-mx-/);
+    expect(stickyInner).toHaveClass("bg-page", "rounded-lg", "border", "border-border-strong");
     expect(stickyInner.className).not.toMatch(/bg-page\/\d+|backdrop-blur/);
     const actions = header.querySelector('[data-slot="page-actions"]') as HTMLElement;
     expect(header).toContainElement(actions);

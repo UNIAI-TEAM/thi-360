@@ -40,8 +40,10 @@ describe("EditorStepToolbar (UNI-3228)", () => {
 
     const bar = screen.getByTestId("step-bar");
     const inner = bar.querySelector('[data-slot="sticky-bar-inner"]') as HTMLElement;
-    expect(bar).toHaveClass("sticky", "-mx-[var(--gutter,1rem)]");
-    expect(inner).toHaveClass("bg-surface", "border-b", "border-border-strong", "shadow-none");
+    expect(bar).toHaveClass("sticky");
+    expect(bar.className).not.toMatch(/-mx-/);
+    expect(bar.style.top).toBe("8px");
+    expect(inner).toHaveClass("bg-surface", "rounded-lg", "border", "border-border-strong", "px-4", "sm:px-5", "shadow-none");
     expect(inner.className).not.toMatch(/bg-surface\/\d+|backdrop-blur/);
 
     const context = screen.getByTestId("editor-step-context");

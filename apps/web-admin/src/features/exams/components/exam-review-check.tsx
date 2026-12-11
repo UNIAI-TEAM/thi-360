@@ -433,7 +433,7 @@ function CheckResultView({
 
   const scrollMarginStyle = {
     "--review-summary-height": `${summaryHeight}px`,
-    "--review-scroll-margin": `calc(var(--review-sticky-top, 0px) + ${summaryHeight}px + 16px)`,
+    "--review-scroll-margin": `calc(var(--main-pad-top, 0px) + var(--review-sticky-top, 0px) + ${summaryHeight}px + 32px)`,
   } as CSSProperties;
 
   const stale = result.stale || exam.check.status === "NEEDS_RECHECK";
@@ -593,15 +593,18 @@ function CheckResultView({
         </ExamEditorActions>
       )}
 
-      {/* Thanh tóm tắt dính ở đầu vùng kết quả — dùng StickyBar nền đặc, liền mép ngay dưới thanh bước */}
+      {/* Thanh tóm tắt dính ở đầu vùng kết quả — dùng StickyBar dạng thẻ nổi, cách thanh bước phía trên 8px */}
       <StickyBar
         ref={summaryBarRef}
         role="region"
         data-testid="review-sticky-summary"
         aria-label={t("stickySummary.label")}
-        bleed
         padding="compact"
-        topOffset={stickyTop > 0 ? `var(--review-sticky-top, ${stickyTop}px)` : "var(--review-sticky-top, 0px)"}
+        topOffset={
+          stickyTop > 0
+            ? `calc(var(--review-sticky-top, ${stickyTop}px) + 16px)`
+            : "calc(var(--review-sticky-top, 0px) + 16px)"
+        }
         className="z-10"
         start={
           <div className="flex flex-wrap items-center gap-2">
