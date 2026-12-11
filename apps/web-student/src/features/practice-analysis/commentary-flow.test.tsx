@@ -4,6 +4,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
 import type {
@@ -416,6 +417,9 @@ describe("Commentary flow · AC-9 & P-12", () => {
         "Qua 4 lượt làm, kết quả còn dao động (lệch 11,2 điểm %) nhưng xu hướng tiến bộ rõ với +20,0 điểm % so với nửa đầu.",
       ),
     ).toBeInTheDocument();
+    expect(v2View.container.querySelector("[data-preliminary-chip]")).toBeNull();
+    expect(screen.queryByTestId("commentary-preliminary-subtitle")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("commentary-preliminary-notes")).not.toBeInTheDocument();
     v2View.unmount();
 
     const legacyAnalysis = loadFixture<PracticeAnalysisResponse>("legacy-without-cr1-fields.json");
@@ -445,5 +449,229 @@ describe("Commentary flow · AC-9 & P-12", () => {
     expect(await screen.findByText("Cấp số cộng", { selector: "dd, p, span" })).toBeInTheDocument();
     expect(screen.queryByTestId("commentary-trend-note")).not.toBeInTheDocument();
     expect(screen.queryByText("Luyện tiếp")).not.toBeInTheDocument();
+  });
+
+  it("CR3 AC-117: commentary-v3-preliminary.json hiện chip trung tính Sơ bộ, dòng phụ, 2 note đúng thứ tự, khối Còn thiếu (vi & en) và không tô màu Thế mạnh/Cần củng cố", async () => {
+    const loadFixture = <T,>(name: string) =>
+      JSON.parse(
+        readFileSync(path.resolve(__dirname, "../../../../../contracts/fixtures/cr1", name), "utf8"),
+      ) as T;
+
+    navMocks.setSearch("kind=HSA&subject=00000000-0000-7000-8200-000000000201&range=D90");
+    const analysis = loadFixture<PracticeAnalysisResponse>("subject-missing-strand.json");
+    const preliminaryContent = loadFixture<CommentaryOutput>("commentary-v3-preliminary.json");
+
+    const viView = renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => analysis}
+        loadCommentary={async () => ({
+          fingerprint: "fp-v3-prelim",
+          locale: "vi",
+          state: {
+            kind: "Ready",
+            output: {
+              id: "out-v3-prelim",
+              createdAt: "2026-12-11T03:00:00Z",
+              underReview: false,
+              content: preliminaryContent,
+            },
+          },
+        })}
+        recordView={async () => undefined}
+      />,
+    );
+
+    const chip = await viView.findByText("Sơ bộ");
+    expect(chip).toHaveAttribute("data-preliminary-chip");
+    expect(chip.className).toContain("bg-neutral-bg");
+    expect(chip.className).not.toMatch(/bg-(success|warning|danger)|text-(success|warning|danger)/);
+
+    const subtitle = screen.getByTestId("commentary-preliminary-subtitle");
+    expect(subtitle).toHaveTextContent(
+      "Dựa trên kết quả đã làm, chưa đủ dữ liệu để đánh giá chính thức.",
+    );
+
+    const summaryEl = screen.getByText(/Nhận xét sơ bộ dựa trên 1 lượt làm/);
+    const notesSection = screen.getByTestId("commentary-preliminary-notes");
+    expect(notesSection).toHaveTextContent("Nhận xét sơ bộ");
+
+    const noteItems = Array.from(notesSection.querySelectorAll("[data-preliminary-note]"));
+    expect(noteItems).toHaveLength(2);
+    expect(noteItems[0]!.textContent).toContain("Cấp số cộng");
+    expect(noteItems[0]!.textContent).toContain("Cấp số cộng là phần có kết quả thấp nhất trong lượt này.");
+    expect(noteItems[0]!.textContent).toContain("Kết quả");
+    expect(noteItems[0]!.textContent).toContain("Đúng 2/6 câu (33%), sai 4 câu, qua 1 lượt làm");
+    expect(noteItems[0]!.textContent).toContain("Quan sát");
+    expect(noteItems[0]!.textContent).toContain("Nên làm");
+    expect(noteItems[0]!.textContent).toContain(
+      "Xem lại 4 câu sai trong lượt vừa làm, rồi làm thêm một đề Toán để có thêm dữ liệu.",
+    );
+    expect(noteItems[1]!.textContent).toContain("Giới hạn");
+    expect(noteItems[1]!.textContent).toContain("Đúng 5/6 câu (83%), sai 1 câu, qua 1 lượt làm");
+
+    for (const noteEl of noteItems) {
+      const html = noteEl.outerHTML;
+      expect(html).not.toMatch(/(?:bg|text|border)-(?:success|warning|danger)/);
+    }
+
+    const missingLabel = screen.getByText("Còn thiếu");
+    expect(
+      screen.getByText("Cần thêm 28 câu và 2 lượt làm để hệ thống đánh giá chính thức môn Toán học."),
+    ).toBeInTheDocument();
+
+    expect(
+      subtitle.compareDocumentPosition(summaryEl) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      summaryEl.compareDocumentPosition(notesSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      notesSection.compareDocumentPosition(missingLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    viView.unmount();
+
+    const enView = renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => analysis}
+        loadCommentary={async () => ({
+          fingerprint: "fp-v3-prelim-en",
+          locale: "en",
+          state: {
+            kind: "Ready",
+            output: {
+              id: "out-v3-prelim-en",
+              createdAt: "2026-12-11T03:00:00Z",
+              underReview: false,
+              content: preliminaryContent,
+            },
+          },
+        })}
+        recordView={async () => undefined}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+
+    const enChip = await enView.findByText("Preliminary");
+    expect(enChip).toHaveAttribute("data-preliminary-chip");
+    expect(screen.getByTestId("commentary-preliminary-subtitle")).toHaveTextContent(
+      "Based on your results so far; not enough data for a full evaluation yet.",
+    );
+    const enNotes = screen.getByTestId("commentary-preliminary-notes");
+    expect(enNotes).toHaveTextContent("Preliminary notes");
+    expect(enNotes).toHaveTextContent("Result");
+    expect(enNotes).toHaveTextContent("Observation");
+    expect(enNotes).toHaveTextContent("Next action");
+  });
+
+  it("CR3 AC-117: chế độ thường có mục ưu tiên và preliminaryNotes (không preliminary) → không chip Sơ bộ, không dòng phụ, note nằm sau mục ưu tiên", async () => {
+    const loadFixture = <T,>(name: string) =>
+      JSON.parse(
+        readFileSync(path.resolve(__dirname, "../../../../../contracts/fixtures/cr1", name), "utf8"),
+      ) as T;
+
+    navMocks.setSearch("kind=HSA&subject=00000000-0000-7000-8200-000000000201&range=D90");
+    const subjectFixture = loadFixture<PracticeAnalysisResponse>("subject-enough.json");
+    const v2Content = loadFixture<CommentaryOutput>("commentary-v2.json");
+
+    const mixedContent: CommentaryOutput = {
+      ...v2Content,
+      preliminaryNotes: [
+        {
+          targetKind: "TOPIC",
+          targetId: "00000000-0000-7000-8300-000000000199",
+          targetName: "Tổ hợp xác suất",
+          group: "LOWER",
+          focus: "Tổ hợp xác suất mới có ít câu nên chỉ ghi nhận bước đầu.",
+          evidence: "Đúng 2/5 câu (40%), sai 3 câu, qua 1 lượt làm",
+          observation: "Nhầm giữa hoán vị và tổ hợp ở câu đếm cách chọn.",
+          nextAction: "Xem lại 3 câu sai và làm thêm bài tập đếm cơ bản.",
+        },
+      ],
+    };
+
+    const { container } = renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => subjectFixture}
+        loadCommentary={async () => ({
+          fingerprint: "fp-v3-mixed",
+          locale: "vi",
+          state: {
+            kind: "Ready",
+            output: {
+              id: "out-v3-mixed",
+              createdAt: "2026-12-11T03:10:00Z",
+              underReview: false,
+              content: mixedContent,
+            },
+          },
+        })}
+        recordView={async () => undefined}
+      />,
+    );
+
+    const priorityText = await screen.findByText(
+      "Luyện thêm 10 câu mới ở mức Thông hiểu, tập trung dạng Trả lời ngắn.",
+    );
+    const notesSection = screen.getByTestId("commentary-preliminary-notes");
+    expect(notesSection).toHaveTextContent("Nhận xét sơ bộ");
+    expect(notesSection).toHaveTextContent("Tổ hợp xác suất");
+    expect(notesSection).toHaveTextContent("Đúng 2/5 câu (40%), sai 3 câu, qua 1 lượt làm");
+
+    expect(container.querySelector("[data-preliminary-chip]")).toBeNull();
+    expect(screen.queryByTestId("commentary-preliminary-subtitle")).not.toBeInTheDocument();
+    expect(
+      priorityText.compareDocumentPosition(notesSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("CR3 AC-113c: preliminary=true với preliminaryNotes rỗng → hiện chip Sơ bộ, dòng phụ, summary, Còn thiếu nhưng không hiện tiêu đề danh sách note trống", async () => {
+    const loadFixture = <T,>(name: string) =>
+      JSON.parse(
+        readFileSync(path.resolve(__dirname, "../../../../../contracts/fixtures/cr1", name), "utf8"),
+      ) as T;
+
+    navMocks.setSearch("kind=HSA&subject=00000000-0000-7000-8200-000000000201&range=D90");
+    const analysis = loadFixture<PracticeAnalysisResponse>("subject-missing-strand.json");
+
+    renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => analysis}
+        loadCommentary={async () => ({
+          fingerprint: "fp-v3-empty-notes",
+          locale: "vi",
+          state: {
+            kind: "Ready",
+            output: {
+              id: "out-v3-empty-notes",
+              createdAt: "2026-12-11T03:15:00Z",
+              underReview: false,
+              content: {
+                summary: "Nhận xét sơ bộ dựa trên 1 lượt làm: còn 10 câu bỏ trống.",
+                priorities: [],
+                strengths: [],
+                preliminary: true,
+                preliminaryNotes: [],
+                notEnoughData: {
+                  whatIsMissing: "Cần thêm 45 câu và 2 lượt làm.",
+                  recommendedNextStep: "Hoàn thành thêm 2 lượt làm đề đầy đủ.",
+                },
+              },
+            },
+          },
+        })}
+        recordView={async () => undefined}
+      />,
+    );
+
+    expect(await screen.findByText("Sơ bộ")).toHaveAttribute("data-preliminary-chip");
+    expect(screen.getByTestId("commentary-preliminary-subtitle")).toBeInTheDocument();
+    expect(screen.getByText("Nhận xét sơ bộ dựa trên 1 lượt làm: còn 10 câu bỏ trống.")).toBeInTheDocument();
+    expect(screen.queryByTestId("commentary-preliminary-notes")).not.toBeInTheDocument();
+    expect(screen.getByText("Cần thêm 45 câu và 2 lượt làm.")).toBeInTheDocument();
   });
 });

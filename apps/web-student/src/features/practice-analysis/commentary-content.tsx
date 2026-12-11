@@ -1,9 +1,11 @@
 "use client";
 
+import { Chip } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import { AiText } from "@/features/ai";
 import type {
   CommentaryOutput,
+  CommentaryPreliminaryNote,
   CommentaryPriorityItem,
   CommentaryStrengthItem,
 } from "./api";
@@ -98,16 +100,109 @@ export function StrengthCommentaryNote({ item }: { item: CommentaryStrengthItem 
   );
 }
 
-export function ScopeCommentaryBody({ content }: { content: CommentaryOutput }) {
+export function PreliminaryCommentaryChip() {
+  const t = useTranslations("analysis.commentary");
+
+  return (
+    <Chip
+      variant="tag"
+      data-preliminary-chip=""
+      className="h-6 border-border bg-neutral-bg px-2.5 text-neutral"
+    >
+      {t("preliminaryBadge")}
+    </Chip>
+  );
+}
+
+export function PreliminaryNotesList({
+  notes,
+}: {
+  notes: readonly CommentaryPreliminaryNote[] | undefined;
+}) {
+  const t = useTranslations("analysis.commentary");
+
+  if (!notes || notes.length === 0) return null;
+
+  return (
+    <section data-testid="commentary-preliminary-notes" className="flex flex-col gap-2.5">
+      <h5 className="text-label font-semibold text-text">{t("preliminaryNotesTitle")}</h5>
+      <ul className="flex flex-col gap-2.5">
+        {notes.map((note, idx) => {
+          const candidates: Array<{
+            key: "evidence" | "observation" | "nextAction";
+            label: string;
+            text: string | undefined;
+          }> = [
+            { key: "evidence", label: t("preliminaryFields.evidence"), text: note.evidence },
+            { key: "observation", label: t("preliminaryFields.observation"), text: note.observation },
+            { key: "nextAction", label: t("preliminaryFields.nextAction"), text: note.nextAction },
+          ];
+          const rows = candidates.filter((row): row is typeof row & { text: string } =>
+            Boolean(row.text?.trim()),
+          );
+
+          return (
+            <li
+              key={`${note.targetKind ?? "ITEM"}-${note.targetId ?? idx}`}
+              data-preliminary-note=""
+              className="flex flex-col gap-2 rounded-lg border border-border bg-subtle px-3.5 py-3 text-body text-text"
+            >
+              {note.targetName?.trim() && (
+                <p className="text-body font-semibold text-text">{note.targetName}</p>
+              )}
+              {note.focus?.trim() && (
+                <p className="text-body text-text-secondary">
+                  <AiText text={note.focus} />
+                </p>
+              )}
+              {rows.length > 0 && (
+                <dl className="flex flex-col gap-2">
+                  {rows.map((row) => (
+                    <div
+                      key={row.key}
+                      className="grid gap-1 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-3"
+                    >
+                      <dt className="text-caption font-semibold text-text-secondary">{row.label}</dt>
+                      <dd className="min-w-0 text-body wrap-break-word text-text">
+                        {row.key === "evidence" ? row.text : <AiText text={row.text} />}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export function ScopeCommentaryBody({
+  content,
+  preliminaryNotesOnly = false,
+}: {
+  content: CommentaryOutput;
+  preliminaryNotesOnly?: boolean;
+}) {
   const t = useTranslations("analysis.commentary");
 
   return (
     <div className="flex flex-col gap-3">
-      {content.summary && (
+      {!preliminaryNotesOnly && content.preliminary === true && (
+        <p
+          data-testid="commentary-preliminary-subtitle"
+          className="text-caption text-text-secondary"
+        >
+          {t("preliminarySubtitle")}
+        </p>
+      )}
+      {!preliminaryNotesOnly && content.summary && (
         <p className="text-body text-text">
           <AiText text={content.summary} />
         </p>
       )}
+      <PreliminaryNotesList notes={content.preliminaryNotes} />
       {content.notEnoughData && (
         <dl className="flex flex-col gap-2 rounded-lg border border-border bg-subtle px-3.5 py-3">
           {content.notEnoughData.whatIsMissing && (

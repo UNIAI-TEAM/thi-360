@@ -23,6 +23,7 @@ import type {
 import { buildAnalysisHref } from "./analysis-query";
 import {
   matchPriorityCommentary,
+  PreliminaryCommentaryChip,
   PriorityCommentaryFields,
   ScopeCommentaryBody,
 } from "./commentary-content";
@@ -388,12 +389,13 @@ export function FocusList({
     ),
   );
   const anyItemMatchedCommentary = matchedPriorities.some(Boolean);
+  const hasPreliminaryNotes = (displayedOutput?.content.preliminaryNotes?.length ?? 0) > 0;
 
   const showScopeAiBlock =
     commentaryState.kind !== "Hidden" &&
     commentaryState.kind !== "NoBenefit" &&
     commentaryState.kind !== "MediaUnsupported" &&
-    !anyItemMatchedCommentary;
+    (!anyItemMatchedCommentary || hasPreliminaryNotes);
 
   const scopeMissingSummary = isSubjectScope ? buildMissingLabelSummary(scopeLabel, t) : null;
 
@@ -570,12 +572,22 @@ export function FocusList({
         <AiBlock
           state={commentaryState}
           title={t("commentary.title")}
+          titleBadge={
+            displayedOutput?.content.preliminary === true ? (
+              <PreliminaryCommentaryChip />
+            ) : undefined
+          }
           open
           onCreate={onCreateCommentary}
           onRetry={onRetryCommentary}
           onOpen={onMarkCommentaryViewed}
           reportHref={(outputId) => buildAiFeedbackHref(outputId, currentHref)}
-          renderContent={(output) => <ScopeCommentaryBody content={output.content} />}
+          renderContent={(output) => (
+            <ScopeCommentaryBody
+              content={output.content}
+              preliminaryNotesOnly={anyItemMatchedCommentary && output.content.preliminary !== true}
+            />
+          )}
         />
       )}
     </section>

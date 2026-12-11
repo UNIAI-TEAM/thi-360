@@ -8,6 +8,7 @@ import { renderWithProviders } from "@/test/render";
 import { readListReturnUrl } from "@/lib/list-return";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
 import type {
+  CommentaryOutput,
   CommentaryResponse,
   PracticeAnalysisQueryParams,
   PracticeAnalysisResponse,
@@ -699,5 +700,67 @@ describe("PracticeAnalysisView · CR1-T4 (AC-1..AC-5, AC-8)", () => {
     await screen.findByText("Tổng hợp từ 4 lượt có môn Toán học");
     expect(readListReturnUrl("/history/analysis")).toContain("/history/analysis?kind=HSA");
     expect(readListReturnUrl("/history/analysis")).toContain("range=D30");
+  });
+
+  it("CR3 AC-117: PracticeAnalysisView hiện nhận xét sơ bộ từ commentary-v3-preliminary.json và giữ nguyên commentary-v2.json không có chip Sơ bộ", async () => {
+    navMocks.setSearch("kind=HSA&subject=00000000-0000-7000-8200-000000000201&range=D90");
+    const preliminaryContent = loadCr1Fixture<CommentaryOutput>("commentary-v3-preliminary.json");
+    const missingAnalysis = loadCr1Fixture<PracticeAnalysisResponse>("subject-missing-strand.json");
+
+    const prelimView = renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => missingAnalysis}
+        loadCommentary={async () => ({
+          fingerprint: "fp-av-prelim",
+          locale: "vi",
+          state: {
+            kind: "Ready",
+            output: {
+              id: "out-av-prelim",
+              createdAt: "2026-12-11T03:00:00Z",
+              underReview: false,
+              content: preliminaryContent,
+            },
+          },
+        })}
+        recordView={async () => undefined}
+      />,
+    );
+
+    expect(await screen.findByText("Sơ bộ")).toHaveAttribute("data-preliminary-chip");
+    expect(screen.getByTestId("commentary-preliminary-notes")).toHaveTextContent("Cấp số cộng");
+    expect(screen.getByTestId("commentary-preliminary-notes")).toHaveTextContent("Giới hạn");
+    prelimView.unmount();
+
+    const enoughAnalysis = loadCr1Fixture<PracticeAnalysisResponse>("subject-enough.json");
+    const v2Content = loadCr1Fixture<CommentaryOutput>("commentary-v2.json");
+
+    const v2View = renderWithProviders(
+      <PracticeAnalysisView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadAnalysis={async () => enoughAnalysis}
+        loadCommentary={async () => ({
+          fingerprint: "fp-av-v2",
+          locale: "vi",
+          state: {
+            kind: "Ready",
+            output: {
+              id: "out-av-v2",
+              createdAt: "2026-12-10T03:05:00Z",
+              underReview: false,
+              content: v2Content,
+            },
+          },
+        })}
+        recordView={async () => undefined}
+      />,
+    );
+
+    expect(
+      await screen.findByText("Luyện thêm 10 câu mới ở mức Thông hiểu, tập trung dạng Trả lời ngắn."),
+    ).toBeInTheDocument();
+    expect(v2View.container.querySelector("[data-preliminary-chip]")).toBeNull();
+    expect(screen.queryByTestId("commentary-preliminary-notes")).not.toBeInTheDocument();
   });
 });

@@ -37,6 +37,7 @@ export type CommentaryOutput = components["schemas"]["CommentaryOutput"];
 export type CommentaryPriorityItem = components["schemas"]["PriorityItem"];
 export type CommentaryStrengthItem = components["schemas"]["StrengthItem"];
 export type CommentaryNotEnoughDataNote = components["schemas"]["NotEnoughDataNote"];
+export type CommentaryPreliminaryNote = components["schemas"]["PreliminaryNote"];
 
 export type AnalysisRange = "D30" | "D90" | "ALL";
 
