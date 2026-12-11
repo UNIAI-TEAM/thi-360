@@ -119,6 +119,7 @@ public class OrderService {
     private final PublishedExamPort publishedExamPort;
     private final VoucherQuoteRateLimiter voucherQuoteRateLimiter;
     private final EntityManager entityManager;
+    private final LegacyOrderLines legacyOrderLines;
 
     public OrderService(
             ExamLearnerGate learnerGate,
@@ -144,7 +145,7 @@ public class OrderService {
         this(learnerGate, storefrontLockRepository, purchaseOrderRepository, purchaseOrderItemRepository,
                 orderHistoryRepository, paymentRepository, priceCalculator, promotionRedemptionService,
                 fulfillmentService, vnpayGateway, codeGenerator, userDirectory, idempotentCommand, auditRecorder,
-                messages, objectMapper, transactionManager, clock, orderExpireDuration, webUrl, null, null, null, null);
+                messages, objectMapper, transactionManager, clock, orderExpireDuration, webUrl, null, null, null, null, null);
     }
 
     @Autowired
@@ -172,7 +173,8 @@ public class OrderService {
             BundleVersionRepository bundleVersionRepository,
             PublishedExamPort publishedExamPort,
             VoucherQuoteRateLimiter voucherQuoteRateLimiter,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            LegacyOrderLines legacyOrderLines) {
         this.learnerGate = Objects.requireNonNull(learnerGate);
         this.storefrontLockRepository = Objects.requireNonNull(storefrontLockRepository);
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
@@ -197,6 +199,7 @@ public class OrderService {
         this.publishedExamPort = publishedExamPort;
         this.voucherQuoteRateLimiter = voucherQuoteRateLimiter;
         this.entityManager = entityManager;
+        this.legacyOrderLines = legacyOrderLines;
     }
 
     public CreateOrderResponse createOrder(
@@ -574,6 +577,9 @@ public class OrderService {
                     .build());
         }
 
+        if (legacyOrderLines != null) {
+            legacyOrderLines.write(newOrder, orderItems);
+        }
         for (PurchaseOrderItem orderItem : orderItems) {
             purchaseOrderItemRepository.saveAndFlush(orderItem);
         }

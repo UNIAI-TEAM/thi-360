@@ -186,11 +186,13 @@ class MeApiIdorIT extends AbstractIntegrationTest {
                 aliceOrderId);
         createdOrderIds.add(aliceOrderId);
 
+        UUID aliceOrderLineId = CommerceTestFixtures.lineIdsOf(jdbc, aliceOrderId).getFirst();
         GrantOrderResult.Line aliceGrant = grantService.grantForOrder(new GrantOrderCommand(
                         aliceOrderId,
                         aliceOrderCode,
                         alice.id(),
                         List.of(new GrantLine(
+                                aliceOrderLineId,
                                 hsaFullMiniId,
                                 hsaServing.version().versionNo(),
                                 5,
@@ -1097,11 +1099,13 @@ class MeApiIdorIT extends AbstractIntegrationTest {
                 tsaOrderId);
         createdOrderIds.add(tsaOrderId);
 
+        UUID tsaOrderLineId = CommerceTestFixtures.lineIdsOf(jdbc, tsaOrderId).getFirst();
         GrantOrderResult.Line tsaGrant = grantService.grantForOrder(new GrantOrderCommand(
                         tsaOrderId,
                         tsaOrderCode,
                         alice.id(),
                         List.of(new GrantLine(
+                                tsaOrderLineId,
                                 tsaFullId,
                                 tsaServing.version().versionNo(),
                                 3,

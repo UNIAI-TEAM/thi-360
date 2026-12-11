@@ -10,6 +10,7 @@ import vn.unicom.thi360.commerce.entitlement.domain.GrantBenefits;
  * the order took (E21, E25), normalized to active benefit keys when creating the grant.
  */
 public record GrantLine(
+        UUID orderLineId,
         UUID examId,
         int examVersionNo,
         int attempts,

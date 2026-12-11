@@ -24,6 +24,9 @@ public class PurchaseOrderItem {
     @Column(name = "order_id", nullable = false, updatable = false)
     private UUID orderId;
 
+    @Column(name = "order_line_id", updatable = false)
+    private UUID orderLineId;
+
     @Column(name = "exam_id", nullable = false, updatable = false)
     private UUID examId;
 
@@ -64,8 +67,24 @@ public class PurchaseOrderItem {
             int attemptsGranted,
             Map<String, Object> benefits,
             int position) {
+        this(id, orderId, null, examId, examVersionNo, examCode, examName, optionCodes, attemptsGranted, benefits, position);
+    }
+
+    public PurchaseOrderItem(
+            UUID id,
+            UUID orderId,
+            UUID orderLineId,
+            UUID examId,
+            int examVersionNo,
+            String examCode,
+            String examName,
+            List<String> optionCodes,
+            int attemptsGranted,
+            Map<String, Object> benefits,
+            int position) {
         this.id = Objects.requireNonNull(id, "id must not be null");
         this.orderId = Objects.requireNonNull(orderId, "orderId must not be null");
+        this.orderLineId = orderLineId;
         this.examId = Objects.requireNonNull(examId, "examId must not be null");
         this.examVersionNo = examVersionNo;
         this.examCode = Objects.requireNonNull(examCode, "examCode must not be null");
@@ -76,8 +95,16 @@ public class PurchaseOrderItem {
         this.position = position;
     }
 
+    public void attachOrderLine(UUID orderLineId) {
+        if (this.orderLineId != null) {
+            throw new IllegalStateException("orderLineId already attached");
+        }
+        this.orderLineId = Objects.requireNonNull(orderLineId, "orderLineId must not be null");
+    }
+
     public UUID getId() { return id; }
     public UUID getOrderId() { return orderId; }
+    public UUID getOrderLineId() { return orderLineId; }
     public UUID getExamId() { return examId; }
     public int getExamVersionNo() { return examVersionNo; }
     public String getExamCode() { return examCode; }

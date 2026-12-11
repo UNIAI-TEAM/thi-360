@@ -194,6 +194,7 @@ public class FulfillmentService {
 
         List<GrantLine> lines = items.stream()
                 .map(item -> new GrantLine(
+                        item.getOrderLineId(),
                         item.getExamId(),
                         item.getExamVersionNo(),
                         item.getAttemptsGranted(),

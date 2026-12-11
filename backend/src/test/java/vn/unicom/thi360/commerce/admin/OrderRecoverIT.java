@@ -34,9 +34,13 @@ import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentRetryWorker;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
+import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderSnapshot;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
 import vn.unicom.thi360.shared.security.SecurityProperties;
@@ -126,8 +130,11 @@ class OrderRecoverIT extends AbstractIntegrationTest {
                 Integer.class, vnpOrder.id().toString(), "Cap lai sau loi tam thoi")).isEqualTo(1);
 
         // 2. Đơn FREE PAID không cần bản ghi payment -> cấp quyền thành công.
-        var freeOrder = fixtures.insertStubOrder(
-                buyer, examFree, OrderState.PAID, PaymentMethod.FREE, 0L, null, Instant.now());
+        var freeVoucher = fixtures.createVoucher(
+                "RECFREE", DiscountType.PERCENT, 100L, null, 10, 2, false,
+                PromotionScope.ALL, PromotionAudienceType.ALL);
+        var freeOrder = fixtures.insertOrder(
+                buyer, OrderSnapshot.freeByVoucher(examFree, freeVoucher, OrderState.PAID, Instant.now()));
         mockMvc.perform(post("/api/v1/admin/orders/" + freeOrder.code() + "/fulfill")
                         .with(asUser(adminId, "ops-recover", Permissions.ORDER_RECOVER))
                         .header(HttpHeaders.ORIGIN, securityProperties.adminOrigins().getFirst())
@@ -217,11 +224,12 @@ class OrderRecoverIT extends AbstractIntegrationTest {
         fixtures.insertStubPayment(order, 1, 200_000L, PaymentState.SUCCEEDED);
 
         // Mô phỏng grant đã tạo thành công ở lần thử trước nhưng đơn chưa kịp chuyển FULFILLED, và học viên đã dùng 1 lượt.
+        var orderLineId = fixtures.lineIdsOf(order.id()).getFirst();
         var grantedLine = entitlementGrantService.grantForOrder(new GrantOrderCommand(
                 order.id(),
                 order.code(),
                 buyer.id(),
-                List.of(new GrantLine(exam.examId(), 1, 4, List.of("OPT-A"), Map.of()))))
+                List.of(new GrantLine(orderLineId, exam.examId(), 1, 4, List.of("OPT-A"), Map.of()))))
                 .lines().getFirst();
         UUID attemptId = UUID.randomUUID();
         entitlementPort.reserve(buyer.id(), grantedLine.entitlementId(), attemptId);

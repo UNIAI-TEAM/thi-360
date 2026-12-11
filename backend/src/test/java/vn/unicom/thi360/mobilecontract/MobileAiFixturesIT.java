@@ -806,9 +806,10 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
         String orderCode = "MOB-" + orderId.toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
         CommerceTestFixtures.insertMinimalStubOrder(jdbc, orderId, userId, examId, orderCode);
         extraOrders.add(orderId);
+        UUID orderLineId = CommerceTestFixtures.lineIdsOf(jdbc, orderId).getFirst();
         GrantOrderResult.Line line = grantService.grantForOrder(new GrantOrderCommand(
                 orderId, orderCode, userId,
-                List.of(new GrantLine(examId, 1, attempts, List.of(), Map.of()))))
+                List.of(new GrantLine(orderLineId, examId, 1, attempts, List.of(), Map.of()))))
                 .lines()
                 .getFirst();
         extraEntitlements.add(line.entitlementId());

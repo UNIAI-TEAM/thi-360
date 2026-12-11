@@ -13,8 +13,12 @@ import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.order.domain.*;
 import vn.unicom.thi360.commerce.payment.application.PaymentOutcomeApplier;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
+import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderLineSnapshot;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderSnapshot;
 import vn.unicom.thi360.reporting.ledger.CashLedgerImporter;
 
 class ReportCsvContentIT extends ExportHttpFixture {
@@ -146,13 +150,20 @@ class ReportCsvContentIT extends ExportHttpFixture {
         assertNet(a,product.examId(),"2020-03-01","2020-03-03",120000);
         // The four late-payment examples use distinct orders: only one counted primary may exist per order.
         var late=fixture.insertOnSaleProduct("HSA",70000,2);
+        var latePromo=fixture.createAutoPromotion("Late Discount",DiscountType.AMOUNT,10_000L,null,
+                Instant.now().minusSeconds(600),Instant.now().plusSeconds(3600),null,PromotionScope.ALL);
         var day2=start.plusSeconds(86400);
         for (String decision:List.of("ACCEPTED","REJECTED","AUTO_EXCESS","IMMEDIATE_EXCESS")) {
             boolean hasEarlierPayment=decision.equals("AUTO_EXCESS") || decision.equals("IMMEDIATE_EXCESS");
             boolean paid=!decision.equals("REJECTED");
             long amount=switch(decision) { case "ACCEPTED"->40000; case "REJECTED"->20000; case "AUTO_EXCESS"->60000; default->70000; };
-            var lateOrder=fixture.insertStubOrder(fixture.createLearner(),late,paid?OrderState.PAID:OrderState.PENDING_PAYMENT,
-                    PaymentMethod.VNPAY,amount,null,paid?day2:null);
+            long promoDiscount=70000-amount;
+            UUID promoId=promoDiscount>0?latePromo.getId():null;
+            var lateOrder=fixture.insertOrder(fixture.createLearner(),new OrderSnapshot(
+                    paid?OrderState.PAID:OrderState.PENDING_PAYMENT,PaymentMethod.VNPAY,
+                    List.of(OrderLineSnapshot.exam(late,1,late.attemptsGranted(),promoId,promoDiscount,0L,
+                            List.of("OPT-A"),Map.of("aiExplanation",true))),
+                    null,null,paid?day2:null,null,start));
             db.update("INSERT INTO commerce.order_history(id,order_id,to_state,actor,reason,at) VALUES (?,?,'PENDING_PAYMENT','fixture','ORDER_CREATED',?)",
                     UUID.randomUUID(),lateOrder.id(),Timestamp.from(start));
             if (paid) db.update("INSERT INTO commerce.order_history(id,order_id,from_state,to_state,actor,reason,at) VALUES (?,?,'PENDING_PAYMENT','PAID','fixture','PAYMENT_SUCCEEDED',?)",

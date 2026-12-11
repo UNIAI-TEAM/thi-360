@@ -26,8 +26,12 @@ import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
+import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderSnapshot;
 import vn.unicom.thi360.identity.spi.Permissions;
 
 /**
@@ -77,8 +81,11 @@ class AdminOrderListIT extends AbstractIntegrationTest {
         var p1 = fixtures.insertStubPayment(o1, 1, 200_000L, PaymentState.SUCCEEDED);
         jdbc.update("UPDATE commerce.payment SET vnp_transaction_no = 'VNP99110011' WHERE id = ?", p1.id());
 
-        var o2 = fixtures.insertStubOrder(
-                buyer2, examB, OrderState.PAID, PaymentMethod.FREE, 0L, null, tBase.plusSeconds(3600));
+        var freeVoucher1 = fixtures.createVoucher(
+                "ALF1", DiscountType.PERCENT, 100L, null, 10, 2, false,
+                PromotionScope.ALL, PromotionAudienceType.ALL);
+        var o2 = fixtures.insertOrder(
+                buyer2, OrderSnapshot.freeByVoucher(examB, freeVoucher1, OrderState.PAID, tBase.plusSeconds(3600)));
         setOrderTimestamps(o2.id(), tBase.plusSeconds(3600));
 
         var o3 = fixtures.insertStubOrder(
@@ -224,8 +231,11 @@ class AdminOrderListIT extends AbstractIntegrationTest {
         fixtures.insertStubPayment(orderPayFailed, 1, 200_000L, PaymentState.FAILED);
 
         // D. FREE khi đơn miễn phí không có dòng payment.
-        var orderPayFree = fixtures.insertStubOrder(
-                buyer, exam, OrderState.FULFILLED, PaymentMethod.FREE, 0L, null, base);
+        var freeVoucher2 = fixtures.createVoucher(
+                "ALF2", DiscountType.PERCENT, 100L, null, 10, 2, false,
+                PromotionScope.ALL, PromotionAudienceType.ALL);
+        var orderPayFree = fixtures.insertOrder(
+                buyer, OrderSnapshot.freeByVoucher(exam, freeVoucher2, OrderState.FULFILLED, base));
 
         // E. refundStatus: NONE, IN_PROGRESS (PROCESSING/UNKNOWN), PARTIAL, FULL (kể cả khi tổng thu > 1 lần SUCCEEDED).
         var orderRefundPartial = fixtures.insertStubOrder(

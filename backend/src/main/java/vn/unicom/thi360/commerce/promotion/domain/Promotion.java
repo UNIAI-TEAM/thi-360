@@ -48,6 +48,9 @@ public class Promotion {
     @Column(name = "max_discount_vnd")
     private Long maxDiscountVnd;
 
+    @Column(name = "min_eligible_subtotal_vnd")
+    private Long minEligibleSubtotalVnd;
+
     @Column(name = "starts_at", nullable = false)
     private Instant startsAt;
 
@@ -194,6 +197,10 @@ public class Promotion {
 
     public Long getMaxDiscountVnd() {
         return maxDiscountVnd;
+    }
+
+    public Long getMinEligibleSubtotalVnd() {
+        return minEligibleSubtotalVnd;
     }
 
     public Instant getStartsAt() {

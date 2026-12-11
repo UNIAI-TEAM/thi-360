@@ -91,6 +91,9 @@ public final class VerifiedRefundClaimFixture {
             db.update("DELETE FROM commerce.verified_manual_settlement WHERE decision_id IN "
                     + "(SELECT id FROM commerce.refund_decision WHERE payment_id=?)", payment);
             db.update("DELETE FROM commerce.refund WHERE payment_id=?", payment);
+            db.update("DELETE FROM commerce.order_line_return WHERE decision_id IN "
+                    + "(SELECT id FROM commerce.refund_decision WHERE payment_id=?) "
+                    + "OR order_id IN (SELECT order_id FROM commerce.payment WHERE id=?)", payment, payment);
             db.update("DELETE FROM commerce.refund_decision_ticket WHERE decision_id IN "
                     + "(SELECT id FROM commerce.refund_decision WHERE payment_id=?)", payment);
             db.update("DELETE FROM commerce.refund_decision WHERE payment_id=?", payment);
