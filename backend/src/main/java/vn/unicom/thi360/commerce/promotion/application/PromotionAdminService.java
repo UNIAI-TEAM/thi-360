@@ -29,16 +29,20 @@ import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
+import vn.unicom.thi360.commerce.order.domain.ProductType;
+import vn.unicom.thi360.commerce.pricing.CartQuoteService;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartPricingResult;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartQuoteCommand;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.PreviewTarget;
 import vn.unicom.thi360.commerce.pricing.PriceQuote;
 import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartQuote;
 import vn.unicom.thi360.commerce.promotion.api.CapWarning;
 import vn.unicom.thi360.commerce.promotion.api.CreatePromotionRequest;
 import vn.unicom.thi360.commerce.promotion.api.PromotionAudienceClassView;
 import vn.unicom.thi360.commerce.promotion.api.PromotionAudienceUserView;
+import vn.unicom.thi360.commerce.promotion.api.PromotionCartPreviewRequest;
 import vn.unicom.thi360.commerce.promotion.api.PromotionChangeLogView;
 import vn.unicom.thi360.commerce.promotion.api.PromotionDetail;
 import vn.unicom.thi360.commerce.promotion.api.PromotionPricePreviewRequest;
@@ -112,6 +116,7 @@ public class PromotionAdminService {
     private static final int MAX_CODE_LENGTH = 50;
     private static final int MAX_NAME_LENGTH = 200;
     private static final int MAX_DESCRIPTION_LENGTH = 2000;
+    private static final long MIN_ELIGIBLE_SUBTOTAL_FLOOR_VND = 1_000L;
     private static final int REDEMPTION_USER_BATCH_SIZE = 500;
     private static final Sort DEFAULT_LIST_SORT = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
     private static final Sort DEFAULT_REDEMPTION_SORT = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
@@ -247,12 +252,12 @@ public class PromotionAdminService {
 
         Promotion promo = spec.kind() == PromotionKind.AUTO
                 ? Promotion.auto(id, spec.name(), spec.description(), spec.discountType(), spec.discountValue(),
-                        spec.maxDiscountVnd(), spec.startsAt(), spec.endsAt(), spec.totalLimit(), spec.scope(),
-                        spec.status(), now, actor.id(), actor.username())
+                        spec.maxDiscountVnd(), spec.startsAt(), spec.endsAt(), spec.totalLimit(), spec.perUserLimit(),
+                        spec.scope(), spec.status(), now, actor.id(), actor.username())
                 : Promotion.voucher(id, spec.name(), spec.description(), spec.code(), spec.discountType(),
-                        spec.discountValue(), spec.maxDiscountVnd(), spec.startsAt(), spec.endsAt(),
-                        spec.totalLimit(), spec.perUserLimit(), Boolean.TRUE.equals(spec.combinable()), spec.scope(),
-                        spec.audience(), spec.status(), now, actor.id(), actor.username());
+                        spec.discountValue(), spec.maxDiscountVnd(), spec.minEligibleSubtotalVnd(), spec.startsAt(),
+                        spec.endsAt(), spec.totalLimit(), spec.perUserLimit(), Boolean.TRUE.equals(spec.combinable()),
+                        spec.scope(), spec.audience(), spec.status(), now, actor.id(), actor.username());
 
         if (spec.kind() == PromotionKind.VOUCHER) {
             String normalized = PromotionCodeNormalizer.normalize(spec.code());
@@ -321,9 +326,9 @@ public class PromotionAdminService {
             }
             promo.updateAllFields(
                     spec.name(), spec.description(), spec.code(), spec.discountType(), spec.discountValue(),
-                    spec.maxDiscountVnd(), spec.startsAt(), spec.endsAt(), spec.totalLimit(), spec.perUserLimit(),
-                    spec.combinable(), spec.scope(), spec.audience(), spec.status(), now, actor.id(),
-                    actor.username());
+                    spec.maxDiscountVnd(), spec.minEligibleSubtotalVnd(), spec.startsAt(), spec.endsAt(),
+                    spec.totalLimit(), spec.perUserLimit(), spec.combinable(), spec.scope(), spec.audience(),
+                    spec.status(), now, actor.id(), actor.username());
             promo = savePromotionHandlingCodeRace(promo);
 
             finalScopeItems = replaceScopeItems(
@@ -461,6 +466,43 @@ public class PromotionAdminService {
         return PriceQuote.from(stored, result, false);
     }
 
+    @Transactional(readOnly = true)
+    public CartQuote cartPreview(PromotionCartPreviewRequest request) {
+        List<PromotionCartPreviewRequest.CartPreviewLine> lines = request.lines();
+        List<FieldError> errors = new ArrayList<>();
+        Set<PreviewProductKey> seenProducts = new HashSet<>(lines.size());
+        List<CartLineRequest> cartLines = new ArrayList<>(lines.size());
+        for (int i = 0; i < lines.size(); i++) {
+            PromotionCartPreviewRequest.CartPreviewLine line = lines.get(i);
+            String prefix = "lines[" + i + "]";
+            if (line == null) {
+                errors.add(new FieldError(prefix, CartQuoteService.CART_INVALID, "Invalid cart preview line"));
+                continue;
+            }
+            if (!seenProducts.add(new PreviewProductKey(line.productType(), line.productId()))) {
+                errors.add(new FieldError(prefix + ".productId", CartQuoteService.CART_INVALID,
+                        "Duplicate product in cart preview"));
+                continue;
+            }
+            StoredProduct stored = line.productType() == ProductType.BUNDLE
+                    ? storefrontProductRepository.findByBundleId(line.productId()).orElse(null)
+                    : storefrontProductRepository.findByExamId(line.productId()).orElse(null);
+            String code = stored != null ? stored.code() : "";
+            cartLines.add(new CartLineRequest(code, line.quantity()));
+        }
+        if (!errors.isEmpty()) {
+            throw new ValidationException(CartQuoteService.CART_INVALID, null, errors);
+        }
+        CartPricingResult result = priceCalculator.quoteCart(new CartQuoteCommand(
+                null,
+                cartLines,
+                null,
+                null,
+                new PreviewTarget(request.promotionId()),
+                null));
+        return CartQuoteService.toCartQuote(result);
+    }
+
     // ------------------------------------------------------------------ validation
 
     private ValidatedSpec validateCreate(CreatePromotionRequest req) {
@@ -475,6 +517,7 @@ public class PromotionAdminService {
                 req.discountType(),
                 req.discountValue(),
                 req.maxDiscountVnd(),
+                req.minEligibleSubtotalVnd(),
                 req.startsAt(),
                 req.endsAt(),
                 req.totalLimit(),
@@ -514,6 +557,19 @@ public class PromotionAdminService {
             maxDiscountVnd = null;
         } else {
             maxDiscountVnd = promo.getMaxDiscountVnd();
+        }
+
+        Long minEligibleSubtotalVnd;
+        if (Boolean.TRUE.equals(req.clearMinEligibleSubtotalVnd())) {
+            if (req.minEligibleSubtotalVnd() != null) {
+                throw fieldValidation("minEligibleSubtotalVnd", "INVALID",
+                        "validation.promotion.minEligibleSubtotalVnd.invalid");
+            }
+            minEligibleSubtotalVnd = null;
+        } else {
+            minEligibleSubtotalVnd = req.minEligibleSubtotalVnd() != null
+                    ? req.minEligibleSubtotalVnd()
+                    : promo.getMinEligibleSubtotalVnd();
         }
 
         Instant startsAt = req.startsAt() != null ? req.startsAt() : promo.getStartsAt();
@@ -562,8 +618,8 @@ public class PromotionAdminService {
         PromotionStatus status = req.status() != null ? req.status() : promo.getStatus();
         ValidatedSpec spec = validateSpec(
                 promo.getKind(), name, description, code, discountType, discountValue, maxDiscountVnd,
-                startsAt, endsAt, totalLimit, perUserLimit, combinable, scope, examKindIds, examIds, bundleIds,
-                audience, classIds, userIds, status);
+                minEligibleSubtotalVnd, startsAt, endsAt, totalLimit, perUserLimit, combinable, scope,
+                examKindIds, examIds, bundleIds, audience, classIds, userIds, status);
 
         if (spec.status() == PromotionStatus.ACTIVE && promo.getStatus() != PromotionStatus.ACTIVE
                 && !now.isBefore(spec.endsAt())) {
@@ -641,6 +697,13 @@ public class PromotionAdminService {
         if (req.maxDiscountVnd() != null && !Objects.equals(req.maxDiscountVnd(), promo.getMaxDiscountVnd())) {
             return true;
         }
+        if (Boolean.TRUE.equals(req.clearMinEligibleSubtotalVnd()) && promo.getMinEligibleSubtotalVnd() != null) {
+            return true;
+        }
+        if (req.minEligibleSubtotalVnd() != null
+                && !Objects.equals(req.minEligibleSubtotalVnd(), promo.getMinEligibleSubtotalVnd())) {
+            return true;
+        }
         if (req.startsAt() != null && !req.startsAt().equals(promo.getStartsAt())) {
             return true;
         }
@@ -695,6 +758,7 @@ public class PromotionAdminService {
             DiscountType discountType,
             Long discountValue,
             Long maxDiscountVnd,
+            Long minEligibleSubtotalVnd,
             Instant startsAt,
             Instant endsAt,
             Integer totalLimit,
@@ -729,6 +793,9 @@ public class PromotionAdminService {
         if (totalLimit != null && totalLimit < 1) {
             throw fieldValidation("totalLimit", "INVALID", "validation.promotion.totalLimit.invalid");
         }
+        if (perUserLimit != null && perUserLimit < 1) {
+            throw fieldValidation("perUserLimit", "INVALID", "validation.promotion.perUserLimit.invalid");
+        }
 
         List<UUID> classIds = deduplicateIds(rawClassIds, "audienceClassIds");
         List<UUID> userIds = deduplicateIds(rawUserIds, "audienceUserIds");
@@ -741,8 +808,9 @@ public class PromotionAdminService {
             if (rawCode != null) {
                 throw fieldValidation("code", "NOT_ALLOWED", "validation.promotion.code.notAllowed");
             }
-            if (perUserLimit != null) {
-                throw fieldValidation("perUserLimit", "NOT_ALLOWED", "validation.promotion.perUserLimit.notAllowed");
+            if (minEligibleSubtotalVnd != null) {
+                throw fieldValidation("minEligibleSubtotalVnd", "NOT_ALLOWED",
+                        "validation.promotion.minEligibleSubtotalVnd.notAllowed");
             }
             if (rawAudience != null) {
                 throw fieldValidation("audience", "NOT_ALLOWED", "validation.promotion.audience.invalid");
@@ -762,8 +830,9 @@ public class PromotionAdminService {
             if (trimmedCode.length() < MIN_CODE_LENGTH || trimmedCode.length() > MAX_CODE_LENGTH) {
                 throw fieldValidation("code", "INVALID", "validation.promotion.code.invalid");
             }
-            if (perUserLimit != null && perUserLimit < 1) {
-                throw fieldValidation("perUserLimit", "INVALID", "validation.promotion.perUserLimit.invalid");
+            if (minEligibleSubtotalVnd != null && minEligibleSubtotalVnd < MIN_ELIGIBLE_SUBTOTAL_FLOOR_VND) {
+                throw fieldValidation("minEligibleSubtotalVnd", "INVALID",
+                        "validation.promotion.minEligibleSubtotalVnd.invalid");
             }
             audience = rawAudience == null ? PromotionAudienceType.ALL : rawAudience;
             resolvedCombinable = combinable != null && combinable;
@@ -787,7 +856,7 @@ public class PromotionAdminService {
 
         return new ValidatedSpec(
                 kind, name, description, trimmedCode, discountType, discountValue, maxDiscountVnd,
-                startsAt, endsAt, totalLimit, perUserLimit, resolvedCombinable, scope,
+                minEligibleSubtotalVnd, startsAt, endsAt, totalLimit, perUserLimit, resolvedCombinable, scope,
                 examKindIds, examIds, bundleIds, audience, classIds, userIds,
                 status == null ? PromotionStatus.ACTIVE : status);
     }
@@ -1035,23 +1104,23 @@ public class PromotionAdminService {
             List<UUID> classIds, List<UUID> userIds) {
         return snapshot(
                 p.getKind(), p.getName(), p.getDescription(), p.getCode(), p.getDiscountType(),
-                p.getDiscountValue(), p.getMaxDiscountVnd(), p.getStartsAt(), p.getEndsAt(),
-                p.getTotalLimit(), p.getPerUserLimit(), p.getCombinable(), p.getScope(),
+                p.getDiscountValue(), p.getMaxDiscountVnd(), p.getMinEligibleSubtotalVnd(), p.getStartsAt(),
+                p.getEndsAt(), p.getTotalLimit(), p.getPerUserLimit(), p.getCombinable(), p.getScope(),
                 examKindIds, examIds, bundleIds, p.getAudience(), classIds, userIds, p.getStatus());
     }
 
     private static Map<String, Object> snapshot(ValidatedSpec spec) {
         return snapshot(
                 spec.kind(), spec.name(), spec.description(), spec.code(), spec.discountType(),
-                spec.discountValue(), spec.maxDiscountVnd(), spec.startsAt(), spec.endsAt(),
-                spec.totalLimit(), spec.perUserLimit(), spec.combinable(), spec.scope(),
+                spec.discountValue(), spec.maxDiscountVnd(), spec.minEligibleSubtotalVnd(), spec.startsAt(),
+                spec.endsAt(), spec.totalLimit(), spec.perUserLimit(), spec.combinable(), spec.scope(),
                 spec.examKindIds(), spec.examIds(), spec.bundleIds(), spec.audience(), spec.audienceClassIds(),
                 spec.audienceUserIds(), spec.status());
     }
 
     private static Map<String, Object> snapshot(
             PromotionKind kind, String name, String description, String code,
-            DiscountType discountType, long discountValue, Long maxDiscountVnd,
+            DiscountType discountType, long discountValue, Long maxDiscountVnd, Long minEligibleSubtotalVnd,
             Instant startsAt, Instant endsAt, Integer totalLimit, Integer perUserLimit,
             Boolean combinable, PromotionScope scope, List<UUID> examKindIds, List<UUID> examIds,
             List<UUID> bundleIds, PromotionAudienceType audience, List<UUID> classIds, List<UUID> userIds,
@@ -1064,6 +1133,7 @@ public class PromotionAdminService {
         map.put("discountType", discountType.name());
         map.put("discountValue", discountValue);
         map.put("maxDiscountVnd", maxDiscountVnd);
+        map.put("minEligibleSubtotalVnd", minEligibleSubtotalVnd);
         map.put("startsAt", startsAt.toString());
         map.put("endsAt", endsAt.toString());
         map.put("totalLimit", totalLimit);
@@ -1157,6 +1227,7 @@ public class PromotionAdminService {
                 p.getDiscountType(),
                 p.getDiscountValue(),
                 p.getMaxDiscountVnd(),
+                p.getMinEligibleSubtotalVnd(),
                 p.getStartsAt(),
                 p.getEndsAt(),
                 p.getTotalLimit(),
@@ -1219,6 +1290,7 @@ public class PromotionAdminService {
                 promo.getDiscountType(),
                 promo.getDiscountValue(),
                 promo.getMaxDiscountVnd(),
+                promo.getMinEligibleSubtotalVnd(),
                 promo.getStartsAt(),
                 promo.getEndsAt(),
                 promo.getTotalLimit(),
@@ -1455,6 +1527,9 @@ public class PromotionAdminService {
     ) {
     }
 
+    private record PreviewProductKey(ProductType productType, UUID productId) {
+    }
+
     private record ValidatedSpec(
             PromotionKind kind,
             String name,
@@ -1463,6 +1538,7 @@ public class PromotionAdminService {
             DiscountType discountType,
             long discountValue,
             Long maxDiscountVnd,
+            Long minEligibleSubtotalVnd,
             Instant startsAt,
             Instant endsAt,
             Integer totalLimit,

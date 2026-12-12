@@ -17,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
 import vn.unicom.thi360.AbstractKeycloakIntegrationTest;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.identity.infrastructure.KeycloakIdentityClient;
 import vn.unicom.thi360.shared.security.AuthCookieService;
 
@@ -50,8 +51,9 @@ class EligibleGrantBrowserIT extends AbstractKeycloakIntegrationTest {
         var offer=db.queryForMap("select code,version_no from commerce.storefront_product where exam_id=?",exam);
         var r=response(mockMvc.perform(post("/api/v1/me/orders").header(HttpHeaders.AUTHORIZATION,"Bearer "+buyer.token())
             .header("Idempotency-Key",UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
-            .content(json.writeValueAsBytes(Map.of("code",offer.get("code"),"expectedVersionNo",offer.get("version_no"),
-            "expectedAmountDue",0,"expectedAccountId",buyer.id())))).andExpect(status().isCreated()));
+            .content(json.writeValueAsBytes(OrderRequestBodies.plainSingle(
+                    (String) offer.get("code"), ((Number) offer.get("version_no")).intValue(), 0L, buyer.id()))))
+            .andExpect(status().isCreated()));
         assertThat(r.required("next").textValue()).isEqualTo("FULFILLED");
         assertThat(r.at("/order/paymentMethod").textValue()).isEqualTo("FREE");
         assertThat(r.at("/order/state").textValue()).isEqualTo("FULFILLED");

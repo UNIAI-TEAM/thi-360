@@ -31,6 +31,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 
 public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
 
@@ -128,23 +129,17 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
         var freeVoucher = fixtures.createVoucher(
                 "FREE", DiscountType.PERCENT, 100L, null, 10, 2, false, PromotionScope.ALL, PromotionAudienceType.ALL);
 
-        Map<String, Object> redirectReq = Map.of(
-                "code", product.code(),
-                "expectedAccountId", buyer.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 200_000L);
+        Map<String, Object> redirectReq = OrderRequestBodies.plainSingle(
+                product.code(), 1, 200_000L, buyer.id());
         MvcResult createRedirect = postOrder(buyer, "ord-redir-" + UUID.randomUUID(), redirectReq);
         JsonNode createdOrder = objectMapper.readTree(createRedirect.getResponse().getContentAsString()).path("order");
         String pendingOrderCode = createdOrder.path("code").asText();
 
         postOrder(buyer, "ord-reuse-" + UUID.randomUUID(), redirectReq);
 
-        MvcResult createFulfilled = postOrder(freeBuyer, "ord-free-ok-" + UUID.randomUUID(), Map.of(
-                "code", product.code(),
-                "voucherCode", freeVoucher.getCode(),
-                "expectedAccountId", freeBuyer.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 0L));
+        Map<String, Object> freeReq = OrderRequestBodies.quotedSingle(
+                mockMvc, objectMapper, fixtures.asLearner(freeBuyer), freeBuyer.id(), product.code(), freeVoucher.getCode(), 0L);
+        MvcResult createFulfilled = postOrder(freeBuyer, "ord-free-ok-" + UUID.randomUUID(), freeReq);
         String freeFulfilledCode = objectMapper.readTree(createFulfilled.getResponse().getContentAsString())
                 .path("order").path("code").asText();
 

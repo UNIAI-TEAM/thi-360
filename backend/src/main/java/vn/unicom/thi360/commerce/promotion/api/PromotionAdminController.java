@@ -30,7 +30,6 @@ import vn.unicom.thi360.commerce.promotion.domain.RedemptionState;
 import vn.unicom.thi360.commerce.storefront.api.ProductGoneResponse;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.api.ApiError;
-import vn.unicom.thi360.shared.api.CartStubNotImplementedException;
 import vn.unicom.thi360.shared.api.PageResponse;
 import vn.unicom.thi360.shared.security.RequirePermission;
 
@@ -149,6 +148,6 @@ public class PromotionAdminController {
     @RequirePermission(Permissions.PROMOTION_VIEW)
     @PostMapping(value = "/cart-preview", consumes = MediaType.APPLICATION_JSON_VALUE)
     public CartQuote cartPreview(@Valid @RequestBody PromotionCartPreviewRequest request) {
-        throw new CartStubNotImplementedException();
+        return service.cartPreview(request);
     }
 }

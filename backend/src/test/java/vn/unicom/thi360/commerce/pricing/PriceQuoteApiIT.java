@@ -593,7 +593,7 @@ class PriceQuoteApiIT extends AbstractIntegrationTest {
         promotionIds.add(id);
         return promotionRepository.saveAndFlush(Promotion.auto(
                 id, name, null, discountType, discountValue, maxDiscountVnd, startsAt, endsAt, totalLimit,
-                scope, status, Instant.now(), null, null));
+                null, scope, status, Instant.now(), null, null));
     }
 
     private Promotion saveVoucher(
@@ -603,7 +603,7 @@ class PriceQuoteApiIT extends AbstractIntegrationTest {
         UUID id = Ids.newId();
         promotionIds.add(id);
         Promotion voucher = Promotion.voucher(
-                id, "Voucher " + code, null, code, discountType, discountValue, maxDiscountVnd,
+                id, "Voucher " + code, null, code, discountType, discountValue, maxDiscountVnd, null,
                 startsAt, endsAt, totalLimit, perUserLimit, combinable, scope, audience, status,
                 Instant.now(), null, null);
         if (deletedAt != null) {

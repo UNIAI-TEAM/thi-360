@@ -31,10 +31,26 @@ public class StorefrontProductLockRepository {
             WHERE code_normalized = ?
             """;
 
+    private static final String BATCH_SELECT = """
+            SELECT id, exam_id, exam_item_id, code, code_normalized, name, sale_state, version_no,
+                   list_price_vnd, attempts_granted, card::text, detail::text,
+                   product_type, bundle_id
+            FROM commerce.storefront_product
+            WHERE code_normalized = ANY(?)
+            """;
+
     private final JdbcTemplate jdbcTemplate;
 
     public StorefrontProductLockRepository(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate);
+    }
+
+    public void lockUserPendingScope(UUID userId) {
+        Objects.requireNonNull(userId, "userId must not be null");
+        jdbcTemplate.query(
+                "SELECT pg_advisory_xact_lock(hashtext('order.pending'), hashtext(?))",
+                rs -> null,
+                userId.toString());
     }
 
     public Optional<StoredProduct> lockByNormalizedCode(String codeNormalized) {
@@ -45,12 +61,56 @@ public class StorefrontProductLockRepository {
         return rows.stream().findFirst();
     }
 
+    public Map<String, StoredProduct> lockByNormalizedCodesInOrder(Collection<String> normalizedCodes) {
+        return queryByNormalizedCodes(normalizedCodes, BATCH_SELECT + " ORDER BY id ASC FOR UPDATE");
+    }
+
+    public Map<String, StoredProduct> findByNormalizedCodes(Collection<String> normalizedCodes) {
+        return queryByNormalizedCodes(normalizedCodes, BATCH_SELECT);
+    }
+
     public Optional<StoredProduct> findByNormalizedCode(String codeNormalized) {
         if (codeNormalized == null || codeNormalized.isBlank()) {
             return Optional.empty();
         }
         List<StoredProduct> rows = jdbcTemplate.query(BASE_SELECT, this::mapRow, codeNormalized);
         return rows.stream().findFirst();
+    }
+
+    public List<UUID> findReservedPromotionIdsByOrderId(UUID orderId) {
+        if (orderId == null) {
+            return List.of();
+        }
+        return jdbcTemplate.queryForList("""
+                SELECT promotion_id FROM commerce.promotion_redemption
+                WHERE order_id = ? AND state = 'RESERVED'
+                ORDER BY promotion_id ASC
+                """, UUID.class, orderId);
+    }
+
+    private Map<String, StoredProduct> queryByNormalizedCodes(Collection<String> normalizedCodes, String sql) {
+        if (normalizedCodes == null || normalizedCodes.isEmpty()) {
+            return Map.of();
+        }
+        List<String> distinct = normalizedCodes.stream()
+                .filter(c -> c != null && !c.isBlank())
+                .distinct()
+                .toList();
+        if (distinct.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, StoredProduct> result = new LinkedHashMap<>(distinct.size());
+        jdbcTemplate.query(
+                con -> {
+                    PreparedStatement ps = con.prepareStatement(sql);
+                    ps.setArray(1, con.createArrayOf("text", distinct.toArray(String[]::new)));
+                    return ps;
+                },
+                rs -> {
+                    StoredProduct product = mapRow(rs, 0);
+                    result.put(rs.getString("code_normalized"), product);
+                });
+        return result;
     }
 
     /** Khóa tập khuyến mãi theo thứ tự UUID tăng dần toàn cục (PostgreSQL unsigned 128-bit) để tránh deadlock (plan B2). */

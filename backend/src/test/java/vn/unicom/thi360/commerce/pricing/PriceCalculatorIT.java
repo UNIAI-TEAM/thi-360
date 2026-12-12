@@ -84,7 +84,7 @@ class PriceCalculatorIT extends AbstractIntegrationTest {
         UUID voucherId = track(Ids.newId());
         String voucherCode = "OWN" + voucherId.toString().substring(0, 6).toUpperCase();
         promotionRepository.saveAndFlush(Promotion.voucher(
-                voucherId, "Own Pending Voucher", null, voucherCode, DiscountType.AMOUNT, 40_000L, null,
+                voucherId, "Own Pending Voucher", null, voucherCode, DiscountType.AMOUNT, 40_000L, null, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS),
                 1, 1, false, PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE,
                 now, null, null));
@@ -106,7 +106,7 @@ class PriceCalculatorIT extends AbstractIntegrationTest {
         UUID perUserVoucherId = track(Ids.newId());
         String perUserCode = "USR" + perUserVoucherId.toString().substring(0, 6).toUpperCase();
         promotionRepository.saveAndFlush(Promotion.voucher(
-                perUserVoucherId, "Per User Voucher", null, perUserCode, DiscountType.AMOUNT, 30_000L, null,
+                perUserVoucherId, "Per User Voucher", null, perUserCode, DiscountType.AMOUNT, 30_000L, null, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS),
                 10, 1, false, PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE,
                 now, null, null));
@@ -124,7 +124,7 @@ class PriceCalculatorIT extends AbstractIntegrationTest {
         promotionRepository.saveAndFlush(Promotion.auto(
                 autoId, "Limited Auto", null, DiscountType.AMOUNT, 50_000L, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS),
-                1, PromotionScope.ALL, PromotionStatus.ACTIVE, now, null, null));
+                1, null, PromotionScope.ALL, PromotionStatus.ACTIVE, now, null, null));
         redemptionService.reserve(autoId, userA, orderA, "DH-A", 50_000L);
 
         CartPricingResult autoWithOwnPending = quoteSingle(product.code(), userA, null, orderA, now);
@@ -166,7 +166,7 @@ class PriceCalculatorIT extends AbstractIntegrationTest {
         promotionRepository.saveAndFlush(Promotion.auto(
                 autoId, "Over Limit Auto", null, DiscountType.AMOUNT, 50_000L, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS),
-                1, PromotionScope.ALL, PromotionStatus.ACTIVE, now, null, null));
+                1, null, PromotionScope.ALL, PromotionStatus.ACTIVE, now, null, null));
 
         redemptionService.reserve(autoId, userB, orderB, "DH-B", 50_000L);
         redemptionService.release(autoId, orderB);
@@ -186,7 +186,7 @@ class PriceCalculatorIT extends AbstractIntegrationTest {
         UUID voucherId = track(Ids.newId());
         String code = "CLS" + voucherId.toString().substring(0, 6).toUpperCase();
         promotionRepository.saveAndFlush(Promotion.voucher(
-                voucherId, "Class Only Voucher", null, code, DiscountType.AMOUNT, 25_000L, null,
+                voucherId, "Class Only Voucher", null, code, DiscountType.AMOUNT, 25_000L, null, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS),
                 null, null, false, PromotionScope.ALL, PromotionAudienceType.SELECTED, PromotionStatus.ACTIVE,
                 now, null, null));

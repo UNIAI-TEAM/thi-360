@@ -8,11 +8,14 @@ import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import vn.unicom.thi360.commerce.order.application.OrderPriceChangedException;
-import vn.unicom.thi360.commerce.pricing.PriceQuote;
+import vn.unicom.thi360.commerce.order.application.OrderProductUnavailableException;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartQuote;
 import vn.unicom.thi360.commerce.storefront.api.ProductGoneResponse;
 import vn.unicom.thi360.commerce.storefront.application.ProductDiscontinuedException;
 import vn.unicom.thi360.commerce.storefront.application.StorefrontErrorCodes;
@@ -20,10 +23,6 @@ import vn.unicom.thi360.shared.api.FieldError;
 import vn.unicom.thi360.shared.web.AppMessages;
 import vn.unicom.thi360.shared.web.TraceIdFilter;
 
-/**
- * Gắn payload {@code quote} cho 409 {@code PRICE_CHANGED} và {@code product} cho 410 {@code PRODUCT_DISCONTINUED}
- * riêng cho API đơn hàng (TM 8.3).
- */
 @RestControllerAdvice(assignableTypes = OrderController.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class OrderExceptionAdvice {
@@ -44,6 +43,21 @@ public class OrderExceptionAdvice {
                 List.of(),
                 resolveTraceId(request),
                 ex.quote());
+    }
+
+    // No @ResponseStatus so Springdoc does not overwrite 409 schemas on mobile GET/cancel operations.
+    @ExceptionHandler(OrderProductUnavailableException.class)
+    public ResponseEntity<ProductUnavailableResponse> handleProductUnavailable(
+            OrderProductUnavailableException ex, HttpServletRequest request) {
+        ProductUnavailableResponse body = new ProductUnavailableResponse(
+                "PRODUCT_UNAVAILABLE",
+                messages.get("PRODUCT_UNAVAILABLE"),
+                List.of(),
+                resolveTraceId(request),
+                ex.productCode());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body);
     }
 
     @ExceptionHandler(ProductDiscontinuedException.class)
@@ -73,6 +87,14 @@ public class OrderExceptionAdvice {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String message,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FieldError> fieldErrors,
             String traceId,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PriceQuote quote) {
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) CartQuote quote) {
+    }
+
+    public record ProductUnavailableResponse(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String code,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String message,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<FieldError> fieldErrors,
+            String traceId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String productCode) {
     }
 }

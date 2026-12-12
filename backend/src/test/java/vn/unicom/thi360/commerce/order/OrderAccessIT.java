@@ -22,6 +22,7 @@ import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 
 /**
  * AC-8 & AC-11: chặn ẩn danh (401), chặn tài khoản MANAGE hoặc không ACTIVE (403), và cô lập đơn giữa hai học viên (404).
@@ -55,11 +56,8 @@ class OrderAccessIT extends AbstractIntegrationTest {
                 alice, product, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
                 200_000L, Instant.now().plusSeconds(900), null);
 
-        String createBody = mapper.writeValueAsString(Map.of(
-                "code", product.code(),
-                "expectedAccountId", alice.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 200_000L));
+        String createBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                product.code(), 1, 200_000L, alice.id()));
 
         // 1. Ẩn danh -> 401.
         mockMvc.perform(get("/api/v1/me/orders")).andExpect(status().isUnauthorized());
@@ -91,11 +89,8 @@ class OrderAccessIT extends AbstractIntegrationTest {
                         .with(fixtures.asLearner(pendingLearner))
                         .header("Idempotency-Key", "pend-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "expectedAccountId", pendingLearner.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 200_000L))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                product.code(), 1, 200_000L, pendingLearner.id()))))
                 .andExpect(status().isForbidden());
 
         // 3. Đơn của Alice: Alice xem danh sách và chi tiết (kể cả mã chữ thường, không lộ trường nội bộ);
@@ -156,7 +151,7 @@ class OrderAccessIT extends AbstractIntegrationTest {
         var expensive = fixtures.insertOnSaleProduct("QDA", 300_000L, 2);
 
         fixtures.insertStubOrder(
-                buyer, expensive, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                buyer, expensive, OrderState.CANCELLED, PaymentMethod.VNPAY,
                 300_000L, Instant.now().plusSeconds(900), null);
         fixtures.insertStubOrder(
                 buyer, cheap, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,

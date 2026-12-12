@@ -115,9 +115,10 @@ public class Promotion {
     }
 
     private Promotion(UUID id, PromotionKind kind, String name, String description, String code,
-            DiscountType discountType, long discountValue, Long maxDiscountVnd, Instant startsAt, Instant endsAt,
-            Integer totalLimit, Integer perUserLimit, Boolean combinable, PromotionScope scope,
-            PromotionAudienceType audience, PromotionStatus status, Instant now, UUID actorId, String actorUsername) {
+            DiscountType discountType, long discountValue, Long maxDiscountVnd, Long minEligibleSubtotalVnd,
+            Instant startsAt, Instant endsAt, Integer totalLimit, Integer perUserLimit, Boolean combinable,
+            PromotionScope scope, PromotionAudienceType audience, PromotionStatus status, Instant now, UUID actorId,
+            String actorUsername) {
         this.id = id;
         this.kind = kind;
         this.name = name;
@@ -127,6 +128,7 @@ public class Promotion {
         this.discountType = discountType;
         this.discountValue = discountValue;
         this.maxDiscountVnd = maxDiscountVnd;
+        this.minEligibleSubtotalVnd = minEligibleSubtotalVnd;
         this.startsAt = startsAt;
         this.endsAt = endsAt;
         this.totalLimit = totalLimit;
@@ -148,19 +150,20 @@ public class Promotion {
 
     public static Promotion auto(UUID id, String name, String description, DiscountType discountType,
             long discountValue, Long maxDiscountVnd, Instant startsAt, Instant endsAt, Integer totalLimit,
-            PromotionScope scope, PromotionStatus status, Instant now, UUID actorId, String actorUsername) {
+            Integer perUserLimit, PromotionScope scope, PromotionStatus status, Instant now, UUID actorId,
+            String actorUsername) {
         return new Promotion(id, PromotionKind.AUTO, name, description, null, discountType, discountValue,
-                maxDiscountVnd, startsAt, endsAt, totalLimit, null, null, scope, null, status, now, actorId,
-                actorUsername);
+                maxDiscountVnd, null, startsAt, endsAt, totalLimit, perUserLimit, null, scope, null, status, now,
+                actorId, actorUsername);
     }
 
     public static Promotion voucher(UUID id, String name, String description, String code, DiscountType discountType,
-            long discountValue, Long maxDiscountVnd, Instant startsAt, Instant endsAt, Integer totalLimit,
-            Integer perUserLimit, boolean combinable, PromotionScope scope, PromotionAudienceType audience,
-            PromotionStatus status, Instant now, UUID actorId, String actorUsername) {
+            long discountValue, Long maxDiscountVnd, Long minEligibleSubtotalVnd, Instant startsAt, Instant endsAt,
+            Integer totalLimit, Integer perUserLimit, boolean combinable, PromotionScope scope,
+            PromotionAudienceType audience, PromotionStatus status, Instant now, UUID actorId, String actorUsername) {
         return new Promotion(id, PromotionKind.VOUCHER, name, description, code, discountType, discountValue,
-                maxDiscountVnd, startsAt, endsAt, totalLimit, perUserLimit, combinable, scope, audience, status,
-                now, actorId, actorUsername);
+                maxDiscountVnd, minEligibleSubtotalVnd, startsAt, endsAt, totalLimit, perUserLimit, combinable, scope,
+                audience, status, now, actorId, actorUsername);
     }
 
     public UUID getId() {
@@ -298,17 +301,19 @@ public class Promotion {
     }
 
     public void updateAllFields(String name, String description, String code, DiscountType discountType,
-            long discountValue, Long maxDiscountVnd, Instant startsAt, Instant endsAt, Integer totalLimit,
-            Integer perUserLimit, Boolean combinable, PromotionScope scope, PromotionAudienceType audience,
-            PromotionStatus status, Instant now, UUID actorId, String actorUsername) {
+            long discountValue, Long maxDiscountVnd, Long minEligibleSubtotalVnd, Instant startsAt, Instant endsAt,
+            Integer totalLimit, Integer perUserLimit, Boolean combinable, PromotionScope scope,
+            PromotionAudienceType audience, PromotionStatus status, Instant now, UUID actorId, String actorUsername) {
         this.name = name;
         this.description = description;
         if (this.kind == PromotionKind.VOUCHER) {
             this.code = code == null ? null : code.trim();
             this.codeNormalized = PromotionCodeNormalizer.normalize(this.code);
+            this.minEligibleSubtotalVnd = minEligibleSubtotalVnd;
         } else {
             this.code = null;
             this.codeNormalized = null;
+            this.minEligibleSubtotalVnd = null;
         }
         this.discountType = discountType;
         this.discountValue = discountValue;

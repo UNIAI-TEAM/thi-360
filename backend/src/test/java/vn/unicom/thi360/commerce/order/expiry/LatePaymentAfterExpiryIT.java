@@ -51,6 +51,7 @@ import vn.unicom.thi360.commerce.support.CommerceTestFixtures.LearnerAccount;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.StoredTestProduct;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.StubOrder;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.StubPayment;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.shared.testapi.MutableClock;
 
 /**
@@ -275,16 +276,13 @@ class LatePaymentAfterExpiryIT extends AbstractIntegrationTest {
     private OrderHandle createOrder(
             LearnerAccount buyer, StoredTestProduct product, String voucherCode, long expectedAmountDue)
             throws Exception {
+        Map<String, Object> body = OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), voucherCode, expectedAmountDue);
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "late-exp-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", product.code(),
-                                "voucherCode", voucherCode,
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", product.versionNo(),
-                                "expectedAmountDue", expectedAmountDue))))
+                        .content(OrderRequestBodies.toJson(mapper, body)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         JsonNode orderNode = mapper.readTree(raw).path("order");
