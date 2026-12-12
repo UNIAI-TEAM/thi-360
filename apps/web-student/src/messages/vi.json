@@ -2059,6 +2059,7 @@
         "answerTypes": "Dạng câu hỏi",
         "essayNote": "Phần tự luận chấm tay. Điểm tổng có sau khi chấm xong.",
         "maxScore": "{score} điểm",
+        "points": "{value} điểm",
         "scoring": "Thang điểm",
         "switching": "Chuyển phần",
         "switchingValue": "Làm tuần tự. Hết giờ hoặc nộp sớm thì phần sau mở ngay; không quay lại phần đã đóng.",
