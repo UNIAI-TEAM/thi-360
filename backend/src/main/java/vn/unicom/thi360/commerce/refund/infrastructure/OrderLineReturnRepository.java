@@ -23,6 +23,4 @@ public interface OrderLineReturnRepository extends JpaRepository<OrderLineReturn
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM OrderLineReturn r WHERE r.decisionId = :decisionId")
     Optional<OrderLineReturn> lockByDecisionId(@Param("decisionId") UUID decisionId);
-
-    Optional<OrderLineReturn> findByDecisionId(UUID decisionId);
 }

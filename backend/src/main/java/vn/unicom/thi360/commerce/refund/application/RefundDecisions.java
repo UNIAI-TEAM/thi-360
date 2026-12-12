@@ -347,16 +347,6 @@ public class RefundDecisions {
     }
 
     @Transactional
-    public void close(UUID decisionId, String reason) {
-        close(decisionId, users.requireCurrentUser().id(), reason);
-    }
-
-    @Transactional
-    public void close(UUID decisionId) {
-        close(decisionId, users.requireCurrentUser().id(), "DECISION_CLOSED");
-    }
-
-    @Transactional
     public void close(UUID decisionId, UUID actorId, String reason) {
         record DecisionRow(UUID paymentId, Timestamp closedAt) {}
         DecisionRow row = db.sql("SELECT payment_id, closed_at FROM commerce.refund_decision WHERE id=? FOR UPDATE")
