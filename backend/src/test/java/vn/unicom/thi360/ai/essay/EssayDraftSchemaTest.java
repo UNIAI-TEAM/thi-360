@@ -2,6 +2,7 @@ package vn.unicom.thi360.ai.essay;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.List;
@@ -195,6 +196,104 @@ class EssayDraftSchemaTest {
         assertInvalid(noRubric, """
                 {"criteria":[],"points":7,"summary":"%s","confidence":"HIGH"}
                 """.formatted(tooLongSummary));
+    }
+
+    @Test
+    void rejectsHighPrecisionAndSubnormalBoundaryNumbersAndKeepsValidControls() {
+        ObjectMapper sharedMapper = new ObjectMapper();
+        EssayDraftSchemaValidator localValidator = new EssayDraftSchemaValidator(sharedMapper);
+        assertThat(sharedMapper.isEnabled(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)).isFalse();
+
+        EssayDraftSource noRubric = new EssayDraftSource(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                1,
+                "<p>Đề</p>",
+                null,
+                "Hướng dẫn",
+                List.of(),
+                new BigDecimal("0.01"),
+                null,
+                null,
+                BigDecimal.TEN,
+                "Bài làm",
+                2,
+                List.of());
+
+        assertThat(localValidator.parse(noRubric, """
+                {"criteria":[],"points":1e-400,"summary":"Số quá nhỏ.","confidence":"HIGH"}
+                """)).isInstanceOf(ParseResult.Invalid.class);
+        assertThat(localValidator.parse(noRubric, """
+                {"criteria":[],"points":10.0000000000000001,"summary":"Vượt trần rất nhỏ.","confidence":"HIGH"}
+                """)).isInstanceOf(ParseResult.Invalid.class);
+
+        EssayDraftSource singleCriterion = new EssayDraftSource(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                1,
+                "<p>Đề</p>",
+                null,
+                "Hướng dẫn",
+                List.of(new SourceCriterion("c1", "Nội dung", BigDecimal.TEN)),
+                new BigDecimal("0.01"),
+                null,
+                null,
+                BigDecimal.TEN,
+                "Bài làm",
+                2,
+                List.of());
+
+        assertThat(localValidator.parse(singleCriterion, """
+                {
+                  "criteria": [{"id": "c1", "points": 1e-400, "reason": "Số quá nhỏ ở tiêu chí."}],
+                  "points": 0,
+                  "summary": "Tiêu chí sai bước.",
+                  "confidence": "HIGH"
+                }
+                """)).isInstanceOf(ParseResult.Invalid.class);
+        assertThat(localValidator.parse(singleCriterion, """
+                {
+                  "criteria": [{"id": "c1", "points": 10.0000000000000001, "reason": "Vượt trần ở tiêu chí."}],
+                  "points": 10,
+                  "summary": "Tiêu chí vượt trần.",
+                  "confidence": "HIGH"
+                }
+                """)).isInstanceOf(ParseResult.Invalid.class);
+
+        ParseResult<EssayDraftOutput> exactTenNoRubric = localValidator.parse(noRubric, """
+                {"criteria":[],"points":10.0000,"summary":"Đủ điểm tối đa.","confidence":"HIGH"}
+                """);
+        assertThat(exactTenNoRubric).isInstanceOf(ParseResult.Valid.class);
+        assertThat(((ParseResult.Valid<EssayDraftOutput>) exactTenNoRubric).output().points())
+                .isEqualByComparingTo("10");
+
+        ParseResult<EssayDraftOutput> exactTenWithCriterion = localValidator.parse(singleCriterion, """
+                {
+                  "criteria": [{"id": "c1", "points": 10.0000, "reason": "Đạt tối đa."}],
+                  "points": 10.0000,
+                  "summary": "Đủ điểm tối đa.",
+                  "confidence": "HIGH"
+                }
+                """);
+        assertThat(exactTenWithCriterion).isInstanceOf(ParseResult.Valid.class);
+        assertThat(((ParseResult.Valid<EssayDraftOutput>) exactTenWithCriterion).output().points())
+                .isEqualByComparingTo("10");
+
+        EssayDraftSource fineSource = sourceWithTwoCriteria("0.125", "0.0001", "0.0417", "0.0833");
+        ParseResult<EssayDraftOutput> fineValid = localValidator.parse(fineSource, """
+                {
+                  "criteria": [
+                    {"id": "c1", "points": 0.0417, "reason": "Đạt."},
+                    {"id": "c2", "points": 0.0833, "reason": "Đạt."}
+                  ],
+                  "points": 0.125,
+                  "summary": "Đối chứng 4 chữ số thập phân.",
+                  "confidence": "HIGH"
+                }
+                """);
+        assertThat(fineValid).isInstanceOf(ParseResult.Valid.class);
     }
 
     @Test

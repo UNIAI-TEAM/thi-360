@@ -1,7 +1,9 @@
 package vn.unicom.thi360.ai.application.essay;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -26,10 +28,11 @@ public final class EssayDraftSchemaValidator {
     private static final Set<String> ALLOWED_TOP_KEYS = Set.of("criteria", "points", "summary", "confidence");
     private static final Set<String> ALLOWED_CRITERION_KEYS = Set.of("id", "points", "reason");
 
-    private final ObjectMapper objectMapper;
+    private final ObjectReader jsonReader;
 
     public EssayDraftSchemaValidator(ObjectMapper objectMapper) {
-        this.objectMapper = Objects.requireNonNull(objectMapper);
+        this.jsonReader = Objects.requireNonNull(objectMapper)
+                .reader(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     }
 
     public ParseResult<EssayDraftOutput> parse(EssayDraftSource source, String rawText) {
@@ -40,7 +43,7 @@ public final class EssayDraftSchemaValidator {
         String unwrapped = stripCodeFence(rawText.trim());
         JsonNode root;
         try {
-            root = objectMapper.readTree(unwrapped);
+            root = jsonReader.readTree(unwrapped);
         } catch (Exception ex) {
             return new ParseResult.Invalid<>("invalid json");
         }
