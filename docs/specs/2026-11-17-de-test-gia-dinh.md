@@ -159,7 +159,7 @@ Nguồn: `V202611180652`. 12 môn, phiên bản 2025, `PER_PART`, **không đặ
 | `SPT_ANH_2025` | 8 | 32 | MĐ 5 + chùm 2×6 + MĐ 1 (sắp xếp hội thoại), × 0,25 | chùm 2×5 × 0,25 | ĐK 4 vị trí × 0,25; TL 1 `omitted` |
 | `SPT_VAN_2025` | 3 | 10 | chùm 2×5 × 0,3 (hai `slots`) | không có phần chấm tự động | hai nhóm TL `omitted` (nghị luận xã hội, nghị luận văn học) |
 
-> **Ghi chú (12 mẫu SPT):** Trạng thái `omitted` đã bỏ ở UNI-3223 (`omitted`), các nhóm tự luận được đưa vào đề (migration `V202612120100__essay_groups_in_templates.sql`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
+> **Ghi chú (12 mẫu SPT):** Trạng thái `omitted` đã bỏ ở UNI-3223 (`omitted`), các nhóm tự luận được đưa vào đề (migration `V202612130100__essay_groups_in_templates.sql`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
 
 `SPT_REVIEW`: khung bài ôn, không có số.
 

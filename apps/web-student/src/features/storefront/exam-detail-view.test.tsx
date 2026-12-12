@@ -72,6 +72,7 @@ describe("ExamDetailView", () => {
     expect(rows).toHaveLength(FULL_DETAIL.parts.length);
     expect(rows[0]).toHaveTextContent("Toan hoc va Xu li so lieu");
     expect(rows[0]).toHaveTextContent(/\d+ câu · \d+ phút/);
+    expect(rows[0]).toHaveTextContent("50 điểm");
     expect(within(compact).getByText("Bắt buộc")).toBeInTheDocument();
     expect(within(compact).getByText("Tự chọn")).toBeInTheDocument();
     expect(screen.getByText("150 câu · 195 phút")).toBeInTheDocument();
