@@ -68,8 +68,14 @@ public class GrantStartWindowResolver {
                    AND original.state IN ('USED', 'RESERVED')
                 LEFT JOIN commerce.purchase_order o ON o.id = g.order_id AND o.user_id = e.user_id
                    AND o.state IN ('PAID', 'FULFILLED')
-                   AND (o.exam_id = e.exam_id OR EXISTS (SELECT FROM commerce.purchase_order_item i
-                                                     WHERE i.order_id = o.id AND i.exam_id = e.exam_id))
+                   AND (EXISTS (SELECT 1 FROM commerce.purchase_order_line l
+                                WHERE l.order_id = o.id
+                                  AND (g.order_line_id IS NULL OR l.id = g.order_line_id)
+                                  AND l.exam_id = e.exam_id)
+                        OR EXISTS (SELECT 1 FROM commerce.purchase_order_item i
+                                   WHERE i.order_id = o.id
+                                     AND (g.order_line_id IS NULL OR i.order_line_id IS NULL OR i.order_line_id = g.order_line_id)
+                                     AND i.exam_id = e.exam_id))
                 WHERE e.user_id = ? AND e.id = ANY (?)
                 ORDER BY e.id, g.seq, g.id
                 """, ps -> {

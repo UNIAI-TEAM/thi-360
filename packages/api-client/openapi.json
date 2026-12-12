@@ -15553,6 +15553,10 @@
           "day" : {
             "type" : "string"
           },
+          "dayOrders" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "orders" : {
             "format" : "int64",
             "type" : "integer"

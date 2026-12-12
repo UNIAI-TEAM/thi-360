@@ -317,6 +317,137 @@ class AdminOrderListIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void receiptsByLine() throws Exception {
+        var examA = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
+        var examChild = fixtures.insertOnSaleProduct("HSA", 150_000L, 1);
+        var autoPromo = fixtures.createAutoPromotion(
+                "Promo A", DiscountType.AMOUNT, 20_000L, null,
+                Instant.now().minusSeconds(600), Instant.now().plusSeconds(3600), null, PromotionScope.ALL);
+        UUID bundleId = UUID.randomUUID();
+        String bundleCode = "BND" + CommerceTestFixtures.shortToken();
+        UUID examKindItemId = catalogLookup.findActiveItem("EXAM", "HSA").orElseThrow().id();
+        jdbc.update("""
+                INSERT INTO commerce.bundle(id,code,code_normalized,name,exam_kind_item_id,created_at,updated_at)
+                VALUES (?,?,?,?,?,now(),now())
+                """, bundleId, bundleCode, bundleCode.toLowerCase(), "Bundle B", examKindItemId);
+        var buyer = fixtures.createLearner();
+        Instant paid = Instant.parse("2030-01-05T04:00:00Z");
+
+        var order = fixtures.insertOrder(buyer, new OrderSnapshot(
+                OrderState.FULFILLED,
+                PaymentMethod.VNPAY,
+                List.of(
+                        CommerceTestFixtures.OrderLineSnapshot.exam(
+                                examA, 2, examA.attemptsGranted(), autoPromo.getId(), 20_000L, 0L,
+                                List.of("OPT-A"), java.util.Map.of("aiExplanation", true)),
+                        CommerceTestFixtures.OrderLineSnapshot.bundle(
+                                bundleId, 1, bundleCode, "Bundle B", 1, 1,
+                                List.of(CommerceTestFixtures.OrderUnitSnapshot.fullPrice(300_000L)),
+                                List.of(CommerceTestFixtures.BundleExamSnapshot.from(examChild)),
+                                java.util.Map.of("aiExplanation", true))),
+                null,
+                null,
+                paid,
+                paid,
+                paid.minusSeconds(60)));
+        jdbc.update("UPDATE commerce.purchase_order SET paid_at=?,created_at=? WHERE id=?",
+                Timestamp.from(paid), Timestamp.from(paid.minusSeconds(60)), order.id());
+
+        var admin = asUser(UUID.randomUUID(), "viewer", Permissions.ORDER_VIEW);
+        var res = mockMvc.perform(get("/api/v1/admin/orders/receipts-report?end=2030-01-05&days=7").with(admin))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode body = mapper.readTree(res.getResponse().getContentAsString());
+        assertThat(body.isArray()).isTrue();
+        assertThat(body.size()).isEqualTo(2);
+
+        java.util.Map<String, JsonNode> byProductId = new java.util.HashMap<>();
+        for (JsonNode row : body) {
+            byProductId.put(row.path("productId").asText(), row);
+        }
+        JsonNode rowA = byProductId.get(examA.examId().toString());
+        assertThat(rowA).isNotNull();
+        assertThat(rowA.path("day").asText()).isEqualTo("2030-01-05");
+        assertThat(rowA.path("productType").asText()).isEqualTo("EXAM");
+        assertThat(rowA.path("orders").asLong()).isEqualTo(1L);
+        assertThat(rowA.path("amountVnd").asLong()).isEqualTo(160_000L);
+        assertThat(rowA.path("dayOrders").asLong()).isEqualTo(1L);
+
+        JsonNode rowB = byProductId.get(bundleId.toString());
+        assertThat(rowB).isNotNull();
+        assertThat(rowB.path("day").asText()).isEqualTo("2030-01-05");
+        assertThat(rowB.path("productType").asText()).isEqualTo("BUNDLE");
+        assertThat(rowB.path("orders").asLong()).isEqualTo(1L);
+        assertThat(rowB.path("amountVnd").asLong()).isEqualTo(300_000L);
+        assertThat(rowB.path("dayOrders").asLong()).isEqualTo(1L);
+
+        var examC = fixtures.insertOnSaleProduct("HSA", 50_000L, 1);
+        var sameDayOrder = fixtures.insertOrder(buyer, new OrderSnapshot(
+                OrderState.FULFILLED,
+                PaymentMethod.VNPAY,
+                List.of(
+                        CommerceTestFixtures.OrderLineSnapshot.exam(
+                                examA, 1, examA.attemptsGranted(), null, 0L, 0L, List.of(), java.util.Map.of()),
+                        CommerceTestFixtures.OrderLineSnapshot.exam(
+                                examC, 1, examC.attemptsGranted(), null, 0L, 0L, List.of(), java.util.Map.of())),
+                null,
+                null,
+                paid.plusSeconds(120),
+                paid.plusSeconds(120),
+                paid.plusSeconds(60)));
+        jdbc.update("UPDATE commerce.purchase_order SET paid_at=?,created_at=? WHERE id=?",
+                Timestamp.from(paid.plusSeconds(120)), Timestamp.from(paid.plusSeconds(60)), sameDayOrder.id());
+
+        Instant prevPaid = Instant.parse("2029-12-28T04:00:00Z");
+        var prevPeriodOrder = fixtures.insertOrder(buyer, new OrderSnapshot(
+                OrderState.FULFILLED,
+                PaymentMethod.VNPAY,
+                List.of(
+                        CommerceTestFixtures.OrderLineSnapshot.exam(
+                                examA, 1, examA.attemptsGranted(), null, 0L, 0L, List.of(), java.util.Map.of()),
+                        CommerceTestFixtures.OrderLineSnapshot.bundle(
+                                bundleId, 1, bundleCode, "Bundle B", 1, 1,
+                                List.of(CommerceTestFixtures.OrderUnitSnapshot.fullPrice(300_000L)),
+                                List.of(CommerceTestFixtures.BundleExamSnapshot.from(examChild)),
+                                java.util.Map.of())),
+                null,
+                null,
+                prevPaid,
+                prevPaid,
+                prevPaid.minusSeconds(60)));
+        jdbc.update("UPDATE commerce.purchase_order SET paid_at=?,created_at=? WHERE id=?",
+                Timestamp.from(prevPaid), Timestamp.from(prevPaid.minusSeconds(60)), prevPeriodOrder.id());
+
+        var resMulti = mockMvc.perform(get("/api/v1/admin/orders/receipts-report?end=2030-01-05&days=7")
+                        .with(asPlatformAdmin()))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode multiBody = mapper.readTree(resMulti.getResponse().getContentAsString());
+        assertThat(multiBody.size()).isEqualTo(5);
+
+        java.util.Map<String, JsonNode> byDayProduct = new java.util.HashMap<>();
+        for (JsonNode row : multiBody) {
+            byDayProduct.put(row.path("day").asText() + ":" + row.path("productId").asText(), row);
+        }
+        assertThat(byDayProduct.get("2030-01-05:" + examA.examId()).path("orders").asLong()).isEqualTo(2L);
+        assertThat(byDayProduct.get("2030-01-05:" + examA.examId()).path("amountVnd").asLong()).isEqualTo(260_000L);
+        assertThat(byDayProduct.get("2030-01-05:" + examA.examId()).path("dayOrders").asLong()).isEqualTo(2L);
+
+        assertThat(byDayProduct.get("2030-01-05:" + bundleId).path("orders").asLong()).isEqualTo(1L);
+        assertThat(byDayProduct.get("2030-01-05:" + bundleId).path("amountVnd").asLong()).isEqualTo(300_000L);
+        assertThat(byDayProduct.get("2030-01-05:" + bundleId).path("dayOrders").asLong()).isEqualTo(2L);
+
+        assertThat(byDayProduct.get("2030-01-05:" + examC.examId()).path("orders").asLong()).isEqualTo(1L);
+        assertThat(byDayProduct.get("2030-01-05:" + examC.examId()).path("amountVnd").asLong()).isEqualTo(50_000L);
+        assertThat(byDayProduct.get("2030-01-05:" + examC.examId()).path("dayOrders").asLong()).isEqualTo(2L);
+
+        assertThat(byDayProduct.get("2029-12-28:" + examA.examId()).path("orders").asLong()).isEqualTo(1L);
+        assertThat(byDayProduct.get("2029-12-28:" + examA.examId()).path("dayOrders").asLong()).isEqualTo(1L);
+        assertThat(byDayProduct.get("2029-12-28:" + bundleId).path("orders").asLong()).isEqualTo(1L);
+        assertThat(byDayProduct.get("2029-12-28:" + bundleId).path("dayOrders").asLong()).isEqualTo(1L);
+    }
+
+    @Test
     void dateFilterUsesHalfOpenIntervalIncludingEndOfDayMicrosecondsAndExcludingNextMidnight() throws Exception {
         var product = fixtures.insertOnSaleProduct("HSA", 200_000L, 1);
         var buyer = fixtures.createLearner();

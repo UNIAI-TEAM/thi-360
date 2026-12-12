@@ -209,10 +209,9 @@ public class LateSuccessReviewService {
             }
 
             OrderState prevState = order.getState();
-            if ((prevState == OrderState.CANCELLED
-                            || prevState == OrderState.EXPIRED
-                            || prevState == OrderState.REPLACED)
-                    && (order.getPromotionId() != null || order.getVoucherId() != null)) {
+            if (prevState == OrderState.CANCELLED
+                    || prevState == OrderState.EXPIRED
+                    || prevState == OrderState.REPLACED) {
                 promotionRedemptionService.reclaimByOrder(order.getId());
             }
 

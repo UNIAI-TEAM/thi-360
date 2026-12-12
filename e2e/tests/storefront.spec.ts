@@ -260,12 +260,12 @@ test.describe("Chi tiết bài thi và nút theo quyền", () => {
     await expect(page).toHaveTitle(new RegExp(`^${product.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   });
 
-  test("AC-4, AC-6: khách bấm Mua bài thi sang /login kèm callbackUrl; đăng nhập xong về đúng đường dẫn, còn v và p", async ({
+  test("AC-4, AC-6: khách bấm Mua bài thi sang /login kèm callbackUrl; đăng nhập xong về đúng /checkout/<code> không còn v, p", async ({
     page,
   }) => {
     const product = (await readCatalog()).items.find((item) => item.format !== "BUNDLE")!;
     expect(product, "cần ít nhất một bài thi lẻ đang bán").toBeDefined();
-    const checkout = `/checkout/${product.code}?v=${product.versionNo}&p=${product.price}`;
+    const checkout = `/checkout/${product.code}`;
 
     await page.goto(`${WEB_URL}/exams/${product.code}`);
     await expect(page.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
@@ -278,11 +278,10 @@ test.describe("Chi tiết bài thi và nút theo quyền", () => {
     await page.waitForURL((url) => url.pathname.startsWith("/checkout/"));
     const landed = new URL(page.url());
     expect(landed.pathname).toBe(`/checkout/${product.code}`);
-    expect(landed.searchParams.get("v")).toBe(String(product.versionNo));
-    expect(landed.searchParams.get("p")).toBe(String(product.price));
+    expect(landed.search).toBe("");
   });
 
-  test("AC-6: học viên chưa có quyền thấy Mua bài thi tới /checkout/<code>?v=&p=", async ({ page }) => {
+  test("AC-6: học viên chưa có quyền thấy Mua bài thi tới /checkout/<code> không còn v, p", async ({ page }) => {
     const product = (await readCatalog()).items.find((item) => item.format !== "BUNDLE")!;
     expect(product, "cần ít nhất một bài thi lẻ đang bán").toBeDefined();
     await page.goto(`${WEB_URL}/login`);
@@ -292,7 +291,7 @@ test.describe("Chi tiết bài thi và nút theo quyền", () => {
     await page.goto(`${WEB_URL}/exams/${product.code}`);
     const buy = page.getByRole("complementary").getByRole("link", { name: "Mua bài thi" });
     await expect(buy).toBeVisible();
-    await expect(buy).toHaveAttribute("href", `/checkout/${product.code}?v=${product.versionNo}&p=${product.price}`);
+    await expect(buy).toHaveAttribute("href", `/checkout/${product.code}`);
     await expect(page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Bài thi của tôi" })).toBeVisible();
   });
 

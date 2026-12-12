@@ -55,4 +55,21 @@ describe("dashboard reporting", () => {
       "/attempts?from=2026-11-30&to=2026-11-30&exam=e&submitted=true",
     );
   });
+  it("counts distinct daily and period orders from dayOrders when one multi-line order emits multiple product rows", () => {
+    const r = buildReport("2026-11-30", 7, [], [
+      { day: "2026-11-30", productId: "exam-a", productName: "Đề A", productType: "EXAM", orders: 2, amountVnd: 260_000, dayOrders: 2 },
+      { day: "2026-11-30", productId: "bundle-b", productName: "Bộ đề B", productType: "BUNDLE", orders: 1, amountVnd: 300_000, dayOrders: 2 },
+      { day: "2026-11-30", productId: "exam-c", productName: "Đề C", productType: "EXAM", orders: 1, amountVnd: 50_000, dayOrders: 2 },
+      { day: "2026-11-28", productId: "exam-a", productName: "Đề A", productType: "EXAM", orders: 1, amountVnd: 160_000, dayOrders: 1 },
+      { day: "2026-11-28", productId: "bundle-b", productName: "Bộ đề B", productType: "BUNDLE", orders: 1, amountVnd: 300_000, dayOrders: 1 },
+      { day: "2026-11-20", productId: "exam-a", productName: "Đề A", productType: "EXAM", orders: 1, amountVnd: 100_000, dayOrders: 1 },
+      { day: "2026-11-20", productId: "bundle-b", productName: "Bộ đề B", productType: "BUNDLE", orders: 1, amountVnd: 200_000, dayOrders: 1 },
+    ]);
+    expect(r.daily.get("2026-11-30")).toEqual({ starts: 0, submitted: 0, orders: 2, receipts: 610_000 });
+    expect(r.daily.get("2026-11-28")).toEqual({ starts: 0, submitted: 0, orders: 1, receipts: 460_000 });
+    expect(r.daily.get("2026-11-20")).toEqual({ starts: 0, submitted: 0, orders: 1, receipts: 300_000 });
+    expect(r.current).toEqual({ starts: 0, submitted: 0, orders: 3, receipts: 1_070_000 });
+    expect(r.previous).toEqual({ starts: 0, submitted: 0, orders: 1, receipts: 300_000 });
+    expect(metricChange(r.current.orders, r.previous.orders, "orders")).toBe(200);
+  });
 });

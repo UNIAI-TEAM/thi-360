@@ -9,4 +9,5 @@ public record OrderReceiptDay(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String productName,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String productType,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long orders,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long amountVnd) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long amountVnd,
+        Long dayOrders) {}

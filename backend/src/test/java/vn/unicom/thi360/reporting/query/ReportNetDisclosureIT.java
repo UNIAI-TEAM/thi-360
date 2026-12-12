@@ -15,7 +15,7 @@ class ReportNetDisclosureIT extends ReportComponentFixture {
         var refund=refund(sale,50000,DAY.plusSeconds(1));
         var m1=apply(MetricGroup.COMMERCE);
         var id=UUID.fromString(m1.required("snapshotId").asText());
-        assertEquals("v8",m1.required("definitionVersion").asText());
+        assertEquals("v9",m1.required("definitionVersion").asText());
         assertEquals(70000,measure(m1,"net"));
         assertFalse(m1.required("totals").has("reversed"));
         assertFalse(m1.required("totals").has("netRefund"));

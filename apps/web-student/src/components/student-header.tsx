@@ -3,10 +3,11 @@
 import { BrandWordmark, Button, cn, focusRing, LocaleSwitcher, ThemeToggle } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { ChartLine, Compass, History, NotebookPen, Receipt } from "lucide-react";
+import { ChartLine, Compass, History, NotebookPen, Receipt, ShoppingCart } from "lucide-react";
 import { usePathname } from "next/navigation";
 import "./student-header.css";
 import { withCallbackUrl } from "@/features/account/account-links";
+import { useCartForAccount } from "@/features/cart/use-cart";
 import { StudentUserMenu, StudentUserMenuPlaceholder } from "@/features/home/student-user-menu";
 import { useSupportHref } from "@/features/support/entry-link";
 import type { StudentSession } from "@/features/session/api";
@@ -54,12 +55,14 @@ export function StudentHeader({
   const common = useTranslations("common");
   const ws = useTranslations("workspace");
   const t = useTranslations("header");
+  const cartT = useTranslations("cart");
   const catalog = useTranslations("storefront.catalog");
   const pathname = usePathname();
   // Khách mở Đăng nhập, Đăng ký từ trang con (chi tiết bài thi) thì quay lại đúng trang đó; ở `/` về trang chủ theo vai trò.
   const here = pathname && pathname !== "/" ? pathname : null;
   const isLanding = variant === "landing";
   const studentNav = account.kind === "user" && account.session.access === "EXAM";
+  const cart = useCartForAccount(studentNav ? account.session.id : null);
   const marketing = isLanding && !studentNav;
   const skipHref = isLanding ? "#landing-main" : skipTo;
   // Trên trang hỗ trợ, trang đã tự đọc quyền gửi phiếu; menu trỏ về chính trang này, không đọc lại.
@@ -68,6 +71,7 @@ export function StudentHeader({
   const supportHref = onSupport ? "/account/support" : intakeHref;
   const activeKey = activeNavKey(pathname);
   const exploreActive = pathname === "/exams";
+  const cartActive = pathname === "/cart";
   return (
     <header className={cn("border-b border-border bg-surface", marketing ? "sticky top-0 z-30" : "workspace-head")}>
       {skipHref && <a href={skipHref} className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:p-3">{ws("skip")}</a>}
@@ -135,6 +139,34 @@ export function StudentHeader({
                 <span className="sr-only sm:not-sr-only">{t("explore")}</span>
               </Link>
             </Button>
+          )}
+          {studentNav && (
+            <Link
+              href="/cart"
+              aria-current={cartActive ? "page" : undefined}
+              aria-label={
+                cart.lineCount > 0
+                  ? cartT("headerLabelWithCount", { count: cart.lineCount })
+                  : cartT("headerLabel")
+              }
+              className={cn(
+                "relative inline-flex size-9 items-center justify-center rounded-full border border-border bg-surface text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:border-border-strong hover:bg-subtle hover:text-text pointer-coarse:after:absolute pointer-coarse:after:-inset-1.25",
+                cartActive &&
+                  "border-primary-600 bg-primary-50 text-primary-text ring-2 ring-primary-text ring-offset-2 ring-offset-surface",
+                focusRing,
+              )}
+            >
+              <ShoppingCart aria-hidden className="size-4.5" />
+              {cart.lineCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  data-cart-count={cart.lineCount}
+                  className="absolute -top-1 -right-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-fill px-1 text-caption leading-none font-bold text-on-primary tabular-nums"
+                >
+                  {cart.lineCount}
+                </span>
+              )}
+            </Link>
           )}
           <div className={cn("flex items-center", marketing || account.kind === "guest" ? "gap-0.5 sm:gap-2" : "gap-2")}>
             <ThemeToggle className={marketing ? "border-transparent bg-transparent" : undefined} />

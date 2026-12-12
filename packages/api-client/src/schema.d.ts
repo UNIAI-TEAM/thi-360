@@ -12047,6 +12047,8 @@ export interface components {
             amountVnd: number;
             day: string;
             /** Format: int64 */
+            dayOrders?: number;
+            /** Format: int64 */
             orders: number;
             /** Format: uuid */
             productId: string;
