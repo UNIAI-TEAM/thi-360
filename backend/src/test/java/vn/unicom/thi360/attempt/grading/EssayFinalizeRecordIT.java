@@ -13,11 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
-import vn.unicom.thi360.attempt.domain.EssayAiDraftRecord;
 import vn.unicom.thi360.attempt.domain.EssayAssignment;
 import vn.unicom.thi360.attempt.domain.EssayGrade;
 import vn.unicom.thi360.attempt.domain.EssayGradeState;
-import vn.unicom.thi360.attempt.domain.grading.EssayAiAutoDecision;
 import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft;
 import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft.Confidence;
 import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft.CriterionDraft;
@@ -37,10 +35,9 @@ class EssayFinalizeRecordIT extends AbstractGradingOpsIT {
 
         UUID outputId = Ids.newId();
         Instant now = mutableClock.instant();
-        EssayAiDraftRecord readyRecord = EssayAiDraftRecord.forAutoDecision(
-                subReady.essayItemId(), EssayAiAutoDecision.REQUESTED, now);
-        readyRecord.markGenerating("rk-ready", now);
-        readyRecord.publish(
+        seedAiDraftReady(
+                subReady.essayItemId(),
+                "rk-ready",
                 new EssayAiDraft(
                         List.of(
                                 new CriterionDraft("c1", new BigDecimal("3"), "Tốt"),
@@ -50,16 +47,13 @@ class EssayFinalizeRecordIT extends AbstractGradingOpsIT {
                         Confidence.HIGH),
                 outputId,
                 now);
-        essayAiDraftRepository.saveAndFlush(readyRecord);
 
-        EssayAiDraftRecord lowRecord = EssayAiDraftRecord.forAutoDecision(
-                subLow.essayItemId(), EssayAiAutoDecision.REQUESTED, now);
-        lowRecord.markGenerating("rk-low", now);
-        lowRecord.publish(
+        seedAiDraftReady(
+                subLow.essayItemId(),
+                "rk-low",
                 new EssayAiDraft(List.of(), new BigDecimal("5"), "Không chắc", Confidence.LOW),
                 Ids.newId(),
                 now);
-        essayAiDraftRepository.saveAndFlush(lowRecord);
 
         // Detail exposes aiDraft from essay_ai_draft
         JsonNode detail = json(performGetDetail(asModifyOnly(grader, "gr"), subReady.essayItemId()));
@@ -107,11 +101,7 @@ class EssayFinalizeRecordIT extends AbstractGradingOpsIT {
         UUID grader = createEligibleGrader("finrec-ac11-g", "Giám khảo Đang Chạy AI", "finrec.ac11@test.local");
 
         EssaySubmission sub = submitBcaEssay(student, "<p>Bài chốt khi AI đang chạy</p>");
-        Instant now = mutableClock.instant();
-        EssayAiDraftRecord generating = EssayAiDraftRecord.forAutoDecision(
-                sub.essayItemId(), EssayAiAutoDecision.REQUESTED, now);
-        generating.markGenerating("rk-running", now);
-        essayAiDraftRepository.saveAndFlush(generating);
+        seedAiDraftGenerating(sub.essayItemId(), "rk-running", mutableClock.instant());
 
         assertThat(performClaim(asModifyOnly(grader, "gr"), sub.essayItemId()).getResponse().getStatus())
                 .isEqualTo(200);

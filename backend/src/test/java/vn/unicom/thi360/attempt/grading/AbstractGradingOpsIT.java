@@ -46,7 +46,10 @@ import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
+import vn.unicom.thi360.attempt.domain.EssayAiDraftRecord;
 import vn.unicom.thi360.attempt.domain.PartState;
+import vn.unicom.thi360.attempt.domain.grading.EssayAiAutoDecision;
+import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft;
 import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
@@ -452,6 +455,25 @@ abstract class AbstractGradingOpsIT extends AbstractIntegrationTest {
                 },
                 action,
                 targetId);
+    }
+
+    private EssayAiDraftRecord loadOrCreateAiDraft(UUID itemId, Instant now) {
+        return essayAiDraftRepository
+                .findById(itemId)
+                .orElseGet(() -> EssayAiDraftRecord.forAutoDecision(itemId, EssayAiAutoDecision.REQUESTED, now));
+    }
+
+    protected void seedAiDraftGenerating(UUID itemId, String resultKey, Instant now) {
+        EssayAiDraftRecord record = loadOrCreateAiDraft(itemId, now);
+        record.markGenerating(resultKey, now);
+        essayAiDraftRepository.saveAndFlush(record);
+    }
+
+    protected void seedAiDraftReady(UUID itemId, String resultKey, EssayAiDraft draft, UUID outputId, Instant now) {
+        EssayAiDraftRecord record = loadOrCreateAiDraft(itemId, now);
+        record.markGenerating(resultKey, now);
+        record.publish(draft, outputId, now);
+        essayAiDraftRepository.saveAndFlush(record);
     }
 
     protected void drainAllOutbox() {

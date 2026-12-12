@@ -4,13 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
-import vn.unicom.thi360.attempt.domain.EssayAiDraftRecord;
-import vn.unicom.thi360.attempt.domain.grading.EssayAiAutoDecision;
 import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft;
 import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft.Confidence;
 import vn.unicom.thi360.shared.ids.Ids;
@@ -41,15 +38,12 @@ class GradingAnonymityIT extends AbstractGradingOpsIT {
         assertThat(performAssign(asManageOnly(manager, "mgr"), List.of(sub.essayItemId()), graderA, null)
                 .getResponse().getStatus()).isEqualTo(200);
 
-        Instant now = mutableClock.instant();
-        EssayAiDraftRecord aiRecord = EssayAiDraftRecord.forAutoDecision(
-                sub.essayItemId(), EssayAiAutoDecision.REQUESTED, now);
-        aiRecord.markGenerating("rk-anon", now);
-        aiRecord.publish(
+        seedAiDraftReady(
+                sub.essayItemId(),
+                "rk-anon",
                 new EssayAiDraft(List.of(), new BigDecimal("7.50"), "Bài viết mạch lạc", Confidence.HIGH),
                 Ids.newId(),
-                now);
-        essayAiDraftRepository.saveAndFlush(aiRecord);
+                mutableClock.instant());
 
         MvcResult listRes = mockMvc.perform(
                         get("/api/v1/admin/grading/items")

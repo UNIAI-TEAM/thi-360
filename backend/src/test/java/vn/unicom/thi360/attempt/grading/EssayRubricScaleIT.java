@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -16,11 +15,9 @@ import vn.unicom.thi360.attempt.api.EssayCriterionInput;
 import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.attempt.api.SaveEssayDraftRequest;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
-import vn.unicom.thi360.attempt.domain.EssayAiDraftRecord;
 import vn.unicom.thi360.attempt.domain.EssayGrade;
 import vn.unicom.thi360.attempt.domain.EssayGradeState;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
-import vn.unicom.thi360.attempt.domain.grading.EssayAiAutoDecision;
 import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft;
 import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft.Confidence;
 import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft.CriterionDraft;
@@ -381,11 +378,9 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
             saveSnapshot(essayItem, patchedSnap);
 
             UUID outputId = Ids.newId();
-            Instant now = mutableClock.instant();
-            EssayAiDraftRecord aiRecord = EssayAiDraftRecord.forAutoDecision(
-                    essayItem.getId(), EssayAiAutoDecision.REQUESTED, now);
-            aiRecord.markGenerating("rk-0125", now);
-            aiRecord.publish(
+            seedAiDraftReady(
+                    essayItem.getId(),
+                    "rk-0125",
                     new EssayAiDraft(
                             List.of(
                                     new CriterionDraft("c1", new BigDecimal("0.0417"), "Đạt 1"),
@@ -394,8 +389,7 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
                             "AI 0.125",
                             Confidence.HIGH),
                     outputId,
-                    now);
-            essayAiDraftRepository.saveAndFlush(aiRecord);
+                    mutableClock.instant());
 
             long v0 = json(performClaim(asModifyOnly(grader, "gr"), essayItem.getId())).path("version").asLong();
 
