@@ -492,7 +492,7 @@ public class AdminOrderQueryService {
         }
         for (LineReturnView lr : lineReturns) {
             for (AuditEventView ev : auditQuery.findByTarget(
-                    "ORDER_LINE_RETURN", lr.id().toString(), newestAuditPage).items()) {
+                    "LINE_RETURN", lr.id().toString(), newestAuditPage).items()) {
                 mergedAudit.put(ev.id(), ev);
             }
         }
