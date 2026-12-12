@@ -106,9 +106,10 @@ class EssayGradedNotificationIT extends AbstractGradingOpsIT {
         assertThat(performClaim(asModifyOnly(grader, "grader"), sub.essayItemId()).getResponse().getStatus())
                 .isEqualTo(200);
 
-        doThrow(new IllegalStateException("simulated notification failure"))
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> doThrow(
+                        new IllegalStateException("simulated notification failure"))
                 .when(studentNotificationWriter)
-                .record(any(), any(), any(), any(), any());
+                .record(any(), any(), any(), any(), any()));
 
         MvcResult res = performFinalize(
                 asModifyOnly(grader, "grader"),

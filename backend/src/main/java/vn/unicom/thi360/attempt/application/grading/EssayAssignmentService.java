@@ -220,9 +220,9 @@ public class EssayAssignmentService {
                 EssayGrade active = activeGradeOpt.get();
                 if (active.getState() == EssayGradeState.DRAFT && !active.getGraderId().equals(assigneeId)) {
                     UUID newGradeId = Ids.newId();
+                    EssayGrade transferred = active.transferTo(newGradeId, assigneeId, now);
                     active.markSuperseded(newGradeId, now);
                     essayGradeRepository.saveAndFlush(active);
-                    EssayGrade transferred = active.transferTo(newGradeId, assigneeId, now);
                     essayGradeRepository.saveAndFlush(transferred);
                     draftTransferred = true;
                 }

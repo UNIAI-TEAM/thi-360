@@ -45,7 +45,11 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
 
         try {
             jdbc.update("UPDATE attempt.attempt_item SET points_max = 10.0000 WHERE id = ?", itemA.getId());
-            jdbc.update("UPDATE attempt.attempt_item SET points_max = 4.0000 WHERE id = ?", itemB.getId());
+            jdbc.update(
+                    "UPDATE attempt.attempt_item SET question_id = ?, question_version_no = ?, points_max = 4.0000 WHERE id = ?",
+                    itemA.getQuestionId(),
+                    itemA.getQuestionVersionNo(),
+                    itemB.getId());
             saveSnapshot(itemA, patchedSnap);
 
             JsonNode detailA = json(performGetDetail(asModifyOnly(grader, "gr"), itemA.getId()));
@@ -110,7 +114,11 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
                     subStep.essayItemId(),
                     subSum.essayItemId(),
                     subThreeDec.essayItemId())) {
-                jdbc.update("UPDATE attempt.attempt_item SET points_max = 10.0000 WHERE id = ?", id);
+                jdbc.update(
+                        "UPDATE attempt.attempt_item SET question_id = ?, question_version_no = ?, points_max = 10.0000 WHERE id = ?",
+                        refItem.getQuestionId(),
+                        refItem.getQuestionVersionNo(),
+                        id);
             }
             saveSnapshot(refItem, withRubric(origSnap, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE));
 

@@ -108,21 +108,24 @@ abstract class AbstractGradingOpsIT extends AbstractIntegrationTest {
 
     @AfterEach
     void cleanupCreatedState() {
-        Mockito.reset(auditRecorder, studentNotificationWriter);
-        mutableClock.setAt(AttemptTestFixtures.DEFAULT_CLOCK_START);
-        jdbc.update("DELETE FROM shared.system_setting WHERE key = 'grading.sla.workingDays'");
-        for (UUID userId : createdUserIds) {
-            jdbc.update("DELETE FROM attempt.student_notification WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM identity.user_permission WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM identity.user_role WHERE user_id = ?", userId);
-            AttemptTestFixtures.cleanupUser(jdbc, userId);
+        try {
+            mutableClock.setAt(AttemptTestFixtures.DEFAULT_CLOCK_START);
+            jdbc.update("DELETE FROM shared.system_setting WHERE key = 'grading.sla.workingDays'");
+            for (UUID userId : createdUserIds) {
+                jdbc.update("DELETE FROM attempt.student_notification WHERE user_id = ?", userId);
+                jdbc.update("DELETE FROM identity.user_permission WHERE user_id = ?", userId);
+                jdbc.update("DELETE FROM identity.user_role WHERE user_id = ?", userId);
+                AttemptTestFixtures.cleanupUser(jdbc, userId);
+            }
+            createdUserIds.clear();
+            for (UUID roleId : createdRoleIds) {
+                jdbc.update("DELETE FROM identity.role_permission WHERE role_id = ?", roleId);
+                jdbc.update("DELETE FROM identity.role WHERE id = ?", roleId);
+            }
+            createdRoleIds.clear();
+        } finally {
+            Mockito.reset(auditRecorder, studentNotificationWriter);
         }
-        createdUserIds.clear();
-        for (UUID roleId : createdRoleIds) {
-            jdbc.update("DELETE FROM identity.role_permission WHERE role_id = ?", roleId);
-            jdbc.update("DELETE FROM identity.role WHERE id = ?", roleId);
-        }
-        createdRoleIds.clear();
     }
 
     protected record EssaySubmission(UUID examId, UUID attemptId, UUID essayItemId) {}
