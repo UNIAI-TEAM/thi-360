@@ -23,6 +23,8 @@ Mọi bảng ghi nguồn bên dưới. Đường dẫn tính từ `backend/src/m
 | `migration/exam/V202611182211__exam_templates_vsat_anh.sql` | V-SAT Tiếng Anh FULL và ba mẫu `PART` (sinh bởi `vsat-anh.templates.mjs`) |
 | `devdata/assets/` + `questionbank/application/DevQuestionAssetSeeder.java` | 18 tệp MP3 mẫu và bộ nạp đưa chúng vào kho lưu trữ (hồ sơ `dev`, `test`) |
 
+> **Ghi chú (`V202611182201__exam_template_block_locks.sql`):** Cờ `omitted_locked` và khái niệm `omitted` đã bỏ ở UNI-3060 (`omitted_locked`) / UNI-3223 (`omitted`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
+
 Ký hiệu: MĐ Một đáp án, NĐ Nhiều đáp án, ĐS Đúng/Sai, TLN Trả lời ngắn, TL Tự luận, GĐ Ghép đôi, ĐK Điền khuyết, chùm a×b là a bộ, mỗi bộ b câu con. Điểm viết `0,25` là điểm mỗi câu (`requiredPointsPerQuestion`). Số thập phân dùng dấu phẩy.
 
 ## 1. Quy ước chung
@@ -37,9 +39,11 @@ Các điểm này đang đúng trong mã, áp cho mọi mẫu và mọi bài `TE
 - Chỉ tiêu chủ đề là "ít nhất" (K6, H33), kể cả V-ACT và THPTQG.
 - HSA Khoa học: học viên chọn 3 trong 5 môn (10 bộ ba). Mỗi môn có 17 câu; một môn trong bộ ba chỉ làm 16 (`countsByPick = [17, 17, 16]`, BA8, BA13).
 - `omitted` chỉ hợp lệ ở nhóm `ESSAY`. Câu `omitted` không tính vào số câu, điểm, và không vào kiểm tra. SPT và SP2E Văn dùng `omitted` cho "Tự luận – tạm bỏ qua" (K1, K7).
+  - *Ghi chú:* Đã bỏ ở UNI-3223 (`omitted`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
 - Đề `SHARED` có một đồng hồ chung, không lấy giờ từ dòng phần; đồng hồ trống hoặc không dương báo `INFO_MISSING` khi kiểm tra, kể cả sau khi nạp lại mẫu (FIX-RELOAD). Mọi mẫu H-SCA, V-SAT đều `SHARED` nên thời lượng của bài theo phần luôn nhập khi tạo.
 - Mẫu có `fixed_block_counts` (H42): bài `SUBJECT` không đổi được dạng, số câu, số chùm, cỡ chùm của từng nhóm; đổi báo `BLOCK_COUNT_LOCKED`. Chỉ xét bài `SUBJECT`; bài `PART` và bài ôn nạp từ cùng mẫu không bị khóa.
 - Mẫu có `omitted_locked` (H43): nhóm `omitted` của mẫu không bật lại được (`OMITTED_BLOCK_LOCKED`), và không tạo được bài `PART` từ phần chỉ gồm nhóm đã lược (`EXAM_PART_NOT_FOUND`). Hiện có ở `HSCA_SUBJECT_VAN`, `VSAT_SUBJECT_VAN`.
+  - *Ghi chú:* Đã bỏ ở UNI-3060 (`omitted_locked`) / UNI-3223 (`omitted`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
 - Mục (section) có thể khai `audioRequirement` (`REQUIRED`, `FORBIDDEN`); chỉ H-SCA Tiếng Anh dùng. Phần có thể khai `displaySegments` (ranh giới hiển thị, không đổi thứ tự câu); chỉ V-SAT Tiếng Anh dùng.
 - H-SCA chọn nhiều theo `mc_rule = PARTIAL` (tạm, Q-32); V-SAT Đúng/Sai theo bảng `COUNT_TABLE [1,2,3,6]` ở hồ sơ.
 - THPTQG Ngữ văn: mẫu có `publishable = false`. Lưu nháp được, kiểm tra báo `TEMPLATE_NOT_PUBLISHABLE`, không công bố được (D11, H26).
@@ -155,6 +159,8 @@ Nguồn: `V202611180652`. 12 môn, phiên bản 2025, `PER_PART`, **không đặ
 | `SPT_ANH_2025` | 8 | 32 | MĐ 5 + chùm 2×6 + MĐ 1 (sắp xếp hội thoại), × 0,25 | chùm 2×5 × 0,25 | ĐK 4 vị trí × 0,25; TL 1 `omitted` |
 | `SPT_VAN_2025` | 3 | 10 | chùm 2×5 × 0,3 (hai `slots`) | không có phần chấm tự động | hai nhóm TL `omitted` (nghị luận xã hội, nghị luận văn học) |
 
+> **Ghi chú (12 mẫu SPT):** Trạng thái `omitted` đã bỏ ở UNI-3223 (`omitted`), các nhóm tự luận được đưa vào đề (migration `V202612120100__essay_groups_in_templates.sql`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
+
 `SPT_REVIEW`: khung bài ôn, không có số.
 
 ### 2.6 SP2E
@@ -173,6 +179,8 @@ Nguồn: `V202611180652`, `V202611181234`. 9 môn bản 2026 và 5 bản cũ ("�
 | `SP2E_VAN_2026` | 90 | 5 | 20 | MĐ 20 × 0,25 (đọc hiểu) | viết đoạn, TL `omitted` | viết bài, TL `omitted` |
 | `SP2E_VAN_OLD` (mặc định) | nhập khi tạo | 6 | 30 | 4 chùm đọc hiểu 8/8/7/7 × 0,2 | viết bài TL 4 điểm `omitted` | không có |
 | `SP2E_LY_OLD`, `_HOA_OLD`, `_SINH_OLD`, `_SU_OLD` | 60 | 10 | 20 | MĐ 10 × 0,2 | ĐS 5 × 0,8 | GĐ 5 × 0,8 |
+
+> **Ghi chú (`SP2E_VAN_2026`, `SP2E_VAN_OLD`):** Trạng thái `omitted` đã bỏ ở UNI-3223 (`omitted`), nhóm tự luận được đưa vào đề (`SP2E_VAN_OLD` nâng `max_score` lên 10), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
 
 `SP2E_REVIEW`: khung bài ôn. Mẫu bản cũ nào chưa có phân bố riêng thì chỉ tiêu cấp bài tham khảo của chúng nằm trong `expert_note`.
 
@@ -216,6 +224,8 @@ Nguồn: `V202611182210` (sinh bởi `hsca.templates.mjs`), `V202611182201` (c�
 | `HSCA_SUBJECT_ANH` | nhập khi tạo | 75 | 75 | Nghe `audioRequirement = REQUIRED`, Đọc `FORBIDDEN` |
 | `HSCA_REVIEW` | – | – | – | khung bài ôn, `build_mode = REVIEW` |
 
+> **Ghi chú (`HSCA_SUBJECT_VAN`):** Đã bỏ ở UNI-3060 (`omitted_locked`) / UNI-3223 (`omitted`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
+
 Bốn môn tự nhiên (`HSCA_SUBJECT_{TOAN,LY,HOA,SINH}` và biến thể `_SAMPLE`), 3 phần một đồng hồ 90 phút:
 
 | Phần | Nhóm | Số câu | Điểm |
@@ -245,6 +255,8 @@ Ma trận độ khó từng nhóm của biến thể "Sát đề minh họa" (`_
 
 `HSCA_SUBJECT_VAN`: phần Đọc hiểu 20 câu, ba chùm 1×5 `VAN_THONG_TIN`, 1×7 `VAN_NGHI_LUAN`, 1×8 `VAN_THO`, câu con MĐ 1 điểm, ma trận độ khó từng nhóm lần lượt 2/3/0, 2/3/2, 2/4/2 (`REFERENCE`). Hai phần sau (`questionCount = 0`) mỗi phần một nhóm `ESSAY` `omitted` 1 câu; `omitted_locked` nên không bật lại được và không tạo được bài `PART` cho phần viết.
 
+> **Ghi chú (`HSCA_SUBJECT_VAN`):** Đã bỏ ở UNI-3060 (`omitted_locked`) / UNI-3223 (`omitted`), hai phần viết đã được đưa vào đề, xem `docs/specs/2026-12-11-tu-luan.md` R-15.
+
 `HSCA_SUBJECT_ANH` (75 câu, mọi câu MĐ 1 điểm): phần Nghe 35 câu `audioRequirement = REQUIRED` — 8 câu đơn, chùm 3×4, chùm 3×5, câu con MĐ; phần Đọc 40 câu `FORBIDDEN` — chùm 4×10, câu con MĐ `itemShape.options = 4`. Không có mẫu `PART` riêng: bài theo phần cắt từ mẫu này.
 
 ### 2.9 V-SAT
@@ -261,6 +273,8 @@ Nguồn: `V202611182210` (sinh bởi `vsat.templates.mjs`), `V202611182211` (Ti�
 | `VSAT_PART_ANH_P2`, `_P3`, `_P4` | nhập khi tạo | theo phần | 6 / 5 / 5 | 6 / 20 / 5 | mẫu `PART` có `subject_code = ANH` (H41) |
 | `VSAT_REVIEW` | – | – | – | – | khung bài ôn |
 
+> **Ghi chú (`VSAT_SUBJECT_VAN`):** Đã bỏ ở UNI-3060 (`omitted_locked`) / UNI-3223 (`omitted`), `max_score` nâng lên 150, xem `docs/specs/2026-12-11-tu-luan.md` R-15.
+
 Sáu môn Toán, Vật lí, Hóa học, Sinh học, Lịch sử, Địa lí dùng chung khung bốn phần (Q-36, tạm):
 
 | Phần | Nhóm | Câu | Lệnh | Điểm |
@@ -273,6 +287,8 @@ Sáu môn Toán, Vật lí, Hóa học, Sinh học, Lịch sử, Địa lí dùn
 Mọi câu 6 điểm. Địa lí Phần II có hai `slots` theo nhãn `DIA_BANG_SO_LIEU` và `DIA_BIEU_DO` (Q-45).
 
 `VSAT_SUBJECT_VAN`: Phần I–III như khung trên (Phần II có `slots` `VAN_THO`, `VAN_TRUYEN`), Phần IV `questionCount = 0` chứa một nhóm `ESSAY` `omitted` 1 câu 30 điểm — phần Viết lưu tham chiếu, không tính vào 20 câu, 62 lệnh, 120 điểm (H49), không bật lại được (`omitted_locked`), không tạo được bài `PART` riêng.
+
+> **Ghi chú (`VSAT_SUBJECT_VAN`):** Đã bỏ ở UNI-3060 (`omitted_locked`) / UNI-3223 (`omitted`), phần Viết 30 điểm đã được đưa vào đề và `max_score` nâng lên 150, xem `docs/specs/2026-12-11-tu-luan.md` R-15.
 
 `VSAT_SUBJECT_ANH` (`V202611182211`): một phần duy nhất 25 câu 150 điểm — ĐS độc lập 7 × 6 (bảng `[1,2,3,6]`); bài đọc dùng chung chùm 1×8 × 6 điểm mỗi câu con với `childConditions` vị trí 1–2 `TRUE_FALSE` (`itemShape.statements = 4`), 3–8 `SINGLE_CHOICE`; `MATCHING` 5 × 6; `CLOZE` chùm 1×5, 6 điểm mỗi vị trí. `displaySegments` chỉ để hiển thị: P1 câu 1–9 (36 lệnh, 54 điểm), P2 10–15 (6, 36), P3 16–20 (20, 30), P4 21–25 (5, 30). Ba mẫu `PART` riêng có `subject_code = ANH`: `P2` chùm 1×6 MĐ (36 điểm), `P3` ghép đôi 5 × 6 (30), `P4` Đọc điền 1×5 (30); không có mẫu `P1`, tạo bài Phần I báo `EXAM_PART_NOT_FOUND`.
 
@@ -343,6 +359,8 @@ Cột Câu là số câu học viên làm, Điểm là cột `max_score` của b
 | `TEST-THPTQG-01` | `THPTQG_MATH_2025` | SUBJECT `TOAN` | `SHARED`, 90 | 10 | 22 | ĐS bảng điểm, 3 phần, E2E; không có cờ chính sách mẫu | VALID, không mã, công bố được |
 | `TEST-THPTQG-02` | `THPTQG_LITERATURE_2025` | SUBJECT `VAN` | `PER_PART`, 120 | 10 | 7 | chùm có câu con TL; **chặn công bố** | **INVALID** (`TEMPLATE_NOT_PUBLISHABLE`; cảnh báo `MANUAL_GRADING_REQUIRED`, `DISTRIBUTION_DEVIATION`), lưu nháp được |
 | `TEST-THPTQG-03` | `THPTQG_INFORMATICS_2025` | SUBJECT `INFORMATICS` | `SHARED`, 50 | 10 | 28 (in 30) | nhánh CS/ICT, 28 phải làm | VALID, không mã |
+
+> **Ghi chú (`TEST-SPT-01` và thuộc tính `omitted` của bộ đề `TEST-*`):** Đã bỏ `omitted` và cảnh báo `OMITTED_GROUPS_PRESENT` ở UNI-3223 (`omitted`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
 
 Cấu trúc từng bài nền là cấu trúc của mẫu ở cột "Mẫu" (mục 2), id trùng mẫu; bốn chỗ cần nhắc:
 
