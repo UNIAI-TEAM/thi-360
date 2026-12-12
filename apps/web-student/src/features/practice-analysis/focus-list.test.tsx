@@ -9,7 +9,7 @@ import {
   makeR23FiveSubjectsExamResponse,
   makeR23MathSubjectResponse,
   R23_SUBJ_TOAN,
-} from "./r23-test-fixtures";
+} from "@/test/practice-analysis-r23-fixtures";
 
 const SUBJ_TOAN = "11111111-1111-4111-8111-111111111101";
 const SUBJ_VAN = "11111111-1111-4111-8111-111111111102";

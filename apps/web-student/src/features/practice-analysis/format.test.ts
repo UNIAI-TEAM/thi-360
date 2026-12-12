@@ -7,7 +7,7 @@ import {
   formatPracticePlanText,
   type AnalysisTranslateFn,
 } from "./format";
-import { makeR23MathSubjectResponse } from "./r23-test-fixtures";
+import { makeR23MathSubjectResponse } from "@/test/practice-analysis-r23-fixtures";
 
 function makeTranslator(locale: "vi" | "en"): AnalysisTranslateFn {
   const translator = createTranslator({
