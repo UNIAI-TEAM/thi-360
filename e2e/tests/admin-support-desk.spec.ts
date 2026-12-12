@@ -442,15 +442,17 @@ if (!process.env.DESK_BROWSER_CASE) {
 
       await page.goto("/support");
       const queueTable = page.getByRole("table", { name: "Hàng chờ hỗ trợ" });
-      const systemRow = queueTable.getByRole("row").filter({ hasText: ids.questionTicketId });
+      const systemLink = page.locator(`#ticket-${ids.questionTicketId}`);
+      const systemRow = queueTable.getByRole("row").filter({ has: systemLink });
+      await expect(systemRow).toContainText(`#${ids.questionTicketId.slice(0, 8)}`);
       await expect(systemRow).toContainText("Lỗi câu hỏi");
       await expect(systemRow).toContainText("SYSTEM");
       await expect(systemRow).toContainText("—");
 
-      await systemRow.getByRole("link", { name: ids.questionTicketId }).click();
+      await systemLink.click();
       await expect(page).toHaveURL(new RegExp(`/support/${ids.questionTicketId}`));
       await expect(page.getByText("Thông tin lỗi câu hỏi")).toBeVisible();
-      await expect(page.getByText(ids.questionId)).toBeVisible();
+      await expect(page.getByText("Stem mentions four terms while note mentions five.")).toBeVisible();
       await expect(page.getByText("Phiên bản 3")).toBeVisible();
       await expect(page.getByText("2 lần báo")).toBeVisible();
 
