@@ -87,11 +87,19 @@ class CartOrderCancelIT extends AbstractIntegrationTest {
         UUID orderId = UUID.fromString(order.path("id").asText());
         String orderCode = order.path("code").asText();
 
-        // Xác nhận header promotion_id và voucher_id đều NULL (vì dòng 1 không có AUTO), nhưng redemption của dòng 2 đang RESERVED với units=2.
-        Map<String, Object> header = jdbc.queryForMap(
-                "SELECT promotion_id, voucher_id FROM commerce.purchase_order WHERE id = ?", orderId);
-        assertThat(header.get("promotion_id")).isNull();
-        assertThat(header.get("voucher_id")).isNull();
+        // Xác nhận voucher_id đầu đơn NULL, đơn vị của dòng 1 không có AUTO, còn redemption của dòng 2 đang RESERVED với units=2.
+        assertThat(jdbc.queryForObject(
+                "SELECT voucher_id FROM commerce.purchase_order WHERE id = ?", UUID.class, orderId))
+                .isNull();
+        assertThat(jdbc.queryForList(
+                """
+                SELECT u.promotion_id
+                FROM commerce.purchase_order_unit u
+                JOIN commerce.purchase_order_line l ON l.id = u.line_id
+                WHERE l.order_id = ? AND l.position = 1
+                """,
+                UUID.class, orderId))
+                .containsOnly((UUID) null);
         assertThat(jdbc.queryForObject(
                 "SELECT used_count FROM commerce.promotion WHERE id = ?", Integer.class, dealG.getId()))
                 .isEqualTo(1);

@@ -195,7 +195,7 @@ class FreeOrderIT extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM commerce.payment WHERE order_id = ?", Integer.class, orderId)).isZero();
         assertThat(jdbc.queryForObject(
-                "SELECT promotion_id FROM commerce.purchase_order WHERE id = ?", UUID.class, orderId))
+                "SELECT promotion_id FROM commerce.purchase_order_unit WHERE order_id = ? LIMIT 1", UUID.class, orderId))
                 .isEqualTo(auto.getId());
         assertThat(jdbc.queryForObject(
                 "SELECT attempts_total FROM commerce.entitlement WHERE user_id = ? AND exam_id = ?",
