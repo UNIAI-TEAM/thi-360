@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import vn.unicom.thi360.attempt.api.AttemptResultResponse.PreliminaryResultView;
 import vn.unicom.thi360.attempt.application.result.PreliminaryScore;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
@@ -51,10 +52,10 @@ class PreliminaryScoreTest {
         List<AttemptItem> items = List.of(mcq, essay1, essay2);
         ScoreAggregator.Input baseInput = scoreInput(attempt, partId, new BigDecimal("50"), items);
 
-        Optional<PreliminaryScore.Preliminary> prelimOpt =
+        Optional<PreliminaryResultView> prelimOpt =
                 PreliminaryScore.of(attempt, items, List.of(d1, d2), Map.of(), baseInput);
         assertThat(prelimOpt).isPresent();
-        PreliminaryScore.Preliminary prelim = prelimOpt.get();
+        PreliminaryResultView prelim = prelimOpt.get();
         assertThat(prelim.items()).hasSize(2);
         assertThat(prelim.total()).isNotNull();
 
@@ -91,7 +92,7 @@ class PreliminaryScoreTest {
         List<AttemptItem> items = List.of(mcq, essay);
         ScoreAggregator.Input baseInput = scoreInput(attempt, partId, new BigDecimal("60"), items);
 
-        PreliminaryScore.Preliminary prelim = PreliminaryScore.of(
+        PreliminaryResultView prelim = PreliminaryScore.of(
                         attempt, items, List.of(draft), Map.of(), baseInput)
                 .orElseThrow();
 
@@ -123,7 +124,7 @@ class PreliminaryScoreTest {
         EssayAiDraftRecord d2 = readyDraft(essay2.getId(), new BigDecimal("6"), Confidence.LOW, List.of(), "Uncertain");
 
         List<AttemptItem> items = List.of(mcq, essay1, essay2);
-        PreliminaryScore.Preliminary prelim = PreliminaryScore.of(
+        PreliminaryResultView prelim = PreliminaryScore.of(
                         attempt, items, List.of(d1, d2), Map.of(), scoreInput(attempt, partId, new BigDecimal("50"), items))
                 .orElseThrow();
 
@@ -155,8 +156,8 @@ class PreliminaryScoreTest {
         assertThat(PreliminaryScore.of(
                         attempt, List.of(essay), List.of(ready), Map.of(), scoreInput(attempt, partId, new BigDecimal("10"), List.of(essay))))
                 .isEmpty();
-        assertThat(PreliminaryScore.hasGeneratingDraft(attempt, List.of(essay), List.of(generating))).isFalse();
-        assertThat(PreliminaryScore.showablePendingEssayIds(attempt, List.of(essay), List.of(ready))).isEmpty();
+        assertThat(PreliminaryScore.classify(attempt, List.of(essay), List.of(generating)).hasGenerating()).isFalse();
+        assertThat(PreliminaryScore.classify(attempt, List.of(essay), List.of(ready)).showableByItemId()).isEmpty();
     }
 
     @Test
@@ -184,7 +185,7 @@ class PreliminaryScoreTest {
                         new CriterionDraft("c2", new BigDecimal("0.0833"), "Lý do 2")),
                 "Tốt");
 
-        PreliminaryScore.Preliminary prelim = PreliminaryScore.of(
+        PreliminaryResultView prelim = PreliminaryScore.of(
                         attempt,
                         List.of(essay),
                         List.of(draft),
@@ -218,16 +219,16 @@ class PreliminaryScoreTest {
         EssayAiDraftRecord readyOnPending = readyDraft(
                 pending.getId(), new BigDecimal("6"), Confidence.HIGH, List.of(), "Xong");
 
-        assertThat(PreliminaryScore.hasGeneratingDraft(
-                        attempt, List.of(finalized, pending), List.of(genOnFinalized, readyOnPending)))
+        assertThat(PreliminaryScore.classify(
+                        attempt, List.of(finalized, pending), List.of(genOnFinalized, readyOnPending)).hasGenerating())
                 .isFalse();
 
         EssayAiDraftRecord genOnPending = EssayAiDraftRecord.forAutoDecision(
                 pending.getId(), EssayAiAutoDecision.REQUESTED, NOW);
         genOnPending.markGenerating("rk-2", NOW);
 
-        assertThat(PreliminaryScore.hasGeneratingDraft(
-                        attempt, List.of(finalized, pending), List.of(genOnFinalized, genOnPending)))
+        assertThat(PreliminaryScore.classify(
+                        attempt, List.of(finalized, pending), List.of(genOnFinalized, genOnPending)).hasGenerating())
                 .isTrue();
     }
 

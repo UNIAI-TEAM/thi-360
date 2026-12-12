@@ -7,7 +7,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,55 +34,44 @@ public final class PreliminaryScore {
 
     private PreliminaryScore() {}
 
-    public record Preliminary(List<PreliminaryItemView> items, PreliminaryTotalView total) {
-        public Preliminary {
-            items = items == null ? List.of() : List.copyOf(items);
-        }
-
-        public PreliminaryResultView toView() {
-            return new PreliminaryResultView(items, total);
-        }
+    public record PendingDrafts(
+            List<AttemptItem> pendingEssays,
+            Map<UUID, EssayAiDraft> showableByItemId,
+            boolean hasGenerating) {
+        public static final PendingDrafts EMPTY = new PendingDrafts(List.of(), Map.of(), false);
     }
 
     public record ScaledCriterion(String id, String name, BigDecimal max) {}
 
-    public static Optional<Preliminary> of(
+    public static Optional<PreliminaryResultView> of(
             Attempt attempt,
             List<AttemptItem> items,
             Collection<EssayAiDraftRecord> drafts,
             Map<VersionKey, JsonNode> snapshots,
             ScoreAggregator.Input baseScoreInput) {
-        if (!isEligibleAttempt(attempt) || drafts == null || drafts.isEmpty()) {
-            return Optional.empty();
-        }
-        List<AttemptItem> pendingEssays = pendingEssayItems(items);
-        if (pendingEssays.isEmpty()) {
-            return Optional.empty();
-        }
+        return of(classify(attempt, items, drafts), snapshots, baseScoreInput);
+    }
 
-        Map<UUID, EssayAiDraftRecord> draftsByItemId = indexByItemId(drafts);
-        Map<UUID, EssayAiDraft> showableByItemId = new LinkedHashMap<>();
-        List<PreliminaryItemView> itemViews = new ArrayList<>(pendingEssays.size());
-        for (AttemptItem item : pendingEssays) {
-            EssayAiDraftRecord record = draftsByItemId.get(item.getId());
-            if (!isShowable(record)) {
+    public static Optional<PreliminaryResultView> of(
+            PendingDrafts pending,
+            Map<VersionKey, JsonNode> snapshots,
+            ScoreAggregator.Input baseScoreInput) {
+        if (pending.showableByItemId().isEmpty()) {
+            return Optional.empty();
+        }
+        List<PreliminaryItemView> itemViews = new ArrayList<>(pending.showableByItemId().size());
+        for (AttemptItem item : pending.pendingEssays()) {
+            EssayAiDraft draft = pending.showableByItemId().get(item.getId());
+            if (draft == null) {
                 continue;
             }
-            EssayAiDraft draft = record.getDraft();
-            showableByItemId.put(item.getId(), draft);
-            JsonNode snapshot = snapshots == null
-                    ? null
-                    : snapshots.get(new VersionKey(item.getQuestionId(), item.getQuestionVersionNo()));
+            JsonNode snapshot = snapshots.get(new VersionKey(item.getQuestionId(), item.getQuestionVersionNo()));
             itemViews.add(toItemView(item, draft, snapshot));
         }
 
-        if (itemViews.isEmpty()) {
-            return Optional.empty();
-        }
-
         PreliminaryTotalView total = null;
-        if (showableByItemId.size() == pendingEssays.size() && baseScoreInput != null) {
-            ScoreAggregator.Input substituted = substitutePendingEssays(baseScoreInput, showableByItemId);
+        if (pending.showableByItemId().size() == pending.pendingEssays().size()) {
+            ScoreAggregator.Input substituted = substitutePendingEssays(baseScoreInput, pending.showableByItemId());
             AggregatedScore aggregated = ScoreAggregator.aggregate(substituted);
             if (!aggregated.pendingReview()
                     && aggregated.rawScore() != null
@@ -95,57 +83,54 @@ public final class PreliminaryScore {
             }
         }
 
-        return Optional.of(new Preliminary(itemViews, total));
+        return Optional.of(new PreliminaryResultView(List.copyOf(itemViews), total));
     }
 
-    public static boolean hasGeneratingDraft(
+    public static PendingDrafts classify(
             Attempt attempt, List<AttemptItem> items, Collection<EssayAiDraftRecord> drafts) {
-        if (!isEligibleAttempt(attempt) || drafts == null || drafts.isEmpty()) {
-            return false;
-        }
-        Set<UUID> pendingIds = new HashSet<>();
-        for (AttemptItem item : pendingEssayItems(items)) {
-            pendingIds.add(item.getId());
-        }
-        if (pendingIds.isEmpty()) {
-            return false;
-        }
-        for (EssayAiDraftRecord record : drafts) {
-            if (record != null
-                    && record.getState() == EssayAiState.GENERATING
-                    && pendingIds.contains(record.getItemId())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public static Set<UUID> showablePendingEssayIds(
-            Attempt attempt, List<AttemptItem> items, Collection<EssayAiDraftRecord> drafts) {
-        if (!isEligibleAttempt(attempt) || drafts == null || drafts.isEmpty()) {
-            return Set.of();
+        if (!isEligibleAttempt(attempt) || drafts.isEmpty()) {
+            return PendingDrafts.EMPTY;
         }
         List<AttemptItem> pendingEssays = pendingEssayItems(items);
         if (pendingEssays.isEmpty()) {
-            return Set.of();
+            return PendingDrafts.EMPTY;
+        }
+        return classifyPending(pendingEssays, drafts);
+    }
+
+    public static PendingDrafts classifyPending(
+            List<AttemptItem> pendingEssays, Collection<EssayAiDraftRecord> drafts) {
+        if (pendingEssays.isEmpty() || drafts.isEmpty()) {
+            return PendingDrafts.EMPTY;
         }
         Map<UUID, EssayAiDraftRecord> draftsByItemId = indexByItemId(drafts);
-        Set<UUID> ids = new LinkedHashSet<>();
+        Map<UUID, EssayAiDraft> showableByItemId = new LinkedHashMap<>();
+        boolean hasGenerating = false;
         for (AttemptItem item : pendingEssays) {
-            if (isShowable(draftsByItemId.get(item.getId()))) {
-                ids.add(item.getId());
+            EssayAiDraftRecord record = draftsByItemId.get(item.getId());
+            if (record == null) {
+                continue;
+            }
+            if (record.getState() == EssayAiState.GENERATING) {
+                hasGenerating = true;
+            } else if (isShowable(record)) {
+                showableByItemId.put(item.getId(), record.getDraft());
             }
         }
-        return ids;
+        return new PendingDrafts(pendingEssays, showableByItemId, hasGenerating);
+    }
+
+    public static boolean isEligibleAttempt(Attempt attempt) {
+        return attempt.getState() == AttemptState.PENDING_REVIEW && !attempt.isRegrading();
     }
 
     public static List<AttemptItem> pendingEssayItems(List<AttemptItem> items) {
-        if (items == null || items.isEmpty()) {
+        if (items.isEmpty()) {
             return List.of();
         }
         Set<UUID> outOfScopeParents = new HashSet<>();
         for (AttemptItem item : items) {
-            if (!item.isInScope() && item.getId() != null) {
+            if (!item.isInScope()) {
                 outOfScopeParents.add(item.getId());
             }
         }
@@ -222,28 +207,20 @@ public final class PreliminaryScore {
         return result;
     }
 
-    private static boolean isEligibleAttempt(Attempt attempt) {
-        return attempt != null
-                && attempt.getState() == AttemptState.PENDING_REVIEW
-                && !attempt.isRegrading();
-    }
-
     private static Map<UUID, EssayAiDraftRecord> indexByItemId(Collection<EssayAiDraftRecord> drafts) {
         Map<UUID, EssayAiDraftRecord> map = new HashMap<>(drafts.size() * 2);
         for (EssayAiDraftRecord record : drafts) {
-            if (record != null && record.getItemId() != null) {
-                map.put(record.getItemId(), record);
-            }
+            map.put(record.getItemId(), record);
         }
         return map;
     }
 
     private static ScoreAggregator.Input substitutePendingEssays(
             ScoreAggregator.Input base, Map<UUID, EssayAiDraft> showableByItemId) {
-        List<ItemInput> baseItems = base.items() == null ? List.of() : base.items();
+        List<ItemInput> baseItems = base.items();
         List<ItemInput> replaced = new ArrayList<>(baseItems.size());
         for (ItemInput item : baseItems) {
-            EssayAiDraft draft = item.id() != null ? showableByItemId.get(item.id()) : null;
+            EssayAiDraft draft = showableByItemId.get(item.id());
             if (draft != null && item.outcome() == ItemOutcome.PENDING_REVIEW) {
                 replaced.add(new ItemInput(
                         item.id(),

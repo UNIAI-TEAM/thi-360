@@ -104,16 +104,11 @@ final class AttemptReviewSupport {
         return visible;
     }
 
-    static List<AttemptItem> filterAutoGradedForPendingReview(List<AttemptItem> items) {
-        return filterAutoGradedForPendingReview(items, Set.of());
-    }
-
     static List<AttemptItem> filterAutoGradedForPendingReview(
             List<AttemptItem> items, Set<UUID> preliminaryItemIds) {
-        Set<UUID> safePreliminaryIds = preliminaryItemIds == null ? Set.of() : preliminaryItemIds;
         Set<UUID> visibleParents = new HashSet<>();
         for (AttemptItem item : items) {
-            if (item.getParentItemId() != null && isVisibleDuringPendingReview(item, safePreliminaryIds)) {
+            if (item.getParentItemId() != null && isVisibleDuringPendingReview(item, preliminaryItemIds)) {
                 visibleParents.add(item.getParentItemId());
             }
         }
@@ -125,7 +120,7 @@ final class AttemptReviewSupport {
                 }
                 continue;
             }
-            if (isVisibleDuringPendingReview(item, safePreliminaryIds)) {
+            if (isVisibleDuringPendingReview(item, preliminaryItemIds)) {
                 filtered.add(item);
             }
         }

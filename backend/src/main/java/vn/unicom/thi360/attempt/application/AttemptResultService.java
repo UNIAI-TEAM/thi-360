@@ -21,7 +21,6 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
@@ -74,6 +73,7 @@ import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.EndReason;
 import vn.unicom.thi360.attempt.domain.EssayAiDraftRecord;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
+import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft;
 import vn.unicom.thi360.attempt.domain.grading.ScoreAggregator;
 import vn.unicom.thi360.attempt.domain.grading.ScoreAggregator.AggregatedScore;
 import vn.unicom.thi360.attempt.domain.grading.ScoreAggregator.ItemInput;
@@ -148,42 +148,6 @@ public class AttemptResultService {
             AttemptQuestionSanitizer sanitizer,
             MessageSource messageSource,
             PlatformTransactionManager transactionManager,
-            AttemptSegmentResultBuilder segmentResultBuilder) {
-        this(
-                accessGate,
-                attemptGuard,
-                attempts,
-                attemptPartRepository,
-                attemptItemRepository,
-                attemptEventRepository,
-                questionSourcePort,
-                questionAttachmentPort,
-                questionLevelLookup,
-                publishedExamPort,
-                catalogLookup,
-                sanitizer,
-                messageSource,
-                transactionManager,
-                segmentResultBuilder,
-                null);
-    }
-
-    @Autowired
-    public AttemptResultService(
-            AttemptAccessGate accessGate,
-            AttemptGuard attemptGuard,
-            AttemptRepository attempts,
-            AttemptPartRepository attemptPartRepository,
-            AttemptItemRepository attemptItemRepository,
-            AttemptEventRepository attemptEventRepository,
-            QuestionSourcePort questionSourcePort,
-            QuestionAttachmentPort questionAttachmentPort,
-            QuestionLevelLookup questionLevelLookup,
-            PublishedExamPort publishedExamPort,
-            CatalogLookup catalogLookup,
-            AttemptQuestionSanitizer sanitizer,
-            MessageSource messageSource,
-            PlatformTransactionManager transactionManager,
             AttemptSegmentResultBuilder segmentResultBuilder,
             EssayAiDraftRepository essayAiDraftRepository) {
         this.accessGate = Objects.requireNonNull(accessGate);
@@ -202,7 +166,7 @@ public class AttemptResultService {
         this.readOnlyTx = new TransactionTemplate(Objects.requireNonNull(transactionManager));
         this.readOnlyTx.setReadOnly(true);
         this.segmentResultBuilder = Objects.requireNonNull(segmentResultBuilder);
-        this.essayAiDraftRepository = essayAiDraftRepository;
+        this.essayAiDraftRepository = Objects.requireNonNull(essayAiDraftRepository);
     }
 
     public AttemptResultResponse getResult(UUID attemptId) {
@@ -360,23 +324,17 @@ public class AttemptResultService {
                 : null;
         AttemptEvaluationView evaluation = buildEvaluation(attempt, items);
 
+        PreliminaryScore.PendingDrafts pendingDrafts = loadPendingDrafts(attempt, items);
+        boolean essayAiPending = pendingDrafts.hasGenerating();
         PreliminaryResultView preliminaryView = null;
-        boolean essayAiPending = false;
-        if (pendingReview && !regrading && essayAiDraftRepository != null) {
-            List<EssayAiDraftRecord> drafts = loadPendingEssayDrafts(items);
-            essayAiPending = PreliminaryScore.hasGeneratingDraft(attempt, items, drafts);
-            Set<UUID> showableIds = PreliminaryScore.showablePendingEssayIds(attempt, items, drafts);
-            if (!showableIds.isEmpty()) {
-                Map<UUID, AttemptItem> itemsById = indexItemsById(items);
-                List<AttemptItem> showableItems = items.stream()
-                        .filter(i -> showableIds.contains(i.getId()))
-                        .toList();
-                Map<VersionKey, JsonNode> snapshots = AttemptReviewSupport.loadSnapshots(
-                        showableItems, itemsById, attemptItemRepository, questionSourcePort);
-                preliminaryView = PreliminaryScore.of(attempt, items, drafts, snapshots, baseScoreInput)
-                        .map(PreliminaryScore.Preliminary::toView)
-                        .orElse(null);
-            }
+        if (!pendingDrafts.showableByItemId().isEmpty()) {
+            Map<UUID, AttemptItem> itemsById = indexItemsById(items);
+            List<AttemptItem> showableItems = pendingDrafts.pendingEssays().stream()
+                    .filter(i -> pendingDrafts.showableByItemId().containsKey(i.getId()))
+                    .toList();
+            Map<VersionKey, JsonNode> snapshots = AttemptReviewSupport.loadSnapshots(
+                    showableItems, itemsById, attemptItemRepository, questionSourcePort);
+            preliminaryView = PreliminaryScore.of(pendingDrafts, snapshots, baseScoreInput).orElse(null);
         }
 
         return new AttemptResultResponse(
@@ -559,22 +517,8 @@ public class AttemptResultService {
             partById.put(p.getId(), p);
         }
 
-        Map<UUID, EssayAiDraftRecord> showableDraftsByItemId = Map.of();
-        if (attempt.getState() == AttemptState.PENDING_REVIEW
-                && !attempt.isRegrading()
-                && essayAiDraftRepository != null) {
-            List<EssayAiDraftRecord> drafts = loadPendingEssayDrafts(allItems);
-            Set<UUID> showableIds = PreliminaryScore.showablePendingEssayIds(attempt, allItems, drafts);
-            if (!showableIds.isEmpty()) {
-                Map<UUID, EssayAiDraftRecord> map = new HashMap<>(showableIds.size() * 2);
-                for (EssayAiDraftRecord draft : drafts) {
-                    if (draft != null && showableIds.contains(draft.getItemId())) {
-                        map.put(draft.getItemId(), draft);
-                    }
-                }
-                showableDraftsByItemId = map;
-            }
-        }
+        Map<UUID, EssayAiDraft> showableDraftsByItemId =
+                loadPendingDrafts(attempt, allItems).showableByItemId();
 
         ReviewGate gate = AttemptReviewSupport.evaluateReviewGate(
                 attempt, allItems, showableDraftsByItemId.keySet());
@@ -673,7 +617,7 @@ public class AttemptResultService {
             JsonNode snapshot,
             List<Attachment> resolvedAttachments,
             ReviewGate.Reviewable reviewable,
-            EssayAiDraftRecord preliminaryDraft) {
+            EssayAiDraft preliminaryDraft) {
         UUID attemptId = attempt.getId();
         String content = sanitizer.rewriteAssetUrls(attemptId, textOrNull(snapshot, "content"));
         List<ReviewAttachmentView> attachments = projectAttachments(attemptId, snapshot, resolvedAttachments);
@@ -703,9 +647,8 @@ public class AttemptResultService {
             }
         }
 
-        PreliminaryItemView preliminary = (item.getOutcome() == ItemOutcome.PENDING_REVIEW
-                        && PreliminaryScore.isShowable(preliminaryDraft))
-                ? PreliminaryScore.toItemView(item, preliminaryDraft.getDraft(), snapshot)
+        PreliminaryItemView preliminary = preliminaryDraft != null
+                ? PreliminaryScore.toItemView(item, preliminaryDraft, snapshot)
                 : null;
 
         return new ReviewItemView(
@@ -952,14 +895,17 @@ public class AttemptResultService {
         return new ReviewEssayFeedback(item.getEarnedPoints(), comment, criteria);
     }
 
-    private List<EssayAiDraftRecord> loadPendingEssayDrafts(List<AttemptItem> items) {
+    private PreliminaryScore.PendingDrafts loadPendingDrafts(Attempt attempt, List<AttemptItem> items) {
+        if (!PreliminaryScore.isEligibleAttempt(attempt)) {
+            return PreliminaryScore.PendingDrafts.EMPTY;
+        }
         List<AttemptItem> pendingEssays = PreliminaryScore.pendingEssayItems(items);
         if (pendingEssays.isEmpty()) {
-            return List.of();
+            return PreliminaryScore.PendingDrafts.EMPTY;
         }
         List<UUID> pendingIds = pendingEssays.stream().map(AttemptItem::getId).toList();
         List<EssayAiDraftRecord> drafts = essayAiDraftRepository.findAllByItemIdIn(pendingIds);
-        return drafts == null ? List.of() : drafts;
+        return PreliminaryScore.classifyPending(pendingEssays, drafts);
     }
 
     private static Map<UUID, AttemptItem> indexItemsById(List<AttemptItem> items) {

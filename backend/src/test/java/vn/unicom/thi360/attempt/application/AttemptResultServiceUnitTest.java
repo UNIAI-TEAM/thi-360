@@ -54,6 +54,7 @@ import vn.unicom.thi360.attempt.domain.grading.ScoreAggregator.VactSubsectionBre
 import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
+import vn.unicom.thi360.attempt.infrastructure.EssayAiDraftRepository;
 import vn.unicom.thi360.catalog.spi.CatalogItemView;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.catalog.spi.CatalogStatus;
@@ -145,7 +146,8 @@ class AttemptResultServiceUnitTest {
                 new AttemptQuestionSanitizer(),
                 messages,
                 txManager,
-                new AttemptSegmentResultBuilder());
+                new AttemptSegmentResultBuilder(),
+                mock(EssayAiDraftRepository.class));
 
         solutionAssetService = new AttemptSolutionAssetService(
                 accessGate,
