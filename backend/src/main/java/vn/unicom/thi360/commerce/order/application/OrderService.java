@@ -675,7 +675,7 @@ public class OrderService {
                             itemOptionCodes,
                             attemptsPerExam,
                             bundleBenefits,
-                            nextItemPosition++));
+                            resolvedLines.size() == 1 ? item.position() : nextItemPosition++));
                 }
             } else {
                 ProductDetailSnapshot detailSnapshot = parseDetailSnapshot(stored.detail());

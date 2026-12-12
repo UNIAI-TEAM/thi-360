@@ -98,6 +98,7 @@ public record LegacyOrderFields(
             }
         }
 
+        boolean preserveOriginalItemPosition = orderedLines.size() == 1 && unattached.isEmpty();
         List<OrderItemView> flattenedItems = new ArrayList<>();
         Map<UUID, List<OrderItemView>> itemsByLineId = new LinkedHashMap<>();
         int nextPos = 1;
@@ -108,6 +109,7 @@ public record LegacyOrderFields(
             List<OrderItemView> lineViews = new ArrayList<>(lineRaw.size());
             for (PurchaseOrderItem it : lineRaw) {
                 int granted = line.getQuantity() * it.getAttemptsGranted();
+                int itemPosition = preserveOriginalItemPosition ? it.getPosition() : nextPos++;
                 OrderItemView view = new OrderItemView(
                         it.getId(),
                         it.getExamId(),
@@ -117,7 +119,7 @@ public record LegacyOrderFields(
                         it.getOptionCodes(),
                         granted,
                         GrantBenefits.fromSource(it.getBenefits()).toMap(),
-                        nextPos++);
+                        itemPosition);
                 flattenedItems.add(view);
                 lineViews.add(view);
             }

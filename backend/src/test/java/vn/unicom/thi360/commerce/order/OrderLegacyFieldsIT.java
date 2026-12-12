@@ -8,7 +8,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -24,12 +30,25 @@ import org.springframework.test.context.DynamicPropertySource;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.bundle.devdata.BundleDevDataBuilder;
+import vn.unicom.thi360.commerce.entitlement.domain.GrantBenefits;
+import vn.unicom.thi360.commerce.order.application.OrderService.OrderHistoryView;
+import vn.unicom.thi360.commerce.order.application.OrderService.OrderItemView;
+import vn.unicom.thi360.commerce.order.application.OrderService.OrderPaymentView;
+import vn.unicom.thi360.commerce.order.domain.DiscountApplied;
+import vn.unicom.thi360.commerce.order.domain.OrderState;
+import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
+import vn.unicom.thi360.commerce.order.domain.ProductType;
+import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
+import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
+import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.storefront.application.StorefrontProjectionService;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
+import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.support.PublishedExamSetSupport;
 
 /**
@@ -218,6 +237,329 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.order.optionCodes[1]").value("OPT-B"))
                 .andExpect(jsonPath("$.order.benefits.note").value("Luyện tập nâng cao"))
                 .andExpect(jsonPath("$.order.lines.length()").value(1));
+    }
+
+    @Test
+    void backfilledLegacyExamAndBundleOrdersMatchDevelopJsonExactly() throws Exception {
+        var buyer = fixtures.createLearner();
+        Instant tBase = Instant.parse("2026-11-15T08:00:00Z");
+        Instant examAt = tBase;
+        Instant bundleAt = tBase.plusSeconds(60);
+
+        var autoPromo = fixtures.createAutoPromotion(
+                "T5 Legacy Auto " + UUID.randomUUID(), DiscountType.AMOUNT, 20_000L, null,
+                tBase.minusSeconds(3600), tBase.plusSeconds(86400), 10, PromotionScope.ALL);
+        var bundlePromo = fixtures.createAutoPromotion(
+                "T5 Legacy Bundle Auto " + UUID.randomUUID(), DiscountType.AMOUNT, 50_000L, null,
+                tBase.minusSeconds(3600), tBase.plusSeconds(86400), 10, PromotionScope.ALL);
+        var voucher = fixtures.createVoucher(
+                "T5LEG" + UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase(),
+                DiscountType.AMOUNT, 30_000L, null,
+                10, 5, true, PromotionScope.ALL, PromotionAudienceType.ALL);
+
+        UUID legacyExamOrderId = Ids.newId();
+        String legacyExamCode = "DHLEGEX" + shortToken();
+        UUID legacyExamId = Ids.newId();
+        UUID legacyExamItemId = Ids.newId();
+        UUID legacyExamPayId = Ids.newId();
+        UUID legacyExamHistId = Ids.newId();
+
+        UUID legacyBundleId = Ids.newId();
+        String legacyBundleCode = "BDLEG" + shortToken();
+        UUID legacyBundleOrderId = Ids.newId();
+        String legacyBundleOrderCode = "DHLEGBD" + shortToken();
+        UUID childExam1 = Ids.newId();
+        UUID childExam2 = Ids.newId();
+        UUID childExam3 = Ids.newId();
+        UUID bItem1 = Ids.newId();
+        UUID bItem2 = Ids.newId();
+        UUID bItem3 = Ids.newId();
+        UUID legacyBundlePayId = Ids.newId();
+        UUID legacyBundleHistId = Ids.newId();
+
+        UUID hsaKindId = jdbc.queryForObject(
+                "SELECT id FROM catalog.catalog_item WHERE code_normalized = 'hsa' LIMIT 1", UUID.class);
+
+        try {
+            jdbc.update("""
+                    INSERT INTO commerce.bundle (id, code, code_normalized, name, exam_kind_item_id, created_at, updated_at)
+                    VALUES (?, ?, ?, 'Bộ đề hình cũ', ?, ?, ?)
+                    """, legacyBundleId, legacyBundleCode, legacyBundleCode.toLowerCase(), hsaKindId,
+                    Timestamp.from(bundleAt), Timestamp.from(bundleAt));
+
+            // 1. Đơn hình cũ loại EXAM (chưa có purchase_order_line / unit): đủ quyền lợi, optionCodes, auto promo + voucher.
+            jdbc.update("""
+                    INSERT INTO commerce.purchase_order
+                        (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
+                         option_codes, product_code, product_name, list_price_vnd, promotion_id, promotion_discount_vnd,
+                         voucher_id, voucher_code, voucher_discount_vnd, discount_applied, amount_due_vnd,
+                         attempts_granted, benefits, payment_method, state, paid_at, fulfilled_at,
+                         created_at, updated_at, version)
+                    VALUES (?, ?, ?, ?, ?, 'EXAM', ?, 2,
+                            ARRAY['OPT-A', 'OPT-B']::text[], 'EX-LEG-1', 'Đề hình cũ', 200000, ?, 20000,
+                            ?, ?, 30000, 'COMBINED', 150000,
+                            3, '{"aiExplanation":true,"strengthWeakness":true,"note":"Ghi chú đề cũ"}'::jsonb,
+                            'VNPAY', 'FULFILLED', ?, ?, ?, ?, 0)
+                    """, legacyExamOrderId, legacyExamCode, buyer.id(), buyer.username(), buyer.fullName(),
+                    legacyExamId, autoPromo.getId(), voucher.getId(), voucher.getCode(),
+                    Timestamp.from(examAt.plusSeconds(10)), Timestamp.from(examAt.plusSeconds(15)),
+                    Timestamp.from(examAt), Timestamp.from(examAt.plusSeconds(15)));
+            jdbc.update("""
+                    INSERT INTO commerce.purchase_order_item
+                        (id, order_id, exam_id, exam_version_no, exam_code, exam_name, option_codes,
+                         attempts_granted, benefits, position)
+                    VALUES (?, ?, ?, 2, 'EX-LEG-1', 'Đề hình cũ', ARRAY['OPT-A', 'OPT-B']::text[],
+                            3, '{"aiExplanation":true,"strengthWeakness":true,"note":"Ghi chú đề cũ"}'::jsonb, 1)
+                    """, legacyExamItemId, legacyExamOrderId, legacyExamId);
+            jdbc.update("""
+                    INSERT INTO commerce.payment
+                        (id, order_id, attempt_seq, txn_ref, vnp_create_date, vnp_expire_date, amount_vnd,
+                         state, is_duplicate, vnp_transaction_no, bank_code, card_type, pay_date, response_code,
+                         created_at, updated_at, version)
+                    VALUES (?, ?, 1, ?, '20261115150000', '20261115151500', 150000,
+                            'SUCCEEDED', false, '14000001', 'NCB', 'ATM', '20261115150010', '00', ?, ?, 0)
+                    """, legacyExamPayId, legacyExamOrderId, legacyExamCode + "01",
+                    Timestamp.from(examAt.plusSeconds(1)), Timestamp.from(examAt.plusSeconds(10)));
+            jdbc.update("""
+                    INSERT INTO commerce.order_history (id, order_id, from_state, to_state, actor, reason, at)
+                    VALUES (?, ?, 'PAID', 'FULFILLED', 'SYSTEM', 'FULFILLED', ?)
+                    """, legacyExamHistId, legacyExamOrderId, Timestamp.from(examAt.plusSeconds(15)));
+
+            // 2. Đơn hình cũ loại BUNDLE với vị trí items không liên tiếp (10, 20, 30) như snapshot bộ đề trên develop.
+            jdbc.update("""
+                    INSERT INTO commerce.purchase_order
+                        (id, code, user_id, buyer_username, buyer_full_name, product_type, bundle_id, bundle_version_no,
+                         option_codes, product_code, product_name, list_price_vnd, promotion_id, promotion_discount_vnd,
+                         voucher_id, voucher_code, voucher_discount_vnd, discount_applied, amount_due_vnd,
+                         attempts_granted, benefits, payment_method, state, paid_at, fulfilled_at,
+                         created_at, updated_at, version)
+                    VALUES (?, ?, ?, ?, ?, 'BUNDLE', ?, 3,
+                            '{}'::text[], ?, 'Bộ đề hình cũ', 300000, ?, 50000,
+                            NULL, NULL, 0, 'PROMOTION_ONLY', 250000,
+                            2, '{"aiExplanation":true,"strengthWeakness":false,"note":"Ghi chú bộ cũ"}'::jsonb,
+                            'VNPAY', 'FULFILLED', ?, ?, ?, ?, 0)
+                    """, legacyBundleOrderId, legacyBundleOrderCode, buyer.id(), buyer.username(), buyer.fullName(),
+                    legacyBundleId, legacyBundleCode, bundlePromo.getId(),
+                    Timestamp.from(bundleAt.plusSeconds(10)), Timestamp.from(bundleAt.plusSeconds(15)),
+                    Timestamp.from(bundleAt), Timestamp.from(bundleAt.plusSeconds(15)));
+            insertLegacyBundleItem(bItem1, legacyBundleOrderId, childExam1, "EX-BD-1", "Đề con 1", List.of("OPT-1"), 2, 10);
+            insertLegacyBundleItem(bItem2, legacyBundleOrderId, childExam2, "EX-BD-2", "Đề con 2", List.of("OPT-2"), 2, 20);
+            insertLegacyBundleItem(bItem3, legacyBundleOrderId, childExam3, "EX-BD-3", "Đề con 3", List.of("OPT-3"), 2, 30);
+            jdbc.update("""
+                    INSERT INTO commerce.payment
+                        (id, order_id, attempt_seq, txn_ref, vnp_create_date, vnp_expire_date, amount_vnd,
+                         state, is_duplicate, vnp_transaction_no, bank_code, card_type, pay_date, response_code,
+                         created_at, updated_at, version)
+                    VALUES (?, ?, 1, ?, '20261115150100', '20261115151600', 250000,
+                            'SUCCEEDED', false, '14000002', 'NCB', 'ATM', '20261115150110', '00', ?, ?, 0)
+                    """, legacyBundlePayId, legacyBundleOrderId, legacyBundleOrderCode + "01",
+                    Timestamp.from(bundleAt.plusSeconds(1)), Timestamp.from(bundleAt.plusSeconds(10)));
+            jdbc.update("""
+                    INSERT INTO commerce.order_history (id, order_id, from_state, to_state, actor, reason, at)
+                    VALUES (?, ?, 'PAID', 'FULFILLED', 'SYSTEM', 'FULFILLED', ?)
+                    """, legacyBundleHistId, legacyBundleOrderId, Timestamp.from(bundleAt.plusSeconds(15)));
+
+            // Ảnh JSON dựng từ hàng đầu đơn theo đúng cách develop buildOrderDetail / toSummary (trước khi có lines).
+            Map<String, Object> examBenefits = GrantBenefits.of(true, true, "Ghi chú đề cũ").toMap();
+            Map<String, Object> bundleBenefits = GrantBenefits.of(true, false, "Ghi chú bộ cũ").toMap();
+
+            JsonNode expectedExamDetail = buildDevelopDetailJson(
+                    legacyExamOrderId, legacyExamCode, buyer, ProductType.EXAM,
+                    legacyExamId, 2, null, null, List.of("OPT-A", "OPT-B"),
+                    "EX-LEG-1", "Đề hình cũ", 200_000L, autoPromo.getId(), 20_000L,
+                    voucher.getId(), voucher.getCode(), 30_000L, DiscountApplied.COMBINED, 150_000L,
+                    3, examBenefits, PaymentMethod.VNPAY, OrderState.FULFILLED,
+                    examAt.plusSeconds(10), examAt.plusSeconds(15), examAt, examAt.plusSeconds(15),
+                    List.of(new OrderItemView(legacyExamItemId, legacyExamId, 2, "EX-LEG-1", "Đề hình cũ",
+                            List.of("OPT-A", "OPT-B"), 3, examBenefits, 1)),
+                    List.of(new OrderPaymentView(legacyExamPayId, 1, legacyExamCode + "01", 150_000L,
+                            PaymentState.SUCCEEDED, false, "14000001", "NCB", "ATM", "20261115150010", "00",
+                            examAt.plusSeconds(1))),
+                    List.of(new OrderHistoryView(legacyExamHistId, "PAID", "FULFILLED", "SYSTEM", "FULFILLED",
+                            examAt.plusSeconds(15))));
+
+            JsonNode expectedBundleDetail = buildDevelopDetailJson(
+                    legacyBundleOrderId, legacyBundleOrderCode, buyer, ProductType.BUNDLE,
+                    null, null, legacyBundleId, 3, List.of(),
+                    legacyBundleCode, "Bộ đề hình cũ", 300_000L, bundlePromo.getId(), 50_000L,
+                    null, null, 0L, DiscountApplied.PROMOTION_ONLY, 250_000L,
+                    2, bundleBenefits, PaymentMethod.VNPAY, OrderState.FULFILLED,
+                    bundleAt.plusSeconds(10), bundleAt.plusSeconds(15), bundleAt, bundleAt.plusSeconds(15),
+                    List.of(
+                            new OrderItemView(bItem1, childExam1, 1, "EX-BD-1", "Đề con 1",
+                                    List.of("OPT-1"), 2, bundleBenefits, 10),
+                            new OrderItemView(bItem2, childExam2, 1, "EX-BD-2", "Đề con 2",
+                                    List.of("OPT-2"), 2, bundleBenefits, 20),
+                            new OrderItemView(bItem3, childExam3, 1, "EX-BD-3", "Đề con 3",
+                                    List.of("OPT-3"), 2, bundleBenefits, 30)),
+                    List.of(new OrderPaymentView(legacyBundlePayId, 1, legacyBundleOrderCode + "01", 250_000L,
+                            PaymentState.SUCCEEDED, false, "14000002", "NCB", "ATM", "20261115150110", "00",
+                            bundleAt.plusSeconds(1))),
+                    List.of(new OrderHistoryView(legacyBundleHistId, "PAID", "FULFILLED", "SYSTEM", "FULFILLED",
+                            bundleAt.plusSeconds(15))));
+
+            ArrayNode expectedSummaryItems = mapper.createArrayNode();
+            expectedSummaryItems.add(buildDevelopSummaryJson(
+                    legacyBundleOrderId, legacyBundleOrderCode, ProductType.BUNDLE, null, legacyBundleId,
+                    legacyBundleCode, "Bộ đề hình cũ", 300_000L, 50_000L, 0L, DiscountApplied.PROMOTION_ONLY,
+                    250_000L, 2, PaymentMethod.VNPAY, OrderState.FULFILLED,
+                    bundleAt.plusSeconds(10), bundleAt.plusSeconds(15), bundleAt));
+            expectedSummaryItems.add(buildDevelopSummaryJson(
+                    legacyExamOrderId, legacyExamCode, ProductType.EXAM, legacyExamId, null,
+                    "EX-LEG-1", "Đề hình cũ", 200_000L, 20_000L, 30_000L, DiscountApplied.COMBINED,
+                    150_000L, 3, PaymentMethod.VNPAY, OrderState.FULFILLED,
+                    examAt.plusSeconds(10), examAt.plusSeconds(15), examAt));
+
+            // Chạy đúng đoạn SQL backfill của V202612111800 như OrderLinesMigrationIT.
+            String migrationSql = new ClassPathResource("db/migration/commerce/V202612111800__order_lines_and_units.sql")
+                    .getContentAsString(StandardCharsets.UTF_8);
+            int backfillStart = migrationSql.indexOf("-- Backfill idempotent");
+            assertThat(backfillStart).isGreaterThan(0);
+            jdbc.execute(migrationSql.substring(backfillStart));
+
+            for (UUID orderId : List.of(legacyExamOrderId, legacyBundleOrderId)) {
+                assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM commerce.purchase_order_line WHERE order_id = ?", Integer.class, orderId))
+                        .isEqualTo(1);
+                assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM commerce.purchase_order_unit WHERE order_id = ?", Integer.class, orderId))
+                        .isEqualTo(1);
+                assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM commerce.purchase_order_item WHERE order_id = ? AND order_line_id IS NULL",
+                        Integer.class, orderId)).isZero();
+            }
+
+            // So toàn bộ cây JSON GET /me/orders/{code} (trừ trường mới lines) với ảnh develop.
+            ObjectNode actualExamDetail = (ObjectNode) mapper.readTree(
+                    mockMvc.perform(get("/api/v1/me/orders/" + legacyExamCode).with(fixtures.asLearner(buyer)))
+                            .andExpect(status().isOk())
+                            .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+            assertThat(actualExamDetail.path("lines")).hasSize(1);
+            actualExamDetail.remove("lines");
+            assertThat(actualExamDetail).isEqualTo(expectedExamDetail);
+
+            ObjectNode actualBundleDetail = (ObjectNode) mapper.readTree(
+                    mockMvc.perform(get("/api/v1/me/orders/" + legacyBundleOrderCode).with(fixtures.asLearner(buyer)))
+                            .andExpect(status().isOk())
+                            .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+            assertThat(actualBundleDetail.path("lines")).hasSize(1);
+            actualBundleDetail.remove("lines");
+            assertThat(actualBundleDetail).isEqualTo(expectedBundleDetail);
+
+            // So toàn bộ cây JSON GET /me/orders (trừ trường mới lineCount trên mỗi phần tử).
+            JsonNode actualList = mapper.readTree(
+                    mockMvc.perform(get("/api/v1/me/orders").with(fixtures.asLearner(buyer)))
+                            .andExpect(status().isOk())
+                            .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+            ArrayNode actualSummaryItems = (ArrayNode) actualList.path("items");
+            assertThat(actualSummaryItems).hasSize(2);
+            for (JsonNode item : actualSummaryItems) {
+                assertThat(item.path("lineCount").asInt()).isEqualTo(1);
+                ((ObjectNode) item).remove("lineCount");
+            }
+            assertThat(actualSummaryItems).isEqualTo(expectedSummaryItems);
+        } finally {
+            jdbc.update("DELETE FROM commerce.order_history WHERE order_id IN (?, ?)",
+                    legacyExamOrderId, legacyBundleOrderId);
+            jdbc.update("DELETE FROM commerce.payment WHERE order_id IN (?, ?)",
+                    legacyExamOrderId, legacyBundleOrderId);
+            jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id IN (?, ?)",
+                    legacyExamOrderId, legacyBundleOrderId);
+            jdbc.update("DELETE FROM commerce.purchase_order WHERE id IN (?, ?)",
+                    legacyExamOrderId, legacyBundleOrderId);
+            jdbc.update("DELETE FROM commerce.bundle WHERE id = ?", legacyBundleId);
+        }
+    }
+
+    private void insertLegacyBundleItem(
+            UUID itemId, UUID orderId, UUID examId, String examCode, String examName,
+            List<String> optionCodes, int attemptsGranted, int position) {
+        jdbc.update("""
+                INSERT INTO commerce.purchase_order_item
+                    (id, order_id, exam_id, exam_version_no, exam_code, exam_name, option_codes,
+                     attempts_granted, benefits, position)
+                VALUES (?, ?, ?, 1, ?, ?, ?::text[], ?, '{"aiExplanation":true,"strengthWeakness":false,"note":"Ghi chú bộ cũ"}'::jsonb, ?)
+                """, itemId, orderId, examId, examCode, examName,
+                "{" + String.join(",", optionCodes) + "}", attemptsGranted, position);
+    }
+
+    private JsonNode buildDevelopDetailJson(
+            UUID id, String code, CommerceTestFixtures.LearnerAccount buyer, ProductType productType,
+            UUID examId, Integer examVersionNo, UUID bundleId, Integer bundleVersionNo, List<String> optionCodes,
+            String productCode, String productName, long listPriceVnd, UUID promotionId, long promotionDiscountVnd,
+            UUID voucherId, String voucherCode, long voucherDiscountVnd, DiscountApplied discountApplied,
+            long amountDueVnd, int attemptsGranted, Map<String, Object> benefits, PaymentMethod paymentMethod,
+            OrderState state, Instant paidAt, Instant fulfilledAt, Instant createdAt, Instant updatedAt,
+            List<OrderItemView> items, List<OrderPaymentView> payments, List<OrderHistoryView> history) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", id);
+        map.put("code", code);
+        map.put("userId", buyer.id());
+        map.put("buyerUsername", buyer.username());
+        map.put("buyerFullName", buyer.fullName());
+        map.put("productType", productType);
+        map.put("examId", examId);
+        map.put("examVersionNo", examVersionNo);
+        map.put("bundleId", bundleId);
+        map.put("bundleVersionNo", bundleVersionNo);
+        map.put("optionCodes", optionCodes);
+        map.put("productCode", productCode);
+        map.put("productName", productName);
+        map.put("listPriceVnd", listPriceVnd);
+        map.put("promotionId", promotionId);
+        map.put("promotionDiscountVnd", promotionDiscountVnd);
+        map.put("voucherId", voucherId);
+        map.put("voucherCode", voucherCode);
+        map.put("voucherDiscountVnd", voucherDiscountVnd);
+        map.put("discountApplied", discountApplied);
+        map.put("amountDueVnd", amountDueVnd);
+        map.put("attemptsGranted", attemptsGranted);
+        map.put("benefits", benefits);
+        map.put("paymentMethod", paymentMethod);
+        map.put("state", state);
+        map.put("replacedByOrderId", null);
+        map.put("replacedByOrderCode", null);
+        map.put("expiresAt", null);
+        map.put("paidAt", paidAt);
+        map.put("fulfilledAt", fulfilledAt);
+        map.put("createdAt", createdAt);
+        map.put("updatedAt", updatedAt);
+        map.put("items", items);
+        map.put("payments", payments);
+        map.put("history", history);
+        return mapper.valueToTree(map);
+    }
+
+    private JsonNode buildDevelopSummaryJson(
+            UUID id, String code, ProductType productType, UUID examId, UUID bundleId,
+            String productCode, String productName, long listPriceVnd, long promotionDiscountVnd,
+            long voucherDiscountVnd, DiscountApplied discountApplied, long amountDueVnd, int attemptsGranted,
+            PaymentMethod paymentMethod, OrderState state, Instant paidAt, Instant fulfilledAt, Instant createdAt) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", id);
+        map.put("code", code);
+        map.put("productType", productType);
+        map.put("examId", examId);
+        map.put("bundleId", bundleId);
+        map.put("productCode", productCode);
+        map.put("productName", productName);
+        map.put("listPriceVnd", listPriceVnd);
+        map.put("promotionDiscountVnd", promotionDiscountVnd);
+        map.put("voucherDiscountVnd", voucherDiscountVnd);
+        map.put("discountApplied", discountApplied);
+        map.put("amountDueVnd", amountDueVnd);
+        map.put("attemptsGranted", attemptsGranted);
+        map.put("paymentMethod", paymentMethod);
+        map.put("state", state);
+        map.put("expiresAt", null);
+        map.put("paidAt", paidAt);
+        map.put("fulfilledAt", fulfilledAt);
+        map.put("createdAt", createdAt);
+        return mapper.valueToTree(map);
+    }
+
+    private static String shortToken() {
+        return UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
     }
 
     private UUID examIdByCode(String code) {
