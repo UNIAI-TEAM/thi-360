@@ -25,6 +25,9 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
+import vn.unicom.thi360.commerce.order.domain.OrderState;
+import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
+import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
 import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
@@ -33,6 +36,8 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionScopeItem;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionScopeItemRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderLineSnapshot;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures.OrderUnitSnapshot;
 import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.shared.ids.Ids;
 
@@ -448,6 +453,90 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "SELECT state FROM commerce.promotion_redemption WHERE order_id = ? AND promotion_id = ?",
                 String.class, orderId, fullVoucher.getId())).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void payRejectsDiscontinuedOrUnavailableSecondLine() throws Exception {
+        var buyer1 = fixtures.createLearner();
+        var buyer2 = fixtures.createLearner();
+        var prodA = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
+        var prodB = fixtures.insertOnSaleProduct("QDA", 150_000L, 2);
+
+        // 1. Đơn hai dòng PENDING_PAYMENT; đổi dòng 2 sang DISCONTINUED -> /pay trả 410 kèm product.code dòng 2, không tạo payment mới.
+        List<CartLineRequest> cart = List.of(
+                new CartLineRequest(prodA.code(), 1),
+                new CartLineRequest(prodB.code(), 1));
+        Map<String, Object> req = OrderRequestBodies.quotedCart(
+                mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(), cart, null);
+        String createdRaw = mockMvc.perform(post("/api/v1/me/orders")
+                        .with(fixtures.asLearner(buyer1))
+                        .header("Idempotency-Key", "t5-pay2-cr-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(OrderRequestBodies.toJson(mapper, req)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode createdOrder = mapper.readTree(createdRaw).path("order");
+        UUID order1Id = UUID.fromString(createdOrder.path("id").asText());
+        String order1Code = createdOrder.path("code").asText();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM commerce.payment WHERE order_id = ?", Integer.class, order1Id)).isEqualTo(1);
+
+        fixtures.updateStorefrontPriceAndVersion(prodB.examId(), 150_000L, 1, "DISCONTINUED");
+        mockMvc.perform(post("/api/v1/me/orders/" + order1Code + "/pay")
+                        .with(fixtures.asLearner(buyer1))
+                        .header("Idempotency-Key", "t5-pay2-disc-" + UUID.randomUUID()))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value("PRODUCT_DISCONTINUED"))
+                .andExpect(jsonPath("$.product.code").value(prodB.code()));
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM commerce.payment WHERE order_id = ?", Integer.class, order1Id)).isEqualTo(1);
+
+        // 2. Đơn hai dòng PENDING_PAYMENT có dòng 2 là bộ đề UNAVAILABLE -> /pay trả 409 PRODUCT_UNAVAILABLE { productCode }, không tạo payment mới.
+        UUID unavBundleId = Ids.newId();
+        String unavBundleCode = "T5PAYU-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        UUID hsaKindId = jdbc.queryForObject(
+                "SELECT id FROM catalog.catalog_item WHERE code_normalized = 'hsa' LIMIT 1", UUID.class);
+        UUID order2Id = null;
+        try {
+            jdbc.update("""
+                    INSERT INTO commerce.bundle (id, code, code_normalized, name, exam_kind_item_id, created_at, updated_at)
+                    VALUES (?, ?, ?, 'Unavailable Pay Bundle', ?, now(), now())
+                    """, unavBundleId, unavBundleCode, unavBundleCode.toLowerCase(), hsaKindId);
+            jdbc.update("""
+                    INSERT INTO commerce.storefront_product
+                        (id, bundle_id, code, code_normalized, version_no, sale_state, name, search_text,
+                         exam_item_id, kind_code, scope, product_type, build_mode, list_price_vnd,
+                         attempts_granted, card, detail, projection_hash, published_at, updated_at)
+                    VALUES (?, ?, ?, ?, 1, 'UNAVAILABLE', 'Unavailable Pay Bundle', 'unavailable pay bundle',
+                            ?, 'HSA', 'BUNDLE', 'BUNDLE', 'STANDARD', 150000,
+                            2, '{}'::jsonb, '{}'::jsonb, 'hash-pay-unav', now(), now())
+                    """, Ids.newId(), unavBundleId, unavBundleCode, unavBundleCode.toLowerCase(), hsaKindId);
+
+            OrderLineSnapshot bundleLine = OrderLineSnapshot.bundle(
+                    unavBundleId, 1, unavBundleCode, "Unavailable Pay Bundle",
+                    1, 2, List.of(OrderUnitSnapshot.fullPrice(150_000L)), List.of(), Map.of());
+            var order2 = fixtures.insertCartOrder(
+                    buyer2, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY, null,
+                    List.of(OrderLineSnapshot.exam(prodA), bundleLine));
+            order2Id = order2.id();
+            fixtures.insertStubPayment(order2, 1, 250_000L, PaymentState.CREATED);
+
+            mockMvc.perform(post("/api/v1/me/orders/" + order2.code() + "/pay")
+                            .with(fixtures.asLearner(buyer2))
+                            .header("Idempotency-Key", "t5-pay2-unav-" + UUID.randomUUID()))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("PRODUCT_UNAVAILABLE"))
+                    .andExpect(jsonPath("$.productCode").value(unavBundleCode));
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM commerce.payment WHERE order_id = ?", Integer.class, order2Id)).isEqualTo(1);
+        } finally {
+            if (order2Id != null) {
+                jdbc.update("DELETE FROM commerce.payment WHERE order_id = ?", order2Id);
+                jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ?", order2Id);
+            }
+            jdbc.update("DELETE FROM commerce.storefront_product WHERE bundle_id = ?", unavBundleId);
+            jdbc.update("DELETE FROM commerce.bundle WHERE id = ?", unavBundleId);
+        }
     }
 
     private static Map<String, String> parseQueryParams(String url) {
