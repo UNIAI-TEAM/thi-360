@@ -286,18 +286,26 @@ final class OrderDetailViewTests: XCTestCase {
         let (window, _) = QuestionViewTestHelper.host(view, size: CGSize(width: 390, height: 2400), sizeClass: .compact)
         defer { window.isHidden = true }
 
-        let strings = QuestionViewTestHelper.allAccessibilityStrings(in: window)
-        XCTAssertTrue(strings.contains("Đề A +2 · EXAM-A-01"), "Expected product header in \(strings)")
-        XCTAssertTrue(strings.contains("440.000 đ"))
-        XCTAssertTrue(strings.contains("-40.000 đ"))
-        XCTAssertTrue(strings.contains("CART40K · -40.000 đ"))
-        XCTAssertTrue(strings.contains("360.000 đ"))
-        XCTAssertTrue(strings.contains("11 lượt"))
-        XCTAssertTrue(strings.contains("Đề A (EXAM-A-01)"))
-        XCTAssertTrue(strings.contains("Đề B (EXAM-B-02)"))
-        XCTAssertTrue(strings.contains("Đề C (EXAM-C-03)"))
-        XCTAssertTrue(strings.contains("Có"))
-        XCTAssertFalse(strings.contains("Quyền lợi khác nhau theo sản phẩm, xem chi tiết trên web"))
+        let sink = try XCTUnwrap(QuestionViewTestHelper.sink(for: window))
+        XCTAssertNotNil(sink.nodes["orderDetail.field.product"])
+        XCTAssertNotNil(sink.nodes["orderDetail.field.amountDue"])
+        XCTAssertNotNil(sink.nodes["orderDetail.benefits.ai"])
+        XCTAssertNil(sink.nodes["orderDetail.benefits.note"])
+
+        let tree = OrderDetailTreeInspector.inspect(view)
+        XCTAssertEqual(tree.rowValue(identifier: "orderDetail.field.product"), "Đề A +2 · EXAM-A-01")
+        XCTAssertEqual(tree.rowValue(label: "Giá gốc"), "440.000 đ")
+        XCTAssertEqual(tree.rowValue(label: "Khuyến mãi tự động"), "-40.000 đ")
+        XCTAssertEqual(tree.rowValue(label: "Mã giảm giá"), "CART40K · -40.000 đ")
+        XCTAssertEqual(tree.rowValue(identifier: "orderDetail.field.amountDue"), "360.000 đ")
+        XCTAssertEqual(tree.rowValue(label: "Số lượt được cấp"), "11 lượt")
+        XCTAssertEqual(tree.rowValue(identifier: "orderDetail.benefits.ai"), "Có")
+        XCTAssertEqual(tree.rowValue(identifier: "orderDetail.benefits.strengths"), "Có")
+        XCTAssertTrue(tree.tokens.contains("Bài thi trong đơn (3)"), "Expected items title in \(tree.tokens)")
+        XCTAssertTrue(tree.tokens.contains("Đề A (EXAM-A-01)"))
+        XCTAssertTrue(tree.tokens.contains("Đề B (EXAM-B-02)"))
+        XCTAssertTrue(tree.tokens.contains("Đề C (EXAM-C-03)"))
+        XCTAssertFalse(tree.tokens.contains("Quyền lợi khác nhau theo sản phẩm, xem chi tiết trên web"))
     }
 
     func testMultiLineMixedBenefitsOrderRendersOverallNoNoteAndPerItemBenefits() async throws {
@@ -358,19 +366,29 @@ final class OrderDetailViewTests: XCTestCase {
         let sink = try XCTUnwrap(QuestionViewTestHelper.sink(for: window))
         XCTAssertEqual(sink.nodes["orderDetail.benefits.note"]?.label, expectedNote)
 
-        let renderedLabels = QuestionViewTestHelper.findAccessibilityElements(in: window).compactMap { el -> String? in
-            if let label = el.accessibilityLabel, !label.isEmpty { return label }
-            if let uiLabel = el as? UILabel, let text = uiLabel.text, !text.isEmpty { return text }
-            return nil
-        }
-        let examATitleIndices = renderedLabels.indices.filter { renderedLabels[$0] == "Đề A (EXAM-A-01)" }
-        XCTAssertEqual(examATitleIndices.count, 2, "Expected 2 rendered Đề A items in \(renderedLabels)")
+        let tree = OrderDetailTreeInspector.inspect(view)
+        XCTAssertEqual(tree.rowValue(identifier: "orderDetail.field.product"), "Đề A +2 · EXAM-A-01")
+        XCTAssertEqual(tree.rowValue(label: "Giá gốc"), "378.000 đ")
+        XCTAssertEqual(tree.rowValue(identifier: "orderDetail.field.amountDue"), "378.000 đ")
+        XCTAssertEqual(tree.rowValue(label: "Số lượt được cấp"), "14 lượt")
+        XCTAssertEqual(tree.rowValue(identifier: "orderDetail.benefits.ai"), "Không")
+        XCTAssertEqual(tree.rowValue(identifier: "orderDetail.benefits.strengths"), "Không")
+        XCTAssertTrue(tree.tokens.contains(expectedNote))
+        XCTAssertTrue(tree.tokens.contains("Bài thi trong đơn (4)"))
+
+        let examAAiRows = tree.rows.filter { $0.identifier == "orderDetail.item.EXAM-A-01.benefits.ai" }
+        XCTAssertEqual(examAAiRows.map(\.value), ["Có", "Không"])
+        let examAStrengthRows = tree.rows.filter { $0.identifier == "orderDetail.item.EXAM-A-01.benefits.strengths" }
+        XCTAssertEqual(examAStrengthRows.map(\.value), ["Có", "Không"])
+
+        let examATitleIndices = tree.tokens.indices.filter { tree.tokens[$0] == "Đề A (EXAM-A-01)" }
+        XCTAssertEqual(examATitleIndices.count, 2, "Expected 2 rendered Đề A items in \(tree.tokens)")
 
         let firstIdx = examATitleIndices[0]
         let secondIdx = examATitleIndices[1]
-        let thirdIdx = try XCTUnwrap(renderedLabels.firstIndex(of: "Đề Văn B (EXAM-V-02)"))
-        let firstItemSlice = Array(renderedLabels[firstIdx..<secondIdx])
-        let secondItemSlice = Array(renderedLabels[secondIdx..<thirdIdx])
+        let thirdIdx = try XCTUnwrap(tree.tokens.firstIndex(of: "Đề Văn B (EXAM-V-02)"))
+        let firstItemSlice = Array(tree.tokens[firstIdx..<secondIdx])
+        let secondItemSlice = Array(tree.tokens[secondIdx..<thirdIdx])
 
         XCTAssertTrue(firstItemSlice.contains("6 lượt · v1"), "First Đề A slice: \(firstItemSlice)")
         XCTAssertTrue(firstItemSlice.contains("Có"), "First Đề A must show AI benefit Yes: \(firstItemSlice)")
@@ -421,6 +439,143 @@ final class OrderDetailViewTests: XCTestCase {
             let (window, controller) = RecoveryViewTestHelper.host(view, size: CGSize(width: 390, height: 1800), sizeClass: .compact)
             defer { window.isHidden = true }
             XCTAssertGreaterThan(controller.view.bounds.width, 0, fixture)
+
+            let tree = OrderDetailTreeInspector.inspect(view)
+            XCTAssertEqual(tree.rowValue(identifier: "orderDetail.field.product"), "Exam DEMO · EXAM-DEMO-04", fixture)
+            XCTAssertEqual(tree.rowValue(label: "Số lượt được cấp"), "3 lượt", fixture)
+            XCTAssertEqual(tree.rowValue(identifier: "orderDetail.benefits.ai"), "Có", fixture)
+            XCTAssertFalse(tree.tokens.contains(where: { $0.hasPrefix("Bài thi trong đơn") }), fixture)
         }
+    }
+}
+
+private protocol OrderDetailInspectableContainer {
+    @MainActor func inspectableChildren() -> [Any]
+}
+
+extension RefreshableContainer: OrderDetailInspectableContainer {
+    @MainActor func inspectableChildren() -> [Any] { [content()] }
+}
+
+extension PaymentCard: OrderDetailInspectableContainer {
+    @MainActor func inspectableChildren() -> [Any] { [content()] }
+}
+
+extension PaymentBanner: OrderDetailInspectableContainer {
+    @MainActor func inspectableChildren() -> [Any] { [actions()] }
+}
+
+extension ModifiedContent: OrderDetailInspectableContainer {
+    @MainActor func inspectableChildren() -> [Any] { [content] }
+}
+
+extension TupleView: OrderDetailInspectableContainer {
+    @MainActor func inspectableChildren() -> [Any] {
+        Mirror(reflecting: value).children.map(\.value)
+    }
+}
+
+extension ForEach: OrderDetailInspectableContainer where Content: View {
+    @MainActor func inspectableChildren() -> [Any] {
+        data.map { content($0) }
+    }
+}
+
+private struct InspectedKeyValueRow: Equatable {
+    let identifier: String?
+    let label: String
+    let value: String
+}
+
+private struct OrderDetailTreeSnapshot {
+    var tokens: [String] = []
+    var rows: [InspectedKeyValueRow] = []
+
+    func rowValue(identifier: String) -> String? {
+        rows.first(where: { $0.identifier == identifier })?.value
+    }
+
+    func rowValue(label: String) -> String? {
+        rows.first(where: { $0.label == label })?.value
+    }
+}
+
+@MainActor
+private enum OrderDetailTreeInspector {
+    static func inspect(_ view: OrderDetailView) -> OrderDetailTreeSnapshot {
+        var snapshot = OrderDetailTreeSnapshot()
+        walk(view.body, into: &snapshot, depth: 0)
+        return snapshot
+    }
+
+    private static func walk(_ value: Any, into snapshot: inout OrderDetailTreeSnapshot, depth: Int) {
+        guard depth < 40 else { return }
+
+        if let row = value as? PaymentKeyValueRow {
+            snapshot.rows.append(
+                InspectedKeyValueRow(identifier: row.identifier, label: row.label, value: row.value)
+            )
+            snapshot.tokens.append(row.label)
+            snapshot.tokens.append(row.value)
+            return
+        }
+        if let chip = value as? PaymentStatusChip {
+            snapshot.tokens.append(chip.text)
+            return
+        }
+        if let button = value as? PaymentPrimaryButton {
+            snapshot.tokens.append(button.title)
+            return
+        }
+        if let button = value as? PaymentSecondaryButton {
+            snapshot.tokens.append(button.title)
+            return
+        }
+        if let button = value as? PaymentDestructiveButton {
+            snapshot.tokens.append(button.title)
+            return
+        }
+        if let text = value as? Text {
+            snapshot.tokens.append(contentsOf: extractTextStrings(from: text, depth: 0))
+            return
+        }
+        if let container = value as? OrderDetailInspectableContainer {
+            for child in container.inspectableChildren() {
+                walk(child, into: &snapshot, depth: depth + 1)
+            }
+            return
+        }
+        if value is String || value is Int || value is Int64 || value is Double || value is CGFloat
+            || value is Bool || value is Color || value is Font
+        {
+            return
+        }
+
+        let mirror = Mirror(reflecting: value)
+        if mirror.displayStyle == .class {
+            return
+        }
+        for child in mirror.children {
+            if child.label == "modifier" || child.label == "root" {
+                continue
+            }
+            walk(child.value, into: &snapshot, depth: depth + 1)
+        }
+    }
+
+    private static func extractTextStrings(from value: Any, depth: Int) -> [String] {
+        guard depth < 8 else { return [] }
+        if let string = value as? String {
+            return string.isEmpty ? [] : [string]
+        }
+        let mirror = Mirror(reflecting: value)
+        var out: [String] = []
+        for child in mirror.children {
+            if depth == 0, child.label == "modifiers" {
+                continue
+            }
+            out.append(contentsOf: extractTextStrings(from: child.value, depth: depth + 1))
+        }
+        return out
     }
 }
