@@ -23,8 +23,7 @@ public class AiAvailabilityAdapter implements AiAvailabilityPort {
     }
 
     public static boolean isMainReady(StoredAiConfig config) {
-        return config != null
-                && config.enabled()
+        return config.enabled()
                 && ExplanationEligibilityEvaluator.isConnectionConfigured(config, ConnectionRole.MAIN);
     }
 }
