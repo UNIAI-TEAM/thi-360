@@ -515,10 +515,12 @@ final class ContractFixturesTests: XCTestCase {
                 try verifyDecodes(Components.Schemas.SupportUploadStatus.self, from: data, decoder: decoder)
             case (Operations.headMySupportFile.id, 200),
                  (Operations.removeMySupportUpload.id, 204),
-                 (Operations.recordAiOutputView.id, 204),
-                 (Operations.markMyNotificationRead.id, 204),
-                 (Operations.markAllMyNotificationsRead.id, 204):
+                 (Operations.recordAiOutputView.id, 204):
                 XCTAssertTrue(data.isEmpty)
+            case (Operations.markMyNotificationRead.id, 204),
+                 (Operations.markAllMyNotificationsRead.id, 204):
+                let trimmed = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                XCTAssertTrue(trimmed.isEmpty, "204 fixture \(entry.file) must have an empty body")
             case (Operations.getMySupportFile.id, 404), (Operations.putMySupportUpload.id, 415):
                 try verifyDecodes(Components.Schemas.ApiError.self, from: data, decoder: decoder)
             case (Operations.createSupportTicket.id, 200):

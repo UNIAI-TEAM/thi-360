@@ -340,6 +340,19 @@ struct EssayQuestionView<Attachments: View>: View {
         }
     }
 
+    private func formattedCriterionPoints(_ criterion: EssayCriterionResult) -> String {
+        switch (criterion.earned, criterion.max) {
+        case let (earned?, maxVal?):
+            return QuestionStrings.pointsText(earned: earned, max: maxVal, locale: locale)
+        case let (earned?, nil):
+            return "\(OptionOrder.formatScore(earned, locale: locale)) \(QuestionStrings.text("question.pointsSuffix", locale: locale))"
+        case let (nil, maxVal?):
+            return "— / \(OptionOrder.formatScore(maxVal, locale: locale))"
+        case (nil, nil):
+            return "—"
+        }
+    }
+
     private func criteriaTable(criteria: [EssayCriterionResult]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(QuestionStrings.text("question.criteriaLabel", locale: locale))
@@ -358,18 +371,7 @@ struct EssayQuestionView<Attachments: View>: View {
                 Divider()
 
                 ForEach(Array(criteria.enumerated()), id: \.offset) { _, criterion in
-                    let formattedPoints: String = {
-                        switch (criterion.earned, criterion.max) {
-                        case let (earned?, maxVal?):
-                            return QuestionStrings.pointsText(earned: earned, max: maxVal, locale: locale)
-                        case let (earned?, nil):
-                            return "\(OptionOrder.formatScore(earned, locale: locale)) \(QuestionStrings.text("question.pointsSuffix", locale: locale))"
-                        case let (nil, maxVal?):
-                            return "— / \(OptionOrder.formatScore(maxVal, locale: locale))"
-                        case (nil, nil):
-                            return "—"
-                        }
-                    }()
+                    let formattedPoints = formattedCriterionPoints(criterion)
                     HStack(alignment: .top, spacing: 8) {
                         Text(criterion.description)
                             .font(.subheadline)
@@ -394,7 +396,10 @@ struct EssayQuestionView<Attachments: View>: View {
         .accessibilityIdentifier("question.\(item.id).criteriaTable")
         .questionProbe(
             id: "question.\(item.id).criteriaTable",
-            label: ([QuestionStrings.text("question.criteriaLabel", locale: locale)] + criteria.map(\.description)).joined(separator: " | ")
+            label: (
+                [QuestionStrings.text("question.criteriaLabel", locale: locale)]
+                + criteria.map { "\($0.description): \(formattedCriterionPoints($0))" }
+            ).joined(separator: " | ")
         )
     }
 }

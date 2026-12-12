@@ -22,7 +22,6 @@ final class ResultViewModel {
     @ObservationIgnored private var isNavigating: Bool = false
     @ObservationIgnored private var activeFetchTask: Task<Void, Never>?
     @ObservationIgnored private var catalogTask: Task<Void, Never>?
-    @ObservationIgnored private var aiFastWindowExhausted: Bool = false
 
     init(
         attemptId: String,
@@ -59,7 +58,6 @@ final class ResultViewModel {
         self.isVisible = true
         self.isSceneActive = isSceneActive
         self.isNavigating = false
-        self.aiFastWindowExhausted = false
         installConnectivityObserverIfNeeded()
         loadCatalogOptionsIfNeeded()
         activeFetchTask?.cancel()
@@ -128,7 +126,6 @@ final class ResultViewModel {
         self.isVisible = true
         self.isSceneActive = isSceneActive
         self.isNavigating = false
-        self.aiFastWindowExhausted = false
         installConnectivityObserverIfNeeded()
         await loadCatalogOptions()
         await fetchResult(trigger: .appear)
@@ -237,10 +234,7 @@ final class ResultViewModel {
         if result.state != .grading {
             isGradingTimedOut = false
         }
-        if result.state != .pendingReview || !result.essayAiPending || result.regrading {
-            aiFastWindowExhausted = false
-        }
-        if let schedule = ResultPollSchedule.forResult(result, aiFastWindowExhausted: aiFastWindowExhausted) {
+        if let schedule = ResultPollSchedule.forResult(result) {
             if schedule.mode == .grading && isGradingTimedOut {
                 return
             }
@@ -297,13 +291,9 @@ final class ResultViewModel {
 
     private func executeScheduledPoll() async -> ResultPollSchedule? {
         guard isVisible else { return nil }
-        let currentPollerMode = await poller.activeMode
-        if currentPollerMode == .pendingReviewSlow, currentResult?.essayAiPending == true {
-            aiFastWindowExhausted = true
-        }
         await fetchResult(trigger: .poll)
         guard let latest = currentResult else { return nil }
-        return ResultPollSchedule.forResult(latest, aiFastWindowExhausted: aiFastWindowExhausted)
+        return ResultPollSchedule.forResult(latest)
     }
 
     private func handlePollerTimeout() {

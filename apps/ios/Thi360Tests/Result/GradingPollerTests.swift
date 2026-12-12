@@ -303,7 +303,81 @@ final class GradingPollerTests: XCTestCase {
         let callsAfterSlowStep = await counter.pollCount
         XCTAssertEqual(callsAfterSlowStep, callsBeforeSlowStep + 1)
 
+        await clock.advance(by: .seconds(30))
+        let callsAfterSecondHalf = await counter.pollCount
+        XCTAssertEqual(
+            callsAfterSecondHalf,
+            callsBeforeSlowStep + 1,
+            "Receiving pendingReviewAi again during 60s polling must NEVER reset the 5s/2m fast window"
+        )
+        let modeStillSlow = await poller.activeMode
+        XCTAssertEqual(modeStillSlow, .pendingReviewSlow)
+
+        await clock.advance(by: .seconds(30))
+        await clock.waitForWaiter()
+        let callsAtNextMinute = await counter.pollCount
+        XCTAssertEqual(callsAtNextMinute, callsBeforeSlowStep + 2)
+
         await poller.stop()
+    }
+
+    @MainActor
+    func testResultViewModelSlowAiPastTwoMinutesStaysOn60sEvenWhenEssayAiPendingRemainsTrue() async throws {
+        let attemptId = "00000000-0000-7000-8000-000000000042"
+        var pendingRoot = try XCTUnwrap(
+            JSONSerialization.jsonObject(
+                with: try ResultTestFixtures.loadData(operationId: Operations.getResult.id, status: 200, variant: "pending-review")
+            ) as? [String: Any]
+        )
+        pendingRoot["essayAiPending"] = true
+        let pendingAiData = try JSONSerialization.data(withJSONObject: pendingRoot)
+        let clock = FakePollClock()
+
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            try ResultTestFixtures.registerCatalogOptions(on: transport)
+            transport.registerJSON(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result", statusCode: 200, data: pendingAiData)
+        }
+
+        let repo = ResultRepository(apiClient: sessionStore.apiClient)
+        let poller = GradingPoller(clock: clock)
+        let vm = ResultViewModel(attemptId: attemptId, repository: repo, poller: poller)
+        await vm.loadResultNow(isSceneActive: true)
+        await clock.waitForWaiter()
+
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), 1)
+
+        for _ in 0..<24 {
+            await clock.advance(by: .seconds(5))
+            await clock.waitForWaiter()
+        }
+        let modeAt120s = await poller.activeMode
+        XCTAssertEqual(modeAt120s, .pendingReviewSlow)
+        XCTAssertFalse(vm.isGradingTimedOut)
+
+        let callsAt120s = transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result")
+        await clock.advance(by: .seconds(30))
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), callsAt120s)
+
+        await clock.advance(by: .seconds(30))
+        await clock.waitForWaiter()
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), callsAt120s + 1)
+
+        await clock.advance(by: .seconds(30))
+        XCTAssertEqual(
+            transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"),
+            callsAt120s + 1,
+            "Receiving essayAiPending=true at t=180s must not reset back to 5s fast polling"
+        )
+        let modeAt210s = await poller.activeMode
+        XCTAssertEqual(modeAt210s, .pendingReviewSlow)
+
+        await clock.advance(by: .seconds(30))
+        await clock.waitForWaiter()
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), callsAt120s + 2)
+
+        vm.onDisappear()
     }
 
     @MainActor

@@ -48,12 +48,12 @@ struct ResultPollSchedule: Equatable, Sendable {
         }
     }
 
-    static func forResult(_ result: AttemptResult, aiFastWindowExhausted: Bool = false) -> ResultPollSchedule? {
+    static func forResult(_ result: AttemptResult) -> ResultPollSchedule? {
         switch result.state {
         case .grading:
             return .grading
         case .pendingReview:
-            if !result.regrading && result.essayAiPending && !aiFastWindowExhausted {
+            if !result.regrading && result.essayAiPending {
                 return .pendingReviewAi
             }
             return .pendingReviewSlow
@@ -103,6 +103,7 @@ actor GradingPoller {
     private(set) var activeMode: ResultPollMode?
     private var activeSchedule: ResultPollSchedule?
     private var activeDeadline: Duration?
+    private var aiFastWindowExhausted: Bool = false
     private var pollTask: Task<Void, Never>?
     private var schedulePollHandler: (@Sendable () async -> ResultPollSchedule?)?
     private var timeoutHandler: (@Sendable () async -> Void)?
@@ -153,20 +154,24 @@ actor GradingPoller {
     ) {
         self.schedulePollHandler = onPoll
         self.timeoutHandler = onTimeout
+        let resolved = effectiveSchedule(schedule)
+        if resolved.mode == .grading {
+            aiFastWindowExhausted = false
+        }
 
         switch phase {
         case .polling, .paused:
-            if activeSchedule?.mode == schedule.mode {
+            if activeSchedule?.mode == resolved.mode {
                 return
             }
-            startSchedule(schedule, isSceneActive: isSceneActive)
+            startSchedule(resolved, isSceneActive: isSceneActive)
         case .timedOut:
-            if schedule.mode == .grading {
+            if resolved.mode == .grading {
                 return
             }
-            startSchedule(schedule, isSceneActive: isSceneActive)
+            startSchedule(resolved, isSceneActive: isSceneActive)
         case .idle:
-            startSchedule(schedule, isSceneActive: isSceneActive)
+            startSchedule(resolved, isSceneActive: isSceneActive)
         }
     }
 
@@ -183,6 +188,9 @@ actor GradingPoller {
         guard case .paused = phase, let schedule = activeSchedule else { return }
         if let deadline = activeDeadline, driver.elapsed() >= deadline {
             if let fallbackMode = schedule.fallback {
+                if schedule.mode == .pendingReviewAi {
+                    aiFastWindowExhausted = true
+                }
                 let fallbackSchedule = ResultPollSchedule.schedule(for: fallbackMode)
                 let nextDeadline = fallbackSchedule.window.map { driver.elapsed() + $0 }
                 beginPolling(schedule: fallbackSchedule, deadline: nextDeadline, pollImmediately: true)
@@ -215,8 +223,16 @@ actor GradingPoller {
         activeMode = nil
         activeSchedule = nil
         activeDeadline = nil
+        aiFastWindowExhausted = false
         schedulePollHandler = nil
         timeoutHandler = nil
+    }
+
+    private func effectiveSchedule(_ schedule: ResultPollSchedule) -> ResultPollSchedule {
+        if schedule.mode == .pendingReviewAi && aiFastWindowExhausted {
+            return .pendingReviewSlow
+        }
+        return schedule
     }
 
     private func startSchedule(_ schedule: ResultPollSchedule, isSceneActive: Bool) {
@@ -275,6 +291,9 @@ actor GradingPoller {
             let now = driver.elapsed()
             if let deadline = currentDeadline, now >= deadline {
                 if let fallbackMode = currentSchedule.fallback {
+                    if currentSchedule.mode == .pendingReviewAi {
+                        aiFastWindowExhausted = true
+                    }
                     currentSchedule = ResultPollSchedule.schedule(for: fallbackMode)
                     currentDeadline = currentSchedule.window.map { now + $0 }
                     activeSchedule = currentSchedule
@@ -302,6 +321,9 @@ actor GradingPoller {
 
                 if let deadline = currentDeadline, driver.elapsed() >= deadline {
                     if let fallbackMode = currentSchedule.fallback {
+                        if currentSchedule.mode == .pendingReviewAi {
+                            aiFastWindowExhausted = true
+                        }
                         currentSchedule = ResultPollSchedule.schedule(for: fallbackMode)
                         currentDeadline = currentSchedule.window.map { driver.elapsed() + $0 }
                         activeSchedule = currentSchedule
@@ -321,17 +343,18 @@ actor GradingPoller {
                 clearActiveState()
                 return
             }
-            let nextSchedule = await schedulePollHandler()
+            let rawNextSchedule = await schedulePollHandler()
 
             guard !Task.isCancelled, activeGeneration == self.generation else {
                 return
             }
 
-            guard let nextSchedule else {
+            guard let rawNextSchedule else {
                 clearActiveState()
                 return
             }
 
+            let nextSchedule = effectiveSchedule(rawNextSchedule)
             if nextSchedule.mode != currentSchedule.mode {
                 currentSchedule = nextSchedule
                 currentDeadline = nextSchedule.window.map { driver.elapsed() + $0 }
@@ -341,6 +364,9 @@ actor GradingPoller {
                 phase = .polling(deadline: currentDeadline ?? .zero)
             } else if case .polling = phase, let deadline = currentDeadline, driver.elapsed() >= deadline {
                 if let fallbackMode = currentSchedule.fallback {
+                    if currentSchedule.mode == .pendingReviewAi {
+                        aiFastWindowExhausted = true
+                    }
                     currentSchedule = ResultPollSchedule.schedule(for: fallbackMode)
                     currentDeadline = currentSchedule.window.map { driver.elapsed() + $0 }
                     activeSchedule = currentSchedule
@@ -360,6 +386,7 @@ actor GradingPoller {
         activeMode = nil
         activeSchedule = nil
         activeDeadline = nil
+        aiFastWindowExhausted = false
         pollTask = nil
     }
 
