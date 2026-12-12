@@ -110,6 +110,7 @@ describe("Buy Now checkout (AC-1 · ĐT 12)", () => {
     );
 
     const increaseBtn = screen.getByRole("button", { name: "Tăng số lượng Đề thi C" });
+    expect(increaseBtn.closest("[data-exam-content]")).not.toBeNull();
     await user.click(increaseBtn);
     await waitFor(() =>
       expect(requestQuote).toHaveBeenCalledWith({

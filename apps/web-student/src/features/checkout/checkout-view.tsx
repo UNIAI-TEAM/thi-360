@@ -1518,17 +1518,19 @@ export function CheckoutView({
                       <span className="text-caption font-medium text-text-muted">
                         {cartT("quantity")}
                       </span>
-                      <QuantityStepper
-                        value={buyNowQuantity}
-                        min={CART_MIN_QUANTITY}
-                        max={CART_MAX_QUANTITY}
-                        disabled={submitting || isBuyNowUnavailable || Boolean(accountChanged)}
-                        label={cartT("quantityLabel", { name: product.name })}
-                        decrementLabel={cartT("decreaseQuantity", { name: product.name })}
-                        incrementLabel={cartT("increaseQuantity", { name: product.name })}
-                        onChange={(nextQuantity) => setBuyNowQuantity(nextQuantity)}
-                        className={STEPPER_TOUCH_INPUT_CLASS}
-                      />
+                      <div data-exam-content>
+                        <QuantityStepper
+                          value={buyNowQuantity}
+                          min={CART_MIN_QUANTITY}
+                          max={CART_MAX_QUANTITY}
+                          disabled={submitting || isBuyNowUnavailable || Boolean(accountChanged)}
+                          label={cartT("quantityLabel", { name: product.name })}
+                          decrementLabel={cartT("decreaseQuantity", { name: product.name })}
+                          incrementLabel={cartT("increaseQuantity", { name: product.name })}
+                          onChange={(nextQuantity) => setBuyNowQuantity(nextQuantity)}
+                          className={STEPPER_TOUCH_INPUT_CLASS}
+                        />
+                      </div>
                     </div>
                   </div>
 
