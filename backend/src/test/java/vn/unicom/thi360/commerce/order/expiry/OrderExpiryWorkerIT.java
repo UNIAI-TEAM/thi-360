@@ -656,12 +656,14 @@ class OrderExpiryWorkerIT extends AbstractIntegrationTest {
             return;
         }
         UUID[] idArray = orderIds.toArray(UUID[]::new);
-        jdbc.update("DELETE FROM commerce.payment WHERE order_id = ANY(?)", (Object) idArray);
-        jdbc.update("DELETE FROM commerce.order_history WHERE order_id = ANY(?)", (Object) idArray);
-        jdbc.update("DELETE FROM commerce.purchase_order_unit WHERE line_id IN (SELECT id FROM commerce.purchase_order_line WHERE order_id = ANY(?))", (Object) idArray);
-        jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ANY(?)", (Object) idArray);
-        jdbc.update("DELETE FROM commerce.purchase_order_line WHERE order_id = ANY(?)", (Object) idArray);
-        jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ANY(?)", (Object) idArray);
+        new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(status -> {
+            jdbc.update("DELETE FROM commerce.payment WHERE order_id = ANY(?)", (Object) idArray);
+            jdbc.update("DELETE FROM commerce.order_history WHERE order_id = ANY(?)", (Object) idArray);
+            jdbc.update("DELETE FROM commerce.purchase_order_unit WHERE line_id IN (SELECT id FROM commerce.purchase_order_line WHERE order_id = ANY(?))", (Object) idArray);
+            jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ANY(?)", (Object) idArray);
+            jdbc.update("DELETE FROM commerce.purchase_order_line WHERE order_id = ANY(?)", (Object) idArray);
+            jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ANY(?)", (Object) idArray);
+        });
     }
 
     private record OrderHandle(UUID orderId, String txnRef) {

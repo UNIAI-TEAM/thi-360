@@ -412,18 +412,24 @@ class OrderLineFixtureLifecycleIT extends AbstractIntegrationTest {
             UUID orderId, long list, long promo, long voucher, long due, String discountApplied,
             int expectedLines, int expectedUnits, int expectedItems) {
         Map<String, Object> header = jdbc.queryForMap("SELECT * FROM commerce.purchase_order WHERE id = ?", orderId);
-        assertThat(((Number) header.get("list_price_vnd")).longValue()).isEqualTo(list);
-        assertThat(((Number) header.get("promotion_discount_vnd")).longValue()).isEqualTo(promo);
         assertThat(((Number) header.get("voucher_discount_vnd")).longValue()).isEqualTo(voucher);
         assertThat(((Number) header.get("amount_due_vnd")).longValue()).isEqualTo(due);
         assertThat(header.get("discount_applied")).isEqualTo(discountApplied);
         assertThat(countBy("commerce.purchase_order_line", "order_id", orderId)).isEqualTo(expectedLines);
         assertThat(countBy("commerce.purchase_order_unit", "order_id", orderId)).isEqualTo(expectedUnits);
         assertThat(countBy("commerce.purchase_order_item", "order_id", orderId)).isEqualTo(expectedItems);
-        Long unitSum = jdbc.queryForObject(
-                "SELECT SUM(amount_due_vnd) FROM commerce.purchase_order_unit WHERE order_id = ?",
-                Long.class, orderId);
-        assertThat(unitSum).isEqualTo(due);
+        Map<String, Object> unitSums = jdbc.queryForMap("""
+                SELECT SUM(list_price_vnd) AS list_sum,
+                       SUM(promotion_discount_vnd) AS promo_sum,
+                       SUM(voucher_discount_vnd) AS voucher_sum,
+                       SUM(amount_due_vnd) AS due_sum
+                FROM commerce.purchase_order_unit
+                WHERE order_id = ?
+                """, orderId);
+        assertThat(((Number) unitSums.get("list_sum")).longValue()).isEqualTo(list);
+        assertThat(((Number) unitSums.get("promo_sum")).longValue()).isEqualTo(promo);
+        assertThat(((Number) unitSums.get("voucher_sum")).longValue()).isEqualTo(voucher);
+        assertThat(((Number) unitSums.get("due_sum")).longValue()).isEqualTo(due);
     }
 
     private UUID unitId(UUID lineId, int ordinal) {
