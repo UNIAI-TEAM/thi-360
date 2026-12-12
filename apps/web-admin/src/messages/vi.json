@@ -8853,18 +8853,29 @@
         "wordCount": "{count, number} chữ",
         "wordCountWithLimit": "{count, number} / tối thiểu {limit, number} chữ"
       },
-      "readOnlyDescription": "Bạn chỉ có quyền xem (cần quyền GRADING.MODIFY để nhận câu, chấm điểm hoặc mở lại).",
+      "readOnlyDescription": "Bạn chỉ có quyền xem (cần quyền GRADING.MODIFY để nhận câu, chấm điểm hoặc gửi yêu cầu chấm lại).",
       "readOnlyTitle": "Chế độ chỉ xem",
       "regrading": "Đang chấm lại",
       "reload": "Tải lại dữ liệu",
-      "reopen": {
-        "action": "Mở lại để chấm lại",
+      "regradeRequest": {
+        "action": "Yêu cầu chấm lại",
         "cancel": "Hủy",
-        "confirm": "Xác nhận mở lại",
-        "description": "Mở lại bản chấm này để chấm lại. Học viên vẫn thấy điểm cũ kèm trạng thái Đang chấm lại cho tới khi bạn hoàn tất.",
-        "done": "Đã mở lại bản chấm.",
-        "reasonLabel": "Lý do mở lại",
-        "title": "Mở lại bản chấm?"
+        "confirm": "Gửi yêu cầu",
+        "description": "Chọn các câu tự luận đã chốt điểm của lượt #{code} cần chấm lại và nêu rõ lý do để quản lý chấm duyệt.",
+        "done": "Đã gửi yêu cầu chấm lại để quản lý duyệt.",
+        "itemsLabel": "Các câu tự luận trong lượt",
+        "itemsRequired": "Vui lòng chọn ít nhất một câu tự luận.",
+        "questionOption": "Câu {number}",
+        "reasonHint": "Nhập từ {min, number} đến {max, number} ký tự ({count, number} / {max, number}).",
+        "reasonLabel": "Lý do chấm lại",
+        "reasonTooLong": "Lý do không được vượt quá {max, number} ký tự.",
+        "reasonTooShort": "Lý do cần tối thiểu {min, number} ký tự.",
+        "statusApproved": "Yêu cầu chấm lại đã được duyệt và đang chờ chấm.",
+        "statusOpenAppeal": "Đang có yêu cầu phúc khảo của học viên chờ xử lý.",
+        "statusPending": "Đang có yêu cầu chấm lại chờ duyệt.",
+        "statusRejected": "Yêu cầu chấm lại trước đó đã bị từ chối.",
+        "statusRejectedWithReason": "Bị từ chối: <text>{reason}</text>",
+        "title": "Yêu cầu chấm lại"
       },
       "result": {
         "title": "Đã chốt điểm"
@@ -8965,7 +8976,7 @@
       "ESSAY_ALREADY_FINALIZED": "Câu tự luận này đã được hoàn tất chấm.",
       "ESSAY_CRITERIA_INVALID": "Điểm theo tiêu chí không hợp lệ hoặc không khớp hướng dẫn chấm.",
       "ESSAY_CRITERIA_SUM_MISMATCH": "Tổng điểm các tiêu chí phải bằng tổng điểm của câu.",
-      "ESSAY_NOT_FINALIZED": "Câu tự luận chưa được hoàn tất nên không thể mở lại.",
+      "ESSAY_NOT_FINALIZED": "Câu tự luận chưa được hoàn tất nên không thể yêu cầu chấm lại.",
       "ESSAY_NOT_GRADABLE": "Câu này không còn hợp lệ để chấm tự luận.",
       "ESSAY_POINTS_OUT_OF_RANGE": "Điểm chấm phải nằm trong khoảng từ 0 đến điểm tối đa của câu.",
       "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
@@ -8983,7 +8994,11 @@
       "VERSION_CONFLICT": "Dữ liệu đã được cập nhật ở nơi khác. Hệ thống đã tải lại dữ liệu mới nhất.",
       "AI_DRAFT_NOT_RUNNABLE": "Hiện không thể chạy AI chấm nháp cho câu này.",
       "GRADER_NOT_ELIGIBLE": "Tài khoản đã chọn không đủ điều kiện chấm tự luận.",
-      "GRADING_ASSIGNED_TO_OTHER": "Câu này đã được phân công cho người chấm khác."
+      "GRADING_ASSIGNED_TO_OTHER": "Câu này đã được phân công cho người chấm khác.",
+      "REGRADE_NOT_ALLOWED": "Không thể gửi yêu cầu chấm lại cho lượt thi này (lượt phải đã có điểm chính thức và không đang chấm lại).",
+      "REGRADE_ALREADY_OPEN": "Lượt thi này đang có một yêu cầu chấm lại hoặc phúc khảo chưa kết thúc.",
+      "REOPEN_SELF_APPROVAL": "Bạn không thể tự duyệt yêu cầu chấm lại do chính mình gửi.",
+      "REGRADE_BASIS_CHANGED": "Điểm gốc của ít nhất một câu trong yêu cầu đã thay đổi. Vui lòng tải lại danh sách và kiểm tra lại."
     },
     "filters": {
       "activeLabel": "Đang lọc",
@@ -9082,13 +9097,96 @@
     "tabs": {
       "ariaLabel": "Các mục chấm tự luận",
       "queue": "Hàng chờ",
+      "approvals": "Chờ duyệt",
+      "appeals": "Phúc khảo",
       "stats": "Thống kê",
       "settings": "Cài đặt"
     },
     "tabsDescription": {
       "queue": "Hàng chờ chấm câu tự luận ẩn danh theo từng câu. Học viên được xác định bằng mã lượt thi.",
+      "approvals": "Duyệt hoặc từ chối yêu cầu mở chấm lại do người chấm gửi lên.",
+      "appeals": "Xử lý yêu cầu phúc khảo ẩn danh của học viên, ưu tiên yêu cầu gửi sớm hơn.",
       "stats": "Thống kê tồn đọng, thời gian chấm, tỷ lệ đúng hạn, AI chấm nháp và phúc khảo.",
       "settings": "Cấu hình số ngày làm việc mặc định để tính hạn chấm tự luận."
+    },
+    "regradeDecision": {
+      "staff": {
+        "approveTitle": "Duyệt yêu cầu chấm lại",
+        "approveDescription": "Mở chấm lại {count, number} câu của lượt #{code}. Chọn người chấm lại cho đợt này.",
+        "rejectTitle": "Từ chối yêu cầu chấm lại",
+        "rejectDescription": "Từ chối yêu cầu mở chấm lại {count, number} câu của lượt #{code}. Điểm hiện tại sẽ được giữ nguyên."
+      },
+      "appeal": {
+        "approveTitle": "Duyệt yêu cầu phúc khảo",
+        "approveDescription": "Mở chấm lại {count, number} câu của lượt #{code} theo phúc khảo. Chọn người chấm lại cho đợt này.",
+        "rejectTitle": "Từ chối yêu cầu phúc khảo",
+        "rejectDescription": "Từ chối phúc khảo {count, number} câu của lượt #{code}. Lý do từ chối sẽ được gửi tới học viên."
+      },
+      "regraderLabel": "Người chấm lại",
+      "regraderHint": "Mặc định chọn người được giao gần nhất nếu còn đủ điều kiện.",
+      "regraderRequired": "Vui lòng chọn người chấm lại trước khi duyệt.",
+      "sameGraderWarning": "Lưu ý: {name} là người đã chốt điểm cũ của câu này. Bạn vẫn có thể xác nhận nếu muốn giao lại cho cùng người chấm.",
+      "rejectReasonLabel": "Lý do từ chối",
+      "approveConfirm": "Xác nhận duyệt",
+      "rejectConfirm": "Xác nhận từ chối",
+      "cancel": "Hủy"
+    },
+    "regradeCases": {
+      "table": {
+        "attemptCode": "Mã lượt",
+        "examName": "Bài thi",
+        "items": "Các câu",
+        "requester": "Người gửi",
+        "reason": "Lý do",
+        "appealReason": "Lý do của học viên",
+        "submittedAt": "Lúc gửi",
+        "state": "Trạng thái",
+        "actions": "Thao tác"
+      },
+      "actions": {
+        "approve": "Duyệt",
+        "reject": "Từ chối"
+      },
+      "filters": {
+        "stateAriaLabel": "Lọc theo trạng thái",
+        "all": "Tất cả",
+        "showAll": "Xem tất cả"
+      },
+      "states": {
+        "PENDING": "Chờ duyệt",
+        "SUBMITTED": "Chờ xử lý",
+        "APPROVED": "Đã duyệt",
+        "REJECTED": "Đã từ chối",
+        "RESOLVED": "Đã hoàn tất"
+      },
+      "itemWithScore": "Câu {number} ({points} đ)",
+      "itemOnly": "Câu {number}",
+      "staff": {
+        "loading": "Đang tải danh sách yêu cầu chấm lại…",
+        "errorTitle": "Không tải được danh sách yêu cầu chấm lại",
+        "emptyTitle": "Chưa có yêu cầu chấm lại",
+        "emptyDescription": "Các yêu cầu mở chấm lại do người chấm gửi lên sẽ hiển thị tại đây.",
+        "emptyFilteredTitle": "Không có yêu cầu khớp trạng thái đã chọn",
+        "emptyFilteredDescription": "Thử chọn trạng thái khác hoặc xem toàn bộ danh sách.",
+        "tableAriaLabel": "Danh sách yêu cầu chấm lại chờ duyệt",
+        "paginationNav": "Phân trang danh sách yêu cầu chấm lại",
+        "sortHint": "Gửi trước xếp trước",
+        "approvedToast": "Đã duyệt yêu cầu chấm lại và giao cho người chấm.",
+        "rejectedToast": "Đã từ chối yêu cầu chấm lại."
+      },
+      "appeal": {
+        "loading": "Đang tải danh sách phúc khảo…",
+        "errorTitle": "Không tải được danh sách phúc khảo",
+        "emptyTitle": "Chưa có yêu cầu phúc khảo",
+        "emptyDescription": "Các yêu cầu phúc khảo ẩn danh của học viên sẽ xuất hiện tại đây.",
+        "emptyFilteredTitle": "Không có phúc khảo khớp trạng thái đã chọn",
+        "emptyFilteredDescription": "Thử chọn trạng thái khác hoặc xem toàn bộ danh sách phúc khảo.",
+        "tableAriaLabel": "Danh sách yêu cầu phúc khảo ẩn danh",
+        "paginationNav": "Phân trang danh sách phúc khảo",
+        "sortHint": "Gửi trước xử lý trước",
+        "approvedToast": "Đã duyệt phúc khảo và mở chấm lại.",
+        "rejectedToast": "Đã từ chối yêu cầu phúc khảo."
+      }
     },
     "graderPicker": {
       "ariaLabel": "Chọn người chấm",

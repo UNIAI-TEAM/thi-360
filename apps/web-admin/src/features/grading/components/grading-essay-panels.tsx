@@ -606,17 +606,16 @@ export function ActiveDraftGradingForm({
   );
 }
 
-/** Finalized read-only breakdown card with optional Reopen button when user has `GRADING.MODIFY`. */
 export function FinalizedGradingCard({
   detail,
   canModify,
   focusOnMount,
-  onOpenReopen,
+  onOpenRegradeRequest,
 }: {
   detail: GradingItemDetailResponse;
   canModify: boolean;
   focusOnMount: boolean;
-  onOpenReopen: () => void;
+  onOpenRegradeRequest: () => void;
 }) {
   const t = useTranslations("grading.detail");
   const format = useFormatter();
@@ -625,10 +624,15 @@ export function FinalizedGradingCard({
   const active = detail.activeGrade;
   const rubric = detail.rubric ?? [];
   const pointsMax = detail.pointsMax ?? 0;
+  const regrade = detail.regrade;
+  const hasOpenRegrade = Boolean(regrade?.openCaseId);
+  const lastRequest = regrade?.lastRequest;
 
   useEffect(() => {
     if (focusOnMount) headingRef.current?.focus();
   }, [focusOnMount]);
+
+  const canRequestRegrade = canModify && !detail.regrading && !hasOpenRegrade;
 
   return (
     <section aria-labelledby={headingId} className="min-w-0">
@@ -707,18 +711,47 @@ export function FinalizedGradingCard({
           </dl>
         )}
 
-        {canModify ? (
+        {hasOpenRegrade && (
+          <div
+            data-testid="regrade-status-banner"
+            className="rounded-lg border border-info/30 bg-info-bg px-3 py-2 text-caption text-info"
+          >
+            {lastRequest?.state === "SUBMITTED"
+              ? t("regradeRequest.statusOpenAppeal")
+              : lastRequest?.state === "APPROVED"
+                ? t("regradeRequest.statusApproved")
+                : t("regradeRequest.statusPending")}
+          </div>
+        )}
+
+        {!hasOpenRegrade && lastRequest?.state === "REJECTED" && (
+          <div
+            data-testid="regrade-rejected-banner"
+            className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-caption text-danger"
+          >
+            {lastRequest.rejectReason ? (
+              t.rich("regradeRequest.statusRejectedWithReason", {
+                reason: lastRequest.rejectReason,
+                text: (chunks) => <span data-exam-content>{chunks}</span>,
+              })
+            ) : (
+              t("regradeRequest.statusRejected")
+            )}
+          </div>
+        )}
+
+        {canRequestRegrade ? (
           <div className="flex justify-end border-t border-border pt-3">
-            <Button type="button" variant="secondary" onClick={onOpenReopen}>
+            <Button type="button" variant="secondary" onClick={onOpenRegradeRequest}>
               <RotateCcw />
-              <span>{t("reopen.action")}</span>
+              <span>{t("regradeRequest.action")}</span>
             </Button>
           </div>
-        ) : (
+        ) : !canModify ? (
           <p className="border-t border-border pt-3 text-caption text-text-muted">
             {t("readOnlyDescription")}
           </p>
-        )}
+        ) : null}
       </Card>
     </section>
   );

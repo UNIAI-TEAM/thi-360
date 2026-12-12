@@ -222,8 +222,7 @@ describe("GradingItemView workflows", () => {
     await waitFor(() => expect(screen.getByLabelText("Tổng điểm câu")).toHaveValue("8"));
   });
 
-  it("mở lại", async () => {
-    let reopened = false;
+  it("câu đã chốt không còn nút Mở lại cũ và hiển thị nút Yêu cầu chấm lại", async () => {
     const finalizedGrade = makeEssayGrade({
       state: "FINAL",
       points: 8,
@@ -235,52 +234,20 @@ describe("GradingItemView workflows", () => {
       finalizedAt: "2026-11-20T03:30:00Z",
       version: 2,
     });
-    const reopenedGrade = makeEssayGrade({
-      id: "grade-2",
-      state: "DRAFT",
-      graderId: GRADER_1_ID,
-      points: 8,
-      criteria: [
-        { id: "c1", points: 3 },
-        { id: "c2", points: 5 },
-      ],
-      comment: "Initial grade",
-      reopenedReason: "Phúc khảo điểm câu 25",
-      version: 1,
-    });
-    fakeApi.get("/api/v1/admin/grading/items/{itemId}", () =>
-      ok(
-        reopened
-          ? makeDetail({ state: "IN_PROGRESS", regrading: true, activeGrade: reopenedGrade })
-          : makeDetail({ state: "DONE", activeGrade: finalizedGrade }),
-      ),
+    fakeApi.get(
+      "/api/v1/admin/grading/items/{itemId}",
+      ok(makeDetail({ state: "DONE", activeGrade: finalizedGrade })),
     );
-    fakeApi.post("/api/v1/admin/grading/items/{itemId}/reopen", () => {
-      reopened = true;
-      return ok(reopenedGrade);
-    });
+    fakeApi.get(
+      "/api/v1/admin/grading/items",
+      ok({ items: [], page: 0, size: 100, totalItems: 0, totalPages: 0 }),
+    );
 
     renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Mở lại để chấm lại" }));
-
-    const dialog = await screen.findByRole("dialog", { name: "Mở lại bản chấm?" });
-    const confirmBtn = within(dialog).getByRole("button", { name: "Xác nhận mở lại" });
-    const reasonField = within(dialog).getByLabelText(/Lý do mở lại/);
-
-    // Nút xác nhận luôn bấm được; bấm khi trống -> báo lỗi và focus vào ô lý do (DESIGN.md 5.10).
-    expect(confirmBtn).toBeEnabled();
-    await userEvent.click(confirmBtn);
-    await waitFor(() => expect(reasonField).toHaveFocus());
-    expect(reasonField).toHaveAttribute("aria-invalid", "true");
-
-    await userEvent.type(reasonField, "  Phúc khảo điểm câu 25  ");
-    await userEvent.click(confirmBtn);
-
-    await waitFor(() => {
-      const reopenCall = fakeApi.calls.find((c) => c.path.endsWith("/reopen"));
-      expect(reopenCall?.options?.body).toEqual({ reason: "Phúc khảo điểm câu 25" });
-    });
-    expect(await screen.findByRole("button", { name: "Hoàn tất chấm" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 2, name: "Đã chốt điểm" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mở lại để chấm lại" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Yêu cầu chấm lại" }));
+    expect(await screen.findByRole("dialog", { name: "Yêu cầu chấm lại" })).toBeInTheDocument();
   });
 
   it("thiếu quyền GRADING.MODIFY chỉ được xem kể cả khi WAITING hoặc DONE (AC-9, R1-34)", async () => {
@@ -295,6 +262,7 @@ describe("GradingItemView workflows", () => {
     expect(screen.queryByRole("button", { name: "Lưu nháp" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Hoàn tất chấm" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mở lại để chấm lại" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Yêu cầu chấm lại" })).not.toBeInTheDocument();
     unmount();
 
     fakeApi.get(
@@ -311,6 +279,7 @@ describe("GradingItemView workflows", () => {
     });
     expect(await screen.findByRole("heading", { level: 2, name: "Đã chốt điểm" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mở lại để chấm lại" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Yêu cầu chấm lại" })).not.toBeInTheDocument();
   });
 
   it("hỗ trợ câu tự luận không có bảng tiêu chí (chỉ nhập tổng điểm)", async () => {
@@ -668,16 +637,8 @@ describe("GradingItemView workflows", () => {
     expect(document.activeElement).not.toBe(otherDoneHeading);
   });
 
-  it("chốt điểm -> mở lại reset justFinalized và invalidate detail + attempts trên cùng item (R2-22)", async () => {
+  it("chốt điểm focus tiêu đề Đã chốt điểm và invalidate detail + attempts; yêu cầu chấm lại invalidate detail + attempts (R2-22)", async () => {
     const invalidateSpy = vi.spyOn(QueryClient.prototype, "invalidateQueries");
-    let qcRef: QueryClient | null = null;
-    function CaptureClient() {
-      const qc = useQueryClient();
-      useEffect(() => {
-        qcRef = qc;
-      }, [qc]);
-      return null;
-    }
     let currentState: "IN_PROGRESS" | "DONE" = "IN_PROGRESS";
     fakeApi.get("/api/v1/admin/grading/items/{itemId}", () =>
       ok(
@@ -695,6 +656,10 @@ describe("GradingItemView workflows", () => {
         }),
       ),
     );
+    fakeApi.get(
+      "/api/v1/admin/grading/items",
+      ok({ items: [], page: 0, size: 100, totalItems: 0, totalPages: 0 }),
+    );
     fakeApi.post("/api/v1/admin/grading/items/{itemId}/finalize", () => {
       currentState = "DONE";
       return ok({
@@ -703,17 +668,21 @@ describe("GradingItemView workflows", () => {
         grade: makeEssayGrade({ state: "FINAL", points: 7, version: 2 }),
       });
     });
-    fakeApi.post("/api/v1/admin/grading/items/{itemId}/reopen", () => {
-      currentState = "IN_PROGRESS";
-      return ok(makeEssayGrade({ id: "g-2", state: "DRAFT", points: 7, version: 3 }));
-    });
-
-    renderGradingUi(
-      <>
-        <CaptureClient />
-        <GradingItemView itemId={ITEM_1_ID} />
-      </>,
+    fakeApi.post("/api/v1/admin/grading/regrade-requests", () =>
+      ok({
+        id: "case-r1",
+        attemptCode: "ABCDEF12",
+        examName: "BCA Literature Mock 01",
+        items: [{ itemId: ITEM_1_ID, number: 25, points: 7 }],
+        requester: { fullName: "Grader One", email: "g@thi360.vn" },
+        reason: "Kiểm tra lại điểm câu 25",
+        submittedAt: "2026-12-12T04:00:00Z",
+        state: "PENDING",
+        version: 1,
+      }),
     );
+
+    renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />);
     await screen.findByLabelText("Tổng điểm câu");
     await userEvent.click(screen.getByRole("button", { name: "Hoàn tất chấm" }));
     const confirmRegion = await screen.findByRole("region", { name: "Hoàn tất chấm câu tự luận?" });
@@ -725,19 +694,17 @@ describe("GradingItemView workflows", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ATTEMPTS_QUERY_KEYS.all });
 
     invalidateSpy.mockClear();
-    await userEvent.click(screen.getByRole("button", { name: "Mở lại để chấm lại" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yêu cầu chấm lại" }));
     const dialog = await screen.findByRole("dialog");
-    await userEvent.type(within(dialog).getByLabelText(/Lý do mở lại/), "Kiểm tra lại");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Xác nhận mở lại" }));
-    await screen.findByLabelText("Tổng điểm câu");
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: GRADING_QUERY_KEYS.detail(ITEM_1_ID) });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ATTEMPTS_QUERY_KEYS.all });
-
-    // Nếu item được chuyển về DONE qua refetch ngoài (không bấm Hoàn tất trên màn hình) -> KHÔNG auto-focus heading.
-    currentState = "DONE";
-    await qcRef!.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.detail(ITEM_1_ID) });
-    const reloadedDoneHeading = await screen.findByRole("heading", { level: 2, name: "Đã chốt điểm" });
-    expect(document.activeElement).not.toBe(reloadedDoneHeading);
+    await userEvent.type(
+      within(dialog).getByLabelText(/Lý do chấm lại/),
+      "Kiểm tra lại điểm câu 25",
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Gửi yêu cầu" }));
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: GRADING_QUERY_KEYS.detail(ITEM_1_ID) });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ATTEMPTS_QUERY_KEYS.all });
+    });
   });
 
   it("chỉ tắt badge Đang chấm lại khi attemptState === SCORED ngay trước khi refetch hoàn tất (R2-23)", async () => {

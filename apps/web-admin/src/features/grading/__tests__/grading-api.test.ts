@@ -2,18 +2,24 @@ import { describe, expect, it, vi } from "vitest";
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 import {
   claimGradingItem,
+  createRegradeRequest,
+  decideGradingAppeal,
+  decideRegradeRequest,
   fetchExamKindOptions,
   finalizeEssayGrade,
   getGradingItemCounts,
   getGradingItemDetail,
   GradingApiError,
+  listGradingAppeals,
   listGradingItems,
-  reopenEssayGrade,
+  listRegradeRequests,
   resolveGradingErrorMessage,
   saveEssayDraft,
 } from "../api";
 import {
+  ATTEMPT_1_ID,
   EXAM_KIND_CATALOG_FIXTURES,
+  GRADER_1_ID,
   ITEM_1_ID,
   makeCounts,
   makeDetail,
@@ -177,13 +183,72 @@ describe("grading real API client", () => {
     }
   });
 
-  it("reopenEssayGrade posts reopen reason to /reopen", async () => {
-    const reopened = makeEssayGrade({ state: "DRAFT", version: 1, reopenedReason: "Recheck rubric" });
-    fakeApi.post("/api/v1/admin/grading/items/{itemId}/reopen", ok(reopened));
+  it("regrade-requests and appeals API client calls match B1.4 endpoints and error codes", async () => {
+    const regradeCase = {
+      id: "case-1",
+      attemptCode: "ABCDEF12",
+      examName: "BCA Literature Mock 01",
+      items: [{ itemId: ITEM_1_ID, number: 25, points: 7 }],
+      requester: { fullName: "Grader One", email: "grader1@thi360.vn" },
+      reason: "Cần rà soát lại tiêu chí chấm",
+      submittedAt: "2026-12-12T04:00:00Z",
+      state: "PENDING",
+      version: 1,
+    };
+    fakeApi.post("/api/v1/admin/grading/regrade-requests", ok(regradeCase));
+    const created = await createRegradeRequest({
+      attemptId: ATTEMPT_1_ID,
+      itemIds: [ITEM_1_ID],
+      reason: "Cần rà soát lại tiêu chí chấm",
+    });
+    expect(created).toEqual(regradeCase);
 
-    const result = await reopenEssayGrade(ITEM_1_ID, { reason: "Recheck rubric" });
-    expect(result).toEqual(reopened);
-    expect(fakeApi.calls[0]?.options?.body).toEqual({ reason: "Recheck rubric" });
+    fakeApi.get(
+      "/api/v1/admin/grading/regrade-requests",
+      ok({ items: [regradeCase], page: 0, size: 20, totalItems: 1, totalPages: 1 }),
+    );
+    const listed = await listRegradeRequests({ state: "PENDING", page: 0, size: 20 });
+    expect(listed.items).toHaveLength(1);
+
+    fakeApi.post(
+      "/api/v1/admin/grading/regrade-requests/{id}/decision",
+      fail(409, { code: "REOPEN_SELF_APPROVAL" }),
+    );
+    const selfErr = await decideRegradeRequest("case-1", {
+      decision: "APPROVE",
+      regraderId: GRADER_1_ID,
+      version: 1,
+    }).catch((e: unknown) => e);
+    expect(selfErr).toBeInstanceOf(GradingApiError);
+    expect((selfErr as GradingApiError).code).toBe("REOPEN_SELF_APPROVAL");
+
+    const appealCase = {
+      id: "appeal-1",
+      attemptCode: "ABCDEF12",
+      examName: "BCA Literature Mock 01",
+      items: [{ itemId: ITEM_1_ID, number: 25, points: 7 }],
+      reason: "Em đề nghị chấm lại câu 25",
+      submittedAt: "2026-12-12T05:00:00Z",
+      state: "SUBMITTED",
+      version: 1,
+    };
+    fakeApi.get(
+      "/api/v1/admin/grading/appeals",
+      ok({ items: [appealCase], page: 0, size: 20, totalItems: 1, totalPages: 1 }),
+    );
+    const appeals = await listGradingAppeals({ page: 0, size: 20 });
+    expect(appeals.items).toHaveLength(1);
+
+    fakeApi.post(
+      "/api/v1/admin/grading/appeals/{id}/decision",
+      ok({ ...appealCase, state: "REJECTED", version: 2 }),
+    );
+    const decided = await decideGradingAppeal("appeal-1", {
+      decision: "REJECT",
+      reason: "Điểm đã chính xác",
+      version: 1,
+    });
+    expect(decided.state).toBe("REJECTED");
   });
 
   it("fetchExamKindOptions reads /api/v1/catalog/options?group=EXAM", async () => {
