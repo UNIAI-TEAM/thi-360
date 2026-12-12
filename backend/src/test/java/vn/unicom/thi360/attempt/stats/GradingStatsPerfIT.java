@@ -34,6 +34,9 @@ import vn.unicom.thi360.shared.testapi.MutableClock;
 class GradingStatsPerfIT extends AbstractIntegrationTest {
 
     private static final int TOTAL_FINAL_GRADES = 50_000;
+    private static final int RESOLVED_APPEAL_CASES = 50;
+    private static final int IN_WINDOW_PENDING_OR_DECIDED_APPEALS = 50;
+    private static final int HISTORICAL_APPEALS = 100;
     private static final int BACKLOG_ITEMS = 500;
     private static final int GRADER_COUNT = 20;
     private static final int WARMUP_RUNS = 3;
@@ -124,6 +127,9 @@ class GradingStatsPerfIT extends AbstractIntegrationTest {
                         + verifiedFull.path("backlog").path("inProgress").asLong())
                 .isEqualTo(BACKLOG_ITEMS);
         assertThat(verifiedFull.path("perGrader")).hasSize(GRADER_COUNT);
+        assertThat(verifiedFull.path("appeals").path("submitted").asLong())
+                .isEqualTo(RESOLVED_APPEAL_CASES + IN_WINDOW_PENDING_OR_DECIDED_APPEALS);
+        assertThat(verifiedFull.path("appeals").path("changed").asLong()).isGreaterThan(0L);
 
         long[] sorted = Arrays.copyOf(elapsedMs, elapsedMs.length);
         Arrays.sort(sorted);
@@ -206,9 +212,144 @@ class GradingStatsPerfIT extends AbstractIntegrationTest {
                 """,
                 graderArrayLiteral,
                 GRADER_COUNT,
-                TOTAL_FINAL_GRADES,
+                TOTAL_FINAL_GRADES - RESOLVED_APPEAL_CASES,
                 perfStudentId,
                 perfExamId);
+
+        jdbc.update(
+                """
+                WITH gen AS (
+                    SELECT g AS n,
+                           gen_random_uuid() AS attempt_id,
+                           gen_random_uuid() AS part_id,
+                           gen_random_uuid() AS item_id,
+                           gen_random_uuid() AS case_id,
+                           gen_random_uuid() AS base_grade_id,
+                           gen_random_uuid() AS after_grade_id,
+                           (?::uuid[])[(g % ?) + 1] AS grader_id,
+                           TIMESTAMP WITH TIME ZONE '2026-11-05T02:00:00Z' + (g * INTERVAL '6 hours') AS submitted_at
+                    FROM generate_series(1, ?) AS g
+                ),
+                ins_attempt AS (
+                    INSERT INTO attempt.attempt
+                        (id, user_id, exam_id, exam_version_no, entitlement_id, grant_id,
+                         exam_name, exam_kind_code, scope, timing, navigation_mode,
+                         seed, generation_token, state, finished_at)
+                    SELECT attempt_id, ?, ?, 1, gen_random_uuid(), gen_random_uuid(),
+                           'Perf Essay Exam', 'BCA', 'FULL', 'SHARED', 'FREE', n + 100000, gen_random_uuid(),
+                           'SCORED', submitted_at - INTERVAL '20 days'
+                    FROM gen
+                ),
+                ins_part AS (
+                    INSERT INTO attempt.attempt_part
+                        (id, attempt_id, part_code, part_name, ord, state, seed)
+                    SELECT part_id, attempt_id, 'P1', 'Tự luận', 1, 'CLOSED', n
+                    FROM gen
+                ),
+                ins_item AS (
+                    INSERT INTO attempt.attempt_item
+                        (id, attempt_id, part_id, section_id, block_id, ord, display_no,
+                         question_id, question_version_no, question_type, points_max, in_scope,
+                         earned_points, outcome)
+                    SELECT item_id, attempt_id, part_id, 'S1', 'B1', 1, 1,
+                           gen_random_uuid(), 1, 'ESSAY', 10.0000, true, 7.0000, 'PARTIAL'
+                    FROM gen
+                ),
+                ins_case AS (
+                    INSERT INTO attempt.regrade_case
+                        (id, attempt_id, source, state, requested_by, reason,
+                         decided_by, self_approved, regrader_id,
+                         submitted_at, decided_at, resolved_at)
+                    SELECT case_id, attempt_id, 'APPEAL', 'RESOLVED', ?, 'Perf appeal resolved',
+                           grader_id, false, grader_id,
+                           submitted_at, submitted_at + INTERVAL '4 hours', submitted_at + INTERVAL '8 hours'
+                    FROM gen
+                ),
+                ins_after AS (
+                    INSERT INTO attempt.essay_grade
+                        (id, attempt_item_id, grader_id, points, state,
+                         claimed_at, last_activity_at, finalized_at,
+                         round, regrade_case_id, sla_start_at, due_at)
+                    SELECT after_grade_id, item_id, grader_id,
+                           CASE WHEN n % 3 = 0 THEN 8.0000 WHEN n % 3 = 1 THEN 5.0000 ELSE 6.0000 END,
+                           'FINAL',
+                           submitted_at + INTERVAL '4 hours',
+                           submitted_at + INTERVAL '8 hours',
+                           submitted_at + INTERVAL '8 hours',
+                           'APPEAL', case_id,
+                           submitted_at + INTERVAL '4 hours',
+                           submitted_at + INTERVAL '76 hours'
+                    FROM gen
+                ),
+                ins_base AS (
+                    INSERT INTO attempt.essay_grade
+                        (id, attempt_item_id, grader_id, points, state,
+                         claimed_at, last_activity_at, finalized_at,
+                         round, sla_start_at, due_at, superseded_by)
+                    SELECT base_grade_id, item_id, grader_id, 6.0000, 'FINAL',
+                           TIMESTAMP WITH TIME ZONE '2026-09-01T01:00:00Z',
+                           TIMESTAMP WITH TIME ZONE '2026-09-01T03:00:00Z',
+                           TIMESTAMP WITH TIME ZONE '2026-09-01T03:00:00Z',
+                           'FIRST',
+                           TIMESTAMP WITH TIME ZONE '2026-09-01T01:00:00Z',
+                           TIMESTAMP WITH TIME ZONE '2026-09-04T01:00:00Z',
+                           after_grade_id
+                    FROM gen
+                )
+                INSERT INTO attempt.regrade_case_item (case_id, item_id, base_final_id, new_draft_id)
+                SELECT case_id, item_id, base_grade_id, after_grade_id
+                FROM gen
+                """,
+                graderArrayLiteral,
+                GRADER_COUNT,
+                RESOLVED_APPEAL_CASES,
+                perfStudentId,
+                perfExamId,
+                perfStudentId);
+
+        jdbc.update(
+                """
+                WITH gen AS (
+                    SELECT g AS n,
+                           gen_random_uuid() AS attempt_id,
+                           (?::uuid[])[(g % ?) + 1] AS grader_id,
+                           CASE
+                               WHEN g <= ? THEN TIMESTAMP WITH TIME ZONE '2026-10-10T02:00:00Z' + (g * INTERVAL '12 hours')
+                               ELSE TIMESTAMP WITH TIME ZONE '2026-08-01T02:00:00Z' + ((g - ?) * INTERVAL '6 hours')
+                           END AS submitted_at
+                    FROM generate_series(1, ?) AS g
+                ),
+                ins_attempt AS (
+                    INSERT INTO attempt.attempt
+                        (id, user_id, exam_id, exam_version_no, entitlement_id, grant_id,
+                         exam_name, exam_kind_code, scope, timing, navigation_mode,
+                         seed, generation_token, state, finished_at)
+                    SELECT attempt_id, ?, ?, 1, gen_random_uuid(), gen_random_uuid(),
+                           'Perf Essay Exam', 'BCA', 'FULL', 'SHARED', 'FREE', n + 200000, gen_random_uuid(),
+                           'SCORED', submitted_at - INTERVAL '1 day'
+                    FROM gen
+                )
+                INSERT INTO attempt.regrade_case
+                    (id, attempt_id, source, state, requested_by, reason,
+                     decided_by, self_approved, regrader_id, submitted_at, decided_at)
+                SELECT gen_random_uuid(), attempt_id, 'APPEAL',
+                       CASE WHEN n % 3 = 0 THEN 'SUBMITTED' WHEN n % 3 = 1 THEN 'APPROVED' ELSE 'REJECTED' END,
+                       ?, 'Perf appeal decision',
+                       CASE WHEN n % 3 = 0 THEN NULL ELSE grader_id END,
+                       false,
+                       CASE WHEN n % 3 = 1 THEN grader_id ELSE NULL END,
+                       submitted_at,
+                       CASE WHEN n % 3 = 0 THEN NULL ELSE submitted_at + INTERVAL '3 hours' END
+                FROM gen
+                """,
+                graderArrayLiteral,
+                GRADER_COUNT,
+                IN_WINDOW_PENDING_OR_DECIDED_APPEALS,
+                IN_WINDOW_PENDING_OR_DECIDED_APPEALS,
+                IN_WINDOW_PENDING_OR_DECIDED_APPEALS + HISTORICAL_APPEALS,
+                perfStudentId,
+                perfExamId,
+                perfStudentId);
 
         jdbc.update(
                 """

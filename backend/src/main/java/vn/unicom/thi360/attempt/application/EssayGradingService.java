@@ -101,7 +101,7 @@ import vn.unicom.thi360.shared.security.CurrentUserProvider;
 @Service
 public class EssayGradingService {
 
-    static final Duration IDLE_TIMEOUT = Duration.ofMinutes(30);
+    public static final Duration IDLE_TIMEOUT = Duration.ofMinutes(30);
     private static final int DEFAULT_PAGE_SIZE = 20;
     private static final int MAX_PAGE_SIZE = 100;
 

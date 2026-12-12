@@ -6,7 +6,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,24 +25,23 @@ import vn.unicom.thi360.attempt.api.GradingStatsResponse.AiStats;
 import vn.unicom.thi360.attempt.api.GradingStatsResponse.AppealStats;
 import vn.unicom.thi360.attempt.api.GradingStatsResponse.BacklogStats;
 import vn.unicom.thi360.attempt.api.GradingStatsResponse.PerGraderStats;
+import vn.unicom.thi360.attempt.application.EssayGradingService;
 import vn.unicom.thi360.identity.spi.UserDirectory;
 import vn.unicom.thi360.identity.spi.UserDirectory.UserDetailSummary;
 
 @Service
 public class GradingStatsQuery {
 
-    private static final Duration IDLE_TIMEOUT = Duration.ofMinutes(30);
-
     private final NamedParameterJdbcTemplate jdbc;
     private final UserDirectory userDirectory;
     private final Clock clock;
 
     private record OverallFinalRow(
+            long totalCount,
             long finalized,
             long regraded,
             Double durationMedianMinutes,
             Double durationP90Minutes,
-            long withDueCount,
             long onTimeCount,
             long aiCount,
             long aiMatchedCount,
@@ -70,7 +68,7 @@ public class GradingStatsQuery {
         Objects.requireNonNull(filter, "filter must not be null");
 
         Instant now = clock.instant();
-        Instant idleCutoff = now.minus(IDLE_TIMEOUT);
+        Instant idleCutoff = now.minus(EssayGradingService.IDLE_TIMEOUT);
 
         BacklogStats backlog = queryBacklog(filter, now, idleCutoff);
         OverallFinalRow overall = queryOverallFinal(filter);
@@ -79,9 +77,9 @@ public class GradingStatsQuery {
         List<PerGraderStats> perGrader = assemblePerGrader(perGraderFinal, perGraderActive);
         AppealStats appeals = queryAppeals(filter);
 
-        Double onTimeRate = overall.withDueCount() == 0L
+        Double onTimeRate = overall.totalCount() == 0L
                 ? null
-                : (double) overall.onTimeCount() / overall.withDueCount();
+                : (double) overall.onTimeCount() / overall.totalCount();
         Double matchRate = overall.aiCount() == 0L
                 ? null
                 : (double) overall.aiMatchedCount() / overall.aiCount();
@@ -106,17 +104,16 @@ public class GradingStatsQuery {
 
         StringBuilder sql = new StringBuilder("""
                 SELECT
-                    COALESCE(COUNT(*) FILTER (
+                    COUNT(*) FILTER (
                         WHERE g.id IS NULL OR (g.state = 'DRAFT' AND g.last_activity_at < :idleCutoff)
-                    ), 0) AS waiting_count,
-                    COALESCE(COUNT(*) FILTER (
+                    ) AS waiting_count,
+                    COUNT(*) FILTER (
                         WHERE g.id IS NOT NULL AND g.state = 'DRAFT' AND g.last_activity_at >= :idleCutoff
-                    ), 0) AS in_progress_count,
-                    COALESCE(COUNT(*) FILTER (
+                    ) AS in_progress_count,
+                    COUNT(*) FILTER (
                         WHERE (g.id IS NULL OR g.state <> 'FINAL')
-                          AND ea.due_at IS NOT NULL
                           AND ea.due_at < :now
-                    ), 0) AS overdue_count
+                    ) AS overdue_count
                 FROM attempt.attempt a
                 JOIN attempt.attempt_item i ON i.attempt_id = a.id
                 LEFT JOIN attempt.essay_grade g
@@ -140,58 +137,53 @@ public class GradingStatsQuery {
                     """);
         }
 
-        BacklogStats result = jdbc.queryForObject(
+        return jdbc.queryForObject(
                 sql.toString(),
                 params,
                 (rs, rowNum) -> new BacklogStats(
                         rs.getLong("waiting_count"),
                         rs.getLong("in_progress_count"),
                         rs.getLong("overdue_count")));
-        return result != null ? result : new BacklogStats(0L, 0L, 0L);
     }
 
     private OverallFinalRow queryOverallFinal(StatsFilter filter) {
         MapSqlParameterSource params = new MapSqlParameterSource();
         StringBuilder sql = new StringBuilder("""
                 SELECT
-                    COALESCE(COUNT(*) FILTER (WHERE g.round = 'FIRST'), 0) AS finalized_count,
-                    COALESCE(COUNT(*) FILTER (WHERE g.round IN ('STAFF_REGRADE', 'APPEAL')), 0) AS regraded_count,
+                    COUNT(*) AS total_count,
+                    COUNT(*) FILTER (WHERE g.round = 'FIRST') AS finalized_count,
+                    COUNT(*) FILTER (WHERE g.round IN ('STAFF_REGRADE', 'APPEAL')) AS regraded_count,
                     percentile_cont(0.5) WITHIN GROUP (
-                        ORDER BY GREATEST(0.0, EXTRACT(EPOCH FROM (g.finalized_at - g.sla_start_at)) / 60.0)
-                    ) FILTER (WHERE g.sla_start_at IS NOT NULL) AS duration_median_minutes,
+                        ORDER BY EXTRACT(EPOCH FROM (g.finalized_at - g.sla_start_at)) / 60.0
+                    ) AS duration_median_minutes,
                     percentile_cont(0.9) WITHIN GROUP (
-                        ORDER BY GREATEST(0.0, EXTRACT(EPOCH FROM (g.finalized_at - g.sla_start_at)) / 60.0)
-                    ) FILTER (WHERE g.sla_start_at IS NOT NULL) AS duration_p90_minutes,
-                    COALESCE(COUNT(*) FILTER (WHERE g.due_at IS NOT NULL), 0) AS with_due_count,
-                    COALESCE(COUNT(*) FILTER (WHERE g.due_at IS NOT NULL AND g.finalized_at <= g.due_at), 0) AS on_time_count,
-                    COALESCE(COUNT(*) FILTER (WHERE g.ai_points IS NOT NULL), 0) AS ai_count,
-                    COALESCE(COUNT(*) FILTER (
-                        WHERE g.ai_points IS NOT NULL
-                          AND COALESCE(g.matches_ai, g.points = g.ai_points)
-                    ), 0) AS ai_matched_count,
+                        ORDER BY EXTRACT(EPOCH FROM (g.finalized_at - g.sla_start_at)) / 60.0
+                    ) AS duration_p90_minutes,
+                    COUNT(*) FILTER (WHERE g.finalized_at <= g.due_at) AS on_time_count,
+                    COUNT(*) FILTER (WHERE g.ai_points IS NOT NULL) AS ai_count,
+                    COUNT(*) FILTER (WHERE g.ai_points IS NOT NULL AND g.matches_ai) AS ai_matched_count,
                     AVG(ABS(g.points - g.ai_points)) FILTER (WHERE g.ai_points IS NOT NULL) AS ai_mean_abs_diff
                 FROM attempt.essay_grade g
                 """);
 
         appendFinalJoinsAndWhere(sql, params, filter);
 
-        OverallFinalRow result = jdbc.queryForObject(sql.toString(), params, (rs, rowNum) -> {
+        return jdbc.queryForObject(sql.toString(), params, (rs, rowNum) -> {
             BigDecimal rawDiff = rs.getBigDecimal("ai_mean_abs_diff");
             BigDecimal meanAbsDiff = rawDiff == null
                     ? null
                     : normalizeDecimal(rawDiff.setScale(4, RoundingMode.HALF_UP));
             return new OverallFinalRow(
+                    rs.getLong("total_count"),
                     rs.getLong("finalized_count"),
                     rs.getLong("regraded_count"),
                     nullableDouble(rs, "duration_median_minutes"),
                     nullableDouble(rs, "duration_p90_minutes"),
-                    rs.getLong("with_due_count"),
                     rs.getLong("on_time_count"),
                     rs.getLong("ai_count"),
                     rs.getLong("ai_matched_count"),
                     meanAbsDiff);
         });
-        return result != null ? result : new OverallFinalRow(0L, 0L, null, null, 0L, 0L, 0L, 0L, null);
     }
 
     private Map<UUID, GraderFinalRow> queryPerGraderFinal(StatsFilter filter) {
@@ -199,11 +191,11 @@ public class GradingStatsQuery {
         StringBuilder sql = new StringBuilder("""
                 SELECT
                     g.grader_id,
-                    COUNT(*) AS finalized_count,
+                    COUNT(*) FILTER (WHERE g.round = 'FIRST') AS finalized_count,
                     percentile_cont(0.5) WITHIN GROUP (
-                        ORDER BY GREATEST(0.0, EXTRACT(EPOCH FROM (g.finalized_at - g.sla_start_at)) / 60.0)
-                    ) FILTER (WHERE g.sla_start_at IS NOT NULL) AS duration_median_minutes,
-                    COALESCE(COUNT(*) FILTER (WHERE g.due_at IS NOT NULL AND g.finalized_at > g.due_at), 0) AS late_count
+                        ORDER BY EXTRACT(EPOCH FROM (g.finalized_at - g.sla_start_at)) / 60.0
+                    ) AS duration_median_minutes,
+                    COUNT(*) FILTER (WHERE g.finalized_at > g.due_at) AS late_count
                 FROM attempt.essay_grade g
                 """);
 
@@ -324,23 +316,28 @@ public class GradingStatsQuery {
 
         StringBuilder sql = new StringBuilder();
         sql.append("SELECT ")
-                .append("COALESCE(COUNT(*) FILTER (WHERE ")
+                .append("COUNT(*) FILTER (WHERE ")
                 .append(submittedRange)
-                .append("), 0) AS submitted_count, ")
-                .append("COALESCE(COUNT(*) FILTER (WHERE rc.state IN ('APPROVED', 'RESOLVED') ")
-                .append("AND rc.decided_at IS NOT NULL AND ")
+                .append(") AS submitted_count, ")
+                .append("COUNT(*) FILTER (WHERE rc.state IN ('APPROVED', 'RESOLVED') AND ")
                 .append(decidedRange)
-                .append("), 0) AS approved_count, ")
-                .append("COALESCE(COUNT(*) FILTER (WHERE rc.state = 'REJECTED' ")
-                .append("AND rc.decided_at IS NOT NULL AND ")
+                .append(") AS approved_count, ")
+                .append("COUNT(*) FILTER (WHERE rc.state = 'REJECTED' AND ")
                 .append(decidedRange)
-                .append("), 0) AS rejected_count ")
+                .append(") AS rejected_count ")
                 .append("FROM attempt.regrade_case rc ");
 
         if (filter.hasAttemptFilter()) {
             sql.append("JOIN attempt.attempt a ON a.id = rc.attempt_id ");
         }
         sql.append("WHERE rc.source = 'APPEAL' ");
+        if (filter.hasDateFilter()) {
+            sql.append("AND ((")
+                    .append(submittedRange)
+                    .append(") OR (")
+                    .append(decidedRange)
+                    .append(")) ");
+        }
         appendAttemptPredicates(sql, params, filter);
 
         if (filter.graderId() != null) {
@@ -362,14 +359,13 @@ public class GradingStatsQuery {
                     """);
         }
 
-        AppealDecisionCounts result = jdbc.queryForObject(
+        return jdbc.queryForObject(
                 sql.toString(),
                 params,
                 (rs, rowNum) -> new AppealDecisionCounts(
                         rs.getLong("submitted_count"),
                         rs.getLong("approved_count"),
                         rs.getLong("rejected_count")));
-        return result != null ? result : new AppealDecisionCounts(0L, 0L, 0L);
     }
 
     private AppealResolutionCounts queryAppealResolutions(StatsFilter filter) {
@@ -378,9 +374,9 @@ public class GradingStatsQuery {
 
         StringBuilder sql = new StringBuilder("""
                 SELECT
-                    COALESCE(COUNT(*) FILTER (WHERE after_points <> before_points), 0) AS changed_count,
-                    COALESCE(COUNT(*) FILTER (WHERE after_points > before_points), 0) AS increased_count,
-                    COALESCE(COUNT(*) FILTER (WHERE after_points < before_points), 0) AS decreased_count
+                    COUNT(*) FILTER (WHERE after_points <> before_points) AS changed_count,
+                    COUNT(*) FILTER (WHERE after_points > before_points) AS increased_count,
+                    COUNT(*) FILTER (WHERE after_points < before_points) AS decreased_count
                 FROM (
                     SELECT
                         rc.id,
@@ -402,7 +398,6 @@ public class GradingStatsQuery {
                       ON base_g.id = rci.base_final_id
                     WHERE rc.source = 'APPEAL'
                       AND rc.state = 'RESOLVED'
-                      AND rc.resolved_at IS NOT NULL
                 """);
 
         appendDateRange(sql, "rc.resolved_at", filter);
@@ -413,14 +408,13 @@ public class GradingStatsQuery {
         }
         sql.append(" GROUP BY rc.id) resolved_cases");
 
-        AppealResolutionCounts result = jdbc.queryForObject(
+        return jdbc.queryForObject(
                 sql.toString(),
                 params,
                 (rs, rowNum) -> new AppealResolutionCounts(
                         rs.getLong("changed_count"),
                         rs.getLong("increased_count"),
                         rs.getLong("decreased_count")));
-        return result != null ? result : new AppealResolutionCounts(0L, 0L, 0L);
     }
 
     private static void appendFinalJoinsAndWhere(

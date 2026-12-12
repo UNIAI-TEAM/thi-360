@@ -3,6 +3,7 @@ package vn.unicom.thi360.attempt.stats;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -22,10 +23,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.attempt.AttemptTestFixtures;
+import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.testapi.MutableClock;
@@ -57,6 +60,10 @@ class GradingStatsIT extends AbstractIntegrationTest {
                             + "(SELECT id FROM attempt.regrade_case WHERE attempt_id = ANY(?::uuid[]))",
                     attemptIds);
             jdbc.update(
+                    "DELETE FROM attempt.essay_ai_draft WHERE item_id IN "
+                            + "(SELECT id FROM attempt.attempt_item WHERE attempt_id = ANY(?::uuid[]))",
+                    attemptIds);
+            jdbc.update(
                     "DELETE FROM attempt.essay_assignment WHERE item_id IN "
                             + "(SELECT id FROM attempt.attempt_item WHERE attempt_id = ANY(?::uuid[]))",
                     attemptIds);
@@ -65,11 +72,14 @@ class GradingStatsIT extends AbstractIntegrationTest {
                             + "(SELECT id FROM attempt.attempt_item WHERE attempt_id = ANY(?::uuid[]))",
                     attemptIds);
             jdbc.update("DELETE FROM attempt.regrade_case WHERE attempt_id = ANY(?::uuid[])", attemptIds);
+            jdbc.update("DELETE FROM attempt.attempt_event WHERE attempt_id = ANY(?::uuid[])", attemptIds);
             jdbc.update("DELETE FROM attempt.attempt WHERE id = ANY(?::uuid[])", attemptIds);
             createdAttemptIds.clear();
         }
         if (!createdUserIds.isEmpty()) {
-            jdbc.update("DELETE FROM identity.user_account WHERE id = ANY(?::uuid[])", uuidArrayLiteral(createdUserIds));
+            String userIds = uuidArrayLiteral(createdUserIds);
+            jdbc.update("DELETE FROM attempt.student_notification WHERE user_id = ANY(?::uuid[])", userIds);
+            jdbc.update("DELETE FROM identity.user_account WHERE id = ANY(?::uuid[])", userIds);
             createdUserIds.clear();
         }
     }
@@ -302,6 +312,18 @@ class GradingStatsIT extends AbstractIntegrationTest {
         });
         insertRegradeCaseItem(appSameCase, appSameItem, baseSameFinal, afterSameFinal);
 
+        UUID appOpenAttempt = insertAttempt(studentId, examBca, "BCA", "SCORED");
+        insertRegradeCase(appOpenAttempt, "APPEAL", "SUBMITTED", studentId, null, null,
+                Instant.parse("2026-11-21T02:00:00Z"), null, null);
+
+        UUID appCrossMonthAttempt = insertAttempt(studentId, examBca, "BCA", "SCORED");
+        insertRegradeCase(appCrossMonthAttempt, "APPEAL", "APPROVED", studentId, graderB, graderB,
+                Instant.parse("2026-10-30T02:00:00Z"), Instant.parse("2026-11-02T02:00:00Z"), null);
+
+        UUID appOldAttempt = insertAttempt(studentId, examBca, "BCA", "SCORED");
+        insertRegradeCase(appOldAttempt, "APPEAL", "REJECTED", studentId, graderB, null,
+                Instant.parse("2026-10-05T02:00:00Z"), Instant.parse("2026-10-06T02:00:00Z"), null);
+
         JsonNode onlyA = getStats("2026-11-01", "2026-11-30", null, examBca, graderA);
         assertThat(onlyA.path("finalized").asLong()).isEqualTo(2L);
         assertThat(onlyA.path("regraded").asLong()).isEqualTo(1L);
@@ -310,7 +332,7 @@ class GradingStatsIT extends AbstractIntegrationTest {
         assertThat(onlyA.path("backlog").path("overdue").asLong()).isEqualTo(1L);
         assertThat(onlyA.path("perGrader")).hasSize(1);
         assertThat(onlyA.path("perGrader").get(0).path("fullName").asText()).isEqualTo("Trần Minh A");
-        assertThat(onlyA.path("perGrader").get(0).path("finalized").asLong()).isEqualTo(3L);
+        assertThat(onlyA.path("perGrader").get(0).path("finalized").asLong()).isEqualTo(2L);
         assertThat(onlyA.path("perGrader").get(0).path("lateCount").asLong()).isEqualTo(1L);
         assertThat(onlyA.path("perGrader").get(0).path("activeCount").asLong()).isEqualTo(1L);
         assertThat(onlyA.path("appeals").path("approved").asLong()).isEqualTo(1L);
@@ -336,11 +358,15 @@ class GradingStatsIT extends AbstractIntegrationTest {
         JsonNode allBca = getStats("2026-11-01", "2026-11-30", "BCA", examBca, null);
         assertThat(allBca.path("finalized").asLong()).isEqualTo(3L);
         assertThat(allBca.path("regraded").asLong()).isEqualTo(2L);
+        assertThat(allBca.path("perGrader")).hasSize(2);
+        assertThat(allBca.path("perGrader").get(0).path("finalized").asLong()
+                        + allBca.path("perGrader").get(1).path("finalized").asLong())
+                .isEqualTo(allBca.path("finalized").asLong());
         assertThat(allBca.path("backlog").path("waiting").asLong()).isEqualTo(3L);
         assertThat(allBca.path("backlog").path("inProgress").asLong()).isEqualTo(2L);
         assertThat(allBca.path("backlog").path("overdue").asLong()).isEqualTo(3L);
-        assertThat(allBca.path("appeals").path("submitted").asLong()).isEqualTo(3L);
-        assertThat(allBca.path("appeals").path("approved").asLong()).isEqualTo(2L);
+        assertThat(allBca.path("appeals").path("submitted").asLong()).isEqualTo(4L);
+        assertThat(allBca.path("appeals").path("approved").asLong()).isEqualTo(3L);
         assertThat(allBca.path("appeals").path("rejected").asLong()).isEqualTo(1L);
         assertThat(allBca.path("appeals").path("changed").asLong()).isEqualTo(1L);
         assertThat(allBca.path("appeals").path("increased").asLong()).isEqualTo(0L);
@@ -349,6 +375,10 @@ class GradingStatsIT extends AbstractIntegrationTest {
         JsonNode onlyVsat = getStats("2026-11-01", "2026-11-30", "VSAT", examVsat, null);
         assertThat(onlyVsat.path("finalized").asLong()).isEqualTo(0L);
         assertThat(onlyVsat.path("regraded").asLong()).isEqualTo(1L);
+        assertThat(onlyVsat.path("perGrader")).hasSize(1);
+        assertThat(onlyVsat.path("perGrader").get(0).path("finalized").asLong()).isEqualTo(0L);
+        assertThat(onlyVsat.path("perGrader").get(0).path("durationMedianMinutes").asDouble()).isCloseTo(300.0, within(0.01));
+        assertThat(onlyVsat.path("perGrader").get(0).path("lateCount").asLong()).isEqualTo(0L);
         assertThat(onlyVsat.path("backlog").path("waiting").asLong()).isEqualTo(0L);
         assertThat(onlyVsat.path("backlog").path("inProgress").asLong()).isEqualTo(0L);
         assertThat(onlyVsat.path("backlog").path("overdue").asLong()).isEqualTo(0L);
@@ -388,6 +418,63 @@ class GradingStatsIT extends AbstractIntegrationTest {
                 .andReturn();
         JsonNode errorBody = objectMapper.readTree(badDate.getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(errorBody.path("code").asText()).isEqualTo("INVALID_DATE_FILTER");
+    }
+
+    @Test
+    void finalizedViaRealGradingFlow() throws Exception {
+        UUID studentId = insertUser("st-real", "Học viên T7", "st.real@test.local");
+        UUID graderId = insertUser("gr-real", "Giám khảo T7", "gr.real@test.local");
+        UUID examId = Ids.newId();
+
+        Instant submittedAt = Instant.parse("2026-11-12T02:00:00Z");
+
+        UUID itemOnTime = insertPendingAttemptWithEssayItem(studentId, examId, "BCA", submittedAt);
+        upsertAssignment(itemOnTime, graderId, "FIRST", null, submittedAt, submittedAt.plus(Duration.ofHours(24)));
+        upsertAiDraftReady(itemOnTime, new BigDecimal("7.0000"), submittedAt.plus(Duration.ofMinutes(5)));
+
+        UUID itemLate = insertPendingAttemptWithEssayItem(studentId, examId, "BCA", submittedAt);
+        upsertAssignment(itemLate, graderId, "FIRST", null, submittedAt, submittedAt.plus(Duration.ofHours(2)));
+        upsertAiDraftReady(itemLate, new BigDecimal("5.0000"), submittedAt.plus(Duration.ofMinutes(5)));
+
+        mutableClock.setAt(submittedAt.plus(Duration.ofHours(1)));
+        claimAndFinalizeViaHttp(graderId, itemOnTime, new BigDecimal("7.00"), "Khớp AI đúng hạn");
+
+        mutableClock.setAt(submittedAt.plus(Duration.ofHours(3)));
+        claimAndFinalizeViaHttp(graderId, itemLate, new BigDecimal("8.00"), "Chỉnh điểm trễ hạn");
+
+        mutableClock.setAt(NOW);
+        JsonNode stats = getStats("2026-11-01", "2026-11-30", "BCA", examId, null);
+
+        assertThat(stats.path("finalized").asLong()).isEqualTo(2L);
+        assertThat(stats.path("regraded").asLong()).isEqualTo(0L);
+        assertThat(stats.path("durationMedianMinutes").asDouble()).isCloseTo(120.0, within(0.01));
+        assertThat(stats.path("onTimeRate").asDouble()).isCloseTo(0.5, within(0.0001));
+        assertThat(stats.path("ai").path("count").asLong()).isEqualTo(2L);
+        assertThat(stats.path("ai").path("matchRate").asDouble()).isCloseTo(0.5, within(0.0001));
+        assertThat(stats.path("ai").path("meanAbsDiff").decimalValue()).isEqualByComparingTo("1.5");
+        assertThat(stats.path("backlog").path("waiting").asLong()).isEqualTo(0L);
+        assertThat(stats.path("backlog").path("inProgress").asLong()).isEqualTo(0L);
+        assertThat(stats.path("backlog").path("overdue").asLong()).isEqualTo(0L);
+        assertThat(stats.path("perGrader")).hasSize(1);
+        assertThat(stats.path("perGrader").get(0).path("fullName").asText()).isEqualTo("Giám khảo T7");
+        assertThat(stats.path("perGrader").get(0).path("finalized").asLong()).isEqualTo(2L);
+        assertThat(stats.path("perGrader").get(0).path("durationMedianMinutes").asDouble())
+                .isCloseTo(120.0, within(0.01));
+        assertThat(stats.path("perGrader").get(0).path("lateCount").asLong()).isEqualTo(1L);
+        assertThat(stats.path("perGrader").get(0).path("activeCount").asLong()).isEqualTo(0L);
+    }
+
+    private void claimAndFinalizeViaHttp(UUID graderId, UUID itemId, BigDecimal points, String comment)
+            throws Exception {
+        var graderAuth = asUser(graderId, "gr-real", Permissions.GRADING_MODIFY);
+        mockMvc.perform(post("/api/v1/admin/grading/items/{itemId}/claim", itemId).with(graderAuth))
+                .andExpect(status().isOk());
+        FinalizeEssayRequest req = new FinalizeEssayRequest(null, null, points, comment);
+        mockMvc.perform(post("/api/v1/admin/grading/items/{itemId}/finalize", itemId)
+                        .with(graderAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk());
     }
 
     private JsonNode getStats(String from, String to, String examKind, UUID examId, UUID graderId) throws Exception {
@@ -436,12 +523,22 @@ class GradingStatsIT extends AbstractIntegrationTest {
     }
 
     private UUID insertPendingAttemptWithEssayItem(UUID studentId, UUID examId, String examKind) {
-        UUID attemptId = insertAttempt(studentId, examId, examKind, "PENDING_REVIEW");
+        return insertPendingAttemptWithEssayItem(studentId, examId, examKind, NOW);
+    }
+
+    private UUID insertPendingAttemptWithEssayItem(
+            UUID studentId, UUID examId, String examKind, Instant finishedAt) {
+        UUID attemptId = insertAttempt(studentId, examId, examKind, "PENDING_REVIEW", finishedAt);
         UUID partId = insertPart(attemptId);
         return insertEssayItem(attemptId, partId, "PENDING_REVIEW", null);
     }
 
     private UUID insertAttempt(UUID userId, UUID examId, String examKind, String state) {
+        return insertAttempt(userId, examId, examKind, state, NOW);
+    }
+
+    private UUID insertAttempt(
+            UUID userId, UUID examId, String examKind, String state, Instant finishedAt) {
         UUID id = Ids.newId();
         jdbc.update(
                 """
@@ -452,7 +549,7 @@ class GradingStatsIT extends AbstractIntegrationTest {
                 VALUES (?, ?, ?, 1, ?, ?, 'Bài thi tự luận', ?, 'FULL', 'SHARED', 'FREE',
                         1, ?, ?, ?)
                 """,
-                id, userId, examId, Ids.newId(), Ids.newId(), examKind, Ids.newId(), state, Timestamp.from(NOW));
+                id, userId, examId, Ids.newId(), Ids.newId(), examKind, Ids.newId(), state, Timestamp.from(finishedAt));
         createdAttemptIds.add(id);
         return id;
     }
@@ -485,11 +582,24 @@ class GradingStatsIT extends AbstractIntegrationTest {
 
     private void insertAssignment(
             UUID itemId, UUID assigneeId, String round, UUID regradeCaseId, Instant slaStartAt, Instant dueAt) {
+        upsertAssignment(itemId, assigneeId, round, regradeCaseId, slaStartAt, dueAt);
+    }
+
+    private void upsertAssignment(
+            UUID itemId, UUID assigneeId, String round, UUID regradeCaseId, Instant slaStartAt, Instant dueAt) {
         jdbc.update(
                 """
                 INSERT INTO attempt.essay_assignment
                     (item_id, assignee_id, assigned_by, assigned_at, round, regrade_case_id, sla_start_at, due_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (item_id) DO UPDATE SET
+                    assignee_id = EXCLUDED.assignee_id,
+                    assigned_by = EXCLUDED.assigned_by,
+                    assigned_at = EXCLUDED.assigned_at,
+                    round = EXCLUDED.round,
+                    regrade_case_id = EXCLUDED.regrade_case_id,
+                    sla_start_at = EXCLUDED.sla_start_at,
+                    due_at = EXCLUDED.due_at
                 """,
                 itemId,
                 assigneeId,
@@ -499,6 +609,27 @@ class GradingStatsIT extends AbstractIntegrationTest {
                 regradeCaseId,
                 Timestamp.from(slaStartAt),
                 Timestamp.from(dueAt));
+    }
+
+    private void upsertAiDraftReady(UUID itemId, BigDecimal points, Instant publishedAt) {
+        String draftJson = String.format(
+                "{\"criteria\":[],\"points\":%s,\"summary\":\"AI nháp kiểm thử\",\"confidence\":\"HIGH\"}",
+                points.toPlainString());
+        Timestamp ts = Timestamp.from(publishedAt);
+        jdbc.update(
+                """
+                INSERT INTO attempt.essay_ai_draft
+                    (item_id, auto_decision, auto_decided_at, state, result_key, draft, output_id, published_at, updated_at)
+                VALUES (?, 'REQUESTED', ?, 'READY', ?, ?::jsonb, ?, ?, ?)
+                ON CONFLICT (item_id) DO UPDATE SET
+                    state = EXCLUDED.state,
+                    result_key = EXCLUDED.result_key,
+                    draft = EXCLUDED.draft,
+                    output_id = EXCLUDED.output_id,
+                    published_at = EXCLUDED.published_at,
+                    updated_at = EXCLUDED.updated_at
+                """,
+                itemId, ts, "rk-" + itemId, draftJson, Ids.newId(), ts, ts);
     }
 
     private void insertDraftGrade(

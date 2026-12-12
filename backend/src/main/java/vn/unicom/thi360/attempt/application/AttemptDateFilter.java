@@ -10,15 +10,15 @@ import vn.unicom.thi360.shared.api.BusinessRuleException;
 /**
  * Shared date/instant query bound parser and LIKE pattern escaper matching {@link AttemptHistoryService}.
  */
-final class AttemptDateFilter {
+public final class AttemptDateFilter {
 
     private static final ZoneId DISPLAY_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
-    record DateBound(Instant instant, boolean exclusive) {}
+    public record DateBound(Instant instant, boolean exclusive) {}
 
     private AttemptDateFilter() {}
 
-    static DateBound parseBound(String raw, boolean startOfDay) {
+    public static DateBound parseBound(String raw, boolean startOfDay) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
