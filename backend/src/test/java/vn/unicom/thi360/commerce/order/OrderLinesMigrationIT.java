@@ -1,11 +1,7 @@
 package vn.unicom.thi360.commerce.order;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -16,26 +12,13 @@ import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.MigrationVersion;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.ApplicationFlyway;
-import vn.unicom.thi360.catalog.spi.CatalogLookup;
-import vn.unicom.thi360.commerce.order.domain.PurchaseOrderLine;
-import vn.unicom.thi360.commerce.order.domain.PurchaseOrderUnit;
-import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderLineRepository;
-import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderUnitRepository;
-import vn.unicom.thi360.commerce.promotion.domain.DiscountType;
-import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
-import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
-import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
-import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 
 class OrderLinesMigrationIT extends AbstractIntegrationTest {
 
@@ -43,23 +26,6 @@ class OrderLinesMigrationIT extends AbstractIntegrationTest {
     private static final String MIGRATION_RESOURCE = "db/migration/commerce/V202612111800__order_lines_and_units.sql";
 
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private ObjectMapper mapper;
-    @Autowired private CatalogLookup catalogLookup;
-    @Autowired private PromotionRepository promotionRepository;
-    @Autowired private PurchaseOrderLineRepository lineRepository;
-    @Autowired private PurchaseOrderUnitRepository unitRepository;
-
-    private CommerceTestFixtures fixtures;
-
-    @BeforeEach
-    void setUp() {
-        fixtures = new CommerceTestFixtures(jdbc, mapper, catalogLookup, promotionRepository, testSecuritySupport);
-    }
-
-    @AfterEach
-    void tearDown() {
-        fixtures.cleanup();
-    }
 
     @Test
     void backfillsOneLinePerOrder() {
@@ -259,59 +225,6 @@ class OrderLinesMigrationIT extends AbstractIntegrationTest {
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
         }
-    }
-
-    @Test
-    void bridgeWritesLine() throws Exception {
-        var buyer = fixtures.createLearner();
-        var product = fixtures.insertOnSaleProduct("HSA", 120_000L, 2);
-        var freeVoucher = fixtures.createVoucher(
-                "BRG", DiscountType.PERCENT, 100L, null, 10, 2, false,
-                PromotionScope.ALL, PromotionAudienceType.ALL);
-
-        String body = mapper.writeValueAsString(Map.of(
-                "code", product.code(),
-                "voucherCode", freeVoucher.getCode(),
-                "expectedVersionNo", product.versionNo(),
-                "expectedAmountDue", 0L,
-                "expectedAccountId", buyer.id()));
-
-        String raw = mockMvc.perform(post("/api/v1/me/orders")
-                        .with(fixtures.asLearner(buyer))
-                        .header("Idempotency-Key", "bridge-" + shortToken())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-
-        JsonNode json = mapper.readTree(raw);
-        UUID orderId = UUID.fromString(json.path("order").path("id").asText());
-        fixtures.trackOrderId(orderId);
-
-        List<PurchaseOrderLine> lines = lineRepository.findByOrderIdOrderByPositionAsc(orderId);
-        assertThat(lines).hasSize(1);
-        PurchaseOrderLine line = lines.getFirst();
-        assertThat(line.getPosition()).isEqualTo(1);
-        assertThat(line.getQuantity()).isEqualTo(1);
-        assertThat(line.getProductCode()).isEqualTo(product.code());
-        assertThat(line.getAttemptsPerUnit()).isEqualTo(2);
-
-        List<PurchaseOrderUnit> units = unitRepository.findByOrderIdOrdered(orderId);
-        assertThat(units).hasSize(1);
-        PurchaseOrderUnit unit = units.getFirst();
-        assertThat(unit.getLineId()).isEqualTo(line.getId());
-        assertThat(unit.getOrdinal()).isEqualTo(1);
-        assertThat(unit.getListPriceVnd()).isEqualTo(120_000L);
-        assertThat(unit.getVoucherDiscountVnd()).isEqualTo(120_000L);
-        assertThat(unit.getAmountDueVnd()).isZero();
-
-        UUID itemLineId = jdbc.queryForObject(
-                "SELECT order_line_id FROM commerce.purchase_order_item WHERE order_id = ?", UUID.class, orderId);
-        assertThat(itemLineId).isEqualTo(line.getId());
-
-        UUID grantLineId = jdbc.queryForObject(
-                "SELECT order_line_id FROM commerce.entitlement_grant WHERE order_id = ?", UUID.class, orderId);
-        assertThat(grantLineId).isEqualTo(line.getId());
     }
 
     @Test

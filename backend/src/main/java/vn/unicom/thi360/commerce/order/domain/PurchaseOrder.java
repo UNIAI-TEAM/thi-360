@@ -214,128 +214,116 @@ public class PurchaseOrder extends org.springframework.data.domain.AbstractAggre
         this.updatedAt = now;
     }
 
-    public static PurchaseOrder createPendingExamOrder(
+    public static PurchaseOrder createPending(
             UUID id,
             String code,
             UUID userId,
             String buyerUsername,
             String buyerFullName,
+            HeaderProduct headerProduct,
+            Totals totals,
+            VoucherInfo voucher,
+            Instant expiresAt,
+            Instant now) {
+        Objects.requireNonNull(headerProduct, "headerProduct must not be null");
+        Objects.requireNonNull(totals, "totals must not be null");
+        return new PurchaseOrder(
+                id,
+                code,
+                userId,
+                buyerUsername,
+                buyerFullName,
+                headerProduct.productType(),
+                headerProduct.examId(),
+                headerProduct.examVersionNo(),
+                headerProduct.bundleId(),
+                headerProduct.bundleVersionNo(),
+                headerProduct.optionCodes(),
+                headerProduct.productCode(),
+                headerProduct.productName(),
+                totals.listPriceVnd(),
+                headerProduct.promotionId(),
+                totals.promotionDiscountVnd(),
+                voucher == null ? null : voucher.voucherId(),
+                voucher == null ? null : voucher.voucherCode(),
+                totals.voucherDiscountVnd(),
+                totals.discountApplied(),
+                totals.amountDueVnd(),
+                headerProduct.attemptsGranted(),
+                headerProduct.benefits(),
+                PaymentMethod.VNPAY,
+                OrderState.PENDING_PAYMENT,
+                expiresAt,
+                null,
+                now);
+    }
+
+    public static PurchaseOrder createFree(
+            UUID id,
+            String code,
+            UUID userId,
+            String buyerUsername,
+            String buyerFullName,
+            HeaderProduct headerProduct,
+            Totals totals,
+            VoucherInfo voucher,
+            Instant now) {
+        Objects.requireNonNull(headerProduct, "headerProduct must not be null");
+        Objects.requireNonNull(totals, "totals must not be null");
+        return new PurchaseOrder(
+                id,
+                code,
+                userId,
+                buyerUsername,
+                buyerFullName,
+                headerProduct.productType(),
+                headerProduct.examId(),
+                headerProduct.examVersionNo(),
+                headerProduct.bundleId(),
+                headerProduct.bundleVersionNo(),
+                headerProduct.optionCodes(),
+                headerProduct.productCode(),
+                headerProduct.productName(),
+                totals.listPriceVnd(),
+                headerProduct.promotionId(),
+                totals.promotionDiscountVnd(),
+                voucher == null ? null : voucher.voucherId(),
+                voucher == null ? null : voucher.voucherCode(),
+                totals.voucherDiscountVnd(),
+                totals.discountApplied(),
+                0L,
+                headerProduct.attemptsGranted(),
+                headerProduct.benefits(),
+                PaymentMethod.FREE,
+                OrderState.PAID,
+                null,
+                now,
+                now);
+    }
+
+    public record HeaderProduct(
+            ProductType productType,
             UUID examId,
-            int examVersionNo,
+            Integer examVersionNo,
+            UUID bundleId,
+            Integer bundleVersionNo,
             List<String> optionCodes,
             String productCode,
             String productName,
-            long listPriceVnd,
             UUID promotionId,
-            long promotionDiscountVnd,
-            UUID voucherId,
-            String voucherCode,
-            long voucherDiscountVnd,
-            DiscountApplied discountApplied,
-            long amountDueVnd,
             int attemptsGranted,
-            Map<String, Object> benefits,
-            Instant expiresAt,
-            Instant now) {
-        return new PurchaseOrder(
-                id, code, userId, buyerUsername, buyerFullName, ProductType.EXAM,
-                examId, examVersionNo, null, null, optionCodes, productCode, productName,
-                listPriceVnd, promotionId, promotionDiscountVnd, voucherId, voucherCode, voucherDiscountVnd,
-                discountApplied, amountDueVnd, attemptsGranted, benefits,
-                PaymentMethod.VNPAY, OrderState.PENDING_PAYMENT, expiresAt, null, now);
+            Map<String, Object> benefits) {
     }
 
-    public static PurchaseOrder createFreeExamOrder(
-            UUID id,
-            String code,
-            UUID userId,
-            String buyerUsername,
-            String buyerFullName,
-            UUID examId,
-            int examVersionNo,
-            List<String> optionCodes,
-            String productCode,
-            String productName,
+    public record Totals(
             long listPriceVnd,
-            UUID promotionId,
             long promotionDiscountVnd,
-            UUID voucherId,
-            String voucherCode,
             long voucherDiscountVnd,
             DiscountApplied discountApplied,
-            int attemptsGranted,
-            Map<String, Object> benefits,
-            Instant now) {
-        return new PurchaseOrder(
-                id, code, userId, buyerUsername, buyerFullName, ProductType.EXAM,
-                examId, examVersionNo, null, null, optionCodes, productCode, productName,
-                listPriceVnd, promotionId, promotionDiscountVnd, voucherId, voucherCode, voucherDiscountVnd,
-                discountApplied, 0L, attemptsGranted, benefits,
-                PaymentMethod.FREE, OrderState.PAID, null, now, now);
+            long amountDueVnd) {
     }
 
-    public static PurchaseOrder createPendingBundleOrder(
-            UUID id,
-            String code,
-            UUID userId,
-            String buyerUsername,
-            String buyerFullName,
-            UUID bundleId,
-            int bundleVersionNo,
-            String productCode,
-            String productName,
-            long listPriceVnd,
-            UUID promotionId,
-            long promotionDiscountVnd,
-            UUID voucherId,
-            String voucherCode,
-            long voucherDiscountVnd,
-            DiscountApplied discountApplied,
-            long amountDueVnd,
-            int attemptsPerExam,
-            Map<String, Object> benefits,
-            Instant expiresAt,
-            Instant now) {
-        return new PurchaseOrder(
-                id, code, userId, buyerUsername, buyerFullName, ProductType.BUNDLE,
-                null, null,
-                Objects.requireNonNull(bundleId, "bundleId must not be null"),
-                bundleVersionNo,
-                List.of(), productCode, productName,
-                listPriceVnd, promotionId, promotionDiscountVnd, voucherId, voucherCode, voucherDiscountVnd,
-                discountApplied, amountDueVnd, attemptsPerExam, benefits,
-                PaymentMethod.VNPAY, OrderState.PENDING_PAYMENT, expiresAt, null, now);
-    }
-
-    public static PurchaseOrder createFreeBundleOrder(
-            UUID id,
-            String code,
-            UUID userId,
-            String buyerUsername,
-            String buyerFullName,
-            UUID bundleId,
-            int bundleVersionNo,
-            String productCode,
-            String productName,
-            long listPriceVnd,
-            UUID promotionId,
-            long promotionDiscountVnd,
-            UUID voucherId,
-            String voucherCode,
-            long voucherDiscountVnd,
-            DiscountApplied discountApplied,
-            int attemptsPerExam,
-            Map<String, Object> benefits,
-            Instant now) {
-        return new PurchaseOrder(
-                id, code, userId, buyerUsername, buyerFullName, ProductType.BUNDLE,
-                null, null,
-                Objects.requireNonNull(bundleId, "bundleId must not be null"),
-                bundleVersionNo,
-                List.of(), productCode, productName,
-                listPriceVnd, promotionId, promotionDiscountVnd, voucherId, voucherCode, voucherDiscountVnd,
-                discountApplied, 0L, attemptsPerExam, benefits,
-                PaymentMethod.FREE, OrderState.PAID, null, now, now);
+    public record VoucherInfo(UUID voucherId, String voucherCode) {
     }
 
     public record CountedPayment(UUID orderId, UUID paymentId, Instant receivedAt) {}

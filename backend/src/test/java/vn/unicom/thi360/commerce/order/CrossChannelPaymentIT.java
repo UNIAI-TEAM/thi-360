@@ -39,6 +39,7 @@ import vn.unicom.thi360.commerce.payment.gateway.VnpayGateway;
 import vn.unicom.thi360.commerce.payment.gateway.VnpaySigner;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 
 class CrossChannelPaymentIT extends AbstractIntegrationTest {
 
@@ -317,17 +318,14 @@ class CrossChannelPaymentIT extends AbstractIntegrationTest {
     }
 
     private JsonNode createOrder(
-            RequestPostProcessor auth, UUID buyerId, String productCode, int expectedVersionNo, long expectedAmountDue)
+            RequestPostProcessor auth, UUID buyerId, String productCode, int versionNo, long expectedAmountDue)
             throws Exception {
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(auth)
                         .header("Idempotency-Key", "cc-ord-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", productCode,
-                                "expectedAccountId", buyerId,
-                                "expectedVersionNo", expectedVersionNo,
-                                "expectedAmountDue", expectedAmountDue))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                                productCode, versionNo, expectedAmountDue, buyerId))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         return mapper.readTree(raw);

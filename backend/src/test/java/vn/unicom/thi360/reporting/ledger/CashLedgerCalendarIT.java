@@ -87,12 +87,12 @@ class CashLedgerCalendarIT extends CashLedgerReadFixture {
                     'ALL','ALL','ACTIVE',now(),now())
                 """, voucher);
         UUID a = bundleOrder(buyer, bundle, List.of(child1, child2));
+        pay(a, T);
         UUID b = voucherOrder(buyer, voucher, 40_000L);
+        pay(b, D2);
         UUID pending = order(false), free = order(true);
         history(pending, null, "PENDING_PAYMENT", "ORDER_CREATED", T);
         history(free, null, "PAID", "FREE_ORDER_PAID", T);
-        pay(a, T);
-        pay(b, D2);
         attempt(db, a, 1, "SUCCEEDED", false);
         finalized(b, 1, 80000, false, "ACCEPTED");
         UUID x = finalized(b, 2, 50000, true, "AUTO_EXCESS");

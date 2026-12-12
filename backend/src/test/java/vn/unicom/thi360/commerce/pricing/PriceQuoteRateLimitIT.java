@@ -33,6 +33,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionStatus;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.TestSecurity.SimulatedPrincipal;
 
@@ -231,15 +232,9 @@ class PriceQuoteRateLimitIT extends AbstractIntegrationTest {
 
     private String orderBody(String productCode, UUID userId, String voucherCode, long expectedAmountDue)
             throws Exception {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("code", productCode);
-        if (voucherCode != null) {
-            map.put("voucherCode", voucherCode);
-        }
-        map.put("expectedAccountId", userId);
-        map.put("expectedVersionNo", 1);
-        map.put("expectedAmountDue", expectedAmountDue);
-        return mapper.writeValueAsString(map);
+        String fp = OrderRequestBodies.plainSingleFingerprint(productCode, 1, 200_000L);
+        return OrderRequestBodies.toJson(mapper, OrderRequestBodies.single(
+                productCode, voucherCode, fp, expectedAmountDue, userId));
     }
 
     private String body(String productCode, String voucherCode) throws Exception {
