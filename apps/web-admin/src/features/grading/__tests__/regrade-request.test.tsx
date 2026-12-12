@@ -17,6 +17,7 @@ import {
 } from "./grading-fixtures";
 
 const ITEM_2_ID = "88888888-8888-4888-8888-888888888888";
+const ITEM_3_ID = "77777777-7777-4777-8777-777777777777";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -56,7 +57,7 @@ beforeEach(() => {
         }),
       ],
       page: 0,
-      size: 100,
+      size: 20,
       totalItems: 2,
       totalPages: 1,
     }),
@@ -107,6 +108,12 @@ describe("AC-1 (T11): Yêu cầu chấm lại ở chi tiết câu và bỏ nút 
     expect(within(dialog).getByLabelText("Câu 25")).toBeChecked();
     const q26 = await within(dialog).findByLabelText("Câu 26");
     expect(q26).not.toBeChecked();
+    const listCall = fakeApi.calls.find(
+      (c) => c.method === "GET" && c.path === "/api/v1/admin/grading/items",
+    );
+    expect(listCall?.options?.params).toEqual({
+      query: { state: "DONE", attempt: ATTEMPT_1_ID, page: 0, size: 20 },
+    });
     expect(dialog.textContent).not.toContain(ITEM_1_ID);
     expect(dialog.textContent).not.toContain(ATTEMPT_1_ID);
 
@@ -270,5 +277,113 @@ describe("AC-1 (T11): Yêu cầu chấm lại ở chi tiết câu và bỏ nút 
     );
     expect(screen.queryByTestId("regrade-rejected-banner")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Yêu cầu chấm lại" })).not.toBeInTheDocument();
+  });
+
+  it("phân trang đủ khi lượt có nhiều trang câu DONE lọc theo tham số attempt", async () => {
+    fakeApi.get(
+      "/api/v1/admin/grading/items/{itemId}",
+      ok(
+        makeDetail({
+          state: "DONE",
+          activeGrade: makeEssayGrade({ state: "FINAL", points: 7, version: 2 }),
+        }),
+      ),
+    );
+    fakeApi.get("/api/v1/admin/grading/items", (call) => {
+      const query = (call.options?.params as { query?: Record<string, unknown> } | undefined)?.query;
+      if (query?.page === 1) {
+        return ok({
+          items: [
+            makeQueueItem({
+              itemId: ITEM_3_ID,
+              attemptId: ATTEMPT_1_ID,
+              examId: EXAM_1_ID,
+              displayNo: 27,
+              earnedPoints: 9,
+              pointsMax: 10,
+              state: "DONE",
+            }),
+          ],
+          page: 1,
+          size: 20,
+          totalItems: 3,
+          totalPages: 2,
+        });
+      }
+      return ok({
+        items: [
+          makeQueueItem({
+            itemId: ITEM_1_ID,
+            attemptId: ATTEMPT_1_ID,
+            examId: EXAM_1_ID,
+            displayNo: 25,
+            earnedPoints: 7,
+            pointsMax: 10,
+            state: "DONE",
+          }),
+          makeQueueItem({
+            itemId: ITEM_2_ID,
+            attemptId: ATTEMPT_1_ID,
+            examId: EXAM_1_ID,
+            displayNo: 26,
+            earnedPoints: 8,
+            pointsMax: 10,
+            state: "DONE",
+          }),
+        ],
+        page: 0,
+        size: 20,
+        totalItems: 3,
+        totalPages: 2,
+      });
+    });
+    fakeApi.post(
+      "/api/v1/admin/grading/regrade-requests",
+      ok({
+        id: "case-paged",
+        attemptCode: "ABCDEF12",
+        examName: "BCA Literature Mock 01",
+        items: [
+          { itemId: ITEM_1_ID, number: 25, points: 7 },
+          { itemId: ITEM_3_ID, number: 27, points: 9 },
+        ],
+        requester: { fullName: "Grader One", email: "grader1@thi360.vn" },
+        reason: "Cần chấm lại cả câu ở trang hai.",
+        submittedAt: "2026-12-12T08:00:00Z",
+        state: "PENDING",
+        version: 0,
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />);
+    await user.click(await screen.findByRole("button", { name: "Yêu cầu chấm lại" }));
+    const dialog = await screen.findByRole("dialog", { name: "Yêu cầu chấm lại" });
+
+    const q27 = await within(dialog).findByLabelText("Câu 27");
+    expect(within(dialog).getByLabelText("Câu 26")).toBeInTheDocument();
+
+    const listCalls = fakeApi.calls.filter(
+      (c) => c.method === "GET" && c.path === "/api/v1/admin/grading/items",
+    );
+    expect(listCalls.map((c) => c.options?.params)).toEqual([
+      { query: { state: "DONE", attempt: ATTEMPT_1_ID, page: 0, size: 20 } },
+      { query: { state: "DONE", attempt: ATTEMPT_1_ID, page: 1, size: 20 } },
+    ]);
+
+    await user.click(q27);
+    await user.type(within(dialog).getByLabelText(/Lý do chấm lại/), "Cần chấm lại cả câu ở trang hai.");
+    await user.click(within(dialog).getByRole("button", { name: "Gửi yêu cầu" }));
+
+    await waitFor(() => {
+      const postCall = fakeApi.calls.find(
+        (c) => c.method === "POST" && c.path === "/api/v1/admin/grading/regrade-requests",
+      );
+      expect(postCall?.options?.body).toEqual({
+        attemptId: ATTEMPT_1_ID,
+        itemIds: [ITEM_1_ID, ITEM_3_ID],
+        reason: "Cần chấm lại cả câu ở trang hai.",
+      });
+    });
   });
 });

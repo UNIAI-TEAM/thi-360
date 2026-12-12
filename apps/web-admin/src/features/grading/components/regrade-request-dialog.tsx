@@ -25,10 +25,35 @@ import {
 } from "../api";
 import { useCreateRegradeRequest } from "../queries";
 import { shortAttemptCode } from "../status";
-import type { GradingItemDetailResponse } from "../types";
+import {
+  REGRADE_REASON_MAX,
+  REGRADE_REASON_MIN,
+  type GradingItemDetailResponse,
+  type GradingQueueItemView,
+} from "../types";
 
-export const REGRADE_REASON_MIN = 10;
-export const REGRADE_REASON_MAX = 1000;
+async function fetchAttemptFinalizedItems(
+  attemptId: string,
+  listGradingItems: GradingApiDeps["listGradingItems"],
+  signal?: AbortSignal,
+): Promise<GradingQueueItemView[]> {
+  const firstPage = await listGradingItems(
+    { state: "DONE", attempt: attemptId, page: 0 },
+    signal,
+  );
+  const allItems = [...firstPage.items];
+  const totalPages = firstPage.totalPages ?? 1;
+  for (let page = 1; page < totalPages; page += 1) {
+    if (signal?.aborted) break;
+    const nextPage = await listGradingItems(
+      { state: "DONE", attempt: attemptId, page },
+      signal,
+    );
+    if (nextPage.items.length === 0) break;
+    allItems.push(...nextPage.items);
+  }
+  return allItems;
+}
 
 interface SelectableAttemptEssay {
   itemId: string;
@@ -60,7 +85,6 @@ export function RegradeRequestDialog({
 
   const itemId = detail.itemId ?? "";
   const attemptId = detail.attemptId ?? "";
-  const examId = detail.examId ?? "";
 
   const createMutation = useCreateRegradeRequest(itemId, deps);
 
@@ -83,10 +107,9 @@ export function RegradeRequestDialog({
   }
 
   const siblingQuery = useQuery({
-    queryKey: GRADING_QUERY_KEYS.attemptFinalizedItems(examId, attemptId),
-    queryFn: ({ signal }) =>
-      deps.listGradingItems({ state: "DONE", exam: examId, page: 0, size: 100 }, signal),
-    enabled: open && Boolean(examId && attemptId),
+    queryKey: GRADING_QUERY_KEYS.attemptFinalizedItems(attemptId),
+    queryFn: ({ signal }) => fetchAttemptFinalizedItems(attemptId, deps.listGradingItems, signal),
+    enabled: open && Boolean(attemptId),
     retry: false,
     staleTime: 30_000,
   });
@@ -101,13 +124,8 @@ export function RegradeRequestDialog({
         pointsMax: detail.pointsMax,
       });
     }
-    for (const candidate of siblingQuery.data?.items ?? []) {
-      if (
-        candidate.attemptId === attemptId &&
-        candidate.state === "DONE" &&
-        candidate.itemId &&
-        !byId.has(candidate.itemId)
-      ) {
+    for (const candidate of siblingQuery.data ?? []) {
+      if (candidate.itemId && !byId.has(candidate.itemId)) {
         byId.set(candidate.itemId, {
           itemId: candidate.itemId,
           displayNo: candidate.displayNo ?? 0,
@@ -117,7 +135,7 @@ export function RegradeRequestDialog({
       }
     }
     return Array.from(byId.values()).sort((a, b) => a.displayNo - b.displayNo);
-  }, [attemptId, detail.activeGrade?.points, detail.displayNo, detail.pointsMax, itemId, siblingQuery.data]);
+  }, [detail.activeGrade?.points, detail.displayNo, detail.pointsMax, itemId, siblingQuery.data]);
 
   function toggleItem(targetId: string, checked: boolean) {
     setItemsError(null);

@@ -60,6 +60,7 @@ export async function listGradingItems(
   if (params.assignee) query.assignee = params.assignee;
   if (params.overdue) query.overdue = true;
   if (params.ai) query.ai = params.ai;
+  if (params.attempt) query.attempt = params.attempt;
   if (params.sort) query.sort = params.sort;
 
   const { data, error, response } = await client.GET("/api/v1/admin/grading/items", {

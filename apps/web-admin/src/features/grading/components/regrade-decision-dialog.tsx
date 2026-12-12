@@ -16,14 +16,14 @@ import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { defaultGradingApiDeps, type GradingApiDeps } from "../api";
-import type {
-  GraderOptionView,
-  GradingAssigneeRef,
-  GradingItemDetailResponse,
-  RegradeCaseItemView,
+import {
+  REGRADE_REASON_MAX,
+  type GraderOptionView,
+  type GradingAssigneeRef,
+  type GradingItemDetailResponse,
+  type RegradeCaseItemView,
 } from "../types";
 import { GraderPicker } from "./grader-picker";
-import { REGRADE_REASON_MAX } from "./regrade-request-dialog";
 
 export type DecisionMode = "APPROVE" | "REJECT";
 export type DecisionKind = "staff" | "appeal";

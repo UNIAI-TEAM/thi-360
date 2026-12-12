@@ -306,4 +306,46 @@ describe("AC-3 (T11): Tab Phúc khảo — cũ nhất lên đầu, ẩn danh, kh
     await user.click(screen.getByRole("button", { name: "Thử lại" }));
     expect(await screen.findByText("#AA001122")).toBeInTheDocument();
   });
+
+  it("VERSION_CONFLICT khi refetch thất bại không báo đã tải lại (en) và chỉ báo một kênh alert", async () => {
+    let getCount = 0;
+    fakeApi.get("/api/v1/admin/grading/appeals", () => {
+      getCount += 1;
+      if (getCount === 2) {
+        return fail(500, { code: "INTERNAL_ERROR" });
+      }
+      return ok({
+        items: [makeAppeal({ version: 1 })],
+        page: 0,
+        size: 20,
+        totalItems: 1,
+        totalPages: 1,
+      });
+    });
+    fakeApi.post(
+      "/api/v1/admin/grading/appeals/{id}/decision",
+      fail(409, { code: "VERSION_CONFLICT", message: "Stale" }),
+    );
+
+    const user = userEvent.setup();
+    renderGradingUi(<GradingAppealsView />, {
+      locale: "en",
+      session: makeSession({ permissions: ["GRADING.MANAGE"] }),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Reject" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reject appeal" });
+    await user.type(within(dialog).getByLabelText(/Rejection reason/), "Rubric matches");
+    await user.click(within(dialog).getByRole("button", { name: "Confirm rejection" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent(
+      "This data was updated elsewhere. Could not reload the latest list; please try again.",
+    );
+    expect(alerts[0]).not.toHaveTextContent("has been reloaded");
+  });
 });

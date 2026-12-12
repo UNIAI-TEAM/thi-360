@@ -22,6 +22,6 @@ export const GRADING_QUERY_KEYS = {
     ["grading", "regrade-requests", query] as const,
   appealsRoot: () => ["grading", "appeals"] as const,
   appeals: (query: ListRegradeCasesQuery) => ["grading", "appeals", query] as const,
-  attemptFinalizedItems: (examId: string, attemptId: string) =>
-    ["grading", "attempt-items", examId, attemptId] as const,
+  attemptFinalizedItems: (attemptId: string) =>
+    ["grading", "attempt-items", attemptId] as const,
 };

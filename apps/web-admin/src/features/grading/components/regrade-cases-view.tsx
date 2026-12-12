@@ -167,20 +167,26 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
         (status === 409 && !code);
       if (isStaleConflict) {
         setIsSyncingConflict(true);
+        let reloaded = false;
         try {
-          await listQuery.refetch();
+          const result = await listQuery.refetch();
+          reloaded = result.isSuccess;
+        } catch {
+          reloaded = false;
         } finally {
           setIsSyncingConflict(false);
           setDialogState(null);
           setDecisionError(null);
-          setConflictNotice(message);
-          setAnnouncement(message);
-          notify.error(message);
+          const conflictMessage = reloaded
+            ? message
+            : code === "REGRADE_BASIS_CHANGED"
+              ? t("conflict.basisChangedReloadFailed")
+              : t("conflict.versionReloadFailed");
+          setConflictNotice(conflictMessage);
         }
         return;
       }
       setDecisionError(message);
-      setAnnouncement(message);
     }
   }
 
@@ -398,6 +404,7 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
           <Button
             variant="secondary"
             onClick={() => {
+              setConflictNotice(null);
               setStateFilter("");
               setPage(1);
             }}
@@ -469,9 +476,13 @@ function RegradeCasesView({ kind, deps }: RegradeCasesViewProps) {
               page={page}
               pageSize={pageSize}
               total={totalItems}
-              onPageChange={setPage}
+              onPageChange={(nextPage) => {
+                setConflictNotice(null);
+                setPage(nextPage);
+              }}
               pageSizeOptions={[...PAGE_SIZES]}
               onPageSizeChange={(nextSize) => {
+                setConflictNotice(null);
                 setPageSize(nextSize);
                 setPage(1);
               }}

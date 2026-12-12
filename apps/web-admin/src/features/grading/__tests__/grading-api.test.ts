@@ -47,6 +47,7 @@ describe("grading real API client", () => {
       kind: "BCA",
       from: "2026-11-01",
       to: "2026-11-20",
+      attempt: ATTEMPT_1_ID,
       page: 1,
       size: 10,
     });
@@ -61,6 +62,7 @@ describe("grading real API client", () => {
         kind: "BCA",
         from: "2026-11-01",
         to: "2026-11-20",
+        attempt: ATTEMPT_1_ID,
         page: 1,
         size: 10,
       },

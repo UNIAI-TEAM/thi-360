@@ -8976,7 +8976,6 @@
       "ESSAY_ALREADY_FINALIZED": "Câu tự luận này đã được hoàn tất chấm.",
       "ESSAY_CRITERIA_INVALID": "Điểm theo tiêu chí không hợp lệ hoặc không khớp hướng dẫn chấm.",
       "ESSAY_CRITERIA_SUM_MISMATCH": "Tổng điểm các tiêu chí phải bằng tổng điểm của câu.",
-      "ESSAY_NOT_FINALIZED": "Câu tự luận chưa được hoàn tất nên không thể yêu cầu chấm lại.",
       "ESSAY_NOT_GRADABLE": "Câu này không còn hợp lệ để chấm tự luận.",
       "ESSAY_POINTS_OUT_OF_RANGE": "Điểm chấm phải nằm trong khoảng từ 0 đến điểm tối đa của câu.",
       "FORBIDDEN": "Bạn không có quyền thực hiện thao tác này.",
@@ -9191,6 +9190,10 @@
         "sortHint": "Gửi trước xử lý trước",
         "approvedToast": "Đã duyệt phúc khảo và mở chấm lại.",
         "rejectedToast": "Đã từ chối yêu cầu phúc khảo."
+      },
+      "conflict": {
+        "versionReloadFailed": "Dữ liệu đã được cập nhật ở nơi khác. Không thể tải lại danh sách mới nhất, vui lòng thử lại.",
+        "basisChangedReloadFailed": "Điểm gốc của ít nhất một câu trong yêu cầu đã thay đổi. Không thể tải lại danh sách mới nhất, vui lòng thử lại."
       }
     },
     "graderPicker": {

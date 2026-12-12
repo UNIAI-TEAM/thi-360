@@ -14,6 +14,9 @@ export type RegradeCaseState = (typeof REGRADE_CASE_STATES)[number];
 export const APPEAL_CASE_STATES = ["SUBMITTED", "APPROVED", "REJECTED", "RESOLVED"] as const;
 export type AppealCaseState = (typeof APPEAL_CASE_STATES)[number];
 
+export const REGRADE_REASON_MIN = 10;
+export const REGRADE_REASON_MAX = 1000;
+
 export type GradingSort = "due";
 
 export type GradingQueueItemView = Schemas["GradingQueueItemView"];
@@ -70,6 +73,7 @@ export interface ListGradingItemsQuery {
   assignee?: string;
   overdue?: boolean;
   ai?: GradingAiFilter;
+  attempt?: string;
   sort?: GradingSort;
   page?: number;
   size?: number;

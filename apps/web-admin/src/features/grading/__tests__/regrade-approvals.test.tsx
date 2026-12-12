@@ -338,4 +338,57 @@ describe("AC-2 (T11): Tab Chờ duyệt — duyệt/từ chối yêu cầu chấ
     await user.click(screen.getByRole("button", { name: "Thử lại" }));
     expect(await screen.findByText("#AB12CD34")).toBeInTheDocument();
   });
+
+  it("xung đột khi refetch thất bại không khẳng định đã tải lại, và banner xung đột tự xóa khi đổi trang", async () => {
+    let getCount = 0;
+    fakeApi.get("/api/v1/admin/grading/regrade-requests", (call) => {
+      getCount += 1;
+      const query = (call.options?.params as { query?: Record<string, unknown> } | undefined)?.query;
+      if (getCount === 2) {
+        return fail(500, { code: "INTERNAL_ERROR" });
+      }
+      return ok({
+        items: [
+          makeRegradeCase({
+            id: query?.page === 1 ? "77777777-7777-4777-8777-777777777772" : CASE_1_ID,
+            attemptCode: query?.page === 1 ? "CD34EF56" : "AB12CD34",
+          }),
+        ],
+        page: typeof query?.page === "number" ? query.page : 0,
+        size: 20,
+        totalItems: 25,
+        totalPages: 2,
+      });
+    });
+    fakeApi.post(
+      "/api/v1/admin/grading/regrade-requests/{id}/decision",
+      fail(409, { code: "REGRADE_BASIS_CHANGED", message: "Basis changed" }),
+    );
+
+    const user = userEvent.setup();
+    renderGradingUi(<RegradeApprovalsView />, {
+      session: makeSession({ permissions: ["GRADING.MANAGE"] }),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Từ chối" }));
+    const dialog = await screen.findByRole("dialog", { name: "Từ chối yêu cầu chấm lại" });
+    await user.type(within(dialog).getByLabelText(/Lý do từ chối/), "Điểm cũ hợp lý");
+    await user.click(within(dialog).getByRole("button", { name: "Xác nhận từ chối" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent(
+      "Điểm gốc của ít nhất một câu trong yêu cầu đã thay đổi. Không thể tải lại danh sách mới nhất, vui lòng thử lại.",
+    );
+    expect(alerts[0]).not.toHaveTextContent("đã tải lại");
+
+    await user.click(screen.getByRole("button", { name: "Sau" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+    expect(await screen.findByText("#CD34EF56")).toBeInTheDocument();
+  });
 });

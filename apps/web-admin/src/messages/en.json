@@ -8976,7 +8976,6 @@
       "ESSAY_ALREADY_FINALIZED": "This essay item has already been finalized.",
       "ESSAY_CRITERIA_INVALID": "Criterion scores are invalid or do not match the rubric.",
       "ESSAY_CRITERIA_SUM_MISMATCH": "Sum of criterion scores must equal the total essay points.",
-      "ESSAY_NOT_FINALIZED": "This essay item has not been finalized and cannot be regraded.",
       "ESSAY_NOT_GRADABLE": "This item is no longer eligible for manual grading.",
       "ESSAY_POINTS_OUT_OF_RANGE": "Points must be between 0 and the question maximum points.",
       "FORBIDDEN": "You do not have permission to perform this action.",
@@ -9191,6 +9190,10 @@
         "sortHint": "Oldest requests first",
         "approvedToast": "Approved appeal and reopened for regrading.",
         "rejectedToast": "Rejected appeal request."
+      },
+      "conflict": {
+        "versionReloadFailed": "This data was updated elsewhere. Could not reload the latest list; please try again.",
+        "basisChangedReloadFailed": "The baseline grade of at least one question in this request has changed. Could not reload the latest list; please try again."
       }
     },
     "graderPicker": {
