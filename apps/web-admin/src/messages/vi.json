@@ -2448,7 +2448,7 @@
         "manualDialogConfirm": "Mở biểu mẫu hoàn tay",
         "manualDialogDescription": "Mở hộp thoại ghi nhận hoàn tiền thủ công cho {product} ({amount}). Bạn cần nhập mã chứng từ chuyển khoản ngoài hệ thống ở bước tiếp theo.",
         "manualDialogTitle": "Chuyển sang ghi nhận hoàn tay?",
-        "maxUnitsHint": "Có thể trả tối đa {max} đơn vị",
+        "maxUnitsHint": "{max, plural, other {Có thể trả tối đa # đơn vị}}",
         "modeAmount": "Hoàn theo số tiền",
         "modeLabel": "Chế độ hoàn tiền",
         "modeLineReturn": "Trả lại đơn vị",
