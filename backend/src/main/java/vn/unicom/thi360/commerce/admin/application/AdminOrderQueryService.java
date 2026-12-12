@@ -328,14 +328,13 @@ public class AdminOrderQueryService {
             Map<UUID, List<OrderItemView>> itemsByLineId = new LinkedHashMap<>();
             List<OrderItemView> itemViews = new ArrayList<>(items.size());
             for (PurchaseOrderItem it : items) {
-                UUID effectiveLineId = it.getOrderLineId();
-                if (effectiveLineId == null && orderLines.size() == 1) {
-                    effectiveLineId = orderLines.getFirst().getId();
+                UUID lineId = it.getOrderLineId();
+                PurchaseOrderLine ownerLine = lineId == null ? null : lineById.get(lineId);
+                if (ownerLine == null) {
+                    throw new IllegalStateException(
+                            "Order " + order.getCode() + " item " + it.getId() + " has no matching order line");
                 }
-                PurchaseOrderLine ownerLine = effectiveLineId == null ? null : lineById.get(effectiveLineId);
-                int itemAttempts = ownerLine != null
-                        ? Math.multiplyExact(ownerLine.getQuantity(), ownerLine.getAttemptsPerUnit())
-                        : it.getAttemptsGranted();
+                int itemAttempts = Math.multiplyExact(ownerLine.getQuantity(), ownerLine.getAttemptsPerUnit());
                 OrderItemView view = new OrderItemView(
                         it.getId(),
                         it.getExamId(),
@@ -347,9 +346,7 @@ public class AdminOrderQueryService {
                         GrantBenefits.fromSource(it.getBenefits()).toMap(),
                         it.getPosition());
                 itemViews.add(view);
-                if (effectiveLineId != null) {
-                    itemsByLineId.computeIfAbsent(effectiveLineId, ignored -> new ArrayList<>()).add(view);
-                }
+                itemsByLineId.computeIfAbsent(lineId, ignored -> new ArrayList<>()).add(view);
             }
 
             List<AdminOrderLineView> lineViews = buildLineViews(
@@ -372,7 +369,7 @@ public class AdminOrderQueryService {
 
             List<AuditEventItem> auditEvents = auditForViewer(order, refunds, allLineReturns);
 
-            OrderDetailHeader header = deriveOrderDetailHeader(order.getCode(), orderLines, lineViews);
+            OrderDetailHeader header = deriveOrderDetailHeader(orderLines, lineViews);
 
             return new AdminOrderDetailResponse(
                     order.getId(),
@@ -565,13 +562,8 @@ public class AdminOrderQueryService {
     }
 
     private static OrderDetailHeader deriveOrderDetailHeader(
-            String orderCode,
             List<PurchaseOrderLine> orderLines,
             List<AdminOrderLineView> lineViews) {
-        if (orderLines.isEmpty()) {
-            throw new IllegalStateException("Order " + orderCode + " has no order lines");
-        }
-
         PurchaseOrderLine first = orderLines.getFirst();
         long listPriceVnd = 0L;
         long promotionDiscountVnd = 0L;
