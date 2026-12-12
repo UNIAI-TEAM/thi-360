@@ -150,5 +150,86 @@
       "pendingReviewCount" : 0,
       "totalCount" : 4
     }
-  } ]
+  } ],
+  "evaluation" : {
+    "level" : {
+      "code" : "VERY_WEAK",
+      "rate" : 0.038461538461538464
+    },
+    "rate" : 0.038461538461538464,
+    "correct" : 1,
+    "partial" : 0,
+    "wrong" : 0,
+    "blank" : 25,
+    "pendingReview" : 1,
+    "questionTypeStats" : [ {
+      "questionType" : "SINGLE_CHOICE",
+      "total" : 25,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 24,
+      "rate" : 0.04,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.04
+      }
+    }, {
+      "questionType" : "SHORT_ANSWER",
+      "total" : 1,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 1,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ],
+    "difficultyStats" : [ {
+      "levelCode" : "NB",
+      "levelItemId" : "00000000-0000-7000-8200-000000000401",
+      "nameVi" : "Nhận biết",
+      "nameEn" : "Remembering",
+      "total" : 10,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 10,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.0
+      }
+    }, {
+      "levelCode" : "TH",
+      "levelItemId" : "00000000-0000-7000-8200-000000000402",
+      "nameVi" : "Thông hiểu",
+      "nameEn" : "Understanding",
+      "total" : 10,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 9,
+      "rate" : 0.1,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.1
+      }
+    }, {
+      "levelCode" : "VD",
+      "levelItemId" : "00000000-0000-7000-8200-000000000403",
+      "nameVi" : "Vận dụng",
+      "nameEn" : "Applying",
+      "total" : 6,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 6,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ]
+  }
 }

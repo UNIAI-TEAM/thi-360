@@ -108,7 +108,7 @@ test.describe("Luồng chuẩn bị & làm bài (AC-1, AC-9, AC-13, AC-33)", () 
     await finishDialog2.getByRole("button", { name: "Hoàn thành phần" }).click();
 
     await expect(page.getByRole("heading", { name: "Chọn phần thi thứ ba" })).toBeVisible({ timeout: 20_000 });
-    await page.locator('input[type="radio"][name="attempt-part-choice"][value="SCIENCE"]').check();
+    await page.locator('input[type="radio"][name^="attempt-part-choice"][value="SCIENCE"]').check();
 
     const checkboxes = page.locator('main input[type="checkbox"]:not(:disabled), main button[role="checkbox"]:not([disabled])');
     const cbTotal = await checkboxes.count();

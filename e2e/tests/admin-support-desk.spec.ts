@@ -1,6 +1,8 @@
 import {createHmac} from "node:crypto";
 import {test, expect} from "@playwright/test";
 import type {BrowserContext, Page} from "@playwright/test";
+import viMessages from "../../apps/web-admin/src/messages/vi.json" with { type: "json" };
+import enMessages from "../../apps/web-admin/src/messages/en.json" with { type: "json" };
 import {captureFilterLayout} from "./helpers/filter-layout";
 
 if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from the old queue and preserves its history for the destination",async({browser},info)=>{
@@ -27,7 +29,7 @@ if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from th
   await manager.reload();
   await manager.getByRole("textbox",{name:"Phản hồi công khai",exact:true}).fill("Desk is checking the verified payment.");
   const sent=manager.waitForResponse(r=>new URL(r.url()).pathname===pendingPath+"/replies"&&r.request().method()==="POST");
-  await manager.getByRole("button",{name:"Gửi phản hồi",exact:true}).click();
+  await manager.getByRole("button",{name:viMessages.desk.sendReply,exact:true}).click();
   const ack=await sent;expect(ack.status()).toBe(200);expect((await ack.json()).result).toBe("RECORDED");
   await expect(manager.getByText("Desk is checking the verified payment.",{exact:true})).toBeVisible();
   const afterRead=await manager.request.get(pendingPath);expect(afterRead.status()).toBe(200);
@@ -135,7 +137,7 @@ if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from th
     await expect(second.locator("html")).toHaveAttribute("data-theme",theme);
     await expect(second.locator("html")).toHaveAttribute("lang",locale);
     await expect(second.getByRole("textbox",{name:locale==="vi"?"Phản hồi công khai":"Public reply",exact:true})).toBeVisible();
-    await expect(second.getByRole("button",{name:locale==="vi"?"Gửi phản hồi":"Send reply",exact:true})).toBeVisible();
+    await expect(second.getByRole("button",{name:locale==="vi"?viMessages.desk.sendReply:enMessages.desk.sendReply,exact:true})).toBeVisible();
     expect(await second.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await second.screenshot({path:info.outputPath("desk-"+locale+"-"+theme+"-"+width+".png")});
     const history=second.getByRole("region",{name:locale==="vi"?"Lịch sử xử lý":"Workflow history",exact:true});
@@ -165,12 +167,12 @@ if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from th
     if(item.code?.trim()) await expect(record).toContainText(item.code.trim());
     await expect(record).toContainText(senderPrimary);
     await expect(record).toContainText(expectedAssignee);
-    // "HH:mm dd/MM/yyyy" theo giờ Việt Nam, không kèm GMT, giống nhau ở vi và en (UNI-3178).
+    // "dd/MM/yyyy HH:mm" theo giờ Việt Nam, không kèm GMT, giống nhau ở vi và en (UNI-3227).
     const p=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{
       timeZone:"Asia/Ho_Chi_Minh",year:"numeric",month:"2-digit",day:"2-digit",
       hourCycle:"h23",hour:"2-digit",minute:"2-digit",
     }).formatToParts(new Date(item.receivedAt)).map(x=>[x.type,x.value]));
-    const localTime=`${p.hour==="24"?"00":p.hour}:${p.minute} ${p.day}/${p.month}/${p.year}`;
+    const localTime=`${p.day}/${p.month}/${p.year} ${p.hour==="24"?"00":p.hour}:${p.minute}`;
     await expect(record).toContainText(localTime);
     if(width!==320) await expect(record.locator("time")).toHaveAttribute("datetime",item.lastActivityAt??item.receivedAt);
     const stateLabels=locale==="vi"?{NEW:"Mới",IN_PROGRESS:"Đang xử lý",RESOLVED:"Đã đóng"}:{NEW:"New",IN_PROGRESS:"In progress",RESOLVED:"Resolved"};
@@ -258,6 +260,9 @@ async function stubAiDeskRoutes(
   );
   await page.route("**/api/v1/appearance", (route) =>
     route.fulfill({ json: { palette: "ocean-balanced", theme: "light" } }),
+  );
+  await page.route("**/api/v1/admin/support/incidents**", (route) =>
+    route.fulfill({ json: { items: [] } }),
   );
   await page.route("**/api/v1/admin/support/tickets**", (route) => {
     const { pathname } = new URL(route.request().url());
@@ -440,19 +445,21 @@ if (!process.env.DESK_BROWSER_CASE) {
 
       await page.goto("/support");
       const queueTable = page.getByRole("table", { name: "Hàng chờ hỗ trợ" });
-      const systemRow = queueTable.getByRole("row").filter({ hasText: ids.questionTicketId });
+      const systemLink = page.locator(`#ticket-${ids.questionTicketId}`);
+      const systemRow = queueTable.getByRole("row").filter({ has: systemLink });
+      await expect(systemRow).toContainText(`#${ids.questionTicketId.slice(0, 8)}`);
       await expect(systemRow).toContainText("Lỗi câu hỏi");
       await expect(systemRow).toContainText("SYSTEM");
       await expect(systemRow).toContainText("—");
 
-      await systemRow.getByRole("link", { name: ids.questionTicketId }).click();
+      await systemLink.click();
       await expect(page).toHaveURL(new RegExp(`/support/${ids.questionTicketId}`));
       await expect(page.getByText("Thông tin lỗi câu hỏi")).toBeVisible();
-      await expect(page.getByText(ids.questionId)).toBeVisible();
+      await expect(page.getByText("Stem mentions four terms while note mentions five.")).toBeVisible();
       await expect(page.getByText("Phiên bản 3")).toBeVisible();
       await expect(page.getByText("2 lần báo")).toBeVisible();
 
-      await page.getByRole("button", { name: "Mở bản AI" }).click();
+      await page.getByRole("button", { name: "Mở bản AI" }).first().click();
       const qDrawer = page.getByRole("dialog");
       await expect(qDrawer.getByText("Bản AI đã công bố")).toBeVisible();
       await expect(qDrawer.getByText("HSA-Q104")).toBeVisible();
@@ -487,7 +494,7 @@ if (!process.env.DESK_BROWSER_CASE) {
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await expect(page.locator("html")).toHaveAttribute("lang", "en");
       await expect(page.getByText("Question issue details")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Open AI output" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Open AI output" }).first()).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
     } finally {
       await context.close();
