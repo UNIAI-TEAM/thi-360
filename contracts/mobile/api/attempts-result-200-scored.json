@@ -63,5 +63,55 @@
       "pendingReviewCount" : 0,
       "totalCount" : 5
     }
-  } ]
+  } ],
+  "evaluation" : {
+    "level" : {
+      "code" : "VERY_WEAK",
+      "rate" : 0.2
+    },
+    "rate" : 0.2,
+    "correct" : 1,
+    "partial" : 0,
+    "wrong" : 0,
+    "blank" : 4,
+    "pendingReview" : 0,
+    "questionTypeStats" : [ {
+      "questionType" : "SINGLE_CHOICE",
+      "total" : 4,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 3,
+      "rate" : 0.25,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    }, {
+      "questionType" : "SHORT_ANSWER",
+      "total" : 1,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 1,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ],
+    "difficultyStats" : [ {
+      "levelCode" : "TH",
+      "levelItemId" : "00000000-0000-7000-8200-000000000402",
+      "nameVi" : "Thông hiểu",
+      "nameEn" : "Understanding",
+      "total" : 5,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 4,
+      "rate" : 0.2,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ]
+  }
 }

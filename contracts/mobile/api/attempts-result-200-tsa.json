@@ -65,5 +65,65 @@
   "scoringPresentation" : {
     "wholeItem" : [ "TRUE_FALSE", "MATCHING" ],
     "matchingLabel" : "DRAG_DROP"
+  },
+  "evaluation" : {
+    "level" : {
+      "code" : "FAIR",
+      "rate" : 0.6666666666666666
+    },
+    "rate" : 0.6666666666666666,
+    "correct" : 2,
+    "partial" : 0,
+    "wrong" : 1,
+    "blank" : 0,
+    "pendingReview" : 0,
+    "questionTypeStats" : [ {
+      "questionType" : "SINGLE_CHOICE",
+      "total" : 1,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 0,
+      "rate" : 1.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    }, {
+      "questionType" : "TRUE_FALSE",
+      "total" : 1,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 1,
+      "blank" : 0,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    }, {
+      "questionType" : "MATCHING",
+      "total" : 1,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 0,
+      "rate" : 1.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ],
+    "difficultyStats" : [ {
+      "levelCode" : "UNASSIGNED",
+      "nameVi" : "Chưa gán mức độ",
+      "nameEn" : "Unassigned",
+      "total" : 3,
+      "correct" : 2,
+      "partial" : 0,
+      "wrong" : 1,
+      "blank" : 0,
+      "rate" : 0.6666666666666666,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ]
   }
 }
