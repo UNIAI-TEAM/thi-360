@@ -6,7 +6,6 @@ struct PlayerTopBar: View {
     let onBack: () -> Void
     let onToggleCollapse: () -> Void
     let onAction: () -> Void
-    let onSelectPart: (PartID) -> Void
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.statusPalette) private var statusPalette
@@ -26,8 +25,7 @@ struct PlayerTopBar: View {
                         .overlay(palette.borderColor)
                     PartTabs(
                         tabs: ui.partTabs,
-                        locale: locale,
-                        onSelectPart: onSelectPart
+                        locale: locale
                     )
                 }
             }

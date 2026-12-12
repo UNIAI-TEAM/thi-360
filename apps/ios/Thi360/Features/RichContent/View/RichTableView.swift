@@ -219,8 +219,19 @@ struct RichTableView: View {
                         lineWidth += (text as NSString).size(withAttributes: [.font: font]).width + 4
                     case .slot:
                         lineWidth += 72
-                    case .image:
-                        lineWidth += 80
+                    case let .image(img):
+                        let cachedPixelSize: CGSize? = assets?
+                            .cachedData(for: img.ref)
+                            .flatMap(UIImage.init(data:))
+                            .flatMap(RichImageView.pixelSize(of:))
+                        let resolved = RichImageView.resolvedDisplaySize(
+                            sizing: .intrinsic,
+                            availableWidth: availableWidth,
+                            attributeWidth: img.width,
+                            attributeHeight: img.height,
+                            intrinsicPixelSize: cachedPixelSize
+                        )
+                        lineWidth += resolved.width
                     }
                 }
                 maxLineWidth = max(maxLineWidth, lineWidth)

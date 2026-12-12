@@ -70,6 +70,7 @@ sealed interface CountdownTarget {
 data class Countdown(
     val target: CountdownTarget = CountdownTarget.None,
     val remainingMs: Long = 0L,
+    val estimatedServerNowMs: Long? = null,
 )
 
 sealed interface UnsavedReason {

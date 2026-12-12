@@ -64,7 +64,7 @@ class ReadOnlyTest {
     }
 
     @Test
-    fun readOnlyBlocksFreePartTabsAndPartChoiceSelectionWhileKeepingGridNavigation() {
+    fun readOnlyHidesFreePartTabsAndLocksEditsWhileKeepingAllPartGridNavigation() {
         val base = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attemptState("in-progress-per-part"))
         val parts = PartSelection.sortedParts(base)
         val p1 = parts[0].copy(state = AttemptPartStateView.State.OPEN)
@@ -73,9 +73,8 @@ class ReadOnlyTest {
             navigationMode = AttemptStateResponse.NavigationMode.FREE,
             parts = listOf(p1, p2),
         )
-        var partClicks = 0
         var gridClicks = 0
-        var localUi = PlayerLocalUi(gridSheetOpen = true)
+        val localUi = PlayerLocalUi(gridSheetOpen = true)
         val firstLeaf = PartSelection.leafItems(p1).first().itemId!!
 
         composeRule.setContent {
@@ -88,16 +87,13 @@ class ReadOnlyTest {
                         positionOverride = EnginePosition(p1.partId!!, firstLeaf),
                     ),
                     localUi = localUi,
-                    onSelectPart = { partClicks += 1 },
                     onSelectGridItem = { gridClicks += 1 },
                 )
             }
         }
 
-        composeRule.onNodeWithTag(PlayerTestTags.partTab(p2.partId!!.toString()))
-            .assertIsNotEnabled()
-            .performClick()
-        assertEquals(0, partClicks)
+        composeRule.onNodeWithTag(PlayerTestTags.PART_TABS).assertDoesNotExist()
+        composeRule.onNodeWithTag(PlayerTestTags.TOP_BAR_ACTION_BUTTON).assertIsNotEnabled()
 
         composeRule.onNodeWithTag(PlayerTestTags.gridCell(firstLeaf.toString())).performClick()
         assertEquals(1, gridClicks)

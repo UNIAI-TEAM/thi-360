@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -46,6 +45,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -55,6 +60,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,6 +97,169 @@ internal fun clampImagePanOffset(
         x = offset.x.coerceIn(-maxX, maxX),
         y = offset.y.coerceIn(-maxY, maxY),
     )
+}
+
+internal sealed interface RichImageSizing {
+    data class Figure(val width: FigureWidth) : RichImageSizing
+    data object Intrinsic : RichImageSizing
+}
+
+internal data class RichImageDisplaySize(
+    val widthDp: Float,
+    val heightDp: Float,
+)
+
+internal const val INLINE_IMAGE_PLACEHOLDER_WIDTH_DP = 48f
+internal const val INLINE_IMAGE_PLACEHOLDER_HEIGHT_DP = 28f
+internal const val FIGURE_IMAGE_PLACEHOLDER_HEIGHT_DP = 28f
+
+internal fun resolveRichImageSizeDp(
+    sizing: RichImageSizing,
+    availableWidthDp: Float,
+    attributeWidthPx: Int? = null,
+    attributeHeightPx: Int? = null,
+    intrinsicWidthPx: Int? = null,
+    intrinsicHeightPx: Int? = null,
+): RichImageDisplaySize {
+    val attrW = attributeWidthPx?.takeIf { it > 0 }?.toFloat()
+    val attrH = attributeHeightPx?.takeIf { it > 0 }?.toFloat()
+    val natW = intrinsicWidthPx?.takeIf { it > 0 }?.toFloat()
+    val natH = intrinsicHeightPx?.takeIf { it > 0 }?.toFloat()
+    val hasNat = natW != null && natH != null
+    val hasBoundedWidth = availableWidthDp.isFinite()
+    val clampedAvailable = if (hasBoundedWidth) availableWidthDp.coerceAtLeast(1f) else Float.POSITIVE_INFINITY
+
+    return when (sizing) {
+        is RichImageSizing.Figure -> {
+            val targetWidth = if (hasBoundedWidth) {
+                (clampedAvailable * sizing.width.widthFraction).coerceAtLeast(1f)
+            } else {
+                attrW ?: natW ?: INLINE_IMAGE_PLACEHOLDER_WIDTH_DP
+            }
+            val height = when {
+                hasNat -> (targetWidth / (natW / natH)).coerceAtLeast(1f)
+                attrW != null && attrH != null -> (targetWidth / (attrW / attrH)).coerceAtLeast(1f)
+                else -> FIGURE_IMAGE_PLACEHOLDER_HEIGHT_DP
+            }
+            RichImageDisplaySize(widthDp = targetWidth, heightDp = height)
+        }
+
+        RichImageSizing.Intrinsic -> {
+            val rawW: Float
+            val rawH: Float
+            var preserveAspectOnClamp = true
+
+            when {
+                attrW != null && attrH != null -> {
+                    rawW = attrW
+                    rawH = attrH
+                }
+                attrW != null -> {
+                    rawW = attrW
+                    if (hasNat) {
+                        rawH = attrW * (natH / natW)
+                    } else {
+                        rawH = INLINE_IMAGE_PLACEHOLDER_HEIGHT_DP
+                        preserveAspectOnClamp = false
+                    }
+                }
+                attrH != null -> {
+                    rawH = attrH
+                    if (hasNat) {
+                        rawW = attrH * (natW / natH)
+                    } else {
+                        rawW = INLINE_IMAGE_PLACEHOLDER_WIDTH_DP
+                        preserveAspectOnClamp = false
+                    }
+                }
+                hasNat -> {
+                    rawW = natW
+                    rawH = natH
+                }
+                else -> {
+                    rawW = INLINE_IMAGE_PLACEHOLDER_WIDTH_DP
+                    rawH = INLINE_IMAGE_PLACEHOLDER_HEIGHT_DP
+                    preserveAspectOnClamp = false
+                }
+            }
+
+            if (hasBoundedWidth && rawW > clampedAvailable) {
+                val clampedH = if (preserveAspectOnClamp && rawW > 0f) {
+                    (rawH * (clampedAvailable / rawW)).coerceAtLeast(1f)
+                } else {
+                    rawH.coerceAtLeast(1f)
+                }
+                RichImageDisplaySize(widthDp = clampedAvailable, heightDp = clampedH)
+            } else {
+                RichImageDisplaySize(
+                    widthDp = rawW.coerceAtLeast(1f),
+                    heightDp = rawH.coerceAtLeast(1f),
+                )
+            }
+        }
+    }
+}
+
+private data class RichImageSizeModifier(
+    private val sizing: RichImageSizing,
+    private val attributeWidthPx: Int?,
+    private val attributeHeightPx: Int?,
+    private val intrinsicWidthPx: Int?,
+    private val intrinsicHeightPx: Int?,
+) : LayoutModifier {
+
+    private fun Density.resolvePx(availableWidthPx: Int): IntSize {
+        val availableWidthDp = if (availableWidthPx != Constraints.Infinity) {
+            availableWidthPx.toDp().value
+        } else {
+            Float.POSITIVE_INFINITY
+        }
+        val resolved = resolveRichImageSizeDp(
+            sizing = sizing,
+            availableWidthDp = availableWidthDp,
+            attributeWidthPx = attributeWidthPx,
+            attributeHeightPx = attributeHeightPx,
+            intrinsicWidthPx = intrinsicWidthPx,
+            intrinsicHeightPx = intrinsicHeightPx,
+        )
+        return IntSize(
+            width = resolved.widthDp.dp.roundToPx().coerceAtLeast(1),
+            height = resolved.heightDp.dp.roundToPx().coerceAtLeast(1),
+        )
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val target = resolvePx(constraints.maxWidth)
+        val width = target.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = target.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+        val placeable = measurable.measure(Constraints.fixed(width, height))
+        return layout(placeable.width, placeable.height) {
+            placeable.placeRelative(0, 0)
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ): Int = resolvePx(Constraints.Infinity).width
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ): Int = resolvePx(Constraints.Infinity).width
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int = resolvePx(width).height
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int = resolvePx(width).height
 }
 
 private sealed interface RichImageLoadState {
@@ -140,8 +310,7 @@ internal fun RichImageView(
         }
     }
 
-    val widthModifier = Modifier.fillMaxWidth(figureWidth.widthFraction)
-
+    val sizing = RichImageSizing.Figure(figureWidth)
     Box(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
@@ -149,13 +318,14 @@ internal fun RichImageView(
         when (val state = loadState) {
             RichImageLoadState.Loading -> {
                 val loadingDesc = image.alt.ifBlank { stringResource(R.string.richcontent_image_loading) }
-                val placeholderModifier = if (image.width != null && image.height != null && image.width > 0 && image.height > 0) {
-                    widthModifier.aspectRatio(image.width.toFloat() / image.height.toFloat())
-                } else {
-                    widthModifier.height(28.dp)
-                }
                 Box(
-                    modifier = placeholderModifier
+                    modifier = RichImageSizeModifier(
+                        sizing = sizing,
+                        attributeWidthPx = image.width,
+                        attributeHeightPx = image.height,
+                        intrinsicWidthPx = null,
+                        intrinsicHeightPx = null,
+                    )
                         .clip(RoundedCornerShape(8.dp))
                         .background(palette.quoteBackground)
                         .border(1.dp, palette.border, RoundedCornerShape(8.dp))
@@ -178,24 +348,23 @@ internal fun RichImageView(
                 }
 
                 Box(
-                    modifier = widthModifier
+                    modifier = RichImageSizeModifier(
+                        sizing = sizing,
+                        attributeWidthPx = image.width,
+                        attributeHeightPx = image.height,
+                        intrinsicWidthPx = state.bitmap.width,
+                        intrinsicHeightPx = state.bitmap.height,
+                    )
                         .then(clickableModifier)
                         .testTag(RichContentTestTags.IMAGE_CONTENT),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val aspect = if (state.bitmap.width > 0 && state.bitmap.height > 0) {
-                        state.bitmap.width.toFloat() / state.bitmap.height.toFloat()
-                    } else {
-                        null
-                    }
                     ContrastAwareBitmapImage(
                         bitmap = state.bitmap,
                         cacheKey = state.cacheKey,
                         contentDescription = image.alt.ifBlank { null },
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier),
+                        modifier = Modifier.fillMaxSize(),
                     )
                     if (zoomable) {
                         Box(
@@ -227,7 +396,8 @@ internal fun RichImageView(
             RichImageLoadState.Failed -> {
                 val failedText = stringResource(R.string.richcontent_image_load_failed)
                 Column(
-                    modifier = widthModifier
+                    modifier = Modifier
+                        .fillMaxWidth(figureWidth.widthFraction)
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(palette.quoteBackground)
@@ -415,7 +585,7 @@ internal fun RichImageZoomDialog(
 }
 
 @Composable
-private fun BrokenImageIcon(color: Color, modifier: Modifier = Modifier) {
+internal fun BrokenImageIcon(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val stroke = Stroke(width = size.minDimension * 0.08f, cap = StrokeCap.Round)
         val inset = size.minDimension * 0.12f

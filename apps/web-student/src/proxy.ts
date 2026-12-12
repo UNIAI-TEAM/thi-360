@@ -13,6 +13,8 @@ const PUBLIC_PATHS: Record<string, true> = {
   "/mobile/appearance-tokens.json": true,
   "/chinh-sach-bao-mat-thong-tin": true,
   "/dieu-khoan-giao-dich-chung": true,
+  "/gioi-thieu": true,
+  "/huong-dan-mua-bai-thi": true,
 };
 
 // ...và theo tiền tố có dấu gạch chéo cuối: `/exams/<code>` công khai, còn `/examsx` vẫn cần phiên.

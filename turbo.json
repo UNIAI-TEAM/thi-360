@@ -9,11 +9,25 @@
         ".next/**",
         "!.next/cache/**",
         "dist/**"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/contracts/**"
       ]
     },
     "lint": {},
-    "typecheck": {},
-    "test": {},
+    "typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/contracts/**"
+      ]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/contracts/**"
+      ]
+    },
     "dev": {
       "cache": false,
       "persistent": true

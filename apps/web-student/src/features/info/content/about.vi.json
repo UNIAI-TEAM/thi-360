@@ -1,0 +1,36 @@
+{
+  "title": "Giới thiệu thi360.vn",
+  "status": "published",
+  "effectiveDate": null,
+  "blocks": [
+    { "type": "paragraph", "text": "thi360.vn là dịch vụ luyện thi trực tuyến do Công ty Cổ phần Đầu tư và Phát triển Giáo dục HSA vận hành. Thí sinh làm bài thi thử theo đúng cấu trúc của từng kỳ thi, có tính giờ, rồi xem điểm, đáp án và lời giải ngay trên hệ thống." },
+    { "type": "heading", "level": 2, "text": "Các kỳ thi có trên thi360.vn" },
+    { "type": "paragraph", "text": "Bài thi thử bám theo cấu trúc của các kỳ thi đánh giá năng lực, đánh giá tư duy, tuyển sinh và tốt nghiệp trung học phổ thông, gồm: HSA, TSA, V-ACT, SPT, SP2E, H-SCA, V-SAT, QDA, BCA và kỳ thi tốt nghiệp THPT. Danh sách bài thi đang mở bán xem tại trang Khám phá." },
+    { "type": "heading", "level": 2, "text": "Ba hình thức luyện thi" },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "Bài thi FULL: làm các phần của đề liên tiếp trong một lượt, đúng thời lượng của kỳ thi, để rèn cách phân bổ thời gian.",
+        "Bài thi theo phần: luyện riêng một phần của đề, ví dụ Toán học và Xử lí số liệu của HSA.",
+        "Bài thi theo môn: luyện riêng một môn, ví dụ Toán của SPT hoặc kỳ thi tốt nghiệp THPT, hay Hóa học của TSA."
+      ]
+    },
+    { "type": "heading", "level": 2, "text": "Học viên nhận được gì" },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "Số câu, thời lượng, cấu trúc, số lượt làm và quyền xem kết quả của mỗi bài được công bố ở trang chi tiết trước khi mua.",
+        "Làm bài trên website thi360.vn hoặc ứng dụng Thi360 (Android, iOS) bằng cùng một tài khoản; bài làm được tự lưu trong lúc thi.",
+        "Điểm theo phần và theo môn, xem lại bài làm, đáp án và lời giải theo quyền lợi của từng bài thi.",
+        "Lịch sử các lượt thi và trang Phân tích luyện thi giúp theo dõi tiến bộ và biết chủ đề nên ưu tiên ôn.",
+        "Hỗ trợ kỹ thuật khi gặp sự cố trong lúc mua hoặc làm bài."
+      ]
+    },
+    { "type": "heading", "level": 2, "text": "Lưu ý về điểm thi thử" },
+    { "type": "paragraph", "text": "Bài thi trên thi360.vn là bài thi thử. Điểm số có giá trị tham khảo cho việc ôn luyện, không phải kết quả của kỳ thi chính thức và không thay thế thông báo của đơn vị tổ chức thi." },
+    { "type": "heading", "level": 2, "text": "Đơn vị vận hành" },
+    { "type": "paragraph", "text": "Công ty Cổ phần Đầu tư và Phát triển Giáo dục HSA. Mã số thuế, địa chỉ văn phòng, email và số điện thoại liên hệ ghi ở chân trang. Điều kiện mua, thanh toán, đổi bài và hoàn tiền xem tại Điều kiện giao dịch chung." }
+  ]
+}

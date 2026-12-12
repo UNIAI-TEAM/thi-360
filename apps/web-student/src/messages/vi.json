@@ -814,14 +814,6 @@
       "privacy": "Bảo mật",
       "terms": "Điều khoản"
     },
-    "categories": {
-      "books": "Sách",
-      "courses": "Khóa học",
-      "documents": "Tài liệu",
-      "exams": "Đề thi",
-      "news": "Tin tức",
-      "title": "DANH MỤC"
-    },
     "company": {
       "hanoiOffice": "Văn phòng Hà Nội: Số 11B, Ngách 3/29, Ngõ 3, Đường Phạm Tuấn Tài, Phường Nghĩa Đô, Thành phố Hà Nội",
       "hcmcOffice": "Văn phòng Hồ Chí Minh: 2/26 Nguyễn Thế Truyện, Phường Tân Sơn Nhì, Quận Tân Phú, Thành phố Hồ Chí Minh",
@@ -835,7 +827,10 @@
     "policies": {
       "privacy": "Chính sách bảo mật thông tin",
       "terms": "Điều khoản giao dịch chung",
-      "title": "CHÍNH SÁCH & ĐIỀU KHOẢN"
+      "title": "CHÍNH SÁCH & ĐIỀU KHOẢN",
+      "payment": "Chính sách thanh toán",
+      "exchange": "Chính sách đổi bài thi",
+      "refund": "Chính sách hoàn tiền"
     },
     "support": {
       "booksContactLabel": "Sách – Mr. Công:",
@@ -844,6 +839,13 @@
       "hoursValue": "8h00 – 21h30 hằng ngày",
       "subtitle": "Tư vấn lớp học & sách",
       "title": "CHĂM SÓC HỌC VIÊN"
+    },
+    "info": {
+      "title": "THÔNG TIN",
+      "about": "Giới thiệu thi360.vn",
+      "purchaseGuide": "Hướng dẫn mua và làm bài",
+      "faq": "Câu hỏi thường gặp",
+      "exams": "Khám phá bài thi"
     }
   },
   "forbidden": {

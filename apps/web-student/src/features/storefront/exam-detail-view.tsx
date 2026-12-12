@@ -14,6 +14,12 @@ import { ProductCover } from "./product-cover";
 import { readSupportContact } from "./support";
 import type { AnswerTypeGroup, DetailChoiceOption, ProductDetail } from "./types";
 
+function natureBadgeClass(required: boolean): string {
+  return required
+    ? "rounded-full bg-primary-50 px-2 py-0.5 text-caption font-medium text-primary-text"
+    : "rounded-full bg-warning-bg px-2 py-0.5 text-caption font-medium text-warning";
+}
+
 const ESSAY_TYPE = "ESSAY";
 const cardClass = "flex flex-col gap-4 rounded-xl border border-border bg-surface p-6";
 
@@ -251,12 +257,51 @@ export function ExamDetailView({ product }: { product: ProductDetail }) {
                   </span>
                 )}
               </div>
-              {/* Bảng 6 cột cuộn ngang ở màn hẹp: vùng cuộn có tên và nhận focus để cuộn bằng bàn phím (DESIGN.md 5.13). */}
+              {/* Màn hẹp: mỗi phần một dòng gọn (tên, rồi số câu · thời lượng · điểm) thay cho bảng 6 cột bị bóp. */}
+              <ol aria-label={t("structureCaption")} className="flex flex-col rounded-lg border border-border sm:hidden">
+                {product.parts.map((part) => {
+                  const facts = [
+                    rangeText(part.questionCount) === null
+                      ? null
+                      : storefront("units.questions", { value: rangeText(part.questionCount) ?? "" }),
+                    rangeText(part.durationMinutes) === null
+                      ? null
+                      : storefront("units.minutes", {
+                          value: rangeText(part.durationMinutes) ?? "",
+                          count: part.durationMinutes?.max ?? 0,
+                        }),
+                    scoreRangeText(part.maxPoints, locale) === null
+                      ? null
+                      : t("how.points", { value: scoreRangeText(part.maxPoints, locale) ?? "" }),
+                  ].filter((fact): fact is string => fact !== null);
+                  return (
+                    <li key={part.order} className="flex items-start gap-3 border-t border-border px-3.5 py-3 first:border-t-0">
+                      <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-table-head text-caption font-semibold text-text-muted tabular-nums">
+                        {part.order}
+                      </span>
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="font-semibold" data-exam-content>
+                            {part.name}
+                          </span>
+                          <span className={cn("shrink-0 whitespace-nowrap", natureBadgeClass(part.required))}>
+                            {part.required ? t("required") : t("optional")}
+                          </span>
+                        </div>
+                        {facts.length > 0 && (
+                          <span className="text-caption text-text-muted tabular-nums">{facts.join(" · ")}</span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+              {/* Màn rộng: bảng 6 cột; vùng cuộn có tên và nhận focus để cuộn bằng bàn phím (DESIGN.md 5.13). */}
               <div
                 role="region"
                 aria-label={t("structureCaption")}
                 tabIndex={0}
-                className={cn("overflow-x-auto rounded-lg border border-border", focusRing)}
+                className={cn("hidden overflow-x-auto rounded-lg border border-border sm:block", focusRing)}
               >
                 <table className="w-full border-collapse text-left tabular-nums">
                   <caption className="sr-only">{t("structureCaption")}</caption>
@@ -300,13 +345,7 @@ export function ExamDetailView({ product }: { product: ProductDetail }) {
                         </td>
                         <td className="px-3.5 py-3 text-right">{scoreRangeText(part.maxPoints, locale) ?? "—"}</td>
                         <td className="px-3.5 py-3">
-                          <span
-                            className={
-                              part.required
-                                ? "rounded-full bg-primary-50 px-2 py-0.5 text-caption font-medium text-primary-text"
-                                : "rounded-full bg-warning-bg px-2 py-0.5 text-caption font-medium text-warning"
-                            }
-                          >
+                          <span className={natureBadgeClass(part.required)}>
                             {part.required ? t("required") : t("optional")}
                           </span>
                         </td>

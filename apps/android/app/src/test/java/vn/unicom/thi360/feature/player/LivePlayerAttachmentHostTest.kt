@@ -164,15 +164,16 @@ class LivePlayerAttachmentHostTest {
     }
 
     @Test
-    fun freeModePartSwitchStopsPartOneAudioAndShowsResumeOnReturnWithoutAutoPlay() {
+    fun freeModeMultiPartKeepsPartOneAudioPlayingWhilePartTwoIsOnSameScreen() {
         val base = PlayerTestFixtures.withFutureDeadlines(PlayerTestFixtures.attemptState("audio-playing"))
         val baseParts = requireNotNull(base.parts)
         val part1 = baseParts[0]
+        val part2ItemId = UUID.fromString("00000000-0000-7000-8000-00000000c201")
         val part2 = baseParts[1].copy(
             state = AttemptPartStateView.State.OPEN,
             items = listOf(
                 AttemptItemView(
-                    itemId = UUID.fromString("00000000-0000-7000-8000-00000000c201"),
+                    itemId = part2ItemId,
                     displayNo = 2,
                     content = "<p>Câu hỏi phần 2</p>",
                     questionType = AttemptItemView.QuestionType.SINGLE_CHOICE,
@@ -187,8 +188,6 @@ class LivePlayerAttachmentHostTest {
             audioPlays = emptyList(),
             parts = listOf(part1, part2),
         )
-        val part1Id = requireNotNull(part1.partId)
-        val part2Id = requireNotNull(part2.partId)
         val audioAssetId = requireNotNull(part1.items!!.first().attachments!!.first().assetId)
         server.setAttemptState(attempt)
         FakeAudioServerAddon(server, defaultDurationMs = 30_000L, defaultMaxPlays = 2)
@@ -197,20 +196,16 @@ class LivePlayerAttachmentHostTest {
         launchRoute(attempt.attemptId, playback = playback)
         startPlaybackAndWaitPlaying(audioAssetId, playback)
 
-        composeRule.onNodeWithTag(PlayerTestTags.partTab(part2Id.toString())).performClick()
-        waitUntilWithMainLooper(5_000L) { !playback.isPlaying() }
-
-        composeRule.onNodeWithTag(PlayerTestTags.partTab(part1Id.toString())).performClick()
+        // FREE multi-part hides part tabs and allows answering Part 2 without stopping Part 1 audio.
+        composeRule.onNodeWithTag(PlayerTestTags.PART_TABS).assertDoesNotExist()
+        composeRule.onNodeWithTag(PlayerTestTags.NARROW_GRID_BUTTON).performClick()
+        composeRule.onNodeWithTag(PlayerTestTags.gridCell(part2ItemId.toString())).performClick()
         waitUntilWithMainLooper(5_000L) {
-            composeRule.onAllNodes(hasTestTag(AttachmentTestTags.audioPrimaryButton(audioAssetId)))
+            composeRule.onAllNodes(hasTestTag(QuestionTestTags.choiceOption("p2a")))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        assertFalse(playback.isPlaying())
-        composeRule.onNodeWithTag(AttachmentTestTags.audioPrimaryButton(audioAssetId))
-            .assertIsEnabled()
-            .assertTextEquals("Phát lại")
-        composeRule.onNodeWithTag(AttachmentTestTags.audioPlaysBadge(audioAssetId))
-            .assertTextEquals("Còn 1/2 lần nghe")
+        composeRule.onNodeWithTag(QuestionTestTags.choiceOption("p2a")).performClick()
+        assertTrue("Scrolling/answering Part 2 on the same FREE screen must not stop Part 1 audio", playback.isPlaying())
     }
 
     @Test
