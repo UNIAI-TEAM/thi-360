@@ -1,9 +1,27 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, cn, EmptyState, focusRing, randomUuid, Skeleton, StatusChip } from "@thi360/ui";
+import {
+  Badge,
+  Button,
+  cn,
+  EmptyState,
+  focusRing,
+  QuantityStepper,
+  randomUuid,
+  Skeleton,
+  StatusChip,
+} from "@thi360/ui";
 import { pickName } from "@thi360/web-kit/i18n";
-import { ArrowLeft, Clock, Info, ShieldCheck, TriangleAlert, UserCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  Clock,
+  Info,
+  ShieldCheck,
+  ShoppingCart,
+  TriangleAlert,
+  UserCheck,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -11,6 +29,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ListReturnLink } from "@/components/list-return-link";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { withCallbackUrl } from "@/features/account/account-links";
+import { CART_MAX_QUANTITY, CART_MIN_QUANTITY } from "@/features/cart/cart-store";
+import { useCartForAccount } from "@/features/cart/use-cart";
+import { serializeCartLines } from "@/features/cart/use-cart-quote";
 import { formatOrderSupportSummary, shouldResetIdempotencyKey } from "@/features/orders/format";
 import {
   loadSession,
@@ -20,64 +41,246 @@ import {
 } from "@/features/session/api";
 import { BenefitList } from "@/features/storefront/benefit-list";
 import { type ExamAccessLoader, loadExamAccess } from "@/features/storefront/exam-access";
-import { isBundleProduct, rangeText, REVIEW_BUILD_MODE, scoreRangeText } from "@/features/storefront/format";
+import {
+  isBundleProduct,
+  rangeText,
+  REVIEW_BUILD_MODE,
+  scoreRangeText,
+} from "@/features/storefront/format";
 import { FormatChip } from "@/features/storefront/product-card";
 import type { BundleDetailItem } from "@/features/storefront/types";
 import { ApiStatusError } from "@/lib/api/client";
-import { useAppNavigate } from "@/lib/use-app-navigate";
 import { adminUrl } from "@/lib/env";
 import { coarseTextHitArea, studentContainer } from "@/lib/styles";
+import { useAppNavigate } from "@/lib/use-app-navigate";
 import {
+  type CartLineRequest,
+  type CartQuote,
+  type CartQuoteAction,
+  type CartQuoteLine,
   CHECKOUT_PRODUCT_QUERY_KEY,
-  CHECKOUT_QUOTE_QUERY_KEY,
   type CheckoutProductLoader,
   createOrder,
-  fetchPriceQuote,
+  fetchCartQuote,
   loadProductForCheckout,
-  type OrderCreateAction,
   OrderConflictError,
-  type PriceQuote,
-  type PriceQuoteAction,
+  type OrderCreateAction,
   type ProductCheckoutLookup,
   ProductGoneError,
   ProductUnavailableError,
 } from "./api";
+import {
+  type CheckoutSessionLine,
+  type CheckoutSource,
+  recordCheckoutSession,
+} from "./checkout-session";
 import { mapVoucherErrorKey, VoucherBox, type VoucherErrorKey } from "./voucher-box";
-
-function parseOptionalInt(raw: string | null, min: number): number | undefined {
-  if (!raw || !/^\d+$/.test(raw.trim())) return undefined;
-  const parsed = Number.parseInt(raw.trim(), 10);
-  return Number.isSafeInteger(parsed) && parsed >= min ? parsed : undefined;
-}
 
 type SubmitErrorState =
   | { kind: "rateLimited" }
   | { kind: "paymentAttemptsExceeded" }
+  | { kind: "cartInvalid" }
   | { kind: "voucher"; key: VoucherErrorKey }
   | { kind: "generic" };
 
+interface LinePriceChange {
+  previousTotalVnd: number;
+  currentTotalVnd: number;
+}
+
+interface PriceChangePromptState {
+  changedLines: Map<string, LinePriceChange>;
+  pendingAccept: boolean;
+}
+
+const STEPPER_TOUCH_INPUT_CLASS =
+  "[&_input]:max-sm:text-title [&_input]:pointer-coarse:text-title";
+
+function normalizeCode(code: string): string {
+  return code.trim().toLowerCase();
+}
+
+function buildLinePriceDiffs(previous: CartQuote, next: CartQuote): Map<string, LinePriceChange> {
+  const diffs = new Map<string, LinePriceChange>();
+  const prevByCode = new Map(previous.lines.map((line) => [normalizeCode(line.code), line]));
+  for (const line of next.lines) {
+    const key = normalizeCode(line.code);
+    const prev = prevByCode.get(key);
+    if (prev && prev.lineTotalVnd !== line.lineTotalVnd) {
+      diffs.set(key, {
+        previousTotalVnd: prev.lineTotalVnd,
+        currentTotalVnd: line.lineTotalVnd,
+      });
+    }
+  }
+  return diffs;
+}
+
+function CheckoutLineCard({
+  line,
+  priceChange,
+  isDiscontinued,
+  isUnavailable,
+  formatPrice,
+}: {
+  line: CartQuoteLine;
+  priceChange?: LinePriceChange;
+  isDiscontinued: boolean;
+  isUnavailable: boolean;
+  formatPrice: (amount: number) => string;
+}) {
+  const cartT = useTranslations("checkout.cart");
+  const storefront = useTranslations("storefront");
+  const displayName = line.productName?.trim() || line.code;
+  const blocked = isDiscontinued || isUnavailable;
+
+  const promoSavingsVnd = line.units.reduce(
+    (sum, unit) => sum + (unit.promotion?.discountVnd ?? 0),
+    0,
+  );
+  const voucherSavingsVnd = line.units.reduce((sum, unit) => sum + unit.voucherShareVnd, 0);
+
+  return (
+    <li
+      data-line-code={line.code}
+      className={cn(
+        "flex flex-col gap-3 rounded-xl border p-4 sm:p-5",
+        blocked
+          ? "border-danger/40 bg-danger-bg/30"
+          : priceChange
+            ? "border-warning bg-warning-bg/20"
+            : "border-border bg-surface",
+      )}
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {line.productType && <Badge>{cartT(`productTypes.${line.productType}`)}</Badge>}
+            <span className="text-caption font-medium text-text-muted tabular-nums wrap-anywhere">
+              {line.code}
+            </span>
+            <Badge className="tabular-nums">{cartT("quantityBadge", { count: line.quantity })}</Badge>
+            {isDiscontinued && (
+              <StatusChip tone="danger">{cartT("discontinued.badge")}</StatusChip>
+            )}
+            {!isDiscontinued && isUnavailable && (
+              <StatusChip tone="danger">{cartT("unavailable.badge")}</StatusChip>
+            )}
+            {priceChange && !blocked && (
+              <StatusChip tone="warning">{cartT("priceChanged.badge")}</StatusChip>
+            )}
+          </div>
+
+          <h3 data-exam-content className="text-title font-semibold text-text wrap-break-word">
+            {displayName}
+          </h3>
+
+          {line.attemptsPerUnit !== undefined && !blocked && (
+            <p className="text-caption text-text-muted tabular-nums">
+              {cartT("attemptsPerUnit", { count: line.attemptsPerUnit })}
+            </p>
+          )}
+
+          {isDiscontinued ? (
+            <p role="alert" className="text-field-label font-medium text-danger">
+              {cartT("discontinued.lineHint")}
+            </p>
+          ) : isUnavailable ? (
+            <p role="alert" className="text-field-label font-medium text-danger">
+              {cartT("unavailable.lineHint")}
+            </p>
+          ) : (
+            <div className="flex flex-col gap-1 pt-0.5 text-field-label text-text-secondary tabular-nums">
+              {line.groups.length > 0 && (
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  {line.groups.map((group, idx) => (
+                    <span
+                      key={`${group.promotionId ?? "base"}-${group.priceAfterPromotionVnd}-${idx}`}
+                      className="inline-flex flex-wrap items-baseline gap-1.5"
+                    >
+                      <span className="font-medium text-text">
+                        {cartT("unitGroup", {
+                          count: group.count,
+                          price: formatPrice(group.priceAfterPromotionVnd),
+                        })}
+                      </span>
+                      {group.listPriceVnd > group.priceAfterPromotionVnd && (
+                        <s className="text-caption text-text-muted">
+                          {storefront("price", { amount: group.listPriceVnd })}
+                        </s>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {promoSavingsVnd > 0 && (
+                <p className="text-caption font-medium text-success">
+                  {cartT("linePromoDiscount", {
+                    amount: storefront("price", { amount: promoSavingsVnd }),
+                  })}
+                </p>
+              )}
+
+              {voucherSavingsVnd > 0 && (
+                <p className="text-caption font-medium text-primary-text">
+                  {cartT("lineVoucherDiscount", {
+                    amount: storefront("price", { amount: voucherSavingsVnd }),
+                  })}
+                </p>
+              )}
+
+              {priceChange && (
+                <p role="status" className="text-caption font-medium text-warning">
+                  {cartT("priceChanged.lineDiff", {
+                    oldPrice: formatPrice(priceChange.previousTotalVnd),
+                    newPrice: formatPrice(priceChange.currentTotalVnd),
+                  })}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="shrink-0 text-left tabular-nums sm:text-right">
+          <p className={cn("text-h3 font-bold", blocked ? "text-text-muted" : "text-text")}>
+            {blocked ? "—" : formatPrice(line.lineTotalVnd)}
+          </p>
+        </div>
+      </div>
+    </li>
+  );
+}
+
 export function CheckoutView({
   code,
+  mode: modeProp,
   initialProduct,
   loadCurrentSession = loadSession,
   loadProduct = loadProductForCheckout,
   loadAccess = loadExamAccess,
-  requestQuote = fetchPriceQuote,
+  requestQuote = fetchCartQuote,
   submitOrder = createOrder,
   navigate: navigateProp,
 }: {
-  code: string;
+  code?: string;
+  mode?: "cart" | "buyNow";
   initialProduct?: ProductCheckoutLookup;
   loadCurrentSession?: SessionLoader;
   loadProduct?: CheckoutProductLoader;
   loadAccess?: ExamAccessLoader;
-  requestQuote?: PriceQuoteAction;
+  requestQuote?: CartQuoteAction;
   submitOrder?: OrderCreateAction;
   navigate?: (url: string) => void;
 }) {
+  const mode: "cart" | "buyNow" = modeProp ?? (code ? "buyNow" : "cart");
+  const buyNowCode = mode === "buyNow" ? (code ?? "") : "";
+  const isCartMode = mode === "cart";
+
   const appNavigate = useAppNavigate();
   const navigate = navigateProp ?? appNavigate;
   const t = useTranslations("checkout");
+  const cartT = useTranslations("checkout.cart");
   const bundleT = useTranslations("bundle");
   const ordersT = useTranslations("orders");
   const common = useTranslations("common");
@@ -90,23 +293,25 @@ export function CheckoutView({
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
-  const seenVersionNo = parseOptionalInt(searchParams.get("v"), 1);
-  const seenPrice = parseOptionalInt(searchParams.get("p"), 0);
   const currentQueryString = searchParams.toString();
   const currentCheckoutPath = useMemo(() => {
-    const base = `/checkout/${encodeURIComponent(code)}`;
+    const base = isCartMode ? "/checkout" : `/checkout/${encodeURIComponent(buyNowCode)}`;
     return currentQueryString ? `${base}?${currentQueryString}` : base;
-  }, [code, currentQueryString]);
+  }, [buyNowCode, currentQueryString, isCartMode]);
 
   const [baselineSession, setBaselineSession] = useState<StudentSession | null>(null);
   const [accountConflict, setAccountConflict] = useState<{
     previousUsername: string;
     current: StudentSession;
   } | null>(null);
-  const [overrideQuote, setOverrideQuote] = useState<PriceQuote | null>(null);
-  const [goneProduct, setGoneProduct] = useState<{ code: string; name: string } | null>(null);
-  const [bundleUnavailable, setBundleUnavailable] = useState(false);
-  const [priceChangedSeen, setPriceChangedSeen] = useState<{ seenPrice?: number } | null>(null);
+  const [buyNowQuantity, setBuyNowQuantity] = useState(1);
+  const [appliedVoucherCode, setAppliedVoucherCode] = useState("");
+  const [overrideQuote, setOverrideQuote] = useState<CartQuote | null>(null);
+  const [discontinuedLine, setDiscontinuedLine] = useState<{ code: string; name: string } | null>(
+    null,
+  );
+  const [unavailableLineCode, setUnavailableLineCode] = useState<string | null>(null);
+  const [priceChangeState, setPriceChangeState] = useState<PriceChangePromptState | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<SubmitErrorState | null>(null);
   const [voucherResetVersion, setVoucherResetVersion] = useState(0);
@@ -115,19 +320,7 @@ export function CheckoutView({
   const inFlightSubmitRef = useRef(false);
   const paySectionRef = useRef<HTMLDivElement | null>(null);
   const payButtonRef = useRef<HTMLButtonElement | null>(null);
-  const prevCodeRef = useRef(code);
-
-  useEffect(() => {
-    if (prevCodeRef.current === code) return;
-    prevCodeRef.current = code;
-    setOverrideQuote(null);
-    setGoneProduct(null);
-    setBundleUnavailable(false);
-    setPriceChangedSeen(null);
-    setSubmitError(null);
-    setVoucherResetVersion((v) => v + 1);
-    idempotencyKeyRef.current = null;
-  }, [code]);
+  const prevSourceResetKeyRef = useRef(`${mode}:${buyNowCode}`);
 
   const sessionQuery = useQuery({
     queryKey: SESSION_QUERY_KEY,
@@ -151,92 +344,149 @@ export function CheckoutView({
   const acknowledgedSession = baselineSession ?? (isStudent ? liveSession : null);
   const accountChanged =
     accountConflict ??
-    (baselineSession && liveSession && liveSession.access === "EXAM" && liveSession.id !== baselineSession.id
+    (baselineSession &&
+    liveSession &&
+    liveSession.access === "EXAM" &&
+    liveSession.id !== baselineSession.id
       ? { previousUsername: baselineSession.username, current: liveSession }
       : null);
 
-  const productQuery = useQuery({
-    queryKey: CHECKOUT_PRODUCT_QUERY_KEY(code),
-    queryFn: () => loadProduct(code),
-    initialData: initialProduct,
-    enabled: !initialProduct && !goneProduct,
-  });
+  const cartStore = useCartForAccount(isCartMode ? (acknowledgedSession?.id ?? null) : null);
 
-  const baseQuoteQueryKey = CHECKOUT_QUOTE_QUERY_KEY(
-    code,
-    seenVersionNo,
-    seenPrice,
-    acknowledgedSession?.id ?? null,
+  const checkoutSource: CheckoutSource = useMemo(
+    () =>
+      isCartMode
+        ? { kind: "CART", lines: cartStore.lines }
+        : { kind: "BUY_NOW", code: buyNowCode, quantity: buyNowQuantity },
+    [buyNowCode, buyNowQuantity, cartStore.lines, isCartMode],
   );
 
-  const preQuoteLookup: ProductCheckoutLookup | undefined = goneProduct
-    ? { status: "gone", product: goneProduct }
-    : (productQuery.data ?? initialProduct);
+  const requestLines: CartLineRequest[] = useMemo(() => {
+    if (checkoutSource.kind === "CART") {
+      return checkoutSource.lines.map((line) => ({ code: line.code, quantity: line.quantity }));
+    }
+    return checkoutSource.code
+      ? [{ code: checkoutSource.code, quantity: checkoutSource.quantity }]
+      : [];
+  }, [checkoutSource]);
+
+  const linesKey = useMemo(() => serializeCartLines(requestLines), [requestLines]);
+  const totalUnits = useMemo(
+    () => requestLines.reduce((sum, line) => sum + line.quantity, 0),
+    [requestLines],
+  );
+
+  useEffect(() => {
+    const nextKey = `${mode}:${buyNowCode}`;
+    if (prevSourceResetKeyRef.current === nextKey) return;
+    prevSourceResetKeyRef.current = nextKey;
+    setBuyNowQuantity(1);
+    setAppliedVoucherCode("");
+    setOverrideQuote(null);
+    setDiscontinuedLine(null);
+    setUnavailableLineCode(null);
+    setPriceChangeState(null);
+    setSubmitError(null);
+    setVoucherResetVersion((v) => v + 1);
+    idempotencyKeyRef.current = null;
+  }, [buyNowCode, mode]);
+
+  const prevLinesKeyRef = useRef(linesKey);
+  useEffect(() => {
+    if (prevLinesKeyRef.current === linesKey) return;
+    prevLinesKeyRef.current = linesKey;
+    setOverrideQuote(null);
+    setDiscontinuedLine(null);
+    setUnavailableLineCode(null);
+    setPriceChangeState(null);
+    setSubmitError(null);
+    idempotencyKeyRef.current = null;
+  }, [linesKey]);
+
+  const productQuery = useQuery({
+    queryKey: CHECKOUT_PRODUCT_QUERY_KEY(buyNowCode),
+    queryFn: () => loadProduct(buyNowCode),
+    initialData: isCartMode ? undefined : initialProduct,
+    enabled: !isCartMode && Boolean(buyNowCode) && !initialProduct && !discontinuedLine,
+  });
+
+  const preQuoteLookup: ProductCheckoutLookup | undefined = isCartMode
+    ? undefined
+    : discontinuedLine
+      ? { status: "gone", product: discontinuedLine }
+      : (productQuery.data ?? initialProduct);
   const preQuoteProduct =
-    preQuoteLookup?.status === "ok"
+    preQuoteLookup?.status === "ok" || preQuoteLookup?.status === "unavailable"
       ? preQuoteLookup.product
-      : preQuoteLookup?.status === "unavailable"
-        ? preQuoteLookup.product
-        : undefined;
+      : undefined;
+
+  const quoteQueryKey = [
+    "checkout",
+    "cart-quote",
+    mode,
+    acknowledgedSession?.id ?? null,
+    linesKey,
+    appliedVoucherCode,
+  ] as const;
 
   const baseQuoteQuery = useQuery({
-    queryKey: baseQuoteQueryKey,
+    queryKey: quoteQueryKey,
     queryFn: () =>
       requestQuote({
-        code,
-        ...(seenPrice !== undefined ? { seenPrice } : {}),
-        ...(seenVersionNo !== undefined ? { seenVersionNo } : {}),
+        lines: requestLines,
+        ...(appliedVoucherCode ? { voucherCode: appliedVoucherCode } : {}),
       }),
     enabled:
       isStudent &&
-      Boolean(preQuoteProduct) &&
-      !goneProduct &&
-      !bundleUnavailable &&
-      preQuoteLookup?.status !== "unavailable",
+      requestLines.length > 0 &&
+      (isCartMode
+        ? true
+        : Boolean(preQuoteProduct) &&
+          !discontinuedLine &&
+          !unavailableLineCode &&
+          preQuoteLookup?.status !== "unavailable"),
+    staleTime: 30_000,
     retry: false,
   });
 
-  const quoteGoneProduct =
-    baseQuoteQuery.error instanceof ProductGoneError ? baseQuoteQuery.error.product : null;
-  const resolvedGoneProduct = goneProduct ?? quoteGoneProduct;
-  const quoteUnavailable =
-    baseQuoteQuery.error instanceof ProductUnavailableError ||
-    (baseQuoteQuery.error instanceof ApiStatusError &&
-      baseQuoteQuery.error.status === 409 &&
-      baseQuoteQuery.error.code === "PRODUCT_UNAVAILABLE");
-
   const activeQuote = overrideQuote ?? baseQuoteQuery.data;
+  const buyNowQuoteLine = !isCartMode ? activeQuote?.lines[0] : undefined;
 
   const needsProductVersionSync = Boolean(
-    activeQuote &&
+    !isCartMode &&
+      buyNowQuoteLine?.versionNo !== undefined &&
       preQuoteProduct &&
-      activeQuote.versionNo !== preQuoteProduct.versionNo &&
-      !resolvedGoneProduct &&
-      !bundleUnavailable &&
-      !quoteUnavailable &&
+      buyNowQuoteLine.versionNo !== preQuoteProduct.versionNo &&
+      !discontinuedLine &&
+      !unavailableLineCode &&
       preQuoteLookup?.status !== "unavailable",
   );
 
   const versionProductQuery = useQuery({
-    queryKey: [...CHECKOUT_PRODUCT_QUERY_KEY(code), "version", activeQuote?.versionNo ?? null],
-    queryFn: () => loadProduct(code),
+    queryKey: [
+      ...CHECKOUT_PRODUCT_QUERY_KEY(buyNowCode),
+      "version",
+      buyNowQuoteLine?.versionNo ?? null,
+    ],
+    queryFn: () => loadProduct(buyNowCode),
     enabled: needsProductVersionSync,
     retry: false,
     staleTime: 0,
   });
 
-  const effectiveLookup: ProductCheckoutLookup | undefined = resolvedGoneProduct
-    ? { status: "gone", product: resolvedGoneProduct }
-    : needsProductVersionSync && versionProductQuery.data
-      ? versionProductQuery.data
-      : (productQuery.data ?? initialProduct);
+  const effectiveLookup: ProductCheckoutLookup | undefined = isCartMode
+    ? undefined
+    : discontinuedLine
+      ? { status: "gone", product: discontinuedLine }
+      : needsProductVersionSync && versionProductQuery.data
+        ? versionProductQuery.data
+        : (productQuery.data ?? initialProduct);
+
   const product =
     effectiveLookup?.status === "ok" || effectiveLookup?.status === "unavailable"
       ? effectiveLookup.product
       : undefined;
-  const isProductUnavailable =
-    effectiveLookup?.status === "unavailable" || bundleUnavailable || quoteUnavailable;
-  const isBundle = product ? isBundleProduct(product) : false;
+  const isBundle = !isCartMode && Boolean(product && isBundleProduct(product));
   const bundleItems: BundleDetailItem[] = isBundle ? (product?.items ?? []) : [];
 
   const isProductVersionLoading = Boolean(
@@ -248,8 +498,8 @@ export function CheckoutView({
       !versionProductQuery.isError &&
       effectiveLookup?.status === "ok" &&
       product &&
-      activeQuote &&
-      product.versionNo !== activeQuote.versionNo,
+      buyNowQuoteLine?.versionNo !== undefined &&
+      product.versionNo !== buyNowQuoteLine.versionNo,
   );
   const isProductVersionError = Boolean(
     needsProductVersionSync &&
@@ -259,30 +509,18 @@ export function CheckoutView({
   const isProductVersionPending = isProductVersionLoading || isProductVersionError;
 
   const accessQuery = useQuery({
-    queryKey: ["checkout", "access", code, acknowledgedSession?.id ?? null],
-    queryFn: () => loadAccess([code]),
-    enabled: isStudent && Boolean(product),
+    queryKey: ["checkout", "access", buyNowCode, acknowledgedSession?.id ?? null],
+    queryFn: () => loadAccess([buyNowCode]),
+    enabled: !isCartMode && isStudent && Boolean(product),
     staleTime: 0,
   });
 
-  const hasBaselineMismatch = useMemo(() => {
-    if (!activeQuote) return false;
-    if (baseQuoteQuery.data?.changed) return true;
-    if (!overrideQuote?.voucher && activeQuote.changed) return true;
-    if (seenVersionNo !== undefined && activeQuote.versionNo !== seenVersionNo) return true;
-    if (baseQuoteQuery.data && activeQuote.versionNo !== baseQuoteQuery.data.versionNo) return true;
-    if (!overrideQuote && seenPrice !== undefined && activeQuote.finalPrice !== seenPrice) return true;
-    return false;
-  }, [activeQuote, baseQuoteQuery.data, overrideQuote, seenVersionNo, seenPrice]);
-
-  const showPriceChangedBanner = Boolean(priceChangedSeen || hasBaselineMismatch);
-  const displaySeenPrice = priceChangedSeen?.seenPrice ?? seenPrice;
-
-  const isAccessForbidden = accessQuery.data?.kind === "forbidden";
+  const isAccessForbidden = !isCartMode && accessQuery.data?.kind === "forbidden";
   const accessUnavailable =
-    accessQuery.isLoading || accessQuery.isError || accessQuery.data?.kind !== "rows";
+    !isCartMode &&
+    (accessQuery.isLoading || accessQuery.isError || accessQuery.data?.kind !== "rows");
 
-  const forbiddenSessionKey = `${code}:${acknowledgedSession?.id ?? ""}`;
+  const forbiddenSessionKey = `${buyNowCode}:${acknowledgedSession?.id ?? ""}`;
   const forbiddenRefetchKeyRef = useRef<string | null>(null);
   const { refetch: refetchSession } = sessionQuery;
 
@@ -297,9 +535,9 @@ export function CheckoutView({
   }, [forbiddenSessionKey, isAccessForbidden, refetchSession]);
 
   const accessRow = useMemo(() => {
-    if (accessQuery.data?.kind !== "rows") return undefined;
-    return accessQuery.data.rows.find((row) => row.code === code);
-  }, [accessQuery.data, code]);
+    if (isCartMode || accessQuery.data?.kind !== "rows") return undefined;
+    return accessQuery.data.rows.find((row) => row.code === buyNowCode);
+  }, [accessQuery.data, buyNowCode, isCartMode]);
 
   const bundleAccessItems = useMemo(
     () => (isBundle && accessRow?.items ? accessRow.items : []),
@@ -311,8 +549,43 @@ export function CheckoutView({
   );
 
   const pendingOrderCode = accessRow?.pendingOrderCode ?? null;
-  const isBlockedByChecking = Boolean(accessRow && (accessRow.state === "CHECKING" || accessRow.hasPendingFulfillment));
-  const hasExistingAccess = Boolean(accessRow && (accessRow.state === "CAN_START" || accessRow.state === "IN_PROGRESS"));
+  const isBlockedByChecking = Boolean(
+    !isCartMode && accessRow && (accessRow.state === "CHECKING" || accessRow.hasPendingFulfillment),
+  );
+  const hasExistingAccess = Boolean(
+    !isCartMode &&
+      accessRow &&
+      (accessRow.state === "CAN_START" || accessRow.state === "IN_PROGRESS"),
+  );
+
+  const unavailableCodesSet = useMemo(() => {
+    const codes = new Set<string>();
+    if (unavailableLineCode) {
+      codes.add(normalizeCode(unavailableLineCode));
+    }
+    if (activeQuote) {
+      for (const line of activeQuote.lines) {
+        if (line.status === "UNAVAILABLE") {
+          codes.add(normalizeCode(line.code));
+        }
+      }
+    }
+    return codes;
+  }, [activeQuote, unavailableLineCode]);
+
+  const hasQuoteUnavailable = Boolean(
+    activeQuote && (!activeQuote.purchasable || unavailableCodesSet.size > 0),
+  );
+  const isBuyNowUnavailable = Boolean(
+    !isCartMode &&
+      (effectiveLookup?.status === "unavailable" ||
+        unavailableLineCode !== null ||
+        buyNowQuoteLine?.status === "UNAVAILABLE"),
+  );
+  const hasBlockedLine = Boolean(
+    discontinuedLine || unavailableCodesSet.size > 0 || (activeQuote && !activeQuote.purchasable),
+  );
+  const isPriceChangePending = Boolean(priceChangeState?.pendingAccept);
 
   const account: HeaderAccount = liveSession
     ? { kind: "user", session: liveSession }
@@ -320,8 +593,29 @@ export function CheckoutView({
       ? { kind: "loading" }
       : { kind: "none" };
 
-  const displaySession = accountChanged ? accountChanged.current : (acknowledgedSession ?? liveSession);
+  const displaySession = accountChanged
+    ? accountChanged.current
+    : (acknowledgedSession ?? liveSession);
   const supportSummary = formatOrderSupportSummary();
+
+  const formatPrice = (amount: number) =>
+    amount === 0 ? cartT("free") : storefront("price", { amount });
+
+  const appliedVoucher =
+    activeQuote?.voucher?.state === "APPLIED" ? activeQuote.voucher : undefined;
+
+  const singlePromoName = useMemo(() => {
+    if (!activeQuote || activeQuote.totals.promotionVnd <= 0) return null;
+    const names = new Set<string>();
+    for (const line of activeQuote.lines) {
+      for (const unit of line.units) {
+        if (unit.promotion?.name) {
+          names.add(unit.promotion.name);
+        }
+      }
+    }
+    return names.size === 1 ? [...names][0]! : null;
+  }, [activeQuote]);
 
   async function handleAcknowledgeNewAccount() {
     if (!accountChanged) return;
@@ -329,22 +623,31 @@ export function CheckoutView({
     setBaselineSession(nextUser);
     setAccountConflict(null);
     setOverrideQuote(null);
-    setPriceChangedSeen(null);
+    setAppliedVoucherCode("");
+    setPriceChangeState(null);
+    setDiscontinuedLine(null);
+    setUnavailableLineCode(null);
     setSubmitError(null);
     setVoucherResetVersion((v) => v + 1);
     idempotencyKeyRef.current = null;
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["checkout", "access", code] }),
-      queryClient.invalidateQueries({ queryKey: ["checkout", "quote", code] }),
+      queryClient.invalidateQueries({ queryKey: ["checkout", "access"] }),
+      queryClient.invalidateQueries({ queryKey: ["checkout", "cart-quote"] }),
     ]);
+  }
+
+  function handleAcceptNewPrice() {
+    setPriceChangeState(null);
+    setSubmitError(null);
+    idempotencyKeyRef.current = null;
   }
 
   function handleRetryProductVersion() {
     if (
       isProductVersionMismatch &&
       product &&
-      activeQuote &&
-      product.versionNo > activeQuote.versionNo
+      buyNowQuoteLine?.versionNo !== undefined &&
+      product.versionNo > buyNowQuoteLine.versionNo
     ) {
       setOverrideQuote(null);
       setVoucherResetVersion((v) => v + 1);
@@ -362,11 +665,14 @@ export function CheckoutView({
       submitting ||
       accessUnavailable ||
       isBlockedByChecking ||
-      isProductUnavailable ||
+      isBuyNowUnavailable ||
+      hasBlockedLine ||
+      isPriceChangePending ||
       isProductVersionPending ||
       Boolean(accountChanged) ||
       !activeQuote ||
-      !acknowledgedSession
+      !acknowledgedSession ||
+      requestLines.length === 0
     ) {
       return;
     }
@@ -378,19 +684,35 @@ export function CheckoutView({
     const idempotencyKey = idempotencyKeyRef.current ?? randomUuid();
     idempotencyKeyRef.current = idempotencyKey;
 
+    const sessionLines: CheckoutSessionLine[] =
+      checkoutSource.kind === "CART"
+        ? checkoutSource.lines.map((line) => ({
+            code: line.code,
+            generation: line.generation,
+            quantity: line.quantity,
+          }))
+        : [{ code: checkoutSource.code, generation: "", quantity: checkoutSource.quantity }];
+
     try {
       const response = await submitOrder(
         {
-          code,
+          lines: requestLines,
+          ...(appliedVoucher ? { voucherCode: appliedVoucher.code } : {}),
+          quoteFingerprint: activeQuote.quoteFingerprint,
+          expectedAmountDue: activeQuote.totals.amountDueVnd,
           expectedAccountId: acknowledgedSession.id,
-          expectedAmountDue: activeQuote.finalPrice,
-          expectedVersionNo: activeQuote.versionNo,
-          ...(activeQuote.voucher ? { voucherCode: activeQuote.voucher.code } : {}),
         },
         idempotencyKey,
       );
 
       idempotencyKeyRef.current = null;
+
+      await recordCheckoutSession({
+        orderCode: response.order.code,
+        accountId: acknowledgedSession.id,
+        source: checkoutSource.kind,
+        lines: sessionLines,
+      });
 
       if (response.next === "FULFILLED") {
         navigate(`/checkout/result?order=${encodeURIComponent(response.order.code)}`);
@@ -411,23 +733,33 @@ export function CheckoutView({
       }
 
       if (error instanceof ProductGoneError) {
-        setGoneProduct(error.product);
+        setDiscontinuedLine(error.product);
         return;
       }
 
       if (
         error instanceof ProductUnavailableError ||
         (error instanceof OrderConflictError && error.code === "PRODUCT_UNAVAILABLE") ||
-        (error instanceof ApiStatusError && error.status === 409 && error.code === "PRODUCT_UNAVAILABLE")
+        (error instanceof ApiStatusError &&
+          error.status === 409 &&
+          error.code === "PRODUCT_UNAVAILABLE")
       ) {
-        setBundleUnavailable(true);
+        const failedCode =
+          error instanceof ProductUnavailableError || error instanceof OrderConflictError
+            ? (error.productCode ?? requestLines[0]?.code ?? "")
+            : (requestLines[0]?.code ?? "");
+        setUnavailableLineCode(failedCode);
         return;
       }
 
       if (error instanceof OrderConflictError) {
         if (error.code === "PRICE_CHANGED" && error.quote) {
-          setPriceChangedSeen({ seenPrice: activeQuote.finalPrice });
+          const changedLines = buildLinePriceDiffs(activeQuote, error.quote);
           setOverrideQuote(error.quote);
+          setAppliedVoucherCode(
+            error.quote.voucher?.state === "APPLIED" ? error.quote.voucher.code : "",
+          );
+          setPriceChangeState({ changedLines, pendingAccept: true });
           setVoucherResetVersion((v) => v + 1);
           return;
         }
@@ -460,13 +792,22 @@ export function CheckoutView({
           setSubmitError({ kind: "rateLimited" });
           return;
         }
-        if (error.status === 422 || error.code === "PAYMENT_ATTEMPTS_EXCEEDED" || error.code?.startsWith("VOUCHER_")) {
+        if (error.status === 400 && error.code === "CART_INVALID") {
+          setSubmitError({ kind: "cartInvalid" });
+          return;
+        }
+        if (
+          error.status === 422 ||
+          error.code === "PAYMENT_ATTEMPTS_EXCEEDED" ||
+          error.code?.startsWith("VOUCHER_")
+        ) {
           if (error.code === "PAYMENT_ATTEMPTS_EXCEEDED") {
             setSubmitError({ kind: "paymentAttemptsExceeded" });
             return;
           }
           if (error.code?.startsWith("VOUCHER_")) {
             setSubmitError({ kind: "voucher", key: mapVoucherErrorKey(error) });
+            setAppliedVoucherCode("");
             setOverrideQuote(null);
             setVoucherResetVersion((v) => v + 1);
             void baseQuoteQuery.refetch();
@@ -485,7 +826,11 @@ export function CheckoutView({
   function renderSubmitErrorText(err: SubmitErrorState): string {
     if (err.kind === "rateLimited") return t("summary.errorRateLimited");
     if (err.kind === "paymentAttemptsExceeded") return ordersT("errors.PAYMENT_ATTEMPTS_EXCEEDED");
+    if (err.kind === "cartInvalid") return cartT("voucher.CART_INVALID");
     if (err.kind === "voucher") {
+      if (err.key === "VOUCHER_MIN_SUBTOTAL") {
+        return cartT("voucher.VOUCHER_MIN_SUBTOTAL");
+      }
       if (err.key === "VOUCHER_NOT_APPLICABLE" && isBundle) {
         return t("voucher.errors.VOUCHER_NOT_APPLICABLE_BUNDLE");
       }
@@ -495,6 +840,8 @@ export function CheckoutView({
   }
 
   function renderAccessBanner() {
+    if (isCartMode) return null;
+
     if (accessQuery.isError || isAccessForbidden) {
       return (
         <section
@@ -504,8 +851,12 @@ export function CheckoutView({
           <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
             <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-danger" />
             <div className="flex flex-col gap-1">
-              <h2 className="text-title font-semibold text-danger">{t("accessBanner.loadErrorTitle")}</h2>
-              <p className="text-body text-text-secondary">{t("accessBanner.loadErrorDescription")}</p>
+              <h2 className="text-title font-semibold text-danger">
+                {t("accessBanner.loadErrorTitle")}
+              </h2>
+              <p className="text-body text-text-secondary">
+                {t("accessBanner.loadErrorDescription")}
+              </p>
             </div>
           </div>
           <Button
@@ -674,7 +1025,12 @@ export function CheckoutView({
 
   function renderSkeleton() {
     return (
-      <div role="status" aria-busy="true" aria-label={common("loading")} className="flex flex-col gap-4">
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label={common("loading")}
+        className="flex flex-col gap-4"
+      >
         <Skeleton className="h-9 w-64" />
         <Skeleton className="h-44 w-full rounded-xl" />
         <Skeleton className="h-64 w-full rounded-xl" />
@@ -682,57 +1038,91 @@ export function CheckoutView({
     );
   }
 
-  return (
-    <div className="min-h-screen bg-page text-text">
-      <StudentHeader account={account} />
+  function findUnavailableProductDisplay(): { code: string; name: string } | null {
+    const targetCode =
+      unavailableLineCode ??
+      activeQuote?.lines.find((line) => line.status === "UNAVAILABLE")?.code ??
+      null;
+    if (!targetCode) return null;
+    const matched = activeQuote?.lines.find(
+      (line) => normalizeCode(line.code) === normalizeCode(targetCode),
+    );
+    return {
+      code: matched?.code ?? targetCode,
+      name: matched?.productName?.trim() || matched?.code || targetCode,
+    };
+  }
 
-      <main className={cn(studentContainer, "flex flex-col gap-6 py-8")}>
-        <div className="flex flex-wrap items-center gap-3 text-body">
-          <Link
-            href={`/exams/${encodeURIComponent(code)}`}
-            className={cn(
-              "inline-flex min-h-11 items-center gap-1.5 rounded-sm font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:text-text motion-reduce:transition-none",
-              focusRing,
-            )}
-          >
-            <ArrowLeft aria-hidden className="size-4" />
-            {isBundle || (effectiveLookup?.status === "unavailable" && !product)
-              ? bundleT("checkout.backToBundle")
-              : t("backToExam")}
-          </Link>
+  function renderMainContent() {
+    if (sessionQuery.isLoading || isSessionUnauthorized) {
+      return renderSkeleton();
+    }
+
+    if (sessionQuery.isError && !liveSession) {
+      return (
+        <EmptyState
+          headingLevel={1}
+          icon={<TriangleAlert />}
+          title={t("loadError.title")}
+          description={t("loadError.description")}
+          action={
+            <Button type="button" variant="secondary" onClick={() => void sessionQuery.refetch()}>
+              {common("retry")}
+            </Button>
+          }
+        />
+      );
+    }
+
+    if (!liveSession) {
+      return renderSkeleton();
+    }
+
+    if (liveSession.access !== "EXAM") {
+      return (
+        <EmptyState
+          headingLevel={1}
+          icon={<TriangleAlert />}
+          title={t("account.adminBlockedTitle")}
+          description={t("account.adminBlockedDescription")}
+          action={
+            <Button asChild variant="primary">
+              <a href={adminUrl()}>{t("account.adminBlockedCta")}</a>
+            </Button>
+          }
+        />
+      );
+    }
+
+    if (isCartMode && requestLines.length === 0) {
+      return (
+        <div className="rounded-xl border border-border bg-surface p-6">
+          <EmptyState
+            headingLevel={1}
+            icon={<ShoppingCart />}
+            title={cartT("emptyTitle")}
+            description={cartT("emptyDescription")}
+            action={
+              <div className="flex flex-wrap justify-center gap-3">
+                <Button asChild variant="primary">
+                  <Link href="/exams">{t("backToCatalog")}</Link>
+                </Button>
+                <Button asChild variant="secondary">
+                  <Link href="/cart">{cartT("goToCart")}</Link>
+                </Button>
+              </div>
+            }
+          />
         </div>
+      );
+    }
 
-        {sessionQuery.isLoading || isSessionUnauthorized ? (
-          renderSkeleton()
-        ) : sessionQuery.isError && !liveSession ? (
-          <EmptyState
-            headingLevel={1}
-            icon={<TriangleAlert />}
-            title={t("loadError.title")}
-            description={t("loadError.description")}
-            action={
-              <Button type="button" variant="secondary" onClick={() => void sessionQuery.refetch()}>
-                {common("retry")}
-              </Button>
-            }
-          />
-        ) : !liveSession ? (
-          renderSkeleton()
-        ) : liveSession.access !== "EXAM" ? (
-          <EmptyState
-            headingLevel={1}
-            icon={<TriangleAlert />}
-            title={t("account.adminBlockedTitle")}
-            description={t("account.adminBlockedDescription")}
-            action={
-              <Button asChild variant="primary">
-                <a href={adminUrl()}>{t("account.adminBlockedCta")}</a>
-              </Button>
-            }
-          />
-        ) : !effectiveLookup && productQuery.isLoading ? (
-          renderSkeleton()
-        ) : effectiveLookup?.status === "notFound" ? (
+    if (!isCartMode) {
+      if (!effectiveLookup && productQuery.isLoading) {
+        return renderSkeleton();
+      }
+      if (effectiveLookup?.status === "notFound") {
+        return (
           <EmptyState
             headingLevel={1}
             icon={<TriangleAlert />}
@@ -744,7 +1134,10 @@ export function CheckoutView({
               </Button>
             }
           />
-        ) : effectiveLookup?.status === "gone" ? (
+        );
+      }
+      if (effectiveLookup?.status === "gone") {
+        return (
           <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
             <div
               aria-hidden
@@ -763,7 +1156,10 @@ export function CheckoutView({
               <ListReturnLink listPath="/exams">{t("backToCatalog")}</ListReturnLink>
             </Button>
           </div>
-        ) : effectiveLookup?.status === "unavailable" && !product ? (
+        );
+      }
+      if (effectiveLookup?.status === "unavailable" && !product) {
+        return (
           <div
             role="alert"
             className="flex flex-col items-center gap-4 rounded-xl border border-warning bg-warning-bg px-6 py-10 text-center"
@@ -774,18 +1170,25 @@ export function CheckoutView({
             >
               <TriangleAlert />
             </span>
-            <h1 className="text-title font-semibold text-warning">{bundleT("checkout.unavailableTitle")}</h1>
+            <h1 className="text-title font-semibold text-warning">
+              {bundleT("checkout.unavailableTitle")}
+            </h1>
             <p className="max-w-md text-body text-text">{bundleT("detail.unavailableBody")}</p>
             <div className="flex flex-wrap justify-center gap-3">
               <Button asChild variant="secondary">
-                <Link href={`/exams/${encodeURIComponent(code)}`}>{bundleT("checkout.unavailableActionBack")}</Link>
+                <Link href={`/exams/${encodeURIComponent(buyNowCode)}`}>
+                  {bundleT("checkout.unavailableActionBack")}
+                </Link>
               </Button>
               <Button asChild variant="primary">
                 <ListReturnLink listPath="/exams">{t("backToCatalog")}</ListReturnLink>
               </Button>
             </div>
           </div>
-        ) : !product ? (
+        );
+      }
+      if (!product) {
+        return (
           <EmptyState
             headingLevel={1}
             icon={<TriangleAlert />}
@@ -797,128 +1200,280 @@ export function CheckoutView({
               </Button>
             }
           />
-        ) : (
-          <div className="motion-safe:animate-content-in flex flex-col gap-6">
-            <header className="flex flex-col gap-1.5">
-              <h1 className="text-h2 font-bold tracking-tight text-text">{t("heading")}</h1>
-              <p className="text-body text-text-secondary">
-                {isBundle ? bundleT("checkout.subtitle") : t("subtitle")}
-              </p>
-            </header>
+        );
+      }
+    }
 
-            {isProductUnavailable && (
+    const unavailableInfo = findUnavailableProductDisplay();
+    const buyNowLinePriceChange =
+      !isCartMode && buyNowCode
+        ? priceChangeState?.changedLines.get(normalizeCode(buyNowCode))
+        : undefined;
+
+    return (
+      <div className="motion-safe:animate-content-in flex flex-col gap-6">
+        <header className="flex flex-col gap-1.5">
+          <h1 className="text-h2 font-bold tracking-tight text-text">{t("heading")}</h1>
+          <p className="text-body text-text-secondary">
+            {isCartMode
+              ? cartT("subtitle")
+              : isBundle
+                ? bundleT("checkout.subtitle")
+                : t("subtitle")}
+          </p>
+        </header>
+
+        {isCartMode && discontinuedLine && (
+          <section
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-danger/30 bg-danger-bg p-5"
+          >
+            <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
+              <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-danger" />
+              <div className="flex flex-col gap-1">
+                <h2 className="text-title font-semibold text-danger">
+                  {cartT("discontinued.bannerTitle")}
+                </h2>
+                <p className="text-body text-text-secondary">
+                  {cartT("discontinued.bannerDescription", {
+                    name: discontinuedLine.name,
+                    code: discontinuedLine.code,
+                  })}
+                </p>
+              </div>
+            </div>
+            <Button asChild variant="secondary" className="shrink-0">
+              <Link href="/cart">{cartT("backToCart")}</Link>
+            </Button>
+          </section>
+        )}
+
+        {isCartMode && !discontinuedLine && (hasQuoteUnavailable || unavailableLineCode !== null) && (
+          <section
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-danger/30 bg-danger-bg p-5"
+          >
+            <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
+              <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-danger" />
+              <div className="flex flex-col gap-1">
+                <h2 className="text-title font-semibold text-danger">
+                  {cartT("unavailable.bannerTitle")}
+                </h2>
+                <p className="text-body text-text-secondary">
+                  {unavailableInfo
+                    ? cartT("unavailable.bannerDescriptionWithProduct", {
+                        name: unavailableInfo.name,
+                        code: unavailableInfo.code,
+                      })
+                    : cartT("unavailable.bannerDescription")}
+                </p>
+              </div>
+            </div>
+            <Button asChild variant="secondary" className="shrink-0">
+              <Link href="/cart">{cartT("backToCart")}</Link>
+            </Button>
+          </section>
+        )}
+
+        {!isCartMode && isBuyNowUnavailable && (
+          <section
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-warning bg-warning-bg p-5 text-body text-text"
+          >
+            <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
+              <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-warning" />
+              <div className="flex flex-col gap-1">
+                <h2 className="text-title font-semibold text-warning">
+                  {bundleT("checkout.unavailableTitle")}
+                </h2>
+                <p className="text-body text-text">
+                  {unavailableLineCode
+                    ? cartT("unavailable.bannerDescriptionWithProduct", {
+                        name: product?.name ?? unavailableLineCode,
+                        code: unavailableLineCode,
+                      })
+                    : bundleT("checkout.unavailableBody")}
+                </p>
+              </div>
+            </div>
+            <Button asChild variant="secondary" className="shrink-0">
+              <Link href={`/exams/${encodeURIComponent(buyNowCode)}`}>
+                {bundleT("checkout.unavailableActionBack")}
+              </Link>
+            </Button>
+          </section>
+        )}
+
+        {accountChanged && (
+          <section
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-danger/30 bg-danger-bg p-5"
+          >
+            <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
+              <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-danger" />
+              <div className="flex flex-col gap-1">
+                <h2 className="text-title font-semibold text-danger">
+                  {t("account.changedTitle")}
+                </h2>
+                <p className="text-body text-text-secondary">
+                  {t("account.changedDescription", {
+                    previous: accountChanged.previousUsername,
+                    current: accountChanged.current.username,
+                  })}
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => void handleAcknowledgeNewAccount()}
+              className="h-auto min-h-11 max-w-full py-2.5 text-center whitespace-normal wrap-anywhere"
+            >
+              {t("account.continueAsCurrent", { username: accountChanged.current.username })}
+            </Button>
+          </section>
+        )}
+
+        {isPriceChangePending && activeQuote && (
+          <section
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-warning bg-warning-bg p-5"
+          >
+            <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
+              <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-warning" />
+              <div className="flex flex-col gap-1">
+                <h2 className="text-title font-semibold text-warning">
+                  {cartT("priceChanged.title")}
+                </h2>
+                <p className="text-body text-text-secondary">
+                  {cartT("priceChanged.description")}
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={handleAcceptNewPrice}
+              className="shrink-0"
+            >
+              {cartT("priceChanged.accept")}
+            </Button>
+          </section>
+        )}
+
+        {renderAccessBanner()}
+
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+          <div className="flex min-w-0 flex-col gap-5">
+            {displaySession && (
               <section
-                role="alert"
-                className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-warning bg-warning-bg p-5 text-body text-text"
+                aria-labelledby="checkout-account-heading"
+                className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-5"
               >
-                <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
-                  <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-warning" />
-                  <div className="flex flex-col gap-1">
-                    <h2 className="text-title font-semibold text-warning">{bundleT("checkout.unavailableTitle")}</h2>
-                    <p className="text-body text-text">{bundleT("checkout.unavailableBody")}</p>
-                  </div>
-                </div>
-                <Button asChild variant="secondary" className="shrink-0">
-                  <Link href={`/exams/${encodeURIComponent(code)}`}>{bundleT("checkout.unavailableActionBack")}</Link>
-                </Button>
-              </section>
-            )}
-
-            {accountChanged && (
-              <section
-                role="alert"
-                className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-danger/30 bg-danger-bg p-5"
-              >
-                <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
-                  <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-danger" />
-                  <div className="flex flex-col gap-1">
-                    <h2 className="text-title font-semibold text-danger">{t("account.changedTitle")}</h2>
-                    <p className="text-body text-text-secondary">
-                      {t("account.changedDescription", {
-                        previous: accountChanged.previousUsername,
-                        current: accountChanged.current.username,
-                      })}
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={() => void handleAcknowledgeNewAccount()}
-                  className="h-auto min-h-11 max-w-full py-2.5 text-center whitespace-normal wrap-anywhere"
-                >
-                  {t("account.continueAsCurrent", { username: accountChanged.current.username })}
-                </Button>
-              </section>
-            )}
-
-            {showPriceChangedBanner && activeQuote && (
-              <section
-                role="status"
-                className="flex items-start gap-3 rounded-xl border border-warning bg-warning-bg p-4"
-              >
-                <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-warning" />
-                <div className="flex flex-col gap-1">
-                  <h2 className="text-label font-semibold text-warning">{t("priceChanged.title")}</h2>
-                  <p className="text-body text-text-secondary">
-                    {displaySeenPrice !== undefined && displaySeenPrice !== activeQuote.finalPrice
-                      ? t("priceChanged.descriptionWithSeen", {
-                          latest: storefront("price", { amount: activeQuote.finalPrice }),
-                          seen: storefront("price", { amount: displaySeenPrice }),
-                        })
-                      : t("priceChanged.description", {
-                          latest: storefront("price", { amount: activeQuote.finalPrice }),
-                        })}
-                  </p>
-                </div>
-              </section>
-            )}
-
-            {renderAccessBanner()}
-
-            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-              <div className="flex flex-col gap-5">
-                {displaySession && (
-                  <section
-                    aria-labelledby="checkout-account-heading"
-                    className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-5"
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2
+                    id="checkout-account-heading"
+                    className="inline-flex items-center gap-2 text-title font-semibold text-text"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2
-                        id="checkout-account-heading"
-                        className="inline-flex items-center gap-2 text-title font-semibold text-text"
-                      >
-                        <UserCheck aria-hidden className="size-4 text-primary-text" />
-                        {t("account.title")}
-                      </h2>
-                      <Link
-                        href={withCallbackUrl("/login", currentCheckoutPath)}
-                        className={cn(
-                          "inline-flex items-center rounded-sm text-caption font-semibold text-primary-text hover:underline",
-                          focusRing,
-                          coarseTextHitArea,
-                        )}
-                      >
-                        {t("account.switchAccount")}
-                      </Link>
-                    </div>
-                    <div className="flex flex-col gap-0.5 rounded-lg bg-page px-3.5 py-2.5">
-                      <span className="font-semibold text-text">
-                        {displaySession.fullName?.trim() || displaySession.username}
-                      </span>
-                      <span className="text-caption text-text-secondary">{displaySession.username}</span>
-                    </div>
-                    <p className="text-body text-text-secondary">
-                      {isBundle
-                        ? bundleT("checkout.grantNotice", {
-                            count: bundleItems.length,
-                            username: displaySession.username,
-                          })
-                        : t("account.grantNotice", { username: displaySession.username })}
-                    </p>
-                  </section>
-                )}
+                    <UserCheck aria-hidden className="size-4 text-primary-text" />
+                    {t("account.title")}
+                  </h2>
+                  <Link
+                    href={withCallbackUrl("/login", currentCheckoutPath)}
+                    className={cn(
+                      "inline-flex items-center rounded-sm text-caption font-semibold text-primary-text hover:underline",
+                      focusRing,
+                      coarseTextHitArea,
+                    )}
+                  >
+                    {t("account.switchAccount")}
+                  </Link>
+                </div>
+                <div className="flex flex-col gap-0.5 rounded-lg bg-page px-3.5 py-2.5">
+                  <span className="font-semibold text-text">
+                    {displaySession.fullName?.trim() || displaySession.username}
+                  </span>
+                  <span className="text-caption text-text-secondary">
+                    {displaySession.username}
+                  </span>
+                </div>
+                <p className="text-body text-text-secondary">
+                  {isCartMode
+                    ? cartT("grantNotice", { username: displaySession.username })
+                    : isBundle
+                      ? bundleT("checkout.grantNotice", {
+                          count: bundleItems.length,
+                          username: displaySession.username,
+                        })
+                      : t("account.grantNotice", { username: displaySession.username })}
+                </p>
+              </section>
+            )}
 
+            {isCartMode ? (
+              <section
+                aria-labelledby="checkout-cart-lines-heading"
+                className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2
+                    id="checkout-cart-lines-heading"
+                    className="text-h3 font-bold text-text tabular-nums"
+                  >
+                    {cartT("sectionTitle", {
+                      lines: requestLines.length,
+                      units: totalUnits,
+                    })}
+                  </h2>
+                </div>
+
+                {baseQuoteQuery.isLoading && !activeQuote ? (
+                  <div
+                    role="status"
+                    aria-busy="true"
+                    aria-label={common("loading")}
+                    className="flex flex-col gap-3"
+                  >
+                    <Skeleton className="h-24 w-full rounded-xl" />
+                    <Skeleton className="h-24 w-full rounded-xl" />
+                  </div>
+                ) : baseQuoteQuery.isError && !activeQuote ? (
+                  <div role="alert" className="flex flex-col items-start gap-3">
+                    <p className="text-body text-danger">{t("loadError.description")}</p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => void baseQuoteQuery.refetch()}
+                    >
+                      {common("retry")}
+                    </Button>
+                  </div>
+                ) : activeQuote ? (
+                  <ul role="list" className="flex flex-col gap-3">
+                    {activeQuote.lines.map((line) => {
+                      const key = normalizeCode(line.code);
+                      const isLineDiscontinued = Boolean(
+                        discontinuedLine && normalizeCode(discontinuedLine.code) === key,
+                      );
+                      const isLineUnavailable =
+                        line.status === "UNAVAILABLE" || unavailableCodesSet.has(key);
+                      return (
+                        <CheckoutLineCard
+                          key={`${line.position}-${line.code}`}
+                          line={line}
+                          priceChange={priceChangeState?.changedLines.get(key)}
+                          isDiscontinued={isLineDiscontinued}
+                          isUnavailable={isLineUnavailable}
+                          formatPrice={formatPrice}
+                        />
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </section>
+            ) : (
+              product && (
                 <section
                   aria-labelledby="checkout-product-heading"
                   className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5"
@@ -928,25 +1483,89 @@ export function CheckoutView({
                       {pickName(product.examKind, locale) || product.examKind.code}
                     </span>
                     <FormatChip format={product.format} scopeLabel={product.scopeLabel} />
-                    {isBundle && <Badge>{bundleT("detail.examCountValue", { count: bundleItems.length })}</Badge>}
+                    {isBundle && (
+                      <Badge>{bundleT("detail.examCountValue", { count: bundleItems.length })}</Badge>
+                    )}
                     {product.buildMode === REVIEW_BUILD_MODE && (
                       <span className="inline-flex min-h-6 items-center rounded-full bg-info-bg px-2.5 py-0.5 text-caption font-semibold text-info">
                         {storefront("review")}
                       </span>
                     )}
                     <StatusChip tone="neutral" className="ml-auto">
-                      {t("product.version", { version: activeQuote?.versionNo ?? product.versionNo })}
+                      {t("product.version", {
+                        version: buyNowQuoteLine?.versionNo ?? product.versionNo,
+                      })}
                     </StatusChip>
                   </div>
 
-                  <div className="flex flex-col gap-1">
-                    <span className="text-caption font-medium text-text-muted">
-                      {isBundle ? bundleT("checkout.sectionTitle") : t("product.sectionTitle")}
-                    </span>
-                    <h2 id="checkout-product-heading" data-exam-content className="text-h3 font-bold text-text">
-                      {isProductVersionPending && activeQuote?.productName ? activeQuote.productName : product.name}
-                    </h2>
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="text-caption font-medium text-text-muted">
+                        {isBundle ? bundleT("checkout.sectionTitle") : t("product.sectionTitle")}
+                      </span>
+                      <h2
+                        id="checkout-product-heading"
+                        data-exam-content
+                        className="text-h3 font-bold text-text wrap-break-word"
+                      >
+                        {isProductVersionPending && buyNowQuoteLine?.productName
+                          ? buyNowQuoteLine.productName
+                          : product.name}
+                      </h2>
+                    </div>
+
+                    <div className="flex flex-col items-start gap-1 sm:items-end">
+                      <span className="text-caption font-medium text-text-muted">
+                        {cartT("quantity")}
+                      </span>
+                      <QuantityStepper
+                        value={buyNowQuantity}
+                        min={CART_MIN_QUANTITY}
+                        max={CART_MAX_QUANTITY}
+                        disabled={submitting || isBuyNowUnavailable || Boolean(accountChanged)}
+                        label={cartT("quantityLabel", { name: product.name })}
+                        decrementLabel={cartT("decreaseQuantity", { name: product.name })}
+                        incrementLabel={cartT("increaseQuantity", { name: product.name })}
+                        onChange={(nextQuantity) => setBuyNowQuantity(nextQuantity)}
+                        className={STEPPER_TOUCH_INPUT_CLASS}
+                      />
+                    </div>
                   </div>
+
+                  {buyNowQuoteLine && buyNowQuoteLine.groups.length > 0 && (
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-field-label text-text-secondary tabular-nums">
+                      {buyNowQuoteLine.groups.map((group, idx) => (
+                        <span
+                          key={`${group.promotionId ?? "base"}-${group.priceAfterPromotionVnd}-${idx}`}
+                          className="inline-flex flex-wrap items-baseline gap-1.5"
+                        >
+                          <span className="font-medium text-text">
+                            {cartT("unitGroup", {
+                              count: group.count,
+                              price: formatPrice(group.priceAfterPromotionVnd),
+                            })}
+                          </span>
+                          {group.listPriceVnd > group.priceAfterPromotionVnd && (
+                            <s className="text-caption text-text-muted">
+                              {storefront("price", { amount: group.listPriceVnd })}
+                            </s>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {buyNowLinePriceChange && (
+                    <div className="flex flex-wrap items-center gap-2 text-caption font-medium text-warning tabular-nums">
+                      <StatusChip tone="warning">{cartT("priceChanged.badge")}</StatusChip>
+                      <span>
+                        {cartT("priceChanged.lineDiff", {
+                          oldPrice: formatPrice(buyNowLinePriceChange.previousTotalVnd),
+                          newPrice: formatPrice(buyNowLinePriceChange.currentTotalVnd),
+                        })}
+                      </span>
+                    </div>
+                  )}
 
                   {isProductVersionLoading ? (
                     <div
@@ -955,7 +1574,9 @@ export function CheckoutView({
                       className="flex flex-col gap-3 border-t border-border pt-3"
                     >
                       <p className="text-caption text-text-secondary">
-                        {t("product.updatingVersion", { version: activeQuote?.versionNo ?? product.versionNo })}
+                        {t("product.updatingVersion", {
+                          version: buyNowQuoteLine?.versionNo ?? product.versionNo,
+                        })}
                       </p>
                       <Skeleton className="h-4 w-48" />
                       <Skeleton className="h-4 w-64" />
@@ -967,11 +1588,14 @@ export function CheckoutView({
                       className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger-bg p-4"
                     >
                       <div className="flex min-w-0 flex-1 basis-56 items-start gap-2.5">
-                        <TriangleAlert aria-hidden className="mt-0.5 size-4.5 shrink-0 text-danger" />
+                        <TriangleAlert
+                          aria-hidden
+                          className="mt-0.5 size-4.5 shrink-0 text-danger"
+                        />
                         <div className="flex flex-col gap-0.5">
                           <p className="text-label font-semibold text-danger">
                             {t("product.versionLoadErrorTitle", {
-                              version: activeQuote?.versionNo ?? product.versionNo,
+                              version: buyNowQuoteLine?.versionNo ?? product.versionNo,
                             })}
                           </p>
                           <p className="text-caption text-text-secondary">
@@ -979,7 +1603,12 @@ export function CheckoutView({
                           </p>
                         </div>
                       </div>
-                      <Button type="button" variant="secondary" size="sm" onClick={handleRetryProductVersion}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={handleRetryProductVersion}
+                      >
                         {common("retry")}
                       </Button>
                     </div>
@@ -987,10 +1616,10 @@ export function CheckoutView({
                     <>
                       {isBundle ? (
                         <div className="flex flex-col gap-3">
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-text-secondary">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-text-secondary tabular-nums">
                             <span>
                               {bundleT("detail.attemptsPerExam", {
-                                count: activeQuote?.attemptsGranted ?? product.attemptsGranted,
+                                count: buyNowQuoteLine?.attemptsPerUnit ?? product.attemptsGranted,
                               })}
                             </span>
                             {rangeText(product.questionCount, locale) && (
@@ -1017,16 +1646,24 @@ export function CheckoutView({
                               className="m-0 flex list-none flex-col divide-y divide-border rounded-lg border border-border p-0"
                             >
                               {bundleItems.map((item) => {
-                                const subjectLabel = item.subjectName ? pickName(item.subjectName, locale) : "";
+                                const subjectLabel = item.subjectName
+                                  ? pickName(item.subjectName, locale)
+                                  : "";
                                 const q = rangeText(item.questionCount, locale);
                                 const d = rangeText(item.durationMinutes, locale);
                                 const p = scoreRangeText(item.maxPoints, locale);
                                 const existing = accessByExamCode.get(item.code);
 
                                 return (
-                                  <li key={item.examId || item.code} className="flex flex-col gap-1.5 px-3.5 py-3">
+                                  <li
+                                    key={item.examId || item.code}
+                                    className="flex flex-col gap-1.5 px-3.5 py-3"
+                                  >
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      <span data-exam-content className="font-semibold wrap-break-word text-text">
+                                      <span
+                                        data-exam-content
+                                        className="font-semibold wrap-break-word text-text"
+                                      >
                                         {item.name}
                                       </span>
                                       {item.buildMode === REVIEW_BUILD_MODE && (
@@ -1071,14 +1708,18 @@ export function CheckoutView({
                                         <dt className="sr-only">{detailRights("attempts")}</dt>
                                         <dd className="m-0 font-medium text-text">
                                           {storefront("units.attempts", {
-                                            count: activeQuote?.attemptsGranted ?? item.attemptsGranted,
+                                            count:
+                                              (buyNowQuoteLine?.attemptsPerUnit ??
+                                                item.attemptsGranted) * buyNowQuantity,
                                           })}
                                         </dd>
                                       </div>
                                     </dl>
                                     {existing && existing.attemptsLeft > 0 && (
                                       <p className="text-caption font-medium text-primary-text">
-                                        {storefront("access.attemptsLeft", { count: existing.attemptsLeft })}
+                                        {storefront("access.attemptsLeft", {
+                                          count: existing.attemptsLeft,
+                                        })}
                                       </p>
                                     )}
                                   </li>
@@ -1086,13 +1727,17 @@ export function CheckoutView({
                               })}
                             </ul>
                           )}
-                          <p className="text-caption text-text-muted">{bundleT("checkout.existingNote")}</p>
+                          <p className="text-caption text-text-muted">
+                            {bundleT("checkout.existingNote")}
+                          </p>
                         </div>
                       ) : (
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-text-secondary">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-text-secondary tabular-nums">
                           <span>
                             {t("product.attemptsGranted", {
-                              count: activeQuote?.attemptsGranted ?? product.attemptsGranted,
+                              count:
+                                (buyNowQuoteLine?.attemptsPerUnit ?? product.attemptsGranted) *
+                                buyNowQuantity,
                             })}
                           </span>
                           {rangeText(product.questionCount, locale) && (
@@ -1122,181 +1767,254 @@ export function CheckoutView({
                     </>
                   )}
                 </section>
+              )
+            )}
 
-                <section
-                  aria-labelledby="checkout-refund-heading"
-                  className="flex flex-col gap-1.5 rounded-xl border border-border bg-surface p-5 text-body text-text-secondary"
-                >
-                  <h2 id="checkout-refund-heading" className="inline-flex items-center gap-2 text-label font-semibold text-text">
-                    <ShieldCheck aria-hidden className="size-4 text-primary-text" />
-                    {t("refund.title")}
-                  </h2>
-                  <p>{isBundle ? bundleT("checkout.refundBody") : t("refund.body")}</p>
-                  <p className="text-caption text-text-muted">
-                    {t("refund.supportLabel")} {supportSummary || support("pending")}
-                  </p>
-                </section>
-              </div>
-
-              <div ref={paySectionRef} className="flex flex-col gap-5">
-                {activeQuote && (
-                  <VoucherBox
-                    key={`${code}:${acknowledgedSession?.id ?? ""}:${voucherResetVersion}`}
-                    productCode={code}
-                    isBundle={isBundle}
-                    seenPrice={seenPrice}
-                    seenVersionNo={seenVersionNo}
-                    quote={activeQuote}
-                    requestQuote={requestQuote}
-                    disabled={isBlockedByChecking || isProductUnavailable || Boolean(accountChanged) || submitting}
-                    onProductGone={(gone) => setGoneProduct(gone)}
-                    onProductUnavailable={() => setBundleUnavailable(true)}
-                    onUnauthorized={async () => {
-                      const res = await sessionQuery.refetch();
-                      return res.isSuccess;
-                    }}
-                    onQuoteApplied={(nextQuote) => {
-                      setOverrideQuote(nextQuote);
-                      setSubmitError(null);
-                      idempotencyKeyRef.current = null;
-                    }}
-                  />
-                )}
-
-                <section
-                  aria-labelledby="checkout-summary-heading"
-                  className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-6 tabular-nums"
-                >
-                  <h2 id="checkout-summary-heading" className="text-h3 font-bold text-text">
-                    {t("summary.title")}
-                  </h2>
-
-                  {isProductUnavailable && !activeQuote ? (
-                    <>
-                      <dl className="flex flex-col gap-2.5 text-body">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <dt className="text-text-secondary">{t("summary.listPrice")}</dt>
-                          <dd className="font-medium text-text">
-                            {storefront("price", { amount: product.listPrice })}
-                          </dd>
-                        </div>
-                        <div className="mt-1 flex items-baseline justify-between gap-2 border-t border-border pt-3">
-                          <dt className="font-semibold text-text">{t("summary.totalDue")}</dt>
-                          <dd className="text-h3 font-bold text-primary-text">
-                            {storefront("price", { amount: product.price })}
-                          </dd>
-                        </div>
-                      </dl>
-                      <Button
-                        id="checkout-buy-button"
-                        ref={payButtonRef}
-                        type="button"
-                        variant="primary"
-                        size="lg"
-                        disabled
-                        className="w-full"
-                      >
-                        {t("summary.ctaVnpay")}
-                      </Button>
-                    </>
-                  ) : baseQuoteQuery.isLoading && !activeQuote ? (
-                    <div role="status" aria-busy="true" aria-label={common("loading")} className="flex flex-col gap-3">
-                      <Skeleton className="h-5 w-full" />
-                      <Skeleton className="h-5 w-3/4" />
-                      <Skeleton className="h-11 w-full rounded-lg" />
-                    </div>
-                  ) : baseQuoteQuery.isError && !activeQuote ? (
-                    <div className="flex flex-col gap-3">
-                      <p role="alert" className="text-body text-danger">
-                        {t("loadError.description")}
-                      </p>
-                      <Button type="button" variant="secondary" onClick={() => void baseQuoteQuery.refetch()}>
-                        {common("retry")}
-                      </Button>
-                    </div>
-                  ) : activeQuote ? (
-                    <>
-                      <dl className="flex flex-col gap-2.5 text-body">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <dt className="text-text-secondary">{t("summary.listPrice")}</dt>
-                          <dd className="font-medium text-text">
-                            {storefront("price", { amount: activeQuote.listPrice })}
-                          </dd>
-                        </div>
-
-                        {activeQuote.promotion && activeQuote.promotion.discountVnd > 0 && (
-                          <div className="flex items-baseline justify-between gap-2 text-primary-text">
-                            <dt>
-                              {activeQuote.promotion.name
-                                ? t.rich("summary.promotion", {
-                                    name: activeQuote.promotion.name,
-                                    examContent: (chunks) => <span data-exam-content>{chunks}</span>,
-                                  })
-                                : t("summary.promotionFallback")}
-                            </dt>
-                            <dd className="font-medium">
-                              -{storefront("price", { amount: activeQuote.promotion.discountVnd })}
-                            </dd>
-                          </div>
-                        )}
-
-                        {activeQuote.voucher && activeQuote.voucher.discountVnd > 0 && (
-                          <div className="flex items-baseline justify-between gap-2 text-primary-text">
-                            <dt>{t("summary.voucherDiscount", { code: activeQuote.voucher.code })}</dt>
-                            <dd className="font-medium">
-                              -{storefront("price", { amount: activeQuote.voucher.discountVnd })}
-                            </dd>
-                          </div>
-                        )}
-
-                        <div className="mt-1 flex items-baseline justify-between gap-2 border-t border-border pt-3">
-                          <dt className="font-semibold text-text">{t("summary.totalDue")}</dt>
-                          <dd className="text-h3 font-bold text-primary-text">
-                            {activeQuote.finalPrice === 0 && activeQuote.voucher
-                              ? t("summary.freeVoucher")
-                              : storefront("price", { amount: activeQuote.finalPrice })}
-                          </dd>
-                        </div>
-                      </dl>
-
-                      {submitError && (
-                        <p role="alert" className="flex items-start gap-2 text-caption font-medium text-danger">
-                          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-                          <span>{renderSubmitErrorText(submitError)}</span>
-                        </p>
-                      )}
-
-                      <Button
-                        id="checkout-buy-button"
-                        ref={payButtonRef}
-                        type="button"
-                        variant={activeQuote.finalPrice === 0 ? "exam" : "primary"}
-                        size="lg"
-                        loading={submitting || accessQuery.isLoading || isProductVersionLoading}
-                        disabled={
-                          accessUnavailable ||
-                          isBlockedByChecking ||
-                          isProductUnavailable ||
-                          isProductVersionPending ||
-                          Boolean(accountChanged) ||
-                          !acknowledgedSession
-                        }
-                        onClick={() => void handleCreateOrder()}
-                        className="w-full"
-                      >
-                        {activeQuote.finalPrice === 0
-                          ? activeQuote.voucher
-                            ? t("summary.ctaFree")
-                            : t("summary.ctaFreeNoVoucher")
-                          : t("summary.ctaVnpay")}
-                      </Button>
-                    </>
-                  ) : null}
-                </section>
-              </div>
-            </div>
+            <section
+              aria-labelledby="checkout-refund-heading"
+              className="flex flex-col gap-1.5 rounded-xl border border-border bg-surface p-5 text-body text-text-secondary"
+            >
+              <h2
+                id="checkout-refund-heading"
+                className="inline-flex items-center gap-2 text-label font-semibold text-text"
+              >
+                <ShieldCheck aria-hidden className="size-4 text-primary-text" />
+                {t("refund.title")}
+              </h2>
+              <p>
+                {isCartMode
+                  ? cartT("refundBody")
+                  : isBundle
+                    ? bundleT("checkout.refundBody")
+                    : t("refund.body")}
+              </p>
+              <p className="text-caption text-text-muted">
+                {t("refund.supportLabel")} {supportSummary || support("pending")}
+              </p>
+            </section>
           </div>
-        )}
+
+          <div ref={paySectionRef} className="flex min-w-0 flex-col gap-5">
+            {activeQuote && (
+              <VoucherBox
+                key={`${mode}:${buyNowCode}:${acknowledgedSession?.id ?? ""}:${voucherResetVersion}`}
+                lines={requestLines}
+                isBundle={isBundle}
+                quote={activeQuote}
+                requestQuote={requestQuote}
+                disabled={
+                  isBlockedByChecking ||
+                  isBuyNowUnavailable ||
+                  hasBlockedLine ||
+                  Boolean(accountChanged) ||
+                  submitting
+                }
+                onUnauthorized={async () => {
+                  const res = await sessionQuery.refetch();
+                  return res.isSuccess;
+                }}
+                onQuoteApplied={(nextQuote, meta) => {
+                  const nextVoucherCode =
+                    meta.action === "apply" && nextQuote.voucher?.state === "APPLIED"
+                      ? nextQuote.voucher.code
+                      : "";
+                  queryClient.setQueryData(
+                    [
+                      "checkout",
+                      "cart-quote",
+                      mode,
+                      acknowledgedSession?.id ?? null,
+                      linesKey,
+                      nextVoucherCode,
+                    ],
+                    nextQuote,
+                  );
+                  setOverrideQuote(nextQuote);
+                  setAppliedVoucherCode(nextVoucherCode);
+                  setPriceChangeState(null);
+                  setSubmitError(null);
+                  idempotencyKeyRef.current = null;
+                }}
+              />
+            )}
+
+            <section
+              aria-labelledby="checkout-summary-heading"
+              className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-6 tabular-nums"
+            >
+              <h2 id="checkout-summary-heading" className="text-h3 font-bold text-text">
+                {t("summary.title")}
+              </h2>
+
+              {!isCartMode && isBuyNowUnavailable && !activeQuote && product ? (
+                <>
+                  <dl className="flex flex-col gap-2.5 text-body">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-text-secondary">{t("summary.listPrice")}</dt>
+                      <dd className="font-medium text-text">
+                        {storefront("price", { amount: product.listPrice })}
+                      </dd>
+                    </div>
+                    <div className="mt-1 flex items-baseline justify-between gap-2 border-t border-border pt-3">
+                      <dt className="font-semibold text-text">{t("summary.totalDue")}</dt>
+                      <dd className="text-h3 font-bold text-primary-text">
+                        {storefront("price", { amount: product.price })}
+                      </dd>
+                    </div>
+                  </dl>
+                  <Button
+                    id="checkout-buy-button"
+                    ref={payButtonRef}
+                    type="button"
+                    variant="primary"
+                    size="lg"
+                    disabled
+                    className="w-full"
+                  >
+                    {t("summary.ctaVnpay")}
+                  </Button>
+                </>
+              ) : baseQuoteQuery.isLoading && !activeQuote ? (
+                <div
+                  role="status"
+                  aria-busy="true"
+                  aria-label={common("loading")}
+                  className="flex flex-col gap-3"
+                >
+                  <Skeleton className="h-5 w-full" />
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="h-11 w-full rounded-lg" />
+                </div>
+              ) : baseQuoteQuery.isError && !activeQuote ? (
+                <div className="flex flex-col gap-3">
+                  <p role="alert" className="text-body text-danger">
+                    {t("loadError.description")}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => void baseQuoteQuery.refetch()}
+                  >
+                    {common("retry")}
+                  </Button>
+                </div>
+              ) : activeQuote ? (
+                <>
+                  <dl className="flex flex-col gap-2.5 text-body">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-text-secondary">{t("summary.listPrice")}</dt>
+                      <dd className="font-medium text-text">
+                        {storefront("price", { amount: activeQuote.totals.listVnd })}
+                      </dd>
+                    </div>
+
+                    {activeQuote.totals.promotionVnd > 0 && (
+                      <div className="flex items-baseline justify-between gap-2 text-primary-text">
+                        <dt>
+                          {singlePromoName
+                            ? t.rich("summary.promotion", {
+                                name: singlePromoName,
+                                examContent: (chunks) => <span data-exam-content>{chunks}</span>,
+                              })
+                            : t("summary.promotionFallback")}
+                        </dt>
+                        <dd className="font-medium">
+                          -{storefront("price", { amount: activeQuote.totals.promotionVnd })}
+                        </dd>
+                      </div>
+                    )}
+
+                    {appliedVoucher && activeQuote.totals.voucherVnd > 0 && (
+                      <div className="flex items-baseline justify-between gap-2 text-primary-text">
+                        <dt>{t("summary.voucherDiscount", { code: appliedVoucher.code })}</dt>
+                        <dd className="font-medium">
+                          -{storefront("price", { amount: activeQuote.totals.voucherVnd })}
+                        </dd>
+                      </div>
+                    )}
+
+                    <div className="mt-1 flex items-baseline justify-between gap-2 border-t border-border pt-3">
+                      <dt className="font-semibold text-text">{t("summary.totalDue")}</dt>
+                      <dd className="text-h3 font-bold text-primary-text">
+                        {activeQuote.totals.amountDueVnd === 0 && appliedVoucher
+                          ? t("summary.freeVoucher")
+                          : storefront("price", { amount: activeQuote.totals.amountDueVnd })}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {submitError && (
+                    <p
+                      role="alert"
+                      className="flex items-start gap-2 text-caption font-medium text-danger"
+                    >
+                      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                      <span>{renderSubmitErrorText(submitError)}</span>
+                    </p>
+                  )}
+
+                  <Button
+                    id="checkout-buy-button"
+                    ref={payButtonRef}
+                    type="button"
+                    variant={activeQuote.totals.amountDueVnd === 0 ? "exam" : "primary"}
+                    size="lg"
+                    loading={
+                      submitting ||
+                      (!isCartMode && accessQuery.isLoading) ||
+                      isProductVersionLoading
+                    }
+                    disabled={
+                      accessUnavailable ||
+                      isBlockedByChecking ||
+                      isBuyNowUnavailable ||
+                      hasBlockedLine ||
+                      isPriceChangePending ||
+                      isProductVersionPending ||
+                      Boolean(accountChanged) ||
+                      !acknowledgedSession
+                    }
+                    onClick={() => void handleCreateOrder()}
+                    className="w-full"
+                  >
+                    {activeQuote.totals.amountDueVnd === 0
+                      ? appliedVoucher
+                        ? t("summary.ctaFree")
+                        : t("summary.ctaFreeNoVoucher")
+                      : t("summary.ctaVnpay")}
+                  </Button>
+                </>
+              ) : null}
+            </section>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-page text-text">
+      <StudentHeader account={account} />
+
+      <main className={cn(studentContainer, "flex flex-col gap-6 py-8")}>
+        <div className="flex flex-wrap items-center gap-3 text-body">
+          <Link
+            href={isCartMode ? "/cart" : `/exams/${encodeURIComponent(buyNowCode)}`}
+            className={cn(
+              "inline-flex min-h-11 items-center gap-1.5 rounded-sm font-medium text-text-secondary transition-colors duration-(--duration-fast) ease-(--ease-out) hover:text-text motion-reduce:transition-none",
+              focusRing,
+            )}
+          >
+            <ArrowLeft aria-hidden className="size-4" />
+            {isCartMode
+              ? cartT("backToCart")
+              : isBundle || (effectiveLookup?.status === "unavailable" && !product)
+                ? bundleT("checkout.backToBundle")
+                : t("backToExam")}
+          </Link>
+        </div>
+
+        {renderMainContent()}
       </main>
     </div>
   );

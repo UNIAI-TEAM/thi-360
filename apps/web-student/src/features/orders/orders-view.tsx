@@ -46,6 +46,7 @@ import {
   payMyOrder,
 } from "./api";
 import {
+  extractFirstLineName,
   focusAfterDialogUnmount,
   formatOrderSupportSummary,
   mapOrderActionError,
@@ -170,7 +171,11 @@ export function OrdersView({
 
   useRecordListReturn(ORDERS_PATH, buildOrdersHref(filter));
   const [payingCode, setPayingCode] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<{ code: OrderErrorKey; productCode: string } | null>(null);
+  const [actionError, setActionError] = useState<{
+    code: OrderErrorKey;
+    productCode: string;
+    isMultiLine: boolean;
+  } | null>(null);
   const [cancelTarget, setCancelTarget] = useState<OrderSummary | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | undefined>();
@@ -234,7 +239,11 @@ export function OrdersView({
       if (shouldResetIdempotencyKey(error)) {
         payKeyRef.current = null;
       }
-      setActionError({ code: mapOrderActionError(error), productCode: order.productCode });
+      setActionError({
+        code: mapOrderActionError(error),
+        productCode: order.productCode,
+        isMultiLine: (order.lineCount ?? 1) > 1,
+      });
       void ordersQuery.refetch();
     } finally {
       inFlightActionRef.current = false;
@@ -275,7 +284,11 @@ export function OrdersView({
         cancelKeyRef.current = null;
       }
       const errKey = mapOrderActionError(error);
-      setCancelError(t(`errors.${errKey}`));
+      setCancelError(
+        errKey === "PRODUCT_UNAVAILABLE"
+          ? t("lines.errors.PRODUCT_UNAVAILABLE")
+          : t(`errors.${errKey}`),
+      );
       void ordersQuery.refetch();
     } finally {
       inFlightActionRef.current = false;
@@ -327,15 +340,41 @@ export function OrdersView({
     return null;
   }
 
-  function renderActionErrorCta(error: { code: OrderErrorKey; productCode: string }) {
+  function formatOrderProductLabel(order: OrderSummary): string {
+    const lineCount = order.lineCount ?? 1;
+    if (lineCount > 1) {
+      const first = extractFirstLineName(order.productName, lineCount);
+      return t("lines.multiProductTitle", { first, others: lineCount - 1 });
+    }
+    return order.productName;
+  }
+
+  function formatActionErrorMessage(code: OrderErrorKey): string {
+    if (code === "PRODUCT_UNAVAILABLE") {
+      return t("lines.errors.PRODUCT_UNAVAILABLE");
+    }
+    return t(`errors.${code}`);
+  }
+
+  function renderActionErrorCta(error: {
+    code: OrderErrorKey;
+    productCode: string;
+    isMultiLine: boolean;
+  }) {
     if (error.code === "ORDER_EXPIRED" || error.code === "PAYMENT_ATTEMPTS_EXCEEDED") {
       return (
         <Button asChild variant="secondary" size="sm" className={coarseTextHitArea}>
-          <Link href={`/checkout/${encodeURIComponent(error.productCode)}`}>{t("actions.createNew")}</Link>
+          <Link href={error.isMultiLine ? "/cart" : `/checkout/${encodeURIComponent(error.productCode)}`}>
+            {t("actions.createNew")}
+          </Link>
         </Button>
       );
     }
-    if (error.code === "PRODUCT_DISCONTINUED" || error.code === "PRODUCT_NOT_FOUND") {
+    if (
+      error.code === "PRODUCT_DISCONTINUED" ||
+      error.code === "PRODUCT_NOT_FOUND" ||
+      error.code === "PRODUCT_UNAVAILABLE"
+    ) {
       return (
         <Button asChild variant="secondary" size="sm" className={coarseTextHitArea}>
           <Link href="/exams">{t("actions.toCatalog")}</Link>
@@ -425,7 +464,7 @@ export function OrdersView({
               >
                 <div className="flex min-w-0 flex-1 basis-72 items-start gap-2.5">
                   <TriangleAlert aria-hidden className="mt-0.5 size-4.5 shrink-0" />
-                  <span className="text-body">{t(`errors.${actionError.code}`)}</span>
+                  <span className="text-body">{formatActionErrorMessage(actionError.code)}</span>
                 </div>
                 {renderActionErrorCta(actionError)}
               </div>
@@ -530,14 +569,14 @@ export function OrdersView({
                                   <span className="tabular-nums">{order.code}</span>
                                 </ListCardTitleLink>
                               }
-                              caption={<span data-exam-content>{order.productName}</span>}
+                              caption={<span data-exam-content>{formatOrderProductLabel(order)}</span>}
                               status={
                                 <StatusChip tone={ORDER_STATE_TONE[order.state]}>
                                   {t(`states.${order.state}`)}
                                 </StatusChip>
                               }
                               tags={
-                                order.productType === "BUNDLE" ? (
+                                (order.lineCount ?? 1) <= 1 && order.productType === "BUNDLE" ? (
                                   <ListCardTag>{t("bundleBadge")}</ListCardTag>
                                 ) : undefined
                               }
@@ -629,13 +668,13 @@ export function OrdersView({
                               </td>
                               <td className="min-w-48 px-4 py-3.5 align-top">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  {order.productType === "BUNDLE" && (
+                                  {(order.lineCount ?? 1) <= 1 && order.productType === "BUNDLE" && (
                                     <span className="inline-flex h-6 items-center rounded-full bg-info-bg px-2.5 text-caption font-semibold text-info">
                                       {t("bundleBadge")}
                                     </span>
                                   )}
                                   <span data-exam-content className="font-medium text-text">
-                                    {order.productName}
+                                    {formatOrderProductLabel(order)}
                                   </span>
                                 </div>
                               </td>
