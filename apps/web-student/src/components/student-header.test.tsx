@@ -327,4 +327,37 @@ describe("StudentHeader", () => {
       "sm:text-label",
     );
   });
+
+  it("chuông thông báo nằm giữa nhóm giao diện/ngôn ngữ và menu tài khoản cho học viên; ẩn với khách, loading và quản trị", () => {
+    nav.pathname = "/home";
+    const studentView = renderWithProviders(<StudentHeader account={{ kind: "user", session: STUDENT }} />);
+    const banner = screen.getByRole("banner");
+    const localeBtn = within(banner).getByRole("button", { name: "Chọn ngôn ngữ" });
+    const bellBtn = within(banner).getByRole("button", { name: "Thông báo" });
+    const menuBtn = within(banner).getByRole("button", { name: "Menu tài khoản" });
+
+    expect(
+      Boolean(localeBtn.compareDocumentPosition(bellBtn) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+    expect(
+      Boolean(bellBtn.compareDocumentPosition(menuBtn) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+    studentView.unmount();
+
+    const guestView = renderWithProviders(<StudentHeader account={{ kind: "guest" }} />);
+    expect(screen.queryByRole("button", { name: /Thông báo/ })).toBeNull();
+    guestView.unmount();
+
+    const loadingView = renderWithProviders(<StudentHeader account={{ kind: "loading" }} />);
+    expect(screen.queryByRole("button", { name: /Thông báo/ })).toBeNull();
+    loadingView.unmount();
+
+    const adminView = renderWithProviders(
+      <StudentHeader
+        account={{ kind: "user", session: { ...STUDENT, access: "MANAGE", permissions: ["USER.VIEW"] } }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Thông báo/ })).toBeNull();
+    adminView.unmount();
+  });
 });

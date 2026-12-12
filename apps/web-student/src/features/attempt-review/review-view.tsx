@@ -43,6 +43,7 @@ import {
   isUuid,
   resolveAttemptDisplayScore,
 } from "@/features/attempt-result/format";
+import { PreliminaryEssayItemCard } from "@/features/attempt-result/preliminary-section";
 import { useInlineOverflow } from "@/features/attempt-result/use-inline-overflow";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
 import { ApiStatusError } from "@/lib/api/client";
@@ -143,7 +144,12 @@ function EssayCriteriaSection({
                 </th>
                 <td className="px-3.5 py-2.5 text-right font-semibold whitespace-nowrap text-text tabular-nums">
                   {criterion.points != null
-                    ? t("pointsValue", { points: formatScoreValue(criterion.points, locale) })
+                    ? criterion.max != null
+                      ? t("pointsWithMax", {
+                          points: formatScoreValue(criterion.points, locale),
+                          max: formatScoreValue(criterion.max, locale),
+                        })
+                      : t("pointsValue", { points: formatScoreValue(criterion.points, locale) })
                     : "—"}
                 </td>
                 <td className="px-3.5 py-2.5 text-text-secondary">
@@ -712,6 +718,19 @@ function LoadedReviewContent({
                   >
                     {group.children.length > 0 ? group.children : undefined}
                   </Question>
+
+                  {group.preliminary && (
+                    <PreliminaryEssayItemCard item={group.preliminary} locale={locale} />
+                  )}
+
+                  {group.childPreliminaries.map((entry) => (
+                    <PreliminaryEssayItemCard
+                      key={entry.id}
+                      item={entry.preliminary}
+                      headingLabel={t("questionLabel", { no: entry.displayNo })}
+                      locale={locale}
+                    />
+                  ))}
 
                   {group.essayFeedback?.criteria && group.essayFeedback.criteria.length > 0 && (
                     <EssayCriteriaSection feedback={group.essayFeedback} locale={locale} />

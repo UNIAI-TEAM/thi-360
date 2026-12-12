@@ -1271,6 +1271,43 @@
     "eyebrow": "Not found",
     "title": "Page not found"
   },
+  "notifications": {
+    "bellAria": "Notifications",
+    "bellAriaUnread": "Notifications ({count} unread)",
+    "emptyDescription": "Notifications for essay scores and appeal updates will appear here.",
+    "emptyTitle": "No notifications yet",
+    "errorTitle": "Unable to load notifications",
+    "fallbackExamName": "Exam",
+    "kinds": {
+      "APPEAL_APPROVED": {
+        "bodyFallback": "Your appeal for {examName} has been approved for regrading.",
+        "bodyWithItems": "Your appeal for {examName} (Questions {items}) has been approved for regrading.",
+        "title": "Appeal approved"
+      },
+      "APPEAL_REJECTED": {
+        "bodyFallback": "Your appeal for {examName} was not accepted.",
+        "bodyWithReason": "Your appeal for {examName} was not accepted: {reason}",
+        "title": "Appeal rejected"
+      },
+      "ESSAY_GRADED": {
+        "bodyFallback": "Official score is ready for {examName}.",
+        "bodyScoreOnly": "{examName} has been graded: {score}.",
+        "bodyWithScore": "{examName} has been graded: {score}/{scaleMax}.",
+        "title": "Essay graded"
+      },
+      "ESSAY_REGRADED": {
+        "appealTitle": "Appeal result ready",
+        "bodyFallback": "Updated score is ready for {examName}.",
+        "bodyWithDiff": "{examName}: {before} → {after}.",
+        "staffTitle": "Regraded score ready"
+      },
+      "fallbackTitle": "Notification"
+    },
+    "loadMore": "Load more",
+    "loading": "Loading notifications",
+    "markAllRead": "Mark all as read",
+    "title": "Notifications"
+  },
   "orders": {
     "actions": {
       "cancel": "Cancel order",
@@ -1572,6 +1609,51 @@
       "description": "Administrator accounts cannot view student attempt results on this portal.",
       "title": "Administrator account"
     },
+    "appeal": {
+      "actionButton": "Request appeal",
+      "dialog": {
+        "cancelButton": "Cancel",
+        "currentScoreOnly": "{points} pts",
+        "currentScoreWithMax": "{points}/{max} pts",
+        "description": "Select the essay questions to review and provide your reason.",
+        "errors": {
+          "APPEAL_ITEM_INVALID": "One or more selected questions are not eligible for appeal.",
+          "APPEAL_LIMIT_REACHED": "You have reached the 3-appeal limit for this attempt.",
+          "APPEAL_WINDOW_CLOSED": "The appeal window for this attempt has closed.",
+          "REGRADE_ALREADY_OPEN": "A regrade request is already open for this attempt.",
+          "REGRADE_NOT_ALLOWED": "Appeals are not allowed for the current attempt state.",
+          "generic": "Unable to submit your appeal request. Please try again.",
+          "itemsRequired": "Please select at least one essay question.",
+          "reasonTooLong": "Appeal reason must be at most {max} characters.",
+          "reasonTooShort": "Appeal reason must be at least {min} characters."
+        },
+        "itemsLoadError": "Unable to load essay questions.",
+        "noEligibleItems": "No essay questions are eligible for appeal.",
+        "questionFallback": "Essay question {index}",
+        "questionOption": "Question {no}",
+        "reasonCounter": "{count}/{max}",
+        "reasonHint": "Enter between {min} and {max} characters.",
+        "reasonLabel": "Reason for appeal",
+        "reasonPlaceholder": "Describe the points or criteria you would like reviewed...",
+        "reminderAnonymous": "Grading is anonymous; do not include your name or email in the reason.",
+        "reminderScoreChange": "Your score may increase or decrease after regrading.",
+        "selectItemsLabel": "Select essay questions",
+        "submitButton": "Submit appeal",
+        "submitSuccess": "Appeal request submitted.",
+        "title": "Submit an appeal"
+      },
+      "remaining": "{count} remaining",
+      "sectionLabel": "Appeal status",
+      "status": {
+        "regrading": "Regrading",
+        "rejectedNoReason": "Not accepted",
+        "rejectedPrefix": "Not accepted:",
+        "resolved": "Appeal completed",
+        "resolvedWithScores": "Appeal result: {before} → {after}",
+        "submitted": "Appeal under review"
+      },
+      "windowEndsAt": "Appeals open until {deadline}"
+    },
     "attemptNo": "Attempt {count}",
     "backToHistory": "Practice history",
     "choiceOptions": {
@@ -1670,6 +1752,22 @@
       "skippedFallback": "This section was skipped and scored 0 points.",
       "skippedFaultClosed": "Section skipped because the attempt closed due to a system fault.",
       "title": "Section breakdown"
+    },
+    "preliminary": {
+      "aiBadge": "AI preliminary",
+      "criterionCol": "Criterion",
+      "criterionFallback": "Criterion {index}",
+      "criterionScoreWithMax": "{points} / {max}",
+      "disclaimer": "Official score will be available after teacher grading",
+      "itemScoreOnly": "{points} pts",
+      "itemScoreWithMax": "{points}/{max} pts",
+      "pointsCol": "Score",
+      "questionHeading": "Question {no}",
+      "reasonCol": "Reason",
+      "sectionTitle": "Preliminary essay scores",
+      "summaryLabel": "Overall feedback",
+      "totalOnly": "Preliminary total: {score}",
+      "totalWithMax": "Preliminary total: {score}/{max}"
     },
     "scopes": {
       "FULL": "FULL exam",
@@ -1777,6 +1875,7 @@
       "criterionFallback": "Criterion {index}",
       "pointsCol": "Score",
       "pointsValue": "{points} pts",
+      "pointsWithMax": "{points} / {max}",
       "title": "Criterion breakdown"
     },
     "loading": "Loading attempt review",

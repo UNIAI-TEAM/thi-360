@@ -14,6 +14,7 @@ import {
   type TrueFalseMethod,
 } from "@thi360/ui/question";
 import type {
+  AttemptPreliminaryItem,
   AttemptReviewEssayFeedback,
   AttemptReviewItem,
   AttemptReviewPart,
@@ -26,6 +27,12 @@ export interface ChildEssayFeedbackEntry {
   feedback: AttemptReviewEssayFeedback;
 }
 
+export interface ChildPreliminaryEntry {
+  id: string;
+  displayNo: number;
+  preliminary: AttemptPreliminaryItem;
+}
+
 export interface ReviewItemGroup {
   id: string;
   partId?: string;
@@ -36,12 +43,13 @@ export interface ReviewItemGroup {
   outcome: QuestionOutcome;
   question: KitQuestion;
   children: KitQuestion[];
-  /** Danh sách đầy đủ `displayNo` của mọi câu con trong câu chùm trước khi lọc `PENDING_REVIEW`. */
   blankNumbers?: number[];
   value: AnswerValue | null;
   review: QuestionReview;
   essayFeedback: AttemptReviewEssayFeedback | null;
   childEssayFeedbacks: ChildEssayFeedbackEntry[];
+  preliminary: AttemptPreliminaryItem | null;
+  childPreliminaries: ChildPreliminaryEntry[];
 }
 
 export interface MappedAttemptReview {
@@ -313,12 +321,13 @@ function buildLeafReview(
   item: AttemptReviewItem,
   studentValue: AnswerValue | null,
 ): QuestionReview {
-  const solutionHtml = item.solution ?? null;
+  const isPending = item.outcome === "PENDING_REVIEW";
+  const solutionHtml = isPending ? null : (item.solution ?? null);
   const gradingDetail = buildPartResults(item, studentValue);
 
   const review: QuestionReview = {
     outcome: item.outcome ?? null,
-    earned: item.earnedPoints ?? null,
+    earned: isPending ? null : (item.earnedPoints ?? null),
     max: item.pointsMax ?? 1,
     showAnswers: true,
     solutionHtml,
@@ -329,9 +338,9 @@ function buildLeafReview(
     const rawStudentWordCount = (item.studentAnswer as { wordCount?: number } | undefined)?.wordCount;
     const explicitWordCount = rawStudentWordCount ?? item.gradingDetail?.wordCount;
     review.essay = {
-      state: item.outcome === "PENDING_REVIEW" ? "PENDING" : "GRADED",
+      state: isPending ? "PENDING" : "GRADED",
       ...(explicitWordCount != null ? { wordCount: explicitWordCount } : {}),
-      comment: item.essayFeedback?.comment ?? null,
+      comment: isPending ? null : (item.essayFeedback?.comment ?? null),
     };
   }
 
@@ -355,9 +364,14 @@ function sortByOrdAndDisplay(a: AttemptReviewItem, b: AttemptReviewItem): number
   return (a.displayNo ?? Number.MAX_SAFE_INTEGER) - (b.displayNo ?? Number.MAX_SAFE_INTEGER);
 }
 
+function isReviewItemVisible(item: AttemptReviewItem): boolean {
+  return item.outcome !== "PENDING_REVIEW" || item.preliminary != null;
+}
+
 function deriveGroupOutcome(children: readonly AttemptReviewItem[]): QuestionOutcome {
   if (children.length === 0) return "BLANK";
   const outcomes = children.map((child) => child.outcome ?? "BLANK");
+  if (outcomes.every((outcome) => outcome === "PENDING_REVIEW")) return "PENDING_REVIEW";
   if (outcomes.every((outcome) => outcome === "CORRECT")) return "CORRECT";
   if (outcomes.every((outcome) => outcome === "BLANK")) return "BLANK";
   if (outcomes.every((outcome) => outcome === "WRONG")) return "WRONG";
@@ -394,11 +408,11 @@ export function mapAttemptReview(response: AttemptReviewResponse): MappedAttempt
       const rawChildren = (item.itemId ? rawChildrenByParent.get(item.itemId) : undefined) ?? [];
       const sortedRawChildren = [...rawChildren].sort(sortByOrdAndDisplay);
       const allBlankNumbers = sortedRawChildren.map((child, cIdx) => child.displayNo ?? cIdx + 1);
-      const visibleChildren = sortedRawChildren.filter((child) => child.outcome !== "PENDING_REVIEW");
+      const visibleChildren = sortedRawChildren.filter(isReviewItemVisible);
 
       if (
         (sortedRawChildren.length > 0 && visibleChildren.length === 0) ||
-        (sortedRawChildren.length === 0 && item.outcome === "PENDING_REVIEW")
+        (sortedRawChildren.length === 0 && !isReviewItemVisible(item))
       ) {
         continue;
       }
@@ -407,6 +421,7 @@ export function mapAttemptReview(response: AttemptReviewResponse): MappedAttempt
       const childAnswers: Record<string, AnswerValue> = {};
       const childReviews: Record<string, QuestionReview> = {};
       const childEssayFeedbacks: ChildEssayFeedbackEntry[] = [];
+      const childPreliminaries: ChildPreliminaryEntry[] = [];
 
       visibleChildren.forEach((child, cIdx) => {
         const kitChild = toKitQuestion(child, cIdx);
@@ -417,7 +432,13 @@ export function mapAttemptReview(response: AttemptReviewResponse): MappedAttempt
           childAnswers[kitChild.id] = childVal;
         }
         childReviews[kitChild.id] = childRev;
-        if (child.essayFeedback?.criteria && child.essayFeedback.criteria.length > 0) {
+        if (child.outcome === "PENDING_REVIEW" && child.preliminary) {
+          childPreliminaries.push({
+            id: kitChild.id,
+            displayNo: kitChild.displayNo,
+            preliminary: child.preliminary,
+          });
+        } else if (child.essayFeedback?.criteria && child.essayFeedback.criteria.length > 0) {
           childEssayFeedbacks.push({
             id: kitChild.id,
             displayNo: kitChild.displayNo,
@@ -444,7 +465,7 @@ export function mapAttemptReview(response: AttemptReviewResponse): MappedAttempt
         earned: item.earnedPoints ?? null,
         max: item.pointsMax ?? 1,
         showAnswers: true,
-        solutionHtml: item.solution ?? null,
+        solutionHtml: item.outcome === "PENDING_REVIEW" ? null : (item.solution ?? null),
         children: childReviews,
       };
 
@@ -466,11 +487,13 @@ export function mapAttemptReview(response: AttemptReviewResponse): MappedAttempt
         review: parentReview,
         essayFeedback: null,
         childEssayFeedbacks,
+        preliminary: null,
+        childPreliminaries,
       });
       continue;
     }
 
-    if (item.outcome === "PENDING_REVIEW") {
+    if (!isReviewItemVisible(item)) {
       continue;
     }
 
@@ -481,6 +504,7 @@ export function mapAttemptReview(response: AttemptReviewResponse): MappedAttempt
       item.questionType === "CLOZE" ? (item.body?.blanks?.length ?? 0) : 0;
     const rangeFrom = clozeBlankCount > 1 ? kitQuestion.displayNo : undefined;
     const rangeTo = clozeBlankCount > 1 ? kitQuestion.displayNo + clozeBlankCount - 1 : undefined;
+    const isPending = item.outcome === "PENDING_REVIEW";
 
     mappedItems.push({
       id: kitQuestion.id,
@@ -493,8 +517,10 @@ export function mapAttemptReview(response: AttemptReviewResponse): MappedAttempt
       children: [],
       value: studentValue,
       review: questionReview,
-      essayFeedback: item.essayFeedback ?? null,
+      essayFeedback: isPending ? null : (item.essayFeedback ?? null),
       childEssayFeedbacks: [],
+      preliminary: isPending ? (item.preliminary ?? null) : null,
+      childPreliminaries: [],
     });
   }
 
@@ -538,6 +564,8 @@ export function computePaletteSummary(items: readonly ReviewItemGroup[]) {
         break;
       case "WRONG":
         wrong += 1;
+        break;
+      case "PENDING_REVIEW":
         break;
       case "BLANK":
       default:
