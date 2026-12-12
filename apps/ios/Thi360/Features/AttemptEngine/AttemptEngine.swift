@@ -568,10 +568,16 @@ final class AttemptEngine {
         let parts = PartSelection.sortedParts(from: attempt)
         if let previous,
            let matchingPart = parts.first(where: { $0.partId == previous.partId }),
-           PartSelection.isSelectable(matchingPart.state)
+           PartSelection.isSelectable(matchingPart.state),
+           let partId = matchingPart.partId
         {
-            state.position = previous
-            positionTracker.setInitial(previous)
+            let resolvedItemId = PartSelection.resolveItemId(
+                in: matchingPart,
+                preferredItemId: previous.itemId
+            )
+            let resolved = Position(partId: partId, itemId: resolvedItemId)
+            state.position = resolved
+            positionTracker.setInitial(resolved)
             return
         }
 
@@ -1202,17 +1208,21 @@ final class AttemptEngine {
         }
 
         let activePart = resolveActivePart(in: attempt)
+        let pollingPart = resolvePollingPart(in: attempt, activePart: activePart)
         let countdown = computeCountdown(attempt: attempt, activePart: activePart)
         state.clock = countdown
 
         if isForeground && !isSessionTerminalForPolling() {
-            if let activePart, let partId = activePart.partId {
-                switch activePart.state {
+            if let pollingPart, let partId = pollingPart.partId {
+                switch pollingPart.state {
                 case .GENERATING:
                     partPolling.configure(.generating(partId: partId))
                 case .AWAITING_CHOICE:
-                    if countdown.target == .choice(partId), countdown.isExpired {
-                        let deadlineKey = "choice:\(partId):\(activePart.choiceDeadlineAt?.timeIntervalSince1970 ?? 0)"
+                    let choiceRemaining = serverClock.remaining(until: pollingPart.choiceDeadlineAt, at: clock.now)
+                    let isChoiceExpired = (countdown.target == .choice(partId) && countdown.isExpired)
+                        || (choiceRemaining != nil && (choiceRemaining ?? .seconds(1)) <= .zero)
+                    if isChoiceExpired {
+                        let deadlineKey = "choice:\(partId):\(pollingPart.choiceDeadlineAt?.timeIntervalSince1970 ?? 0)"
                         if !handledExpiredChoiceDeadlines.contains(deadlineKey) {
                             handledExpiredChoiceDeadlines.insert(deadlineKey)
                             explicitClosedReason = explicitClosedReason ?? .choiceTimeout
@@ -1243,25 +1253,53 @@ final class AttemptEngine {
         }
     }
 
+    private func resolvePollingPart(
+        in attempt: Components.Schemas.AttemptStateResponse,
+        activePart: Components.Schemas.AttemptPartStateView?
+    ) -> Components.Schemas.AttemptPartStateView? {
+        guard attempt.navigationMode == .FREE else {
+            return activePart
+        }
+        if activePart?.state == .GENERATING {
+            return activePart
+        }
+        let parts = PartSelection.sortedParts(from: attempt)
+        if let generating = parts.first(where: { $0.state == .GENERATING }) {
+            return generating
+        }
+        if let earliestAwaiting = parts
+            .filter({ $0.state == .AWAITING_CHOICE && $0.choiceDeadlineAt != nil })
+            .min(by: { ($0.choiceDeadlineAt ?? .distantFuture) < ($1.choiceDeadlineAt ?? .distantFuture) })
+        {
+            return earliestAwaiting
+        }
+        return activePart
+    }
+
     private func computeCountdown(
         attempt: Components.Schemas.AttemptStateResponse,
         activePart: Components.Schemas.AttemptPartStateView?
     ) -> Countdown {
-        if let activePart,
+        let estimatedNow = serverClock.estimatedServerNow(at: clock.now)
+        let isFreeMultiPart = attempt.navigationMode == .FREE && (attempt.parts?.count ?? 0) > 1
+        if !isFreeMultiPart,
+           let activePart,
            activePart.state == .AWAITING_CHOICE,
            let partId = activePart.partId,
            let choiceDeadlineAt = activePart.choiceDeadlineAt
         {
             return Countdown(
                 target: .choice(partId),
-                remaining: serverClock.remaining(until: choiceDeadlineAt, at: clock.now)
+                remaining: serverClock.remaining(until: choiceDeadlineAt, at: clock.now),
+                estimatedServerNow: estimatedNow
             )
         }
 
         if attempt.timing == .SHARED, let deadlineAt = attempt.deadlineAt {
             return Countdown(
                 target: .attempt,
-                remaining: serverClock.remaining(until: deadlineAt, at: clock.now)
+                remaining: serverClock.remaining(until: deadlineAt, at: clock.now),
+                estimatedServerNow: estimatedNow
             )
         }
 
@@ -1273,7 +1311,22 @@ final class AttemptEngine {
         {
             return Countdown(
                 target: .part(partId),
-                remaining: serverClock.remaining(until: deadlineAt, at: clock.now)
+                remaining: serverClock.remaining(until: deadlineAt, at: clock.now),
+                estimatedServerNow: estimatedNow
+            )
+        }
+
+        if isFreeMultiPart,
+           let awaiting = PartSelection.sortedParts(from: attempt)
+               .filter({ $0.state == .AWAITING_CHOICE && $0.partId != nil && $0.choiceDeadlineAt != nil })
+               .min(by: { ($0.choiceDeadlineAt ?? .distantFuture) < ($1.choiceDeadlineAt ?? .distantFuture) }),
+           let partId = awaiting.partId,
+           let choiceDeadlineAt = awaiting.choiceDeadlineAt
+        {
+            return Countdown(
+                target: .choice(partId),
+                remaining: serverClock.remaining(until: choiceDeadlineAt, at: clock.now),
+                estimatedServerNow: estimatedNow
             )
         }
 
@@ -1320,7 +1373,8 @@ final class AttemptEngine {
             scheduleDeadlineReload()
 
         case let .choice(partId):
-            let key = "choice:\(partId):\(activePart?.choiceDeadlineAt?.timeIntervalSince1970 ?? 0)"
+            let choicePart = attempt.parts?.first(where: { $0.partId == partId }) ?? activePart
+            let key = "choice:\(partId):\(choicePart?.choiceDeadlineAt?.timeIntervalSince1970 ?? 0)"
             if !handledExpiredChoiceDeadlines.contains(key) {
                 handledExpiredChoiceDeadlines.insert(key)
                 explicitClosedReason = explicitClosedReason ?? .choiceTimeout

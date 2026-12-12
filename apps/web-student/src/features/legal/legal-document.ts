@@ -39,6 +39,15 @@ export interface LegalDocument {
   readonly blocks: readonly LegalBlock[];
 }
 
+/** Phần LegalDocumentPage cần để hiển thị: văn bản pháp lý và các trang thông tin dùng chung khung này. */
+export type LegalPageDocument = Pick<LegalDocument, "title" | "status" | "effectiveDate" | "note" | "blocks">;
+
+/** Neo của tiêu đề có số mục ("1.4. Giá..." -> "muc-1-4"), để link nhảy thẳng tới mục; tiêu đề không số thì không có neo. */
+export function legalHeadingAnchor(text: string): string | undefined {
+  const match = /^(\d+(?:\.\d+)*)\.\s/.exec(text);
+  return match ? `muc-${match[1]!.replaceAll(".", "-")}` : undefined;
+}
+
 export const ENGLISH_LEGAL_TRANSLATION_NOTE =
   "This English version is a translation. If it differs from the Vietnamese version, the Vietnamese version prevails.";
 

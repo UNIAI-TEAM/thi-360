@@ -1,32 +1,32 @@
 {
   "WEB": {
     "channel": "WEB",
-    "version": "privacy-2026-12-10",
-    "effectiveAt": "2026-12-09T17:00:00Z",
-    "viSha256": "880369ae54853bdf657ca0a0720ccaba197356eec6716b53bcb037310a324cdf",
-    "enSha256": "98dab24e0dbfa7355e42ddcb0a08173c019b832e3e0e83437ab4b84091114256",
+    "version": "privacy-2026-12-12",
+    "effectiveAt": "2026-12-11T17:00:00Z",
+    "viSha256": "16faaebf887abe9a261342faaf6103f0b6ad1516a0ec4d10c08c32181cba46b2",
+    "enSha256": "f1d4b7953ee466d8a90d3411a75c1dfb7b77bd1859d643b52a89c6bb047d1318",
     "operationsApproval": "hsa-operations-2026-12-10",
-    "privacyApproval": "hsa-privacy-2026-12-10",
-    "publicationRef": "thi360.vn/legal/privacy/2026-12-10"
+    "privacyApproval": "hsa-privacy-2026-12-12",
+    "publicationRef": "thi360.vn/legal/privacy/2026-12-12"
   },
   "ANDROID": {
     "channel": "ANDROID",
-    "version": "privacy-2026-12-10",
-    "effectiveAt": "2026-12-09T17:00:00Z",
-    "viSha256": "880369ae54853bdf657ca0a0720ccaba197356eec6716b53bcb037310a324cdf",
-    "enSha256": "98dab24e0dbfa7355e42ddcb0a08173c019b832e3e0e83437ab4b84091114256",
+    "version": "privacy-2026-12-12",
+    "effectiveAt": "2026-12-11T17:00:00Z",
+    "viSha256": "16faaebf887abe9a261342faaf6103f0b6ad1516a0ec4d10c08c32181cba46b2",
+    "enSha256": "f1d4b7953ee466d8a90d3411a75c1dfb7b77bd1859d643b52a89c6bb047d1318",
     "operationsApproval": "hsa-operations-2026-12-10",
-    "privacyApproval": "hsa-privacy-2026-12-10",
-    "publicationRef": "thi360.vn/legal/privacy/2026-12-10"
+    "privacyApproval": "hsa-privacy-2026-12-12",
+    "publicationRef": "thi360.vn/legal/privacy/2026-12-12"
   },
   "IOS": {
     "channel": "IOS",
-    "version": "privacy-2026-12-10",
-    "effectiveAt": "2026-12-09T17:00:00Z",
-    "viSha256": "880369ae54853bdf657ca0a0720ccaba197356eec6716b53bcb037310a324cdf",
-    "enSha256": "98dab24e0dbfa7355e42ddcb0a08173c019b832e3e0e83437ab4b84091114256",
+    "version": "privacy-2026-12-12",
+    "effectiveAt": "2026-12-11T17:00:00Z",
+    "viSha256": "16faaebf887abe9a261342faaf6103f0b6ad1516a0ec4d10c08c32181cba46b2",
+    "enSha256": "f1d4b7953ee466d8a90d3411a75c1dfb7b77bd1859d643b52a89c6bb047d1318",
     "operationsApproval": "hsa-operations-2026-12-10",
-    "privacyApproval": "hsa-privacy-2026-12-10",
-    "publicationRef": "thi360.vn/legal/privacy/2026-12-10"
+    "privacyApproval": "hsa-privacy-2026-12-12",
+    "publicationRef": "thi360.vn/legal/privacy/2026-12-12"
   }
 }

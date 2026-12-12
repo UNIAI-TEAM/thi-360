@@ -8,7 +8,7 @@ import { PublicFooter } from "./public-footer";
 import styles from "./public-footer.module.css";
 
 describe("PublicFooter", () => {
-  it("renders web logo, company details, 4 columns, legal links and copyright bar in Vietnamese without dead social links", () => {
+  it("renders web logo, company details, info and policy columns, legal links and copyright bar in Vietnamese without dead social links", () => {
     renderWithProviders(<PublicFooter variant="landing" />);
 
     expect(screen.getByRole("img", { name: "Thi360" })).toHaveAttribute("viewBox", "0 0 1946 490");
@@ -20,7 +20,8 @@ describe("PublicFooter", () => {
     );
     expect(screen.getByRole("link", { name: "0988.371.194" })).toHaveAttribute("href", "tel:0988371194");
 
-    expect(screen.getByRole("heading", { name: "DANH MỤC" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "DANH MỤC" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "THÔNG TIN" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "CHĂM SÓC HỌC VIÊN" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "CHÍNH SÁCH & ĐIỀU KHOẢN" })).toBeInTheDocument();
 
@@ -32,6 +33,18 @@ describe("PublicFooter", () => {
       "href",
       "/chinh-sach-bao-mat-thong-tin",
     );
+
+    for (const [name, href] of [
+      ["Giới thiệu thi360.vn", "/gioi-thieu"],
+      ["Hướng dẫn mua và làm bài", "/huong-dan-mua-bai-thi"],
+      ["Câu hỏi thường gặp", "/#faq"],
+      ["Khám phá bài thi", "/exams"],
+      ["Chính sách thanh toán", "/dieu-khoan-giao-dich-chung#muc-1-4"],
+      ["Chính sách đổi bài thi", "/dieu-khoan-giao-dich-chung#muc-5"],
+      ["Chính sách hoàn tiền", "/dieu-khoan-giao-dich-chung#muc-6"],
+    ] as const) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+    }
 
     expect(screen.queryByRole("link", { name: "Facebook" })).not.toBeInTheDocument();
     expect(screen.getByText("© 2026 Thi360 – All Rights Reserved.")).toBeInTheDocument();
@@ -48,7 +61,8 @@ describe("PublicFooter", () => {
   it("renders localized labels in English without Vietnamese text", () => {
     renderWithProviders(<PublicFooter />, { locale: "en", messages: enMessages });
 
-    expect(screen.getByRole("heading", { name: "CATEGORIES" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "INFORMATION" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Refund policy" })).toHaveAttribute("href", "/dieu-khoan-giao-dich-chung#muc-6");
     expect(screen.getByRole("heading", { name: "STUDENT SUPPORT" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "POLICIES & TERMS" })).toBeInTheDocument();
   });

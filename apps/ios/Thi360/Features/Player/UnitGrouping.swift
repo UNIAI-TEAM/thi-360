@@ -5,6 +5,11 @@ enum DisplayUnitKind: Equatable, Hashable, Sendable {
     case questionSet
 }
 
+enum InlinePartPanelKind: Equatable, Hashable, Sendable {
+    case choice
+    case generation
+}
+
 struct ParsedPartChoice: Equatable, Hashable, Sendable {
     let optionCode: String?
     let subjectCodes: [String]
@@ -27,6 +32,7 @@ struct QuestionDisplayUnit: Identifiable, Equatable, Sendable {
     let segment: Components.Schemas.AttemptDisplaySegmentView?
     let positionOffset: Int
     let blankNumbers: [Int]?
+    let partId: PartID?
 
     init(
         key: String,
@@ -39,7 +45,8 @@ struct QuestionDisplayUnit: Identifiable, Equatable, Sendable {
         displayEnd: Int,
         segment: Components.Schemas.AttemptDisplaySegmentView?,
         positionOffset: Int,
-        blankNumbers: [Int]? = nil
+        blankNumbers: [Int]? = nil,
+        partId: PartID? = nil
     ) {
         self.key = key
         self.kind = kind
@@ -52,6 +59,7 @@ struct QuestionDisplayUnit: Identifiable, Equatable, Sendable {
         self.segment = segment
         self.positionOffset = positionOffset
         self.blankNumbers = blankNumbers
+        self.partId = partId
     }
 
     var id: String { key }
@@ -69,6 +77,15 @@ struct QuestionDisplayUnit: Identifiable, Equatable, Sendable {
 }
 
 enum UnitGroupHeader: Equatable, Sendable {
+    case part(
+        key: String,
+        partId: PartID,
+        ord: Int,
+        name: String,
+        fromDisplayNo: Int?,
+        toDisplayNo: Int?,
+        questionCount: Int
+    )
     case segment(
         key: String,
         code: String?,
@@ -93,6 +110,22 @@ struct UnitGroup: Identifiable, Equatable, Sendable {
     let key: String
     let header: UnitGroupHeader
     let units: [QuestionDisplayUnit]
+    let partId: PartID?
+    let inlinePanelKind: InlinePartPanelKind?
+
+    init(
+        key: String,
+        header: UnitGroupHeader,
+        units: [QuestionDisplayUnit],
+        partId: PartID? = nil,
+        inlinePanelKind: InlinePartPanelKind? = nil
+    ) {
+        self.key = key
+        self.header = header
+        self.units = units
+        self.partId = partId
+        self.inlinePanelKind = inlinePanelKind
+    }
 
     var id: String { key }
 }
@@ -130,9 +163,10 @@ enum UnitGrouping {
     static func buildUnits(
         items: [Components.Schemas.AttemptItemView]?,
         bodies: [ItemID: AttemptQuestionBodyValue] = [:],
-        displaySegments: [Components.Schemas.AttemptDisplaySegmentView]? = nil
+        displaySegments: [Components.Schemas.AttemptDisplaySegmentView]? = nil,
+        partId: PartID? = nil
     ) -> [QuestionDisplayUnit] {
-        let baseUnits = buildBaseUnits(items ?? [], bodies: bodies)
+        let baseUnits = buildBaseUnits(items ?? [], bodies: bodies, partId: partId)
         guard !baseUnits.isEmpty else { return [] }
         guard let displaySegments, !displaySegments.isEmpty else { return baseUnits }
 
@@ -159,7 +193,8 @@ enum UnitGrouping {
                         displayStart: unit.displayStart,
                         displayEnd: unit.displayEnd,
                         segment: findSegment(forPosition: pos, in: sortedSegments),
-                        positionOffset: offset
+                        positionOffset: offset,
+                        partId: partId
                     )
                 )
                 continue
@@ -195,7 +230,8 @@ enum UnitGrouping {
                         displayEnd: unit.displayEnd,
                         segment: onlySeg,
                         positionOffset: offset,
-                        blankNumbers: unit.blankNumbers
+                        blankNumbers: unit.blankNumbers,
+                        partId: partId
                     )
                 )
                 continue
@@ -234,7 +270,8 @@ enum UnitGrouping {
                         displayEnd: displayEnd,
                         segment: seg,
                         positionOffset: offset,
-                        blankNumbers: fullBlankNumbers
+                        blankNumbers: fullBlankNumbers,
+                        partId: partId
                     )
                 )
             }
@@ -255,22 +292,222 @@ enum UnitGrouping {
         bodies: [ItemID: AttemptQuestionBodyValue] = [:]
     ) -> [UnitGroup] {
         let segments = part.displaySegments ?? []
-        let units = buildUnits(items: part.items, bodies: bodies, displaySegments: segments)
+        let units = buildUnits(items: part.items, bodies: bodies, displaySegments: segments, partId: part.partId)
         guard !units.isEmpty else { return [] }
 
         if !segments.isEmpty {
-            return groupUnitsByDisplaySegment(units)
+            return groupUnitsByDisplaySegment(units, partId: part.partId)
         }
 
         let choiceSubjects = parseChoice(part.choice).subjectCodes
-        let subjectGroups = groupUnitsBySubject(units, choiceSubjectCodes: choiceSubjects)
+        let subjectGroups = groupUnitsBySubject(units, choiceSubjectCodes: choiceSubjects, partId: part.partId)
         if !subjectGroups.isEmpty {
             return subjectGroups
         }
 
         return [
-            UnitGroup(key: "ungrouped", header: .none, units: units)
+            UnitGroup(key: "ungrouped", header: .none, units: units, partId: part.partId)
         ]
+    }
+
+    static func buildMultiPartGroups(
+        parts: [Components.Schemas.AttemptPartStateView],
+        bodies: [ItemID: AttemptQuestionBodyValue] = [:],
+        partDisplayName: (Components.Schemas.AttemptPartStateView, Int) -> String
+    ) -> [UnitGroup] {
+        var result: [UnitGroup] = []
+        for (idx, part) in parts.enumerated() {
+            guard let partId = part.partId, !partId.isEmpty else { continue }
+            let displayOrd = idx + 1
+            let name = partDisplayName(part, displayOrd)
+            let partKeyPrefix = "part::\(partId)"
+            let partOrd = Int(part.ord ?? Int32(displayOrd))
+
+            switch part.state {
+            case .OPEN, .CLOSED:
+                let subGroups = buildGroups(part: part, bodies: bodies)
+                guard !subGroups.isEmpty else { continue }
+                let allUnits = subGroups.flatMap(\.units)
+                let partHeader: UnitGroupHeader = .part(
+                    key: partKeyPrefix,
+                    partId: partId,
+                    ord: partOrd,
+                    name: name,
+                    fromDisplayNo: allUnits.map(\.displayStart).min(),
+                    toDisplayNo: allUnits.map(\.displayEnd).max(),
+                    questionCount: allUnits.reduce(0) { $0 + countUnitQuestions($1) }
+                )
+                if subGroups.count == 1, case .none = subGroups[0].header {
+                    result.append(
+                        UnitGroup(
+                            key: partKeyPrefix,
+                            header: partHeader,
+                            units: subGroups[0].units,
+                            partId: partId
+                        )
+                    )
+                } else {
+                    result.append(
+                        UnitGroup(
+                            key: "\(partKeyPrefix)::header",
+                            header: partHeader,
+                            units: [],
+                            partId: partId
+                        )
+                    )
+                    for sub in subGroups {
+                        result.append(
+                            UnitGroup(
+                                key: "\(partKeyPrefix)::\(sub.key)",
+                                header: prefixHeaderKey(sub.header, prefix: partKeyPrefix),
+                                units: sub.units,
+                                partId: partId
+                            )
+                        )
+                    }
+                }
+
+            case .AWAITING_CHOICE:
+                result.append(
+                    UnitGroup(
+                        key: partKeyPrefix,
+                        header: .part(
+                            key: partKeyPrefix,
+                            partId: partId,
+                            ord: partOrd,
+                            name: name,
+                            fromDisplayNo: nil,
+                            toDisplayNo: nil,
+                            questionCount: 0
+                        ),
+                        units: [],
+                        partId: partId,
+                        inlinePanelKind: .choice
+                    )
+                )
+
+            case .GENERATING, .GENERATION_FAILED:
+                result.append(
+                    UnitGroup(
+                        key: partKeyPrefix,
+                        header: .part(
+                            key: partKeyPrefix,
+                            partId: partId,
+                            ord: partOrd,
+                            name: name,
+                            fromDisplayNo: nil,
+                            toDisplayNo: nil,
+                            questionCount: 0
+                        ),
+                        units: [],
+                        partId: partId,
+                        inlinePanelKind: .generation
+                    )
+                )
+
+            case .PENDING, .SKIPPED, .none:
+                break
+            }
+        }
+        return result
+    }
+
+    static func groupMultiPartGridCells(
+        filteredCells: [GridCellUI],
+        allCells: [GridCellUI],
+        parts: [Components.Schemas.AttemptPartStateView],
+        partDisplayName: (Components.Schemas.AttemptPartStateView, Int) -> String
+    ) -> [GridGroup] {
+        guard !filteredCells.isEmpty else { return [] }
+        let filteredByPart = Dictionary(grouping: filteredCells) { $0.partId ?? "" }
+        let allByPart = Dictionary(grouping: allCells) { $0.partId ?? "" }
+        var result: [GridGroup] = []
+
+        for (idx, part) in parts.enumerated() {
+            guard let partId = part.partId, !partId.isEmpty else { continue }
+            let partFiltered = filteredByPart[partId] ?? []
+            guard !partFiltered.isEmpty else { continue }
+            let partAll = allByPart[partId] ?? []
+            let displayOrd = idx + 1
+            let partKeyPrefix = "part::\(partId)"
+            let partHeader: UnitGroupHeader = .part(
+                key: partKeyPrefix,
+                partId: partId,
+                ord: Int(part.ord ?? Int32(displayOrd)),
+                name: partDisplayName(part, displayOrd),
+                fromDisplayNo: partAll.map(\.displayNo).min(),
+                toDisplayNo: partAll.map(\.displayNo).max(),
+                questionCount: partAll.count
+            )
+            let subGroups = groupGridCells(
+                filteredCells: partFiltered,
+                allPartCells: partAll,
+                part: part
+            )
+            if subGroups.count == 1, case .none = subGroups[0].header {
+                result.append(
+                    GridGroup(
+                        key: partKeyPrefix,
+                        header: partHeader,
+                        cells: subGroups[0].cells
+                    )
+                )
+            } else {
+                result.append(
+                    GridGroup(
+                        key: "\(partKeyPrefix)::header",
+                        header: partHeader,
+                        cells: []
+                    )
+                )
+                for sub in subGroups {
+                    result.append(
+                        GridGroup(
+                            key: "\(partKeyPrefix)::\(sub.key)",
+                            header: prefixHeaderKey(sub.header, prefix: partKeyPrefix),
+                            cells: sub.cells
+                        )
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    private static func prefixHeaderKey(_ header: UnitGroupHeader, prefix: String) -> UnitGroupHeader {
+        switch header {
+        case let .part(key, partId, ord, name, fromDisplayNo, toDisplayNo, questionCount):
+            return .part(
+                key: "\(prefix)::\(key)",
+                partId: partId,
+                ord: ord,
+                name: name,
+                fromDisplayNo: fromDisplayNo,
+                toDisplayNo: toDisplayNo,
+                questionCount: questionCount
+            )
+        case let .segment(key, code, name, fromDisplayNo, toDisplayNo, commandCount, maxPoints, isUngrouped):
+            return .segment(
+                key: "\(prefix)::\(key)",
+                code: code,
+                name: name,
+                fromDisplayNo: fromDisplayNo,
+                toDisplayNo: toDisplayNo,
+                commandCount: commandCount,
+                maxPoints: maxPoints,
+                isUngrouped: isUngrouped
+            )
+        case let .subject(key, subjectCode, fromDisplayNo, toDisplayNo, questionCount):
+            return .subject(
+                key: "\(prefix)::\(key)",
+                subjectCode: subjectCode,
+                fromDisplayNo: fromDisplayNo,
+                toDisplayNo: toDisplayNo,
+                questionCount: questionCount
+            )
+        case .none:
+            return .none
+        }
     }
 
     static func groupGridCells(
@@ -475,7 +712,8 @@ enum UnitGrouping {
 
     private static func buildBaseUnits(
         _ items: [Components.Schemas.AttemptItemView],
-        bodies: [ItemID: AttemptQuestionBodyValue]
+        bodies: [ItemID: AttemptQuestionBodyValue],
+        partId: PartID? = nil
     ) -> [QuestionDisplayUnit] {
         var setIds = Set<ItemID>()
         for item in items {
@@ -532,7 +770,8 @@ enum UnitGrouping {
                         displayEnd: end,
                         segment: nil,
                         positionOffset: 0,
-                        blankNumbers: mappedChildren.map(\.displayNo)
+                        blankNumbers: mappedChildren.map(\.displayNo),
+                        partId: partId
                     )
                 )
             } else {
@@ -550,7 +789,8 @@ enum UnitGrouping {
                         displayStart: start,
                         displayEnd: start + span - 1,
                         segment: nil,
-                        positionOffset: 0
+                        positionOffset: 0,
+                        partId: partId
                     )
                 )
             }
@@ -559,7 +799,10 @@ enum UnitGrouping {
         return units
     }
 
-    private static func groupUnitsByDisplaySegment(_ units: [QuestionDisplayUnit]) -> [UnitGroup] {
+    private static func groupUnitsByDisplaySegment(
+        _ units: [QuestionDisplayUnit],
+        partId: PartID? = nil
+    ) -> [UnitGroup] {
         var groups: [(segment: Components.Schemas.AttemptDisplaySegmentView?, units: [QuestionDisplayUnit])] = []
         for unit in units {
             let segId = segmentIdentity(unit.segment)
@@ -605,14 +848,16 @@ enum UnitGrouping {
             return UnitGroup(
                 key: "\(segId)::\(index)",
                 header: header,
-                units: groupUnits
+                units: groupUnits,
+                partId: partId
             )
         }
     }
 
     private static func groupUnitsBySubject(
         _ units: [QuestionDisplayUnit],
-        choiceSubjectCodes: [String]
+        choiceSubjectCodes: [String],
+        partId: PartID? = nil
     ) -> [UnitGroup] {
         var distinctCodes = Set<String>()
         for unit in units {
@@ -678,7 +923,8 @@ enum UnitGrouping {
                     toDisplayNo: group.toDisplayNo,
                     questionCount: group.questionCount
                 ),
-                units: group.units
+                units: group.units,
+                partId: partId
             )
         }
     }

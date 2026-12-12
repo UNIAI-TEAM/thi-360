@@ -1,10 +1,10 @@
 {
   "id": "privacy",
   "locale": "vi",
-  "version": "2026-12-10",
+  "version": "2026-12-12",
   "status": "published",
-  "contentHash": "880369ae54853bdf657ca0a0720ccaba197356eec6716b53bcb037310a324cdf",
-  "effectiveDate": "2026-12-10",
+  "contentHash": "16faaebf887abe9a261342faaf6103f0b6ad1516a0ec4d10c08c32181cba46b2",
+  "effectiveDate": "2026-12-12",
   "title": "Chính sách bảo mật thông tin của thi360.vn",
   "blocks": [
     {
@@ -103,6 +103,7 @@
         "tạo và quản lý tài khoản, xác minh email, khôi phục mật khẩu;",
         "xử lý đơn hàng, thanh toán, cấp bài thi và giải quyết khiếu nại về giao dịch;",
         "tổ chức lượt thi, lưu bài làm, chấm điểm, hiển thị kết quả và lịch sử;",
+        "tạo lời giải thích đáp án và nhận xét kết quả luyện thi bằng trí tuệ nhân tạo (AI) cho bài làm của người dùng; nội dung do AI tạo chỉ có giá trị tham khảo;",
         "tiếp nhận, xử lý và phản hồi yêu cầu hỗ trợ; hỗ trợ kỹ thuật, thông báo về tài khoản, đơn hàng và thay đổi của dịch vụ;",
         "phát hiện gian lận, bảo vệ an toàn hệ thống, cải thiện chất lượng đề thi và dịch vụ (dưới dạng số liệu tổng hợp, không gắn với danh tính);",
         "gửi thông tin giới thiệu sản phẩm khi người dùng đã đồng ý nhận."
@@ -135,9 +136,28 @@
       "ordered": false,
       "items": [
         "Nhân sự được phân quyền của Công ty Cổ phần Đầu tư và Phát triển Giáo dục HSA, trong phạm vi công việc. Nội dung và tệp của yêu cầu hỗ trợ chỉ nhân sự được giao xử lý yêu cầu đó được xem; người dùng chỉ xem được các yêu cầu hỗ trợ của chính mình.",
-        "Đối tác cung cấp dịch vụ cho thi360.vn theo hợp đồng, chỉ nhận phần thông tin cần cho việc họ làm: cổng thanh toán VNPAY (thông tin giao dịch), đơn vị cung cấp hạ tầng máy chủ và lưu trữ, đơn vị gửi email, đơn vị phát triển và vận hành kỹ thuật.",
+        "Đối tác cung cấp dịch vụ cho thi360.vn theo hợp đồng, chỉ nhận phần thông tin cần cho việc họ làm, liệt kê dưới đây.",
         "Cơ quan nhà nước có thẩm quyền khi có yêu cầu theo quy định của pháp luật."
       ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Các đối tác cung cấp dịch vụ và thông tin họ nhận:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "Cổng thanh toán VNPAY: thông tin giao dịch.",
+        "Đơn vị cung cấp hạ tầng máy chủ và lưu trữ: máy chủ của website, ứng dụng và cơ sở dữ liệu đặt tại Việt Nam.",
+        "Nhà cung cấp dịch vụ email: địa chỉ email, họ tên và nội dung thư gửi cho người dùng (mã xác minh email, đổi email, khôi phục mật khẩu, xác nhận cấp bài thi kèm mã đơn, hoàn tiền kèm số tiền, xác nhận đã xóa tài khoản).",
+        "Nhà cung cấp dịch vụ trí tuệ nhân tạo (AI): nội dung câu hỏi và lời giải, lựa chọn của người dùng và chữ người dùng tự nhập ở câu trả lời ngắn, câu điền khuyết, kết quả chấm, số liệu luyện tập theo phần và theo chủ đề; không nhận họ tên, email, số điện thoại, tên đăng nhập hay mã tài khoản. Bài viết tự luận do người chấm, không gửi cho AI.",
+        "Đơn vị phát triển và vận hành kỹ thuật."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Chuyển thông tin ra nước ngoài: thông tin của người dùng được lưu trên máy chủ đặt tại Việt Nam. Máy chủ của nhà cung cấp dịch vụ email và nhà cung cấp dịch vụ AI có thể đặt ở nước ngoài, nên phần thông tin nêu ở trên cho hai dịch vụ này được chuyển ra nước ngoài để gửi thư và tạo nội dung AI. thi360.vn chỉ chuyển phần thông tin cần thiết, truyền qua kết nối mã hóa, ràng buộc bên nhận bằng hợp đồng có điều khoản bảo vệ dữ liệu, và lập hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài theo quy định của pháp luật về bảo vệ dữ liệu cá nhân. Người dùng không nên ghi họ tên, số điện thoại hay thông tin cá nhân khác vào câu trả lời."
     },
     {
       "type": "heading",

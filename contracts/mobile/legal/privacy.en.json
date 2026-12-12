@@ -1,10 +1,10 @@
 {
   "id": "privacy",
   "locale": "en",
-  "version": "2026-12-10",
+  "version": "2026-12-12",
   "status": "published",
-  "contentHash": "98dab24e0dbfa7355e42ddcb0a08173c019b832e3e0e83437ab4b84091114256",
-  "effectiveDate": "2026-12-10",
+  "contentHash": "f1d4b7953ee466d8a90d3411a75c1dfb7b77bd1859d643b52a89c6bb047d1318",
+  "effectiveDate": "2026-12-12",
   "title": "Information Privacy Policy of thi360.vn",
   "note": "This English version is a translation. If it differs from the Vietnamese version, the Vietnamese version prevails.",
   "blocks": [
@@ -104,6 +104,7 @@
         "create and manage accounts, verify email addresses, and recover passwords;",
         "process orders, payments, and exam grants, and resolve transaction complaints;",
         "conduct exam attempts, save answers, score exams, and display results and history;",
+        "generate answer explanations and practice result commentary with artificial intelligence (AI) for the user's answers; AI-generated content is for reference only;",
         "receive, handle, and respond to support requests; provide technical support and send notifications about accounts, orders, and service changes;",
         "detect fraud, protect system security, and improve exam and service quality (in aggregated form not tied to personal identity);",
         "send product information when the user has consented to receive it."
@@ -136,9 +137,28 @@
       "ordered": false,
       "items": [
         "Authorized personnel of HSA Education Investment and Development Joint Stock Company, within the scope of their duties. Support request content and files can be viewed only by staff assigned to handle that request; users can see only their own support requests.",
-        "Contracted service providers working for thi360.vn, receiving only the data required for their work: VNPAY payment gateway (transaction details), server and storage infrastructure providers, email delivery providers, and technical development and operations providers.",
+        "Contracted service providers working for thi360.vn, receiving only the data required for their work, as listed below.",
         "Competent state authorities when requested in accordance with applicable law."
       ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Service providers and the data they receive:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "VNPAY payment gateway: transaction details.",
+        "Server and storage infrastructure provider: the servers of the website, the app and the database are located in Vietnam.",
+        "Email service provider: the email address, full name and content of messages sent to the user (email verification codes, email change, password recovery, exam grant confirmation with the order code, refund with the amount, account deletion confirmation).",
+        "Artificial intelligence (AI) service provider: question content and solutions, the user's choices and the text the user types in short-answer and fill-in-the-blank questions, grading results, and practice statistics by part and by topic; it does not receive the user's full name, email, phone number, username or account ID. Essays are graded by people and are not sent to AI.",
+        "Technical development and operations provider."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "Transfer of data abroad: user data is stored on servers located in Vietnam. The servers of the email service provider and the AI service provider may be located abroad, so the data listed above for these two services is transferred abroad to send messages and generate AI content. thi360.vn transfers only the data needed, over encrypted connections, binds the recipients by contracts with data protection clauses, and prepares a cross-border personal data transfer impact assessment as required by personal data protection law. Users should not write their full name, phone number or other personal information in their answers."
     },
     {
       "type": "heading",

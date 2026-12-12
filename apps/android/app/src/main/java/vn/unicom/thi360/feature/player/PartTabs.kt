@@ -3,7 +3,6 @@ package vn.unicom.thi360.feature.player
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -43,12 +41,10 @@ import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
 import vn.unicom.thi360.core.theme.Thi360Motion
 import vn.unicom.thi360.core.theme.Thi360Theme
 import vn.unicom.thi360.core.ui.rememberAnimatedProgress
-import vn.unicom.thi360.feature.attemptengine.PartId
 
 @Composable
 internal fun PartTabs(
     tabs: List<PartTabUi>,
-    onSelectPart: (PartId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -71,14 +67,7 @@ internal fun PartTabs(
             .testTag(PlayerTestTags.PART_TABS),
     ) {
         items(items = tabs, key = { it.partId.toString() }) { tab ->
-            PartTabCard(
-                tab = tab,
-                onClick = {
-                    if (tab.isClickable) {
-                        onSelectPart(tab.partId)
-                    }
-                },
-            )
+            PartTabCard(tab = tab)
         }
     }
 }
@@ -86,7 +75,6 @@ internal fun PartTabs(
 @Composable
 private fun PartTabCard(
     tab: PartTabUi,
-    onClick: () -> Unit,
 ) {
     val colors = Thi360Theme.colors
     val statusColors = Thi360Theme.statusColors
@@ -138,11 +126,6 @@ private fun PartTabCard(
                 selected = tab.isSelected
                 contentDescription = a11yDescription
             }
-            .clickable(
-                enabled = tab.isClickable,
-                role = Role.Tab,
-                onClick = onClick,
-            )
             .testTag(PlayerTestTags.partTab(tab.partId.toString())),
     ) {
         Column(

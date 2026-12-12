@@ -63,9 +63,26 @@ internal fun PartChoicePanel(
     onRetryLoadOptions: () -> Unit,
     onBackToMyExams: () -> Unit,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
 ) {
-    val colors = Thi360Theme.colors
-    val statusColors = Thi360Theme.statusColors
+    if (embedded) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag(PlayerTestTags.CHOICE_PANEL),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            PartChoiceCard(
+                panel = panel,
+                onSelectOption = onSelectOption,
+                onToggleSubject = onToggleSubject,
+                onConfirm = onConfirm,
+                onRetryLoadOptions = onRetryLoadOptions,
+                onBackToMyExams = onBackToMyExams,
+            )
+        }
+        return
+    }
 
     Column(
         modifier = modifier
@@ -80,14 +97,39 @@ internal fun PartChoicePanel(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.TopCenter,
         ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.bgSurface,
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier
-                        .widthIn(max = 640.dp)
-                        .fillMaxWidth(),
-                ) {
+            PartChoiceCard(
+                panel = panel,
+                onSelectOption = onSelectOption,
+                onToggleSubject = onToggleSubject,
+                onConfirm = onConfirm,
+                onRetryLoadOptions = onRetryLoadOptions,
+                onBackToMyExams = onBackToMyExams,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PartChoiceCard(
+    panel: ChoicePanelUi,
+    onSelectOption: (String) -> Unit,
+    onToggleSubject: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onRetryLoadOptions: () -> Unit,
+    onBackToMyExams: () -> Unit,
+) {
+    val colors = Thi360Theme.colors
+    val statusColors = Thi360Theme.statusColors
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.bgSurface,
+        border = BorderStroke(1.dp, colors.border),
+        modifier = Modifier
+            .widthIn(max = 640.dp)
+            .fillMaxWidth(),
+    ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -315,8 +357,6 @@ internal fun PartChoicePanel(
                         }
                     }
                 }
-            }
-    }
 }
 
 @Composable

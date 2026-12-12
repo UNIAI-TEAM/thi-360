@@ -4,9 +4,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.saveable.Saver
 import java.time.OffsetDateTime
 import java.util.UUID
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import vn.unicom.thi360.core.network.generated.model.AfterStartChoiceView
 import vn.unicom.thi360.core.network.generated.model.AttemptPartStateView
@@ -66,10 +69,71 @@ data class PlayerLocalUi(
     val gridSheetOpen: Boolean = false,
     val gridFilter: GridFilter = GridFilter.All,
     val dialog: PlayerDialog = PlayerDialog.None,
-    val choiceDraft: PartChoiceDraft = PartChoiceDraft(),
-    val choiceDraftPartId: String? = null,
+    val choiceDrafts: Map<String, PartChoiceDraft> = emptyMap(),
 ) {
+    fun choiceDraftFor(partId: String): PartChoiceDraft =
+        choiceDrafts[partId] ?: PartChoiceDraft()
+
+    fun withChoiceOption(partId: String, optionCode: String): PlayerLocalUi =
+        copy(
+            choiceDrafts = choiceDrafts + (partId to PartChoiceDraft(optionCode = optionCode, subjectCodes = emptyList())),
+        )
+
+    fun withToggledChoiceSubject(
+        partId: String,
+        subjectCode: String,
+        maxSelect: Int,
+    ): PlayerLocalUi {
+        val current = choiceDraftFor(partId)
+        val nextSubjects = if (subjectCode in current.subjectCodes) {
+            current.subjectCodes - subjectCode
+        } else if (maxSelect > 0 && current.subjectCodes.size < maxSelect) {
+            current.subjectCodes + subjectCode
+        } else {
+            current.subjectCodes
+        }
+        return copy(choiceDrafts = choiceDrafts + (partId to current.copy(subjectCodes = nextSubjects)))
+    }
+
+    fun retainChoiceDraftsFor(awaitingPartIds: Set<String>): PlayerLocalUi {
+        if (choiceDrafts.isEmpty()) return this
+        val filtered = choiceDrafts.filterKeys { it in awaitingPartIds }
+        return if (filtered.size == choiceDrafts.size) this else copy(choiceDrafts = filtered)
+    }
+
     companion object {
+        private fun encodeChoiceDrafts(drafts: Map<String, PartChoiceDraft>): String =
+            buildJsonObject {
+                for ((partId, draft) in drafts) {
+                    put(
+                        partId,
+                        buildJsonObject {
+                            draft.optionCode?.let { put("optionCode", JsonPrimitive(it)) }
+                            put("subjectCodes", JsonArray(draft.subjectCodes.map(::JsonPrimitive)))
+                        },
+                    )
+                }
+            }.toString()
+
+        private fun decodeChoiceDrafts(rawJson: String?): Map<String, PartChoiceDraft> {
+            if (rawJson.isNullOrBlank()) return emptyMap()
+            val root = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
+                ?: return emptyMap()
+            val result = LinkedHashMap<String, PartChoiceDraft>()
+            for ((partId, element) in root) {
+                val obj = element as? JsonObject ?: continue
+                val optionCode = (obj["optionCode"] as? JsonPrimitive)?.contentOrNull
+                val subjectCodes = (obj["subjectCodes"] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    .orEmpty()
+                result[partId] = PartChoiceDraft(
+                    optionCode = optionCode,
+                    subjectCodes = subjectCodes,
+                )
+            }
+            return result
+        }
+
         val Saver: Saver<PlayerLocalUi, List<Any?>> = Saver(
             save = { ui ->
                 listOf(
@@ -77,13 +141,10 @@ data class PlayerLocalUi(
                     ui.gridSheetOpen,
                     ui.gridFilter.name,
                     ui.dialog.name,
-                    ui.choiceDraft.optionCode,
-                    ui.choiceDraft.subjectCodes,
-                    ui.choiceDraftPartId,
+                    encodeChoiceDrafts(ui.choiceDrafts),
                 )
             },
             restore = { raw ->
-                @Suppress("UNCHECKED_CAST")
                 PlayerLocalUi(
                     headerCollapsed = (raw.getOrNull(0) as? Boolean) ?: false,
                     gridSheetOpen = (raw.getOrNull(1) as? Boolean) ?: false,
@@ -93,11 +154,7 @@ data class PlayerLocalUi(
                     dialog = (raw.getOrNull(3) as? String)
                         ?.let { name -> PlayerDialog.entries.firstOrNull { it.name == name } }
                         ?: PlayerDialog.None,
-                    choiceDraft = PartChoiceDraft(
-                        optionCode = raw.getOrNull(4) as? String,
-                        subjectCodes = (raw.getOrNull(5) as? List<String>).orEmpty(),
-                    ),
-                    choiceDraftPartId = raw.getOrNull(6) as? String,
+                    choiceDrafts = decodeChoiceDrafts(raw.getOrNull(4) as? String),
                 )
             },
         )
@@ -149,7 +206,6 @@ data class PartTabUi(
     val name: String,
     val state: AttemptPartStateView.State,
     val isSelected: Boolean,
-    val isClickable: Boolean,
     val answeredCount: Int,
     val totalCount: Int,
 )
@@ -163,6 +219,7 @@ data class GridCellUi(
     val isCurrent: Boolean,
     val isUnsaved: Boolean,
     val subjectCode: String?,
+    val partId: PartId? = null,
 )
 
 @Immutable
@@ -264,11 +321,14 @@ internal data class PlayerTopBarUi(
 internal data class PlayerContentUi(
     val attempt: AttemptStateResponse?,
     val activePartId: PartId?,
+    val isFreeMultiPart: Boolean,
     val layout: PlayerLayout,
-    val questionMode: QuestionMode,
     val canEdit: Boolean,
     val canUseAttachments: Boolean,
+    val editablePartIds: Set<PartId>,
     val unitGroups: List<UnitGroup>,
+    val inlineChoicePanels: Map<PartId, ChoicePanelUi>,
+    val inlineGenerationPanels: Map<PartId, GenerationPanelUi>,
     val subjectsByCode: Map<String, ChoiceSubjectView>,
 )
 
@@ -329,6 +389,8 @@ data class PlayerUi(
     val readOnlyBanner: ReadOnlyBannerKind,
     val canEdit: Boolean,
     val canUseAttachments: Boolean,
+    val editablePartIds: Set<PartId>,
+    val isFreeMultiPart: Boolean,
     val questionMode: QuestionMode,
     val activePart: AttemptPartStateView?,
     val activePartDisplayName: String,
@@ -346,6 +408,8 @@ data class PlayerUi(
     val totalInActivePart: Int,
     val choicePanel: ChoicePanelUi?,
     val generationPanel: GenerationPanelUi?,
+    val inlineChoicePanels: Map<PartId, ChoicePanelUi>,
+    val inlineGenerationPanels: Map<PartId, GenerationPanelUi>,
     val activeDialog: PlayerDialog,
     val finishPartSummary: FinishPartSummaryUi?,
     val submitSummary: SubmitSummaryUi?,
@@ -367,22 +431,44 @@ data class PlayerUi(
     internal fun toContentUi(): PlayerContentUi = PlayerContentUi(
         attempt = attempt,
         activePartId = activePart?.partId,
+        isFreeMultiPart = isFreeMultiPart,
         layout = layout,
-        questionMode = questionMode,
         canEdit = canEdit,
         canUseAttachments = canUseAttachments,
+        editablePartIds = editablePartIds,
         unitGroups = unitGroups,
+        inlineChoicePanels = inlineChoicePanels,
+        inlineGenerationPanels = inlineGenerationPanels,
         subjectsByCode = subjectsByCode,
     )
 
     companion object {
+        internal fun isFreeMultiPart(attempt: AttemptStateResponse?): Boolean =
+            attempt?.navigationMode == AttemptStateResponse.NavigationMode.FREE &&
+                attempt.parts.orEmpty().size > 1
+
         internal fun resolveActivePart(state: EngineState): AttemptPartStateView? {
             val attempt = state.attempt
             val sortedParts = attempt?.let(PartSelection::sortedParts).orEmpty()
             return resolveActivePart(attempt, sortedParts, state.position?.partId)
         }
 
-        internal fun buildUnitGroups(activePart: AttemptPartStateView?): List<UnitGroup> {
+        internal fun buildUnitGroups(
+            attempt: AttemptStateResponse?,
+            activePart: AttemptPartStateView?,
+            metadata: PartChoiceMetadata? = null,
+        ): List<UnitGroup> {
+            if (isFreeMultiPart(attempt) && attempt != null) {
+                val sortedParts = PartSelection.sortedParts(attempt)
+                return UnitGrouping.buildMultiPartGroups(sortedParts) { part, displayOrd ->
+                    resolvePartDisplayName(
+                        part = part,
+                        displayOrd = displayOrd,
+                        attempt = attempt,
+                        metadata = metadata,
+                    )
+                }
+            }
             val activePartState = activePart?.state
             return if (activePart != null &&
                 (activePartState == AttemptPartStateView.State.OPEN ||
@@ -439,21 +525,35 @@ data class PlayerUi(
         }
 
         internal fun withCurrentItem(ui: PlayerUi, preferredItemId: ItemId?): PlayerUi {
-            if (resolveCurrentItemId(ui.allGridCells, preferredItemId) == ui.currentItemId) return ui
-            val slice = gridSlice(ui.allGridCells, ui.gridFilter, ui.activePart, preferredItemId)
+            val nextCurrentId = resolveCurrentItemId(ui.allGridCells, preferredItemId)
+            if (nextCurrentId == ui.currentItemId) return ui
+            fun List<GridCellUi>.updateCurrent(): List<GridCellUi> = map { cell ->
+                val isCurrent = cell.itemId == nextCurrentId
+                if (cell.isCurrent == isCurrent) cell else cell.copy(isCurrent = isCurrent)
+            }
+            val nextAll = ui.allGridCells.updateCurrent()
+            val nextFiltered = ui.filteredGridCells.updateCurrent()
+            val nextGroups = ui.gridGroups.map { group ->
+                val updatedCells = group.cells.updateCurrent()
+                if (updatedCells === group.cells) group else group.copy(cells = updatedCells)
+            }
             return ui.copy(
-                allGridCells = slice.allCells,
-                filteredGridCells = slice.filteredCells,
-                gridGroups = slice.groups,
-                currentItemId = slice.currentItemId,
-                currentDisplayIndex = slice.currentDisplayIndex,
+                allGridCells = nextAll,
+                filteredGridCells = nextFiltered,
+                gridGroups = nextGroups,
+                currentItemId = nextCurrentId,
+                currentDisplayIndex = resolveDisplayIndex(nextAll, nextCurrentId),
             )
         }
 
         private fun gridSlice(
             cells: List<GridCellUi>,
             filter: GridFilter,
-            part: AttemptPartStateView?,
+            isFreeMultiPart: Boolean,
+            sortedParts: List<AttemptPartStateView>,
+            activePart: AttemptPartStateView?,
+            attempt: AttemptStateResponse?,
+            metadata: PartChoiceMetadata?,
             preferredItemId: ItemId?,
         ): GridSlice {
             val currentItemId = resolveCurrentItemId(cells, preferredItemId)
@@ -466,10 +566,26 @@ data class PlayerUi(
                 GridFilter.Unanswered -> allCells.filter { it.completion != ItemCompletion.Answered }
                 GridFilter.Flagged -> allCells.filter { it.flagged }
             }
+            val groups = if (isFreeMultiPart) {
+                UnitGrouping.groupMultiPartGridCells(
+                    filteredCells = filteredCells,
+                    allCells = allCells,
+                    parts = sortedParts,
+                ) { part, displayOrd ->
+                    resolvePartDisplayName(
+                        part = part,
+                        displayOrd = displayOrd,
+                        attempt = attempt,
+                        metadata = metadata,
+                    )
+                }
+            } else {
+                activePart?.let { UnitGrouping.groupGridCells(filteredCells, allCells, it) }.orEmpty()
+            }
             return GridSlice(
                 allCells = allCells,
                 filteredCells = filteredCells,
-                groups = part?.let { UnitGrouping.groupGridCells(filteredCells, allCells, it) }.orEmpty(),
+                groups = groups,
                 currentItemId = currentItemId,
                 currentDisplayIndex = resolveDisplayIndex(allCells, currentItemId),
             )
@@ -500,9 +616,22 @@ data class PlayerUi(
             val isAttemptOpen = surface == PlayerPrimarySurface.Active &&
                 state.closed == null &&
                 attempt?.state == AttemptStateResponse.State.IN_PROGRESS
-            val canEdit = isAttemptOpen &&
-                isSessionEditable &&
-                activePartState == AttemptPartStateView.State.OPEN
+            val isFreeNavigation = attempt?.navigationMode == AttemptStateResponse.NavigationMode.FREE
+            val isFreeMultiPart = isFreeNavigation && sortedParts.size > 1
+            val editablePartIds: Set<PartId> = if (isAttemptOpen && isSessionEditable) {
+                if (isFreeMultiPart) {
+                    sortedParts
+                        .filter { it.state == AttemptPartStateView.State.OPEN }
+                        .mapNotNullTo(LinkedHashSet()) { it.partId }
+                } else if (activePartState == AttemptPartStateView.State.OPEN) {
+                    setOfNotNull(activePart.partId)
+                } else {
+                    emptySet()
+                }
+            } else {
+                emptySet()
+            }
+            val canEdit = editablePartIds.isNotEmpty()
             val canUseAttachments = canEdit && isEditingSession
 
             val readOnlyBanner = when {
@@ -514,40 +643,43 @@ data class PlayerUi(
                     ReadOnlyReason.AttemptClosed,
                     -> ReadOnlyBannerKind.None
                 }
+                isFreeMultiPart -> if (sortedParts.isNotEmpty() &&
+                    sortedParts.all { it.state == AttemptPartStateView.State.CLOSED }
+                ) {
+                    ReadOnlyBannerKind.PartClosed
+                } else {
+                    ReadOnlyBannerKind.None
+                }
                 activePartState == AttemptPartStateView.State.CLOSED -> ReadOnlyBannerKind.PartClosed
                 else -> ReadOnlyBannerKind.None
             }
 
-            val isFreeNavigation = attempt?.navigationMode == AttemptStateResponse.NavigationMode.FREE
-            val partTabs = sortedParts.mapIndexedNotNull { idx, part ->
-                val partId = part.partId ?: return@mapIndexedNotNull null
-                val pState = part.state ?: AttemptPartStateView.State.PENDING
-                val leaves = PartSelection.leafItems(part)
-                val answered = leaves.count { leaf ->
-                    val id = leaf.itemId ?: return@count false
-                    Completion.of(leaf, state.answers[id]?.value) == ItemCompletion.Answered
+            val partTabs = if (isFreeNavigation) {
+                emptyList()
+            } else {
+                sortedParts.mapIndexedNotNull { idx, part ->
+                    val partId = part.partId ?: return@mapIndexedNotNull null
+                    val pState = part.state ?: AttemptPartStateView.State.PENDING
+                    val leaves = PartSelection.leafItems(part)
+                    val answered = leaves.count { leaf ->
+                        val id = leaf.itemId ?: return@count false
+                        Completion.of(leaf, state.answers[id]?.value) == ItemCompletion.Answered
+                    }
+                    PartTabUi(
+                        partId = partId,
+                        ord = part.ord ?: 0,
+                        name = resolvePartDisplayName(
+                            part = part,
+                            displayOrd = idx + 1,
+                            attempt = attempt,
+                            metadata = loadedMetadata,
+                        ),
+                        state = pState,
+                        isSelected = partId == activePart?.partId,
+                        answeredCount = answered,
+                        totalCount = leaves.size,
+                    )
                 }
-                val isSelected = partId == activePart?.partId
-                val isClickable = isFreeNavigation &&
-                    isAttemptOpen &&
-                    !isSessionReadOnly &&
-                    pState == AttemptPartStateView.State.OPEN &&
-                    !isSelected
-                PartTabUi(
-                    partId = partId,
-                    ord = part.ord ?: 0,
-                    name = resolvePartDisplayName(
-                        part = part,
-                        displayOrd = idx + 1,
-                        attempt = attempt,
-                        metadata = loadedMetadata,
-                    ),
-                    state = pState,
-                    isSelected = isSelected,
-                    isClickable = isClickable,
-                    answeredCount = answered,
-                    totalCount = leaves.size,
-                )
             }
 
             val topAction = resolveTopAction(attempt, sortedParts, activePart)
@@ -559,26 +691,50 @@ data class PlayerUi(
 
             val timer = buildExamTimerUi(state, sortedParts, activePart)
 
-            val unitGroups = precomputedUnitGroups ?: buildUnitGroups(activePart)
+            val unitGroups = precomputedUnitGroups ?: buildUnitGroups(
+                attempt = attempt,
+                activePart = activePart,
+                metadata = loadedMetadata,
+            )
 
-            val activeLeaves = activePart?.let(PartSelection::leafItems).orEmpty()
-            val gridCells = activeLeaves.mapNotNull { leaf ->
-                val id = leaf.itemId ?: return@mapNotNull null
-                val localAns = state.answers[id]
-                val completion = Completion.of(leaf, localAns?.value)
-                val isUnsaved = localAns?.sync == AnswerSyncStatus.Pending ||
-                    localAns?.sync == AnswerSyncStatus.Rejected
-                GridCellUi(
-                    itemId = id,
-                    displayNo = leaf.displayNo ?: 0,
-                    completion = completion,
-                    flagged = localAns?.flagged == true,
-                    isCurrent = false,
-                    isUnsaved = isUnsaved,
-                    subjectCode = leaf.componentCode?.trim()?.takeIf(String::isNotBlank),
-                )
+            val visiblePartsForGrid = if (isFreeMultiPart) {
+                sortedParts.filter {
+                    it.state == AttemptPartStateView.State.OPEN ||
+                        it.state == AttemptPartStateView.State.CLOSED
+                }
+            } else {
+                listOfNotNull(activePart)
             }
-            val grid = gridSlice(gridCells, local.gridFilter, activePart, state.position?.itemId)
+            val gridCells = visiblePartsForGrid.flatMap { part ->
+                val pId = part.partId
+                PartSelection.leafItems(part).mapNotNull { leaf ->
+                    val id = leaf.itemId ?: return@mapNotNull null
+                    val localAns = state.answers[id]
+                    val completion = Completion.of(leaf, localAns?.value)
+                    val isUnsaved = localAns?.sync == AnswerSyncStatus.Pending ||
+                        localAns?.sync == AnswerSyncStatus.Rejected
+                    GridCellUi(
+                        itemId = id,
+                        displayNo = leaf.displayNo ?: 0,
+                        completion = completion,
+                        flagged = localAns?.flagged == true,
+                        isCurrent = false,
+                        isUnsaved = isUnsaved,
+                        subjectCode = leaf.componentCode?.trim()?.takeIf(String::isNotBlank),
+                        partId = pId,
+                    )
+                }
+            }
+            val grid = gridSlice(
+                cells = gridCells,
+                filter = local.gridFilter,
+                isFreeMultiPart = isFreeMultiPart,
+                sortedParts = sortedParts,
+                activePart = activePart,
+                attempt = attempt,
+                metadata = loadedMetadata,
+                preferredItemId = state.position?.itemId,
+            )
             val answeredInActivePart = grid.allCells.count { it.completion == ItemCompletion.Answered }
 
             val subjectsByCode = loadedMetadata?.subjectsByCode.orEmpty()
@@ -593,7 +749,44 @@ data class PlayerUi(
 
             val isPanelLocked = !isAttemptOpen || isSessionReadOnly
 
-            val choicePanel = if (surface == PlayerPrimarySurface.Active &&
+            val inlineChoicePanels = LinkedHashMap<PartId, ChoicePanelUi>()
+            val inlineGenerationPanels = LinkedHashMap<PartId, GenerationPanelUi>()
+            if (isFreeMultiPart && surface == PlayerPrimarySurface.Active) {
+                sortedParts.forEachIndexed { idx, part ->
+                    val pId = part.partId ?: return@forEachIndexed
+                    when (part.state) {
+                        AttemptPartStateView.State.AWAITING_CHOICE -> {
+                            inlineChoicePanels[pId] = buildChoicePanelUi(
+                                state = state,
+                                attempt = attempt,
+                                part = part,
+                                displayOrd = idx + 1,
+                                isLocked = isPanelLocked,
+                                local = local,
+                                partChoiceLoad = partChoiceLoad,
+                                refusal = effectiveRefusal,
+                            )
+                        }
+                        AttemptPartStateView.State.GENERATING,
+                        AttemptPartStateView.State.GENERATION_FAILED,
+                        -> {
+                            inlineGenerationPanels[pId] = buildGenerationPanelUi(
+                                state = state,
+                                attempt = attempt,
+                                part = part,
+                                displayOrd = idx + 1,
+                                isLocked = isPanelLocked,
+                                metadata = loadedMetadata,
+                                refusal = effectiveRefusal,
+                            )
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            val choicePanel = if (!isFreeMultiPart &&
+                surface == PlayerPrimarySurface.Active &&
                 activePart != null &&
                 activePartState == AttemptPartStateView.State.AWAITING_CHOICE
             ) {
@@ -611,7 +804,8 @@ data class PlayerUi(
                 null
             }
 
-            val generationPanel = if (surface == PlayerPrimarySurface.Active &&
+            val generationPanel = if (!isFreeMultiPart &&
+                surface == PlayerPrimarySurface.Active &&
                 activePart != null &&
                 (activePartState == AttemptPartStateView.State.GENERATING ||
                     activePartState == AttemptPartStateView.State.GENERATION_FAILED)
@@ -700,11 +894,13 @@ data class PlayerUi(
                 readOnlyBanner = readOnlyBanner,
                 canEdit = canEdit,
                 canUseAttachments = canUseAttachments,
+                editablePartIds = editablePartIds,
+                isFreeMultiPart = isFreeMultiPart,
                 questionMode = if (canEdit) QuestionMode.Answering else QuestionMode.Locked,
                 activePart = activePart,
                 activePartDisplayName = activePartDisplayName,
                 partTabs = partTabs,
-                showPartTabs = partTabs.size > 1,
+                showPartTabs = !isFreeNavigation && partTabs.size > 1,
                 unitGroups = unitGroups,
                 allGridCells = grid.allCells,
                 filteredGridCells = grid.filteredCells,
@@ -717,6 +913,8 @@ data class PlayerUi(
                 totalInActivePart = grid.allCells.size,
                 choicePanel = choicePanel,
                 generationPanel = generationPanel,
+                inlineChoicePanels = inlineChoicePanels,
+                inlineGenerationPanels = inlineGenerationPanels,
                 activeDialog = effectiveDialog,
                 finishPartSummary = finishPartSummary,
                 submitSummary = submitSummary,
@@ -760,12 +958,18 @@ data class PlayerUi(
             sortedParts: List<AttemptPartStateView>,
             activePart: AttemptPartStateView?,
         ): PlayerTopAction {
-            if (attempt == null || activePart == null) return PlayerTopAction.None
-            if (activePart.state != AttemptPartStateView.State.OPEN) return PlayerTopAction.None
-            val activePartId = activePart.partId ?: return PlayerTopAction.None
+            if (attempt == null) return PlayerTopAction.None
             if (attempt.navigationMode == AttemptStateResponse.NavigationMode.FREE) {
-                return PlayerTopAction.Submit
+                return if (sortedParts.any { it.state == AttemptPartStateView.State.OPEN }) {
+                    PlayerTopAction.Submit
+                } else {
+                    PlayerTopAction.None
+                }
             }
+            if (activePart == null || activePart.state != AttemptPartStateView.State.OPEN) {
+                return PlayerTopAction.None
+            }
+            val activePartId = activePart.partId ?: return PlayerTopAction.None
             val activeOrd = activePart.ord ?: 0
             val hasRemainingNextPart = sortedParts.any { part ->
                 val ord = part.ord ?: 0
@@ -812,11 +1016,7 @@ data class PlayerUi(
             val metadata = (partChoiceLoad as? LoadState.Loaded)?.value
             val matched = metadata?.choiceForPart(part)
             val options = matched?.options.orEmpty()
-            val draftForPart = if (local.choiceDraftPartId == partId.toString()) {
-                local.choiceDraft
-            } else {
-                PartChoiceDraft()
-            }
+            val draftForPart = local.choiceDraftFor(partId.toString())
             val selectedCode = draftForPart.optionCode
                 ?.takeIf { code -> options.any { it.code == code } }
                 ?: if (options.size == 1) options.first().code else null
@@ -831,9 +1031,30 @@ data class PlayerUi(
                 emptyList()
             }
 
-            val isChoiceCountdown = state.clock.target is CountdownTarget.Choice
-            val remainingMs = if (isChoiceCountdown) state.clock.remainingMs.coerceAtLeast(0L) else 0L
-            val isExpired = isChoiceCountdown && remainingMs <= 0L
+            val isChoiceCountdown = state.clock.target == CountdownTarget.Choice(partId)
+            val isTimerVisible = isChoiceCountdown || part.choiceDeadlineAt != null
+            val remainingMs = when {
+                isChoiceCountdown -> state.clock.remainingMs.coerceAtLeast(0L)
+                part.choiceDeadlineAt != null -> {
+                    val choiceDeadlineMs = part.choiceDeadlineAt.toInstant().toEpochMilli()
+                    val estServerNowMs = state.clock.estimatedServerNowMs
+                        ?: when (val target = state.clock.target) {
+                            CountdownTarget.Attempt -> attempt?.deadlineAt?.let {
+                                it.toInstant().toEpochMilli() - state.clock.remainingMs.coerceAtLeast(0L)
+                            }
+                            is CountdownTarget.Choice -> attempt?.parts.orEmpty()
+                                .firstOrNull { it.partId == target.partId }
+                                ?.choiceDeadlineAt
+                                ?.let { it.toInstant().toEpochMilli() - state.clock.remainingMs.coerceAtLeast(0L) }
+                            else -> null
+                        }
+                        ?: attempt?.serverNow?.toInstant()?.toEpochMilli()
+                        ?: choiceDeadlineMs
+                    (choiceDeadlineMs - estServerNowMs).coerceAtLeast(0L)
+                }
+                else -> 0L
+            }
+            val isExpired = isTimerVisible && remainingMs <= 0L
             val isSending = state.command is CommandState.Sending &&
                 state.command.kind == AttemptCommandKind.Choice
             val canConfirm = state.session is EditSessionState.Editing &&
@@ -853,8 +1074,8 @@ data class PlayerUi(
                 options = options,
                 subjectsByCode = metadata?.subjectsByCode.orEmpty(),
                 remainingMs = remainingMs,
-                isTimerVisible = isChoiceCountdown || part.choiceDeadlineAt != null,
-                isUrgent = isChoiceCountdown && !isExpired &&
+                isTimerVisible = isTimerVisible,
+                isUrgent = isTimerVisible && !isExpired &&
                     TimerText.isUrgent(remainingMs, TimerText.CHOICE_URGENT_THRESHOLD_MS),
                 isExpired = isExpired,
                 selectedOptionCode = selectedCode,

@@ -1,11 +1,11 @@
 # Chính sách bảo mật thông tin của thi360.vn
 
-> Phiên bản: 2026-12-10
+> Phiên bản: 2026-12-12
 > Trạng thái: published
 > Bố cục theo trang "Chính sách bảo mật thông tin" của hsavnu.edu.vn; nội dung viết lại theo dữ liệu mà website và ứng dụng Thi360 thật sự xử lý (quyết định D-12 của đặc tả `docs/specs/2026-11-26-app-hoc-vien-cong-thi.md`).
 > Tệp này là nguồn nội dung. Web học viên và hai app lấy nội dung từ `contracts/mobile/legal/` do task WEB-1 dựng từ tệp này.
 
-Có hiệu lực từ: 10/12/2026
+Có hiệu lực từ: 12/12/2026
 
 Chính sách này cho biết thi360.vn thu thập thông tin nào của người dùng website thi360.vn và ứng dụng Thi360 (Android, iOS), dùng vào việc gì, lưu bao lâu, ai được tiếp cận và người dùng có những quyền gì. thi360.vn do Công ty Cổ phần Đầu tư và Phát triển Giáo dục HSA vận hành.
 
@@ -43,6 +43,7 @@ Thông tin được dùng để:
 - tạo và quản lý tài khoản, xác minh email, khôi phục mật khẩu;
 - xử lý đơn hàng, thanh toán, cấp bài thi và giải quyết khiếu nại về giao dịch;
 - tổ chức lượt thi, lưu bài làm, chấm điểm, hiển thị kết quả và lịch sử;
+- tạo lời giải thích đáp án và nhận xét kết quả luyện thi bằng trí tuệ nhân tạo (AI) cho bài làm của người dùng; nội dung do AI tạo chỉ có giá trị tham khảo;
 - tiếp nhận, xử lý và phản hồi yêu cầu hỗ trợ; hỗ trợ kỹ thuật, thông báo về tài khoản, đơn hàng và thay đổi của dịch vụ;
 - phát hiện gian lận, bảo vệ an toàn hệ thống, cải thiện chất lượng đề thi và dịch vụ (dưới dạng số liệu tổng hợp, không gắn với danh tính);
 - gửi thông tin giới thiệu sản phẩm khi người dùng đã đồng ý nhận.
@@ -59,8 +60,18 @@ Thông tin được dùng để:
 ## 4. Những người hoặc tổ chức được tiếp cận thông tin
 
 - Nhân sự được phân quyền của Công ty Cổ phần Đầu tư và Phát triển Giáo dục HSA, trong phạm vi công việc. Nội dung và tệp của yêu cầu hỗ trợ chỉ nhân sự được giao xử lý yêu cầu đó được xem; người dùng chỉ xem được các yêu cầu hỗ trợ của chính mình.
-- Đối tác cung cấp dịch vụ cho thi360.vn theo hợp đồng, chỉ nhận phần thông tin cần cho việc họ làm: cổng thanh toán VNPAY (thông tin giao dịch), đơn vị cung cấp hạ tầng máy chủ và lưu trữ, đơn vị gửi email, đơn vị phát triển và vận hành kỹ thuật.
+- Đối tác cung cấp dịch vụ cho thi360.vn theo hợp đồng, chỉ nhận phần thông tin cần cho việc họ làm, liệt kê dưới đây.
 - Cơ quan nhà nước có thẩm quyền khi có yêu cầu theo quy định của pháp luật.
+
+Các đối tác cung cấp dịch vụ và thông tin họ nhận:
+
+- Cổng thanh toán VNPAY: thông tin giao dịch.
+- Đơn vị cung cấp hạ tầng máy chủ và lưu trữ: máy chủ của website, ứng dụng và cơ sở dữ liệu đặt tại Việt Nam.
+- Nhà cung cấp dịch vụ email: địa chỉ email, họ tên và nội dung thư gửi cho người dùng (mã xác minh email, đổi email, khôi phục mật khẩu, xác nhận cấp bài thi kèm mã đơn, hoàn tiền kèm số tiền, xác nhận đã xóa tài khoản).
+- Nhà cung cấp dịch vụ trí tuệ nhân tạo (AI): nội dung câu hỏi và lời giải, lựa chọn của người dùng và chữ người dùng tự nhập ở câu trả lời ngắn, câu điền khuyết, kết quả chấm, số liệu luyện tập theo phần và theo chủ đề; không nhận họ tên, email, số điện thoại, tên đăng nhập hay mã tài khoản. Bài viết tự luận do người chấm, không gửi cho AI.
+- Đơn vị phát triển và vận hành kỹ thuật.
+
+Chuyển thông tin ra nước ngoài: thông tin của người dùng được lưu trên máy chủ đặt tại Việt Nam. Máy chủ của nhà cung cấp dịch vụ email và nhà cung cấp dịch vụ AI có thể đặt ở nước ngoài, nên phần thông tin nêu ở trên cho hai dịch vụ này được chuyển ra nước ngoài để gửi thư và tạo nội dung AI. thi360.vn chỉ chuyển phần thông tin cần thiết, truyền qua kết nối mã hóa, ràng buộc bên nhận bằng hợp đồng có điều khoản bảo vệ dữ liệu, và lập hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài theo quy định của pháp luật về bảo vệ dữ liệu cá nhân. Người dùng không nên ghi họ tên, số điện thoại hay thông tin cá nhân khác vào câu trả lời.
 
 ## 5. Đơn vị thu thập và quản lý thông tin
 

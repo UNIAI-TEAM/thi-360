@@ -145,11 +145,16 @@ class PlayerStateRestorationTest {
                         gridSheetOpen = false,
                         gridFilter = GridFilter.Unanswered,
                         dialog = PlayerDialog.None,
-                        choiceDraft = PartChoiceDraft(
-                            optionCode = "SCIENCE",
-                            subjectCodes = listOf("LY", "HOA"),
+                        choiceDrafts = mapOf(
+                            "part-2" to PartChoiceDraft(
+                                optionCode = "SOCIAL",
+                                subjectCodes = listOf("SU", "DIA"),
+                            ),
+                            "part-3" to PartChoiceDraft(
+                                optionCode = "SCIENCE",
+                                subjectCodes = listOf("LY", "HOA"),
+                            ),
                         ),
-                        choiceDraftPartId = "part-3",
                     ),
                 )
             }
@@ -160,8 +165,13 @@ class PlayerStateRestorationTest {
 
         assertEquals(true, captured?.headerCollapsed)
         assertEquals(GridFilter.Unanswered, captured?.gridFilter)
-        assertEquals("SCIENCE", captured?.choiceDraft?.optionCode)
-        assertEquals(listOf("LY", "HOA"), captured?.choiceDraft?.subjectCodes)
-        assertEquals("part-3", captured?.choiceDraftPartId)
+        assertEquals(
+            PartChoiceDraft(optionCode = "SOCIAL", subjectCodes = listOf("SU", "DIA")),
+            captured?.choiceDraftFor("part-2"),
+        )
+        assertEquals(
+            PartChoiceDraft(optionCode = "SCIENCE", subjectCodes = listOf("LY", "HOA")),
+            captured?.choiceDraftFor("part-3"),
+        )
     }
 }

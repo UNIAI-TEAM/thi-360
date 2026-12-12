@@ -1,17 +1,17 @@
 import { cn, focusRing } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { formatLegalEffectiveDate, type LegalBlock, type LegalDocument } from "./legal-document";
+import { formatLegalEffectiveDate, type LegalBlock, type LegalPageDocument, legalHeadingAnchor } from "./legal-document";
 
 function renderBlock(block: LegalBlock, index: number) {
   switch (block.type) {
     case "heading":
       return block.level === 2 ? (
-        <h2 key={index} className="pt-2 text-h3 font-bold text-text">
+        <h2 key={index} id={legalHeadingAnchor(block.text)} className="pt-2 text-h3 font-bold text-text">
           {block.text}
         </h2>
       ) : (
-        <h3 key={index} className="pt-1 text-title font-semibold text-text">
+        <h3 key={index} id={legalHeadingAnchor(block.text)} className="pt-1 text-title font-semibold text-text">
           {block.text}
         </h3>
       );
@@ -80,7 +80,7 @@ export function LegalDocumentPage({
   doc,
   breadcrumbTitle,
 }: {
-  readonly doc: LegalDocument;
+  readonly doc: LegalPageDocument;
   readonly breadcrumbTitle: string;
 }) {
   const legal = useTranslations("legal");

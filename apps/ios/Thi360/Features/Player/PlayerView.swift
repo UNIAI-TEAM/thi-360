@@ -133,6 +133,23 @@ struct PlayerHostView: View {
         self.onOpenPrepare = onOpenPrepare
     }
 
+    private var awaitingChoicePartIds: Set<PartID> {
+        Set(
+            (engine.state.attempt?.parts ?? [])
+                .filter { $0.state == .AWAITING_CHOICE }
+                .compactMap(\.partId)
+                .filter { !$0.isEmpty }
+        )
+    }
+
+    private func pruneCompletedChoiceDraftsIfLoaded() {
+        guard engine.state.attempt != nil else { return }
+        let awaitingIds = awaitingChoicePartIds
+        if localUI.choiceDrafts.keys.contains(where: { !awaitingIds.contains($0) }) {
+            updateLocalUI { _ = $0.retainChoiceDrafts(for: awaitingIds) }
+        }
+    }
+
     private var needsChoiceMetadata: Bool {
         (engine.state.attempt?.parts ?? []).contains { part in
             if part.state == .AWAITING_CHOICE || part.state == .GENERATING || part.state == .GENERATION_FAILED {
@@ -222,16 +239,6 @@ struct PlayerHostView: View {
             onToggleCollapse: {
                 updateLocalUI { $0.headerCollapsed.toggle() }
             },
-            onSelectPart: { partId in
-                guard engine.state.position?.partId != partId else { return }
-                let targetPart = engine.state.attempt?.parts?.first(where: { $0.partId == partId })
-                let firstLeaf = targetPart.flatMap(PartSelection.firstLeafItemId(in:))
-                engine.position(partId: partId, itemId: firstLeaf)
-                updateLocalUI {
-                    $0.gridFilter = .all
-                    $0.gridOpen = false
-                }
-            },
             onAnswer: { itemId, value in
                 engine.answer(itemId: itemId, value: value)
             },
@@ -253,10 +260,9 @@ struct PlayerHostView: View {
                 updateLocalUI { $0.gridFilter = filter }
             },
             onSelectGridItem: { itemId in
-                let partId = engine.state.position?.partId
-                    ?? engine.state.attempt?.parts?.first(where: { part in
-                        (part.items ?? []).contains(where: { $0.itemId == itemId })
-                    })?.partId
+                let partId = engine.state.attempt?.parts?.first(where: { part in
+                    (part.items ?? []).contains(where: { $0.itemId == itemId })
+                })?.partId ?? engine.state.position?.partId
                 if let partId {
                     engine.position(partId: partId, itemId: itemId)
                 }
@@ -291,21 +297,13 @@ struct PlayerHostView: View {
             onSelectChoiceOption: { partId, optionCode in
                 dismissedRefusalCode = currentRefusalCode
                 updateLocalUI {
-                    $0.choiceDraftPartId = partId
-                    $0.choiceDraft = PartChoiceDraft(optionCode: optionCode, subjectCodes: [])
+                    $0.selectChoiceOption(partId: partId, optionCode: optionCode)
                 }
             },
             onToggleChoiceSubject: { partId, subjectCode, maxSelect in
                 dismissedRefusalCode = currentRefusalCode
-                updateLocalUI { ui in
-                    var draft = (ui.choiceDraftPartId == partId) ? ui.choiceDraft : PartChoiceDraft()
-                    if let idx = draft.subjectCodes.firstIndex(of: subjectCode) {
-                        draft.subjectCodes.remove(at: idx)
-                    } else if maxSelect > 0 && draft.subjectCodes.count < maxSelect {
-                        draft.subjectCodes.append(subjectCode)
-                    }
-                    ui.choiceDraftPartId = partId
-                    ui.choiceDraft = draft
+                updateLocalUI {
+                    $0.toggleChoiceSubject(partId: partId, subjectCode: subjectCode, maxSelect: maxSelect)
                 }
             },
             onConfirmPartChoice: { partId, optionCode, subjects in
@@ -326,6 +324,7 @@ struct PlayerHostView: View {
         )
         .onAppear {
             restoreLocalUIIfNeeded()
+            pruneCompletedChoiceDraftsIfLoaded()
             bindEventObserver()
             syncClosedGrading()
         }
@@ -346,7 +345,11 @@ struct PlayerHostView: View {
             syncClosedGrading()
         }
         .onChange(of: engine.state.attempt?.state) { _, _ in
+            pruneCompletedChoiceDraftsIfLoaded()
             syncClosedGrading()
+        }
+        .onChange(of: awaitingChoicePartIds) { _, _ in
+            pruneCompletedChoiceDraftsIfLoaded()
         }
         .onChange(of: horizontalSizeClass) { _, newSizeClass in
             if newSizeClass == .regular && localUI.gridOpen {
@@ -472,10 +475,9 @@ struct PlayerView: View {
     let onReplaceAttempt: (String) -> Void
     let onOpenPrepare: (String) -> Void
     let onToggleCollapse: () -> Void
-    let onSelectPart: (PartID) -> Void
     let onAnswer: (ItemID, AnswerValue) -> Void
     let onFlag: (ItemID, Bool) -> Void
-    let onVisibleItemChanged: (PartID, ItemID) -> Void
+    let onVisibleItemChanged: (PartID, ItemID?) -> Void
     let onOpenGridSheet: () -> Void
     let onCloseGridSheet: () -> Void
     let onSelectGridFilter: (PlayerGridFilter) -> Void
@@ -497,6 +499,8 @@ struct PlayerView: View {
     @Environment(\.statusPalette) private var statusPalette
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.playerAttachmentHost) private var attachmentHost
+    @Environment(\.scenePhase) private var scenePhase
 
     init(
         attemptId: String,
@@ -525,10 +529,9 @@ struct PlayerView: View {
         onReplaceAttempt: @escaping (String) -> Void = { _ in },
         onOpenPrepare: @escaping (String) -> Void = { _ in },
         onToggleCollapse: @escaping () -> Void = {},
-        onSelectPart: @escaping (PartID) -> Void = { _ in },
         onAnswer: @escaping (ItemID, AnswerValue) -> Void = { _, _ in },
         onFlag: @escaping (ItemID, Bool) -> Void = { _, _ in },
-        onVisibleItemChanged: @escaping (PartID, ItemID) -> Void = { _, _ in },
+        onVisibleItemChanged: @escaping (PartID, ItemID?) -> Void = { _, _ in },
         onOpenGridSheet: @escaping () -> Void = {},
         onCloseGridSheet: @escaping () -> Void = {},
         onSelectGridFilter: @escaping (PlayerGridFilter) -> Void = { _ in },
@@ -572,7 +575,6 @@ struct PlayerView: View {
         self.onReplaceAttempt = onReplaceAttempt
         self.onOpenPrepare = onOpenPrepare
         self.onToggleCollapse = onToggleCollapse
-        self.onSelectPart = onSelectPart
         self.onAnswer = onAnswer
         self.onFlag = onFlag
         self.onVisibleItemChanged = onVisibleItemChanged
@@ -696,6 +698,19 @@ struct PlayerView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.screen")
+        .onChange(of: ui.activePart?.partId) { _, newPartId in
+            if !ui.isFreeMultiPart, let newPartId, !newPartId.isEmpty {
+                attachmentHost?.onActivePartChanged(newPartId)
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase != .active {
+                attachmentHost?.onAppBackgrounded()
+            }
+        }
+        .onDisappear {
+            attachmentHost?.onLeaveScreen()
+        }
         .simultaneousGesture(
             DragGesture(minimumDistance: 24, coordinateSpace: .local)
                 .onEnded { value in
@@ -1009,8 +1024,7 @@ struct PlayerView: View {
                     locale: locale,
                     onBack: { handleBack(ui) },
                     onToggleCollapse: onToggleCollapse,
-                    onAction: { handleTopAction(ui) },
-                    onSelectPart: onSelectPart
+                    onAction: { handleTopAction(ui) }
                 )
 
                 if let choicePanel = ui.choicePanel {
@@ -1056,11 +1070,18 @@ struct PlayerView: View {
                             scrollRequest: scrollRequest,
                             assets: assets,
                             formulaEngine: formulaEngine,
+                            busyNoticeDelay: busyNoticeDelay,
                             contentWidth: contentWidth,
                             duoRightPaneQuestionsOnly: false,
                             onAnswer: onAnswer,
                             onFlag: onFlag,
                             onVisibleItemChanged: onVisibleItemChanged,
+                            onSelectChoiceOption: onSelectChoiceOption,
+                            onToggleChoiceSubject: onToggleChoiceSubject,
+                            onConfirmPartChoice: onConfirmPartChoice,
+                            onRetryLoadChoiceOptions: onRetryLoadChoiceOptions,
+                            onBackToMyExams: onBackToMyExams,
+                            onRetryGeneration: onRetryGeneration,
                             onUnitMaterialized: onUnitMaterialized
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1085,11 +1106,18 @@ struct PlayerView: View {
                             scrollRequest: scrollRequest,
                             assets: assets,
                             formulaEngine: formulaEngine,
+                            busyNoticeDelay: busyNoticeDelay,
                             contentWidth: totalWidth,
                             duoRightPaneQuestionsOnly: false,
                             onAnswer: onAnswer,
                             onFlag: onFlag,
                             onVisibleItemChanged: onVisibleItemChanged,
+                            onSelectChoiceOption: onSelectChoiceOption,
+                            onToggleChoiceSubject: onToggleChoiceSubject,
+                            onConfirmPartChoice: onConfirmPartChoice,
+                            onRetryLoadChoiceOptions: onRetryLoadChoiceOptions,
+                            onBackToMyExams: onBackToMyExams,
+                            onRetryGeneration: onRetryGeneration,
                             onUnitMaterialized: onUnitMaterialized
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1157,8 +1185,7 @@ struct PlayerView: View {
                     locale: locale,
                     onBack: { handleBack(ui) },
                     onToggleCollapse: onToggleCollapse,
-                    onAction: { handleTopAction(ui) },
-                    onSelectPart: onSelectPart
+                    onAction: { handleTopAction(ui) }
                 )
 
                 PlayerContent(
@@ -1169,11 +1196,18 @@ struct PlayerView: View {
                     scrollRequest: scrollRequest,
                     assets: assets,
                     formulaEngine: formulaEngine,
+                    busyNoticeDelay: busyNoticeDelay,
                     contentWidth: halfWidth,
                     duoRightPaneQuestionsOnly: hasActivePassage,
                     onAnswer: onAnswer,
                     onFlag: onFlag,
                     onVisibleItemChanged: onVisibleItemChanged,
+                    onSelectChoiceOption: onSelectChoiceOption,
+                    onToggleChoiceSubject: onToggleChoiceSubject,
+                    onConfirmPartChoice: onConfirmPartChoice,
+                    onRetryLoadChoiceOptions: onRetryLoadChoiceOptions,
+                    onBackToMyExams: onBackToMyExams,
+                    onRetryGeneration: onRetryGeneration,
                     onUnitMaterialized: onUnitMaterialized
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -1,7 +1,7 @@
 {
-  "attemptId" : "01a269f4-8313-74c7-befa-d47fb7525b71",
-  "officialRevisionId" : "01a269f4-8459-71fd-b713-292fcdab488f",
-  "examId" : "01a269f3-f6bd-72c0-83f5-645a09cb04f7",
+  "attemptId" : "00000000-0000-7000-8000-000000000001",
+  "officialRevisionId" : "c0194783-29b8-4a66-913f-88dfa10345f2",
+  "examId" : "00000000-0000-7000-8000-000000000002",
   "examVersionNo" : 1,
   "examName" : "HSA theo phần Toán (thu nhỏ)",
   "examKindCode" : "HSA",
@@ -32,7 +32,7 @@
     "totalCount" : 5
   },
   "parts" : [ {
-    "partId" : "01a269f4-83ae-7b2b-8c33-7b7426af329e",
+    "partId" : "00000000-0000-7000-8000-000000000003",
     "partCode" : "c67b0d64-6dd5-53b1-be54-face59125e3e",
     "partName" : "Toán học và xử lí số liệu",
     "ord" : 0,
