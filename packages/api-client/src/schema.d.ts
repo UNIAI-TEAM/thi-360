@@ -8667,6 +8667,11 @@ export interface components {
             kind: "AUTO" | "VOUCHER";
             /** Format: int64 */
             maxDiscountVnd?: number;
+            /**
+             * Format: int64
+             * @description Đơn tối thiểu áp dụng cho VOUCHER (>= 1.000 đ); không gửi với AUTO
+             */
+            minEligibleSubtotalVnd?: number;
             name: string;
             /** Format: int32 */
             perUserLimit?: number;
@@ -13886,6 +13891,8 @@ export interface components {
             kind: "AUTO" | "VOUCHER";
             /** Format: int64 */
             maxDiscountVnd?: number;
+            /** Format: int64 */
+            minEligibleSubtotalVnd?: number;
             name: string;
             /** Format: int32 */
             overLimitCount: number;
@@ -13988,6 +13995,8 @@ export interface components {
             kind: "AUTO" | "VOUCHER";
             /** Format: int64 */
             maxDiscountVnd?: number;
+            /** Format: int64 */
+            minEligibleSubtotalVnd?: number;
             name: string;
             /** Format: int32 */
             overLimitCount: number;
@@ -16016,6 +16025,7 @@ export interface components {
             bundleIds?: string[];
             clearDescription?: boolean;
             clearMaxDiscountVnd?: boolean;
+            clearMinEligibleSubtotalVnd?: boolean;
             clearPerUserLimit?: boolean;
             clearTotalLimit?: boolean;
             code?: string;
@@ -16035,6 +16045,8 @@ export interface components {
             kind?: "AUTO" | "VOUCHER";
             /** Format: int64 */
             maxDiscountVnd?: number;
+            /** Format: int64 */
+            minEligibleSubtotalVnd?: number;
             name?: string;
             /** Format: int32 */
             perUserLimit?: number;

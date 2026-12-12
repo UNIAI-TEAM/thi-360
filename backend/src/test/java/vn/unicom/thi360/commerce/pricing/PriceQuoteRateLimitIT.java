@@ -291,7 +291,7 @@ class PriceQuoteRateLimitIT extends AbstractIntegrationTest {
         promotionIds.add(id);
         String code = "RLV" + id.toString().replace("-", "").substring(0, 6).toUpperCase();
         promotionRepository.saveAndFlush(Promotion.voucher(
-                id, "RL Voucher", null, code, DiscountType.AMOUNT, 20_000L, null,
+                id, "RL Voucher", null, code, DiscountType.AMOUNT, 20_000L, null, null,
                 referenceNow.minus(1, ChronoUnit.HOURS), referenceNow.plus(2, ChronoUnit.DAYS),
                 null, null, false, PromotionScope.ALL, PromotionAudienceType.ALL,
                 PromotionStatus.ACTIVE, referenceNow, null, null));

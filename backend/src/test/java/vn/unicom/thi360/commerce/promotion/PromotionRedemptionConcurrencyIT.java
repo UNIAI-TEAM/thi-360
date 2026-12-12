@@ -92,11 +92,11 @@ class PromotionRedemptionConcurrencyIT extends PromotionIntegrationTest {
         Instant now = Instant.now();
         promotionRepository.saveAndFlush(Promotion.auto(
                 lowId, "Low Auto " + hex12, null, DiscountType.AMOUNT, 10_000L, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null,
                 PromotionScope.ALL, PromotionStatus.ACTIVE, now, null, null));
         promotionRepository.saveAndFlush(Promotion.voucher(
                 highId, "High Voucher " + hex12, null, "HGH" + hex12.substring(0, 6).toUpperCase(),
-                DiscountType.AMOUNT, 15_000L, null, now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS),
+                DiscountType.AMOUNT, 15_000L, null, null, now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS),
                 null, null, true, PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE,
                 now, null, null));
 
@@ -173,9 +173,8 @@ class PromotionRedemptionConcurrencyIT extends PromotionIntegrationTest {
         UUID autoId = trackPromotion(Ids.newId());
         promotionRepository.saveAndFlush(Promotion.auto(
                 autoId, "Deal Limit 1", null, DiscountType.PERCENT, 100, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), 10,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), 10, 1,
                 PromotionScope.ALL, PromotionStatus.ACTIVE, now, null, null));
-        jdbc.update("UPDATE commerce.promotion SET per_user_limit = 1 WHERE id = ?", autoId);
 
         UUID sameUser = UUID.randomUUID();
         UUID order1 = stubOrder(sameUser, "DH-AUTO-C1");
@@ -203,9 +202,8 @@ class PromotionRedemptionConcurrencyIT extends PromotionIntegrationTest {
         UUID multiAutoId = trackPromotion(Ids.newId());
         promotionRepository.saveAndFlush(Promotion.auto(
                 multiAutoId, "Deal Limit 3", null, DiscountType.AMOUNT, 25_000L, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), 10,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), 10, 3,
                 PromotionScope.ALL, PromotionStatus.ACTIVE, now, null, null));
-        jdbc.update("UPDATE commerce.promotion SET per_user_limit = 3 WHERE id = ?", multiAutoId);
 
         UUID multiOrder1 = stubOrder(sameUser, "DH-AUTO-M1");
         UUID multiOrder2 = stubOrder(sameUser, "DH-AUTO-M2");

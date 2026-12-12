@@ -211,7 +211,7 @@ class StorefrontPromotionIT extends AbstractStorefrontIT {
         UUID promoId = Ids.newId();
         createdPromotionIds.add(promoId);
         Promotion saved = promotionRepository.saveAndFlush(Promotion.auto(
-                promoId, name, null, type, value, maxDiscount, startsAt, endsAt, totalLimit,
+                promoId, name, null, type, value, maxDiscount, startsAt, endsAt, totalLimit, null,
                 PromotionScope.EXAM, PromotionStatus.ACTIVE, Instant.now(), null, null));
         scopeItemRepository.saveAndFlush(PromotionScopeItem.forExam(Ids.newId(), promoId, examId));
         return saved;

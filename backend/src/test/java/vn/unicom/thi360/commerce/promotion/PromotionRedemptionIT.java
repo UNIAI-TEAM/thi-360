@@ -298,7 +298,7 @@ class PromotionRedemptionIT extends PromotionIntegrationTest {
         UUID id = trackPromotion(Ids.newId());
         Promotion auto = Promotion.auto(
                 id, "Auto " + id, null, DiscountType.AMOUNT, 10_000L, null,
-                startsAt, endsAt, totalLimit, PromotionScope.ALL, status, now, null, null);
+                startsAt, endsAt, totalLimit, null, PromotionScope.ALL, status, now, null, null);
         if (deletedAt != null) {
             auto.softDelete(deletedAt, null, null);
         }

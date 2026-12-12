@@ -21,6 +21,7 @@ public record PromotionSummary(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) DiscountType discountType,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long discountValue,
         @Schema(nullable = true) Long maxDiscountVnd,
+        @Schema(nullable = true) Long minEligibleSubtotalVnd,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant startsAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant endsAt,
         @Schema(nullable = true) Integer totalLimit,
