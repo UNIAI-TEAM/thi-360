@@ -18,5 +18,6 @@
   "reviewAvailable" : false,
   "compensated" : false,
   "parts" : [ ],
-  "subjects" : [ ]
+  "subjects" : [ ],
+  "essayAiPending" : false
 }

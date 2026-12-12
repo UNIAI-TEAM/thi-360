@@ -69,6 +69,7 @@ import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptRepository;
+import vn.unicom.thi360.attempt.infrastructure.EssayAiDraftRepository;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.spi.EntitlementBenefits;
 import vn.unicom.thi360.commerce.spi.EntitlementDescription;
@@ -627,7 +628,8 @@ class ScoringPresentationTest {
                 new AttemptQuestionSanitizer(),
                 messages,
                 txManager,
-                new AttemptSegmentResultBuilder());
+                new AttemptSegmentResultBuilder(),
+                mock(EssayAiDraftRepository.class));
 
         UUID tsaGradingId = UUID.randomUUID();
         Attempt tsaGrading = newAttempt(tsaGradingId, userId, examId, "TSA");
