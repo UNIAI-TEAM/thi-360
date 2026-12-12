@@ -5,5 +5,6 @@ public enum UsageFeature {
     ANALYSIS,
     IMAGE_DESCRIPTION,
     AUDIO_TRANSCRIPT,
-    CONNECTION_TEST
+    CONNECTION_TEST,
+    ESSAY_DRAFT
 }
