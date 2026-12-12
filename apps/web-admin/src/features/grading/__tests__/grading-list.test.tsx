@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-width";
 import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
+import { GradingLayoutView } from "../components/grading-layout-view";
 import { GradingListView } from "../components/grading-list-view";
 import { readRememberedListHref } from "@/lib/list-return";
 import {
@@ -218,7 +219,12 @@ describe("GradingListView", () => {
     );
     fakeApi.get("/api/v1/admin/grading/items/counts", ok(makeCounts({ waiting: 2, inProgress: 0, done: 0, total: 2 })));
 
-    renderGradingUi(<GradingListView />, { locale: "en" });
+    renderGradingUi(
+      <GradingLayoutView>
+        <GradingListView />
+      </GradingLayoutView>,
+      { locale: "en" },
+    );
 
     // Item có nameEn -> hiện nameEn; item có nameEn rỗng -> fallback nameVi; không bọc data-exam-content.
     const table = await screen.findByRole("table", { name: "Essay grading queue" });
@@ -367,7 +373,12 @@ describe("GradingListView", () => {
       return outage ? fail(500, { code: "INTERNAL_ERROR" }) : ok(makeCounts({ waiting: 1, total: 1 }));
     });
 
-    renderGradingUi(<GradingListView />, { locale: "en" });
+    renderGradingUi(
+      <GradingLayoutView>
+        <GradingListView />
+      </GradingLayoutView>,
+      { locale: "en" },
+    );
     expect(await screen.findByText("Could not load grading queue")).toBeInTheDocument();
     expect(listCalls).toBe(1);
     expect(countsCalls).toBe(1);

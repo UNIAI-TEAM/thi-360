@@ -8905,6 +8905,7 @@
       "aiDraft": {
         "title": "AI draft grading",
         "states": {
+          "NONE": "No AI draft yet",
           "SKIPPED_EXAM_OFF": "AI is disabled for this exam",
           "SKIPPED_AI_PAUSED": "AI is paused",
           "SKIPPED_MEDIA": "AI cannot read this item",
@@ -9122,6 +9123,7 @@
       "selectRow": "Select item #{code} · Question {number}",
       "selectedCount": "{count, number} selected",
       "singleDescription": "Select an eligible grader and an optional new deadline.",
+      "singleDescriptionAssigned": "Currently assigned to {name}. Select another eligible grader or update the deadline if needed.",
       "singleTitle": "Assign grader",
       "unassignAction": "Unassign",
       "unassignedSuccess": "Unassigned {count, number} items.",

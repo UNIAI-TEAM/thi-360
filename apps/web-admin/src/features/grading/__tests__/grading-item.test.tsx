@@ -286,9 +286,10 @@ describe("GradingItemView word count & content isolation", () => {
         }),
       ),
     );
-    fakeApi.put(
-      "/api/v1/admin/grading/items/{itemId}",
-      ok(
+    const putBodies: Array<Record<string, unknown>> = [];
+    fakeApi.put("/api/v1/admin/grading/items/{itemId}", (call) => {
+      putBodies.push((call.options?.body ?? {}) as Record<string, unknown>);
+      return ok(
         makeEssayGrade({
           graderId: GRADER_1_ID,
           version: 2,
@@ -298,8 +299,8 @@ describe("GradingItemView word count & content isolation", () => {
             { id: "c2", points: 2 },
           ],
         }),
-      ),
-    );
+      );
+    });
     fakeApi.post(
       "/api/v1/admin/grading/items/{itemId}/finalize",
       fail(422, { code: "ESSAY_CRITERIA_INVALID", message: "Invalid criteria" }),
@@ -313,7 +314,14 @@ describe("GradingItemView word count & content isolation", () => {
     const saveBtn = screen.getByRole("button", { name: "Lưu nháp" });
     expect(saveBtn).toBeEnabled();
     await user.click(saveBtn);
-    expect(fakeApi.calls.some((c) => c.method === "PUT")).toBe(true);
+    expect(putBodies).toHaveLength(1);
+    expect(putBodies[0]).toMatchObject({
+      points: 8,
+      criteria: [
+        { id: "c1", points: 6 },
+        { id: "c2", points: 2 },
+      ],
+    });
 
     // 2. Nhập 0,1234 ở câu có đơn vị u = 0,01 -> báo sai bước điểm tại chỗ
     const c1 = screen.getByLabelText(/Tiêu chí 1\./);

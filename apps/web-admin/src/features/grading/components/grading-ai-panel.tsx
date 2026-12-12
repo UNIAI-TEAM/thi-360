@@ -9,6 +9,7 @@ import { criterionMaxOf } from "../scoring";
 import type { GradingAiDraftView, GradingItemDetailResponse } from "../types";
 
 export type AiDraftPanelKind =
+  | "NONE"
   | "SKIPPED_EXAM_OFF"
   | "SKIPPED_AI_PAUSED"
   | "SKIPPED_MEDIA"
@@ -27,14 +28,15 @@ const KNOWN_CONFIDENCES = new Set(["HIGH", "MEDIUM", "LOW"]);
 
 export function resolveAiDraftPanelKind(aiDraft: GradingAiDraftView | undefined): AiDraftPanelKind {
   if (!aiDraft || !aiDraft.state || aiDraft.state === "NONE") {
+    if (aiDraft?.decision === "SKIPPED_EXAM_OFF") return "SKIPPED_EXAM_OFF";
     if (aiDraft?.decision === "SKIPPED_AI_PAUSED") return "SKIPPED_AI_PAUSED";
     if (aiDraft?.decision === "SKIPPED_MEDIA") return "SKIPPED_MEDIA";
-    return "SKIPPED_EXAM_OFF";
+    return "NONE";
   }
   if (aiDraft.state === "GENERATING") return "GENERATING";
   if (aiDraft.state === "FAILED") return "FAILED";
   if (aiDraft.state === "READY") return "READY";
-  return "SKIPPED_EXAM_OFF";
+  return "NONE";
 }
 
 export function canShowRunAiButton(
@@ -103,6 +105,10 @@ export function GradingAiDraftPanel({
             <StatusChip tone="danger">{t("states.FAILED")}</StatusChip>
           )}
         </header>
+
+        {kind === "NONE" && (
+          <p className="text-body text-text-secondary">{t("states.NONE")}</p>
+        )}
 
         {kind === "SKIPPED_EXAM_OFF" && (
           <p className="text-body text-text-secondary">{t("states.SKIPPED_EXAM_OFF")}</p>

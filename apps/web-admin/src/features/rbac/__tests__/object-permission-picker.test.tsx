@@ -258,8 +258,8 @@ describe("ObjectPermissionPicker (AC-1)", () => {
         code: "GRADING.VIEW",
         bitIndex: 23,
         groupCode: "GRADING",
-        groupName: "Chấm tự luận",
-        name: "Xem hàng chờ chấm",
+        groupName: "raw-grading-group",
+        name: "raw-grading-view",
         scope: "MANAGE",
         roleCount: 3,
         userCount: 4,
@@ -269,8 +269,8 @@ describe("ObjectPermissionPicker (AC-1)", () => {
         code: "GRADING.MODIFY",
         bitIndex: 24,
         groupCode: "GRADING",
-        groupName: "Chấm tự luận",
-        name: "Chấm bài tự luận",
+        groupName: "raw-grading-group",
+        name: "raw-grading-modify",
         scope: "MANAGE",
         roleCount: 3,
         userCount: 4,
@@ -280,8 +280,8 @@ describe("ObjectPermissionPicker (AC-1)", () => {
         code: "GRADING.MANAGE",
         bitIndex: 32,
         groupCode: "GRADING",
-        groupName: "Chấm tự luận",
-        name: "Quản lý chấm tự luận",
+        groupName: "raw-grading-group",
+        name: "raw-grading-manage",
         scope: "MANAGE",
         roleCount: 2,
         userCount: 2,
@@ -299,8 +299,7 @@ describe("ObjectPermissionPicker (AC-1)", () => {
     );
     expect(screen.getByText("Chấm tự luận")).toBeInTheDocument();
     expect(screen.getByText("Quản lý chấm tự luận")).toBeInTheDocument();
-    expect(resolveRoleName(VI_RBAC_T, "GRADER", "Người chấm", true)).toBe("Người chấm");
-    expect(resolveRoleName(VI_RBAC_T, "grader", "Người chấm", true)).toBe("Người chấm");
+    expect(resolveRoleName(VI_RBAC_T, "GRADER", "grader-raw", true)).toBe("Người chấm");
     unmount();
 
     const enGroups = groupPermissionsByObject(gradingPermissions, enRbacT);
@@ -315,7 +314,6 @@ describe("ObjectPermissionPicker (AC-1)", () => {
     expect(screen.getByText("Essay grading")).toBeInTheDocument();
     expect(screen.getByText("Manage essay grading")).toBeInTheDocument();
     expect(resolvePermissionName(enRbacT, "GRADING.MANAGE")).toBe("Manage essay grading");
-    expect(resolveRoleName(enRbacT, "GRADER", "Người chấm", true)).toBe("Grader");
-    expect(resolveRoleName(enRbacT, "grader", "Người chấm", true)).toBe("Grader");
+    expect(resolveRoleName(enRbacT, "GRADER", "grader-raw", true)).toBe("Grader");
   });
 });

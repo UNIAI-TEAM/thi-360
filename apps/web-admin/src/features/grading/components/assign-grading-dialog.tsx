@@ -27,7 +27,7 @@ import type {
   GraderOptionView,
   GradingAssigneeRef,
 } from "../types";
-import { GraderPicker } from "./grader-picker";
+import { formatGraderLabel, GraderPicker } from "./grader-picker";
 
 export const MAX_BULK_ASSIGN_ITEMS = 100;
 
@@ -37,7 +37,6 @@ export interface AssignGradingDialogProps {
   itemIds: readonly string[];
   initialAssignee?: GradingAssigneeRef | null;
   initialDueAt?: string | null;
-  allowUnassign?: boolean;
   onCompleted?: (response: AssignGradingItemsResponse) => void;
   deps?: Pick<GradingApiDeps, "listEligibleGraders" | "assignGradingItems">;
 }
@@ -48,7 +47,6 @@ export function AssignGradingDialog({
   itemIds,
   initialAssignee = null,
   initialDueAt = null,
-  allowUnassign = true,
   onCompleted,
   deps = defaultGradingApiDeps,
 }: AssignGradingDialogProps) {
@@ -73,6 +71,8 @@ export function AssignGradingDialog({
   }
 
   const overLimit = itemIds.length > MAX_BULK_ASSIGN_ITEMS;
+  const currentAssigneeLabel =
+    itemIds.length === 1 ? formatGraderLabel(initialAssignee) : "";
 
   async function submitAssignment(unassign: boolean) {
     setErrorMessage(null);
@@ -128,7 +128,9 @@ export function AssignGradingDialog({
           <DialogDescription>
             {itemIds.length > 1
               ? t("bulkDescription", { count: itemIds.length, max: MAX_BULK_ASSIGN_ITEMS })
-              : t("singleDescription")}
+              : currentAssigneeLabel
+                ? t("singleDescriptionAssigned", { name: currentAssigneeLabel })
+                : t("singleDescription")}
           </DialogDescription>
         </DialogHeader>
 
@@ -147,7 +149,7 @@ export function AssignGradingDialog({
               <GraderPicker
                 id={controlProps.id}
                 value={selectedGrader?.userId ?? null}
-                selectedGrader={selectedGrader ?? initialAssignee}
+                selectedGrader={selectedGrader}
                 onChange={(grader) => {
                   setSelectedGrader(grader);
                   setErrorMessage(null);
@@ -185,16 +187,14 @@ export function AssignGradingDialog({
 
         <DialogFooter className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            {allowUnassign && (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={assignMutation.isPending || overLimit || itemIds.length === 0}
-                onClick={() => void submitAssignment(true)}
-              >
-                {t("unassignAction")}
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={assignMutation.isPending || overLimit || itemIds.length === 0}
+              onClick={() => void submitAssignment(true)}
+            >
+              {t("unassignAction")}
+            </Button>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button

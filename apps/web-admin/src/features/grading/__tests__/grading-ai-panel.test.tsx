@@ -56,10 +56,11 @@ describe("GradingAiDraftPanel — AC-2 & AC-3", () => {
       aiDraft: READY_AI_DRAFT,
       canRunAi: false,
     });
+    const putBodies: Array<Record<string, unknown>> = [];
     fakeApi.get("/api/v1/admin/grading/items/{itemId}", ok(owned));
-    fakeApi.put(
-      "/api/v1/admin/grading/items/{itemId}",
-      ok(
+    fakeApi.put("/api/v1/admin/grading/items/{itemId}", (call) => {
+      putBodies.push((call.options?.body ?? {}) as Record<string, unknown>);
+      return ok(
         makeEssayGrade({
           graderId: GRADER_1_ID,
           version: 2,
@@ -70,8 +71,8 @@ describe("GradingAiDraftPanel — AC-2 & AC-3", () => {
           ],
           comment: READY_AI_DRAFT.summary,
         }),
-      ),
-    );
+      );
+    });
 
     const user = userEvent.setup();
     renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />);
@@ -90,7 +91,62 @@ describe("GradingAiDraftPanel — AC-2 & AC-3", () => {
     expect(fakeApi.calls.length).toBe(callsBefore);
 
     await user.click(screen.getByRole("button", { name: "Lưu nháp" }));
-    await waitFor(() => expect(fakeApi.calls.some((c) => c.method === "PUT")).toBe(true));
+    await waitFor(() => expect(putBodies).toHaveLength(1));
+    expect(putBodies[0]).toMatchObject({
+      points: 7,
+      criteria: [
+        { id: "c1", points: 3 },
+        { id: "c2", points: 4 },
+      ],
+      comment: READY_AI_DRAFT.summary,
+    });
+  });
+
+  it("R1-7: đổi activeGrade.id sau khi bấm Dùng điểm AI không tự điền đè lên bản nháp mới", async () => {
+    let activeGradeId = "grade-1";
+    let detailCalls = 0;
+
+    fakeApi.get("/api/v1/admin/grading/items/{itemId}", () => {
+      detailCalls += 1;
+      return ok(
+        makeDetail({
+          state: "IN_PROGRESS",
+          pointsMax: 10,
+          rubric: [
+            { id: "c1", description: "Bố cục và luận điểm", points: 1, max: 4 },
+            { id: "c2", description: "Dẫn chứng và phân tích", points: 1.5, max: 6 },
+          ],
+          activeGrade: makeEssayGrade({
+            id: activeGradeId,
+            graderId: GRADER_1_ID,
+            version: 1,
+            comment: "",
+          }),
+          aiDraft: READY_AI_DRAFT,
+          canRunAi: false,
+        }),
+      );
+    });
+    fakeApi.put("/api/v1/admin/grading/items/{itemId}", () =>
+      fail(409, { code: "VERSION_CONFLICT", message: "Grade replaced" }),
+    );
+
+    const user = userEvent.setup();
+    renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />);
+
+    await user.click(await screen.findByRole("button", { name: "Dùng điểm AI" }));
+    expect(screen.getByLabelText(/Tiêu chí 1\./)).toHaveValue("3");
+    expect(screen.getByLabelText(/Tiêu chí 2\./)).toHaveValue("4");
+
+    // Khi lưu nháp gặp 409 VERSION_CONFLICT, màn tự refetch chi tiết và nhận activeGrade mới (grade-2).
+    activeGradeId = "grade-2";
+    await user.click(screen.getByRole("button", { name: "Lưu nháp" }));
+
+    await waitFor(() => expect(detailCalls).toBe(2));
+    expect(screen.getByLabelText(/Tiêu chí 1\./)).toHaveValue("");
+    expect(screen.getByLabelText(/Tiêu chí 2\./)).toHaveValue("");
+    expect(screen.getByLabelText("Tổng điểm câu")).toHaveValue("");
+    expect(screen.getByLabelText("Nhận xét")).toHaveValue("");
   });
 
   it("AC-2: chưa giữ câu (WAITING hoặc người khác giữ) -> nút Dùng điểm AI bị khoá", async () => {
@@ -233,6 +289,25 @@ describe("GradingAiDraftPanel — AC-2 & AC-3", () => {
     expect(panel).not.toHaveTextContent("Nguyễn Thị Bí Mật");
     expect(panel).not.toHaveTextContent("secret.learner@thi360.test");
     expect(panel).not.toHaveTextContent("deadbeef-0000-4000-8000-000000000001");
+  });
+
+  it("R1-8: state NONE chưa có decision hiện câu trung tính, không ghi Bài không bật AI và không có nút Chạy AI", async () => {
+    fakeApi.get(
+      "/api/v1/admin/grading/items/{itemId}",
+      ok(
+        makeDetail({
+          state: "WAITING",
+          aiDraft: { state: "NONE" },
+          canRunAi: true,
+        }),
+      ),
+    );
+
+    renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />);
+    const panel = await screen.findByTestId("grading-ai-panel");
+    expect(within(panel).getByText("Chưa có AI nháp")).toBeInTheDocument();
+    expect(within(panel).queryByText("Bài không bật AI")).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Chạy AI" })).not.toBeInTheDocument();
   });
 
   it("AC-3: bấm Chạy AI gọi POST /ai-draft/run và xử lý 409 AI_DRAFT_NOT_RUNNABLE thân thiện", async () => {

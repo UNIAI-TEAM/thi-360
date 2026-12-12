@@ -8905,6 +8905,7 @@
       "aiDraft": {
         "title": "AI chấm nháp",
         "states": {
+          "NONE": "Chưa có AI nháp",
           "SKIPPED_EXAM_OFF": "Bài không bật AI",
           "SKIPPED_AI_PAUSED": "AI tạm ngưng",
           "SKIPPED_MEDIA": "AI không đọc được câu này",
@@ -9122,6 +9123,7 @@
       "selectRow": "Chọn câu #{code} · Câu {number}",
       "selectedCount": "Đã chọn {count, number} câu",
       "singleDescription": "Chọn người chấm đủ điều kiện và hạn chấm mới nếu cần.",
+      "singleDescriptionAssigned": "Đang giao cho {name}. Chọn người chấm khác hoặc cập nhật hạn chấm nếu cần.",
       "singleTitle": "Phân công người chấm",
       "unassignAction": "Bỏ giao",
       "unassignedSuccess": "Đã bỏ phân công {count, number} câu.",

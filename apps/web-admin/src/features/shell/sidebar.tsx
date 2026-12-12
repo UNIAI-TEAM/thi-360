@@ -20,6 +20,7 @@ import { usePathname } from "next/navigation";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getGradingItemCounts, GRADING_QUERY_KEYS } from "@/features/grading/api";
+import { canAccessGrading } from "@/features/grading/grading-tabs";
 import { useSupportNewCount } from "@/features/support/notifications";
 import { clearRememberedListUrl } from "@/lib/list-return";
 import { filterNavigation, isActivePath, NAVIGATION, type NavGroup } from "@/lib/navigation";
@@ -184,7 +185,7 @@ export function NavigationGroups({
     setPrevRouteKey(routeKey);
     if (flyout !== null) setFlyout(null);
   }
-  const canGrade = permissions.has("GRADING.VIEW");
+  const canGrade = canAccessGrading(permissions);
   const { data: counts } = useQuery({
     queryKey: GRADING_QUERY_KEYS.counts({}),
     queryFn: ({ signal }) => getGradingItemCounts({}, signal),

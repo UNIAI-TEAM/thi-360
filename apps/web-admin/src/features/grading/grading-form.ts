@@ -133,33 +133,6 @@ export function useAiDraftPrefill(
   );
 }
 
-export function gradingDraftSchema(detail: GradingItemDetailResponse) {
-  const rubric = detail.rubric ?? [];
-  const pointsMax = detail.pointsMax ?? 0;
-  return z
-    .object({
-      criteria: z.array(z.string()),
-      totalPoints: z.string(),
-      comment: z.string(),
-    })
-    .superRefine((values, ctx) => {
-      rubric.forEach((criterion, index) => {
-        const max = criterionMaxOf(criterion, pointsMax);
-        const issue = checkScoreInput(values.criteria[index] ?? "", max, false);
-        if (issue) {
-          ctx.addIssue({ code: "custom", path: ["criteria", index], message: issue });
-        }
-      });
-      const totalIssue = checkScoreInput(values.totalPoints, pointsMax, false);
-      if (totalIssue) {
-        ctx.addIssue({ code: "custom", path: ["totalPoints"], message: totalIssue });
-      }
-      if (values.comment.length > COMMENT_MAX) {
-        ctx.addIssue({ code: "custom", path: ["comment"], message: "commentMax" });
-      }
-    });
-}
-
 /**
  * R-6: saving a draft accepts any numeric score in `[0, pointsMax]` up to 4 decimals,
  * even when a criterion exceeds its scaled `max_i` or misses the finalize step unit `u`.

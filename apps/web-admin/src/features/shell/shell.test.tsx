@@ -212,9 +212,18 @@ describe("AppShell", () => {
     await screen.findByRole("link", { name: "Bảng điều khiển" });
     expect(counts).not.toHaveBeenCalled();
     first.unmount();
-    mount(["GRADING.VIEW", "CATALOG.VIEW"]);
+
+    const viewOnly = mount(["GRADING.VIEW", "CATALOG.VIEW"]);
     const group = await screen.findByRole("button", { name: "Nội dung" });
     await waitFor(() => expect(group).toHaveAccessibleDescription("7 câu tự luận chờ chấm"));
+    viewOnly.unmount();
+
+    for (const singlePermission of ["GRADING.MODIFY", "GRADING.MANAGE"]) {
+      const single = mount([singlePermission, "CATALOG.VIEW"]);
+      const singleGroup = await screen.findByRole("button", { name: "Nội dung" });
+      await waitFor(() => expect(singleGroup).toHaveAccessibleDescription("7 câu tự luận chờ chấm"));
+      single.unmount();
+    }
   });
 
   it("thanh trên ở 360px: breadcrumb chỉ còn trang hiện tại, menu avatar chỉ còn avatar và tên đăng nhập hiện trong menu", async () => {

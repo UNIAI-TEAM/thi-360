@@ -142,4 +142,36 @@ describe("AC-12: changeDue gửi assignment.version và xử lý 409 VERSION_CON
     await waitFor(() => expect(dueBodies).toHaveLength(2));
     expect(dueBodies[1]?.version).toBe(8);
   });
+
+  it("R1-6: mở hộp thoại phân công trên câu đã giao hiện rõ người đang được giao", async () => {
+    fakeApi.get(
+      "/api/v1/admin/grading/items/{itemId}",
+      ok(
+        makeDetail({
+          state: "IN_PROGRESS",
+          activeGrade: makeEssayGrade({ graderId: GRADER_1_ID, version: 1 }),
+          assignment: {
+            assignee: { fullName: "Nguyễn Minh Anh", email: "minhanh@thi360.test" },
+            dueAt: "2026-11-25T10:00:00Z",
+            overdue: false,
+            round: "FIRST",
+            version: 3,
+          },
+        }),
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />, {
+      session: makeSession({
+        permissions: ["GRADING.VIEW", "GRADING.MODIFY", "GRADING.MANAGE"],
+      }),
+    });
+
+    const assignCard = await screen.findByTestId("grading-assignment-card");
+    await user.click(within(assignCard).getByRole("button", { name: "Phân công" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Phân công người chấm" });
+    expect(dialog).toHaveTextContent("Đang giao cho Nguyễn Minh Anh (minhanh@thi360.test)");
+  });
 });

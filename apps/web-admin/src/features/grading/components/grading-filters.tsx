@@ -20,8 +20,8 @@ import {
 } from "../types";
 import { formatGraderLabel, GraderPicker } from "./grader-picker";
 import {
+  DEFAULT_GRADING_FILTERS,
   hasActiveGradingFilters,
-  RESET_GRADING_FILTERS_PATCH,
   type GradingFilters,
 } from "./grading-filters-state";
 
@@ -173,22 +173,22 @@ export function GradingFiltersBar({
     filters.assignee && {
       key: "assignee",
       label: chip(t("assignee"), assigneeChipValue()),
-      clear: { assignee: undefined },
+      clear: { assignee: null },
     },
     filters.ai && {
       key: "ai",
       label: chip(t("ai"), t(`aiOptions.${filters.ai}`)),
-      clear: { ai: undefined },
+      clear: { ai: null },
     },
     filters.overdue && {
       key: "overdue",
       label: t("overdueOnly"),
-      clear: { overdue: undefined },
+      clear: { overdue: false },
     },
     filters.sort === "due" && {
       key: "sort",
       label: chip(t("sort"), t("sortDue")),
-      clear: { sort: undefined },
+      clear: { sort: null },
     },
   ];
   const active = candidates.filter((item): item is ActiveFilter => Boolean(item));
@@ -207,7 +207,7 @@ export function GradingFiltersBar({
   function resetAll() {
     setExamInput("");
     setPickedGrader(null);
-    onChange({ ...RESET_GRADING_FILTERS_PATCH, size: filters.size });
+    onChange({ ...DEFAULT_GRADING_FILTERS, size: filters.size });
     requestAnimationFrame(() => searchRef.current?.focus());
   }
 
@@ -312,7 +312,7 @@ export function GradingFiltersBar({
                   value={assigneePreset}
                   onValueChange={(value) => {
                     setPickedGrader(null);
-                    onChange({ assignee: value === ALL ? undefined : value });
+                    onChange({ assignee: value === ALL ? null : value });
                   }}
                 />
               )}
@@ -327,7 +327,7 @@ export function GradingFiltersBar({
                     selectedGrader={pickedGrader}
                     onChange={(grader) => {
                       setPickedGrader(grader);
-                      onChange({ assignee: grader ? grader.userId : undefined });
+                      onChange({ assignee: grader ? grader.userId : null });
                     }}
                     placeholder={t("assigneeByPersonPlaceholder")}
                     deps={deps}
@@ -344,7 +344,7 @@ export function GradingFiltersBar({
                   options={aiOptions}
                   value={filters.ai ?? ALL}
                   onValueChange={(value) =>
-                    onChange({ ai: value === ALL ? undefined : (value as GradingAiFilter) })
+                    onChange({ ai: value === ALL ? null : (value as GradingAiFilter) })
                   }
                 />
               )}
@@ -358,7 +358,7 @@ export function GradingFiltersBar({
                   options={sortOptions}
                   value={filters.sort ?? DEFAULT_SORT}
                   onValueChange={(value) =>
-                    onChange({ sort: value === "due" ? "due" : undefined })
+                    onChange({ sort: value === "due" ? "due" : null })
                   }
                 />
               )}
@@ -366,10 +366,8 @@ export function GradingFiltersBar({
 
             <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 text-body text-text hover:bg-subtle">
               <Checkbox
-                checked={Boolean(filters.overdue)}
-                onCheckedChange={(checked) =>
-                  onChange({ overdue: checked === true ? true : undefined })
-                }
+                checked={filters.overdue}
+                onCheckedChange={(checked) => onChange({ overdue: checked === true })}
               />
               <span>
                 {overdueCount > 0

@@ -31,7 +31,8 @@ import type {
   GradingStatsQuery,
   GradingStatsResponse,
 } from "../types";
-import { ExamPicker, GraderPicker } from "./grader-picker";
+import { ExamPicker } from "./exam-picker";
+import { GraderPicker } from "./grader-picker";
 
 const ALL = "__all__";
 

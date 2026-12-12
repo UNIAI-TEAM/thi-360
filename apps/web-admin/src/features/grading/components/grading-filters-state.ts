@@ -19,10 +19,10 @@ export interface GradingFilters {
   kind: string | null;
   from: string;
   to: string;
-  assignee?: string | null;
-  overdue?: boolean;
-  ai?: GradingAiFilter | null;
-  sort?: GradingSort | null;
+  assignee: string | null;
+  overdue: boolean;
+  ai: GradingAiFilter | null;
+  sort: GradingSort | null;
   page: number;
   size: number;
 }
@@ -36,16 +36,12 @@ export const DEFAULT_GRADING_FILTERS: GradingFilters = {
   kind: null,
   from: "",
   to: "",
+  assignee: null,
+  overdue: false,
+  ai: null,
+  sort: null,
   page: 1,
   size: DEFAULT_GRADING_PAGE_SIZE,
-};
-
-export const RESET_GRADING_FILTERS_PATCH: Partial<GradingFilters> = {
-  ...DEFAULT_GRADING_FILTERS,
-  assignee: undefined,
-  overdue: undefined,
-  ai: undefined,
-  sort: undefined,
 };
 
 const PARAMS = [
@@ -102,10 +98,10 @@ export function parseGradingFilters(search: string): GradingFilters {
     kind: cleanText(params.get("kind")),
     from,
     to,
-    ...(assignee ? { assignee } : {}),
-    ...(overdue ? { overdue: true } : {}),
-    ...(ai ? { ai } : {}),
-    ...(sort ? { sort } : {}),
+    assignee,
+    overdue,
+    ai,
+    sort,
     page: Number.isFinite(page) && page > 0 ? page : 1,
     size: (GRADING_PAGE_SIZES as readonly number[]).includes(size) ? size : DEFAULT_GRADING_PAGE_SIZE,
   };

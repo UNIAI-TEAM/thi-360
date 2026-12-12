@@ -12,7 +12,6 @@ import {
   ListCard,
   ListCardTitleLink,
   LiveStatus,
-  PageHeader,
   Pagination,
   Skeleton,
   StatusChip,
@@ -43,14 +42,13 @@ import type { GradingQueueItemView, GradingQueueState } from "../types";
 import { AssignGradingDialog, MAX_BULK_ASSIGN_ITEMS } from "./assign-grading-dialog";
 import { GradingFiltersBar, resolveExamKindLabel } from "./grading-filters";
 import {
+  DEFAULT_GRADING_FILTERS,
   GRADING_PAGE_SIZES,
   hasActiveGradingFilters,
-  RESET_GRADING_FILTERS_PATCH,
   toGradingCountsQuery,
   toListGradingQuery,
   useGradingFiltersUrlState,
 } from "./grading-filters-state";
-import { useIsInsideGradingLayout } from "./grading-layout-view";
 import { ScoreCorrectionPanel } from "./score-correction-panel";
 
 const DROP_LOW_PRIORITY_COLUMNS = [
@@ -70,7 +68,6 @@ export function GradingListView({ deps }: GradingListViewProps) {
   const format = useFormatter();
   const uiLocale = normalizeUiLocale(useLocale());
   const router = useRouter();
-  const insideLayout = useIsInsideGradingLayout();
   const sessionState = useSession();
   const { permissions } = usePermissions();
   const canManage = canManageGrading(permissions, isPlatformAdminSession(sessionState));
@@ -341,10 +338,6 @@ export function GradingListView({ deps }: GradingListViewProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      {!insideLayout && (
-        <PageHeader title={t("list.title")} description={t("list.description")} />
-      )}
-
       {myOverdue > 0 && (
         <div
           role="status"
@@ -516,7 +509,7 @@ export function GradingListView({ deps }: GradingListViewProps) {
                     <Button
                       variant="secondary"
                       onClick={() =>
-                        setFilters({ ...RESET_GRADING_FILTERS_PATCH, size: filters.size })
+                        setFilters({ ...DEFAULT_GRADING_FILTERS, size: filters.size })
                       }
                     >
                       {t("filters.clearAll")}
@@ -677,7 +670,6 @@ function RowAction({
 export function GradingListSkeleton() {
   return (
     <div className="flex flex-col gap-5" aria-busy="true">
-      <Skeleton className="h-12 w-80 max-w-full" />
       <Skeleton className="h-36" />
       <Skeleton className="h-96" />
     </div>

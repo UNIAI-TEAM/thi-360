@@ -366,7 +366,7 @@ function ItemGradingRightColumn({
 
   const [claimAlert, setClaimAlert] = useState<string | null>(null);
   const [runAiError, setRunAiError] = useState<string | null>(null);
-  const [aiPrefillSeq, setAiPrefillSeq] = useState(0);
+  const [aiPrefill, setAiPrefill] = useState<{ seq: number; gradeId: string | null } | null>(null);
   const [reopenOpen, setReopenOpen] = useState(false);
   const [reopenError, setReopenError] = useState<string | null>(null);
   const [reloadFocusKey, setReloadFocusKey] = useState<string | null>(null);
@@ -461,7 +461,8 @@ function ItemGradingRightColumn({
 
   function handleUseAiDraft() {
     if (!ownedDraft) return;
-    setAiPrefillSeq((seq) => seq + 1);
+    const gradeId = detail.activeGrade?.id ?? null;
+    setAiPrefill((prev) => ({ seq: (prev?.seq ?? 0) + 1, gradeId }));
     const msg = t("aiDraft.applied");
     announce(msg);
   }
@@ -502,12 +503,15 @@ function ItemGradingRightColumn({
       />
     );
   } else if (ownedDraft) {
+    const activeGradeId = detail.activeGrade?.id ?? null;
+    const activeAiPrefillSeq =
+      aiPrefill && aiPrefill.gradeId === activeGradeId ? aiPrefill.seq : 0;
     primaryCard = (
       <OwnedDraftFormWorkspace
-        key={`${itemId}-${detail.activeGrade?.id ?? "none"}`}
+        key={`${itemId}-${activeGradeId ?? "none"}`}
         detail={detail}
         api={api}
-        aiPrefillSeq={aiPrefillSeq}
+        aiPrefillSeq={activeAiPrefillSeq}
         focusOnMount={reloadFocusKey === rightViewKey}
         announce={announce}
         onFinalized={onFinalized}

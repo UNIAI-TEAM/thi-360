@@ -1,6 +1,7 @@
 import { formatDateTime, formatTime } from "@thi360/ui";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { canAccessGrading } from "@/features/grading/grading-tabs";
 import { formatStructuredOrderReason, resolveOrderActorLabel } from "@/features/orders/audit-labels";
 import type { AuditEvent } from "@/features/users/api";
 import s from "./operations-side.module.css";
@@ -12,7 +13,7 @@ function targetHref(event: AuditEvent, permissions: ReadonlySet<string>) {
   }
   if (!targetId) return null;
   if (targetType === "ATTEMPT" && permissions.has("ATTEMPT.VIEW")) return "/attempts/" + encodeURIComponent(targetId);
-  if (targetType === "ATTEMPT_ITEM" && permissions.has("GRADING.VIEW")) return "/grading/" + encodeURIComponent(targetId);
+  if (targetType === "ATTEMPT_ITEM" && canAccessGrading(permissions)) return "/grading/" + encodeURIComponent(targetId);
   if (targetType === "USER" && permissions.has("USER.VIEW")) return "/users/" + encodeURIComponent(targetId);
   return null;
 }

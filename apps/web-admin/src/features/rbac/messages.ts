@@ -127,9 +127,8 @@ export function resolveRoleName(
   roleName: string,
   isSystem?: boolean,
 ): string {
-  const normalized = roleCode.toUpperCase();
-  if (isSystem !== false && isInList(KNOWN_SYSTEM_ROLE_CODES, normalized)) {
-    return t(`systemRoles.${normalized as KnownSystemRoleCode}`);
+  if (isSystem !== false && isInList(KNOWN_SYSTEM_ROLE_CODES, roleCode)) {
+    return t(`systemRoles.${roleCode as KnownSystemRoleCode}`);
   }
   return roleName;
 }
