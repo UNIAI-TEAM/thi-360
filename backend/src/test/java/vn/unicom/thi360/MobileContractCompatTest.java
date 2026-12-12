@@ -91,6 +91,44 @@ class MobileContractCompatTest {
         assertThat(findBreakingChanges(baseline, optionalAddition)).isEmpty();
     }
 
+    @Test
+    void removing501IsAllowedWhileRemoving200Or4xxIsReported() throws Exception {
+        JsonNode baseline = loadBaseline();
+
+        ObjectNode removed501 = baseline.deepCopy();
+        JsonNode removed501Node = ((ObjectNode) removed501.path("paths")
+                .path("/api/v1/auth/change-password")
+                .path("post")
+                .path("responses"))
+                .remove("501");
+        assertThat(removed501Node).isNotNull();
+        assertThat(findBreakingChanges(baseline, removed501)).isEmpty();
+
+        ObjectNode removed200 = baseline.deepCopy();
+        JsonNode removed200Node = ((ObjectNode) removed200.path("paths")
+                .path("/api/v1/auth/change-password")
+                .path("post")
+                .path("responses"))
+                .remove("200");
+        assertThat(removed200Node).isNotNull();
+        assertThat(findBreakingChanges(baseline, removed200))
+                .anySatisfy(msg -> assertThat(msg)
+                        .contains("/api/v1/auth/change-password")
+                        .contains("missing status 200"));
+
+        ObjectNode removed401 = baseline.deepCopy();
+        JsonNode removed401Node = ((ObjectNode) removed401.path("paths")
+                .path("/api/v1/auth/change-password")
+                .path("post")
+                .path("responses"))
+                .remove("401");
+        assertThat(removed401Node).isNotNull();
+        assertThat(findBreakingChanges(baseline, removed401))
+                .anySatisfy(msg -> assertThat(msg)
+                        .contains("/api/v1/auth/change-password")
+                        .contains("missing status 401"));
+    }
+
     /**
      * Trường/schema bỏ có chủ đích so với bản ghim UNI-2820:
      * <ul>
@@ -234,6 +272,11 @@ class MobileContractCompatTest {
             String statusCode = respEntry.getKey();
             JsonNode currResp = currResponses.get(statusCode);
             if (currResp == null || !currResp.isObject()) {
+                // P-16 / O-35 (UNI-3223): đã gỡ handler 501 chết ở GlobalExceptionHandler;
+                // app chưa từng dựa vào 501 (O-48).
+                if ("501".equals(statusCode)) {
+                    continue;
+                }
                 issues.add(opLoc + ".responses: missing status " + statusCode);
                 continue;
             }

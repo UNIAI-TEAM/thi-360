@@ -400,7 +400,8 @@ class PrepareScreenTest {
         composeRule.onNodeWithTag(PrepareTestTags.partRow(1))
             .assertTextContains("Phần IV · Viết", substring = true)
             .assertTextContains("1 câu", substring = true)
-        composeRule.onNodeWithTag("prepare_omitted_groups_section").assertDoesNotExist()
+        // AC-83: khối cũ hiện nhãn "Nhóm tự luận tạm lược khỏi đề tự động:" trong StructureCard.
+        composeRule.onNodeWithText("tạm lược", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
     @Test

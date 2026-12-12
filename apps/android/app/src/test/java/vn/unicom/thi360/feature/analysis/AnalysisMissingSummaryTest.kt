@@ -700,7 +700,7 @@ class AnalysisMissingSummaryTest {
     }
 
     @Test
-    fun ac104_zeroHaveValuesPreservedAndZeroNeedPartsOmitted() {
+    fun ac104_zeroHaveValuesPreservedAndZeroNeedPartsHidden() {
         renderAnalysis(model = R23TestFixtures.examZeroSampleSubjectModel(), locale = AppLocale.VI)
         composeRule.onNodeWithTag(AnalysisTestTags.focusMissingSubjectRow(R23TestFixtures.TOAN_ID))
             .assertTextContains("0/45 câu · 0 lượt làm", substring = true)

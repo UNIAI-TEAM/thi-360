@@ -136,7 +136,7 @@ class PersonalInfoFormTest {
             server.requests("PATCH", "/api/v1/me/profile").first().body.clone().readUtf8(),
         ).jsonObject
         assertEquals("Nguyễn Minh Anh", firstPatchJson["fullName"]?.jsonPrimitive?.content)
-        assertFalse("Unchanged phone must be omitted from PATCH payload", firstPatchJson.containsKey("phone"))
+        assertFalse("Unchanged phone must be absent from PATCH payload", firstPatchJson.containsKey("phone"))
 
         composeRule.onNodeWithTag(ProfileTestTags.PHONE_FIELD).performScrollTo().assertTextContains("0912345678")
         composeRule.onNodeWithTag(ProfileTestTags.PHONE_FIELD).performTextClearance()

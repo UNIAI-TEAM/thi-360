@@ -1,6 +1,7 @@
 package vn.unicom.thi360.ai.essay;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -340,5 +341,119 @@ class EssayDraftRunIT extends AbstractIntegrationTest {
         assertThat(events).hasSize(1);
         assertThat(events.getFirst().get("actor_id")).isNotNull();
         assertThat(events.getFirst().get("target_type")).isEqualTo("ATTEMPT_ITEM");
+    }
+
+    @Test
+    void globalAiPausedHidesCanRunAiUntilReenabledAndSuperAdminCannotBypass() throws Exception {
+        UUID student = fixtures.createStudent("essay-ac24");
+        UUID examId = fixtures.insertExam(true);
+        UUID questionId = fixtures.insertEssayQuestion(
+                "ESY-AC24",
+                "<p>Viết đoạn văn kiểm tra AC-24.</p>",
+                "Chấm theo 2 tiêu chí.",
+                List.of(
+                        EssayDraftTestSupport.rubricCriterion("c1", "Nội dung", "5"),
+                        EssayDraftTestSupport.rubricCriterion("c2", "Diễn đạt", "5")),
+                null,
+                null,
+                List.of());
+
+        AiTaskTestSupport.configureMain(
+                jdbcTemplate,
+                secretCipher,
+                false,
+                2L,
+                ProviderKind.CUSTOM,
+                ApiStyle.CHAT_COMPLETIONS,
+                fakeProvider.baseUrl(),
+                "gpt-6.1-terra",
+                "sk-essay-run-1111");
+
+        var attempt = fixtures.createGradingAttempt(student, examId);
+        UUID itemId = fixtures.insertEssayItem(
+                attempt, 1, questionId, 1, new BigDecimal("10.00"), "<p>Bài nộp khi AI toàn hệ thống tắt.</p>", 8);
+        attemptGradingService.gradeFinishedAttempt(attempt.attemptId());
+        while (outboxRelay.relayBatch() > 0) {
+        }
+
+        MvcResult pausedDetailRes = mockMvc.perform(get("/api/v1/admin/grading/items/{itemId}", itemId)
+                        .with(asUser(Permissions.GRADING_MODIFY)))
+                .andExpect(status().isOk())
+                .andReturn();
+        var pausedDetail = objectMapper.readTree(pausedDetailRes.getResponse().getContentAsString());
+        assertThat(pausedDetail.path("aiDraft").path("state").asText()).isEqualTo("NONE");
+        assertThat(pausedDetail.path("aiDraft").path("decision").asText()).isEqualTo("SKIPPED_AI_PAUSED");
+        assertThat(pausedDetail.path("canRunAi").asBoolean())
+                .withFailMessage("AC-24: expected canRunAi=false while global AI is paused, but was true")
+                .isFalse();
+
+        MvcResult pausedAdminRes = mockMvc.perform(get("/api/v1/admin/grading/items/{itemId}", itemId)
+                        .with(asPlatformAdmin()))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(pausedAdminRes.getResponse().getContentAsString()).path("canRunAi").asBoolean())
+                .withFailMessage("AC-24: platform admin must also see canRunAi=false while global AI is paused")
+                .isFalse();
+
+        mockMvc.perform(post("/api/v1/admin/grading/items/{itemId}/ai-draft/run", itemId)
+                        .with(asUser(Permissions.GRADING_MODIFY)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("AI_DRAFT_NOT_RUNNABLE"));
+        mockMvc.perform(post("/api/v1/admin/grading/items/{itemId}/ai-draft/run", itemId)
+                        .with(asPlatformAdmin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("AI_DRAFT_NOT_RUNNABLE"));
+
+        jdbcTemplate.update("UPDATE ai.config SET enabled = true, version = 3 WHERE id = 1");
+        MvcResult unconfiguredDetailRes = mockMvc.perform(get("/api/v1/admin/grading/items/{itemId}", itemId)
+                        .with(asUser(Permissions.GRADING_MODIFY)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(unconfiguredDetailRes.getResponse().getContentAsString())
+                        .path("canRunAi")
+                        .asBoolean())
+                .isFalse();
+        mockMvc.perform(post("/api/v1/admin/grading/items/{itemId}/ai-draft/run", itemId)
+                        .with(asPlatformAdmin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("AI_DRAFT_NOT_RUNNABLE"));
+
+        AiTaskTestSupport.configureMain(
+                jdbcTemplate,
+                secretCipher,
+                true,
+                4L,
+                ProviderKind.CUSTOM,
+                ApiStyle.CHAT_COMPLETIONS,
+                fakeProvider.baseUrl(),
+                "gpt-6.1-terra",
+                "sk-essay-run-1111");
+        MvcResult resumedDetailRes = mockMvc.perform(get("/api/v1/admin/grading/items/{itemId}", itemId)
+                        .with(asUser(Permissions.GRADING_MODIFY)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(objectMapper.readTree(resumedDetailRes.getResponse().getContentAsString())
+                        .path("canRunAi")
+                        .asBoolean())
+                .isTrue();
+
+        mockMvc.perform(post("/api/v1/admin/grading/items/{itemId}/ai-draft/run", itemId)
+                        .with(asUser(Permissions.GRADING_MODIFY)))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.state").value("GENERATING"));
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM ai.task WHERE feature = 'ESSAY_DRAFT' AND subject->>'itemId' = ?",
+                        Integer.class,
+                        itemId.toString()))
+                .isEqualTo(1);
+
+        worker.drainAll();
+        MvcResult readyDetailRes = mockMvc.perform(get("/api/v1/admin/grading/items/{itemId}", itemId)
+                        .with(asUser(Permissions.GRADING_MODIFY)))
+                .andExpect(status().isOk())
+                .andReturn();
+        var readyDetail = objectMapper.readTree(readyDetailRes.getResponse().getContentAsString());
+        assertThat(readyDetail.path("aiDraft").path("state").asText()).isEqualTo("READY");
+        assertThat(readyDetail.path("canRunAi").asBoolean()).isFalse();
     }
 }

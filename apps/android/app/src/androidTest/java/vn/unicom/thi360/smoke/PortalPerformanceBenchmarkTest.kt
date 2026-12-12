@@ -704,7 +704,6 @@ class PortalPerformanceBenchmarkTest {
                       "attemptsLeft":5,
                       "servingStatus":"PUBLISHED",
                       "openAttempt":null,
-                      "omittedGroups":[],
                       "parts":[{"partCode":"P1","ord":0,"name":"Phần 1 · Tổng hợp 50 câu","required":true,"choiceTiming":"NONE","durationMinutes":90,"questionCount":50,"maxPoints":100}],
                       "afterStartChoices":[],
                       "answerFormats":["SINGLE_CHOICE","MULTIPLE_CHOICE","TRUE_FALSE","CLOZE","SHORT_ANSWER","MATCHING","ESSAY"],

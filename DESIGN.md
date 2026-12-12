@@ -1,6 +1,6 @@
 # DESIGN — Thi360
 
-> Cập nhật: 2026-12-12 (đã cập nhật hết đợt 3 · QA UNI-2744, đợt port cổng thi lên app học viên · UNI-2820 / DOC-1 UNI-2872, lô 2–4 AI cho học viên · UNI-3087, phân tích luyện thi CR-1/CR-3 · UNI-3148/3214, và phần web quản trị của đợt tự luận · UNI-3223 / UNI-3261, UNI-3262, UNI-3269; phần web học viên/app của đợt tự luận đang làm ở UNI-3263/3264/3265) · Tham khảo phong cách: https://hsavnu.edu.vn (đã xem trang chủ, Thi thử, Khóa học, chi tiết khóa học, Tin tức, Đăng nhập). Số liệu dưới đây đo trực tiếp từ các trang đó.
+> Cập nhật: 2026-12-13 (đã cập nhật hết đợt 3 · QA UNI-2744, đợt port cổng thi lên app học viên · UNI-2820 / DOC-1 UNI-2872, lô 2–4 AI cho học viên · UNI-3087, phân tích luyện thi CR-1/CR-3 · UNI-3148/3214, và đợt tự luận · UNI-3223 / UNI-3261, UNI-3262, UNI-3263, UNI-3264, UNI-3265, UNI-3269) · Tham khảo phong cách: https://hsavnu.edu.vn (đã xem trang chủ, Thi thử, Khóa học, chi tiết khóa học, Tin tức, Đăng nhập). Số liệu dưới đây đo trực tiếp từ các trang đó.
 >
 > Chỉ tham khảo **phong cách**. Không dùng logo, tên, ảnh hay nội dung của HSA Education. Hai web dùng logo thi360.vn (09/12) ở `packages/ui/src/components/brand-logo.tsx`: `BrandLogo` là hình dấu (vòng xanh `#058AFC`, dấu tích cam `#FB7409`), `BrandWordmark` là logo chữ ngang 1946×490 vẽ thẳng bằng SVG, chữ "thi" màu `#071940` ở chế độ sáng và trắng ở chế độ tối (không lót nền); nền luôn tối như footer cổng học viên dùng `tone="onDark"` (chữ "thi" luôn trắng, không lót nền trắng, UNI-3160). Tài sản tĩnh của mỗi web: `public/logo.svg`, `public/logo.png` (700×700, nền trong suốt), favicon `src/app/icon.svg`, `src/app/apple-icon.png` (700×700, nền trắng); quy tắc logo và biểu tượng riêng của hai app native xem mục 11.
 
@@ -650,7 +650,7 @@ Ghi lại các thành phần đã gộp trên nhánh cho màn Cấu hình AI (đ
 
 ### 5.19 Vận hành chấm tự luận, AI chấm sơ bộ và thông báo học viên (UNI-3223)
 
-Ghi lại thành phần giao diện web quản trị đã gộp trên nhánh (`UNI-3261`, `UNI-3262`) và quy ước theo kế hoạch cho phần web học viên/app native chưa gộp (`UNI-3263`, `UNI-3264`, `UNI-3265`).
+Ghi lại thành phần giao diện đã có trong mã cho web quản trị (`UNI-3261`, `UNI-3262`), web học viên (`UNI-3263`), Android (`UNI-3264`) và iOS (`UNI-3265`).
 
 **Web quản trị — đã có trong mã (`apps/web-admin/src/features/grading/`, `features/dashboard/operations-queue.tsx`):**
 
@@ -676,11 +676,11 @@ Ghi lại thành phần giao diện web quản trị đã gộp trên nhánh (`U
   - *Thống kê* lọc theo khoảng ngày (`DateField`), kỳ thi (`Select`), bài thi (`ExamPicker`), người chấm (`GraderPicker`), trình bày các thẻ chỉ số (`tabular-nums`) và bảng theo từng người chấm (`Table` + `ListCard`).
   - *Cài đặt* là biểu mẫu chỉnh số ngày làm việc mặc định (`1..30`) với `react-hook-form` + `zod` và khóa lạc quan `version`.
 
-**Web học viên & app native — theo kế hoạch (đang làm ở `UNI-3263` web học viên, `UNI-3264` Android, `UNI-3265` iOS; chưa merge lên nhánh):**
+**Web học viên & app native — đã có trong mã (`UNI-3263` web học viên, `UNI-3264` Android, `UNI-3265` iOS):**
 
-- **Chip *"AI chấm sơ bộ"* và khối điểm sơ bộ (đang làm ở `UNI-3263` / `UNI-3264` / `UNI-3265`):** trên trang kết quả và màn xem lại, mỗi câu tự luận chờ chấm có AI nháp (`confidence ≠ LOW`) gắn nhãn *"AI chấm sơ bộ"* cùng dòng giải thích chưa phải điểm chính thức, hiện điểm và lý do từng tiêu chí theo trần đã quy đổi `/ max_i` (giữ đủ tối đa 4 chữ số thập phân khi đơn vị điểm là `0,0001`) và nhận xét chung; khi mọi câu chờ chấm đều có điểm sơ bộ thì hiện *"Tổng sơ bộ: x/y"* mang cùng nhãn AI. Màn xem lại sau khi chốt cũng hiện `/ max_i` cho từng tiêu chí và không hiện tỷ trọng gốc.
-- **Chuông thông báo trong ứng dụng (đang làm ở `UNI-3263` / `UNI-3264` / `UNI-3265`):** nút chuông kèm huy hiệu số chưa đọc (cắt ở `"99+"`) đặt trên thanh đầu trang web học viên (giữa cụm sáng-tối/ngôn ngữ và menu tài khoản) và trên đầu màn chính Android/iOS; mở danh sách phân trang 20 mục (có *Xem thêm*, *Đánh dấu tất cả đã đọc*, đủ 4 trạng thái), bấm một mục sẽ đánh dấu đã đọc và điều hướng sang trang kết quả lượt thi tương ứng; hỏi lại số chưa đọc mỗi 60 giây khi tab/app ở tiền cảnh.
-- **Phúc khảo và tự cập nhật kết quả (đang làm ở `UNI-3263` / `UNI-3264` / `UNI-3265`):** trang kết quả hiển thị nút *Phúc khảo* (khi đủ điều kiện), hạn cửa sổ 7 ngày, số lần còn lại và 4 trạng thái phúc khảo (*Đang xét phúc khảo*, *Đang chấm lại*, *Đã có kết quả phúc khảo: x → y*, *Không chấp nhận: <lý do>*); mở hộp thoại (`Dialog` trên web) / bottom sheet (trên app) để chọn câu, nhập lý do 20–1.000 ký tự kèm hai dòng nhắc điểm có thể tăng/giảm và chấm ẩn danh, gửi kèm `Idempotency-Key`. Trang kết quả tự hỏi lại theo nhịp 5 giây/2 phút khi `essayAiPending`, 60 giây khi còn `PENDING_REVIEW` hoặc có phúc khảo mở, dừng khi tab/app ẩn và hỏi ngay khi quay lại.
+- **Chip *"AI chấm sơ bộ"* và khối điểm sơ bộ:** trên trang kết quả và màn xem lại, mỗi câu tự luận chờ chấm có AI nháp (`confidence ≠ LOW`) gắn nhãn *"AI chấm sơ bộ"* cùng dòng giải thích chưa phải điểm chính thức, hiện điểm và lý do từng tiêu chí theo trần đã quy đổi `/ max_i` (giữ đủ tối đa 4 chữ số thập phân khi đơn vị điểm là `0,0001`; trên web học viên `CriteriaTable` tự chuyển sang danh sách thẻ xếp chồng khi vùng chứa `< 480 px`) và nhận xét chung; khi mọi câu chờ chấm đều có điểm sơ bộ thì hiện *"Tổng sơ bộ: x/y"* mang cùng nhãn AI. Màn xem lại sau khi chốt cũng hiện `/ max_i` cho từng tiêu chí và không hiện tỷ trọng gốc.
+- **Chuông thông báo trong ứng dụng:** nút chuông kèm huy hiệu số chưa đọc (cắt ở `"99+"`) đặt trên thanh đầu trang web học viên (giữa cụm sáng-tối/ngôn ngữ và menu tài khoản) và trên đầu màn chính Android/iOS; mở danh sách phân trang 20 mục (có *Xem thêm*, *Đánh dấu tất cả đã đọc*, đủ 4 trạng thái), bấm một mục sẽ đánh dấu đã đọc và điều hướng sang trang kết quả lượt thi tương ứng; hỏi lại số chưa đọc mỗi 60 giây khi tab/app ở tiền cảnh.
+- **Phúc khảo và tự cập nhật kết quả:** trang kết quả hiển thị nút *Phúc khảo* (khi đủ điều kiện), hạn cửa sổ 7 ngày, số lần còn lại và 4 trạng thái phúc khảo (*Đang xét phúc khảo*, *Đang chấm lại*, *Đã có kết quả phúc khảo: x → y*, *Không chấp nhận: <lý do>*); mở hộp thoại (`Dialog` trên web) / bottom sheet (trên app) để chọn câu, nhập lý do 20–1.000 ký tự kèm hai dòng nhắc điểm có thể tăng/giảm và chấm ẩn danh, gửi kèm `Idempotency-Key`. Trang kết quả tự hỏi lại theo nhịp 5 giây/2 phút khi `essayAiPending`, 60 giây khi còn `PENDING_REVIEW` hoặc có phúc khảo mở, dừng khi tab/app ẩn và hỏi ngay khi quay lại.
 
 ## 6. Icon và hình ảnh
 

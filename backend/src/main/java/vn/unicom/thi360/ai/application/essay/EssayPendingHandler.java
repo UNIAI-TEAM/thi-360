@@ -7,10 +7,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
-import vn.unicom.thi360.ai.application.explanation.ExplanationEligibilityEvaluator;
 import vn.unicom.thi360.ai.application.task.AiTaskService;
 import vn.unicom.thi360.ai.domain.AiBlockState;
-import vn.unicom.thi360.ai.domain.ConnectionRole;
 import vn.unicom.thi360.ai.domain.StoredAiConfig;
 import vn.unicom.thi360.ai.domain.TaskFeature;
 import vn.unicom.thi360.ai.infrastructure.AiConfigRepository;
@@ -110,9 +108,7 @@ public class EssayPendingHandler implements OutboxHandler {
         }
 
         StoredAiConfig config = configRepository.load();
-        boolean mainReady = config.enabled()
-                && ExplanationEligibilityEvaluator.isConnectionConfigured(config, ConnectionRole.MAIN);
-        if (!mainReady) {
+        if (!AiAvailabilityAdapter.isMainReady(config)) {
             sink.recordAutoDecision(itemId, DraftAutoDecision.SKIPPED_AI_PAUSED);
             return;
         }

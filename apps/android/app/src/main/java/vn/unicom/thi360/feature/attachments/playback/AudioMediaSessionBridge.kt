@@ -195,7 +195,7 @@ class AudioMediaSessionBridge private constructor(
     companion object {
         private const val SESSION_TAG = "Thi360AttemptAudio"
 
-        // Only pause / play-pause actions are exposed; seek, skip, and speed controls are deliberately omitted (R-134).
+        // Only pause / play-pause actions are exposed; seek, skip, and speed controls are deliberately excluded (R-134).
         const val ALLOWED_ACTIONS: Long = PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_PAUSE
 
         fun buildPlaybackState(isPlaying: Boolean, positionMs: Long): PlaybackState =
