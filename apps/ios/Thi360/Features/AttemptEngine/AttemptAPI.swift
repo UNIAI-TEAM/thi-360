@@ -348,8 +348,6 @@ final class AttemptAPI: AttemptAPIClient, Sendable {
                     throw await Self.decodeError(statusCode: 429, body: try response.body.any, context: context)
                 case let .internalServerError(response):
                     throw await Self.decodeError(statusCode: 500, body: try response.body.any, context: context)
-                case let .notImplemented(response):
-                    throw await Self.decodeError(statusCode: 501, body: try response.body.any, context: context)
                 case let .badGateway(response):
                     throw await Self.decodeError(statusCode: 502, body: try response.body.any, context: context)
                 case let .undocumented(statusCode, payload):
@@ -403,8 +401,6 @@ final class AttemptAPI: AttemptAPIClient, Sendable {
                     throw await Self.decodeError(statusCode: 429, body: try response.body.any, context: context)
                 case let .internalServerError(response):
                     throw await Self.decodeError(statusCode: 500, body: try response.body.any, context: context)
-                case let .notImplemented(response):
-                    throw await Self.decodeError(statusCode: 501, body: try response.body.any, context: context)
                 case let .badGateway(response):
                     throw await Self.decodeError(statusCode: 502, body: try response.body.any, context: context)
                 case let .undocumented(statusCode, payload):
@@ -449,8 +445,6 @@ final class AttemptAPI: AttemptAPIClient, Sendable {
                     throw await Self.decodeError(statusCode: 429, body: try response.body.any, context: context)
                 case let .internalServerError(response):
                     throw await Self.decodeError(statusCode: 500, body: try response.body.any, context: context)
-                case let .notImplemented(response):
-                    throw await Self.decodeError(statusCode: 501, body: try response.body.any, context: context)
                 case let .badGateway(response):
                     throw await Self.decodeError(statusCode: 502, body: try response.body.any, context: context)
                 case let .undocumented(statusCode, payload):
@@ -531,8 +525,6 @@ final class AttemptAPI: AttemptAPIClient, Sendable {
                     throw await Self.decodeError(statusCode: 422, body: try response.body.any, context: context)
                 case let .internalServerError(response):
                     throw await Self.decodeError(statusCode: 500, body: try response.body.any, context: context)
-                case let .notImplemented(response):
-                    throw await Self.decodeError(statusCode: 501, body: try response.body.any, context: context)
                 case let .badGateway(response):
                     throw await Self.decodeError(statusCode: 502, body: try response.body.any, context: context)
                 case let .undocumented(statusCode, payload):
@@ -600,8 +592,6 @@ final class AttemptAPI: AttemptAPIClient, Sendable {
                     throw await Self.decodeError(statusCode: 429, body: try response.body.any, context: context)
                 case let .internalServerError(response):
                     throw await Self.decodeError(statusCode: 500, body: try response.body.any, context: context)
-                case let .notImplemented(response):
-                    throw await Self.decodeError(statusCode: 501, body: try response.body.any, context: context)
                 case let .badGateway(response):
                     throw await Self.decodeError(statusCode: 502, body: try response.body.any, context: context)
                 case let .undocumented(statusCode, payload):
@@ -672,8 +662,6 @@ final class AttemptAPI: AttemptAPIClient, Sendable {
                     throw await Self.decodeError(statusCode: 429, body: try response.body.any, context: context)
                 case let .internalServerError(response):
                     throw await Self.decodeError(statusCode: 500, body: try response.body.any, context: context)
-                case let .notImplemented(response):
-                    throw await Self.decodeError(statusCode: 501, body: try response.body.any, context: context)
                 case let .badGateway(response):
                     throw await Self.decodeError(statusCode: 502, body: try response.body.any, context: context)
                 case let .undocumented(statusCode, payload):
@@ -732,8 +720,6 @@ final class AttemptAPI: AttemptAPIClient, Sendable {
                     throw await Self.decodeError(statusCode: 429, body: try response.body.any, context: context)
                 case let .internalServerError(response):
                     throw await Self.decodeError(statusCode: 500, body: try response.body.any, context: context)
-                case let .notImplemented(response):
-                    throw await Self.decodeError(statusCode: 501, body: try response.body.any, context: context)
                 case let .badGateway(response):
                     throw await Self.decodeError(statusCode: 502, body: try response.body.any, context: context)
                 case let .undocumented(statusCode, payload):
@@ -790,8 +776,6 @@ final class AttemptAPI: AttemptAPIClient, Sendable {
                     throw await Self.decodeError(statusCode: 429, body: try response.body.any, context: context)
                 case let .internalServerError(response):
                     throw await Self.decodeError(statusCode: 500, body: try response.body.any, context: context)
-                case let .notImplemented(response):
-                    throw await Self.decodeError(statusCode: 501, body: try response.body.any, context: context)
                 case let .badGateway(response):
                     throw await Self.decodeError(statusCode: 502, body: try response.body.any, context: context)
                 case let .undocumented(statusCode, payload):

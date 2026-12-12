@@ -48,3 +48,35 @@ test('maps Prepare view, string catalog, storefront detail fixture, and removed 
   assert.ok(scope.unit.includes('ContractFixturesTests'));
   assert.ok(scope.unit.includes('PrepareViewTests'));
 });
+test('maps Result, Notifications, MyExams, Question essay review, and catalogs without fallback',()=>{
+  const scope=select([
+    'apps/ios/Thi360/Features/Result/UI/ResultPreliminarySectionView.swift',
+    'apps/ios/Thi360/Features/Result/State/GradingPoller.swift',
+    'apps/ios/Thi360/Features/Notifications/State/NotificationBellModel.swift',
+    'apps/ios/Thi360/Features/MyExams/UI/MyExamsScreen.swift',
+    'apps/ios/Thi360/Features/Question/Logic/ItemReviewMapper.swift',
+    'apps/ios/Thi360/Features/Question/View/EssayQuestionView.swift',
+    'apps/ios/Thi360/Shell/Routes/NotificationsRoutes.swift',
+    'apps/ios/Thi360/Resources/Result.xcstrings',
+    'apps/ios/Thi360/Resources/Notifications.xcstrings',
+  ],()=>['','']);
+  assert.equal(scope.fallback,undefined);
+  for(const required of [
+    'ResultPreliminaryTests',
+    'ReviewPreliminaryTests',
+    'GradingPollerTests',
+    'NotificationBellTests',
+    'AppealSheetTests',
+    'ResultAppealTests',
+    'StringCatalogParityTests',
+    'ResultSnapshotTests',
+    'ContractFixturesTests',
+    'ReviewMapperTests',
+    'ReviewEssaySetTests',
+    'ResultViewTests',
+    'ResultScreenStatesTests',
+    'ReviewViewTests',
+    'MyExamsViewTests',
+  ]) assert.ok(scope.unit.includes(required),required);
+  assert.ok(scope.ui.includes('ResultBackGestureUITests'));
+});

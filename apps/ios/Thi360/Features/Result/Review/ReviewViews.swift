@@ -985,6 +985,16 @@ struct ReviewView: View {
                         )
                     }
 
+                    ForEach(group.essayPreliminary) { preliminarySection in
+                        PreliminaryEssayItemCardView(
+                            item: preliminarySection.preliminary,
+                            idPrefix: "review.essayPreliminary.\(preliminarySection.id)",
+                            showsQuestionHeader: preliminarySection.childDisplayNo != nil,
+                            childDisplayNo: preliminarySection.childDisplayNo,
+                            locale: locale
+                        )
+                    }
+
                     ForEach(group.essayCriteria) { criteriaSection in
                         ReviewEssayCriteriaCardView(
                             section: criteriaSection,
@@ -1551,13 +1561,12 @@ struct ReviewEssayCriteriaCardView: View {
                         locale: locale,
                         replacements: ["index": String(row.index)]
                     )
-                    let pointsText = row.points.map {
-                        ResultStrings.text(
-                            "review.essayCriteria.pointsValue",
-                            locale: locale,
-                            replacements: ["points": ResultFormat.formatScore($0, locale: locale)]
-                        )
-                    } ?? "—"
+                    let pointsText = ResultFormat.formatPointsWithMax(
+                        points: row.points,
+                        max: row.max,
+                        includeUnit: true,
+                        locale: locale
+                    )
                     let commentText = row.comment ?? "—"
                     let rowId = "\(sectionId).row.\(row.index)"
 

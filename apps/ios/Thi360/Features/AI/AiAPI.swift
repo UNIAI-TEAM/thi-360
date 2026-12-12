@@ -78,8 +78,6 @@ final class AiAPI: AiAPIClient, Sendable {
                 throw await Self.mapAnyError(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await Self.mapAnyError(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.mapAnyError(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.mapAnyError(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -126,8 +124,6 @@ final class AiAPI: AiAPIClient, Sendable {
                 throw await Self.mapAnyError(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await Self.mapAnyError(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.mapAnyError(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.mapAnyError(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):
@@ -169,8 +165,6 @@ final class AiAPI: AiAPIClient, Sendable {
                 throw await Self.mapAnyError(statusCode: 429, body: try response.body.any)
             case let .internalServerError(response):
                 throw await Self.mapAnyError(statusCode: 500, body: try response.body.any)
-            case let .notImplemented(response):
-                throw await Self.mapAnyError(statusCode: 501, body: try response.body.any)
             case let .badGateway(response):
                 throw await Self.mapAnyError(statusCode: 502, body: try response.body.any)
             case let .undocumented(statusCode, payload):

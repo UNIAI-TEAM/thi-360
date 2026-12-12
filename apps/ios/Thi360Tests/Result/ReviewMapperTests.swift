@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import XCTest
 @testable import Thi360
 
@@ -417,5 +418,30 @@ final class ReviewMapperTests: XCTestCase {
 
         let summary = ReviewModel.paletteSummary(for: model.groups)
         XCTAssertEqual(summary, ReviewPaletteSummary(correct: 1, partial: 0, wrong: 1, blank: 0))
+    }
+
+    @MainActor
+    func testEssayRubricUnitFixtureMapsScaledCriteriaMaxWithFourDecimals() throws {
+        let payload = try ResultTestFixtures.decodeReviewPayload(variant: "essay-rubric-unit")
+        let model = ReviewMapper.map(payload)
+
+        let essayGroup = try XCTUnwrap(model.groups.first(where: { $0.item.questionType == .essay }))
+        let criteriaSection = try XCTUnwrap(essayGroup.essayCriteria.first)
+        XCTAssertEqual(criteriaSection.criteria.count, 2)
+        XCTAssertEqual(criteriaSection.criteria[0].points ?? -1, 0.0417, accuracy: 0.00001)
+        XCTAssertEqual(criteriaSection.criteria[0].max ?? -1, 0.0417, accuracy: 0.00001)
+        XCTAssertEqual(criteriaSection.criteria[1].points ?? -1, 0.0833, accuracy: 0.00001)
+        XCTAssertEqual(criteriaSection.criteria[1].max ?? -1, 0.0833, accuracy: 0.00001)
+
+        let (window, _, sink, _) = ResultViewTestHelper.host(
+            ReviewEssayCriteriaCardView(section: criteriaSection, locale: .vi),
+            size: CGSize(width: 390, height: 600)
+        )
+        defer { window.isHidden = true }
+
+        let row1 = try XCTUnwrap(sink.nodes["review.essayCriteria.\(criteriaSection.id).row.1"]?.label)
+        let row2 = try XCTUnwrap(sink.nodes["review.essayCriteria.\(criteriaSection.id).row.2"]?.label)
+        XCTAssertTrue(row1.contains("0,0417 / 0,0417 điểm"), "Got: \(row1)")
+        XCTAssertTrue(row2.contains("0,0833 / 0,0833 điểm"), "Got: \(row2)")
     }
 }

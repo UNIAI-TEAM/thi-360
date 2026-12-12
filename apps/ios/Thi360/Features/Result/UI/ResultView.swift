@@ -16,6 +16,7 @@ struct ResultView: View {
     @Environment(\.shellWidth) private var shellWidth
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.appRouter) private var appRouter
+    @State private var activeAppealSheetModel: AppealSheetViewModel?
 
     private var horizontalPadding: CGFloat {
         ScreenSpacing.horizontalPadding(horizontalSizeClass: horizontalSizeClass, shellWidth: shellWidth)
@@ -78,6 +79,28 @@ struct ResultView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             viewModel.handleSceneActiveChanged(newPhase == .active)
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { activeAppealSheetModel != nil },
+                set: { presented in
+                    if !presented {
+                        activeAppealSheetModel = nil
+                    }
+                }
+            )
+        ) {
+            if let sheetModel = activeAppealSheetModel {
+                AppealSheet(
+                    viewModel: sheetModel,
+                    locale: locale,
+                    onDismiss: { activeAppealSheetModel = nil },
+                    onSubmitted: {
+                        activeAppealSheetModel = nil
+                        viewModel.reloadAfterAppealSubmitted()
+                    }
+                )
+            }
         }
     }
 
@@ -286,6 +309,10 @@ struct ResultView: View {
                     gradingErrorCard
                 case .scored, .pendingReview:
                     totalScoreCard(result)
+                }
+
+                if let preliminary = result.visiblePreliminary, !preliminary.items.isEmpty {
+                    ResultPreliminarySectionView(items: preliminary.items, locale: locale)
                 }
 
                 if let evaluation = result.evaluation {
@@ -714,6 +741,15 @@ struct ResultView: View {
                         .foregroundStyle(palette.textMutedColor)
                         .fixedSize(horizontal: false, vertical: true)
                         .resultProbe(id: "result.total.pendingReturnNote", label: pendingReturn)
+
+                    if let preliminary = result.visiblePreliminary, let total = preliminary.total {
+                        ResultPreliminaryTotalBoxView(
+                            total: total,
+                            fallbackMax: result.scaleMax ?? result.rawMaxScore,
+                            showsDisclaimer: preliminary.items.isEmpty,
+                            locale: locale
+                        )
+                    }
                 }
             }
 
@@ -768,6 +804,20 @@ struct ResultView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("result.actions.pendingReviewNote")
                     .resultProbe(id: "result.actions.pendingReviewNote", label: pendingNote)
+            }
+
+            if let appeal = result.appeal {
+                ResultAppealSectionView(
+                    appeal: appeal,
+                    canOpenSheet: result.state == .scored && !result.regrading,
+                    locale: locale,
+                    onOpenAppeal: {
+                        activeAppealSheetModel = AppealSheetViewModel(
+                            attemptId: result.attemptId,
+                            repository: viewModel.repositoryForAppeal
+                        )
+                    }
+                )
             }
 
             if let analysisEntry = analysisLinkEntry(for: result) {

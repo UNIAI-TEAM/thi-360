@@ -224,4 +224,72 @@ final class ReviewEssaySetTests: XCTestCase {
         )
         XCTAssertEqual(warnEl.accessibilityLabel, "Còn \(expectedMissing) chữ nữa để đạt yêu cầu.")
     }
+
+    func testItemReviewMapperUsesCriterionMaxAndDisplaysFourDecimalPrecisionWithoutTruncation() throws {
+        let data = try ContractFixtureLoader.loadApiFixture("attempts-review-200-essay-rubric-unit.json")
+        let entries = try ItemReviewMapper.map(reviewData: data, includeEssayCriteria: true)
+        let essayEntry = try XCTUnwrap(entries.first(where: { $0.item.questionType == .essay }))
+        let criteria = try XCTUnwrap(essayEntry.review.essay?.criteria)
+
+        XCTAssertEqual(criteria.count, 2)
+        XCTAssertEqual(criteria[0].earned ?? -1, 0.0417, accuracy: 0.00001)
+        XCTAssertEqual(criteria[0].max ?? -1, 0.0417, accuracy: 0.00001)
+        XCTAssertEqual(criteria[1].earned ?? -1, 0.0833, accuracy: 0.00001)
+        XCTAssertEqual(criteria[1].max ?? -1, 0.0833, accuracy: 0.00001)
+
+        let (window, _) = QuestionViewTestHelper.host(
+            ScrollView {
+                QuestionView(
+                    item: essayEntry.item,
+                    answer: essayEntry.studentAnswer,
+                    mode: .review(essayEntry.review),
+                    onAnswer: { _, _ in },
+                    locale: .vi,
+                    fixedWidth: 358
+                )
+                .padding(16)
+            },
+            size: CGSize(width: 390, height: 844)
+        )
+        defer { window.isHidden = true }
+
+        let rendered = QuestionViewTestHelper.allAccessibilityStrings(in: window).joined(separator: "\n")
+        XCTAssertTrue(rendered.contains("0,0417 / 0,0417 điểm"), "Must display full 4 decimals without truncation; got:\n\(rendered)")
+        XCTAssertTrue(rendered.contains("0,0833 / 0,0833 điểm"), "Must display full 4 decimals without truncation; got:\n\(rendered)")
+
+        let partialCriterionItem = QuestionItem.essay(id: "essay-scaled", displayNo: 1, points: 10, stem: "<p>Đề</p>", wordLimit: nil)
+        let partialReview = ItemReview(
+            outcome: .partial,
+            earned: 6.5,
+            max: 10,
+            essay: EssayReviewDetail(
+                state: .graded,
+                wordCount: 100,
+                criteria: [
+                    EssayCriterionResult(description: "Nội dung", earned: 2.5, max: 2.5),
+                    EssayCriterionResult(description: "Lập luận", earned: 4.0, max: 7.5)
+                ],
+                comment: nil
+            )
+        )
+        let (scaledWin, _) = QuestionViewTestHelper.host(
+            ScrollView {
+                QuestionView(
+                    item: partialCriterionItem,
+                    answer: AnswerValues.essay(html: "<p>Bài làm</p>"),
+                    mode: .review(partialReview),
+                    onAnswer: { _, _ in },
+                    locale: .vi,
+                    fixedWidth: 358
+                )
+                .padding(16)
+            },
+            size: CGSize(width: 390, height: 844)
+        )
+        defer { scaledWin.isHidden = true }
+
+        let scaledRendered = QuestionViewTestHelper.allAccessibilityStrings(in: scaledWin).joined(separator: "\n")
+        XCTAssertTrue(scaledRendered.contains("2,5 / 2,5 điểm"))
+        XCTAssertTrue(scaledRendered.contains("4 / 7,5 điểm"))
+    }
 }

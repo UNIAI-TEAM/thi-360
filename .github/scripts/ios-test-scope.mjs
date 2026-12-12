@@ -16,10 +16,13 @@ const groups = {
   routes: ['RouteTableTests RouteOpenersTests AppRouterSwitchTabTests RouteStateStoreTests ResultNavigationTests HistoryNavigationTests PrivacyShieldPortalRoutesTests', 'TabBackStackUITests PrivacyShieldPortalRoutesUITests PortalStateRestorationUITests'],
   history: ['HistoryViewTests HistoryNavigationTests HistoryRowViewTests', 'TabBackStackUITests'],
   order: ['OrderDetailViewTests OrdersSplitLayoutTests RouteOpenersTests', 'TabBackStackUITests'],
-  result: ['ResultRepositoryTests ResultScreenStatesTests ResultViewTests ResultNavigationTests SaveResultTests PlayerRouteTests', 'ResultBackGestureUITests'],
+  result: ['GradingPollerTests ResultPreliminaryTests ReviewPreliminaryTests AppealSheetTests ResultAppealTests ReviewMapperTests ReviewViewTests ResultRepositoryTests ResultScreenStatesTests ResultViewTests ResultNavigationTests ResultSnapshotTests StringCatalogParityTests ContractFixturesTests SaveResultTests PlayerRouteTests', 'ResultBackGestureUITests'],
   // These suites decode indexed getResult examples, including when displaying a review.
   resultExamples: ['ContractFixturesTests ResultBreakdownTests ResultDynamicTypeTests ResultFormatTests ResultLogRedactionTests ResultSnapshotTests ReviewPartsTests ReviewScreenStatesTests ReviewSnapshotTests ReviewViewTests', 'TabBackStackUITests'],
   prepare: ['ContractFixturesTests StartCommandTests StartCommandAutoRetryTests StartContextStoreTests PrepareFlowTests PrepareViewTests PrepareViewModelAutoRetryTests AutoRetryChainTests WaitingPollerTests WaitingRetryTests WaitingAutoRetryTests WaitingAutoRetryLifecycleTests WaitingViewTests PlayerWaitingRetryTests', 'PrepareUITests PrepareAccessibilityUITests'],
+  notifications: ['NotificationBellTests StringCatalogParityTests ContractFixturesTests', 'TabBackStackUITests'],
+  myexams: ['BundleGroupTests CardButtonsTests CardNotesTests CheckingCardTests ExamCardViewTests MoreExamsLinkTests MyExamsAccessibilityTests MyExamsAuthTests MyExamsLayoutTests MyExamsNavigationTests MyExamsReloadTests MyExamsSnapshotTests MyExamsStatesTests MyExamsViewTests MyExamsWideLayoutTests NotificationBellTests StringCatalogParityTests', 'MyExamsUITests'],
+  questionReview: ['ReviewEssaySetTests ReviewMapperTests ReviewViewTests ReviewPreliminaryTests', 'ResultBackGestureUITests'],
 };
 const rules = [
   [/^Thi360\/Features\/Support\/\w+\.swift$|^Thi360\/Resources\/Support\.xcstrings$|^Thi360(?:UI)?Tests\/Support\/\w+\.swift$/, 'support'],
@@ -29,9 +32,12 @@ const rules = [
   [/^Thi360\/Features\/Account\/AccountView\.swift$/, 'account'],
   [/^Thi360\/Features\/History\/UI\/HistoryScreen\.swift$/, 'history'],
   [/^Thi360\/Features\/Orders\/UI\/OrderDetailView\.swift$/, 'order'],
-  [/^Thi360\/Features\/Result\/(?:Domain\/ResultModels|UI\/ResultView)\.swift$|^Thi360Tests\/(?:AttemptEngine\/SaveResultTests|Player\/PlayerRouteTests)\.swift$/, 'result'],
+  [/^Thi360\/Features\/Result\/(?:[\w-]+\/)*\w+\.swift$|^Thi360\/Resources\/Result\.xcstrings$|^Thi360Tests\/Result\/\w+\.swift$|^Thi360Tests\/(?:AttemptEngine\/SaveResultTests|Player\/PlayerRouteTests)\.swift$/, 'result'],
+  [/^Thi360\/Features\/Notifications\/(?:[\w-]+\/)*\w+\.swift$|^Thi360\/Resources\/Notifications\.xcstrings$|^Thi360Tests\/Notifications\/\w+\.swift$/, 'notifications'],
+  [/^Thi360\/Features\/MyExams\/(?:[\w-]+\/)*\w+\.swift$|^Thi360\/Resources\/MyExams\.xcstrings$|^Thi360Tests\/MyExams\/\w+\.swift$/, 'myexams'],
+  [/^Thi360\/Features\/Question\/(?:Logic\/ItemReviewMapper|Model\/QuestionModels|View\/EssayQuestionView)\.swift$|^Thi360Tests\/Question\/ReviewEssaySetTests\.swift$/, 'questionReview'],
   [/^Thi360\/Features\/Prepare\/(?:PrepareAPI|PrepareDomain|PrepareSectionsView|PrepareViewModel|StartCommand|StartContextStore|Waiting\/WaitingRetry)\.swift$|^Thi360\/Resources\/Prepare\.xcstrings$|^Thi360Tests\/Prepare\/(?:AutoRetryTestSupport|PrepareViewTests|WaitingPollerTests)\.swift$/, 'prepare'],
-  [/^Thi360\/Shell\/Routes\/(?:AppRoute|AppRouteView|AppRouter\+Open|OrderRoutes|ResultRoutes|SupportRoutes)\.swift$|^Thi360UITests\/Base\/(?:PrivacyShieldPortalRoutesUITests|TabBackStackUITests)\.swift$/, 'routes'],
+  [/^Thi360\/Shell\/Routes\/(?:AppRoute|AppRouteView|AppRouter\+Open|MyExamsRoutes|NotificationsRoutes|OrderRoutes|ResultRoutes|SupportRoutes)\.swift$|^Thi360UITests\/Base\/(?:PrivacyShieldPortalRoutesUITests|TabBackStackUITests)\.swift$/, 'routes'],
   [/^Thi360Tests\/Session\/ContractFixturesTests\.swift$/, 'support prepare network result'],
 ];
 const fixture = /^(?:support-[\w-]+|evidence-[\w-]+|attempts-start-409-preparation-stale|entitlements-prepare-[\w-]+|storefront-products-detail-[\w-]+)\.json$/;

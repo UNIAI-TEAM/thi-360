@@ -186,6 +186,106 @@ final class ResultSnapshotTests: XCTestCase {
         }
     }
 
+    func testPreliminaryAppealAndNotificationsSnapshotsLightAndDark() throws {
+        let examOptions = try ResultTestFixtures.decodeCatalogOptions(variant: "exam")
+        let subjectOptions = try ResultTestFixtures.decodeCatalogOptions(variant: "subject")
+        let preliminary = try ResultTestFixtures.decodeResult(variant: "preliminary")
+        let appeal = try ResultTestFixtures.decodeResult(variant: "appeal")
+        let phone = Viewport(name: "iphone-390x1200", size: CGSize(width: 390, height: 1200), sizeClass: .compact, shellWidth: .narrow)
+
+        for (name, result) in [("essay-preliminary", preliminary), ("essay-appeal", appeal)] {
+            let vm = try makeViewModel(result: result, examOptions: examOptions, subjectOptions: subjectOptions)
+            for locale in [AppLocale.vi, AppLocale.en] {
+                let lightPNG = try captureSnapshot(
+                    name: "\(name)-\(locale.rawValue)-light",
+                    viewport: phone,
+                    style: .light,
+                    palette: .defaultLight,
+                    statusPalette: .light,
+                    viewModel: vm,
+                    locale: locale
+                )
+                let darkPNG = try captureSnapshot(
+                    name: "\(name)-\(locale.rawValue)-dark",
+                    viewport: phone,
+                    style: .dark,
+                    palette: .defaultDark,
+                    statusPalette: .dark,
+                    viewModel: vm,
+                    locale: locale
+                )
+                XCTAssertNotEqual(lightPNG, darkPNG, "Light and dark snapshots for \(name)-\(locale.rawValue) must differ")
+            }
+        }
+
+        let notifData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200.json")
+        let notifDto = try MobileAPIClient.makeJSONDecoder().decode(Components.Schemas.PageResponseStudentNotificationView.self, from: notifData)
+        let page = NotificationPage(dto: notifDto)
+        let (sessionStore, _, _, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        )
+        let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+        let bellModel = NotificationBellModel(repository: repo, clock: FakePollClock())
+        bellModel.applyUnreadCount(3)
+        let notifVM = NotificationsViewModel(repository: repo, bellModel: bellModel)
+        notifVM.setStateForTesting(loadState: .loaded(value: page.items, stale: false), hasMorePages: false)
+
+        for locale in [AppLocale.vi, AppLocale.en] {
+            let lightNotif = try captureArbitrarySnapshot(
+                name: "notifications-list-\(locale.rawValue)-light",
+                size: CGSize(width: 390, height: 844),
+                style: .light,
+                palette: .defaultLight,
+                statusPalette: .light
+            ) {
+                NavigationStack {
+                    NotificationsView(viewModel: notifVM, locale: locale, onOpenAttemptResult: { _ in }, autoLoadOnAppear: false)
+                }
+            }
+            let darkNotif = try captureArbitrarySnapshot(
+                name: "notifications-list-\(locale.rawValue)-dark",
+                size: CGSize(width: 390, height: 844),
+                style: .dark,
+                palette: .defaultDark,
+                statusPalette: .dark
+            ) {
+                NavigationStack {
+                    NotificationsView(viewModel: notifVM, locale: locale, onOpenAttemptResult: { _ in }, autoLoadOnAppear: false)
+                }
+            }
+            XCTAssertNotEqual(lightNotif, darkNotif)
+        }
+    }
+
+    private func captureArbitrarySnapshot<Content: View>(
+        name: String,
+        size: CGSize,
+        style: UIUserInterfaceStyle,
+        palette: BrandPalette,
+        statusPalette: StatusPalette,
+        @ViewBuilder content: () -> Content
+    ) throws -> Data {
+        let view = content()
+            .environment(\.brandPalette, palette)
+            .environment(\.statusPalette, statusPalette)
+        let (window, _) = HostedViewInspector.host(
+            view,
+            size: size,
+            style: style,
+            sizeClass: .compact,
+            settleSeconds: 0.08
+        )
+        defer { window.isHidden = true }
+        let (image, png) = try HostedViewInspector.renderPNG(window: window, size: size)
+        XCTAssertGreaterThan(png.count, 2048, "Snapshot \(name) unexpectedly empty")
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "\(name).png"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        writeSnapshotIfConfigured(png: png, name: name)
+        return png
+    }
+
     private func captureSnapshot(
         name: String,
         viewport: Viewport,
