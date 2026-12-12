@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 
 public final class VerifiedRefundClaimFixture {
     private final JdbcTemplate db;
@@ -91,6 +92,7 @@ public final class VerifiedRefundClaimFixture {
             db.update("DELETE FROM commerce.verified_manual_settlement WHERE decision_id IN "
                     + "(SELECT id FROM commerce.refund_decision WHERE payment_id=?)", payment);
             db.update("DELETE FROM commerce.refund WHERE payment_id=?", payment);
+            CommerceTestFixtures.deleteRefundMoneyArtifactsForPayment(db, payment);
             db.update("DELETE FROM commerce.order_line_return WHERE decision_id IN "
                     + "(SELECT id FROM commerce.refund_decision WHERE payment_id=?) "
                     + "OR order_id IN (SELECT order_id FROM commerce.payment WHERE id=?)", payment, payment);

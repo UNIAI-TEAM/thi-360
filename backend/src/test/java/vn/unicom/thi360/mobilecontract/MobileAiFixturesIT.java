@@ -162,10 +162,7 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
             jdbc.update("DELETE FROM commerce.entitlement WHERE id = ?", entId);
         }
         extraEntitlements.clear();
-        for (UUID orderId : extraOrders) {
-            jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ?", orderId);
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ?", orderId);
-        }
+        CommerceTestFixtures.deleteStubOrders(jdbc, extraOrders);
         extraOrders.clear();
         if (commDb != null) {
             commDb.cleanup();

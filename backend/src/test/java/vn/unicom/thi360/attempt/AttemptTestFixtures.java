@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import vn.unicom.thi360.attempt.domain.NavigationMode;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.entitlement.application.GrantLine;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderCommand;
@@ -136,6 +137,65 @@ public final class AttemptTestFixtures {
     public static UUID dsExamId(JdbcTemplate jdbc, String examCode) {
         bindJdbc(jdbc);
         return jdbc.queryForObject("SELECT id FROM exam.exam WHERE code = ?", UUID.class, examCode);
+    }
+
+    /** Restores {@code exam.exam_version.config.navigationMode} values pinned by {@link #pinExamNavigationMode}. */
+    public static final class NavigationModePin implements AutoCloseable {
+        private final JdbcTemplate jdbc;
+        private List<Map<String, Object>> originals;
+
+        private NavigationModePin(JdbcTemplate jdbc, List<Map<String, Object>> originals) {
+            this.jdbc = jdbc;
+            this.originals = originals;
+        }
+
+        public void restore() {
+            if (originals.isEmpty()) {
+                return;
+            }
+            for (Map<String, Object> row : originals) {
+                Object mode = row.get("mode");
+                if (mode == null) {
+                    jdbc.update(
+                            "UPDATE exam.exam_version SET config = config - 'navigationMode' WHERE id = ?",
+                            row.get("id"));
+                } else {
+                    jdbc.update(
+                            "UPDATE exam.exam_version SET config = jsonb_set(config, '{navigationMode}', to_jsonb(?::text)) "
+                                    + "WHERE id = ?",
+                            mode,
+                            row.get("id"));
+                }
+            }
+            originals = List.of();
+        }
+
+        @Override
+        public void close() {
+            restore();
+        }
+    }
+
+    /**
+     * Temporarily pins {@code exam.exam_version.config.navigationMode} for all versions of {@code examCode}
+     * (e.g. to keep sequential-flow tests targeting {@code SEQUENTIAL} after UNI-3246 changed defaults to
+     * {@code FREE}). Always close/restore the returned pin so shared DS exams are left untouched.
+     */
+    public static NavigationModePin pinExamNavigationMode(
+            JdbcTemplate jdbc, String examCode, NavigationMode mode) {
+        bindJdbc(jdbc);
+        List<Map<String, Object>> originals = jdbc.queryForList(
+                "SELECT v.id, v.config ->> 'navigationMode' AS mode FROM exam.exam_version v "
+                        + "JOIN exam.exam e ON e.id = v.exam_id WHERE e.code = ?",
+                examCode);
+        for (Map<String, Object> row : originals) {
+            jdbc.update(
+                    "UPDATE exam.exam_version SET config = jsonb_set(config, '{navigationMode}', to_jsonb(?::text)) "
+                            + "WHERE id = ?",
+                    mode.name(),
+                    row.get("id"));
+        }
+        return new NavigationModePin(jdbc, originals);
     }
 
     public static RequestPostProcessor asExamUser(UUID userId, String username) {

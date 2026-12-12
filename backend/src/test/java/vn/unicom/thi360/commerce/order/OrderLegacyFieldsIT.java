@@ -485,14 +485,7 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
             assertThat(mapper.writeValueAsString(actualSummaryItems))
                     .isEqualTo(mapper.writeValueAsString(expectedSummaryItems));
         } finally {
-            jdbc.update("DELETE FROM commerce.order_history WHERE order_id IN (?, ?)",
-                    legacyExamOrderId, legacyBundleOrderId);
-            jdbc.update("DELETE FROM commerce.payment WHERE order_id IN (?, ?)",
-                    legacyExamOrderId, legacyBundleOrderId);
-            jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id IN (?, ?)",
-                    legacyExamOrderId, legacyBundleOrderId);
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE id IN (?, ?)",
-                    legacyExamOrderId, legacyBundleOrderId);
+            CommerceTestFixtures.deleteStubOrders(jdbc, List.of(legacyExamOrderId, legacyBundleOrderId));
             jdbc.update("DELETE FROM commerce.bundle WHERE id = ?", legacyBundleId);
         }
     }

@@ -33,6 +33,7 @@ import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.EndReason;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
+import vn.unicom.thi360.attempt.domain.NavigationMode;
 import vn.unicom.thi360.attempt.domain.PartState;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.questionbank.spi.QuestionSourcePort;
@@ -525,29 +526,32 @@ class AttemptGradingIT extends AbstractAttemptDsIT {
 
     @Test
     void skippedPartWithItemsNotDoubleCounted() throws Exception {
-        UUID student = createStudent("grading-skip-with-items");
-        GrantOrderResult.Line grant = grant(student, "DS-SP2E-MATH-2025-MINI", 2, List.of());
-        Attempt attempt = startOpen(student, grant.entitlementId(), null);
-        UUID sessionId = claimSession(student, attempt.getId());
+        try (var ignored = AttemptTestFixtures.pinExamNavigationMode(
+                jdbc, "DS-SP2E-MATH-2025-MINI", NavigationMode.SEQUENTIAL)) {
+            UUID student = createStudent("grading-skip-with-items");
+            GrantOrderResult.Line grant = grant(student, "DS-SP2E-MATH-2025-MINI", 2, List.of());
+            Attempt attempt = startOpen(student, grant.entitlementId(), null);
+            UUID sessionId = claimSession(student, attempt.getId());
 
-        attemptLifecycleService.closeAttempt(
-                attempt.getId(), EndReason.TIME_UP, mutableClock.instant().plusSeconds(1), sessionId, List.of());
-        drainAllOutbox();
+            attemptLifecycleService.closeAttempt(
+                    attempt.getId(), EndReason.TIME_UP, mutableClock.instant().plusSeconds(1), sessionId, List.of());
+            drainAllOutbox();
 
-        List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
-        List<AttemptItem> allItems = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId());
-        assertThat(parts.stream().filter(p -> p.getState() == PartState.SKIPPED)).isNotEmpty();
+            List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
+            List<AttemptItem> allItems = attemptItemRepository.findByAttemptIdOrderByPartIdAscOrdAsc(attempt.getId());
+            assertThat(parts.stream().filter(p -> p.getState() == PartState.SKIPPED)).isNotEmpty();
 
-        BigDecimal expectedMax = BigDecimal.ZERO;
-        for (AttemptItem item : allItems) {
-            if (item.isInScope() && item.getQuestionType() != QuestionType.QUESTION_SET) {
-                expectedMax = expectedMax.add(item.getPointsMax());
+            BigDecimal expectedMax = BigDecimal.ZERO;
+            for (AttemptItem item : allItems) {
+                if (item.isInScope() && item.getQuestionType() != QuestionType.QUESTION_SET) {
+                    expectedMax = expectedMax.add(item.getPointsMax());
+                }
             }
-        }
 
-        Attempt scored = attemptRepository.findById(attempt.getId()).orElseThrow();
-        assertThat(scored.getState()).isEqualTo(AttemptState.SCORED);
-        assertThat(scored.getMaxScore()).isEqualByComparingTo(expectedMax);
+            Attempt scored = attemptRepository.findById(attempt.getId()).orElseThrow();
+            assertThat(scored.getState()).isEqualTo(AttemptState.SCORED);
+            assertThat(scored.getMaxScore()).isEqualByComparingTo(expectedMax);
+        }
     }
 
     private void finishAllSequentialPartsThroughLastAndSubmit(

@@ -492,13 +492,22 @@ class PublishedExamSetIT extends AbstractIntegrationTest {
         Profile profile = DevQuestionAssetSeeder.class.getAnnotation(Profile.class);
         assertThat(profile.value()).contains("e2e");
         context.getBean(DevQuestionAssetSeeder.class).seed();
+        // Scope to the 2B dev-seed and DS pool audio assets: other ITs sharing the DS database
+        // may retain soft-deleted synthetic question_asset rows (e.g. questions/test-audio/...)
+        // whose bytes lived in a separate Spring context's in-memory ObjectStorage.
         List<String> keys = jdbc.queryForList("SELECT object_key FROM questionbank.question_asset "
-                + "WHERE mime LIKE 'audio/%'", String.class);
+                + "WHERE mime LIKE 'audio/%' "
+                + "AND (starts_with(object_key, 'questions/dev-seed/') OR file_name = 'ds-listening.mp3')",
+                String.class);
         assertThat(keys).isNotEmpty();
+        assertThat(keys).anyMatch(key -> key.startsWith("questions/dev-seed/"));
         assertThat(keys).allSatisfy(key -> assertThat(storage.exists(key)).as(key).isTrue());
-        // Every question with a listening file (the 2B sample and the ones of the set) has it in the store.
-        assertThat(count("SELECT count(DISTINCT r.question_id) FROM questionbank.question_asset_ref r JOIN "
-                + "questionbank.question_asset a ON a.id = r.asset_id WHERE a.mime LIKE 'audio/%'"))
+        // Every active question with a listening file (the 2B sample and the ones of the set) has it in the store.
+        assertThat(count("SELECT count(DISTINCT r.question_id) FROM questionbank.question_asset_ref r "
+                + "JOIN questionbank.question_asset a ON a.id = r.asset_id "
+                + "JOIN questionbank.question q ON q.id = r.question_id "
+                + "WHERE q.deleted_at IS NULL AND a.mime LIKE 'audio/%' "
+                + "AND (starts_with(a.object_key, 'questions/dev-seed/') OR a.file_name = 'ds-listening.mp3')"))
                 .isGreaterThanOrEqualTo(50);
     }
 

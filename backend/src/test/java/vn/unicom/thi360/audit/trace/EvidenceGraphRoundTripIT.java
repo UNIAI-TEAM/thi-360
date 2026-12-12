@@ -87,7 +87,7 @@ exam_version_no,granted_at,granted_by,reason) VALUES (?,?,'COMPENSATION',?,?,1,1
                     event(AuditEvent.Operation.GRANT_CREATED, classGrant, classGrant, Map.of());
             var compEvent = event(AuditEvent.Operation.GRANT_CREATED, compGrant, compGrant, Map.of());
             var oldEvent = event(AuditEvent.Operation.ATTEMPT_FAULT_MARKED, legacy, id(), Map.of());
-            outbox.relayBatch(100);
+            drainOutbox();
             // These pre-link fixtures have current domain rows, but no FREE payment history,
             // CLASS_GRANT_CREATED receipt or ATTEMPT_COMPENSATED audit source.
             var missing = json.readTree("{\"state\":\"MISSING_SOURCE\"}");

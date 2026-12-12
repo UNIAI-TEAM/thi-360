@@ -11,6 +11,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -543,57 +544,11 @@ public class CommerceTestFixtures {
 
     public void cleanup() {
         for (UUID userId : userIds) {
-            deleteRefundChainForUser(jdbc, userId);
-            jdbc.update("""
-                    DELETE FROM commerce.payment_event
-                    WHERE payment_id IN (
-                        SELECT p.id FROM commerce.payment p
-                        JOIN commerce.purchase_order o ON o.id = p.order_id
-                        WHERE o.user_id = ?
-                    )
-                    """, userId);
-            jdbc.update("""
-                    DELETE FROM commerce.payment
-                    WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                    """, userId);
-            jdbc.update("""
-                    DELETE FROM commerce.order_history
-                    WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                    """, userId);
-            jdbc.update("""
-                    DELETE FROM commerce.purchase_order_item
-                    WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                    """, userId);
-            jdbc.update("DELETE FROM commerce.promotion_redemption WHERE user_id = ?", userId);
-            jdbc.update("""
-                    DELETE FROM commerce.entitlement_usage
-                    WHERE grant_id IN (
-                        SELECT g.id FROM commerce.entitlement_grant g
-                        JOIN commerce.entitlement e ON e.id = g.entitlement_id
-                        WHERE e.user_id = ?
-                    )
-                    """, userId);
-            jdbc.update("""
-                    DELETE FROM commerce.entitlement_grant
-                    WHERE entitlement_id IN (SELECT id FROM commerce.entitlement WHERE user_id = ?)
-                    """, userId);
-            jdbc.update("DELETE FROM commerce.entitlement WHERE user_id = ?", userId);
-            jdbc.update("UPDATE commerce.purchase_order SET replaced_by_order_id = NULL WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE user_id = ?", userId);
+            deleteStubOrdersForUser(jdbc, userId);
             jdbc.update("DELETE FROM classroom.class_member WHERE user_id = ?", userId);
             jdbc.update("DELETE FROM shared.email_message WHERE user_id = ?", userId);
         }
-        for (UUID orderId : orderIds) {
-            deleteRefundChainForOrder(jdbc, orderId);
-            jdbc.update("DELETE FROM commerce.payment_event WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ?)", orderId);
-            jdbc.update("DELETE FROM commerce.payment WHERE order_id = ?", orderId);
-            jdbc.update("DELETE FROM commerce.order_history WHERE order_id = ?", orderId);
-            jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ?", orderId);
-            jdbc.update("DELETE FROM commerce.promotion_redemption WHERE order_id = ?", orderId);
-            jdbc.update("DELETE FROM commerce.entitlement_grant WHERE order_id = ?", orderId);
-            jdbc.update("UPDATE commerce.purchase_order SET replaced_by_order_id = NULL WHERE id = ? OR replaced_by_order_id = ?", orderId, orderId);
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ?", orderId);
-        }
+        deleteStubOrders(jdbc, orderIds);
         for (String email : mailRecipients) {
             jdbc.update("DELETE FROM shared.email_message WHERE lower(to_email) = lower(?)", email);
         }
@@ -824,35 +779,83 @@ public class CommerceTestFixtures {
         if (orderId == null) {
             return;
         }
-        deleteRefundChainForOrder(jdbc, orderId);
-        jdbc.update("DELETE FROM commerce.payment_event WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ?)", orderId);
-        jdbc.update("DELETE FROM commerce.payment WHERE order_id = ?", orderId);
-        jdbc.update("DELETE FROM commerce.order_history WHERE order_id = ?", orderId);
-        jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ?", orderId);
-        jdbc.update("DELETE FROM commerce.promotion_redemption WHERE order_id = ?", orderId);
-        jdbc.update("DELETE FROM commerce.entitlement_usage WHERE grant_id IN (SELECT id FROM commerce.entitlement_grant WHERE order_id = ?)", orderId);
-        jdbc.update("DELETE FROM commerce.entitlement_grant WHERE order_id = ?", orderId);
-        jdbc.update("UPDATE commerce.purchase_order SET replaced_by_order_id = NULL WHERE id = ? OR replaced_by_order_id = ?", orderId, orderId);
-        jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ?", orderId);
+        deleteStubOrders(jdbc, List.of(orderId));
+    }
+
+    public static void deleteStubOrders(JdbcTemplate jdbc, Collection<UUID> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return;
+        }
+        UUID[] ids = orderIds.stream().filter(Objects::nonNull).distinct().toArray(UUID[]::new);
+        if (ids.length == 0) {
+            return;
+        }
+        deleteRefundChainForOrders(jdbc, ids);
+        deleteMoneyArtifactsForOrderArray(jdbc, ids);
+        jdbc.update(
+                "DELETE FROM commerce.payment_event WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ANY(?))",
+                (Object) ids);
+        jdbc.update("DELETE FROM commerce.payment WHERE order_id = ANY(?)", (Object) ids);
+        jdbc.update("DELETE FROM commerce.order_history WHERE order_id = ANY(?)", (Object) ids);
+        jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ANY(?)", (Object) ids);
+        jdbc.update("DELETE FROM commerce.promotion_redemption WHERE order_id = ANY(?)", (Object) ids);
+        jdbc.update(
+                "DELETE FROM commerce.entitlement_usage WHERE grant_id IN (SELECT id FROM commerce.entitlement_grant WHERE order_id = ANY(?))",
+                (Object) ids);
+        jdbc.update("DELETE FROM commerce.entitlement_grant WHERE order_id = ANY(?)", (Object) ids);
+        jdbc.update(
+                "UPDATE commerce.purchase_order SET replaced_by_order_id = NULL WHERE id = ANY(?) OR replaced_by_order_id = ANY(?)",
+                (Object) ids, (Object) ids);
+        jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ANY(?)", (Object) ids);
+    }
+
+    public static void deleteMoneyArtifactsForOrders(JdbcTemplate jdbc, Collection<UUID> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return;
+        }
+        UUID[] ids = orderIds.stream().filter(Objects::nonNull).distinct().toArray(UUID[]::new);
+        if (ids.length == 0) {
+            return;
+        }
+        deleteMoneyArtifactsForOrderArray(jdbc, ids);
+    }
+
+    public static void deleteRefundMoneyArtifactsForPayment(JdbcTemplate jdbc, UUID paymentId) {
+        if (paymentId == null) {
+            return;
+        }
+        // money_transition and refund_lookup_code have BEFORE DELETE immutability triggers;
+        // replica role is transaction-local and restored before returning.
+        runInTx(jdbc, () -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update("""
+                    DELETE FROM commerce.pending_refund_audit_correction
+                    WHERE reversal_id IN (
+                        SELECT id FROM commerce.money_transition
+                        WHERE payment_id = ? AND kind = 'REVERSAL'
+                    )
+                    """, paymentId);
+            jdbc.update("""
+                    DELETE FROM commerce.money_transition
+                    WHERE payment_id = ? AND kind = 'REVERSAL'
+                    """, paymentId);
+            jdbc.update("""
+                    DELETE FROM commerce.money_transition
+                    WHERE payment_id = ? AND kind = 'REFUND'
+                    """, paymentId);
+            jdbc.update("DELETE FROM commerce.refund_lookup_code WHERE payment_id = ?", paymentId);
+            jdbc.execute("SET LOCAL session_replication_role = 'origin'");
+        });
     }
 
     public static void deleteStubOrdersForUser(JdbcTemplate jdbc, UUID userId) {
         if (userId == null) {
             return;
         }
-        deleteRefundChainForUser(jdbc, userId);
-        jdbc.update("""
-                DELETE FROM commerce.payment_event
-                WHERE payment_id IN (
-                    SELECT p.id FROM commerce.payment p
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
-        jdbc.update("DELETE FROM commerce.payment WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)", userId);
-        jdbc.update("DELETE FROM commerce.order_history WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)", userId);
-        jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)", userId);
-        jdbc.update("DELETE FROM commerce.promotion_redemption WHERE user_id = ? OR order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)", userId, userId);
+        List<UUID> userOrderIds = jdbc.queryForList(
+                "SELECT id FROM commerce.purchase_order WHERE user_id = ?", UUID.class, userId);
+        deleteStubOrders(jdbc, userOrderIds);
+        jdbc.update("DELETE FROM commerce.promotion_redemption WHERE user_id = ?", userId);
         jdbc.update("""
                 DELETE FROM commerce.entitlement_usage
                 WHERE grant_id IN (
@@ -860,111 +863,67 @@ public class CommerceTestFixtures {
                     JOIN commerce.entitlement e ON e.id = g.entitlement_id
                     WHERE e.user_id = ?
                 )
-                OR grant_id IN (
-                    SELECT g.id FROM commerce.entitlement_grant g
-                    JOIN commerce.purchase_order o ON o.id = g.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId, userId);
+                """, userId);
         jdbc.update("""
                 DELETE FROM commerce.entitlement_grant
                 WHERE entitlement_id IN (SELECT id FROM commerce.entitlement WHERE user_id = ?)
-                   OR order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                """, userId, userId);
+                """, userId);
         jdbc.update("DELETE FROM commerce.entitlement WHERE user_id = ?", userId);
-        jdbc.update("UPDATE commerce.purchase_order SET replaced_by_order_id = NULL WHERE user_id = ?", userId);
-        jdbc.update("DELETE FROM commerce.purchase_order WHERE user_id = ?", userId);
     }
 
-    private static void deleteRefundChainForOrder(JdbcTemplate jdbc, UUID orderId) {
-        jdbc.update("DELETE FROM commerce.refund_credit_verification WHERE order_id = ?", orderId);
+    private static void deleteMoneyArtifactsForOrderArray(JdbcTemplate jdbc, UUID[] ids) {
+        // money_transition and refund_lookup_code have BEFORE DELETE immutability triggers;
+        // replica role is transaction-local and restored before returning.
+        runInTx(jdbc, () -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update("""
+                    DELETE FROM commerce.pending_refund_audit_correction
+                    WHERE reversal_id IN (
+                        SELECT id FROM commerce.money_transition WHERE order_id = ANY(?)
+                    )
+                    """, (Object) ids);
+            jdbc.update("""
+                    DELETE FROM commerce.money_transition
+                    WHERE order_id = ANY(?) AND corrects_id IS NOT NULL
+                    """, (Object) ids);
+            jdbc.update("DELETE FROM commerce.money_transition WHERE order_id = ANY(?)", (Object) ids);
+            jdbc.update("DELETE FROM commerce.refund_lookup_code WHERE order_id = ANY(?)", (Object) ids);
+            jdbc.execute("SET LOCAL session_replication_role = 'origin'");
+        });
+    }
+
+    private static void deleteRefundChainForOrders(JdbcTemplate jdbc, UUID[] orderIds) {
+        jdbc.update("DELETE FROM commerce.refund_credit_verification WHERE order_id = ANY(?)", (Object) orderIds);
         jdbc.update("""
                 DELETE FROM commerce.verified_manual_settlement
                 WHERE decision_id IN (
                     SELECT d.id FROM commerce.refund_decision d
                     JOIN commerce.payment p ON p.id = d.payment_id
-                    WHERE p.order_id = ?
+                    WHERE p.order_id = ANY(?)
                 )
-                """, orderId);
-        jdbc.update("DELETE FROM commerce.refund WHERE order_id = ?", orderId);
-        jdbc.update("DELETE FROM commerce.order_line_return WHERE order_id = ?", orderId);
+                """, (Object) orderIds);
+        jdbc.update("DELETE FROM commerce.refund WHERE order_id = ANY(?)", (Object) orderIds);
+        jdbc.update("DELETE FROM commerce.order_line_return WHERE order_id = ANY(?)", (Object) orderIds);
         jdbc.update("""
                 DELETE FROM commerce.refund_decision_ticket
                 WHERE decision_id IN (
                     SELECT d.id FROM commerce.refund_decision d
                     JOIN commerce.payment p ON p.id = d.payment_id
-                    WHERE p.order_id = ?
+                    WHERE p.order_id = ANY(?)
                 )
-                """, orderId);
+                """, (Object) orderIds);
         jdbc.update("""
                 DELETE FROM commerce.refund_decision
-                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ?)
-                """, orderId);
+                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ANY(?))
+                """, (Object) orderIds);
         jdbc.update("""
                 DELETE FROM commerce.verified_refund_claim
-                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ?)
-                """, orderId);
+                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ANY(?))
+                """, (Object) orderIds);
         jdbc.update("""
                 DELETE FROM commerce.refund_source_finding
-                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ?)
-                """, orderId);
-    }
-
-    private static void deleteRefundChainForUser(JdbcTemplate jdbc, UUID userId) {
-        jdbc.update("""
-                DELETE FROM commerce.refund_credit_verification
-                WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.verified_manual_settlement
-                WHERE decision_id IN (
-                    SELECT d.id FROM commerce.refund_decision d
-                    JOIN commerce.payment p ON p.id = d.payment_id
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.refund
-                WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.order_line_return
-                WHERE order_id IN (SELECT id FROM commerce.purchase_order WHERE user_id = ?)
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.refund_decision_ticket
-                WHERE decision_id IN (
-                    SELECT d.id FROM commerce.refund_decision d
-                    JOIN commerce.payment p ON p.id = d.payment_id
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.refund_decision
-                WHERE payment_id IN (
-                    SELECT p.id FROM commerce.payment p
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.verified_refund_claim
-                WHERE payment_id IN (
-                    SELECT p.id FROM commerce.payment p
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
-        jdbc.update("""
-                DELETE FROM commerce.refund_source_finding
-                WHERE payment_id IN (
-                    SELECT p.id FROM commerce.payment p
-                    JOIN commerce.purchase_order o ON o.id = p.order_id
-                    WHERE o.user_id = ?
-                )
-                """, userId);
+                WHERE payment_id IN (SELECT id FROM commerce.payment WHERE order_id = ANY(?))
+                """, (Object) orderIds);
     }
 
     public static String shortToken() {
