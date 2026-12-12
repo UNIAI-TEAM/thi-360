@@ -3,6 +3,7 @@ package vn.unicom.thi360.commerce.refund;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -373,5 +374,124 @@ class LineReturnMixedIT extends LineReturnBaseIT {
         assertThat(unitBalance(dt48d.lineAId(), 1)).isEqualTo(72_000L);
         assertThat(unitBalance(dt48d.lineAId(), 2)).isEqualTo(72_000L);
         assertThat(unitBalance(dt48d.lineBId(), 1)).isEqualTo(270_000L);
+    }
+
+    @Test
+    void priorSucceededRefundReversed09WhileLineReturnInFlight() throws Exception {
+        var admin = asUser(UUID.randomUUID(), "ops-admin", Permissions.ORDER_REFUND, Permissions.ORDER_VIEW);
+
+        // Kịch bản 1 (1 đơn vị A2 = 72k): khoản 46k cũ đảo 09 khi yêu cầu X đang PROCESSING -> A2 về 80k, khi X thành công chỉ phân đúng 72k vào A2 (số dư A2 còn 8k).
+        Dt11Order dt1 = createFulfilledDt11Order();
+        UUID faultDec1 = claims.first(dt1.order().code(), dt1.payment().id(), 46_000L, admin);
+        String faultRef1Raw = mockMvc.perform(post("/api/v1/admin/orders/{code}/payments/{paymentId}/refunds",
+                        dt1.order().code(), dt1.payment().id())
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
+                        .header("Idempotency-Key", "r13-46k-1-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "amountVnd", 46_000L,
+                                "kind", "API",
+                                "reason", "Hoan loi 46k truoc X",
+                                "decisionId", faultDec1))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.state").value("SUCCEEDED"))
+                .andReturn().getResponse().getContentAsString();
+        UUID faultRef1Id = UUID.fromString(mapper.readTree(faultRef1Raw).path("id").asText());
+
+        doThrow(new RuntimeException("Socket timeout")).when(vnpayGateway).refund(any());
+        String x1Raw = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
+                        dt1.order().code(), dt1.lineAId())
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
+                        .header("Idempotency-Key", "r13-x1-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of("units", 1, "reason", "Tra A2 luc timeout"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.amountVnd").value(72_000L))
+                .andExpect(jsonPath("$.state").value("PROCESSING"))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode x1Node = mapper.readTree(x1Raw);
+        UUID x1ReturnId = UUID.fromString(x1Node.path("id").asText());
+        UUID x1RefundId = UUID.fromString(x1Node.path("refundId").asText());
+
+        doReturn(queryDrResult(true, "00", "09", dt1.payment().txnRef(), 46_000L, dt1.txnNo()))
+                .when(vnpayGateway).queryDr(any());
+        mockMvc.perform(post("/api/v1/admin/refunds/{id}/query", faultRef1Id)
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("FAILED"));
+        assertThat(unitBalance(dt1.lineAId(), 2)).isEqualTo(80_000L);
+
+        doReturn(queryDrResult(true, "00", "05", dt1.payment().txnRef(), 72_000L, dt1.txnNo()))
+                .when(vnpayGateway).queryDr(any());
+        mockMvc.perform(post("/api/v1/admin/refunds/{id}/query", x1RefundId)
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("SUCCEEDED"));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT state FROM commerce.order_line_return WHERE id = ?", String.class, x1ReturnId))
+                .isEqualTo("COMPLETED");
+        assertThat(jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount_vnd), 0) FROM commerce.unit_refund_allocation WHERE refund_id = ?",
+                Long.class, x1RefundId)).isEqualTo(72_000L);
+        assertThat(unitBalance(dt1.lineAId(), 1)).isEqualTo(80_000L);
+        assertThat(unitBalance(dt1.lineAId(), 2)).isEqualTo(8_000L);
+        assertThat(unitBalance(dt1.lineBId(), 1)).isEqualTo(300_000L);
+
+        // Kịch bản 2 (2 đơn vị A2 + A1 = 144k): khoản 46k cũ đảo 09 -> khi thành công phân thứ tự giảm dần (A2 80k, A1 64k).
+        Dt11Order dt2 = createFulfilledDt11Order();
+        doReturn(refundResult(true, "00", "05", dt2.payment().txnRef(), 46_000L, dt2.txnNo(), "03"))
+                .when(vnpayGateway).refund(any());
+        UUID faultDec2 = claims.first(dt2.order().code(), dt2.payment().id(), 46_000L, admin);
+        String faultRef2Raw = mockMvc.perform(post("/api/v1/admin/orders/{code}/payments/{paymentId}/refunds",
+                        dt2.order().code(), dt2.payment().id())
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
+                        .header("Idempotency-Key", "r13-46k-2-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "amountVnd", 46_000L,
+                                "kind", "API",
+                                "reason", "Hoan loi 46k truoc X2",
+                                "decisionId", faultDec2))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.state").value("SUCCEEDED"))
+                .andReturn().getResponse().getContentAsString();
+        UUID faultRef2Id = UUID.fromString(mapper.readTree(faultRef2Raw).path("id").asText());
+
+        doThrow(new RuntimeException("Socket timeout")).when(vnpayGateway).refund(any());
+        String x2Raw = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
+                        dt2.order().code(), dt2.lineAId())
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin())
+                        .header("Idempotency-Key", "r13-x2-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of("units", 2, "reason", "Tra A2+A1 luc timeout"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.amountVnd").value(144_000L))
+                .andExpect(jsonPath("$.state").value("PROCESSING"))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode x2Node = mapper.readTree(x2Raw);
+        UUID x2ReturnId = UUID.fromString(x2Node.path("id").asText());
+        UUID x2RefundId = UUID.fromString(x2Node.path("refundId").asText());
+
+        doReturn(queryDrResult(true, "00", "09", dt2.payment().txnRef(), 46_000L, dt2.txnNo()))
+                .when(vnpayGateway).queryDr(any());
+        mockMvc.perform(post("/api/v1/admin/refunds/{id}/query", faultRef2Id)
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("FAILED"));
+
+        doReturn(queryDrResult(true, "00", "05", dt2.payment().txnRef(), 144_000L, dt2.txnNo()))
+                .when(vnpayGateway).queryDr(any());
+        mockMvc.perform(post("/api/v1/admin/refunds/{id}/query", x2RefundId)
+                        .with(admin).header(HttpHeaders.ORIGIN, adminOrigin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("SUCCEEDED"));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT state FROM commerce.order_line_return WHERE id = ?", String.class, x2ReturnId))
+                .isEqualTo("COMPLETED");
+        assertThat(unitBalance(dt2.lineAId(), 2)).isZero();
+        assertThat(unitBalance(dt2.lineAId(), 1)).isEqualTo(16_000L);
+        assertThat(unitBalance(dt2.lineBId(), 1)).isEqualTo(300_000L);
     }
 }

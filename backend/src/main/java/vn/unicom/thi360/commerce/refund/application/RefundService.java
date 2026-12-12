@@ -895,12 +895,7 @@ public class RefundService {
                         }
                         returnedUnitIds.add(unitId);
                     }
-                    shares = UnitRefundAllocator.allocateReturn(returnedUnitIds, balances);
-                    long allocatedSum = shares.stream().mapToLong(UnitRefundAllocator.Share::amountVnd).sum();
-                    if (allocatedSum != refund.getAmountVnd()) {
-                        throw new IllegalStateException("Line return unit balances (" + allocatedSum
-                                + ") do not match refund amount (" + refund.getAmountVnd() + ") for refund " + refund.getId());
-                    }
+                    shares = UnitRefundAllocator.allocateReturn(returnedUnitIds, refund.getAmountVnd(), balances);
                 } else {
                     shares = UnitRefundAllocator.allocateAmount(refund.getAmountVnd(), balances);
                 }

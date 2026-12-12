@@ -15,18 +15,29 @@ public final class UnitRefundAllocator {
     private UnitRefundAllocator() {
     }
 
-    public static List<Share> allocateReturn(List<UUID> unitIds, Map<UUID, Long> balances) {
-        Objects.requireNonNull(unitIds, "unitIds must not be null");
+    public static List<Share> allocateReturn(List<UUID> unitIdsDesc, long amountVnd, Map<UUID, Long> balances) {
+        Objects.requireNonNull(unitIdsDesc, "unitIdsDesc must not be null");
         Objects.requireNonNull(balances, "balances must not be null");
-        List<Share> shares = new ArrayList<>(unitIds.size());
-        for (UUID unitId : unitIds) {
+        if (amountVnd < 0L) {
+            throw new IllegalArgumentException("amountVnd must be >= 0");
+        }
+        long remaining = amountVnd;
+        List<Share> shares = new ArrayList<>(unitIdsDesc.size());
+        for (UUID unitId : unitIdsDesc) {
             long balance = balances.getOrDefault(unitId, 0L);
             if (balance < 0L) {
                 throw new IllegalStateException("Negative balance for unit " + unitId + ": " + balance);
             }
-            if (balance > 0L) {
-                shares.add(new Share(unitId, balance));
+            if (remaining == 0L || balance == 0L) {
+                continue;
             }
+            long share = Math.min(balance, remaining);
+            shares.add(new Share(unitId, share));
+            remaining -= share;
+        }
+        if (remaining > 0L) {
+            throw new IllegalStateException("Returned unit balances (" + (amountVnd - remaining)
+                    + ") are less than refund amount (" + amountVnd + ")");
         }
         return List.copyOf(shares);
     }
