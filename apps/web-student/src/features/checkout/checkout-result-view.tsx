@@ -19,11 +19,12 @@ import {
 } from "@/features/orders/api";
 import {
   canRetryOrderPayment,
-  extractFirstLineName,
   formatOrderSupportSummary,
   mapOrderActionError,
   mapVnpayResponseCode,
+  orderDisplayTitle,
   type OrderErrorKey,
+  orderErrorTranslationKey,
   shouldResetIdempotencyKey,
 } from "@/features/orders/format";
 import { loadOptionalSession, type OptionalSessionLoader } from "@/features/session/api";
@@ -257,17 +258,6 @@ export function CheckoutResultView({
         : { kind: "guest" };
 
   const supportSummary = formatOrderSupportSummary();
-
-  function formatOrderDisplayName(targetOrder: OrderDetail): string {
-    const lineCount = targetOrder.lines?.length ?? 1;
-    if (lineCount > 1) {
-      const first =
-        targetOrder.lines?.[0]?.productName ??
-        extractFirstLineName(targetOrder.productName, lineCount);
-      return ordersT("lines.multiProductTitle", { first, others: lineCount - 1 });
-    }
-    return targetOrder.productName;
-  }
 
   function renderLoadingCard(compact = false) {
     return (
@@ -586,7 +576,7 @@ export function CheckoutResultView({
 
           <div className="flex flex-col gap-1.5 rounded-lg bg-page p-4 tabular-nums">
             <span data-exam-content className="text-title font-semibold text-text">
-              {formatOrderDisplayName(order)}
+              {orderDisplayTitle(order, ordersT)}
             </span>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-text-secondary">
               <span>{order.code}</span>
@@ -630,7 +620,7 @@ export function CheckoutResultView({
 
           <div className="flex flex-col gap-1 rounded-lg bg-page p-4 text-caption text-text-secondary tabular-nums">
             <span data-exam-content className="text-body font-semibold text-text">
-              {formatOrderDisplayName(order)}
+              {orderDisplayTitle(order, ordersT)}
             </span>
             <span>
               {latestPayment?.txnRef ? `${t("txnRefLabel")} ${latestPayment.txnRef}` : order.code} ·{" "}
@@ -640,9 +630,7 @@ export function CheckoutResultView({
 
           {retryPayError && (
             <p role="alert" className="text-body font-medium text-danger">
-              {retryPayError === "PRODUCT_UNAVAILABLE"
-                ? ordersT("lines.errors.PRODUCT_UNAVAILABLE")
-                : ordersT(`errors.${retryPayError}`)}
+              {ordersT(orderErrorTranslationKey(retryPayError))}
             </p>
           )}
 
@@ -703,7 +691,7 @@ export function CheckoutResultView({
 
           <div className="flex flex-col gap-1 rounded-lg bg-page p-4 text-caption text-text-secondary tabular-nums">
             <span data-exam-content className="text-body font-semibold text-text">
-              {formatOrderDisplayName(order)}
+              {orderDisplayTitle(order, ordersT)}
             </span>
             <span>
               {order.code} · {storefront("price", { amount: order.amountDueVnd })}

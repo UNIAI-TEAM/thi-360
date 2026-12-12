@@ -45,7 +45,6 @@ import {
   payMyOrder,
 } from "./api";
 import {
-  extractFirstLineName,
   focusAfterDialogUnmount,
   formatOrderSupportSummary,
   hasUnsettledPayment,
@@ -53,7 +52,9 @@ import {
   mapOrderActionError,
   mapVnpayResponseCode,
   ORDER_STATE_TONE,
+  orderDisplayTitle,
   type OrderErrorKey,
+  orderErrorTranslationKey,
   parseHistoryReason,
   PAYMENT_STATE_TONE,
   readBenefitsSnapshot,
@@ -97,6 +98,7 @@ export function OrderDetailView({
   navigate?: (url: string) => void;
 }) {
   const t = useTranslations("orders");
+  const cartT = useTranslations("cart");
   const common = useTranslations("common");
   const storefront = useTranslations("storefront");
   const support = useTranslations("landing.support");
@@ -236,7 +238,7 @@ export function OrderDetailView({
         cancelKeyRef.current = null;
       }
       const errKey = mapOrderActionError(error);
-      setCancelError(formatActionErrorMessage(errKey));
+      setCancelError(t(orderErrorTranslationKey(errKey)));
       setActionError(errKey);
       void orderQuery.refetch();
     } finally {
@@ -268,15 +270,8 @@ export function OrderDetailView({
     return t(`detail.history.reasons.${parsed.key}`, { ref: parsed.ref || "—" });
   }
 
-  function formatActionErrorMessage(errKey: OrderErrorKey): string {
-    if (errKey === "PRODUCT_UNAVAILABLE") {
-      return t("lines.errors.PRODUCT_UNAVAILABLE");
-    }
-    return t(`errors.${errKey}`);
-  }
-
   function formatLineAmount(amount: number): string {
-    return amount === 0 ? t("lines.free") : storefront("price", { amount });
+    return amount === 0 ? cartT("free") : storefront("price", { amount });
   }
 
   function renderLineUnitGroups(line: OrderLineView) {
@@ -291,7 +286,7 @@ export function OrderDetailView({
               className="inline-flex flex-wrap items-baseline gap-1.5"
             >
               <span className="font-medium text-text">
-                {t("lines.unitGroup", {
+                {cartT("unitGroup", {
                   count: group.count,
                   price: formatLineAmount(priceAfterPromo),
                 })}
@@ -547,7 +542,7 @@ export function OrderDetailView({
               >
                 <div className="flex min-w-0 flex-1 basis-72 items-start gap-2.5">
                   <TriangleAlert aria-hidden className="mt-0.5 size-4.5 shrink-0" />
-                  <span className="text-body">{formatActionErrorMessage(actionError)}</span>
+                  <span className="text-body">{t(orderErrorTranslationKey(actionError))}</span>
                 </div>
                 {renderActionErrorCta(actionError, order.productCode)}
               </div>
@@ -595,14 +590,7 @@ export function OrderDetailView({
             {(() => {
               const benefits = readBenefitsSnapshot(order.benefits);
               const versionNo = order.bundleVersionNo ?? order.examVersionNo;
-              const displayProductTitle = isMultiLine
-                ? t("lines.multiProductTitle", {
-                    first:
-                      orderLines[0]?.productName ??
-                      extractFirstLineName(order.productName, lineCount),
-                    others: lineCount - 1,
-                  })
-                : order.productName;
+              const displayProductTitle = orderDisplayTitle(order, t);
 
               return (
                 <section
@@ -775,7 +763,7 @@ export function OrderDetailView({
                                 }
                                 tags={
                                   <>
-                                    <ListCardTag>{t(`lines.productTypes.${line.productType}`)}</ListCardTag>
+                                    <ListCardTag>{cartT(`productTypes.${line.productType}`)}</ListCardTag>
                                     <ListCardTag>×{line.quantity}</ListCardTag>
                                     {line.returnedUnits > 0 && (
                                       <ListCardTag>
@@ -890,7 +878,7 @@ export function OrderDetailView({
                                 <td className="min-w-52 px-3.5 py-3 align-top">
                                   <div className="flex flex-col gap-1">
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      <Badge>{t(`lines.productTypes.${line.productType}`)}</Badge>
+                                      <Badge>{cartT(`productTypes.${line.productType}`)}</Badge>
                                       <span data-exam-content className="font-semibold text-text">
                                         {line.productName}
                                       </span>

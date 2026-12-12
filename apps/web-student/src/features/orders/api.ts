@@ -1,7 +1,6 @@
 import type { components } from "@thi360/api-client";
 import { createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
 
-export type OrderLineUnitGroupView = components["schemas"]["OrderLineUnitGroupView"];
 export type OrderLineView = components["schemas"]["OrderLineView"];
 export type OrderItemView = components["schemas"]["OrderItemView"];
 export type OrderPaymentView = components["schemas"]["OrderPaymentView"];

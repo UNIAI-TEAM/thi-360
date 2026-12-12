@@ -1,10 +1,10 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { CartQuote, CartQuoteVoucher } from "@/features/cart/use-cart-quote";
 import { ApiStatusError } from "@/lib/api/client";
 import enMessages from "@/messages/en.json";
 import { renderWithProviders } from "@/test/render";
-import type { CartQuote, CartQuoteVoucher } from "./api";
 import { VoucherBox } from "./voucher-box";
 
 vi.mock("next/navigation", () => ({
@@ -166,7 +166,7 @@ describe("VoucherBox (AC-2 · CartQuote voucher.state)", () => {
       },
       {
         voucher: { code: "SCOPE", state: "NOT_APPLICABLE", discountVnd: 0 },
-        expected: "Mã giảm giá không áp dụng cho sản phẩm trong đơn này.",
+        expected: "Mã giảm giá không áp dụng cho sản phẩm trong giỏ.",
       },
       {
         voucher: { code: "AUD", state: "NOT_ELIGIBLE", discountVnd: 0 },
@@ -174,7 +174,7 @@ describe("VoucherBox (AC-2 · CartQuote voucher.state)", () => {
       },
       {
         voucher: { code: "MIN200", state: "MIN_SUBTOTAL", discountVnd: 0, shortfallVnd: 120000 },
-        expected: "Đơn chưa đạt giá trị tối thiểu cho mã giảm giá, còn thiếu 120.000 đ.",
+        expected: "Đơn chưa đạt giá trị tối thiểu, còn thiếu 120.000 đ.",
       },
     ];
 
@@ -285,7 +285,7 @@ describe("VoucherBox (AC-2 · CartQuote voucher.state)", () => {
     await user.type(enInput, "MIN200");
     await user.click(screen.getByRole("button", { name: "Apply" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Minimum eligible subtotal not met; 120,000 VND more needed.",
+      "Minimum order not met; 120,000 VND more needed.",
     );
 
     await user.clear(enInput);
@@ -294,5 +294,69 @@ describe("VoucherBox (AC-2 · CartQuote voucher.state)", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Code LOW10 is not better than active automatic promotions and was not applied.",
     );
+  });
+
+  it("R1-5: đồng bộ thông báo đã áp mã với quote.voucher mới khi số lượng đổi từ tab khác", async () => {
+    const user = userEvent.setup();
+    const initialQuote = makeQuote();
+    const appliedQty2 = makeQuote({
+      totals: { listVnd: 200000, promotionVnd: 0, voucherVnd: 40000, amountDueVnd: 160000 },
+      voucher: { code: "GIAM20", state: "APPLIED", discountVnd: 40000 },
+    });
+    const appliedQty4 = makeQuote({
+      totals: { listVnd: 400000, promotionVnd: 0, voucherVnd: 80000, amountDueVnd: 320000 },
+      voucher: { code: "GIAM20", state: "APPLIED", discountVnd: 80000 },
+      quoteFingerprint: "fp-qty-4",
+    });
+    const minSubtotalQty1 = makeQuote({
+      totals: { listVnd: 100000, promotionVnd: 0, voucherVnd: 0, amountDueVnd: 100000 },
+      voucher: { code: "GIAM20", state: "MIN_SUBTOTAL", discountVnd: 0, shortfallVnd: 50000 },
+      quoteFingerprint: "fp-qty-1",
+    });
+
+    const requestQuote = vi.fn().mockResolvedValueOnce(appliedQty2);
+    const view = renderWithProviders(
+      <VoucherBox
+        lines={DEFAULT_LINES}
+        quote={initialQuote}
+        requestQuote={requestQuote}
+        onQuoteApplied={vi.fn()}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Nhập mã giảm giá"), "GIAM20");
+    await user.click(screen.getByRole("button", { name: "Áp dụng" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Đã áp dụng mã GIAM20 (-40.000 đ).");
+
+    view.rerender(
+      <VoucherBox
+        lines={DEFAULT_LINES}
+        quote={appliedQty2}
+        requestQuote={requestQuote}
+        onQuoteApplied={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Đã áp dụng mã GIAM20 (-40.000 đ).");
+
+    view.rerender(
+      <VoucherBox
+        lines={[{ code: "HSA-FULL-01", quantity: 4 }]}
+        quote={appliedQty4}
+        requestQuote={requestQuote}
+        onQuoteApplied={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Đã áp dụng mã GIAM20 (-80.000 đ).");
+
+    view.rerender(
+      <VoucherBox
+        lines={[{ code: "HSA-FULL-01", quantity: 1 }]}
+        quote={minSubtotalQty1}
+        requestQuote={requestQuote}
+        onQuoteApplied={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("còn thiếu 50.000 đ.");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

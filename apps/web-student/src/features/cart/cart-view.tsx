@@ -10,7 +10,8 @@ import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
 import { ApiStatusError } from "@/lib/api/client";
 import { studentContainer } from "@/lib/styles";
-import { CartLineRow, type CartLinePriceChange } from "./cart-line-row";
+import { CartLineRow } from "./cart-line-row";
+import { type CartLinePriceChange, diffLineTotals } from "./cart-line-summary";
 import { CartSummary } from "./cart-summary";
 import { useCartForAccount } from "./use-cart";
 import {
@@ -82,26 +83,7 @@ function compareQuotePriceChange(
     return NO_PRICE_CHANGE;
   }
 
-  const changedLines = new Map<string, CartLinePriceChange>();
-  const prevByCode = new Map(
-    baseline.quote.lines.map((line) => [line.code.toLowerCase(), line]),
-  );
-
-  for (const line of current.lines) {
-    const key = line.code.toLowerCase();
-    const prev = prevByCode.get(key);
-    if (
-      prev &&
-      prev.status === "AVAILABLE" &&
-      line.status === "AVAILABLE" &&
-      prev.lineTotalVnd !== line.lineTotalVnd
-    ) {
-      changedLines.set(key, {
-        previousTotalVnd: prev.lineTotalVnd,
-        currentTotalVnd: line.lineTotalVnd,
-      });
-    }
-  }
+  const changedLines = diffLineTotals(baseline.quote, current);
 
   if (!current.purchasable && changedLines.size === 0) {
     return NO_PRICE_CHANGE;

@@ -4,15 +4,15 @@ import { Button, Input } from "@thi360/ui";
 import { Check, Info, Tag, TriangleAlert, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { ApiStatusError } from "@/lib/api/client";
-import { coarseTextHitArea, touchFieldText } from "@/lib/styles";
 import {
   type CartLineRequest,
   type CartQuote,
   type CartQuoteAction,
   type CartQuoteVoucher,
   fetchCartQuote,
-} from "./api";
+} from "@/features/cart/use-cart-quote";
+import { ApiStatusError } from "@/lib/api/client";
+import { coarseTextHitArea, touchFieldText } from "@/lib/styles";
 
 export type VoucherErrorKey =
   | "RATE_LIMITED"
@@ -60,17 +60,15 @@ export function mapVoucherErrorKey(error: unknown): VoucherErrorKey {
   return "generic";
 }
 
-type VoucherFeedback =
+type LocalVoucherError =
   | { kind: "empty" }
-  | { kind: "httpError"; errorKey: VoucherErrorKey }
-  | { kind: "stateError"; state: VoucherErrorState; shortfallVnd?: number }
-  | { kind: "notBetter"; code: string }
-  | {
-      kind: "applied";
-      variant: "applied" | "combined" | "replacedPromo";
-      code: string;
-      discountVnd: number;
-    };
+  | { kind: "httpError"; errorKey: VoucherErrorKey };
+
+interface SubmittedQuote {
+  resultQuote: CartQuote;
+  replacedPromo: boolean;
+  submittedCode?: string;
+}
 
 export function VoucherBox({
   lines,
@@ -94,38 +92,47 @@ export function VoucherBox({
 }) {
   const t = useTranslations("checkout.voucher");
   const cartT = useTranslations("checkout.cart.voucher");
+  const cartVoucherStatesT = useTranslations("cart.voucher.states");
   const storefront = useTranslations("storefront");
 
-  const appliedVoucher = quote.voucher?.state === "APPLIED" ? quote.voucher : undefined;
-  const [codeInput, setCodeInput] = useState(appliedVoucher?.code ?? "");
+  const [prevQuote, setPrevQuote] = useState(quote);
+  const [codeInput, setCodeInput] = useState(
+    quote.voucher?.state === "APPLIED" ? quote.voucher.code : "",
+  );
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<VoucherFeedback | null>(null);
+  const [localError, setLocalError] = useState<{
+    keepForQuote?: CartQuote;
+    error: LocalVoucherError;
+  } | null>(null);
+  const [submitted, setSubmitted] = useState<SubmittedQuote | null>(null);
+  const [dismissedStateError, setDismissedStateError] = useState(false);
+
+  if (prevQuote !== quote) {
+    setPrevQuote(quote);
+    setDismissedStateError(false);
+    if (localError && quote !== localError.keepForQuote) {
+      setLocalError(null);
+    }
+    if (submitted && quote !== submitted.resultQuote) {
+      setSubmitted(null);
+    }
+  }
 
   const inputRef = useRef<HTMLInputElement>(null);
   const shouldFocusInputRef = useRef(false);
 
   const isDisabled = disabled || submitting;
+  const displayQuote = submitted ? submitted.resultQuote : quote;
+  const appliedVoucher =
+    displayQuote.voucher?.state === "APPLIED" ? displayQuote.voucher : undefined;
   const quoteVoucherError =
-    quote.voucher && QUOTE_ERROR_VOUCHER_STATES.has(quote.voucher.state)
-      ? (quote.voucher as CartQuoteVoucher & { state: VoucherErrorState })
+    !dismissedStateError &&
+    displayQuote.voucher &&
+    QUOTE_ERROR_VOUCHER_STATES.has(displayQuote.voucher.state)
+      ? (displayQuote.voucher as CartQuoteVoucher & { state: VoucherErrorState })
       : null;
 
-  const activeFeedback: VoucherFeedback | null =
-    feedback ??
-    (quoteVoucherError
-      ? {
-          kind: "stateError",
-          state: quoteVoucherError.state,
-          shortfallVnd: quoteVoucherError.shortfallVnd,
-        }
-      : quote.voucher?.state === "NOT_BETTER"
-        ? { kind: "notBetter", code: quote.voucher.code }
-        : null);
-
-  const hasError =
-    activeFeedback?.kind === "empty" ||
-    activeFeedback?.kind === "httpError" ||
-    activeFeedback?.kind === "stateError";
+  const hasError = Boolean(localError || quoteVoucherError);
 
   useEffect(() => {
     if (!submitting && shouldFocusInputRef.current) {
@@ -144,13 +151,14 @@ export function VoucherBox({
 
     const trimmed = codeInput.trim();
     if (!trimmed) {
-      setFeedback({ kind: "empty" });
+      setLocalError({ error: { kind: "empty" } });
       inputRef.current?.focus();
       return;
     }
 
     setSubmitting(true);
-    setFeedback(null);
+    setLocalError(null);
+    setDismissedStateError(false);
     const hadPromotion = quote.totals.promotionVnd > 0;
     try {
       const nextQuote = await requestQuote({
@@ -163,49 +171,34 @@ export function VoucherBox({
 
       if (!nextVoucher) {
         shouldFocusInputRef.current = true;
-        setFeedback({ kind: "httpError", errorKey: "generic" });
+        setSubmitted(null);
+        setLocalError({ keepForQuote: nextQuote, error: { kind: "httpError", errorKey: "generic" } });
         return;
       }
 
       if (nextVoucher.state === "APPLIED") {
         setCodeInput(nextVoucher.code);
-        const variant =
-          nextQuote.totals.promotionVnd > 0
-            ? "combined"
-            : hadPromotion
-              ? "replacedPromo"
-              : "applied";
-        setFeedback({
-          kind: "applied",
-          variant,
-          code: nextVoucher.code,
-          discountVnd: nextVoucher.discountVnd,
-        });
-        return;
+      } else if (nextVoucher.state !== "NOT_BETTER") {
+        shouldFocusInputRef.current = true;
       }
 
-      if (nextVoucher.state === "NOT_BETTER") {
-        setFeedback({ kind: "notBetter", code: nextVoucher.code || trimmed });
-        return;
-      }
-
-      shouldFocusInputRef.current = true;
-      setFeedback({
-        kind: "stateError",
-        state: nextVoucher.state,
-        shortfallVnd: nextVoucher.shortfallVnd,
+      setSubmitted({
+        resultQuote: nextQuote,
+        replacedPromo:
+          nextVoucher.state === "APPLIED" && hadPromotion && nextQuote.totals.promotionVnd === 0,
+        submittedCode: trimmed,
       });
     } catch (error) {
       if (error instanceof ApiStatusError && error.status === 401) {
         const sessionStillActive = await onUnauthorized?.();
         if (sessionStillActive) {
           shouldFocusInputRef.current = true;
-          setFeedback({ kind: "httpError", errorKey: "generic" });
+          setLocalError({ error: { kind: "httpError", errorKey: "generic" } });
         }
         return;
       }
       shouldFocusInputRef.current = true;
-      setFeedback({ kind: "httpError", errorKey: mapVoucherErrorKey(error) });
+      setLocalError({ error: { kind: "httpError", errorKey: mapVoucherErrorKey(error) } });
     } finally {
       setSubmitting(false);
     }
@@ -214,12 +207,14 @@ export function VoucherBox({
   async function handleRemove() {
     if (isDisabled) return;
     setSubmitting(true);
-    setFeedback(null);
+    setLocalError(null);
+    setDismissedStateError(false);
     try {
       const nextQuote = await requestQuote({
         lines: toPayloadLines(),
       });
       setCodeInput("");
+      setSubmitted({ resultQuote: nextQuote, replacedPromo: false });
       shouldFocusInputRef.current = true;
       onQuoteApplied(nextQuote, { action: "remove" });
     } catch (error) {
@@ -227,12 +222,12 @@ export function VoucherBox({
         const sessionStillActive = await onUnauthorized?.();
         if (sessionStillActive) {
           shouldFocusInputRef.current = true;
-          setFeedback({ kind: "httpError", errorKey: "generic" });
+          setLocalError({ error: { kind: "httpError", errorKey: "generic" } });
         }
         return;
       }
       shouldFocusInputRef.current = true;
-      setFeedback({ kind: "httpError", errorKey: mapVoucherErrorKey(error) });
+      setLocalError({ error: { kind: "httpError", errorKey: mapVoucherErrorKey(error) } });
     } finally {
       setSubmitting(false);
     }
@@ -250,14 +245,14 @@ export function VoucherBox({
 
   function renderStateErrorText(state: VoucherErrorState, shortfallVnd?: number): string {
     if (state === "MIN_SUBTOTAL") {
-      return cartT("MIN_SUBTOTAL", {
+      return cartVoucherStatesT("MIN_SUBTOTAL", {
         shortfall: storefront("price", { amount: shortfallVnd ?? 0 }),
       });
     }
     if (state === "NOT_APPLICABLE" && isBundle && lines.length === 1) {
       return t("errors.VOUCHER_NOT_APPLICABLE_BUNDLE");
     }
-    return cartT(state);
+    return cartVoucherStatesT(state);
   }
 
   return (
@@ -312,13 +307,8 @@ export function VoucherBox({
             className={touchFieldText}
             onChange={(event) => {
               setCodeInput(event.target.value);
-              if (
-                feedback?.kind === "empty" ||
-                feedback?.kind === "httpError" ||
-                feedback?.kind === "stateError"
-              ) {
-                setFeedback(null);
-              }
+              if (localError) setLocalError(null);
+              if (quoteVoucherError) setDismissedStateError(true);
             }}
           />
         </div>
@@ -334,7 +324,7 @@ export function VoucherBox({
         </Button>
       </form>
 
-      {activeFeedback?.kind === "empty" && (
+      {localError?.error.kind === "empty" && (
         <p
           id="voucher-error-msg"
           role="alert"
@@ -345,79 +335,63 @@ export function VoucherBox({
         </p>
       )}
 
-      {activeFeedback?.kind === "httpError" && (
+      {localError?.error.kind === "httpError" && (
         <p
           id="voucher-error-msg"
           role="alert"
           className="motion-safe:animate-content-in flex items-start gap-2 text-caption font-medium text-danger"
         >
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          <span>{renderHttpErrorText(activeFeedback.errorKey)}</span>
+          <span>{renderHttpErrorText(localError.error.errorKey)}</span>
         </p>
       )}
 
-      {activeFeedback?.kind === "stateError" && (
+      {!localError && quoteVoucherError && (
         <p
           id="voucher-error-msg"
           role="alert"
           className="motion-safe:animate-content-in flex items-start gap-2 text-caption font-medium text-danger tabular-nums"
         >
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          <span>{renderStateErrorText(activeFeedback.state, activeFeedback.shortfallVnd)}</span>
+          <span>{renderStateErrorText(quoteVoucherError.state, quoteVoucherError.shortfallVnd)}</span>
         </p>
       )}
 
-      {activeFeedback?.kind === "notBetter" && (
+      {!localError && displayQuote.voucher?.state === "NOT_BETTER" && (
         <p
           role="status"
           className="motion-safe:animate-content-in flex items-start gap-2 rounded-lg border border-info/30 bg-info-bg px-3 py-2 text-caption text-text-secondary"
         >
           <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-info" />
-          <span>{cartT("NOT_BETTER", { code: activeFeedback.code })}</span>
-        </p>
-      )}
-
-      {activeFeedback?.kind === "applied" && (
-        <p
-          role="status"
-          className="motion-safe:animate-content-in flex items-start gap-2 rounded-lg border border-border-primary bg-primary-50 px-3 py-2 text-caption font-medium text-primary-text tabular-nums"
-        >
-          <Check aria-hidden className="mt-0.5 size-4 shrink-0" />
           <span>
-            {activeFeedback.variant === "combined"
-              ? t("appliedCombined", {
-                  code: activeFeedback.code,
-                  discount: storefront("price", { amount: activeFeedback.discountVnd }),
-                })
-              : activeFeedback.variant === "replacedPromo"
-                ? t("appliedReplacedPromo", {
-                    code: activeFeedback.code,
-                    discount: storefront("price", { amount: activeFeedback.discountVnd }),
-                  })
-                : t("applied", {
-                    code: activeFeedback.code,
-                    discount: storefront("price", { amount: activeFeedback.discountVnd }),
-                  })}
+            {cartT("NOT_BETTER", {
+              code: displayQuote.voucher.code || submitted?.submittedCode || "",
+            })}
           </span>
         </p>
       )}
 
-      {!activeFeedback && appliedVoucher && (
+      {!localError && appliedVoucher && (
         <p
           role="status"
           className="motion-safe:animate-content-in flex items-start gap-2 rounded-lg border border-border-primary bg-primary-50 px-3 py-2 text-caption font-medium text-primary-text tabular-nums"
         >
           <Check aria-hidden className="mt-0.5 size-4 shrink-0" />
           <span>
-            {quote.totals.promotionVnd > 0
+            {displayQuote.totals.promotionVnd > 0
               ? t("appliedCombined", {
                   code: appliedVoucher.code,
                   discount: storefront("price", { amount: appliedVoucher.discountVnd }),
                 })
-              : t("applied", {
-                  code: appliedVoucher.code,
-                  discount: storefront("price", { amount: appliedVoucher.discountVnd }),
-                })}
+              : submitted?.replacedPromo
+                ? t("appliedReplacedPromo", {
+                    code: appliedVoucher.code,
+                    discount: storefront("price", { amount: appliedVoucher.discountVnd }),
+                  })
+                : t("applied", {
+                    code: appliedVoucher.code,
+                    discount: storefront("price", { amount: appliedVoucher.discountVnd }),
+                  })}
           </span>
         </p>
       )}

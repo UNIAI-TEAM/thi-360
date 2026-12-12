@@ -784,34 +784,17 @@
       "backToCart": "Quay lại giỏ hàng",
       "subtitle": "Kiểm tra danh sách sản phẩm trong giỏ, ưu đãi và tài khoản nhận bài trước khi thanh toán.",
       "sectionTitle": "Sản phẩm trong đơn ({lines} sản phẩm · {units} đơn vị)",
-      "emptyTitle": "Giỏ hàng đang trống",
       "emptyDescription": "Hãy thêm bài thi hoặc bộ đề vào giỏ hàng trước khi thanh toán.",
       "goToCart": "Xem giỏ hàng",
       "grantNotice": "Sau khi hoàn tất, các bài thi trong đơn sẽ được cấp cho tài khoản {username}.",
       "refundBody": "Các bài thi trong đơn được cấp ngay sau khi giao dịch hoàn tất và không hỗ trợ hoàn tiền sau khi đã kích hoạt lượt thi.",
       "quantity": "Số lượng",
       "quantityBadge": "×{count}",
-      "quantityLabel": "Số lượng {name}",
-      "decreaseQuantity": "Giảm số lượng {name}",
-      "increaseQuantity": "Tăng số lượng {name}",
-      "attemptsPerUnit": "{count, plural, other {# lượt mỗi đơn vị}}",
-      "unitGroup": "{count} × {price}",
-      "free": "Miễn phí",
-      "linePromoDiscount": "Khuyến mãi tự động: −{amount}",
-      "lineVoucherDiscount": "Phần mã giảm giá: −{amount}",
-      "productTypes": {
-        "EXAM": "Đề thi",
-        "BUNDLE": "Bộ đề"
-      },
       "priceChanged": {
         "title": "Giá hoặc khuyến mãi vừa thay đổi",
-        "description": "Một số sản phẩm trong đơn đã có mức giá mới. Vui lòng kiểm tra từng dòng và bấm Đồng ý giá mới để tiếp tục.",
-        "badge": "Giá đã thay đổi",
-        "lineDiff": "Giá cũ {oldPrice} → Giá mới {newPrice}",
-        "accept": "Đồng ý giá mới"
+        "description": "Một số sản phẩm trong đơn đã có mức giá mới. Vui lòng kiểm tra từng dòng và bấm Đồng ý giá mới để tiếp tục."
       },
       "discontinued": {
-        "badge": "Ngừng bán",
         "bannerTitle": "Sản phẩm đã ngừng bán",
         "bannerDescription": "Sản phẩm {name} ({code}) đã ngừng bán. Vui lòng quay lại giỏ hàng để xoá dòng này trước khi thanh toán.",
         "lineHint": "Sản phẩm này đã ngừng bán và không thể thanh toán."
@@ -825,14 +808,7 @@
       },
       "voucher": {
         "NOT_BETTER": "Mã {code} không có lợi hơn ưu đãi tự động hiện tại nên không được áp dụng.",
-        "MIN_SUBTOTAL": "Đơn chưa đạt giá trị tối thiểu cho mã giảm giá, còn thiếu {shortfall}.",
         "VOUCHER_MIN_SUBTOTAL": "Đơn chưa đạt giá trị tối thiểu để áp dụng mã giảm giá.",
-        "INVALID": "Mã giảm giá không tồn tại hoặc không hợp lệ.",
-        "EXPIRED": "Mã giảm giá đã hết hạn sử dụng.",
-        "EXHAUSTED": "Mã giảm giá đã hết lượt sử dụng.",
-        "USER_LIMIT": "Bạn đã dùng hết số lượt cho phép của mã giảm giá này.",
-        "NOT_APPLICABLE": "Mã giảm giá không áp dụng cho sản phẩm trong đơn này.",
-        "NOT_ELIGIBLE": "Tài khoản của bạn chưa đủ điều kiện sử dụng mã này.",
         "CART_INVALID": "Danh sách sản phẩm trong đơn không hợp lệ. Vui lòng kiểm tra lại giỏ hàng."
       }
     }
@@ -1456,6 +1432,7 @@
       "PAYMENT_ATTEMPTS_EXCEEDED": "Đơn đã vượt quá số lần tạo giao dịch thanh toán. Vui lòng tạo đơn mới.",
       "PRODUCT_DISCONTINUED": "Bài thi đã ngừng bán. Không thể tiếp tục thanh toán đơn này.",
       "PRODUCT_NOT_FOUND": "Không tìm thấy bài thi của đơn này.",
+      "PRODUCT_UNAVAILABLE": "Có sản phẩm trong đơn hiện tạm không thể mua. Không thể tiếp tục thanh toán đơn này.",
       "RATE_LIMITED": "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
       "generic": "Không thực hiện được thao tác. Vui lòng thử lại hoặc tạo đơn mới."
     },
@@ -1519,18 +1496,9 @@
         "lineTotal": "Thành tiền",
         "returned": "Đã trả"
       },
-      "productTypes": {
-        "EXAM": "Đề thi",
-        "BUNDLE": "Bộ đề"
-      },
       "attemptsPerUnit": "{count, plural, other {# lượt/đơn vị}}",
-      "unitGroup": "{count} × {price}",
-      "free": "Miễn phí",
       "returnedValue": "Đã trả {returned}/{total}",
-      "bundleItemsLabel": "Gồm {count} bài thi",
-      "errors": {
-        "PRODUCT_UNAVAILABLE": "Có sản phẩm trong đơn hiện tạm không thể mua. Không thể tiếp tục thanh toán đơn này."
-      }
+      "bundleItemsLabel": "Gồm {count} bài thi"
     }
   },
   "prepare": {

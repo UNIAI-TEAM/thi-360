@@ -1,34 +1,8 @@
 import type { components } from "@thi360/api-client";
-import {
-  type CartLineRequest,
-  type CartQuote,
-  type CartQuoteAction,
-  type CartQuoteGroup,
-  type CartQuoteLine,
-  type CartQuoteRequest,
-  type CartQuoteTotals,
-  type CartQuoteUnit,
-  type CartQuoteUnitPromotion,
-  type CartQuoteVoucher,
-  fetchCartQuote,
-} from "@/features/cart/use-cart-quote";
+import type { CartQuote } from "@/features/cart/use-cart-quote";
 import { isFullProductDetail } from "@/features/storefront/format";
 import type { ProductDetail } from "@/features/storefront/types";
 import { createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
-
-export {
-  fetchCartQuote,
-  type CartLineRequest,
-  type CartQuote,
-  type CartQuoteAction,
-  type CartQuoteGroup,
-  type CartQuoteLine,
-  type CartQuoteRequest,
-  type CartQuoteTotals,
-  type CartQuoteUnit,
-  type CartQuoteUnitPromotion,
-  type CartQuoteVoucher,
-};
 
 export type CreateOrderRequest = components["schemas"]["CreateOrderRequest"];
 export type CreateOrderResponse = components["schemas"]["CreateOrderResponse"];
@@ -77,14 +51,12 @@ export class OrderConflictError extends Error {
   readonly status = 409;
   readonly code: string;
   readonly quote?: CartQuote;
-  readonly productCode?: string;
 
-  constructor(code: string, message: string, quote?: CartQuote, productCode?: string) {
+  constructor(code: string, message: string, quote?: CartQuote) {
     super(message);
     this.name = "OrderConflictError";
     this.code = code;
     this.quote = quote;
-    this.productCode = productCode;
   }
 }
 
@@ -157,7 +129,6 @@ export async function createOrder(
       conflict?.code ?? "CONFLICT",
       conflict?.message ?? "Order conflict",
       conflict?.quote,
-      conflict?.productCode,
     );
   }
   if (!response.ok || !data) {

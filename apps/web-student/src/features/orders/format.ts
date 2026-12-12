@@ -109,12 +109,32 @@ export function mapOrderActionError(error: unknown): OrderErrorKey {
   return "generic";
 }
 
-export function extractFirstLineName(productName: string, lineCount?: number): string {
-  if (!lineCount || lineCount <= 1) return productName;
+export function orderErrorTranslationKey(key: OrderErrorKey): `errors.${OrderErrorKey}` {
+  return `errors.${key}`;
+}
+
+function extractFirstLineName(productName: string, lineCount: number): string {
   const suffix = ` +${lineCount - 1}`;
   return productName.endsWith(suffix)
     ? productName.slice(0, -suffix.length).trimEnd()
     : productName;
+}
+
+export function orderDisplayTitle(
+  order: {
+    productName: string;
+    lineCount?: number;
+    lines?: ReadonlyArray<{ productName: string }>;
+  },
+  t: (key: "lines.multiProductTitle", values: { first: string; others: number }) => string,
+): string {
+  const lineCount = order.lines ? order.lines.length : (order.lineCount ?? 1);
+  if (lineCount > 1) {
+    const first =
+      order.lines?.[0]?.productName ?? extractFirstLineName(order.productName, lineCount);
+    return t("lines.multiProductTitle", { first, others: lineCount - 1 });
+  }
+  return order.productName;
 }
 
 export type HistoryActorKey = "LEARNER" | "SYSTEM" | "VNPAY_IPN" | "ADMIN" | "unknown";

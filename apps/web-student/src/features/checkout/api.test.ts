@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CartQuote } from "@/features/cart/use-cart-quote";
 import { ApiStatusError } from "@/lib/api/client";
 import {
-  type CartQuote,
   createOrder,
   loadProductForCheckout,
   OrderConflictError,

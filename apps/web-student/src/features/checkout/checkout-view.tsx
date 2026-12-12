@@ -29,9 +29,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ListReturnLink } from "@/components/list-return-link";
 import { type HeaderAccount, StudentHeader } from "@/components/student-header";
 import { withCallbackUrl } from "@/features/account/account-links";
+import {
+  type CartLinePriceChange,
+  CartLineSummary,
+  diffLineTotals,
+  STEPPER_TOUCH_INPUT_CLASS,
+} from "@/features/cart/cart-line-summary";
 import { CART_MAX_QUANTITY, CART_MIN_QUANTITY } from "@/features/cart/cart-store";
 import { useCartForAccount } from "@/features/cart/use-cart";
-import { serializeCartLines } from "@/features/cart/use-cart-quote";
+import {
+  type CartLineRequest,
+  type CartQuote,
+  type CartQuoteAction,
+  fetchCartQuote,
+  serializeCartLines,
+} from "@/features/cart/use-cart-quote";
 import { formatOrderSupportSummary, shouldResetIdempotencyKey } from "@/features/orders/format";
 import {
   loadSession,
@@ -54,14 +66,9 @@ import { adminUrl } from "@/lib/env";
 import { coarseTextHitArea, studentContainer } from "@/lib/styles";
 import { useAppNavigate } from "@/lib/use-app-navigate";
 import {
-  type CartLineRequest,
-  type CartQuote,
-  type CartQuoteAction,
-  type CartQuoteLine,
   CHECKOUT_PRODUCT_QUERY_KEY,
   type CheckoutProductLoader,
   createOrder,
-  fetchCartQuote,
   loadProductForCheckout,
   OrderConflictError,
   type OrderCreateAction,
@@ -83,173 +90,13 @@ type SubmitErrorState =
   | { kind: "voucher"; key: VoucherErrorKey }
   | { kind: "generic" };
 
-interface LinePriceChange {
-  previousTotalVnd: number;
-  currentTotalVnd: number;
-}
-
 interface PriceChangePromptState {
-  changedLines: Map<string, LinePriceChange>;
+  changedLines: Map<string, CartLinePriceChange>;
   pendingAccept: boolean;
 }
 
-const STEPPER_TOUCH_INPUT_CLASS =
-  "[&_input]:max-sm:text-title [&_input]:pointer-coarse:text-title";
-
 function normalizeCode(code: string): string {
   return code.trim().toLowerCase();
-}
-
-function buildLinePriceDiffs(previous: CartQuote, next: CartQuote): Map<string, LinePriceChange> {
-  const diffs = new Map<string, LinePriceChange>();
-  const prevByCode = new Map(previous.lines.map((line) => [normalizeCode(line.code), line]));
-  for (const line of next.lines) {
-    const key = normalizeCode(line.code);
-    const prev = prevByCode.get(key);
-    if (prev && prev.lineTotalVnd !== line.lineTotalVnd) {
-      diffs.set(key, {
-        previousTotalVnd: prev.lineTotalVnd,
-        currentTotalVnd: line.lineTotalVnd,
-      });
-    }
-  }
-  return diffs;
-}
-
-function CheckoutLineCard({
-  line,
-  priceChange,
-  isDiscontinued,
-  isUnavailable,
-  formatPrice,
-}: {
-  line: CartQuoteLine;
-  priceChange?: LinePriceChange;
-  isDiscontinued: boolean;
-  isUnavailable: boolean;
-  formatPrice: (amount: number) => string;
-}) {
-  const cartT = useTranslations("checkout.cart");
-  const storefront = useTranslations("storefront");
-  const displayName = line.productName?.trim() || line.code;
-  const blocked = isDiscontinued || isUnavailable;
-
-  const promoSavingsVnd = line.units.reduce(
-    (sum, unit) => sum + (unit.promotion?.discountVnd ?? 0),
-    0,
-  );
-  const voucherSavingsVnd = line.units.reduce((sum, unit) => sum + unit.voucherShareVnd, 0);
-
-  return (
-    <li
-      data-line-code={line.code}
-      className={cn(
-        "flex flex-col gap-3 rounded-xl border p-4 sm:p-5",
-        blocked
-          ? "border-danger/40 bg-danger-bg/30"
-          : priceChange
-            ? "border-warning bg-warning-bg/20"
-            : "border-border bg-surface",
-      )}
-    >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {line.productType && <Badge>{cartT(`productTypes.${line.productType}`)}</Badge>}
-            <span className="text-caption font-medium text-text-muted tabular-nums wrap-anywhere">
-              {line.code}
-            </span>
-            <Badge className="tabular-nums">{cartT("quantityBadge", { count: line.quantity })}</Badge>
-            {isDiscontinued && (
-              <StatusChip tone="danger">{cartT("discontinued.badge")}</StatusChip>
-            )}
-            {!isDiscontinued && isUnavailable && (
-              <StatusChip tone="danger">{cartT("unavailable.badge")}</StatusChip>
-            )}
-            {priceChange && !blocked && (
-              <StatusChip tone="warning">{cartT("priceChanged.badge")}</StatusChip>
-            )}
-          </div>
-
-          <h3 data-exam-content className="text-title font-semibold text-text wrap-break-word">
-            {displayName}
-          </h3>
-
-          {line.attemptsPerUnit !== undefined && !blocked && (
-            <p className="text-caption text-text-muted tabular-nums">
-              {cartT("attemptsPerUnit", { count: line.attemptsPerUnit })}
-            </p>
-          )}
-
-          {isDiscontinued ? (
-            <p role="alert" className="text-field-label font-medium text-danger">
-              {cartT("discontinued.lineHint")}
-            </p>
-          ) : isUnavailable ? (
-            <p role="alert" className="text-field-label font-medium text-danger">
-              {cartT("unavailable.lineHint")}
-            </p>
-          ) : (
-            <div className="flex flex-col gap-1 pt-0.5 text-field-label text-text-secondary tabular-nums">
-              {line.groups.length > 0 && (
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  {line.groups.map((group, idx) => (
-                    <span
-                      key={`${group.promotionId ?? "base"}-${group.priceAfterPromotionVnd}-${idx}`}
-                      className="inline-flex flex-wrap items-baseline gap-1.5"
-                    >
-                      <span className="font-medium text-text">
-                        {cartT("unitGroup", {
-                          count: group.count,
-                          price: formatPrice(group.priceAfterPromotionVnd),
-                        })}
-                      </span>
-                      {group.listPriceVnd > group.priceAfterPromotionVnd && (
-                        <s className="text-caption text-text-muted">
-                          {storefront("price", { amount: group.listPriceVnd })}
-                        </s>
-                      )}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {promoSavingsVnd > 0 && (
-                <p className="text-caption font-medium text-success">
-                  {cartT("linePromoDiscount", {
-                    amount: storefront("price", { amount: promoSavingsVnd }),
-                  })}
-                </p>
-              )}
-
-              {voucherSavingsVnd > 0 && (
-                <p className="text-caption font-medium text-primary-text">
-                  {cartT("lineVoucherDiscount", {
-                    amount: storefront("price", { amount: voucherSavingsVnd }),
-                  })}
-                </p>
-              )}
-
-              {priceChange && (
-                <p role="status" className="text-caption font-medium text-warning">
-                  {cartT("priceChanged.lineDiff", {
-                    oldPrice: formatPrice(priceChange.previousTotalVnd),
-                    newPrice: formatPrice(priceChange.currentTotalVnd),
-                  })}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="shrink-0 text-left tabular-nums sm:text-right">
-          <p className={cn("text-h3 font-bold", blocked ? "text-text-muted" : "text-text")}>
-            {blocked ? "—" : formatPrice(line.lineTotalVnd)}
-          </p>
-        </div>
-      </div>
-    </li>
-  );
 }
 
 export function CheckoutView({
@@ -281,6 +128,7 @@ export function CheckoutView({
   const navigate = navigateProp ?? appNavigate;
   const t = useTranslations("checkout");
   const cartT = useTranslations("checkout.cart");
+  const cartCommonT = useTranslations("cart");
   const bundleT = useTranslations("bundle");
   const ordersT = useTranslations("orders");
   const common = useTranslations("common");
@@ -599,7 +447,7 @@ export function CheckoutView({
   const supportSummary = formatOrderSupportSummary();
 
   const formatPrice = (amount: number) =>
-    amount === 0 ? cartT("free") : storefront("price", { amount });
+    amount === 0 ? cartCommonT("free") : storefront("price", { amount });
 
   const appliedVoucher =
     activeQuote?.voucher?.state === "APPLIED" ? activeQuote.voucher : undefined;
@@ -737,24 +585,14 @@ export function CheckoutView({
         return;
       }
 
-      if (
-        error instanceof ProductUnavailableError ||
-        (error instanceof OrderConflictError && error.code === "PRODUCT_UNAVAILABLE") ||
-        (error instanceof ApiStatusError &&
-          error.status === 409 &&
-          error.code === "PRODUCT_UNAVAILABLE")
-      ) {
-        const failedCode =
-          error instanceof ProductUnavailableError || error instanceof OrderConflictError
-            ? (error.productCode ?? requestLines[0]?.code ?? "")
-            : (requestLines[0]?.code ?? "");
-        setUnavailableLineCode(failedCode);
+      if (error instanceof ProductUnavailableError) {
+        setUnavailableLineCode(error.productCode ?? requestLines[0]?.code ?? "");
         return;
       }
 
       if (error instanceof OrderConflictError) {
         if (error.code === "PRICE_CHANGED" && error.quote) {
-          const changedLines = buildLinePriceDiffs(activeQuote, error.quote);
+          const changedLines = diffLineTotals(activeQuote, error.quote);
           setOverrideQuote(error.quote);
           setAppliedVoucherCode(
             error.quote.voucher?.state === "APPLIED" ? error.quote.voucher.code : "",
@@ -1100,7 +938,7 @@ export function CheckoutView({
           <EmptyState
             headingLevel={1}
             icon={<ShoppingCart />}
-            title={cartT("emptyTitle")}
+            title={cartCommonT("emptyTitle")}
             description={cartT("emptyDescription")}
             action={
               <div className="flex flex-wrap justify-center gap-3">
@@ -1357,7 +1195,7 @@ export function CheckoutView({
               onClick={handleAcceptNewPrice}
               className="shrink-0"
             >
-              {cartT("priceChanged.accept")}
+              {cartCommonT("acceptNewPrice")}
             </Button>
           </section>
         )}
@@ -1459,13 +1297,27 @@ export function CheckoutView({
                       const isLineUnavailable =
                         line.status === "UNAVAILABLE" || unavailableCodesSet.has(key);
                       return (
-                        <CheckoutLineCard
+                        <CartLineSummary
                           key={`${line.position}-${line.code}`}
                           line={line}
                           priceChange={priceChangeState?.changedLines.get(key)}
-                          isDiscontinued={isLineDiscontinued}
-                          isUnavailable={isLineUnavailable}
-                          formatPrice={formatPrice}
+                          blocked={isLineDiscontinued || isLineUnavailable}
+                          blockedBadge={
+                            isLineDiscontinued
+                              ? cartCommonT("unavailableBadge")
+                              : cartT("unavailable.badge")
+                          }
+                          blockedHint={
+                            isLineDiscontinued
+                              ? cartT("discontinued.lineHint")
+                              : cartT("unavailable.lineHint")
+                          }
+                          extraBadges={
+                            <Badge className="tabular-nums">
+                              {cartT("quantityBadge", { count: line.quantity })}
+                            </Badge>
+                          }
+                          headingLevel={3}
                         />
                       );
                     })}
@@ -1524,9 +1376,9 @@ export function CheckoutView({
                           min={CART_MIN_QUANTITY}
                           max={CART_MAX_QUANTITY}
                           disabled={submitting || isBuyNowUnavailable || Boolean(accountChanged)}
-                          label={cartT("quantityLabel", { name: product.name })}
-                          decrementLabel={cartT("decreaseQuantity", { name: product.name })}
-                          incrementLabel={cartT("increaseQuantity", { name: product.name })}
+                          label={cartCommonT("quantityLabel", { name: product.name })}
+                          decrementLabel={cartCommonT("decreaseQuantity", { name: product.name })}
+                          incrementLabel={cartCommonT("increaseQuantity", { name: product.name })}
                           onChange={(nextQuantity) => setBuyNowQuantity(nextQuantity)}
                           className={STEPPER_TOUCH_INPUT_CLASS}
                         />
@@ -1542,7 +1394,7 @@ export function CheckoutView({
                           className="inline-flex flex-wrap items-baseline gap-1.5"
                         >
                           <span className="font-medium text-text">
-                            {cartT("unitGroup", {
+                            {cartCommonT("unitGroup", {
                               count: group.count,
                               price: formatPrice(group.priceAfterPromotionVnd),
                             })}
@@ -1559,9 +1411,9 @@ export function CheckoutView({
 
                   {buyNowLinePriceChange && (
                     <div className="flex flex-wrap items-center gap-2 text-caption font-medium text-warning tabular-nums">
-                      <StatusChip tone="warning">{cartT("priceChanged.badge")}</StatusChip>
+                      <StatusChip tone="warning">{cartCommonT("priceChangedBadge")}</StatusChip>
                       <span>
-                        {cartT("priceChanged.lineDiff", {
+                        {cartCommonT("priceChangedLine", {
                           oldPrice: formatPrice(buyNowLinePriceChange.previousTotalVnd),
                           newPrice: formatPrice(buyNowLinePriceChange.currentTotalVnd),
                         })}

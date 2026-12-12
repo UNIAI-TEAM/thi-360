@@ -19,7 +19,6 @@ export type SettleCheckoutResult =
   | { status: "not_paid" }
   | { status: "already_settled" }
   | { status: "no_session" }
-  | { status: "wrong_account" }
   | { status: "not_cart" }
   | { status: "settled"; deductedUnits: number };
 
@@ -65,9 +64,6 @@ export async function settleCheckout(
     const session = current.checkoutSessions.find((item) => item.orderCode === trimmedOrderCode);
     if (!session) {
       return { state: current, result: { status: "no_session" } };
-    }
-    if (session.accountId !== accountId) {
-      return { state: current, result: { status: "wrong_account" } };
     }
 
     const remainingSessions = current.checkoutSessions.filter(

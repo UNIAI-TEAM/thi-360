@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addToCart, updateCartQuantity } from "@/features/cart/cart-lock";
 import { readCart } from "@/features/cart/cart-store";
+import type { CartQuote } from "@/features/cart/use-cart-quote";
 import type { OrderDetail } from "@/features/orders/api";
 import { renderWithProviders } from "@/test/render";
 import { FULL_DETAIL, STUDENT_SESSION } from "@/test/storefront-fixtures";
-import type { CartQuote, CreateOrderResponse } from "../api";
+import type { CreateOrderResponse } from "../api";
 import { settleCheckout } from "../checkout-session";
 import { CheckoutView } from "../checkout-view";
 
