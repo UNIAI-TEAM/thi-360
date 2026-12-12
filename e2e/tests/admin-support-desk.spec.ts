@@ -1,6 +1,8 @@
 import {createHmac} from "node:crypto";
 import {test, expect} from "@playwright/test";
 import type {BrowserContext, Page} from "@playwright/test";
+import viMessages from "../../apps/web-admin/src/messages/vi.json" with { type: "json" };
+import enMessages from "../../apps/web-admin/src/messages/en.json" with { type: "json" };
 import {captureFilterLayout} from "./helpers/filter-layout";
 
 if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from the old queue and preserves its history for the destination",async({browser},info)=>{
@@ -27,7 +29,7 @@ if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from th
   await manager.reload();
   await manager.getByRole("textbox",{name:"Phản hồi công khai",exact:true}).fill("Desk is checking the verified payment.");
   const sent=manager.waitForResponse(r=>new URL(r.url()).pathname===pendingPath+"/replies"&&r.request().method()==="POST");
-  await manager.getByRole("button",{name:"Gửi phản hồi",exact:true}).click();
+  await manager.getByRole("button",{name:viMessages.desk.sendReply,exact:true}).click();
   const ack=await sent;expect(ack.status()).toBe(200);expect((await ack.json()).result).toBe("RECORDED");
   await expect(manager.getByText("Desk is checking the verified payment.",{exact:true})).toBeVisible();
   const afterRead=await manager.request.get(pendingPath);expect(afterRead.status()).toBe(200);
@@ -135,7 +137,7 @@ if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from th
     await expect(second.locator("html")).toHaveAttribute("data-theme",theme);
     await expect(second.locator("html")).toHaveAttribute("lang",locale);
     await expect(second.getByRole("textbox",{name:locale==="vi"?"Phản hồi công khai":"Public reply",exact:true})).toBeVisible();
-    await expect(second.getByRole("button",{name:locale==="vi"?"Gửi phản hồi":"Send reply",exact:true})).toBeVisible();
+    await expect(second.getByRole("button",{name:locale==="vi"?viMessages.desk.sendReply:enMessages.desk.sendReply,exact:true})).toBeVisible();
     expect(await second.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await second.screenshot({path:info.outputPath("desk-"+locale+"-"+theme+"-"+width+".png")});
     const history=second.getByRole("region",{name:locale==="vi"?"Lịch sử xử lý":"Workflow history",exact:true});
