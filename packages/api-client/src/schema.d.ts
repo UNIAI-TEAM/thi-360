@@ -5394,6 +5394,7 @@ export interface components {
             fulfillmentTries: number;
             grants: components["schemas"]["GrantView"][];
             items: components["schemas"]["OrderItemView"][];
+            lines: components["schemas"]["AdminOrderLineView"][];
             /** Format: int64 */
             listPriceVnd: number;
             needsReview: boolean;
@@ -5432,6 +5433,41 @@ export interface components {
             /** Format: uuid */
             voucherId?: string;
         };
+        /** @description Chi tiết một dòng sản phẩm trong đơn hàng quản trị */
+        AdminOrderLineView: {
+            /** Format: int32 */
+            attemptsPerUnit: number;
+            benefits: {
+                [key: string]: Record<string, never>;
+            };
+            /** Format: uuid */
+            bundleId?: string;
+            /** Format: uuid */
+            examId?: string;
+            /** Format: uuid */
+            id: string;
+            items: components["schemas"]["OrderItemView"][];
+            /** Format: int64 */
+            lineTotalVnd: number;
+            /** Format: int32 */
+            maxReturnableUnits: number;
+            optionCodes: string[];
+            /** Format: int32 */
+            position: number;
+            productCode: string;
+            productName: string;
+            /** @enum {string} */
+            productType: "EXAM" | "BUNDLE";
+            /** Format: int32 */
+            quantity: number;
+            /** Format: int32 */
+            returnedUnits: number;
+            returns: components["schemas"]["LineReturnView"][];
+            unitGroups: components["schemas"]["UnitGroupView"][];
+            units: components["schemas"]["AdminOrderUnitView"][];
+            /** Format: int32 */
+            versionNo?: number;
+        };
         AdminOrderListResponse: {
             attention: components["schemas"]["OrderAttentionSummary"];
             items: components["schemas"]["AdminOrderSummary"][];
@@ -5462,6 +5498,8 @@ export interface components {
             /** Format: date-time */
             fulfilledAt?: string;
             items?: components["schemas"]["AdminOrderSummaryItem"][];
+            /** Format: int32 */
+            lineCount?: number;
             /** Format: int64 */
             listPriceVnd: number;
             needsReview: boolean;
@@ -5489,6 +5527,26 @@ export interface components {
             examName: string;
             /** Format: int32 */
             position: number;
+        };
+        /** @description Chi tiết một đơn vị mua thuộc dòng đơn hàng quản trị */
+        AdminOrderUnitView: {
+            /** Format: int64 */
+            amountDueVnd: number;
+            /** Format: int64 */
+            balanceVnd: number;
+            /** Format: int64 */
+            listPriceVnd: number;
+            /** Format: int32 */
+            ordinal: number;
+            /** Format: int64 */
+            promotionDiscountVnd: number;
+            /** Format: uuid */
+            promotionId?: string;
+            promotionName?: string;
+            /** @enum {string} */
+            returnState?: "PROCESSING" | "WAITING_MANUAL" | "COMPLETED" | "CANCELLED" | "REVERSED";
+            /** Format: int64 */
+            voucherDiscountVnd: number;
         };
         AfterStartChoiceView: {
             kind?: string;
@@ -15658,6 +15716,18 @@ export interface components {
         Unavailable: components["schemas"]["AuditTraceChainView"] & {
             /** @enum {string} */
             state?: "PRESENT" | "RESTRICTED" | "NOT_APPLICABLE" | "NOT_YET" | "MISSING_SOURCE";
+        };
+        UnitGroupView: {
+            /** Format: int64 */
+            amountDueVnd: number;
+            /** Format: int32 */
+            count: number;
+            /** Format: int64 */
+            listPriceVnd: number;
+            /** Format: int64 */
+            promotionDiscountVnd: number;
+            /** Format: int64 */
+            voucherDiscountVnd: number;
         };
         UnitShape: {
             options?: number[];

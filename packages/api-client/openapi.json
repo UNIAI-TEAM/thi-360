@@ -733,6 +733,12 @@
             },
             "type" : "array"
           },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminOrderLineView"
+            },
+            "type" : "array"
+          },
           "listPriceVnd" : {
             "format" : "int64",
             "type" : "integer"
@@ -826,7 +832,100 @@
             "type" : "string"
           }
         },
-        "required" : [ "amountDueVnd", "attemptsGranted", "attentionTypes", "auditEvents", "benefits", "buyer", "code", "createdAt", "discountApplied", "fulfillmentTries", "grants", "items", "listPriceVnd", "needsReview", "optionCodes", "orderHistory", "orderId", "paymentMethod", "paymentStatus", "payments", "productCode", "productName", "productType", "promotionDiscountVnd", "refundStatus", "state", "updatedAt", "voucherDiscountVnd" ],
+        "required" : [ "amountDueVnd", "attemptsGranted", "attentionTypes", "auditEvents", "benefits", "buyer", "code", "createdAt", "discountApplied", "fulfillmentTries", "grants", "items", "lines", "listPriceVnd", "needsReview", "optionCodes", "orderHistory", "orderId", "paymentMethod", "paymentStatus", "payments", "productCode", "productName", "productType", "promotionDiscountVnd", "refundStatus", "state", "updatedAt", "voucherDiscountVnd" ],
+        "type" : "object"
+      },
+      "AdminOrderLineView" : {
+        "description" : "Chi tiết một dòng sản phẩm trong đơn hàng quản trị",
+        "properties" : {
+          "attemptsPerUnit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "benefits" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          },
+          "bundleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "examId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderItemView"
+            },
+            "type" : "array"
+          },
+          "lineTotalVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "maxReturnableUnits" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "optionCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "productCode" : {
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "productType" : {
+            "enum" : [ "EXAM", "BUNDLE" ],
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "returnedUnits" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "returns" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LineReturnView"
+            },
+            "type" : "array"
+          },
+          "unitGroups" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UnitGroupView"
+            },
+            "type" : "array"
+          },
+          "units" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminOrderUnitView"
+            },
+            "type" : "array"
+          },
+          "versionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "attemptsPerUnit", "benefits", "id", "items", "lineTotalVnd", "maxReturnableUnits", "optionCodes", "position", "productCode", "productName", "productType", "quantity", "returnedUnits", "returns", "unitGroups", "units" ],
         "type" : "object"
       },
       "AdminOrderListResponse" : {
@@ -908,6 +1007,10 @@
             },
             "type" : "array"
           },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "listPriceVnd" : {
             "format" : "int64",
             "type" : "integer"
@@ -971,6 +1074,48 @@
           }
         },
         "required" : [ "examCode", "examId", "examName", "position" ],
+        "type" : "object"
+      },
+      "AdminOrderUnitView" : {
+        "description" : "Chi tiết một đơn vị mua thuộc dòng đơn hàng quản trị",
+        "properties" : {
+          "amountDueVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balanceVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "listPriceVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ordinal" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "promotionDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "promotionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "promotionName" : {
+            "type" : "string"
+          },
+          "returnState" : {
+            "enum" : [ "PROCESSING", "WAITING_MANUAL", "COMPLETED", "CANCELLED", "REVERSED" ],
+            "type" : "string"
+          },
+          "voucherDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amountDueVnd", "balanceVnd", "listPriceVnd", "ordinal", "promotionDiscountVnd", "voucherDiscountVnd" ],
         "type" : "object"
       },
       "AfterStartChoiceView" : {
@@ -23208,6 +23353,32 @@
           },
           "type" : "object"
         } ]
+      },
+      "UnitGroupView" : {
+        "properties" : {
+          "amountDueVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "listPriceVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "promotionDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voucherDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amountDueVnd", "count", "listPriceVnd", "promotionDiscountVnd", "voucherDiscountVnd" ],
+        "type" : "object"
       },
       "UnitShape" : {
         "properties" : {

@@ -299,8 +299,8 @@ class AdminOrderDetailIT extends AbstractIntegrationTest {
         jdbc.update("""
                 INSERT INTO commerce.refund
                     (id, vnp_request_id, idempotency_key, payment_id, order_id, amount_vnd, kind, state,
-                     reason, requested_by, requested_by_id, requested_at, created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, 10000, 'API', 'SUCCEEDED', 'Loi he thong', 'ops', ?, now(), now(), now(), 0)
+                     reason, requested_by, requested_by_id, requested_at, finished_at, created_at, updated_at, version)
+                VALUES (?, ?, ?, ?, ?, 10000, 'API', 'SUCCEEDED', 'Loi he thong', 'ops', ?, now(), now(), now(), now(), 0)
                 """,
                 refundId, UUID.randomUUID().toString().replace("-", ""),
                 "alloc-ref-" + refundId, payment.id(), order.id(), actorId);
