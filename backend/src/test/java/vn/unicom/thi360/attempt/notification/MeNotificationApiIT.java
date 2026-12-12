@@ -53,7 +53,6 @@ class MeNotificationApiIT extends AbstractIntegrationTest {
     void cleanup() {
         for (UUID userId : createdUserIds) {
             jdbc.update("DELETE FROM attempt.student_notification WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM audit.audit_event WHERE actor_id = ?", userId);
             jdbc.update("DELETE FROM identity.user_account WHERE id = ?", userId);
         }
         createdUserIds.clear();
