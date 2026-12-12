@@ -50,6 +50,7 @@ import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
+import vn.unicom.thi360.attempt.domain.NavigationMode;
 import vn.unicom.thi360.attempt.infrastructure.AttemptEventRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.AttemptPartRepository;
@@ -236,7 +237,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
             answers.put(saItems.get(i).getId(), new AnswerValue.ShortAnswer("999999"));
         }
 
-        completeSequentialAttempt(student, attempt.getId(), sessionId, parts, answers);
+        completeAttempt(student, attempt.getId(), sessionId, parts, answers);
 
         BigDecimal expectedMcScore = new BigDecimal("0.2500");
         int expectedMcCorrect = 1;
@@ -350,7 +351,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
         mathAnswers.put(saItems.get(1).getId(), correctShortAnswer(mathSnaps.get(key(saItems.get(1)))));
         mathAnswers.put(saItems.get(2).getId(), new AnswerValue.ShortAnswer("999999"));
 
-        completeSequentialAttempt(mathStudent, mathAttempt.getId(), mathSession, mathParts, mathAnswers);
+        completeAttempt(mathStudent, mathAttempt.getId(), mathSession, mathParts, mathAnswers);
 
         Attempt scoredMath = attemptRepository.findById(mathAttempt.getId()).orElseThrow();
         assertThat(scoredMath.getState()).isEqualTo(AttemptState.SCORED);
@@ -396,7 +397,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
         Map<UUID, AnswerValue> engAnswers = new LinkedHashMap<>();
         // Answer 3 of 5 blanks right, 1 wrong, 1 blank -> 18.00 PARTIAL
         engAnswers.put(cloze.getId(), clozeWithCorrectCount(engSnaps.get(key(cloze)), 3, 1));
-        completeSequentialAttempt(engStudent, engAttempt.getId(), engSession, engParts, engAnswers);
+        completeAttempt(engStudent, engAttempt.getId(), engSession, engParts, engAnswers);
 
         Attempt scoredEng = attemptRepository.findById(engAttempt.getId()).orElseThrow();
         assertThat(scoredEng.getMaxScore()).isEqualByComparingTo("150.00");
@@ -428,7 +429,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
             allCorrect.put(item.getId(), fullCorrectAnswer(item, snaps.get(key(item))));
         }
 
-        completeSequentialAttempt(student, attempt.getId(), sessionId, parts, allCorrect);
+        completeAttempt(student, attempt.getId(), sessionId, parts, allCorrect);
 
         Attempt scored = attemptRepository.findById(attempt.getId()).orElseThrow();
         assertThat(scored.getState()).isEqualTo(AttemptState.SCORED);
@@ -478,7 +479,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
         assertThat(cloze.getQuestionType()).isEqualTo(QuestionType.CLOZE);
         answers.put(cloze.getId(), clozeWithCorrectCount(snaps.get(key(cloze)), 3, 1));
 
-        completeSequentialAttempt(student, attempt.getId(), sessionId, parts, answers);
+        completeAttempt(student, attempt.getId(), sessionId, parts, answers);
 
         JsonNode resultVi = getResultOk(student, attempt.getId(), Locale.forLanguageTag("vi"));
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(resultVi);
@@ -547,7 +548,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
         }
         answers.put(clusterChildren.get(7).getId(), wrongSingleChoice(snaps.get(key(clusterChildren.get(7)))));
 
-        completeSequentialAttempt(student, attempt.getId(), sessionId, parts, answers);
+        completeAttempt(student, attempt.getId(), sessionId, parts, answers);
 
         JsonNode json = getResultOk(student, attempt.getId());
         ForbiddenKeysAssert.assertNoAttemptForbiddenKeys(json);
@@ -569,7 +570,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
             UUID sessionId = claimSession(student, attempt.getId());
             List<AttemptPart> parts = attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
 
-            completeSequentialAttempt(student, attempt.getId(), sessionId, parts, Map.of());
+            completeAttempt(student, attempt.getId(), sessionId, parts, Map.of());
 
             JsonNode json = getResultOk(student, attempt.getId());
             assertThat(json.has("segments"))
@@ -591,7 +592,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
         Map<UUID, AnswerValue> answers = new LinkedHashMap<>();
         answers.put(leaves.get(0).getId(), trueFalseWithMatchedCount(snaps.get(key(leaves.get(0))), 4)); // +6 in P1
         answers.put(leaves.get(9).getId(), correctSingleChoice(snaps.get(key(leaves.get(9))))); // +6 in P2
-        completeSequentialAttempt(student, attempt.getId(), sessionId, parts, answers);
+        completeAttempt(student, attempt.getId(), sessionId, parts, answers);
 
         UUID examId = attempt.getExamId();
         String origTemplateStructure = jdbc.queryForObject(
@@ -737,7 +738,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
                 realAnswers.put(item.getId(), new AnswerValue.ShortAnswer(" 42 "));
             }
         }
-        completeSequentialAttempt(student, attempt.getId(), sessionId, parts, realAnswers);
+        completeAttempt(student, attempt.getId(), sessionId, parts, realAnswers);
 
         Attempt scoredReal = attemptRepository.findById(attempt.getId()).orElseThrow();
         assertThat(previewGraded.path("rawScore").decimalValue()).isEqualByComparingTo(scoredReal.getRawScore());
@@ -912,7 +913,7 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
             // Exactly one correct option: half credit (0.1250); BA 08/12 gives 0 to two of three (UNI-3077)
             answers.put(item.getId(), partialMultipleChoice(snaps.get(key(item)), 1));
         }
-        completeSequentialAttempt(student, attempt.getId(), sessionId, parts, answers);
+        completeAttempt(student, attempt.getId(), sessionId, parts, answers);
         return attemptRepository.findById(attempt.getId()).orElseThrow();
     }
 
@@ -960,42 +961,51 @@ class HscaVsatGradingIT extends AbstractIntegrationTest {
         return UUID.fromString(json(res).path("sessionId").asText());
     }
 
-    private void completeSequentialAttempt(
+    private void completeAttempt(
             UUID userId,
             UUID attemptId,
             UUID sessionId,
             List<AttemptPart> orderedParts,
             Map<UUID, AnswerValue> answersByItemId) throws Exception {
+        Attempt attempt = attemptRepository.findById(attemptId).orElseThrow();
         List<AttemptItem> items = loadOrderedItems(attemptId, orderedParts);
         Map<UUID, List<FinalAnswerChange>> finalsByPartId = new LinkedHashMap<>();
+        List<FinalAnswerChange> allFinals = new ArrayList<>();
         for (AttemptItem item : items) {
             AnswerValue ans = answersByItemId.get(item.getId());
             if (ans != null) {
+                FinalAnswerChange change = new FinalAnswerChange(item.getId(), 1L, ans);
                 finalsByPartId
                         .computeIfAbsent(item.getPartId(), ignored -> new ArrayList<>())
-                        .add(new FinalAnswerChange(item.getId(), 1L, ans));
+                        .add(change);
+                allFinals.add(change);
             }
         }
 
-        for (int idx = 0; idx < orderedParts.size() - 1; idx++) {
-            AttemptPart part = orderedParts.get(idx);
-            List<FinalAnswerChange> finals = finalsByPartId.getOrDefault(part.getId(), List.of());
-            mockMvc.perform(post("/api/v1/me/attempts/{attemptId}/parts/{partId}/finish", attemptId, part.getId())
-                            .with(AttemptTestFixtures.asExamUser(userId, "learner"))
-                            .header("X-Attempt-Session", sessionId.toString())
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(new FinishPartRequest(finals))))
-                    .andExpect(status().isOk());
+        List<FinalAnswerChange> submitFinals;
+        if (attempt.getNavigationMode() == NavigationMode.FREE) {
+            submitFinals = allFinals;
+        } else {
+            for (int idx = 0; idx < orderedParts.size() - 1; idx++) {
+                AttemptPart part = orderedParts.get(idx);
+                List<FinalAnswerChange> finals = finalsByPartId.getOrDefault(part.getId(), List.of());
+                mockMvc.perform(post("/api/v1/me/attempts/{attemptId}/parts/{partId}/finish", attemptId, part.getId())
+                                .with(AttemptTestFixtures.asExamUser(userId, "learner"))
+                                .header("X-Attempt-Session", sessionId.toString())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new FinishPartRequest(finals))))
+                        .andExpect(status().isOk());
+            }
+            AttemptPart lastPart = orderedParts.getLast();
+            submitFinals = finalsByPartId.getOrDefault(lastPart.getId(), List.of());
         }
 
-        AttemptPart lastPart = orderedParts.getLast();
-        List<FinalAnswerChange> lastFinals = finalsByPartId.getOrDefault(lastPart.getId(), List.of());
         mockMvc.perform(post("/api/v1/me/attempts/{attemptId}/submit", attemptId)
                         .with(AttemptTestFixtures.asExamUser(userId, "learner"))
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .header("X-Attempt-Session", sessionId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new SubmitAttemptRequest(lastFinals))))
+                        .content(objectMapper.writeValueAsString(new SubmitAttemptRequest(submitFinals))))
                 .andExpect(status().isOk());
 
         drainAllOutbox();
