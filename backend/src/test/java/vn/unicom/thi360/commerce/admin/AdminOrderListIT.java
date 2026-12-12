@@ -489,6 +489,64 @@ class AdminOrderListIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.items[0].code").value(inDayOrder.code()));
     }
 
+    @Test
+    void productFilterAnyLine() throws Exception {
+        var buyer = fixtures.createLearner();
+        var examA = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
+        var examB = fixtures.insertOnSaleProduct("HSA", 150_000L, 1);
+        Instant paidAt = Instant.now();
+
+        var onlyA = fixtures.insertCartOrder(
+                buyer,
+                OrderState.FULFILLED,
+                PaymentMethod.VNPAY,
+                paidAt,
+                List.of(CommerceTestFixtures.OrderLineSnapshot.exam(examA)));
+        var orderAB = fixtures.insertCartOrder(
+                buyer,
+                OrderState.FULFILLED,
+                PaymentMethod.VNPAY,
+                paidAt.plusSeconds(10),
+                List.of(
+                        CommerceTestFixtures.OrderLineSnapshot.exam(examA),
+                        CommerceTestFixtures.OrderLineSnapshot.exam(examB)));
+
+        var admin = asUser(UUID.randomUUID(), "viewer", Permissions.ORDER_VIEW);
+
+        String rawB = mockMvc.perform(get("/api/v1/admin/orders")
+                        .with(admin)
+                        .param("productId", examB.examId().toString()))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        JsonNode itemsB = mapper.readTree(rawB).path("items");
+        List<String> codesB = new ArrayList<>();
+        for (JsonNode item : itemsB) {
+            codesB.add(item.path("code").asText());
+        }
+        assertThat(codesB)
+                .withFailMessage("expected: 1 order but was: %d", codesB.size())
+                .containsExactly(orderAB.code());
+        assertThat(itemsB.get(0).path("productName").asText()).isEqualTo(examA.name() + " +1");
+        assertThat(itemsB.get(0).path("lineCount").asInt()).isEqualTo(2);
+        assertThat(itemsB.get(0).path("listPriceVnd").asLong()).isEqualTo(250_000L);
+
+        String rawA = mockMvc.perform(get("/api/v1/admin/orders")
+                        .with(asPlatformAdmin())
+                        .param("productId", examA.examId().toString()))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        JsonNode itemsA = mapper.readTree(rawA).path("items");
+        List<String> codesA = new ArrayList<>();
+        for (JsonNode item : itemsA) {
+            codesA.add(item.path("code").asText());
+        }
+        assertThat(codesA).containsExactlyInAnyOrder(onlyA.code(), orderAB.code());
+    }
+
     private void setOrderTimestamps(UUID orderId, Instant createdAt) {
         jdbc.update("UPDATE commerce.purchase_order SET created_at = ?, updated_at = ? WHERE id = ?",
                 Timestamp.from(createdAt), Timestamp.from(createdAt), orderId);

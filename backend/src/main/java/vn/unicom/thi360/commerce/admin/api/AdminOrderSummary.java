@@ -34,7 +34,8 @@ public record AdminOrderSummary(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
         Instant paidAt,
         Instant fulfilledAt,
-        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) List<AdminOrderSummaryItem> items
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) List<AdminOrderSummaryItem> items,
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) Integer lineCount
 ) {
     public AdminOrderSummary(
             UUID orderId,
@@ -60,7 +61,7 @@ public record AdminOrderSummary(
         this(orderId, code, buyerUserId, buyerUsername, buyerFullName, productType, examId, null,
                 productCode, productName, listPriceVnd, amountDueVnd, paymentMethod, orderState,
                 paymentStatus, refundStatus, needsReview, attentionTypes, createdAt, paidAt, fulfilledAt,
-                List.of());
+                List.of(), 1);
     }
 
     public AdminOrderSummary {
