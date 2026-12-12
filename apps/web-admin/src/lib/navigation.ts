@@ -98,7 +98,7 @@ export const NAVIGATION: readonly NavGroup[] = [
         id: "grading",
         href: "/grading",
         icon: ClipboardCheck,
-        permission: "GRADING.VIEW",
+        permission: ["GRADING.VIEW", "GRADING.MODIFY", "GRADING.MANAGE"],
       },
       {
         id: "catalog",

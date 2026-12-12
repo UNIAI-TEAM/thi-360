@@ -218,4 +218,49 @@ describe("UsagePanel (AC-8)", () => {
     expect(screen.queryByText(/Unknown tokens/i)).not.toBeInTheDocument();
     expect(VIETNAMESE_DIACRITIC_RE.test(container.textContent ?? "")).toBe(false);
   });
+
+  it("hiển thị đúng nhãn tính năng ESSAY_DRAFT bằng tiếng Việt và tiếng Anh", () => {
+    const essayRow: UsageRowData[] = [
+      {
+        usageFeature: "ESSAY_DRAFT",
+        model: "gpt-6.1-terra",
+        calls: 5,
+        inputTokens: 4000,
+        outputTokens: 600,
+        unknownTokenCalls: 0,
+        audioCalls: 0,
+        audioSeconds: 0,
+        audioUnreadableCalls: 0,
+      },
+    ];
+    const { unmount } = renderWithProviders(
+      <UsagePanel
+        period="TODAY"
+        onPeriodChange={vi.fn()}
+        rows={essayRow}
+        loading={false}
+        refreshing={false}
+        error={false}
+        onRetry={vi.fn()}
+      />,
+      { locale: "vi", messages: viMessages },
+    );
+    expect(screen.getByText("Chấm nháp tự luận")).toBeInTheDocument();
+    unmount();
+
+    const { container } = renderWithProviders(
+      <UsagePanel
+        period="TODAY"
+        onPeriodChange={vi.fn()}
+        rows={essayRow}
+        loading={false}
+        refreshing={false}
+        error={false}
+        onRetry={vi.fn()}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+    expect(screen.getByText("Essay draft grading")).toBeInTheDocument();
+    expect(VIETNAMESE_DIACRITIC_RE.test(container.textContent ?? "")).toBe(false);
+  });
 });

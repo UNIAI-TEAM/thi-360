@@ -76,3 +76,25 @@ it("lets an operator find an action by name, apply its API code from page one, a
   expect(screen.getByRole("combobox", { name: "Hoạt động" })).toHaveTextContent("Tất cả hoạt động");
   expect(get.mock.lastCall?.[1].params.query).not.toHaveProperty("action");
 });
+it.each(["GRADING.MODIFY", "GRADING.MANAGE"])(
+  "phiên chỉ có %s vẫn thấy liên kết nhật ký tới chi tiết câu chấm tự luận",
+  async (permission) => {
+    respond([
+      {
+        ...appearance,
+        id: "6",
+        module: "ATTEMPT",
+        action: "ESSAY_GRADED",
+        targetType: "ATTEMPT_ITEM",
+        targetId: "item-99",
+        targetLabel: "#ABC123 · Câu 1",
+      },
+    ]);
+    renderWithProviders(<ShiftJournal today="2026-12-02" permissions={new Set([permission])} />);
+    const row = await screen.findByRole("listitem");
+    expect(within(row).getByRole("link", { name: "#ABC123 · Câu 1" })).toHaveAttribute(
+      "href",
+      "/grading/item-99",
+    );
+  },
+);

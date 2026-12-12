@@ -290,6 +290,7 @@ export interface ExamVersion {
 
 export interface ExamDetail extends Omit<ExamSummary, "deletable" | "deleteBlockReason"> {
   navigationMode?: ExamNavigationMode;
+  aiEssayDraft?: boolean;
   description: string | null;
   instructions: string | null;
   templateCode: string | null;

@@ -169,7 +169,8 @@
         "ANALYSIS": "Phân tích",
         "IMAGE_DESCRIPTION": "Mô tả ảnh",
         "AUDIO_TRANSCRIPT": "Chép lời âm thanh",
-        "CONNECTION_TEST": "Kiểm tra kết nối"
+        "CONNECTION_TEST": "Kiểm tra kết nối",
+        "ESSAY_DRAFT": "Chấm nháp tự luận"
       },
       "unknownToken": "không rõ",
       "unknownCallsNote": "{count, number} lời gọi không rõ token",
@@ -2773,7 +2774,8 @@
       "CLASS": "Lớp học",
       "PERMISSION": "Quyền",
       "ROLE": "Vai trò",
-      "USER": "Tài khoản"
+      "USER": "Tài khoản",
+      "GRADING": "Chấm tự luận"
     },
     "permissionUsers": {
       "assignMany": "Gán quyền này cho nhiều người",
@@ -2886,6 +2888,18 @@
         "description": "Danh sách, chi tiết, lớp của tài khoản, vai trò và quyền hiệu lực của tài khoản",
         "name": "Xem",
         "shortName": "Xem tài khoản"
+      },
+      "GRADING_VIEW": {
+        "name": "Xem hàng chờ chấm",
+        "shortName": "Xem hàng chờ chấm"
+      },
+      "GRADING_MODIFY": {
+        "name": "Chấm bài tự luận",
+        "shortName": "Chấm bài tự luận"
+      },
+      "GRADING_MANAGE": {
+        "name": "Quản lý chấm tự luận",
+        "shortName": "Quản lý chấm tự luận"
       }
     },
     "permissionsTab": {
@@ -3035,7 +3049,8 @@
       "CONTENT_ADMIN": "Quản trị nội dung",
       "OPERATIONS": "Vận hành / CSKH",
       "STUDENT": "Học viên",
-      "SYSTEM_ADMIN": "Quản trị hệ thống"
+      "SYSTEM_ADMIN": "Quản trị hệ thống",
+      "GRADER": "Người chấm"
     },
     "tabs": {
       "ariaLabel": "Các tab phân quyền",
@@ -5245,7 +5260,15 @@
       "loadErrorTitle": "Không tải được danh mục và mẫu cấu trúc",
       "loadErrorDescription": "Kiểm tra kết nối rồi thử lại.",
       "retry": "Thử lại",
-      "saveAndReturnReview": "Lưu và quay lại kiểm tra"
+      "saveAndReturnReview": "Lưu và quay lại kiểm tra",
+      "aiEssayDraft": {
+        "label": "AI chấm nháp tự luận",
+        "description": "AI chấm sơ bộ các câu tự luận ngay khi học viên nộp bài. Điểm chính thức do người chấm chốt. Không có tác dụng với bài không có câu tự luận.",
+        "enabledToast": "Đã bật AI chấm nháp tự luận cho bài thi.",
+        "disabledToast": "Đã tắt AI chấm nháp tự luận cho bài thi.",
+        "forbiddenError": "Bạn không có quyền thay đổi cài đặt AI của bài thi.",
+        "saveError": "Không thể cập nhật cài đặt AI chấm nháp. Vui lòng thử lại."
+      }
     },
     "reload": {
       "listTitle": "Các phần sẽ được nạp lại ({count, number})",
@@ -8809,7 +8832,8 @@
           "FINAL": "Đã chốt"
         },
         "title": "Lịch sử chấm",
-        "unknownGrader": "Người chấm"
+        "unknownGrader": "Người chấm",
+        "criterionFallback": "Tiêu chí {index}"
       },
       "loading": "Đang tải câu tự luận",
       "notFoundDescription": "Câu tự luận không tồn tại hoặc không thuộc hàng chờ chấm.",
@@ -8875,7 +8899,65 @@
         "invalid": "Nhập số không âm, tối đa bốn chữ số thập phân (ví dụ 1,5).",
         "required": "Vui lòng nhập điểm trước khi hoàn tất.",
         "summary": "Có ô điểm chưa hợp lệ. Đã chuyển tới ô đầu tiên.",
-        "tooHigh": "Điểm không được vượt quá {max}."
+        "tooHigh": "Điểm không được vượt quá {max}.",
+        "invalidStep": "Điểm tiêu chí phải là bội của {step}."
+      },
+      "aiDraft": {
+        "title": "AI chấm nháp",
+        "states": {
+          "NONE": "Chưa có AI nháp",
+          "SKIPPED_EXAM_OFF": "Bài không bật AI",
+          "SKIPPED_AI_PAUSED": "AI tạm ngưng",
+          "SKIPPED_MEDIA": "AI không đọc được câu này",
+          "GENERATING": "AI đang chấm",
+          "FAILED": "Không chấm được"
+        },
+        "generatingDescription": "AI đang chấm sơ bộ câu tự luận này. Vui lòng kiểm tra lại sau ít phút.",
+        "failureReason": "Lý do: {reason}.",
+        "failures": {
+          "TIMEOUT": "quá thời hạn",
+          "PROVIDER_ERROR": "nhà cung cấp lỗi",
+          "INVALID_RESULT": "kết quả sai định dạng",
+          "SOURCE_UNAVAILABLE": "không đọc được dữ liệu câu hỏi",
+          "UNKNOWN": "lỗi không xác định"
+        },
+        "confidence": {
+          "HIGH": "Độ tin cậy cao",
+          "MEDIUM": "Độ tin cậy trung bình",
+          "LOW": "AI không chắc"
+        },
+        "lowConfidenceWarning": "AI không chắc về kết quả này. Cần người chấm kiểm tra kỹ.",
+        "suggestedScore": "Điểm AI đề xuất",
+        "criterionFallback": "Tiêu chí {index}",
+        "summaryLabel": "Nhận xét chung của AI",
+        "publishedAt": "AI chấm lúc: {time}",
+        "useAiAction": "Dùng điểm AI",
+        "claimRequiredHint": "Nhận câu trước khi dùng điểm AI để điền vào biểu mẫu.",
+        "runAiAction": "Chạy AI",
+        "runStarted": "Đã gửi yêu cầu chạy AI chấm nháp.",
+        "applied": "Đã điền điểm và nhận xét của AI vào biểu mẫu nháp."
+      },
+      "assignment": {
+        "title": "Phân công & Hạn chấm",
+        "overdue": "Trễ hạn",
+        "assigneeLabel": "Người được giao",
+        "unassigned": "Chưa giao",
+        "roundLabel": "Vòng chấm",
+        "rounds": {
+          "FIRST": "Chấm lần đầu",
+          "STAFF_REGRADE": "Chấm lại nội bộ",
+          "APPEAL": "Phúc khảo"
+        },
+        "dueLabel": "Hạn chấm",
+        "assignAction": "Phân công",
+        "changeDueAction": "Đổi hạn",
+        "dueDialogTitle": "Đổi hạn chấm",
+        "dueDialogDescription": "Nhập mốc hạn chấm mới theo giờ Việt Nam.",
+        "dueFieldLabel": "Hạn chấm mới",
+        "invalidDue": "Vui lòng nhập hạn chấm hợp lệ theo định dạng dd/mm/yyyy HH:mm.",
+        "saveDueAction": "Lưu hạn",
+        "cancel": "Hủy",
+        "dueUpdated": "Đã cập nhật hạn chấm."
       }
     },
     "errors": {
@@ -8898,7 +8980,10 @@
       "NOT_FOUND": "Không tìm thấy dữ liệu yêu cầu.",
       "RATE_LIMITED": "Thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
       "VALIDATION_FAILED": "Dữ liệu nhập chưa hợp lệ. Vui lòng kiểm tra lại.",
-      "VERSION_CONFLICT": "Dữ liệu đã được cập nhật ở nơi khác. Hệ thống đã tải lại dữ liệu mới nhất."
+      "VERSION_CONFLICT": "Dữ liệu đã được cập nhật ở nơi khác. Hệ thống đã tải lại dữ liệu mới nhất.",
+      "AI_DRAFT_NOT_RUNNABLE": "Hiện không thể chạy AI chấm nháp cho câu này.",
+      "GRADER_NOT_ELIGIBLE": "Tài khoản đã chọn không đủ điều kiện chấm tự luận.",
+      "GRADING_ASSIGNED_TO_OTHER": "Câu này đã được phân công cho người chấm khác."
     },
     "filters": {
       "activeLabel": "Đang lọc",
@@ -8913,7 +8998,23 @@
       "remove": "Bỏ lọc {label}",
       "statusAll": "Tất cả",
       "statusLegend": "Trạng thái",
-      "to": "Đến ngày"
+      "to": "Đến ngày",
+      "ai": "AI chấm nháp",
+      "aiOptions": {
+        "UNCERTAIN": "AI không chắc",
+        "FAILED": "AI không chấm được"
+      },
+      "assignee": "Phân công",
+      "assigneeByPerson": "Theo người chấm",
+      "assigneeByPersonPlaceholder": "Tìm người được giao…",
+      "assigneeMe": "Giao cho tôi",
+      "assigneeNone": "Chưa giao",
+      "assigneeSelected": "Người được chọn",
+      "overdueOnly": "Trễ hạn",
+      "overdueOnlyCount": "Trễ hạn ({count, number})",
+      "sort": "Sắp xếp",
+      "sortDue": "Theo hạn chấm",
+      "sortSubmitted": "Theo thời gian nộp"
     },
     "list": {
       "actions": {
@@ -8922,7 +9023,6 @@
         "viewAria": "Xem kết quả chấm #{code} · Câu {number}",
         "viewTooltip": "Xem kết quả"
       },
-      "description": "Hàng chờ chấm câu tự luận ẩn danh theo từng câu. Học viên được xác định bằng mã lượt thi.",
       "emptyDescription": "Các câu tự luận có bài làm sẽ xuất hiện tại đây sau khi học viên nộp bài.",
       "emptyFilteredDescription": "Thử đổi hoặc xóa bớt bộ lọc để xem các câu khác.",
       "emptyFilteredTitle": "Không có câu tự luận khớp bộ lọc",
@@ -8956,15 +9056,167 @@
         "part": "Phần",
         "score": "Điểm",
         "status": "Trạng thái",
-        "submittedAt": "Nộp lúc"
+        "submittedAt": "Nộp lúc",
+        "ai": "AI",
+        "assignee": "Người được giao",
+        "dueAt": "Hạn"
       },
       "tableAriaLabel": "Danh sách câu tự luận cần chấm",
-      "title": "Chấm tự luận"
+      "title": "Chấm tự luận",
+      "ai": {
+        "failed": "Không chấm được",
+        "generating": "AI đang chấm",
+        "uncertain": "AI không chắc"
+      },
+      "hintDue": "Sắp theo hạn chấm gần nhất",
+      "myOverdueBanner": "Bạn có {count, number} câu tự luận trễ hạn chấm.",
+      "overdue": "Trễ hạn",
+      "unassigned": "Chưa giao",
+      "viewMyOverdue": "Xem câu trễ của tôi"
     },
     "status": {
       "DONE": "Đã chấm",
       "IN_PROGRESS": "Đang chấm",
       "WAITING": "Chờ chấm"
+    },
+    "tabs": {
+      "ariaLabel": "Các mục chấm tự luận",
+      "queue": "Hàng chờ",
+      "stats": "Thống kê",
+      "settings": "Cài đặt"
+    },
+    "tabsDescription": {
+      "queue": "Hàng chờ chấm câu tự luận ẩn danh theo từng câu. Học viên được xác định bằng mã lượt thi.",
+      "stats": "Thống kê tồn đọng, thời gian chấm, tỷ lệ đúng hạn, AI chấm nháp và phúc khảo.",
+      "settings": "Cấu hình số ngày làm việc mặc định để tính hạn chấm tự luận."
+    },
+    "graderPicker": {
+      "ariaLabel": "Chọn người chấm",
+      "placeholder": "Chọn người chấm…",
+      "searchPlaceholder": "Tìm theo họ tên hoặc email…",
+      "searchAriaLabel": "Tìm người chấm theo họ tên hoặc email",
+      "listAriaLabel": "Danh sách người chấm đủ điều kiện",
+      "loading": "Đang tải danh sách người chấm…",
+      "empty": "Không tìm thấy người chấm phù hợp.",
+      "error": "Không tải được danh sách người chấm.",
+      "retry": "Thử lại",
+      "clear": "Xóa người chấm đã chọn",
+      "selectedFallback": "Người chấm đã chọn"
+    },
+    "assign": {
+      "bulkAction": "Giao",
+      "bulkBarAria": "Thao tác phân công hàng loạt",
+      "bulkDescription": "Giao {count, number} câu tự luận đã chọn cho một người chấm (tối đa {max, number} câu mỗi lần).",
+      "bulkTitle": "Phân công {count, number} câu tự luận",
+      "cancel": "Hủy",
+      "clearSelection": "Bỏ chọn",
+      "confirm": "Xác nhận giao",
+      "dueHint": "Để trống để giữ nguyên hạn chấm hiện tại.",
+      "dueLabel": "Hạn chấm (tùy chọn)",
+      "graderLabel": "Người chấm",
+      "graderRequired": "Vui lòng chọn người chấm trước khi giao.",
+      "invalidDue": "Hạn chấm chưa đúng định dạng dd/mm/yyyy HH:mm.",
+      "limitExceeded": "Chỉ có thể giao tối đa {max, number} câu mỗi lần.",
+      "partialSuccess": "Đã cập nhật {assigned, number} câu; bỏ qua {skipped, number} câu đã chốt hoặc không còn hợp lệ.",
+      "selectAll": "Chọn tất cả câu trên trang",
+      "selectRow": "Chọn câu #{code} · Câu {number}",
+      "selectedCount": "Đã chọn {count, number} câu",
+      "singleDescription": "Chọn người chấm đủ điều kiện và hạn chấm mới nếu cần.",
+      "singleDescriptionAssigned": "Đang giao cho {name}. Chọn người chấm khác hoặc cập nhật hạn chấm nếu cần.",
+      "singleTitle": "Phân công người chấm",
+      "unassignAction": "Bỏ giao",
+      "unassignedSuccess": "Đã bỏ phân công {count, number} câu.",
+      "assignedSuccess": "Đã phân công {count, number} câu."
+    },
+    "stats": {
+      "allKinds": "Tất cả kỳ thi",
+      "loading": "Đang tải thống kê chấm tự luận…",
+      "errorTitle": "Không tải được thống kê chấm",
+      "retry": "Thử lại",
+      "emptyTitle": "Chưa có dữ liệu thống kê",
+      "emptyDescription": "Chưa có lượt chấm tự luận nào khớp với bộ lọc đã chọn.",
+      "durationHoursMinutes": "{hours, number} giờ {minutes, number} phút",
+      "durationHours": "{hours, number} giờ",
+      "durationMinutes": "{minutes, number} phút",
+      "filters": {
+        "from": "Từ ngày",
+        "to": "Đến ngày",
+        "examKind": "Kỳ thi",
+        "exam": "Bài thi",
+        "grader": "Người chấm",
+        "clearAll": "Xóa bộ lọc"
+      },
+      "examPicker": {
+        "ariaLabel": "Chọn bài thi",
+        "placeholder": "Chọn bài thi…",
+        "searchPlaceholder": "Tìm theo tên hoặc mã bài thi…",
+        "searchAriaLabel": "Tìm bài thi theo tên hoặc mã",
+        "listAriaLabel": "Danh sách bài thi",
+        "loading": "Đang tải danh sách bài thi…",
+        "empty": "Không tìm thấy bài thi phù hợp.",
+        "error": "Không tải được danh sách bài thi.",
+        "retry": "Thử lại",
+        "clear": "Xóa bài thi đã chọn",
+        "selectedFallback": "Bài thi đã chọn"
+      },
+      "backlog": {
+        "title": "Tồn đọng hiện tại",
+        "waiting": "Chờ chấm",
+        "inProgress": "Đang chấm",
+        "overdue": "Trễ hạn"
+      },
+      "period": {
+        "title": "Kết quả trong kỳ",
+        "finalized": "Đã chốt",
+        "regraded": "Đã chấm lại",
+        "medianDuration": "Trung vị thời gian chấm",
+        "p90Duration": "Phân vị 90 thời gian chấm",
+        "onTimeRate": "Tỷ lệ đúng hạn"
+      },
+      "ai": {
+        "title": "AI chấm nháp",
+        "count": "Số câu có AI nháp",
+        "matchRate": "Giữ nguyên điểm AI",
+        "meanAbsDiff": "Chênh lệch tuyệt đối TB"
+      },
+      "appeals": {
+        "title": "Phúc khảo",
+        "submitted": "Đã gửi",
+        "approved": "Đã duyệt",
+        "rejected": "Từ chối",
+        "changed": "Có đổi điểm",
+        "increased": "Tăng điểm",
+        "decreased": "Giảm điểm"
+      },
+      "perGrader": {
+        "title": "Theo người chấm",
+        "tableAriaLabel": "Thống kê theo người chấm",
+        "grader": "Người chấm",
+        "unknown": "Người chấm",
+        "finalized": "Đã chốt",
+        "median": "Trung vị thời gian",
+        "late": "Chốt trễ",
+        "lateCount": "{count, number} trễ",
+        "active": "Đang giữ",
+        "emptyTitle": "Chưa có dữ liệu theo người chấm",
+        "emptyDescription": "Chưa có người chấm nào chốt điểm trong khoảng thời gian đã chọn."
+      }
+    },
+    "settings": {
+      "title": "Hạn chấm tự luận mặc định",
+      "description": "Thay đổi số ngày làm việc (Thứ Hai đến Thứ Sáu) để tính hạn chấm cho các câu mới phát sinh.",
+      "loading": "Đang tải cài đặt chấm tự luận…",
+      "errorTitle": "Không tải được cài đặt chấm",
+      "retry": "Thử lại",
+      "workingDaysLabel": "Số ngày làm việc mặc định",
+      "workingDaysHint": "Nhập số nguyên từ {min} đến {max}. Chỉ áp dụng cho hạn tạo sau khi lưu.",
+      "workingDaysUnit": "ngày làm việc",
+      "save": "Lưu cài đặt",
+      "saved": "Đã lưu cài đặt hạn chấm tự luận.",
+      "validation": {
+        "invalid": "Vui lòng nhập số nguyên hợp lệ.",
+        "outOfRange": "Số ngày làm việc phải nằm trong khoảng từ {min} đến {max}."
+      }
     }
   },
   "richText": {
@@ -10753,7 +11005,9 @@
     "filter": "Lọc",
     "noEvents": "Không có sự kiện phù hợp.",
     "prevPage": "‹ Trước",
-    "nextPage": "Sau ›"
+    "nextPage": "Sau ›",
+    "gradeOverdue": "{count} trễ hạn",
+    "gradeOverdueHint": "Có câu tự luận quá hạn chấm"
   },
   "desk": {
     "supportTabsLabel": "Điều hướng khu vực hỗ trợ",
@@ -11610,7 +11864,8 @@
         "close": "Đóng",
         "features": {
           "EXPLANATION": "Giải thích câu",
-          "STRENGTH_WEAKNESS": "Nhận xét phân tích"
+          "STRENGTH_WEAKNESS": "Nhận xét phân tích",
+          "ESSAY_DRAFT": "Chấm nháp tự luận"
         },
         "fields": {
           "outcome": "Kết quả",

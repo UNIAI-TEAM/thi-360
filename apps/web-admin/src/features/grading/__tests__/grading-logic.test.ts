@@ -10,7 +10,7 @@ import {
 import {
   criteriaInputTotal,
   findFinalizeIssues,
-  gradingDraftSchema,
+  gradingDraftSaveSchema,
   isItemClaimable,
   isItemClaimedByOther,
   isItemFinalized,
@@ -149,12 +149,19 @@ describe("grading form conversion & validation", () => {
     });
   });
 
-  it("draft schema allows blanks while rejecting out-of-range scores", () => {
-    const detail = makeDetail();
-    const schema = gradingDraftSchema(detail);
+  it("draft save schema accepts blanks and criterion scores above scaled max_i up to pointsMax, rejecting > pointsMax", () => {
+    const detail = makeDetail({
+      pointsMax: 10,
+      rubric: [
+        { id: "c1", description: "Tiêu chí 1", points: 1, max: 5 },
+        { id: "c2", description: "Tiêu chí 2", points: 1, max: 5 },
+      ],
+    });
+    const schema = gradingDraftSaveSchema(detail);
     expect(schema.safeParse({ criteria: ["", ""], totalPoints: "", comment: "" }).success).toBe(true);
+    expect(schema.safeParse({ criteria: ["6", "2"], totalPoints: "8", comment: "" }).success).toBe(true);
 
-    const bad = schema.safeParse({ criteria: ["4,5", "2"], totalPoints: "11", comment: "" });
+    const bad = schema.safeParse({ criteria: ["10,5", "2"], totalPoints: "11", comment: "" });
     expect(bad.success).toBe(false);
     expect(bad.error?.issues.map((i) => [i.path.join("."), i.message])).toEqual([
       ["criteria.0", "tooHigh"],
@@ -162,10 +169,18 @@ describe("grading form conversion & validation", () => {
     ]);
   });
 
-  it("findFinalizeIssues catches missing, out-of-range, and criteria-sum mismatch, and supports rubric-less essays", () => {
+  it("findFinalizeIssues catches missing, out-of-range, invalidStep, and criteria-sum mismatch, and supports rubric-less essays", () => {
     const withRubric = makeDetail({ pointsMax: 10 });
     expect(findFinalizeIssues(withRubric, { criteria: ["", "5"], totalPoints: "5", comment: "" })).toEqual([
       { field: "criteria.0", code: "required", max: 4 },
+    ]);
+
+    expect(findFinalizeIssues(withRubric, { criteria: ["4,5", "5"], totalPoints: "9,5", comment: "" })).toEqual([
+      { field: "criteria.0", code: "tooHigh", max: 4 },
+    ]);
+
+    expect(findFinalizeIssues(withRubric, { criteria: ["0,1234", "5"], totalPoints: "5,1234", comment: "" })).toEqual([
+      { field: "criteria.0", code: "invalidStep", max: 4 },
     ]);
 
     expect(findFinalizeIssues(withRubric, { criteria: ["3", "5"], totalPoints: "9", comment: "" })).toEqual([
@@ -192,6 +207,10 @@ describe("filter state helpers", () => {
       kind: "BCA",
       from: "2026-11-01",
       to: "2026-11-20",
+      assignee: null,
+      overdue: false,
+      ai: null,
+      sort: null,
       page: 2,
       size: 50,
     });

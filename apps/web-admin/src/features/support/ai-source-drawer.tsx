@@ -36,6 +36,7 @@ const KNOWN_OUTCOMES: ReadonlySet<string> = new Set<QuestionOutcome>([
 const KNOWN_FEATURES = {
   EXPLANATION: true,
   STRENGTH_WEAKNESS: true,
+  ESSAY_DRAFT: true,
 } as const;
 
 const KNOWN_CONTENT_FIELDS = {

@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
   Card,
@@ -30,7 +30,7 @@ import type { ContentReference } from "@/features/content/types";
 import { usePermissions } from "@/features/session/session-provider";
 import { getErrorStatus } from "@/lib/api/query-client";
 import { useListBackHref } from "@/lib/list-return";
-import { getExam, updateExamInfo } from "../api";
+import { getExam, updateExamAiEssayDraft, updateExamInfo } from "../api";
 import { buildUpdateInfoRequest, examScope, examToFormValues, reloadPartRows, removedPartLabels } from "../create-exam-edit";
 import {
   overviewDiff,
@@ -286,6 +286,7 @@ function ExamGeneralFormBody({
   const canModify = !permissions.isLoading && permissions.can("EXAM.MODIFY");
   const formId = useId();
   const splitPartsId = useId();
+  const aiEssayDraftId = useId();
   const lookup = useReferenceLookup(reference);
   const subjectName = lookup.subject;
   const kindLabel = useKindLabel();
@@ -369,6 +370,42 @@ function ExamGeneralFormBody({
   const [selection, setSelection] = useState<ScopeSelection>(initial.selection);
   const [draftRows, setDraftRows] = useState<OverviewRow[]>(initial.rows);
   const [liveMessage, setLiveMessage] = useState("");
+  const [aiEssayDraftLocal, setAiEssayDraftLocal] = useState<boolean>(exam?.aiEssayDraft ?? false);
+  const [syncedAiEssayDraft, setSyncedAiEssayDraft] = useState<boolean | undefined>(exam?.aiEssayDraft);
+  if (exam?.aiEssayDraft !== syncedAiEssayDraft) {
+    setSyncedAiEssayDraft(exam?.aiEssayDraft);
+    setAiEssayDraftLocal(exam?.aiEssayDraft ?? false);
+  }
+  const aiEssayDraftMutation = useMutation({
+    mutationFn: (enabled: boolean) => updateExamAiEssayDraft(exam!.id, enabled),
+  });
+  const handleAiEssayDraftChange = (nextEnabled: boolean) => {
+    if (!exam || lockForm || aiEssayDraftMutation.isPending) return;
+    const previous = aiEssayDraftLocal;
+    setAiEssayDraftLocal(nextEnabled);
+    aiEssayDraftMutation.mutate(nextEnabled, {
+      onSuccess: (res) => {
+        setAiEssayDraftLocal(res.enabled);
+        setSyncedAiEssayDraft(res.enabled);
+        queryClient.setQueryData<ExamDetail>(EXAMS_QUERY_KEYS.detail(exam.id), (current) =>
+          current ? { ...current, aiEssayDraft: res.enabled } : current,
+        );
+        const msg = tGeneral(res.enabled ? "aiEssayDraft.enabledToast" : "aiEssayDraft.disabledToast");
+        notify.success(msg);
+        setLiveMessage(msg);
+      },
+      onError: (error) => {
+        setAiEssayDraftLocal(previous);
+        const status = getErrorStatus(error);
+        const msg =
+          status === 403
+            ? tGeneral("aiEssayDraft.forbiddenError")
+            : tGeneral("aiEssayDraft.saveError");
+        notify.error(msg);
+        setLiveMessage(msg);
+      },
+    });
+  };
 
   const initialDefaults = scopeDefaults(
     initial.template,
@@ -1259,6 +1296,26 @@ function ExamGeneralFormBody({
                   )}
                 </FormField>
               </div>
+              {mode === "edit" && exam && (
+                <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-subtle/50 px-4 py-3">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span id={`${aiEssayDraftId}-label`} className="text-body font-medium text-text">
+                      {tGeneral("aiEssayDraft.label")}
+                    </span>
+                    <span id={`${aiEssayDraftId}-description`} className="text-caption text-text-muted">
+                      {tGeneral("aiEssayDraft.description")}
+                    </span>
+                  </div>
+                  <Switch
+                    checked={aiEssayDraftLocal}
+                    disabled={lockForm || aiEssayDraftMutation.isPending}
+                    onCheckedChange={handleAiEssayDraftChange}
+                    aria-labelledby={`${aiEssayDraftId}-label`}
+                    aria-describedby={`${aiEssayDraftId}-description`}
+                    data-testid="exam-ai-essay-draft-switch"
+                  />
+                </div>
+              )}
             </FormSection>
 
             <FormSection mode={mode} step={3} title={tOverview("title")}>

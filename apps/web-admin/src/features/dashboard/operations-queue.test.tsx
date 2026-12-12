@@ -46,3 +46,42 @@ it("does not report all clear on a partial failure; keeps available grading work
   expect(within(await screen.findByRole("alert")).getByRole("button")).toBeVisible();
   expect(screen.queryByText("Không có việc đang chờ xử lý.")).toBeNull();
 });
+
+it("AC-6: hiển thị số câu tự luận trễ hạn trên ô hàng chờ chấm ở bảng điều khiển", async () => {
+  vi.spyOn(orderApi, "getAdminOrderAttentionSummary").mockResolvedValue(clear);
+  vi.spyOn(gradingApi, "getGradingItemCounts").mockResolvedValue({
+    waiting: 3,
+    inProgress: 1,
+    done: 0,
+    total: 4,
+    overdue: 1,
+    myOverdue: 1,
+  });
+  vi.spyOn(gradingApi, "listGradingItems").mockResolvedValue({
+    items: [{ submittedAt: new Date(Date.now() - 20 * 60000).toISOString() }],
+    page: 0,
+    size: 1,
+    totalItems: 3,
+    totalPages: 3,
+  });
+  renderWithProviders(<Queue grading />);
+  const link = await screen.findByRole("link", { name: /Câu tự luận chờ chấm/ });
+  expect(link).toHaveAttribute("href", "/grading?state=WAITING");
+  expect(within(link).getByText("1 trễ hạn")).toBeInTheDocument();
+});
+
+it("AC-6: khi waiting = 0 nhưng vẫn có câu trễ hạn, vẫn hiện dòng dẫn tới /grading?overdue=true", async () => {
+  vi.spyOn(orderApi, "getAdminOrderAttentionSummary").mockResolvedValue(clear);
+  vi.spyOn(gradingApi, "getGradingItemCounts").mockResolvedValue({
+    waiting: 0,
+    inProgress: 2,
+    done: 0,
+    total: 2,
+    overdue: 2,
+    myOverdue: 1,
+  });
+  renderWithProviders(<Queue grading />);
+  const link = await screen.findByRole("link", { name: /Câu tự luận chờ chấm/ });
+  expect(link).toHaveAttribute("href", "/grading?overdue=true");
+  expect(within(link).getByText("2 trễ hạn")).toBeInTheDocument();
+});
