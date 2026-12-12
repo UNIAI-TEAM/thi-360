@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { fakeApi, ok, withRealApi } from "@/test/fake-api";
+import { fail, fakeApi, ok, withRealApi } from "@/test/fake-api";
 import { GradingItemSkeleton, GradingItemView } from "../components/grading-item-view";
 import { rememberListUrl } from "@/lib/list-return";
 import {
@@ -228,5 +228,164 @@ describe("GradingItemView word count & content isolation", () => {
     renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />);
     const back = await screen.findByRole("link", { name: "Danh sách chấm tự luận" });
     expect(back).toHaveAttribute("href", "/grading?state=WAITING&kind=BCA");
+  });
+
+  it("AC-9: màn chấm hiện trần '/ 2,5', '/ 2,5', '/ 5' từ rubric[].max (không hiện tỷ trọng gốc) và tự cộng điểm câu", async () => {
+    fakeApi.get("/api/v1/catalog/options", ok(EXAM_KIND_CATALOG_FIXTURES));
+    fakeApi.get(
+      "/api/v1/admin/grading/items/{itemId}",
+      ok(
+        makeDetail({
+          state: "IN_PROGRESS",
+          pointsMax: 10,
+          rubric: [
+            { id: "c1", description: "Mở bài", points: 1, max: 2.5 },
+            { id: "c2", description: "Thân bài", points: 1, max: 2.5 },
+            { id: "c3", description: "Kết bài", points: 2, max: 5 },
+          ],
+          activeGrade: makeEssayGrade({ graderId: GRADER_1_ID, version: 1 }),
+        }),
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />);
+
+    expect(await screen.findAllByText("/ 2,5")).toHaveLength(2);
+    expect(screen.getByText("/ 5")).toBeInTheDocument();
+    expect(screen.queryByText("/ 1")).not.toBeInTheDocument();
+    expect(screen.queryByText("/ 2")).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Tiêu chí 1\./), "2,5");
+    await user.type(screen.getByLabelText(/Tiêu chí 2\./), "2,5");
+    await user.type(screen.getByLabelText(/Tiêu chí 3\./), "5");
+    expect(screen.getByLabelText("Tổng điểm câu")).toHaveValue("10");
+  });
+
+  it("AC-10: nháp điền sẵn 6 với max 5 báo vượt trần tại chỗ, nút Lưu vẫn bấm được, 0,1234 báo sai bước và lỗi 422 thân thiện", async () => {
+    fakeApi.get("/api/v1/catalog/options", ok(EXAM_KIND_CATALOG_FIXTURES));
+    fakeApi.get(
+      "/api/v1/admin/grading/items/{itemId}",
+      ok(
+        makeDetail({
+          state: "IN_PROGRESS",
+          pointsMax: 10,
+          rubric: [
+            { id: "c1", description: "Tiêu chí 1", points: 1, max: 5 },
+            { id: "c2", description: "Tiêu chí 2", points: 1, max: 5 },
+          ],
+          activeGrade: makeEssayGrade({
+            graderId: GRADER_1_ID,
+            version: 1,
+            points: 8,
+            criteria: [
+              { id: "c1", points: 6 },
+              { id: "c2", points: 2 },
+            ],
+          }),
+        }),
+      ),
+    );
+    fakeApi.put(
+      "/api/v1/admin/grading/items/{itemId}",
+      ok(
+        makeEssayGrade({
+          graderId: GRADER_1_ID,
+          version: 2,
+          points: 8,
+          criteria: [
+            { id: "c1", points: 6 },
+            { id: "c2", points: 2 },
+          ],
+        }),
+      ),
+    );
+    fakeApi.post(
+      "/api/v1/admin/grading/items/{itemId}/finalize",
+      fail(422, { code: "ESSAY_CRITERIA_INVALID", message: "Invalid criteria" }),
+    );
+
+    const user = userEvent.setup();
+    renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />);
+
+    // 1. Nháp điền sẵn 6 (vượt max 5) -> báo vượt trần tại chỗ ngay khi mở, nút Lưu vẫn bấm được
+    expect(await screen.findByText("Điểm không được vượt quá 5.")).toBeInTheDocument();
+    const saveBtn = screen.getByRole("button", { name: "Lưu nháp" });
+    expect(saveBtn).toBeEnabled();
+    await user.click(saveBtn);
+    expect(fakeApi.calls.some((c) => c.method === "PUT")).toBe(true);
+
+    // 2. Nhập 0,1234 ở câu có đơn vị u = 0,01 -> báo sai bước điểm tại chỗ
+    const c1 = screen.getByLabelText(/Tiêu chí 1\./);
+    await user.clear(c1);
+    await user.type(c1, "0,1234");
+    expect(await screen.findByText("Điểm tiêu chí phải là bội của 0,01.")).toBeInTheDocument();
+
+    // 3. Sửa về hợp lệ client và chốt bị máy chủ trả 422 ESSAY_CRITERIA_INVALID -> hiện thông báo thân thiện, không lộ mã
+    await user.clear(c1);
+    await user.type(c1, "5");
+    await user.click(screen.getByRole("button", { name: "Hoàn tất chấm" }));
+    const confirmRegion = await screen.findByRole("region", { name: "Hoàn tất chấm câu tự luận?" });
+    await user.click(within(confirmRegion).getByRole("button", { name: "Xác nhận hoàn tất" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Điểm theo tiêu chí không hợp lệ hoặc không khớp hướng dẫn chấm.");
+    expect(alert).not.toHaveTextContent("ESSAY_CRITERIA_INVALID");
+  });
+
+  it("AC-11: câu đơn vị 0,0001 nhận 0,0417 và khối AI, ô nhập, lịch sử hiện đủ '0,0417 / 0,0417'", async () => {
+    fakeApi.get("/api/v1/catalog/options", ok(EXAM_KIND_CATALOG_FIXTURES));
+    fakeApi.get(
+      "/api/v1/admin/grading/items/{itemId}",
+      ok(
+        makeDetail({
+          state: "IN_PROGRESS",
+          pointsMax: 0.125,
+          rubric: [
+            { id: "c1", description: "Tiêu chí 1", points: 1, max: 0.0417 },
+            { id: "c2", description: "Tiêu chí 2", points: 2, max: 0.0833 },
+          ],
+          activeGrade: makeEssayGrade({ graderId: GRADER_1_ID, version: 1 }),
+          aiDraft: {
+            state: "READY",
+            decision: "REQUESTED",
+            points: 0.125,
+            confidence: "HIGH",
+            summary: "Đạt yêu cầu.",
+            criteria: [
+              { id: "c1", description: "Tiêu chí 1", points: 0.0417, max: 0.0417, reason: "Đủ ý" },
+              { id: "c2", description: "Tiêu chí 2", points: 0.0833, max: 0.0833, reason: "Đủ dẫn chứng" },
+            ],
+          },
+          history: [
+            makeEssayGrade({
+              id: "hist-1",
+              state: "FINAL",
+              graderName: "Giám khảo cũ",
+              points: 0.125,
+              criteria: [
+                { id: "c1", points: 0.0417, max: 0.0417 },
+                { id: "c2", points: 0.0833, max: 0.0833 },
+              ],
+            }),
+          ],
+        }),
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderGradingUi(<GradingItemView itemId={ITEM_1_ID} />);
+
+    // Khối AI và lịch sử đều hiện đủ 4 chữ số "0,0417 / 0,0417" (không cắt thành 0,04)
+    expect(await screen.findAllByText("0,0417 / 0,0417")).toHaveLength(2);
+    expect(screen.getAllByText("0,0833 / 0,0833")).toHaveLength(2);
+    expect(screen.getByText("/ 0,0417")).toBeInTheDocument();
+    expect(screen.getByText("/ 0,0833")).toBeInTheDocument();
+
+    // Ô nhập nhận 0,0417 và 0,0833 không báo lỗi bước điểm
+    await user.type(screen.getByLabelText(/Tiêu chí 1\./), "0,0417");
+    await user.type(screen.getByLabelText(/Tiêu chí 2\./), "0,0833");
+    expect(screen.queryByText(/phải là bội của/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Tổng điểm câu")).toHaveValue("0,125");
   });
 });

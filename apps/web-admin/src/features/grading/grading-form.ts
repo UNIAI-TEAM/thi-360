@@ -1,5 +1,14 @@
+import { useMemo } from "react";
 import { z } from "zod";
-import { checkScoreInput, COMMENT_MAX, formatScoreInput, parseScore, sumScores } from "./scoring";
+import {
+  checkScoreInput,
+  COMMENT_MAX,
+  criterionMaxOf,
+  formatScoreInput,
+  parseScore,
+  scoreUnitOf,
+  sumScores,
+} from "./scoring";
 import type {
   FinalizeEssayRequest,
   GradingItemDetailResponse,
@@ -15,6 +24,7 @@ export interface GradingItemFormValues {
 export type GradingValidationKey =
   | "invalid"
   | "tooHigh"
+  | "invalidStep"
   | "required"
   | "criteriaSumMismatch"
   | "commentMax";
@@ -85,10 +95,44 @@ export function toItemFormValues(
   };
 }
 
-/**
- * Schema for draft save: allows blank inputs while checking numeric range (`0..max`)
- * and comment max length.
- */
+export function buildAiDraftPrefillValues(
+  detail: GradingItemDetailResponse,
+  decimalSeparator: string,
+): GradingItemFormValues | null {
+  const aiDraft = detail.aiDraft;
+  if (!aiDraft || aiDraft.state !== "READY") return null;
+
+  const rubric = detail.rubric ?? [];
+  const criteria = rubric.map((criterion) => {
+    const entry = aiDraft.criteria?.find((c) => c.id === criterion.id);
+    return formatScoreInput(entry?.points ?? null, decimalSeparator);
+  });
+
+  let totalPoints = formatScoreInput(aiDraft.points ?? null, decimalSeparator);
+  if (totalPoints === "" && rubric.length > 0) {
+    const filled = criteria.map(parseScore).filter((value) => Number.isFinite(value));
+    if (filled.length > 0) {
+      totalPoints = formatScoreInput(sumScores(filled), decimalSeparator);
+    }
+  }
+
+  return {
+    criteria,
+    totalPoints,
+    comment: aiDraft.summary ?? "",
+  };
+}
+
+export function useAiDraftPrefill(
+  detail: GradingItemDetailResponse,
+  decimalSeparator: string,
+): GradingItemFormValues | null {
+  return useMemo(
+    () => buildAiDraftPrefillValues(detail, decimalSeparator),
+    [detail, decimalSeparator],
+  );
+}
+
 export function gradingDraftSchema(detail: GradingItemDetailResponse) {
   const rubric = detail.rubric ?? [];
   const pointsMax = detail.pointsMax ?? 0;
@@ -100,7 +144,7 @@ export function gradingDraftSchema(detail: GradingItemDetailResponse) {
     })
     .superRefine((values, ctx) => {
       rubric.forEach((criterion, index) => {
-        const max = criterion.points ?? pointsMax;
+        const max = criterionMaxOf(criterion, pointsMax);
         const issue = checkScoreInput(values.criteria[index] ?? "", max, false);
         if (issue) {
           ctx.addIssue({ code: "custom", path: ["criteria", index], message: issue });
@@ -117,11 +161,35 @@ export function gradingDraftSchema(detail: GradingItemDetailResponse) {
 }
 
 /**
- * Full client-side validation before finalizing:
- * - Every criterion (if rubric exists) is required and within `[0, criterion.points]`
- * - `totalPoints` is required and within `[0, pointsMax]`
- * - When `rubric.length > 0`, sum of criteria must equal `totalPoints` within `0.001` (AC-6)
+ * R-6: saving a draft accepts any numeric score in `[0, pointsMax]` up to 4 decimals,
+ * even when a criterion exceeds its scaled `max_i` or misses the finalize step unit `u`.
  */
+export function gradingDraftSaveSchema(detail: GradingItemDetailResponse) {
+  const rubric = detail.rubric ?? [];
+  const pointsMax = detail.pointsMax ?? 0;
+  return z
+    .object({
+      criteria: z.array(z.string()),
+      totalPoints: z.string(),
+      comment: z.string(),
+    })
+    .superRefine((values, ctx) => {
+      rubric.forEach((_criterion, index) => {
+        const issue = checkScoreInput(values.criteria[index] ?? "", pointsMax, false);
+        if (issue) {
+          ctx.addIssue({ code: "custom", path: ["criteria", index], message: issue });
+        }
+      });
+      const totalIssue = checkScoreInput(values.totalPoints, pointsMax, false);
+      if (totalIssue) {
+        ctx.addIssue({ code: "custom", path: ["totalPoints"], message: totalIssue });
+      }
+      if (values.comment.length > COMMENT_MAX) {
+        ctx.addIssue({ code: "custom", path: ["comment"], message: "commentMax" });
+      }
+    });
+}
+
 export function findFinalizeIssues(
   detail: GradingItemDetailResponse,
   values: GradingItemFormValues,
@@ -129,14 +197,15 @@ export function findFinalizeIssues(
   const issues: FinalizeValidationIssue[] = [];
   const rubric = detail.rubric ?? [];
   const pointsMax = detail.pointsMax ?? 0;
+  const unit = scoreUnitOf(pointsMax);
 
   let allCriteriaValid = true;
   const parsedCriteria: number[] = [];
 
   rubric.forEach((criterion, index) => {
-    const max = criterion.points ?? pointsMax;
+    const max = criterionMaxOf(criterion, pointsMax);
     const raw = values.criteria[index] ?? "";
-    const issue = checkScoreInput(raw, max, true);
+    const issue = checkScoreInput(raw, max, true, unit);
     if (issue) {
       allCriteriaValid = false;
       issues.push({ field: `criteria.${index}`, code: issue, max });
@@ -151,7 +220,7 @@ export function findFinalizeIssues(
   } else if (rubric.length > 0 && allCriteriaValid) {
     const criteriaSum = sumScores(parsedCriteria);
     const total = parseScore(values.totalPoints);
-    if (Math.abs(criteriaSum - total) > 0.001) {
+    if (Math.abs(criteriaSum - total) > 0.00005) {
       issues.push({ field: "totalPoints", code: "criteriaSumMismatch" });
     }
   }
@@ -163,7 +232,6 @@ export function findFinalizeIssues(
   return issues;
 }
 
-/** Compute displayed running sum from valid criteria string inputs. */
 export function criteriaInputTotal(criteriaInputs: readonly string[] | undefined): number {
   return sumScores(
     (criteriaInputs ?? []).map((raw) => {

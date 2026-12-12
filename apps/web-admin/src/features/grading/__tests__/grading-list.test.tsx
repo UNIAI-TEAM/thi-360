@@ -10,9 +10,11 @@ import { readRememberedListHref } from "@/lib/list-return";
 import {
   ATTEMPT_1_ID,
   EXAM_KIND_CATALOG_FIXTURES,
+  GRADER_2_ID,
   ITEM_1_ID,
   makeCounts,
   makeQueueItem,
+  makeSession,
   renderGradingUi,
 } from "./grading-fixtures";
 
@@ -397,5 +399,69 @@ describe("GradingListView", () => {
     await userEvent.click(screen.getByRole("radio", { name: /Đã chấm/ }));
     expect(window.location.search).toBe("?state=DONE");
     expect(readRememberedListHref("/grading")).toBe("/grading?state=DONE");
+  });
+
+  it("AC-6: câu quá hạn hiện chip Trễ hạn, lọc trễ hạn, banner trễ của tôi, cột AI/Người được giao và giao nhiều câu", async () => {
+    const listQueries: Array<Record<string, unknown>> = [];
+    const assignBodies: Array<Record<string, unknown>> = [];
+    const overdueItem = makeQueueItem({
+      itemId: ITEM_1_ID,
+      state: "WAITING",
+      dueAt: "2026-11-24T01:00:00Z",
+      overdue: true,
+      assignee: { fullName: "Trần Thị Hương", email: "huong@thi360.test" },
+      ai: { state: "READY", points: 6.5, confidence: "LOW" },
+    });
+
+    fakeApi.get("/api/v1/admin/grading/items", (call) => {
+      const q = ((call.options?.params as { query?: Record<string, unknown> })?.query ?? {});
+      listQueries.push(q);
+      return ok({ items: [overdueItem], page: 0, size: 20, totalItems: 1, totalPages: 1 });
+    });
+    fakeApi.get(
+      "/api/v1/admin/grading/items/counts",
+      ok(makeCounts({ waiting: 1, inProgress: 0, done: 0, total: 1, overdue: 1, myOverdue: 1 })),
+    );
+    fakeApi.get(
+      "/api/v1/admin/grading/graders",
+      ok([{ userId: GRADER_2_ID, fullName: "Nguyễn Minh Anh", email: "minhanh@thi360.test" }]),
+    );
+    fakeApi.put("/api/v1/admin/grading/assignments", (call) => {
+      assignBodies.push((call.options?.body ?? {}) as Record<string, unknown>);
+      return ok({ results: [{ itemId: ITEM_1_ID, outcome: "ASSIGNED" }] });
+    });
+
+    const user = userEvent.setup();
+    renderGradingUi(<GradingListView />, {
+      session: makeSession({ permissions: ["GRADING.VIEW", "GRADING.MODIFY", "GRADING.MANAGE"] }),
+    });
+
+    const table = await screen.findByRole("table", { name: "Danh sách câu tự luận cần chấm" });
+    expect(await within(table).findByText("Trễ hạn")).toBeInTheDocument();
+    expect(within(table).getByText("Trần Thị Hương")).toBeInTheDocument();
+    expect(within(table).getByText("huong@thi360.test")).toBeInTheDocument();
+    expect(within(table).getByText("AI không chắc")).toBeInTheDocument();
+    expect(screen.getByTestId("my-overdue-banner")).toHaveTextContent(
+      "Bạn có 1 câu tự luận trễ hạn chấm.",
+    );
+
+    // Lọc trễ hạn gửi overdue=true
+    await user.click(screen.getByRole("checkbox", { name: /Trễ hạn/ }));
+    await waitFor(() => {
+      expect(window.location.search).toContain("overdue=true");
+      expect(listQueries.some((q) => q.overdue === true)).toBe(true);
+    });
+
+    // Chọn dòng và bấm Giao (tối đa 100)
+    await user.click(within(table).getByRole("checkbox", { name: /Chọn câu #ABCDEF12/ }));
+    await user.click(screen.getByRole("button", { name: "Giao" }));
+    const dialog = await screen.findByRole("dialog", { name: "Phân công người chấm" });
+    await user.click(within(dialog).getByRole("combobox", { name: "Chọn người chấm" }));
+    await user.click(await screen.findByRole("option", { name: /Nguyễn Minh Anh/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Xác nhận giao" }));
+
+    await waitFor(() =>
+      expect(assignBodies).toEqual([{ itemIds: [ITEM_1_ID], assigneeId: GRADER_2_ID }]),
+    );
   });
 });

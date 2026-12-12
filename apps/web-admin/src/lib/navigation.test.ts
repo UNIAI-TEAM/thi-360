@@ -226,12 +226,24 @@ describe("mục nội dung theo quyền (B8: bỏ cờ dữ liệu mẫu)", () =
     expect(resolveBreadcrumb(NAVIGATION, "/grading/item-001")?.item.id).toBe("grading");
   });
 
-  it("mọi mục Nội dung (bao gồm /grading) chỉ hiện khi có quyền xem tương ứng, không mở bằng cờ mock", () => {
+  it("mọi mục Nội dung hiện theo đúng quyền xem, riêng /grading chấp nhận VIEW, MODIFY hoặc MANAGE (AC-4)", () => {
     expect(contentIds(["CATALOG.VIEW"])).toEqual(["catalog"]);
     expect(contentIds(["QUESTION.VIEW", "EXAM.VIEW", "GRADING.VIEW"])).toEqual(["questions", "exams", "grading"]);
     expect(contentIds(["EXAM.VIEW"])).toEqual(["exams"]);
     expect(contentIds(["GRADING.VIEW"])).toEqual(["grading"]);
-    expect(contentIds(["GRADING.MODIFY"])).toBeUndefined();
+    expect(contentIds(["GRADING.MODIFY"])).toEqual(["grading"]);
+    expect(contentIds(["GRADING.MANAGE"])).toEqual(["grading"]);
+
+    // Vai trò Người chấm (GRADING.VIEW + GRADING.MODIFY): sidebar chỉ có Bảng điều khiển và Chấm tự luận.
+    const graderGroups = filterNavigation(NAVIGATION, new Set(["GRADING.VIEW", "GRADING.MODIFY"]));
+    expect(ids(graderGroups)).toEqual([
+      ["overview", ["dashboard"]],
+      ["content", ["grading"]],
+    ]);
+
+    // Breadcrumb khớp các tab con /grading/stats và /grading/settings.
+    expect(resolveBreadcrumb(NAVIGATION, "/grading/stats")?.item.id).toBe("grading");
+    expect(resolveBreadcrumb(NAVIGATION, "/grading/settings")?.item.id).toBe("grading");
   });
 });
 
@@ -275,8 +287,10 @@ describe("menu của đợt 3 (FA-1 & FA-4)", () => {
     expect(idsOf(filterNavigation(NAVIGATION, withoutAttemptView), "operations")).toBeUndefined();
     expect(shortcutItems(NAVIGATION, withoutAttemptView).map((item) => item.id)).not.toContain("attempts");
 
-    // Mục Chấm tự luận chỉ hiện theo GRADING.VIEW.
+    // Mục Chấm tự luận hiện theo bất kỳ quyền GRADING.VIEW / GRADING.MODIFY / GRADING.MANAGE.
     expect(idsOf(filterNavigation(NAVIGATION, new Set(["GRADING.VIEW"])), "content")).toEqual(["grading"]);
+    expect(idsOf(filterNavigation(NAVIGATION, new Set(["GRADING.MODIFY"])), "content")).toEqual(["grading"]);
+    expect(idsOf(filterNavigation(NAVIGATION, new Set(["GRADING.MANAGE"])), "content")).toEqual(["grading"]);
     expect(idsOf(filterNavigation(NAVIGATION, new Set(["ATTEMPT.VIEW"])), "content")).toBeUndefined();
 
     // Lượt thi không nằm trong nhóm Người dùng và breadcrumb khớp /attempts/[id].

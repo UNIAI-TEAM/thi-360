@@ -202,6 +202,16 @@ export async function updateExamInfo(id: string, request: UpdateExamInfoRequest)
   return mapExamDetail(data);
 }
 
+export async function updateExamAiEssayDraft(id: string, enabled: boolean): Promise<{ enabled: boolean }> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.PATCH("/api/v1/admin/exams/{id}/ai-essay-draft", {
+    params: { path: { id } },
+    body: { enabled },
+  });
+  if (!response.ok || !data) throw toExamsApiError(response.status, error);
+  return { enabled: data.enabled };
+}
+
 export async function applyExamTemplate(id: string, request: ApplyExamTemplateRequest): Promise<ExamDetail> {
   const client = createBrowserApiClient();
   const { data, error, response } = await client.POST("/api/v1/admin/exams/{id}/structure/template", {

@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import enMessages from "@/messages/en.json";
 import viMessages from "@/messages/vi.json";
 import { renderWithProviders } from "@/test/render";
 import {
@@ -10,6 +11,9 @@ import {
 import {
   KNOWN_OBJECT_CODES,
   KNOWN_PERMISSION_CODES,
+  KNOWN_SYSTEM_ROLE_CODES,
+  resolvePermissionName,
+  resolveRoleName,
   type RbacTranslator,
 } from "../messages";
 import type { PermissionResponse } from "../types";
@@ -229,5 +233,89 @@ describe("ObjectPermissionPicker (AC-1)", () => {
   it("danh mục quyền gán được ở màn Phân quyền không chứa AI_CONFIG.MANAGE", () => {
     expect(KNOWN_PERMISSION_CODES).not.toContain("AI_CONFIG.MANAGE");
     expect(KNOWN_OBJECT_CODES).not.toContain("AI_CONFIG");
+  });
+
+  it("AC-8: hiện đúng nhãn GRADING.MANAGE và vai trò Người chấm bằng vi và en", () => {
+    const enRbacT: RbacTranslator = (key) => {
+      const parts = key.split(".");
+      let cursor: unknown = enMessages.rbac;
+      for (const part of parts) {
+        if (cursor && typeof cursor === "object" && part in cursor) {
+          cursor = (cursor as Record<string, unknown>)[part];
+        } else {
+          return key;
+        }
+      }
+      return typeof cursor === "string" ? cursor : key;
+    };
+
+    expect(KNOWN_PERMISSION_CODES).toContain("GRADING.MANAGE");
+    expect(KNOWN_SYSTEM_ROLE_CODES).toContain("GRADER");
+
+    const gradingPermissions: PermissionResponse[] = [
+      {
+        id: "g1",
+        code: "GRADING.VIEW",
+        bitIndex: 23,
+        groupCode: "GRADING",
+        groupName: "Chấm tự luận",
+        name: "Xem hàng chờ chấm",
+        scope: "MANAGE",
+        roleCount: 3,
+        userCount: 4,
+      },
+      {
+        id: "g2",
+        code: "GRADING.MODIFY",
+        bitIndex: 24,
+        groupCode: "GRADING",
+        groupName: "Chấm tự luận",
+        name: "Chấm bài tự luận",
+        scope: "MANAGE",
+        roleCount: 3,
+        userCount: 4,
+      },
+      {
+        id: "g3",
+        code: "GRADING.MANAGE",
+        bitIndex: 32,
+        groupCode: "GRADING",
+        groupName: "Chấm tự luận",
+        name: "Quản lý chấm tự luận",
+        scope: "MANAGE",
+        roleCount: 2,
+        userCount: 2,
+      },
+    ];
+
+    const viGroups = groupPermissionsByObject(gradingPermissions, VI_RBAC_T);
+    const { unmount } = renderWithProviders(
+      <ObjectPermissionPicker
+        groups={viGroups}
+        selectedCodes={["GRADING.VIEW", "GRADING.MANAGE"]}
+        onChange={vi.fn()}
+      />,
+      { locale: "vi", messages: viMessages },
+    );
+    expect(screen.getByText("Chấm tự luận")).toBeInTheDocument();
+    expect(screen.getByText("Quản lý chấm tự luận")).toBeInTheDocument();
+    expect(resolveRoleName(VI_RBAC_T, "GRADER", "Người chấm", true)).toBe("Người chấm");
+    expect(resolveRoleName(VI_RBAC_T, "grader", "Người chấm", true)).toBe("Người chấm");
+    unmount();
+
+    const enGroups = groupPermissionsByObject(gradingPermissions, enRbacT);
+    renderWithProviders(
+      <ObjectPermissionPicker
+        groups={enGroups}
+        selectedCodes={["GRADING.VIEW", "GRADING.MANAGE"]}
+        onChange={vi.fn()}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+    expect(screen.getByText("Essay grading")).toBeInTheDocument();
+    expect(screen.getByText("Manage essay grading")).toBeInTheDocument();
+    expect(resolvePermissionName(enRbacT, "GRADING.MANAGE")).toBe("Manage essay grading");
+    expect(resolveRoleName(enRbacT, "GRADER", "Người chấm", true)).toBe("Grader");
+    expect(resolveRoleName(enRbacT, "grader", "Người chấm", true)).toBe("Grader");
   });
 });

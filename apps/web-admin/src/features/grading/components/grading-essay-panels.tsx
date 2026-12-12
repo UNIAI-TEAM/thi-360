@@ -9,9 +9,9 @@ import { useEffect, useId, useRef, type Ref } from "react";
 import { useFormContext, useFormState, useWatch } from "react-hook-form";
 import { formatDisplayScore } from "@/features/exams/display-number";
 import { criteriaInputTotal, type GradingItemFormValues } from "../grading-form";
-import { COMMENT_MAX } from "../scoring";
+import { checkScoreInput, COMMENT_MAX, criterionMaxOf, scoreUnitOf } from "../scoring";
 import { GRADING_STATUS_TONE } from "../status";
-import type { EssayGradeView, GradingItemDetailResponse } from "../types";
+import type { EssayGradeView, GradingItemDetailResponse, GradingRubricCriterionView } from "../types";
 
 /**
  * Left column of `/grading/[itemId]`:
@@ -204,7 +204,7 @@ export function ClaimActionCard({
                     <span data-exam-content>{criterion.description}</span>
                   </span>
                   <span className="shrink-0 text-text-muted tabular-nums">
-                    {formatDisplayScore(format, criterion.points ?? 0)}
+                    / {formatDisplayScore(format, criterionMaxOf(criterion, detail.pointsMax ?? 0))}
                   </span>
                 </li>
               ))}
@@ -283,6 +283,7 @@ export function ReadOnlyGradingCard({
           <dl className="m-0 flex flex-col divide-y divide-border border-t border-border pt-3">
             {rubric.map((criterion, index) => {
               const saved = active?.criteria?.find((entry) => entry.id === criterion.id);
+              const criterionMax = criterionMaxOf(criterion, detail.pointsMax ?? 0);
               return (
                 <div
                   key={criterion.id ?? index}
@@ -293,8 +294,8 @@ export function ReadOnlyGradingCard({
                   </dt>
                   <dd className="m-0 shrink-0 text-body font-medium text-text-muted tabular-nums">
                     {saved?.points != null
-                      ? `${formatDisplayScore(format, saved.points)} / ${formatDisplayScore(format, criterion.points ?? 0)}`
-                      : `— / ${formatDisplayScore(format, criterion.points ?? 0)}`}
+                      ? `${formatDisplayScore(format, saved.points)} / ${formatDisplayScore(format, criterionMax)}`
+                      : `— / ${formatDisplayScore(format, criterionMax)}`}
                   </dd>
                 </div>
               );
@@ -358,11 +359,13 @@ export function ActiveDraftGradingForm({
 
   const rubric = detail.rubric ?? [];
   const pointsMax = detail.pointsMax ?? 0;
+  const unit = scoreUnitOf(pointsMax);
 
   const translateError = (key: string | undefined, max?: number) => {
     if (!key) return undefined;
     return validationT(key, {
       max: formatDisplayScore(format, max ?? pointsMax),
+      step: formatDisplayScore(format, unit),
       limit: format.number(COMMENT_MAX),
       sum: formatDisplayScore(format, criteriaInputTotal(watchedCriteria)),
     });
@@ -386,11 +389,18 @@ export function ActiveDraftGradingForm({
           <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
             <legend className="sr-only">{t("rubric.legend")}</legend>
             {rubric.map((criterion, index) => {
-              const criterionMax = criterion.points ?? pointsMax;
+              const criterionMax = criterionMaxOf(criterion, pointsMax);
               const reg = register(`criteria.${index}`);
               const inputId = `${fieldIdPrefix}-c-${index}`;
               const hintId = `${inputId}-hint`;
-              const errorMsg = translateError(errors.criteria?.[index]?.message, criterionMax);
+              const liveIssue = checkScoreInput(
+                watchedCriteria?.[index] ?? "",
+                criterionMax,
+                false,
+                unit,
+              );
+              const errorCode = errors.criteria?.[index]?.message ?? liveIssue ?? undefined;
+              const errorMsg = translateError(errorCode, criterionMax);
               const errorId = `${inputId}-error`;
               const describedBy = [errorMsg ? errorId : null, hintId].filter(Boolean).join(" ");
               return (
@@ -656,7 +666,7 @@ export function FinalizedGradingCard({
                   <dd className="m-0 shrink-0 font-semibold whitespace-nowrap text-text tabular-nums">
                     {t("rubric.subtotalValue", {
                       score: formatDisplayScore(format, saved?.points ?? 0),
-                      max: formatDisplayScore(format, criterion.points ?? 0),
+                      max: formatDisplayScore(format, criterionMaxOf(criterion, pointsMax)),
                     })}
                   </dd>
                 </div>
@@ -718,9 +728,11 @@ export function FinalizedGradingCard({
 export function GradingHistoryCard({
   history,
   pointsMax,
+  rubric = [],
 }: {
   history: readonly EssayGradeView[];
   pointsMax: number;
+  rubric?: readonly GradingRubricCriterionView[];
 }) {
   const t = useTranslations("grading.detail.history");
   const format = useFormatter();
@@ -737,7 +749,7 @@ export function GradingHistoryCard({
         </h2>
         <ul className="m-0 flex list-none flex-col divide-y divide-border p-0">
           {history.map((entry, index) => (
-            <li key={entry.id ?? index} className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0">
+            <li key={entry.id ?? index} className="flex flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-2">
                   <StatusChip
@@ -759,6 +771,40 @@ export function GradingHistoryCard({
                     : "—"}
                 </span>
               </div>
+              {entry.criteria && entry.criteria.length > 0 && (
+                <dl className="m-0 flex flex-col gap-1 rounded-md bg-subtle/60 px-2.5 py-2 text-caption">
+                  {entry.criteria.map((criterion, cIdx) => {
+                    const matched = rubric.find((r) => r.id && r.id === criterion.id);
+                    const criterionMax =
+                      criterion.max ??
+                      (matched ? criterionMaxOf(matched, pointsMax) : undefined);
+                    return (
+                      <div
+                        key={criterion.id ?? cIdx}
+                        className="flex items-start justify-between gap-2"
+                      >
+                        <dt className="text-text-secondary">
+                          {cIdx + 1}.{" "}
+                          {matched?.description ? (
+                            <span data-exam-content>{matched.description}</span>
+                          ) : (
+                            t("criterionFallback", { index: cIdx + 1 })
+                          )}
+                        </dt>
+                        <dd className="m-0 shrink-0 font-medium whitespace-nowrap text-text tabular-nums">
+                          {criterion.points != null
+                            ? criterionMax != null
+                              ? `${formatDisplayScore(format, criterion.points)} / ${formatDisplayScore(format, criterionMax)}`
+                              : formatDisplayScore(format, criterion.points)
+                            : criterionMax != null
+                              ? `— / ${formatDisplayScore(format, criterionMax)}`
+                              : "—"}
+                        </dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              )}
               {entry.finalizedAt && (
                 <p className="text-caption text-text-muted tabular-nums">
                   {t("finalizedAt", {

@@ -1,7 +1,6 @@
 "use client";
 
-import { ScoreCorrectionPanel } from "./score-correction-panel";
-import type { ColumnDef } from "@tanstack/react-table";
+import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import {
   Button,
   Card,
@@ -21,47 +20,60 @@ import {
   type TableCards,
 } from "@thi360/ui";
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
-import { ClipboardCheck, Eye, PenLine, TriangleAlert, WifiOff } from "lucide-react";
+import {
+  AlertTriangle,
+  ClipboardCheck,
+  Eye,
+  PenLine,
+  TriangleAlert,
+  UserPlus,
+  WifiOff,
+} from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDisplayScore } from "@/features/exams/display-number";
+import { usePermissions, useSession } from "@/features/session/session-provider";
 import { defaultGradingApiDeps, resolveGradingErrorMessage, type GradingApiDeps } from "../api";
+import { canManageGrading, isPlatformAdminSession } from "../grading-tabs";
 import { useGradingCounts, useGradingExamKinds, useGradingItems } from "../queries";
 import { GRADING_STATUS_TONE, gradingItemHref, shortAttemptCode } from "../status";
 import type { GradingQueueItemView, GradingQueueState } from "../types";
+import { AssignGradingDialog, MAX_BULK_ASSIGN_ITEMS } from "./assign-grading-dialog";
 import { GradingFiltersBar, resolveExamKindLabel } from "./grading-filters";
 import {
-  DEFAULT_GRADING_FILTERS,
   GRADING_PAGE_SIZES,
   hasActiveGradingFilters,
+  RESET_GRADING_FILTERS_PATCH,
   toGradingCountsQuery,
   toListGradingQuery,
   useGradingFiltersUrlState,
 } from "./grading-filters-state";
+import { useIsInsideGradingLayout } from "./grading-layout-view";
+import { ScoreCorrectionPanel } from "./score-correction-panel";
 
-/**
- * Hide secondary columns on narrower desktop containers (DESIGN.md 5.9).
- * Under 640px, `Table` automatically renders `ListCard`.
- */
 const DROP_LOW_PRIORITY_COLUMNS = [
   "@container",
-  "@max-[70rem]:[&_:is(th,td):has([data-col=grader])]:hidden",
-  "@max-[58rem]:[&_:is(th,td):has([data-col=kind])]:hidden",
+  "@max-[76rem]:[&_:is(th,td):has([data-col=grader])]:hidden",
+  "@max-[68rem]:[&_:is(th,td):has([data-col=kind])]:hidden",
+  "@max-[58rem]:[&_:is(th,td):has([data-col=submitted])]:hidden",
 ].join(" ");
 
 export interface GradingListViewProps {
   deps?: Partial<GradingApiDeps>;
 }
 
-/** Anonymous essay grading queue (`/grading`, LT §9.2, BS §11). */
 export function GradingListView({ deps }: GradingListViewProps) {
   const t = useTranslations("grading");
   const tErrors = useTranslations("grading.errors");
   const format = useFormatter();
   const uiLocale = normalizeUiLocale(useLocale());
   const router = useRouter();
+  const insideLayout = useIsInsideGradingLayout();
+  const sessionState = useSession();
+  const { permissions } = usePermissions();
+  const canManage = canManageGrading(permissions, isPlatformAdminSession(sessionState));
   const api = useMemo(() => ({ ...defaultGradingApiDeps, ...deps }), [deps]);
 
   const [filters, setFilters] = useGradingFiltersUrlState();
@@ -74,6 +86,8 @@ export function GradingListView({ deps }: GradingListViewProps) {
 
   const [announcement, setAnnouncement] = useState("");
   const [announcedKey, setAnnouncedKey] = useState<string | null>(null);
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const isOffline =
@@ -87,6 +101,12 @@ export function GradingListView({ deps }: GradingListViewProps) {
   const totalItems = isOffline ? 0 : (listQuery.data?.totalItems ?? 0);
   const totalPages = Math.max(1, listQuery.data?.totalPages ?? 1);
   const hasFilters = hasActiveGradingFilters(filters);
+  const myOverdue = countsQuery.data?.myOverdue ?? 0;
+
+  const selectedItemIds = useMemo(
+    () => Object.entries(rowSelection).filter(([, checked]) => checked).map(([id]) => id),
+    [rowSelection],
+  );
 
   const pageOutOfRange =
     listQuery.isSuccess && !listQuery.isPlaceholderData && totalItems > 0 && filters.page > totalPages;
@@ -100,6 +120,10 @@ export function GradingListView({ deps }: GradingListViewProps) {
     kind: listParams.kind,
     from: listParams.from,
     to: listParams.to,
+    assignee: listParams.assignee,
+    overdue: listParams.overdue,
+    ai: listParams.ai,
+    sort: listParams.sort,
   });
   if (listQuery.isSuccess && !listQuery.isPlaceholderData && announcedKey !== filterKey) {
     setAnnouncedKey(filterKey);
@@ -165,14 +189,29 @@ export function GradingListView({ deps }: GradingListViewProps) {
       },
       {
         id: "submittedAt",
-        header: t("list.table.submittedAt"),
+        header: () => <span data-col="submitted">{t("list.table.submittedAt")}</span>,
         cell: ({ row }) => (
-          <span className="text-caption whitespace-nowrap text-text tabular-nums">
+          <span data-col="submitted" className="text-caption whitespace-nowrap text-text tabular-nums">
             {row.original.submittedAt
               ? formatDateTime(row.original.submittedAt, { fallback: "—" })
               : "—"}
           </span>
         ),
+      },
+      {
+        id: "dueAt",
+        header: t("list.table.dueAt"),
+        cell: ({ row }) => <DueCell item={row.original} />,
+      },
+      {
+        id: "ai",
+        header: t("list.table.ai"),
+        cell: ({ row }) => <AiSummaryCell item={row.original} />,
+      },
+      {
+        id: "assignee",
+        header: t("list.table.assignee"),
+        cell: ({ row }) => <AssigneeCell item={row.original} />,
       },
       {
         id: "score",
@@ -255,6 +294,9 @@ export function GradingListView({ deps }: GradingListViewProps) {
                     {kindLabel(item.examKindCode)}
                   </span>
                 )}
+                {item.overdue && (
+                  <StatusChip tone="warning">{t("list.overdue")}</StatusChip>
+                )}
                 {item.regrading && (
                   <StatusChip tone="warning">{t("list.regrading")}</StatusChip>
                 )}
@@ -270,6 +312,16 @@ export function GradingListView({ deps }: GradingListViewProps) {
                   ? formatDateTime(item.submittedAt, { fallback: "—" })
                   : "—",
               },
+              ...(item.dueAt
+                ? [
+                    {
+                      label: t("list.table.dueAt"),
+                      value: formatDateTime(item.dueAt, { fallback: "—" }),
+                    },
+                  ]
+                : []),
+              { label: t("list.table.ai"), value: <AiSummaryCell item={item} /> },
+              { label: t("list.table.assignee"), value: <AssigneeCell item={item} /> },
               { label: t("list.table.score"), value: <ScoreText item={item} /> },
               {
                 label: t("list.table.grader"),
@@ -289,7 +341,30 @@ export function GradingListView({ deps }: GradingListViewProps) {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title={t("list.title")} description={t("list.description")} />
+      {!insideLayout && (
+        <PageHeader title={t("list.title")} description={t("list.description")} />
+      )}
+
+      {myOverdue > 0 && (
+        <div
+          role="status"
+          data-testid="my-overdue-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning-bg px-4 py-3 text-body text-text"
+        >
+          <span className="flex items-center gap-2 font-medium text-warning">
+            <AlertTriangle aria-hidden className="size-4 shrink-0" />
+            <span>{t("list.myOverdueBanner", { count: myOverdue })}</span>
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setFilters({ assignee: "me", overdue: true, sort: "due" })}
+          >
+            {t("list.viewMyOverdue")}
+          </Button>
+        </div>
+      )}
 
       {process.env.NEXT_PUBLIC_SCORE_CORRECTIONS_ENABLED === "true" && <ScoreCorrectionPanel />}
 
@@ -298,7 +373,9 @@ export function GradingListView({ deps }: GradingListViewProps) {
         onChange={setFilters}
         examKinds={examKindsQuery.data}
         counts={countsQuery.data}
+        canManage={canManage}
         searchInputRef={searchInputRef}
+        deps={api}
       />
 
       <Card padding="none" className="overflow-hidden">
@@ -316,8 +393,48 @@ export function GradingListView({ deps }: GradingListViewProps) {
                       strong: (chunks) => <strong className="font-semibold">{chunks}</strong>,
                     })}
           </p>
-          <p className="text-caption text-text-muted">{t("list.hint")}</p>
+          <p className="text-caption text-text-muted">
+            {filters.sort === "due" ? t("list.hintDue") : t("list.hint")}
+          </p>
         </div>
+
+        {canManage && selectedItemIds.length > 0 && (
+          <div
+            role="region"
+            aria-label={t("assign.bulkBarAria")}
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-primary-50/60 px-4 py-2.5"
+          >
+            <div className="flex flex-wrap items-center gap-2 text-body">
+              <strong className="font-semibold text-primary-text tabular-nums">
+                {t("assign.selectedCount", { count: selectedItemIds.length })}
+              </strong>
+              {selectedItemIds.length > MAX_BULK_ASSIGN_ITEMS && (
+                <span className="text-caption text-danger">
+                  {t("assign.limitExceeded", { max: MAX_BULK_ASSIGN_ITEMS })}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setRowSelection({})}
+              >
+                {t("assign.clearSelection")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={selectedItemIds.length > MAX_BULK_ASSIGN_ITEMS}
+                onClick={() => setAssignDialogOpen(true)}
+              >
+                <UserPlus />
+                <span>{t("assign.bulkAction")}</span>
+              </Button>
+            </div>
+          </div>
+        )}
 
         <div className={DROP_LOW_PRIORITY_COLUMNS}>
           <Table
@@ -327,6 +444,20 @@ export function GradingListView({ deps }: GradingListViewProps) {
             data={items}
             getRowId={(row) => row.itemId ?? `${row.attemptId}-${row.displayNo}`}
             rowHref={(row) => (row.itemId ? gradingItemHref(row.itemId) : undefined)}
+            selection={
+              canManage
+                ? {
+                    state: rowSelection,
+                    onChange: setRowSelection,
+                    selectAllLabel: t("assign.selectAll"),
+                    rowLabel: (_index, row) =>
+                      t("assign.selectRow", {
+                        code: shortAttemptCode(row.attemptId),
+                        number: row.displayNo ?? 0,
+                      }),
+                  }
+                : undefined
+            }
             loading={listQuery.isLoading && !isOffline}
             loadingRows={filters.size}
             refreshing={listQuery.isPlaceholderData && !isOffline}
@@ -385,7 +516,7 @@ export function GradingListView({ deps }: GradingListViewProps) {
                     <Button
                       variant="secondary"
                       onClick={() =>
-                        setFilters({ ...DEFAULT_GRADING_FILTERS, size: filters.size })
+                        setFilters({ ...RESET_GRADING_FILTERS_PATCH, size: filters.size })
                       }
                     >
                       {t("filters.clearAll")}
@@ -423,6 +554,78 @@ export function GradingListView({ deps }: GradingListViewProps) {
           </div>
         )}
       </Card>
+
+      {canManage && (
+        <AssignGradingDialog
+          open={assignDialogOpen}
+          onOpenChange={setAssignDialogOpen}
+          itemIds={selectedItemIds}
+          onCompleted={() => setRowSelection({})}
+          deps={api}
+        />
+      )}
+    </div>
+  );
+}
+
+function DueCell({ item }: { item: GradingQueueItemView }) {
+  const t = useTranslations("grading.list");
+  if (!item.dueAt && !item.overdue) {
+    return <span className="text-caption text-text-muted">—</span>;
+  }
+  return (
+    <div className="flex flex-col items-start gap-1">
+      {item.dueAt && (
+        <span className="text-caption whitespace-nowrap text-text tabular-nums">
+          {formatDateTime(item.dueAt, { fallback: "—" })}
+        </span>
+      )}
+      {item.overdue && <StatusChip tone="warning">{t("overdue")}</StatusChip>}
+    </div>
+  );
+}
+
+function AiSummaryCell({ item }: { item: GradingQueueItemView }) {
+  const t = useTranslations("grading.list.ai");
+  const format = useFormatter();
+  const ai = item.ai;
+  if (!ai || !ai.state || ai.state === "NONE") {
+    return <span className="text-caption text-text-muted">—</span>;
+  }
+  if (ai.state === "GENERATING") {
+    return <StatusChip tone="info">{t("generating")}</StatusChip>;
+  }
+  if (ai.state === "FAILED") {
+    return <StatusChip tone="danger">{t("failed")}</StatusChip>;
+  }
+  if (ai.state === "READY") {
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <span className="text-caption font-semibold whitespace-nowrap text-text tabular-nums">
+          {ai.points != null
+            ? `${formatDisplayScore(format, ai.points)} / ${formatDisplayScore(format, item.pointsMax ?? 0)}`
+            : "—"}
+        </span>
+        {ai.confidence === "LOW" && <StatusChip tone="warning">{t("uncertain")}</StatusChip>}
+      </div>
+    );
+  }
+  return <span className="text-caption text-text-muted">—</span>;
+}
+
+function AssigneeCell({ item }: { item: GradingQueueItemView }) {
+  const t = useTranslations("grading.list");
+  if (!item.assignee?.fullName && !item.assignee?.email) {
+    return <span className="text-caption text-text-muted">{t("unassigned")}</span>;
+  }
+  return (
+    <div className="flex min-w-28 flex-col">
+      {item.assignee.fullName && (
+        <span className="text-body font-medium text-text">{item.assignee.fullName}</span>
+      )}
+      {item.assignee.email && (
+        <span className="text-caption text-text-muted">{item.assignee.email}</span>
+      )}
     </div>
   );
 }

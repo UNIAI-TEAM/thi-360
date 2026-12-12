@@ -169,7 +169,8 @@
         "ANALYSIS": "Analysis",
         "IMAGE_DESCRIPTION": "Image description",
         "AUDIO_TRANSCRIPT": "Audio transcription",
-        "CONNECTION_TEST": "Connection test"
+        "CONNECTION_TEST": "Connection test",
+        "ESSAY_DRAFT": "Essay draft grading"
       },
       "unknownToken": "unknown",
       "unknownCallsNote": "{count, number} calls with unknown tokens",
@@ -2773,7 +2774,8 @@
       "CLASS": "Classes",
       "PERMISSION": "Permissions",
       "ROLE": "Roles",
-      "USER": "Accounts"
+      "USER": "Accounts",
+      "GRADING": "Essay grading"
     },
     "permissionUsers": {
       "assignMany": "Assign this permission to users",
@@ -2886,6 +2888,18 @@
         "description": "Account list, details, classes, assigned roles and effective permissions",
         "name": "View",
         "shortName": "View accounts"
+      },
+      "GRADING_VIEW": {
+        "name": "View grading queue",
+        "shortName": "View grading queue"
+      },
+      "GRADING_MODIFY": {
+        "name": "Grade essays",
+        "shortName": "Grade essays"
+      },
+      "GRADING_MANAGE": {
+        "name": "Manage essay grading",
+        "shortName": "Manage essay grading"
       }
     },
     "permissionsTab": {
@@ -3035,7 +3049,8 @@
       "CONTENT_ADMIN": "Content administrator",
       "OPERATIONS": "Operations / Support",
       "STUDENT": "Student",
-      "SYSTEM_ADMIN": "System administrator"
+      "SYSTEM_ADMIN": "System administrator",
+      "GRADER": "Grader"
     },
     "tabs": {
       "ariaLabel": "Permission management tabs",
@@ -5245,7 +5260,15 @@
       "loadErrorTitle": "Could not load the catalog and structure templates",
       "loadErrorDescription": "Check your connection and try again.",
       "retry": "Try again",
-      "saveAndReturnReview": "Save and return to check"
+      "saveAndReturnReview": "Save and return to check",
+      "aiEssayDraft": {
+        "label": "AI essay draft grading",
+        "description": "AI scores essay items preliminarily right after submission. Official scores are finalized by a grader. Has no effect on exams without essay questions.",
+        "enabledToast": "Enabled AI essay draft grading for this exam.",
+        "disabledToast": "Disabled AI essay draft grading for this exam.",
+        "forbiddenError": "You do not have permission to change AI settings for this exam.",
+        "saveError": "Could not update AI essay draft setting. Please try again."
+      }
     },
     "reload": {
       "listTitle": "Parts that will be reloaded ({count, number})",
@@ -8809,7 +8832,8 @@
           "FINAL": "Finalized"
         },
         "title": "Grading history",
-        "unknownGrader": "Grader"
+        "unknownGrader": "Grader",
+        "criterionFallback": "Criterion {index}"
       },
       "loading": "Loading essay item",
       "notFoundDescription": "This essay item does not exist or is not eligible for grading.",
@@ -8875,7 +8899,64 @@
         "invalid": "Enter a non-negative number with at most four decimals (for example 1.5).",
         "required": "Enter a score before finalizing.",
         "summary": "Some score fields need fixing. Moved to the first one.",
-        "tooHigh": "The score cannot exceed {max}."
+        "tooHigh": "The score cannot exceed {max}.",
+        "invalidStep": "Criterion score must be a multiple of {step}."
+      },
+      "aiDraft": {
+        "title": "AI draft grading",
+        "states": {
+          "SKIPPED_EXAM_OFF": "AI is disabled for this exam",
+          "SKIPPED_AI_PAUSED": "AI is paused",
+          "SKIPPED_MEDIA": "AI cannot read this item",
+          "GENERATING": "AI is grading",
+          "FAILED": "Could not grade"
+        },
+        "generatingDescription": "AI is generating a preliminary score for this essay. Please check back shortly.",
+        "failureReason": "Reason: {reason}.",
+        "failures": {
+          "TIMEOUT": "timed out",
+          "PROVIDER_ERROR": "provider error",
+          "INVALID_RESULT": "invalid result format",
+          "SOURCE_UNAVAILABLE": "question data unavailable",
+          "UNKNOWN": "unknown error"
+        },
+        "confidence": {
+          "HIGH": "High confidence",
+          "MEDIUM": "Medium confidence",
+          "LOW": "AI uncertain"
+        },
+        "lowConfidenceWarning": "AI is uncertain about this draft. Please review carefully.",
+        "suggestedScore": "AI suggested score",
+        "criterionFallback": "Criterion {index}",
+        "summaryLabel": "AI overall comment",
+        "publishedAt": "AI graded at: {time}",
+        "useAiAction": "Use AI scores",
+        "claimRequiredHint": "Claim this item before applying AI scores to the draft form.",
+        "runAiAction": "Run AI",
+        "runStarted": "AI draft grading has been queued.",
+        "applied": "Applied AI scores and comment to the draft form."
+      },
+      "assignment": {
+        "title": "Assignment & Deadline",
+        "overdue": "Overdue",
+        "assigneeLabel": "Assigned grader",
+        "unassigned": "Unassigned",
+        "roundLabel": "Grading round",
+        "rounds": {
+          "FIRST": "First grading",
+          "STAFF_REGRADE": "Staff regrade",
+          "APPEAL": "Appeal"
+        },
+        "dueLabel": "Deadline",
+        "assignAction": "Assign",
+        "changeDueAction": "Change deadline",
+        "dueDialogTitle": "Change grading deadline",
+        "dueDialogDescription": "Enter the new grading deadline in Vietnam time.",
+        "dueFieldLabel": "New deadline",
+        "invalidDue": "Enter a valid deadline in dd/mm/yyyy HH:mm format.",
+        "saveDueAction": "Save deadline",
+        "cancel": "Cancel",
+        "dueUpdated": "Grading deadline updated."
       }
     },
     "errors": {
@@ -8898,7 +8979,10 @@
       "NOT_FOUND": "The requested resource was not found.",
       "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
       "VALIDATION_FAILED": "Submitted data is invalid. Please review the form.",
-      "VERSION_CONFLICT": "This grade was updated elsewhere. Latest data has been reloaded."
+      "VERSION_CONFLICT": "This grade was updated elsewhere. Latest data has been reloaded.",
+      "AI_DRAFT_NOT_RUNNABLE": "AI draft grading cannot be started for this item right now.",
+      "GRADER_NOT_ELIGIBLE": "The selected account is not eligible to grade essays.",
+      "GRADING_ASSIGNED_TO_OTHER": "This item is assigned to another grader."
     },
     "filters": {
       "activeLabel": "Active filters",
@@ -8913,7 +8997,23 @@
       "remove": "Remove filter {label}",
       "statusAll": "All",
       "statusLegend": "Status",
-      "to": "To date"
+      "to": "To date",
+      "ai": "AI draft",
+      "aiOptions": {
+        "UNCERTAIN": "AI uncertain",
+        "FAILED": "AI failed"
+      },
+      "assignee": "Assignment",
+      "assigneeByPerson": "By grader",
+      "assigneeByPersonPlaceholder": "Search assigned grader…",
+      "assigneeMe": "Assigned to me",
+      "assigneeNone": "Unassigned",
+      "assigneeSelected": "Selected grader",
+      "overdueOnly": "Overdue",
+      "overdueOnlyCount": "Overdue ({count, number})",
+      "sort": "Sort",
+      "sortDue": "By deadline",
+      "sortSubmitted": "By submission time"
     },
     "list": {
       "actions": {
@@ -8956,15 +9056,166 @@
         "part": "Part",
         "score": "Score",
         "status": "Status",
-        "submittedAt": "Submitted"
+        "submittedAt": "Submitted",
+        "ai": "AI",
+        "assignee": "Assignee",
+        "dueAt": "Deadline"
       },
       "tableAriaLabel": "Essay grading queue",
-      "title": "Essay grading"
+      "title": "Essay grading",
+      "ai": {
+        "failed": "Failed",
+        "generating": "AI grading",
+        "uncertain": "AI uncertain"
+      },
+      "hintDue": "Sorted by nearest deadline",
+      "myOverdueBanner": "You have {count, number} overdue essay items.",
+      "overdue": "Overdue",
+      "unassigned": "Unassigned",
+      "viewMyOverdue": "View my overdue items"
     },
     "status": {
       "DONE": "Graded",
       "IN_PROGRESS": "In progress",
       "WAITING": "Awaiting grading"
+    },
+    "tabs": {
+      "ariaLabel": "Essay grading sections",
+      "queue": "Queue",
+      "stats": "Statistics",
+      "settings": "Settings"
+    },
+    "tabsDescription": {
+      "queue": "Anonymous essay grading queue by question item. Learners are identified only by attempt code.",
+      "stats": "Backlog, grading turnaround time, on-time rate, AI draft metrics, and appeals.",
+      "settings": "Configure the default working days used to calculate essay grading deadlines."
+    },
+    "graderPicker": {
+      "ariaLabel": "Select grader",
+      "placeholder": "Select a grader…",
+      "searchPlaceholder": "Search by name or email…",
+      "searchAriaLabel": "Search graders by name or email",
+      "listAriaLabel": "Eligible graders",
+      "loading": "Loading graders…",
+      "empty": "No matching graders found.",
+      "error": "Could not load graders.",
+      "retry": "Try again",
+      "clear": "Clear selected grader",
+      "selectedFallback": "Selected grader"
+    },
+    "assign": {
+      "bulkAction": "Assign",
+      "bulkBarAria": "Bulk assignment actions",
+      "bulkDescription": "Assign {count, number} selected essay items to a grader (up to {max, number} items at a time).",
+      "bulkTitle": "Assign {count, number} essay items",
+      "cancel": "Cancel",
+      "clearSelection": "Clear selection",
+      "confirm": "Confirm assignment",
+      "dueHint": "Leave empty to keep the current grading deadline.",
+      "dueLabel": "Deadline (optional)",
+      "graderLabel": "Grader",
+      "graderRequired": "Select a grader before assigning.",
+      "invalidDue": "Enter a valid deadline in dd/mm/yyyy HH:mm format.",
+      "limitExceeded": "You can assign at most {max, number} items at once.",
+      "partialSuccess": "Updated {assigned, number} items; skipped {skipped, number} finalized or unavailable items.",
+      "selectAll": "Select all items on this page",
+      "selectRow": "Select item #{code} · Question {number}",
+      "selectedCount": "{count, number} selected",
+      "singleDescription": "Select an eligible grader and an optional new deadline.",
+      "singleTitle": "Assign grader",
+      "unassignAction": "Unassign",
+      "unassignedSuccess": "Unassigned {count, number} items.",
+      "assignedSuccess": "Assigned {count, number} items."
+    },
+    "stats": {
+      "allKinds": "All exam kinds",
+      "loading": "Loading essay grading statistics…",
+      "errorTitle": "Could not load grading statistics",
+      "retry": "Try again",
+      "emptyTitle": "No statistics data yet",
+      "emptyDescription": "No essay grading records match the selected filters.",
+      "durationHoursMinutes": "{hours, number}h {minutes, number}m",
+      "durationHours": "{hours, number}h",
+      "durationMinutes": "{minutes, number}m",
+      "filters": {
+        "from": "From date",
+        "to": "To date",
+        "examKind": "Exam type",
+        "exam": "Exam",
+        "grader": "Grader",
+        "clearAll": "Clear filters"
+      },
+      "examPicker": {
+        "ariaLabel": "Select exam",
+        "placeholder": "Select an exam…",
+        "searchPlaceholder": "Search by exam name or code…",
+        "searchAriaLabel": "Search exams by name or code",
+        "listAriaLabel": "Exams",
+        "loading": "Loading exams…",
+        "empty": "No matching exams found.",
+        "error": "Could not load exams.",
+        "retry": "Try again",
+        "clear": "Clear selected exam",
+        "selectedFallback": "Selected exam"
+      },
+      "backlog": {
+        "title": "Current backlog",
+        "waiting": "Awaiting grading",
+        "inProgress": "In progress",
+        "overdue": "Overdue"
+      },
+      "period": {
+        "title": "Period summary",
+        "finalized": "Finalized",
+        "regraded": "Regraded",
+        "medianDuration": "Median grading time",
+        "p90Duration": "P90 grading time",
+        "onTimeRate": "On-time rate"
+      },
+      "ai": {
+        "title": "AI draft grading",
+        "count": "Items with AI draft",
+        "matchRate": "Matched AI score",
+        "meanAbsDiff": "Mean absolute diff"
+      },
+      "appeals": {
+        "title": "Appeals",
+        "submitted": "Submitted",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "changed": "Score changed",
+        "increased": "Increased",
+        "decreased": "Decreased"
+      },
+      "perGrader": {
+        "title": "By grader",
+        "tableAriaLabel": "Grading statistics by grader",
+        "grader": "Grader",
+        "unknown": "Grader",
+        "finalized": "Finalized",
+        "median": "Median time",
+        "late": "Late finalized",
+        "lateCount": "{count, number} late",
+        "active": "Active claims",
+        "emptyTitle": "No per-grader statistics",
+        "emptyDescription": "No graders have finalized items in the selected period."
+      }
+    },
+    "settings": {
+      "title": "Default essay grading deadline",
+      "description": "Set the default number of working days (Monday to Friday) used for newly created grading deadlines.",
+      "loading": "Loading essay grading settings…",
+      "errorTitle": "Could not load grading settings",
+      "retry": "Try again",
+      "workingDaysLabel": "Default working days",
+      "workingDaysHint": "Enter an integer between {min} and {max}. Applies only to deadlines created after saving.",
+      "workingDaysUnit": "working days",
+      "save": "Save settings",
+      "saved": "Saved essay grading deadline settings.",
+      "validation": {
+        "invalid": "Enter a valid whole number.",
+        "outOfRange": "Working days must be between {min} and {max}."
+      }
     }
   },
   "richText": {
@@ -10753,7 +11004,9 @@
     "filter": "Filter",
     "noEvents": "No matching events.",
     "prevPage": "‹ Previous",
-    "nextPage": "Next ›"
+    "nextPage": "Next ›",
+    "gradeOverdue": "{count} overdue",
+    "gradeOverdueHint": "Overdue essay items need grading"
   },
   "desk": {
     "supportTabsLabel": "Support navigation",
@@ -11610,7 +11863,8 @@
         "close": "Close",
         "features": {
           "EXPLANATION": "Question explanation",
-          "STRENGTH_WEAKNESS": "Practice commentary"
+          "STRENGTH_WEAKNESS": "Practice commentary",
+          "ESSAY_DRAFT": "Essay draft grading"
         },
         "fields": {
           "outcome": "Result",

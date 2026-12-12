@@ -33,7 +33,7 @@ import {
 } from "../api";
 import {
   findFinalizeIssues,
-  gradingDraftSchema,
+  gradingDraftSaveSchema,
   isItemClaimable,
   isItemClaimedByOther,
   isItemFinalized,
@@ -41,14 +41,17 @@ import {
   toFinalizeRequest,
   toItemFormValues,
   toSaveDraftRequest,
+  useAiDraftPrefill,
   type GradingItemFormValues,
 } from "../grading-form";
+import { canManageGrading, canModifyGrading, isPlatformAdminSession } from "../grading-tabs";
 import {
   useClaimGradingItem,
   useFinalizeEssayGrade,
   useGradingExamKinds,
   useGradingItemDetail,
   useReopenEssayGrade,
+  useRunEssayAiDraft,
   useSaveEssayDraft,
 } from "../queries";
 import { formatDisplayScore } from "@/features/exams/display-number";
@@ -59,6 +62,8 @@ import {
 } from "../scoring";
 import { GRADING_STATUS_TONE, shortAttemptCode } from "../status";
 import type { GradingItemDetailResponse, GradingQueueState } from "../types";
+import { GradingAiDraftPanel } from "./grading-ai-panel";
+import { GradingAssignmentCard } from "./grading-assignment-card";
 import {
   ActiveDraftGradingForm,
   ClaimActionCard,
@@ -346,17 +351,22 @@ function ItemGradingRightColumn({
 }) {
   const t = useTranslations("grading.detail");
   const tErrors = useTranslations("grading.errors");
-  const { can } = usePermissions();
+  const { permissions } = usePermissions();
   const sessionState = useSession();
 
   const itemId = detail.itemId ?? "";
-  const canModify = can("GRADING.MODIFY");
+  const platformAdmin = isPlatformAdminSession(sessionState);
+  const canModify = canModifyGrading(permissions, platformAdmin);
+  const canManage = canManageGrading(permissions, platformAdmin);
   const currentUserId = sessionState.status === "ready" ? sessionState.session.id : null;
 
   const claimMutation = useClaimGradingItem(itemId, api);
   const reopenMutation = useReopenEssayGrade(itemId, api);
+  const runAiMutation = useRunEssayAiDraft(itemId, api);
 
   const [claimAlert, setClaimAlert] = useState<string | null>(null);
+  const [runAiError, setRunAiError] = useState<string | null>(null);
+  const [aiPrefillSeq, setAiPrefillSeq] = useState(0);
   const [reopenOpen, setReopenOpen] = useState(false);
   const [reopenError, setReopenError] = useState<string | null>(null);
   const [reloadFocusKey, setReloadFocusKey] = useState<string | null>(null);
@@ -432,6 +442,30 @@ function ItemGradingRightColumn({
     }
   }
 
+  async function handleRunAi() {
+    setRunAiError(null);
+    try {
+      await runAiMutation.mutateAsync();
+      const msg = t("aiDraft.runStarted");
+      announce(msg);
+      notify.success(msg);
+    } catch (error) {
+      const msg = resolveGradingErrorMessage(error, tErrors);
+      setRunAiError(msg);
+      announce(msg);
+      if (gradingErrorCode(error) === "AI_DRAFT_NOT_RUNNABLE" || getErrorStatus(error) === 409) {
+        void onRefetchDetail();
+      }
+    }
+  }
+
+  function handleUseAiDraft() {
+    if (!ownedDraft) return;
+    setAiPrefillSeq((seq) => seq + 1);
+    const msg = t("aiDraft.applied");
+    announce(msg);
+  }
+
   async function handleReopen(reason: string) {
     setReopenError(null);
     try {
@@ -473,6 +507,7 @@ function ItemGradingRightColumn({
         key={`${itemId}-${detail.activeGrade?.id ?? "none"}`}
         detail={detail}
         api={api}
+        aiPrefillSeq={aiPrefillSeq}
         focusOnMount={reloadFocusKey === rightViewKey}
         announce={announce}
         onFinalized={onFinalized}
@@ -504,10 +539,28 @@ function ItemGradingRightColumn({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      <GradingAssignmentCard
+        detail={detail}
+        canManage={canManage}
+        finalized={finalized}
+        onRefetchDetail={onRefetchDetail}
+        deps={api}
+      />
+      <GradingAiDraftPanel
+        detail={detail}
+        canModify={canModify}
+        ownedDraft={ownedDraft}
+        finalized={finalized}
+        runningAi={runAiMutation.isPending}
+        runError={runAiError}
+        onRunAi={() => void handleRunAi()}
+        onUseAiDraft={handleUseAiDraft}
+      />
       {primaryCard}
       <GradingHistoryCard
         history={detail.history ?? []}
         pointsMax={detail.pointsMax ?? 0}
+        rubric={detail.rubric ?? []}
       />
       <ConfirmDialog
         open={reopenOpen}
@@ -547,6 +600,7 @@ function withSyncedVersion(
 function OwnedDraftFormWorkspace({
   detail,
   api,
+  aiPrefillSeq = 0,
   focusOnMount = false,
   announce,
   onFinalized,
@@ -555,6 +609,7 @@ function OwnedDraftFormWorkspace({
 }: {
   detail: GradingItemDetailResponse;
   api: GradingApiDeps;
+  aiPrefillSeq?: number;
   focusOnMount?: boolean;
   announce: (message: string) => void;
   onFinalized: () => void;
@@ -568,7 +623,8 @@ function OwnedDraftFormWorkspace({
 
   const itemId = detail.itemId ?? "";
   const decimalSeparator = useMemo(() => decimalSeparatorOf(locale), [locale]);
-  const schema = useMemo(() => gradingDraftSchema(detail), [detail]);
+  const schema = useMemo(() => gradingDraftSaveSchema(detail), [detail]);
+  const aiPrefillValues = useAiDraftPrefill(detail, decimalSeparator);
 
   const form = useForm<GradingItemFormValues>({
     resolver: zodResolver(schema),
@@ -578,6 +634,17 @@ function OwnedDraftFormWorkspace({
   });
 
   const { handleSubmit, setError, clearErrors, setFocus, setValue, getValues, reset, formState } = form;
+  const appliedAiSeqRef = useRef(0);
+  useEffect(() => {
+    if (aiPrefillSeq === 0 || aiPrefillSeq === appliedAiSeqRef.current || !aiPrefillValues) return;
+    appliedAiSeqRef.current = aiPrefillSeq;
+    clearErrors();
+    aiPrefillValues.criteria.forEach((value, index) => {
+      setValue(`criteria.${index}`, value, { shouldDirty: true, shouldValidate: false });
+    });
+    setValue("totalPoints", aiPrefillValues.totalPoints, { shouldDirty: true, shouldValidate: false });
+    setValue("comment", aiPrefillValues.comment, { shouldDirty: true, shouldValidate: false });
+  }, [aiPrefillSeq, aiPrefillValues, clearErrors, setValue]);
   const saveDraftMutation = useSaveEssayDraft(itemId, api);
   const finalizeMutation = useFinalizeEssayGrade(itemId, api);
 

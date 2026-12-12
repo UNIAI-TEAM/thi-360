@@ -6,7 +6,9 @@ export type ConnectionMode = NonNullable<components["schemas"]["AiConnectionResp
 export type ProviderKind = NonNullable<components["schemas"]["AiConnectionResponse"]["provider"]>;
 export type ApiStyle = NonNullable<components["schemas"]["AiConnectionResponse"]["apiStyle"]>;
 export type UsagePeriod = NonNullable<components["schemas"]["AiUsageResponse"]["period"]>;
-export type UsageFeature = NonNullable<components["schemas"]["UsageRowResponse"]["usageFeature"]>;
+export type UsageFeature =
+  | NonNullable<components["schemas"]["UsageRowResponse"]["usageFeature"]>
+  | "ESSAY_DRAFT";
 
 export const CONNECTION_ROLES: readonly ConnectionRole[] = ["MAIN", "VISION", "STT"];
 export const USAGE_PERIODS: readonly UsagePeriod[] = ["TODAY", "D30", "ALL"];

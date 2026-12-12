@@ -5,12 +5,16 @@ import { ATTEMPTS_QUERY_KEYS } from "@/features/attempts/keys";
 import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { defaultGradingApiDeps, GRADING_QUERY_KEYS, type GradingApiDeps } from "./api";
 import type {
+  AssignGradingItemsRequest,
   FinalizeEssayRequest,
   GradingCountsQuery,
   GradingItemDetailResponse,
+  GradingStatsQuery,
   ListGradingItemsQuery,
   ReopenEssayRequest,
   SaveEssayDraftRequest,
+  UpdateGradingDueRequest,
+  UpdateGradingSettingsRequest,
 } from "./types";
 
 export function useGradingItems(
@@ -52,6 +56,55 @@ export function useGradingItemDetail(
   return useQuery({
     queryKey: GRADING_QUERY_KEYS.detail(itemId),
     queryFn: ({ signal }) => deps.getGradingItemDetail(itemId, signal),
+  });
+}
+
+export function useEligibleGraders(
+  query: string,
+  enabled = true,
+  deps: Pick<GradingApiDeps, "listEligibleGraders"> = defaultGradingApiDeps,
+) {
+  return useQuery({
+    queryKey: GRADING_QUERY_KEYS.graders(query),
+    queryFn: ({ signal }) => deps.listEligibleGraders(query, signal),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useGradingSettings(
+  enabled = true,
+  deps: Pick<GradingApiDeps, "getGradingSettings"> = defaultGradingApiDeps,
+) {
+  return useQuery({
+    queryKey: GRADING_QUERY_KEYS.settings(),
+    queryFn: ({ signal }) => deps.getGradingSettings(signal),
+    enabled,
+  });
+}
+
+export function useUpdateGradingSettings(
+  deps: Pick<GradingApiDeps, "updateGradingSettings"> = defaultGradingApiDeps,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateGradingSettingsRequest) => deps.updateGradingSettings(body),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(GRADING_QUERY_KEYS.settings(), updated);
+    },
+  });
+}
+
+export function useGradingStats(
+  query: GradingStatsQuery,
+  enabled = true,
+  deps: Pick<GradingApiDeps, "getGradingStats"> = defaultGradingApiDeps,
+) {
+  return useQuery({
+    queryKey: GRADING_QUERY_KEYS.stats(query),
+    queryFn: ({ signal }) => deps.getGradingStats(query, signal),
+    enabled,
+    placeholderData: keepPreviousWhileSameScope(GRADING_QUERY_KEYS.stats(query)),
   });
 }
 
@@ -153,6 +206,77 @@ export function useReopenEssayGrade(
       void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.lists() });
       void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.countsRoot() });
       void queryClient.invalidateQueries({ queryKey: ATTEMPTS_QUERY_KEYS.all });
+    },
+  });
+}
+
+export function useRunEssayAiDraft(
+  itemId: string,
+  deps: Pick<GradingApiDeps, "runEssayAiDraft"> = defaultGradingApiDeps,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => deps.runEssayAiDraft(itemId),
+    onSuccess: (res) => {
+      queryClient.setQueryData<GradingItemDetailResponse>(GRADING_QUERY_KEYS.detail(itemId), (old) =>
+        old
+          ? {
+              ...old,
+              canRunAi: false,
+              aiDraft: {
+                ...old.aiDraft,
+                state: res.state || "GENERATING",
+                failure: undefined,
+              },
+            }
+          : old,
+      );
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.detail(itemId) });
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.lists() });
+    },
+  });
+}
+
+export function useAssignGradingItems(
+  deps: Pick<GradingApiDeps, "assignGradingItems"> = defaultGradingApiDeps,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AssignGradingItemsRequest) => deps.assignGradingItems(body),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.lists() });
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.countsRoot() });
+      for (const id of variables.itemIds) {
+        void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.detail(id) });
+      }
+    },
+  });
+}
+
+export function useUpdateGradingItemDue(
+  itemId: string,
+  deps: Pick<GradingApiDeps, "updateGradingItemDue"> = defaultGradingApiDeps,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateGradingDueRequest) => deps.updateGradingItemDue(itemId, body),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<GradingItemDetailResponse>(GRADING_QUERY_KEYS.detail(itemId), (old) =>
+        old
+          ? {
+              ...old,
+              assignment: {
+                ...old.assignment,
+                dueAt: updated.dueAt,
+                overdue: updated.overdue,
+                version: updated.version,
+              },
+            }
+          : old,
+      );
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.detail(itemId) });
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.lists() });
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.countsRoot() });
     },
   });
 }
