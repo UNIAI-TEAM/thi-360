@@ -82,6 +82,7 @@ import vn.unicom.thi360.attempt.infrastructure.EssayGradeRepository;
 import vn.unicom.thi360.attempt.infrastructure.RegradeCaseItemRepository;
 import vn.unicom.thi360.attempt.infrastructure.RegradeCaseRepository;
 import vn.unicom.thi360.attempt.notification.StudentNotificationWriter;
+import vn.unicom.thi360.attempt.spi.AiAvailabilityPort;
 import vn.unicom.thi360.audit.spi.AuditEvent;
 import vn.unicom.thi360.audit.spi.AuditRecorder;
 import vn.unicom.thi360.exam.spi.ExamAiSettingsPort;
@@ -143,6 +144,7 @@ public class EssayGradingService {
     private final GradingSettingsService gradingSettingsService;
     private final StudentNotificationWriter studentNotificationWriter;
     private final ExamAiSettingsPort examAiSettingsPort;
+    private final AiAvailabilityPort aiAvailabilityPort;
     private final QuestionSourcePort questionSourcePort;
     private final UserDirectory userDirectory;
     private final CurrentUserProvider currentUserProvider;
@@ -190,6 +192,7 @@ public class EssayGradingService {
             GradingSettingsService gradingSettingsService,
             StudentNotificationWriter studentNotificationWriter,
             ExamAiSettingsPort examAiSettingsPort,
+            AiAvailabilityPort aiAvailabilityPort,
             QuestionSourcePort questionSourcePort,
             UserDirectory userDirectory,
             CurrentUserProvider currentUserProvider,
@@ -210,6 +213,7 @@ public class EssayGradingService {
         this.gradingSettingsService = Objects.requireNonNull(gradingSettingsService);
         this.studentNotificationWriter = Objects.requireNonNull(studentNotificationWriter);
         this.examAiSettingsPort = Objects.requireNonNull(examAiSettingsPort);
+        this.aiAvailabilityPort = Objects.requireNonNull(aiAvailabilityPort);
         this.questionSourcePort = Objects.requireNonNull(questionSourcePort);
         this.userDirectory = Objects.requireNonNull(userDirectory);
         this.currentUserProvider = Objects.requireNonNull(currentUserProvider);
@@ -1295,7 +1299,8 @@ public class EssayGradingService {
                 || (active != null && active.getState() == EssayGradeState.FINAL)) {
             return false;
         }
-        if (!examAiSettingsPort.essayDraftEnabled(attempt.getExamId())) {
+        if (!examAiSettingsPort.essayDraftEnabled(attempt.getExamId())
+                || !aiAvailabilityPort.isGlobalAiReady()) {
             return false;
         }
         if (aiDraftRecord == null) {
