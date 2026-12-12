@@ -139,6 +139,7 @@ describe("AttemptReviewView · điểm sơ bộ tự luận (AC-3, ĐT 19)", () 
     expect(within(setContainer).getByText("AI nhận xét câu con rõ ràng")).toBeInTheDocument();
 
     const standaloneEl = screen.getByText("Câu tự luận độc lập chờ chấm").closest("article")!;
+    expect(within(standaloneEl).getByRole("table", { name: "Điểm từng tiêu chí" })).toBeInTheDocument();
     expect(within(standaloneEl).getByText("7/10 điểm")).toBeInTheDocument();
     expect(within(standaloneEl).getByText("3 / 4")).toBeInTheDocument();
     expect(within(standaloneEl).getByText("Lý do độc lập c1")).toBeInTheDocument();

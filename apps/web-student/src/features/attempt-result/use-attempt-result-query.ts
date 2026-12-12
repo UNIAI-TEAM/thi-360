@@ -59,8 +59,7 @@ export function useAttemptResultQuery({
   const [reloadCount, setReloadCount] = useState(0);
   const [isHidden, setIsHidden] = useState<boolean>(readDocumentHidden);
 
-  const gradingToken = `${attemptId}:${reloadCount}`;
-  const aiToken = `${attemptId}:${reloadCount}`;
+  const pollToken = `${attemptId}:${reloadCount}`;
 
   const resultQuery = useQuery({
     queryKey: ATTEMPT_RESULT_QUERY_KEY(attemptId, userId),
@@ -71,19 +70,19 @@ export function useAttemptResultQuery({
     refetchOnWindowFocus: false,
     refetchInterval: (query) =>
       resultPollInterval(query.state.data, {
-        gradingTimedOut: timedOutToken === gradingToken,
-        aiPendingTimedOut: aiTimedOutToken === aiToken,
+        gradingTimedOut: timedOutToken === pollToken,
+        aiPendingTimedOut: aiTimedOutToken === pollToken,
         hidden: isHidden || readDocumentHidden(),
       }),
   });
 
   const data = resultQuery.data;
   const isGrading = data?.state === "GRADING";
-  const currentGradingToken = isGrading ? gradingToken : null;
+  const currentGradingToken = isGrading ? pollToken : null;
   const gradingTimedOut = currentGradingToken !== null && timedOutToken === currentGradingToken;
 
   const isAiPending = data?.state === "PENDING_REVIEW" && data.essayAiPending === true;
-  const currentAiToken = isAiPending ? aiToken : null;
+  const currentAiToken = isAiPending ? pollToken : null;
   const aiPendingTimedOut = currentAiToken !== null && aiTimedOutToken === currentAiToken;
 
   const latestRef = useRef({

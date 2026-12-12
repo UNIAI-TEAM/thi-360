@@ -32,7 +32,7 @@ import { formatScoreValue } from "./format";
 export const APPEAL_REASON_MIN_LENGTH = 20;
 export const APPEAL_REASON_MAX_LENGTH = 1000;
 
-export interface AppealEssayOption {
+interface AppealEssayOption {
   itemId: string;
   displayNo: number | null;
   earnedPoints: number | null;
@@ -88,7 +88,6 @@ export function AppealDialog({
   attemptId,
   userId,
   locale,
-  essayItems,
   loadReview = loadAttemptReview,
   submitAppeal = submitAttemptAppeal,
   onSubmitted,
@@ -98,7 +97,6 @@ export function AppealDialog({
   attemptId: string;
   userId: string | null;
   locale: string;
-  essayItems?: readonly AppealEssayOption[];
   loadReview?: AttemptReviewLoader;
   submitAppeal?: AttemptAppealSubmitter;
   onSubmitted: () => void;
@@ -133,13 +131,13 @@ export function AppealDialog({
   const reviewQuery = useQuery({
     queryKey: ATTEMPT_REVIEW_QUERY_KEY(attemptId, userId),
     queryFn: () => loadReview(attemptId),
-    enabled: open && essayItems === undefined,
+    enabled: open,
     retry: false,
   });
 
   const options = useMemo<readonly AppealEssayOption[]>(
-    () => (essayItems !== undefined ? essayItems : extractEligibleEssayOptions(reviewQuery.data?.items)),
-    [essayItems, reviewQuery.data?.items],
+    () => extractEligibleEssayOptions(reviewQuery.data?.items),
+    [reviewQuery.data?.items],
   );
 
   const trimmedLength = reason.trim().length;
@@ -202,8 +200,8 @@ export function AppealDialog({
     }
   }
 
-  const isLoadingItems = essayItems === undefined && reviewQuery.isLoading;
-  const isErrorItems = essayItems === undefined && reviewQuery.isError && !reviewQuery.data;
+  const isLoadingItems = reviewQuery.isLoading;
+  const isErrorItems = reviewQuery.isError && !reviewQuery.data;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

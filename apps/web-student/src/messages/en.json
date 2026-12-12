@@ -1755,13 +1755,9 @@
     },
     "preliminary": {
       "aiBadge": "AI preliminary",
-      "criterionCol": "Criterion",
-      "criterionFallback": "Criterion {index}",
-      "criterionScoreWithMax": "{points} / {max}",
       "disclaimer": "Official score will be available after teacher grading",
       "itemScoreOnly": "{points} pts",
       "itemScoreWithMax": "{points}/{max} pts",
-      "pointsCol": "Score",
       "questionHeading": "Question {no}",
       "reasonCol": "Reason",
       "sectionTitle": "Preliminary essay scores",

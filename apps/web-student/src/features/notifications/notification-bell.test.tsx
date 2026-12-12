@@ -12,6 +12,8 @@ import {
 import { formatUnreadBadgeCount } from "./format";
 import { NotificationBell } from "./notification-bell";
 
+const mockLinkNavigate = vi.fn<(href: string) => void>();
+
 vi.mock("next/link", () => ({
   default: ({ href, onClick, children, ...rest }: ComponentProps<"a"> & { href: string }) => (
     <a
@@ -19,6 +21,9 @@ vi.mock("next/link", () => ({
       {...rest}
       onClick={(event) => {
         onClick?.(event);
+        if (!event.defaultPrevented) {
+          mockLinkNavigate(href);
+        }
         event.preventDefault();
       }}
     >
@@ -75,6 +80,7 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
   afterEach(() => {
     setVisibility("visible");
     vi.useRealTimers();
+    mockLinkNavigate.mockReset();
     vi.restoreAllMocks();
   });
 
@@ -89,7 +95,6 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
     const user = userEvent.setup();
     const markRead = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined);
     const markAllRead = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
-    const onNavigate = vi.fn<(href: string) => void>();
 
     renderWithProviders(
       <NotificationBell
@@ -98,7 +103,6 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
         loadNotifications={async () => makePage(SAMPLE_ITEMS)}
         markRead={markRead}
         markAllRead={markAllRead}
-        onNavigate={onNavigate}
       />,
     );
 
@@ -115,15 +119,14 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
     await user.click(firstItem);
 
     expect(markRead).toHaveBeenCalledWith("n-3");
-    expect(onNavigate).toHaveBeenCalledWith("/attempts/att-333/result");
+    expect(mockLinkNavigate).toHaveBeenCalledWith("/attempts/att-333/result");
     await waitFor(() => {
       expect(screen.getByTestId("notification-unread-badge")).toHaveTextContent("2");
     });
 
-    // Mở lại menu và bấm Đánh dấu tất cả đã đọc -> badge ẩn (0)
     await user.click(screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" }));
-    const markAllBtn = await screen.findByRole("button", { name: "Đánh dấu tất cả đã đọc" });
-    await user.click(markAllBtn);
+    const markAllItem = await screen.findByRole("menuitem", { name: "Đánh dấu tất cả đã đọc" });
+    await user.click(markAllItem);
 
     expect(markAllRead).toHaveBeenCalledTimes(1);
     await waitFor(() => {
@@ -167,7 +170,7 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
     await user.click(screen.getByRole("button", { name: "Thông báo (99+ chưa đọc)" }));
     expect(await screen.findByText(/Bài Đề Văn SPT: 6 → 4/)).toBeInTheDocument();
 
-    const loadMoreBtn = screen.getByRole("button", { name: "Xem thêm" });
+    const loadMoreBtn = screen.getByRole("menuitem", { name: "Xem thêm" });
     await user.click(loadMoreBtn);
 
     expect(loadNotifications).toHaveBeenNthCalledWith(1, 0, 20);
@@ -224,7 +227,107 @@ describe("NotificationBell (AC-5, ĐT 36, 38)", () => {
     await user.click(screen.getByRole("button", { name: "Thông báo (1 chưa đọc)" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được thông báo");
 
-    await user.click(screen.getByRole("button", { name: "Thử lại" }));
+    await user.click(screen.getByRole("menuitem", { name: "Thử lại" }));
+    expect(await screen.findByText(/Bài Đề Văn 1 đã có điểm: 8,5\/10/)).toBeInTheDocument();
+  });
+
+  it("điều khiển hoàn toàn bằng bàn phím (Enter và mũi tên): Đánh dấu tất cả đã đọc, Xem thêm và Thử lại", async () => {
+    const user = userEvent.setup();
+    const markAllRead = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const loadNotifications = vi
+      .fn<(page: number, size: number) => Promise<PageResponseStudentNotificationView>>()
+      .mockResolvedValueOnce(makePage([SAMPLE_ITEMS[0]!], 0, 2, 21))
+      .mockResolvedValueOnce(
+        makePage(
+          [
+            {
+              id: "n-kb-page2",
+              kind: "ESSAY_GRADED",
+              attemptId: "att-555",
+              payload: { examName: "Đề trang 2 bàn phím", score: "9", scaleMax: "10" },
+              createdAt: "2026-12-11T08:00:00Z",
+              readAt: null,
+            },
+          ],
+          1,
+          2,
+          21,
+        ),
+      );
+
+    const view = renderWithProviders(
+      <NotificationBell
+        userId="u-kb"
+        loadUnreadCount={async () => ({ count: 2 })}
+        loadNotifications={loadNotifications}
+        markAllRead={markAllRead}
+      />,
+    );
+
+    expect(await screen.findByTestId("notification-unread-badge")).toHaveTextContent("2");
+
+    const trigger = screen.getByRole("button", { name: "Thông báo (2 chưa đọc)" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+
+    const markAllItem = await screen.findByRole("menuitem", { name: "Đánh dấu tất cả đã đọc" });
+    const loadMoreItem = await screen.findByRole("menuitem", { name: "Xem thêm" });
+
+    for (let step = 0; step < 5 && document.activeElement !== loadMoreItem; step += 1) {
+      await user.keyboard("{ArrowDown}");
+    }
+    expect(loadMoreItem).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(
+      await screen.findByText(/Bài Đề trang 2 bàn phím đã có điểm: 9\/10/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    for (let step = 0; step < 6 && document.activeElement !== markAllItem; step += 1) {
+      await user.keyboard("{ArrowUp}");
+    }
+    expect(markAllItem).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(markAllRead).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByTestId("notification-unread-badge")).not.toBeInTheDocument();
+    });
+
+    const firstNotification = screen.getByRole("menuitem", { name: /Đã có kết quả phúc khảo/ });
+    for (let step = 0; step < 4 && document.activeElement !== firstNotification; step += 1) {
+      await user.keyboard("{ArrowDown}");
+    }
+    expect(firstNotification).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(mockLinkNavigate).toHaveBeenCalledWith("/attempts/att-333/result");
+    view.unmount();
+
+    const retryLoader = vi
+      .fn<(page: number, size: number) => Promise<PageResponseStudentNotificationView>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(makePage([SAMPLE_ITEMS[2]!]));
+
+    renderWithProviders(
+      <NotificationBell
+        userId="u-kb-err"
+        loadUnreadCount={async () => ({ count: 0 })}
+        loadNotifications={retryLoader}
+      />,
+    );
+
+    const retryTrigger = screen.getByRole("button", { name: "Thông báo" });
+    retryTrigger.focus();
+    await user.keyboard("{Enter}");
+
+    const retryItem = await screen.findByRole("menuitem", { name: "Thử lại" });
+    if (document.activeElement !== retryItem) {
+      await user.keyboard("{ArrowDown}");
+    }
+    expect(retryItem).toHaveFocus();
+    await user.keyboard("{Enter}");
+
     expect(await screen.findByText(/Bài Đề Văn 1 đã có điểm: 8,5\/10/)).toBeInTheDocument();
   });
 

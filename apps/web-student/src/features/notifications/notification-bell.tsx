@@ -2,7 +2,6 @@
 
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import {
-  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -12,7 +11,7 @@ import {
   cn,
   formatDateTime,
 } from "@thi360/ui";
-import { Bell, CheckCheck, TriangleAlert } from "lucide-react";
+import { Bell, CheckCheck, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -41,7 +40,6 @@ export interface NotificationBellProps {
   loadNotifications?: NotificationsListLoader;
   markRead?: MarkNotificationReadFn;
   markAllRead?: MarkAllNotificationsReadFn;
-  onNavigate?: (href: string) => void;
 }
 
 export function NotificationBell({
@@ -50,7 +48,6 @@ export function NotificationBell({
   loadNotifications = loadMyNotifications,
   markRead = markNotificationRead,
   markAllRead = markAllNotificationsRead,
-  onNavigate,
 }: NotificationBellProps) {
   const t = useTranslations("notifications");
   const common = useTranslations("common");
@@ -85,7 +82,6 @@ export function NotificationBell({
     count > 0 ? t("bellAriaUnread", { count: badgeText ?? String(count) }) : t("bellAria");
 
   function handleSelectNotification(item: StudentNotificationView) {
-    const href = `/attempts/${encodeURIComponent(item.attemptId)}/result`;
     if (item.readAt == null) {
       const readTimestamp = new Date().toISOString();
       queryClient.setQueryData<UnreadNotificationCountResponse>(
@@ -114,7 +110,6 @@ export function NotificationBell({
       });
     }
     setOpen(false);
-    onNavigate?.(href);
   }
 
   async function handleMarkAllRead() {
@@ -185,15 +180,17 @@ export function NotificationBell({
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border bg-surface px-3.5 py-2.5">
           <span className="text-label font-semibold text-text">{t("title")}</span>
           {count > 0 && (
-            <button
-              type="button"
+            <DropdownMenuItem
               disabled={markingAll}
-              onClick={() => void handleMarkAllRead()}
-              className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-caption font-medium text-primary-text transition-colors hover:bg-primary-50 disabled:opacity-50"
+              onSelect={(event) => {
+                event.preventDefault();
+                void handleMarkAllRead();
+              }}
+              className="h-auto min-h-8 cursor-pointer gap-1 rounded-md px-2 py-1 text-caption font-medium text-primary-text pointer-coarse:min-h-11 data-[highlighted]:bg-primary-50 [&_svg]:size-3.5"
             >
-              <CheckCheck aria-hidden className="size-3.5 shrink-0" />
+              <CheckCheck aria-hidden className="shrink-0" />
               <span>{t("markAllRead")}</span>
-            </button>
+            </DropdownMenuItem>
           )}
         </div>
 
@@ -220,14 +217,15 @@ export function NotificationBell({
                 <TriangleAlert className="size-5" />
               </span>
               <p className="text-body font-medium text-text">{t("errorTitle")}</p>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void listQuery.refetch()}
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault();
+                  void listQuery.refetch();
+                }}
+                className="h-9 cursor-pointer justify-center rounded-lg border border-border bg-surface px-3.5 text-label font-medium text-text data-[highlighted]:bg-subtle"
               >
                 {common("retry")}
-              </Button>
+              </DropdownMenuItem>
             </div>
           )}
 
@@ -290,16 +288,19 @@ export function NotificationBell({
 
               {listQuery.hasNextPage && (
                 <div className="border-t border-border px-2 pt-2 pb-1">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="w-full"
-                    loading={listQuery.isFetchingNextPage}
-                    onClick={() => void listQuery.fetchNextPage()}
+                  <DropdownMenuItem
+                    disabled={listQuery.isFetchingNextPage}
+                    onSelect={(event) => {
+                      event.preventDefault();
+                      void listQuery.fetchNextPage();
+                    }}
+                    className="h-9 w-full cursor-pointer justify-center rounded-lg border border-border bg-surface px-3 text-label font-medium text-text data-[highlighted]:bg-subtle"
                   >
-                    {t("loadMore")}
-                  </Button>
+                    {listQuery.isFetchingNextPage && (
+                      <LoaderCircle aria-hidden className="size-4 animate-spin" />
+                    )}
+                    <span>{t("loadMore")}</span>
+                  </DropdownMenuItem>
                 </div>
               )}
             </>

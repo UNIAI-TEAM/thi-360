@@ -100,6 +100,7 @@ describe("AttemptResultView · điểm sơ bộ (AC-1, AC-2, AC-8, AC-9)", () =>
     ).toBeGreaterThanOrEqual(2);
 
     const prelimSection = screen.getByRole("region", { name: "Điểm sơ bộ câu tự luận" });
+    expect(within(prelimSection).getByRole("table", { name: "Câu 31" })).toBeInTheDocument();
     expect(within(prelimSection).getByText("Câu 31")).toBeInTheDocument();
     expect(within(prelimSection).getByText("7/10 điểm")).toBeInTheDocument();
     expect(within(prelimSection).getByText("3 / 4")).toBeInTheDocument();

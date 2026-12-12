@@ -1755,13 +1755,9 @@
     },
     "preliminary": {
       "aiBadge": "AI chấm sơ bộ",
-      "criterionCol": "Tiêu chí",
-      "criterionFallback": "Tiêu chí {index}",
-      "criterionScoreWithMax": "{points} / {max}",
       "disclaimer": "Điểm chính thức sẽ có sau khi giáo viên chấm",
       "itemScoreOnly": "{points} điểm",
       "itemScoreWithMax": "{points}/{max} điểm",
-      "pointsCol": "Điểm",
       "questionHeading": "Câu {no}",
       "reasonCol": "Lý do",
       "sectionTitle": "Điểm sơ bộ câu tự luận",

@@ -1,12 +1,12 @@
 "use client";
 
-import { cn, focusRingInset } from "@thi360/ui";
+import { cn } from "@thi360/ui";
 import { Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 import type { AttemptPreliminaryItem, AttemptResultResponse } from "./api";
+import { CriteriaTable } from "./criteria-table";
 import { formatScoreValue } from "./format";
-import { useInlineOverflow } from "./use-inline-overflow";
 
 export function AiPreliminaryBadge({ className }: { className?: string }) {
   const t = useTranslations("result.preliminary");
@@ -37,7 +37,6 @@ export function PreliminaryEssayItemCard({
   const t = useTranslations("result.preliminary");
   const headingId = useId();
   const criteria = item.criteria ?? [];
-  const [scrollerRef, overflows] = useInlineOverflow(criteria.length > 0);
 
   const scoreText =
     item.points != null && item.max != null
@@ -71,62 +70,18 @@ export function PreliminaryEssayItemCard({
 
       <p className="text-caption text-text-secondary">{t("disclaimer")}</p>
 
-      {criteria.length > 0 && (
-        <div
-          ref={scrollerRef}
-          role={overflows ? "region" : undefined}
-          aria-labelledby={overflows && resolvedHeading ? headingId : undefined}
-          tabIndex={overflows ? 0 : undefined}
-          className={cn("overflow-x-auto rounded-lg border border-border bg-surface", focusRingInset)}
-        >
-          <table className="w-full border-collapse text-left text-body">
-            <thead>
-              <tr className="border-b border-border bg-table-head text-caption font-semibold text-text-muted">
-                <th scope="col" className="px-3.5 py-2.5">
-                  {t("criterionCol")}
-                </th>
-                <th scope="col" className="px-3.5 py-2.5 text-right whitespace-nowrap">
-                  {t("pointsCol")}
-                </th>
-                <th scope="col" className="px-3.5 py-2.5">
-                  {t("reasonCol")}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {criteria.map((criterion, index) => {
-                const label = criterion.name?.trim() || criterion.id?.trim();
-                const pointsDisplay =
-                  criterion.points != null && criterion.max != null
-                    ? t("criterionScoreWithMax", {
-                        points: formatScoreValue(criterion.points, locale),
-                        max: formatScoreValue(criterion.max, locale),
-                      })
-                    : criterion.points != null
-                      ? formatScoreValue(criterion.points, locale)
-                      : "—";
-                return (
-                  <tr key={criterion.id ?? index}>
-                    <th scope="row" className="px-3.5 py-2.5 font-medium text-text">
-                      {label ? (
-                        <span data-exam-content>{label}</span>
-                      ) : (
-                        <span>{t("criterionFallback", { index: index + 1 })}</span>
-                      )}
-                    </th>
-                    <td className="px-3.5 py-2.5 text-right font-semibold whitespace-nowrap text-text tabular-nums">
-                      {pointsDisplay}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-text-secondary">
-                      {criterion.reason ? <span data-exam-content>{criterion.reason}</span> : "—"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <CriteriaTable
+        rows={criteria.map((criterion, index) => ({
+          key: criterion.id ?? index,
+          label: criterion.name?.trim() || criterion.id?.trim(),
+          points: criterion.points,
+          max: criterion.max,
+          note: criterion.reason,
+        }))}
+        locale={locale}
+        noteColumnHeader={t("reasonCol")}
+        labelledBy={resolvedHeading ? headingId : undefined}
+      />
 
       {item.summary && (
         <div className="rounded-lg border border-border bg-surface px-3.5 py-3">
