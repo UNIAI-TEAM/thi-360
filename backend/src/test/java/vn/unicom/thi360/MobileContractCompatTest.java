@@ -201,10 +201,20 @@ class MobileContractCompatTest {
         assertOptionalProperty(currSchemas, "AttemptReviewResponse", "scoringPresentation");
         assertOptionalProperty(currSchemas, "ProductCard", "maxPoints");
         assertOptionalProperty(currSchemas, "ProductCard", "parts");
+        assertOptionalProperty(currSchemas, "OrderSummary", "lineCount");
+        assertOptionalProperty(currSchemas, "OrderDetail", "lines");
 
-        JsonNode pinnedCardProps = pinned.path("components").path("schemas").path("ProductCard").path("properties");
+        assertThat(currSchemas.path("OrderLineView").isObject()).isTrue();
+        assertThat(currSchemas.path("OrderLineUnitGroupView").isObject()).isTrue();
+
+        JsonNode pinnedSchemas = pinned.path("components").path("schemas");
+        JsonNode pinnedCardProps = pinnedSchemas.path("ProductCard").path("properties");
         assertThat(pinnedCardProps.has("maxPoints")).isFalse();
         assertThat(pinnedCardProps.has("parts")).isFalse();
+        assertThat(pinnedSchemas.path("OrderSummary").path("properties").has("lineCount")).isFalse();
+        assertThat(pinnedSchemas.path("OrderDetail").path("properties").has("lines")).isFalse();
+        assertThat(pinnedSchemas.has("OrderLineView")).isFalse();
+        assertThat(pinnedSchemas.has("OrderLineUnitGroupView")).isFalse();
     }
 
     private static void assertOptionalProperty(JsonNode schemas, String schemaName, String propertyName) {

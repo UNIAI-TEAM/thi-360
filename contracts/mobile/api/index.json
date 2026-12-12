@@ -1344,6 +1344,14 @@
     "variant": "forbidden"
   },
   {
+    "file": "api/orders-cancel-200-multi-line.json",
+    "operationId": "cancelMyOrder",
+    "method": "POST",
+    "path": "/api/v1/me/orders/{code}/cancel",
+    "status": 200,
+    "variant": "multi-line"
+  },
+  {
     "file": "api/orders-cancel-200.json",
     "operationId": "cancelMyOrder",
     "method": "POST",
@@ -1400,6 +1408,22 @@
     "variant": "fulfilled"
   },
   {
+    "file": "api/orders-detail-200-multi-line-mixed.json",
+    "operationId": "getMyOrder",
+    "method": "GET",
+    "path": "/api/v1/me/orders/{code}",
+    "status": 200,
+    "variant": "multi-line-mixed"
+  },
+  {
+    "file": "api/orders-detail-200-multi-line.json",
+    "operationId": "getMyOrder",
+    "method": "GET",
+    "path": "/api/v1/me/orders/{code}",
+    "status": 200,
+    "variant": "multi-line"
+  },
+  {
     "file": "api/orders-detail-200-paid.json",
     "operationId": "getMyOrder",
     "method": "GET",
@@ -1454,6 +1478,14 @@
     "path": "/api/v1/me/orders",
     "status": 200,
     "variant": "empty"
+  },
+  {
+    "file": "api/orders-list-200-multi-line.json",
+    "operationId": "listMyOrders",
+    "method": "GET",
+    "path": "/api/v1/me/orders",
+    "status": 200,
+    "variant": "multi-line"
   },
   {
     "file": "api/orders-list-200.json",
