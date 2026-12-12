@@ -4,7 +4,7 @@ import java.util.UUID;
 
 public interface EssayDraftSink {
 
-    void recordAutoDecision(UUID itemId, DraftAutoDecision decision);
+    boolean recordAutoDecision(UUID itemId, DraftAutoDecision decision);
 
     void markGenerating(UUID itemId, String resultKey);
 

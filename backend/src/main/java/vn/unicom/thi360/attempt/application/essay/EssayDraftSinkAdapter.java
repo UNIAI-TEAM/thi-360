@@ -58,11 +58,11 @@ public class EssayDraftSinkAdapter implements EssayDraftSink {
 
     @Override
     @Transactional
-    public void recordAutoDecision(UUID itemId, DraftAutoDecision decision) {
+    public boolean recordAutoDecision(UUID itemId, DraftAutoDecision decision) {
         Objects.requireNonNull(itemId, "itemId must not be null");
         Objects.requireNonNull(decision, "decision must not be null");
         Timestamp now = Timestamp.from(Instant.now(clock));
-        jdbcTemplate.update(
+        int inserted = jdbcTemplate.update(
                 """
                 INSERT INTO attempt.essay_ai_draft (
                     item_id, auto_decision, auto_decided_at, state, version, updated_at
@@ -73,6 +73,7 @@ public class EssayDraftSinkAdapter implements EssayDraftSink {
                 decision.name(),
                 now,
                 now);
+        return inserted > 0;
     }
 
     @Override

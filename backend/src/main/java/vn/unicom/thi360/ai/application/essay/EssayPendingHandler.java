@@ -122,7 +122,9 @@ public class EssayPendingHandler implements OutboxHandler {
             return;
         }
 
-        sink.recordAutoDecision(itemId, DraftAutoDecision.REQUESTED);
+        if (!sink.recordAutoDecision(itemId, DraftAutoDecision.REQUESTED)) {
+            return;
+        }
         AiBlockState state = aiTaskService.requestOrRead(taskSpec, context);
         if (state instanceof AiBlockState.Generating) {
             sink.markGenerating(itemId, resultKey);
