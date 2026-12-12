@@ -134,6 +134,12 @@ class EssayDraftRunIT extends AbstractIntegrationTest {
                 """
                 INSERT INTO attempt.essay_assignment (item_id, assignee_id, round, sla_start_at, due_at, version)
                 VALUES (?, ?, 'FIRST', ?, ?, 0)
+                ON CONFLICT (item_id) DO UPDATE SET
+                    assignee_id = EXCLUDED.assignee_id,
+                    round = EXCLUDED.round,
+                    sla_start_at = EXCLUDED.sla_start_at,
+                    due_at = EXCLUDED.due_at,
+                    version = attempt.essay_assignment.version + 1
                 """,
                 failedItem,
                 otherGrader,
