@@ -10,7 +10,6 @@ import {
   StatusPage,
   cn,
   focusRing,
-  focusRingInset,
 } from "@thi360/ui";
 import { Question, type QuestionOutcome } from "@thi360/ui/question";
 import {
@@ -43,7 +42,8 @@ import {
   isUuid,
   resolveAttemptDisplayScore,
 } from "@/features/attempt-result/format";
-import { useInlineOverflow } from "@/features/attempt-result/use-inline-overflow";
+import { CriteriaTable } from "@/features/attempt-result/criteria-table";
+import { PreliminaryEssayItemCard } from "@/features/attempt-result/preliminary-section";
 import { loadSession, SESSION_QUERY_KEY, type SessionLoader } from "@/features/session/api";
 import { ApiStatusError } from "@/lib/api/client";
 import { adminUrl } from "@/lib/env";
@@ -102,7 +102,6 @@ function EssayCriteriaSection({
   const t = useTranslations("review.essayCriteria");
   const headingId = useId();
   const criteria = feedback.criteria ?? [];
-  const [scrollerRef, overflows] = useInlineOverflow(criteria.length > 0);
   if (criteria.length === 0) return null;
 
   return (
@@ -110,50 +109,18 @@ function EssayCriteriaSection({
       <h3 id={headingId} className="mb-3 text-label font-semibold text-text">
         {headingLabel ? `${t("title")} · ${headingLabel}` : t("title")}
       </h3>
-      <div
-        ref={scrollerRef}
-        role={overflows ? "region" : undefined}
-        aria-labelledby={overflows ? headingId : undefined}
-        tabIndex={overflows ? 0 : undefined}
-        className={cn("overflow-x-auto rounded-lg border border-border bg-surface", focusRingInset)}
-      >
-        <table aria-labelledby={headingId} className="w-full border-collapse text-left text-body">
-          <thead>
-            <tr className="border-b border-border bg-table-head text-caption font-semibold text-text-muted">
-              <th scope="col" className="px-3.5 py-2.5">
-                {t("criterionCol")}
-              </th>
-              <th scope="col" className="px-3.5 py-2.5 text-right whitespace-nowrap">
-                {t("pointsCol")}
-              </th>
-              <th scope="col" className="px-3.5 py-2.5">
-                {t("commentCol")}
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {criteria.map((criterion, index) => (
-              <tr key={criterion.id ?? index}>
-                <th scope="row" className="px-3.5 py-2.5 font-medium text-text">
-                  {criterion.id ? (
-                    <span data-exam-content>{criterion.id}</span>
-                  ) : (
-                    <span>{t("criterionFallback", { index: index + 1 })}</span>
-                  )}
-                </th>
-                <td className="px-3.5 py-2.5 text-right font-semibold whitespace-nowrap text-text tabular-nums">
-                  {criterion.points != null
-                    ? t("pointsValue", { points: formatScoreValue(criterion.points, locale) })
-                    : "—"}
-                </td>
-                <td className="px-3.5 py-2.5 text-text-secondary">
-                  {criterion.comment ? <span data-exam-content>{criterion.comment}</span> : "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <CriteriaTable
+        rows={criteria.map((criterion, index) => ({
+          key: criterion.id ?? index,
+          label: criterion.id,
+          points: criterion.points,
+          max: criterion.max,
+          note: criterion.comment,
+        }))}
+        locale={locale}
+        noteColumnHeader={t("commentCol")}
+        labelledBy={headingId}
+      />
     </div>
   );
 }
@@ -712,6 +679,19 @@ function LoadedReviewContent({
                   >
                     {group.children.length > 0 ? group.children : undefined}
                   </Question>
+
+                  {group.preliminary && (
+                    <PreliminaryEssayItemCard item={group.preliminary} locale={locale} />
+                  )}
+
+                  {group.childPreliminaries.map((entry) => (
+                    <PreliminaryEssayItemCard
+                      key={entry.id}
+                      item={entry.preliminary}
+                      headingLabel={t("questionLabel", { no: entry.displayNo })}
+                      locale={locale}
+                    />
+                  ))}
 
                   {group.essayFeedback?.criteria && group.essayFeedback.criteria.length > 0 && (
                     <EssayCriteriaSection feedback={group.essayFeedback} locale={locale} />

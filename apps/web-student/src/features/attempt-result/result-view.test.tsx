@@ -1212,4 +1212,41 @@ describe("AttemptResultView · AC-1..AC-9, AC-17..AC-19, AC-22", () => {
     expect(within(enEval).getByRole("table", { name: "By difficulty level" })).toBeInTheDocument();
     enPendingView.unmount();
   });
+
+  it("poll PENDING_REVIEW tự cập nhật sang SCORED mỗi 60s rồi dừng (R-8, B4)", async () => {
+    vi.useFakeTimers();
+    const pendingThenScored = vi
+      .fn<(id: string) => Promise<AttemptResultResponse>>()
+      .mockResolvedValueOnce(
+        makeResult({ state: "PENDING_REVIEW", displayScore: undefined, rawScore: undefined, essayAiPending: false }),
+      )
+      .mockResolvedValueOnce(makeResult({ state: "SCORED", displayScore: 135, rawMaxScore: 150 }));
+
+    const view = renderWithProviders(
+      <AttemptResultView
+        attemptId="11111111-1111-4111-8111-111111111099"
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadResult={pendingThenScored}
+        loadExamKinds={async () => EXAM_KINDS}
+        loadSubjects={async () => SUBJECTS}
+      />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(pendingThenScored).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(pendingThenScored).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("135")).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(pendingThenScored).toHaveBeenCalledTimes(2);
+    view.unmount();
+  });
 });

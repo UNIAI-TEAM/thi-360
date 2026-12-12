@@ -1247,4 +1247,78 @@ describe("AttemptReviewView · AC-10..AC-12, AC-17, AC-23", () => {
       Element.prototype.scrollIntoView = originalScrollIntoView;
     }
   });
+
+  it("AC-8 & AC-9 (ĐT 31, 89): bảng tiêu chí tự luận đã chấm hiện điểm / max (2,5 / 2,5 và 0,0417 / 0,0417) khi có max, không cắt 4 chữ số thập phân", async () => {
+    const attemptId = "22222222-2222-4222-8222-222222222289";
+    const reviewWithMax: AttemptReviewResponse = {
+      attemptId,
+      state: "SCORED",
+      selectedPartCode: "P1",
+      parts: [{ partId: "p1", partCode: "P1", partName: "Phần 1", ord: 1, state: "CLOSED" }],
+      items: [
+        {
+          itemId: "essay-scaled",
+          partId: "p1",
+          partCode: "P1",
+          ord: 1,
+          displayNo: 1,
+          questionType: "ESSAY",
+          content: "<p>Câu tự luận 10 điểm theo tỷ trọng</p>",
+          pointsMax: 10,
+          earnedPoints: 10,
+          outcome: "CORRECT",
+          body: {},
+          studentAnswer: { type: "ESSAY", html: "<p>Bài làm đầy đủ</p>", wordCount: 4 },
+          essayFeedback: {
+            points: 10,
+            comment: "Rất tốt",
+            criteria: [
+              { id: "Mở bài", points: 2.5, max: 2.5, comment: "Rõ ràng" },
+              { id: "Thân bài", points: 2.5, max: 2.5, comment: "Đủ ý" },
+              { id: "Kết bài", points: 5, max: 5, comment: "Sâu sắc" },
+            ],
+          },
+        },
+        {
+          itemId: "essay-unit-4",
+          partId: "p1",
+          partCode: "P1",
+          ord: 2,
+          displayNo: 2,
+          questionType: "ESSAY",
+          content: "<p>Câu tự luận đơn vị 0,0001</p>",
+          pointsMax: 0.125,
+          earnedPoints: 0.125,
+          outcome: "CORRECT",
+          body: {},
+          studentAnswer: { type: "ESSAY", html: "<p>Bài làm chuẩn xác</p>", wordCount: 4 },
+          essayFeedback: {
+            points: 0.125,
+            comment: "Chính xác",
+            criteria: [
+              { id: "Ý 1", points: 0.0417, max: 0.0417, comment: "Đạt" },
+              { id: "Ý 2", points: 0.0833, max: 0.0833, comment: "Đạt" },
+            ],
+          },
+        },
+      ],
+    };
+
+    renderWithProviders(
+      <AttemptReviewView
+        attemptId={attemptId}
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadReview={async () => reviewWithMax}
+        loadResult={async () => ({ examName: "Đề tỷ trọng", state: "SCORED" })}
+      />,
+    );
+
+    const firstArticle = (await screen.findByText("Câu tự luận 10 điểm theo tỷ trọng")).closest("article")!;
+    expect(within(firstArticle).getAllByText("2,5 / 2,5")).toHaveLength(2);
+    expect(within(firstArticle).getByText("5 / 5")).toBeInTheDocument();
+
+    const secondArticle = screen.getByText("Câu tự luận đơn vị 0,0001").closest("article")!;
+    expect(within(secondArticle).getByText("0,0417 / 0,0417")).toBeInTheDocument();
+    expect(within(secondArticle).getByText("0,0833 / 0,0833")).toBeInTheDocument();
+  });
 });

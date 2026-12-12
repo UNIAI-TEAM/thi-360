@@ -8,6 +8,7 @@ import { usePathname } from "next/navigation";
 import "./student-header.css";
 import { withCallbackUrl } from "@/features/account/account-links";
 import { StudentUserMenu, StudentUserMenuPlaceholder } from "@/features/home/student-user-menu";
+import { NotificationBell } from "@/features/notifications/notification-bell";
 import { useSupportHref } from "@/features/support/entry-link";
 import type { StudentSession } from "@/features/session/api";
 import { studentContainer } from "@/lib/styles";
@@ -140,6 +141,7 @@ export function StudentHeader({
             <ThemeToggle className={marketing ? "border-transparent bg-transparent" : undefined} />
             <LocaleSwitcher className={marketing ? "border-transparent bg-transparent" : undefined} />
           </div>
+          {studentNav && <NotificationBell userId={account.session.id} />}
           {account.kind === "loading" && <StudentUserMenuPlaceholder />}
           {account.kind === "user" && <StudentUserMenu session={account.session} supportHref={supportHref} />}
           {account.kind === "guest" && (
