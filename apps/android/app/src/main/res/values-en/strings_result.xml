@@ -169,7 +169,53 @@
     <string name="review_essayCriteria_criterionFallback">Criterion %1$d</string>
     <string name="review_essayCriteria_pointsCol">Score</string>
     <string name="review_essayCriteria_pointsValue">%1$s pts</string>
+    <string name="review_essayCriteria_pointsWithMax">%1$s / %2$s</string>
     <string name="review_essayCriteria_title">Criterion breakdown</string>
+
+    <string name="result_preliminary_badge">AI preliminary</string>
+    <string name="result_preliminary_totalLabel">Preliminary total: %1$s</string>
+    <string name="result_preliminary_disclaimer">Official score will be available after teacher grading</string>
+    <string name="result_preliminary_sectionTitle">Preliminary essay scores</string>
+    <string name="result_preliminary_itemTitle">Question %1$d</string>
+    <string name="result_preliminary_itemScore">%1$s/%2$s pts</string>
+    <string name="result_preliminary_criterionScoreWithMax">%1$s / %2$s</string>
+    <string name="result_preliminary_summaryLabel">AI overall feedback</string>
+
+    <string name="result_appeal_sectionTitle">Appeal</string>
+    <string name="result_appeal_button">Request appeal</string>
+    <string name="result_appeal_windowEndsAt">Appeal available until %1$s</string>
+    <string name="result_appeal_remaining">%1$d left</string>
+    <string name="result_appeal_statusSubmitted">Appeal under review</string>
+    <string name="result_appeal_statusApproved">Regrading in progress</string>
+    <string name="result_appeal_statusResolved">Appeal resolved: %1$s → %2$s</string>
+    <string name="result_appeal_statusResolvedNoScore">Appeal resolved</string>
+    <string name="result_appeal_statusRejected">Appeal rejected: %1$s</string>
+    <string name="result_appeal_statusRejectedNoReason">Appeal rejected</string>
+    <string name="result_appeal_sheetTitle">Submit appeal</string>
+    <string name="result_appeal_closeSheet">Close appeal sheet</string>
+    <string name="result_appeal_selectItemsLabel">Select essay questions to appeal</string>
+    <string name="result_appeal_loadingItems">Loading essay questions…</string>
+    <string name="result_appeal_loadItemsError">Unable to load essay questions.</string>
+    <string name="result_appeal_noEligibleItems">No eligible essay questions available for appeal.</string>
+    <string name="result_appeal_itemOptionScore">Question %1$d · %2$s/%3$s pts</string>
+    <string name="result_appeal_reasonLabel">Reason for appeal</string>
+    <string name="result_appeal_reasonPlaceholder">Describe why this should be reviewed again (20–1,000 characters)</string>
+    <string name="result_appeal_reasonCount">%1$d/1000 characters</string>
+    <string name="result_appeal_scoreMayChangeNote">Your score may increase or decrease after regrading</string>
+    <string name="result_appeal_anonymityNote">Grading is anonymous; do not include your name or email in the reason</string>
+    <string name="result_appeal_submit">Submit appeal</string>
+    <string name="result_appeal_submitting">Submitting…</string>
+    <string name="result_appeal_validation_noItems">Select at least one essay question to appeal.</string>
+    <string name="result_appeal_validation_reasonTooShort">Appeal reason must be at least 20 characters.</string>
+    <string name="result_appeal_validation_reasonTooLong">Appeal reason must not exceed 1,000 characters.</string>
+    <string name="result_appeal_error_windowClosed">The 7-day appeal window has closed.</string>
+    <string name="result_appeal_error_limitReached">You have reached the limit of 3 appeals for this attempt.</string>
+    <string name="result_appeal_error_alreadyOpen">This attempt already has an open regrade request.</string>
+    <string name="result_appeal_error_notAllowed">An appeal cannot be submitted for this attempt right now.</string>
+    <string name="result_appeal_error_itemInvalid">The selected essay question is not eligible for appeal.</string>
+    <string name="result_appeal_error_reasonInvalid">Appeal reason must be between 20 and 1,000 characters.</string>
+    <string name="result_appeal_error_offline">No internet connection. Check your connection and try again.</string>
+    <string name="result_appeal_error_generic">Unable to submit your appeal. Please try again.</string>
 
     <string name="review_loading">Loading attempt review</string>
 

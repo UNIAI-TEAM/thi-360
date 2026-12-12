@@ -1370,10 +1370,18 @@ private fun EssayCriteriaSection(
             val criterionName = row.id
                 ?: stringResource(R.string.review_essayCriteria_criterionFallback, idx + 1)
             val pointsText = row.points?.let { pts ->
-                stringResource(
-                    R.string.review_essayCriteria_pointsValue,
-                    ResultFormat.formatScore(pts, locale),
-                )
+                if (row.max != null) {
+                    stringResource(
+                        R.string.review_essayCriteria_pointsWithMax,
+                        ResultFormat.formatScore(pts, locale),
+                        ResultFormat.formatScore(row.max, locale),
+                    )
+                } else {
+                    stringResource(
+                        R.string.review_essayCriteria_pointsValue,
+                        ResultFormat.formatScore(pts, locale),
+                    )
+                }
             } ?: "—"
             val commentText = row.comment ?: "—"
 

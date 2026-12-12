@@ -81,6 +81,7 @@ import vn.unicom.thi360.core.ui.LocalShellWidth
 import vn.unicom.thi360.core.ui.RefreshableContainer
 import vn.unicom.thi360.core.ui.ShellWidth
 import vn.unicom.thi360.core.ui.TwoColumnLayout
+import vn.unicom.thi360.feature.notifications.NotificationBell
 import vn.unicom.thi360.shell.Destination
 import vn.unicom.thi360.shell.ShellTestTags
 
@@ -101,6 +102,8 @@ fun MyExamsScreen(
     onOpenHistoryReset: () -> Unit,
     modifier: Modifier = Modifier,
     clickGuard: NavigationClickGuard = remember { NavigationClickGuard() },
+    unreadNotificationCount: Long = 0L,
+    onOpenNotifications: (() -> Unit)? = null,
 ) {
     val colors = Thi360Theme.colors
     val shellWidth = LocalShellWidth.current
@@ -178,6 +181,10 @@ fun MyExamsScreen(
                 MyExamsHeader(
                     greetingName = greetingName,
                     showCompactBrandHeader = showCompactBrandHeader,
+                    unreadNotificationCount = unreadNotificationCount,
+                    onOpenNotifications = onOpenNotifications?.let { handler ->
+                        { clickGuard.run(handler) }
+                    },
                 )
             }
 
@@ -346,24 +353,39 @@ fun MyExamsScreen(
 private fun MyExamsHeader(
     greetingName: String,
     showCompactBrandHeader: Boolean,
+    unreadNotificationCount: Long = 0L,
+    onOpenNotifications: (() -> Unit)? = null,
 ) {
     val colors = Thi360Theme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showCompactBrandHeader) {
             BrandMark(markSize = 32.dp)
         }
-        Text(
-            text = stringResource(R.string.home_pageTitle),
-            style = if (showCompactBrandHeader) {
-                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
-            } else {
-                MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
-            },
-            color = colors.text,
-            modifier = Modifier
-                .semantics { heading() }
-                .testTag(ShellTestTags.screenTitle(Destination.MyExams)),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.home_pageTitle),
+                style = if (showCompactBrandHeader) {
+                    MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                } else {
+                    MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
+                },
+                color = colors.text,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() }
+                    .testTag(ShellTestTags.screenTitle(Destination.MyExams)),
+            )
+            if (onOpenNotifications != null) {
+                NotificationBell(
+                    unreadCount = unreadNotificationCount,
+                    onClick = onOpenNotifications,
+                )
+            }
+        }
         if (greetingName.isNotBlank()) {
             Text(
                 text = stringResource(R.string.home_subtitle, greetingName),

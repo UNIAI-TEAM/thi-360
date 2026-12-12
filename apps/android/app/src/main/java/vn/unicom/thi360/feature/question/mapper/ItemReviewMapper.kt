@@ -2,6 +2,7 @@ package vn.unicom.thi360.feature.question.mapper
 
 import java.math.BigDecimal
 import java.math.MathContext
+import vn.unicom.thi360.core.network.generated.model.AttemptPreliminaryItem
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewItem
 import vn.unicom.thi360.core.network.generated.model.AttemptReviewResponse
 import vn.unicom.thi360.core.network.generated.model.EssayAnswer
@@ -9,6 +10,8 @@ import vn.unicom.thi360.core.network.generated.model.MatchingAnswer
 import vn.unicom.thi360.core.network.generated.model.ReviewClozeBlankResult
 import vn.unicom.thi360.feature.question.model.EssayCriterionReview
 import vn.unicom.thi360.feature.question.model.EssayGradingState
+import vn.unicom.thi360.feature.question.model.EssayPreliminaryCriterionReview
+import vn.unicom.thi360.feature.question.model.EssayPreliminaryReview
 import vn.unicom.thi360.feature.question.model.EssayReview
 import vn.unicom.thi360.feature.question.model.ItemOutcome
 import vn.unicom.thi360.feature.question.model.ItemReview
@@ -59,7 +62,11 @@ object ItemReviewMapper {
         val key = mapExpectedKey(item)
         val detail = mapPartDetails(item)
         val scoringMethod = TrueFalseScoringMethod.fromWire(item.gradingDetail?.scoringMethod)
-        val solutionHtml = item.solution?.takeIf { it.isNotBlank() }
+        val solutionHtml = if (outcome == ItemOutcome.PENDING_REVIEW) {
+            null
+        } else {
+            item.solution?.takeIf { it.isNotBlank() }
+        }
         val essay = if (item.questionType == AttemptReviewItem.QuestionType.ESSAY) {
             mapEssayReview(item, outcome, includeEssayCriteria)
         } else {
@@ -68,7 +75,7 @@ object ItemReviewMapper {
 
         return ItemReview(
             outcome = outcome,
-            earned = item.earnedPoints,
+            earned = if (outcome == ItemOutcome.PENDING_REVIEW) null else item.earnedPoints,
             max = item.pointsMax ?: BigDecimal.ONE,
             key = key,
             detail = detail,
@@ -212,11 +219,17 @@ object ItemReviewMapper {
                     id = criterion.id,
                     description = criterion.id?.takeIf { it.isNotBlank() } ?: criterion.comment.orEmpty(),
                     earned = criterion.points,
+                    max = criterion.max,
                     comment = criterion.comment?.takeIf { it.isNotBlank() },
                 )
             }
         } else {
             emptyList()
+        }
+        val preliminary = if (state == EssayGradingState.PENDING) {
+            mapPreliminary(item.preliminary)
+        } else {
+            null
         }
         val comment = feedback?.comment?.takeIf { it.isNotBlank() }
         return EssayReview(
@@ -224,6 +237,27 @@ object ItemReviewMapper {
             wordCount = wordCount,
             comment = comment,
             criteria = criteria,
+            preliminary = preliminary,
+        )
+    }
+
+    internal fun mapPreliminary(preliminary: AttemptPreliminaryItem?): EssayPreliminaryReview? {
+        if (preliminary == null) return null
+        return EssayPreliminaryReview(
+            points = preliminary.points,
+            max = preliminary.max,
+            criteria = preliminary.criteria.orEmpty().map { criterion ->
+                EssayPreliminaryCriterionReview(
+                    id = criterion.id?.takeIf { it.isNotBlank() },
+                    name = criterion.name?.takeIf { it.isNotBlank() }
+                        ?: criterion.id?.takeIf { it.isNotBlank() }
+                        ?: "",
+                    points = criterion.points,
+                    max = criterion.max,
+                    reason = criterion.reason?.takeIf { it.isNotBlank() },
+                )
+            },
+            summary = preliminary.summary?.takeIf { it.isNotBlank() },
         )
     }
 }

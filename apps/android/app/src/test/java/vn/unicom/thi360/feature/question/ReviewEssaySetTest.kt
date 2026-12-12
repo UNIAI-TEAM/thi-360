@@ -141,4 +141,36 @@ class ReviewEssaySetTest {
         composeRule.onNodeWithText("Đáp án đúng").assertDoesNotExist()
         composeRule.onNodeWithText("Đáp án:", substring = true).assertDoesNotExist()
     }
+
+    @Test
+    fun gradedEssayCriteriaShowFourDecimalPointsAndConvertedMaxWithoutTruncation() {
+        val reviewFixture = vn.unicom.thi360.feature.result.ResultTestFixtures.loadReview("essay-rubric-unit")
+        val rawEssayItem = reviewFixture.items.orEmpty()
+            .first { it.questionType == vn.unicom.thi360.core.network.generated.model.AttemptReviewItem.QuestionType.ESSAY }
+        val mappedItem = checkNotNull(
+            vn.unicom.thi360.feature.question.mapper.QuestionItemMapper.mapReviewItem(rawEssayItem),
+        )
+        val mappedReview = vn.unicom.thi360.feature.question.mapper.ItemReviewMapper.mapItem(
+            item = rawEssayItem,
+            includeEssayCriteria = true,
+        )
+
+        composeRule.setContent {
+            QuestionTestHost {
+                QuestionView(
+                    item = mappedItem,
+                    answer = rawEssayItem.studentAnswer,
+                    mode = QuestionMode.Review(mappedReview),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(QuestionTestTags.ESSAY_CRITERIA_TABLE).assertIsDisplayed()
+        composeRule.onNodeWithText("0,0417 / 0,0417", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("0,0833 / 0,0833", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("0,04 / 0,04", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("0,08 / 0,08", substring = true).assertDoesNotExist()
+    }
 }

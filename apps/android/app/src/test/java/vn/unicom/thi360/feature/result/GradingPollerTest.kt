@@ -191,4 +191,153 @@ class GradingPollerTest {
 
         poller.stop()
     }
+
+    @Test
+    fun pendingReviewPollsEvery60SecondsUntilScoredThenStops() = runTest {
+        val poller = GradingPoller(clockMillis = { testScheduler.currentTime })
+        val pending = AttemptResultResponse(
+            state = AttemptResultResponse.State.PENDING_REVIEW,
+            regrading = false,
+            essayAiPending = false,
+        )
+        val scored = AttemptResultResponse(
+            state = AttemptResultResponse.State.SCORED,
+            regrading = false,
+            essayAiPending = false,
+        )
+        var polls = 0
+        poller.onResult(pending, this) {
+            polls++
+            scored
+        }
+        assertTrue(poller.phase.value is PollPhase.Polling)
+
+        advanceTimeBy(59_999L)
+        runCurrent()
+        assertEquals(0, polls)
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(1, polls)
+        assertEquals(PollPhase.Idle, poller.phase.value)
+
+        advanceTimeBy(180_000L)
+        runCurrent()
+        assertEquals(1, polls)
+    }
+
+    @Test
+    fun pendingReviewBackground10MinutesMakesZeroCallsAndForegroundPollsImmediately() = runTest {
+        val poller = GradingPoller(clockMillis = { testScheduler.currentTime })
+        val pending = AttemptResultResponse(
+            state = AttemptResultResponse.State.PENDING_REVIEW,
+            regrading = false,
+            essayAiPending = false,
+        )
+        val scored = AttemptResultResponse(
+            state = AttemptResultResponse.State.SCORED,
+            regrading = false,
+            essayAiPending = false,
+        )
+        var polls = 0
+        val fetcher: suspend () -> AttemptResultResponse? = {
+            polls++
+            if (polls == 1) scored else scored
+        }
+
+        poller.onResult(pending, this, fetcher)
+        assertTrue(poller.phase.value is PollPhase.Polling)
+
+        poller.onBackground()
+        assertTrue(poller.phase.value is PollPhase.Paused)
+
+        advanceTimeBy(600_000L)
+        runCurrent()
+        assertEquals(0, polls)
+
+        poller.onForegroundResult(this, fetcher)
+        runCurrent()
+        assertEquals(1, polls)
+        assertEquals(PollPhase.Idle, poller.phase.value)
+
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertEquals(1, polls)
+    }
+
+    @Test
+    fun essayAiPendingPollsEvery5SecondsAndFallsBackTo60SecondsAfter2Minutes() = runTest {
+        val poller = GradingPoller(clockMillis = { testScheduler.currentTime })
+        val aiPending = AttemptResultResponse(
+            state = AttemptResultResponse.State.PENDING_REVIEW,
+            regrading = false,
+            essayAiPending = true,
+        )
+        var polls = 0
+        poller.onResult(aiPending, this) {
+            polls++
+            aiPending
+        }
+
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertEquals(1, polls)
+
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertEquals(2, polls)
+
+        advanceTimeBy(110_000L)
+        runCurrent()
+        val pollsAt2Minutes = polls
+        assertTrue(poller.phase.value is PollPhase.Polling)
+
+        advanceTimeBy(59_999L)
+        runCurrent()
+        assertEquals(pollsAt2Minutes, polls)
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(pollsAt2Minutes + 1, polls)
+
+        poller.stop()
+    }
+
+    @Test
+    fun scoredWithOpenAppealPollsEvery60SecondsUntilAppealCloses() = runTest {
+        val poller = GradingPoller(clockMillis = { testScheduler.currentTime })
+        val withOpenAppeal = AttemptResultResponse(
+            state = AttemptResultResponse.State.SCORED,
+            appeal = vn.unicom.thi360.core.network.generated.model.AttemptAppealStatus(
+                canSubmit = false,
+                openCase = vn.unicom.thi360.core.network.generated.model.AttemptOpenAppeal(state = "SUBMITTED"),
+            ),
+        )
+        val appealClosed = AttemptResultResponse(
+            state = AttemptResultResponse.State.SCORED,
+            appeal = vn.unicom.thi360.core.network.generated.model.AttemptAppealStatus(
+                canSubmit = true,
+                openCase = null,
+            ),
+        )
+        var polls = 0
+        poller.onResult(withOpenAppeal, this) {
+            polls++
+            if (polls == 1) withOpenAppeal else appealClosed
+        }
+
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertEquals(1, polls)
+        assertTrue(poller.phase.value is PollPhase.Polling)
+
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertEquals(2, polls)
+        assertEquals(PollPhase.Idle, poller.phase.value)
+
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertEquals(2, polls)
+    }
 }

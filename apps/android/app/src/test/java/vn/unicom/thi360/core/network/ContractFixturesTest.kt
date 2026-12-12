@@ -557,4 +557,83 @@ class ContractFixturesTest {
         assertNotNull("Appearance contract fixture must parse cleanly", appearanceParsed)
         assertEquals(vn.unicom.thi360.core.theme.BrandPalette.Default, appearanceParsed!!.palette)
     }
+
+    @Test
+    fun essayPreliminaryAppealAndNotificationFixturesDecodeCleanly() {
+        val json = Serializer.kotlinxSerializationJson
+
+        val notifListEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "listMyNotifications" && it.statusCode == 200 && it.variant.isEmpty() }
+        val notifPage = json.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.PageResponseStudentNotificationView.serializer(),
+            notifListEntry.file.readText(Charsets.UTF_8),
+        )
+        assertEquals(4, notifPage.items.size)
+
+        val emptyNotifEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "listMyNotifications" && it.statusCode == 200 && it.variant == "empty" }
+        val emptyNotifPage = json.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.PageResponseStudentNotificationView.serializer(),
+            emptyNotifEntry.file.readText(Charsets.UTF_8),
+        )
+        assertEquals(0, emptyNotifPage.items.size)
+        assertEquals(
+            setOf(
+                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.ESSAY_GRADED,
+                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.ESSAY_REGRADED,
+                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.APPEAL_APPROVED,
+                vn.unicom.thi360.core.network.generated.model.StudentNotificationView.Kind.APPEAL_REJECTED,
+            ),
+            notifPage.items.map { it.kind }.toSet(),
+        )
+
+        val unreadEntry = ContractFixtureIndex.find("getMyUnreadNotificationCount", 200, null)
+        val unread = json.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.UnreadNotificationCountResponse.serializer(),
+            unreadEntry.file.readText(Charsets.UTF_8),
+        )
+        assertEquals(4L, unread.count)
+
+        val prelimEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "getResult" && it.statusCode == 200 && it.variant == "preliminary" }
+        val prelimResult = json.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.AttemptResultResponse.serializer(),
+            prelimEntry.file.readText(Charsets.UTF_8),
+        )
+        val preliminary = requireNotNull(prelimResult.preliminary)
+        assertEquals(1, preliminary.items?.size)
+        assertEquals(
+            0,
+            java.math.BigDecimal("0.0417").compareTo(preliminary.items!!.first().criteria!!.first().max),
+        )
+
+        val appealResultEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "getResult" && it.statusCode == 200 && it.variant == "appeal" }
+        val appealResult = json.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.AttemptResultResponse.serializer(),
+            appealResultEntry.file.readText(Charsets.UTF_8),
+        )
+        assertEquals(true, appealResult.appeal?.canSubmit)
+        assertEquals(3, appealResult.appeal?.remaining)
+
+        val appealSubmitEntry = ContractFixtureIndex.find("submitAttemptAppeal", 200, null)
+        val appealView = json.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.AppealView.serializer(),
+            appealSubmitEntry.file.readText(Charsets.UTF_8),
+        )
+        assertEquals("SUBMITTED", appealView.state)
+
+        val rubricUnitEntry = ContractFixtureIndex.loadAll()
+            .first { it.operationId == "getReview" && it.statusCode == 200 && it.variant == "essay-rubric-unit" }
+        val rubricUnitReview = json.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.AttemptReviewResponse.serializer(),
+            rubricUnitEntry.file.readText(Charsets.UTF_8),
+        )
+        val essayCriteria = rubricUnitReview.items.orEmpty()
+            .first { it.questionType == vn.unicom.thi360.core.network.generated.model.AttemptReviewItem.QuestionType.ESSAY }
+            .essayFeedback?.criteria.orEmpty()
+        assertEquals(2, essayCriteria.size)
+        assertEquals(0, java.math.BigDecimal("0.0417").compareTo(essayCriteria[0].max))
+        assertEquals(0, java.math.BigDecimal("0.0833").compareTo(essayCriteria[1].max))
+    }
 }

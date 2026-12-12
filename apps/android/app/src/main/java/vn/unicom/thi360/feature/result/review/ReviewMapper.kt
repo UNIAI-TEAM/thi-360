@@ -11,6 +11,7 @@ import vn.unicom.thi360.core.network.generated.model.AttemptReviewResponse
 import vn.unicom.thi360.core.network.generated.model.EssayAnswer
 import vn.unicom.thi360.core.network.generated.model.MatchingAnswer
 import vn.unicom.thi360.core.network.generated.model.ReviewClozeBlankResult
+import vn.unicom.thi360.feature.question.mapper.ItemReviewMapper
 import vn.unicom.thi360.feature.question.mapper.QuestionItemMapper
 import vn.unicom.thi360.feature.question.model.EssayGradingState
 import vn.unicom.thi360.feature.question.model.EssayReview
@@ -27,6 +28,7 @@ data class EssayCriterionRow(
     val id: String?,
     val points: BigDecimal?,
     val comment: String?,
+    val max: BigDecimal? = null,
 )
 
 @Immutable
@@ -204,7 +206,9 @@ object ReviewMapper {
             if (item.questionType == AttemptReviewItem.QuestionType.QUESTION_SET) {
                 val setId = item.itemId?.toString() ?: "set-$index"
                 val rawChildren = childrenByParent[setId].orEmpty().sortedWith(ITEM_COMPARATOR)
-                val visibleChildren = rawChildren.filter { it.outcome != AttemptReviewItem.Outcome.PENDING_REVIEW }
+                val visibleChildren = rawChildren.filter {
+                    it.outcome != AttemptReviewItem.Outcome.PENDING_REVIEW || it.preliminary != null
+                }
 
                 if (visibleChildren.isEmpty()) {
                     continue
@@ -223,7 +227,9 @@ object ReviewMapper {
                     child.studentAnswer?.let { childAnswers[mappedChild.id] = it }
                     childReviews[mappedChild.id] = childReview
 
-                    if (child.outcome != AttemptReviewItem.Outcome.BLANK) {
+                    if (child.outcome != AttemptReviewItem.Outcome.BLANK &&
+                        child.outcome != AttemptReviewItem.Outcome.PENDING_REVIEW
+                    ) {
                         buildEssayCriteriaBlock(
                             id = mappedChild.id,
                             childDisplayNo = mappedChild.displayNo,
@@ -287,7 +293,7 @@ object ReviewMapper {
                 continue
             }
 
-            if (item.outcome == AttemptReviewItem.Outcome.PENDING_REVIEW) {
+            if (item.outcome == AttemptReviewItem.Outcome.PENDING_REVIEW && item.preliminary == null) {
                 continue
             }
 
@@ -301,7 +307,9 @@ object ReviewMapper {
             val rangeFrom = if (clozeBlankCount > 1) question.displayNo else null
             val rangeTo = if (clozeBlankCount > 1) question.displayNo + clozeBlankCount - 1 else null
 
-            val criteriaBlocks = if (item.outcome != AttemptReviewItem.Outcome.BLANK) {
+            val criteriaBlocks = if (item.outcome != AttemptReviewItem.Outcome.BLANK &&
+                item.outcome != AttemptReviewItem.Outcome.PENDING_REVIEW
+            ) {
                 listOfNotNull(
                     buildEssayCriteriaBlock(
                         id = question.id,
@@ -378,6 +386,7 @@ object ReviewMapper {
             outcomes.all { it == ItemOutcome.CORRECT } -> ItemOutcome.CORRECT
             outcomes.all { it == ItemOutcome.BLANK } -> ItemOutcome.BLANK
             outcomes.all { it == ItemOutcome.WRONG } -> ItemOutcome.WRONG
+            outcomes.all { it == ItemOutcome.PENDING_REVIEW } -> ItemOutcome.PENDING_REVIEW
             else -> ItemOutcome.PARTIAL
         }
     }
@@ -407,7 +416,11 @@ object ReviewMapper {
         val scoringMethod = TrueFalseScoringMethod.fromWire(
             item.gradingDetail?.scoringMethod,
         )
-        val solutionHtml = item.solution?.takeIf { it.isNotBlank() }
+        val solutionHtml = if (outcome == ItemOutcome.PENDING_REVIEW) {
+            null
+        } else {
+            item.solution?.takeIf { it.isNotBlank() }
+        }
         val essay = if (item.questionType == AttemptReviewItem.QuestionType.ESSAY) {
             val isBlank = outcome == ItemOutcome.BLANK
             val state = if (outcome == ItemOutcome.PENDING_REVIEW) {
@@ -417,8 +430,13 @@ object ReviewMapper {
             }
             val wordCount = (item.studentAnswer as? EssayAnswer)?.wordCount
                 ?: item.gradingDetail?.wordCount
-            val comment = if (!isBlank) {
+            val comment = if (!isBlank && state != EssayGradingState.PENDING) {
                 item.essayFeedback?.comment?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            val preliminary = if (state == EssayGradingState.PENDING) {
+                ItemReviewMapper.mapPreliminary(item.preliminary)
             } else {
                 null
             }
@@ -428,6 +446,7 @@ object ReviewMapper {
                 wordCount = wordCount,
                 comment = comment,
                 criteria = emptyList(),
+                preliminary = preliminary,
             )
         } else {
             null
@@ -435,7 +454,7 @@ object ReviewMapper {
 
         return ItemReview(
             outcome = outcome,
-            earned = item.earnedPoints,
+            earned = if (outcome == ItemOutcome.PENDING_REVIEW) null else item.earnedPoints,
             max = item.pointsMax ?: BigDecimal.ONE,
             key = key,
             detail = detail,
@@ -460,6 +479,7 @@ object ReviewMapper {
                     id = criterion.id?.takeIf { it.isNotBlank() },
                     points = criterion.points,
                     comment = criterion.comment?.takeIf { it.isNotBlank() },
+                    max = criterion.max,
                 )
             },
         )

@@ -297,11 +297,15 @@ class ResultScreenStatesTest {
             displayScore = BigDecimal("39.5"),
             scaleMax = BigDecimal("47.75"),
         )
+        val refreshedScored = scoredNow.copy(
+            displayScore = BigDecimal("41.0"),
+        )
         server.respondSequence(
             "GET",
             "/api/v1/me/attempts/$attemptId/result",
             { ContractFakeServer.jsonResponse(200, ResultTestFixtures.encodeResult(pending)) },
             { ContractFakeServer.jsonResponse(200, ResultTestFixtures.encodeResult(scoredNow)) },
+            { ContractFakeServer.jsonResponse(200, ResultTestFixtures.encodeResult(refreshedScored)) },
         )
 
         val getVm = mountWithServer(attemptId)
@@ -315,16 +319,31 @@ class ResultScreenStatesTest {
             getVm().onBackground()
             getVm().onForeground()
         }
-        composeRule.waitForIdle()
-        assertEquals(1, server.requestCount("GET", "/api/v1/me/attempts/$attemptId/result"))
-        composeRule.onNodeWithTag(ResultTestTags.PENDING_TOTAL_BOX).assertIsDisplayed()
-
-        composeRule.runOnIdle { getVm().onReappearFromSubRoute() }
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodes(hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE))
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        assertEquals(2, server.requestCount("GET", "/api/v1/me/attempts/$attemptId/result"))
         composeRule.onNodeWithTag(ResultTestTags.TOTAL_SCORE_VALUE).assertTextContains("39,5/47,75")
+
+        composeRule.runOnIdle {
+            getVm().onBackground()
+            getVm().onForeground()
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, server.requestCount("GET", "/api/v1/me/attempts/$attemptId/result"))
+
+        composeRule.runOnIdle { getVm().onReappearFromSubRoute() }
+        composeRule.waitUntil(5_000L) {
+            server.requestCount("GET", "/api/v1/me/attempts/$attemptId/result") >= 3
+        }
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(
+                hasTestTag(ResultTestTags.TOTAL_SCORE_VALUE) and
+                    hasText("41/47,75", substring = true),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(ResultTestTags.TOTAL_SCORE_VALUE).assertTextContains("41/47,75")
     }
 
     @Test

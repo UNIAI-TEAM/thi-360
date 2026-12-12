@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import org.junit.Rule
@@ -229,4 +231,151 @@ class ResultScreenshotTest {
         composeRule.onNodeWithTag(ResultTestTags.EVALUATION_PROVISIONAL_NOTE)
             .assertTextContains("Provisional, 2 questions pending review")
     }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1200dp-xhdpi")
+    fun result_preliminary_412x1200_light() =
+        capture(
+            "result_preliminary_412x1200_light",
+            ThemeMode.LIGHT,
+            ShellWidth.Narrow,
+            loadedState(ResultTestFixtures.loadResult("preliminary")),
+        )
+
+    @Test
+    @Config(qualifiers = "w412dp-h1200dp-xhdpi")
+    fun result_preliminary_412x1200_dark() =
+        capture(
+            "result_preliminary_412x1200_dark",
+            ThemeMode.DARK,
+            ShellWidth.Narrow,
+            loadedState(ResultTestFixtures.loadResult("preliminary")),
+        )
+
+    @Test
+    @Config(qualifiers = "w412dp-h1200dp-xhdpi")
+    fun result_appeal_412x1200_light() {
+        composeRule.setContent {
+            Thi360Theme(
+                preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.LIGHT),
+            ) {
+                CompositionLocalProvider(LocalShellWidth provides ShellWidth.Narrow) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Thi360Theme.colors.bgPage),
+                    ) {
+                        ResultScreen(
+                            uiState = loadedState(ResultTestFixtures.loadResult("appeal")),
+                            onBack = {},
+                            onRetry = {},
+                            onReloadFromTimeout = {},
+                            onOpenReview = {},
+                            onContinueAttempt = {},
+                            onGoToMyExams = {},
+                            onGoToHistory = {},
+                            onOpenAppeal = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
+            .performScrollToNode(hasTestTag(ResultTestTags.APPEAL_CARD))
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/result_appeal_412x1200_light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1200dp-xhdpi")
+    fun result_appeal_412x1200_dark() {
+        composeRule.setContent {
+            Thi360Theme(
+                preferences = AppPreferences(locale = AppLocale.VI, themeMode = ThemeMode.DARK),
+            ) {
+                CompositionLocalProvider(LocalShellWidth provides ShellWidth.Narrow) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Thi360Theme.colors.bgPage),
+                    ) {
+                        ResultScreen(
+                            uiState = loadedState(ResultTestFixtures.loadResult("appeal")),
+                            onBack = {},
+                            onRetry = {},
+                            onReloadFromTimeout = {},
+                            onOpenReview = {},
+                            onContinueAttempt = {},
+                            onGoToMyExams = {},
+                            onGoToHistory = {},
+                            onOpenAppeal = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ResultTestTags.CONTENT_LIST)
+            .performScrollToNode(hasTestTag(ResultTestTags.APPEAL_CARD))
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/result_appeal_412x1200_dark.png")
+    }
+
+    private fun captureBellAndNotifications(name: String, themeMode: ThemeMode) {
+        val rawPage = ResultTestFixtures.readIndexedRaw("listMyNotifications", 200, "")
+        val page = ResultTestFixtures.json.decodeFromString(
+            vn.unicom.thi360.core.network.generated.model.PageResponseStudentNotificationView.serializer(),
+            rawPage,
+        )
+        composeRule.setContent {
+            Thi360Theme(
+                preferences = AppPreferences(locale = AppLocale.VI, themeMode = themeMode),
+            ) {
+                CompositionLocalProvider(LocalShellWidth provides ShellWidth.Narrow) {
+                    androidx.compose.foundation.layout.Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Thi360Theme.colors.bgPage),
+                    ) {
+                        vn.unicom.thi360.feature.notifications.NotificationBell(
+                            unreadCount = 3L,
+                            onClick = {},
+                        )
+                        vn.unicom.thi360.feature.notifications.NotificationsScreen(
+                            uiState = vn.unicom.thi360.feature.notifications.NotificationBellState(
+                                unreadCount = 4L,
+                                listState = LoadState.Loaded(
+                                    vn.unicom.thi360.feature.notifications.NotificationListData(
+                                        items = page.items,
+                                        page = page.page,
+                                        totalPages = page.totalPages,
+                                        totalItems = page.totalItems,
+                                    ),
+                                ),
+                            ),
+                            onBack = {},
+                            onRetry = {},
+                            onLoadMore = {},
+                            onMarkAllRead = {},
+                            onNotificationClick = {},
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun notifications_bell_412x915_light() =
+        captureBellAndNotifications("notifications_bell_412x915_light", ThemeMode.LIGHT)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun notifications_bell_412x915_dark() =
+        captureBellAndNotifications("notifications_bell_412x915_dark", ThemeMode.DARK)
 }
