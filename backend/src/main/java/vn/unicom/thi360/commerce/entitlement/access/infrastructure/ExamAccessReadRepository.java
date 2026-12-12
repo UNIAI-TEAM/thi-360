@@ -48,18 +48,20 @@ public class ExamAccessReadRepository {
                        latest_bundles.product_name,
                        sp.cover_asset_id
                 FROM (
-                    SELECT DISTINCT ON (i.exam_id, o.bundle_id)
+                    SELECT DISTINCT ON (i.exam_id, l.bundle_id)
                            i.exam_id,
-                           o.bundle_id,
-                           o.product_code,
-                           o.product_name
+                           l.bundle_id,
+                           l.product_code,
+                           l.product_name
                     FROM commerce.purchase_order o
+                    JOIN commerce.purchase_order_line l ON l.order_id = o.id
                     JOIN commerce.purchase_order_item i ON i.order_id = o.id
+                         AND (i.order_line_id = l.id OR (i.order_line_id IS NULL AND l.position = 1))
                     WHERE o.user_id = ?
-                      AND o.product_type = 'BUNDLE'
-                      AND o.bundle_id IS NOT NULL
+                      AND l.product_type = 'BUNDLE'
+                      AND l.bundle_id IS NOT NULL
                       AND o.state IN ('PAID', 'FULFILLED')
-                    ORDER BY i.exam_id, o.bundle_id, o.paid_at DESC NULLS LAST, o.created_at DESC, o.id DESC
+                    ORDER BY i.exam_id, l.bundle_id, o.paid_at DESC NULLS LAST, o.created_at DESC, o.id DESC, l.position ASC
                 ) latest_bundles
                 LEFT JOIN commerce.storefront_product sp ON sp.bundle_id = latest_bundles.bundle_id
                 ORDER BY latest_bundles.product_code ASC, latest_bundles.bundle_id ASC

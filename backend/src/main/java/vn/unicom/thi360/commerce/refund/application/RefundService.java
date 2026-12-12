@@ -763,7 +763,8 @@ public class RefundService {
             long totalSucceeded = refundRepository.sumSucceededAmountByPaymentId(payment.getId());
             if (totalSucceeded >= payment.getAmountVnd()) {
                 List<GrantRef> grants = grantLookupRepository.findGrantRefsByOrderId(order.getId()).stream()
-                        .sorted(Comparator.comparing(GrantRef::examId).thenComparing(GrantRef::id))
+                        .sorted(Comparator.comparing(GrantRef::examId, EntitlementGrantService.UNSIGNED_UUID_ORDER)
+                                .thenComparing(GrantRef::id, EntitlementGrantService.UNSIGNED_UUID_ORDER))
                         .toList();
                 if (!grants.isEmpty()) {
                     int totalRevokedAttempts = 0;

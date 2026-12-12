@@ -4,9 +4,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +31,12 @@ public class EntitlementGrantService {
 
     static final String GRANTED_BY_SYSTEM = "SYSTEM";
 
+    /** Matches PostgreSQL {@code uuid} ASC ordering (unsigned 128-bit big-endian) for lock ordering (B3). */
+    public static final Comparator<UUID> UNSIGNED_UUID_ORDER = (a, b) -> {
+        int msb = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
+        return msb != 0 ? msb : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
+    };
+
     private final EntitlementRowLocker locker;
     private final EntitlementGrantRepository grantRepository;
     private final Clock clock;
@@ -43,26 +52,34 @@ public class EntitlementGrantService {
     }
 
     /**
-     * Grants every line of the order (TM 8.5 steps 2 and 3). Lines are locked in ascending {@code exam_id}
-     * whatever order they arrive in, so two orders sharing exams never wait on each other in a cycle (B2).
-     * A line whose {@code (order_id, exam_id)} already has a grant is skipped as already granted: replaying an
-     * order adds nothing. A replay naming another buyer than the one the grant went to fails and rolls back.
-     * A new line adds its attempts to the existing entitlement of (user, exam), or to a new one
-     * (C13); the grant keeps its own option codes, benefits and result view (E21, E25).
+     * Grants every line of the order (TM 8.5 steps 2 and 3). All involved entitlements are locked first in
+     * ascending unsigned {@code exam_id} order, then grants are inserted in arrival order (line position, exam_id)
+     * so FIFO {@code seq} is deterministic without lock cycles (B3). A line whose {@code (order_line_id, exam_id)}
+     * (or {@code (order_id, exam_id)} when unlinked) already has a grant is skipped as already granted.
      */
     @Transactional
     public GrantOrderResult grantForOrder(GrantOrderCommand command) {
-        List<GrantLine> ordered = new ArrayList<>(command.lines());
-        ordered.sort(Comparator.comparing(GrantLine::examId));
+        Set<UUID> distinctExams = new LinkedHashSet<>();
+        for (GrantLine line : command.lines()) {
+            distinctExams.add(line.examId());
+        }
+        List<UUID> sortedExamIds = distinctExams.stream()
+                .sorted(UNSIGNED_UUID_ORDER)
+                .toList();
 
-        List<GrantOrderResult.Line> results = new ArrayList<>(ordered.size());
-        for (GrantLine line : ordered) {
-            Entitlement entitlement = locker.lockOrCreatePurchase(command.userId(), line.examId());
-            Optional<EntitlementGrant> existing =
-                    grantRepository.findByOrderIdAndExamId(command.orderId(), line.examId());
+        Map<UUID, Entitlement> entitlementsByExam = new HashMap<>(sortedExamIds.size() * 2);
+        for (UUID examId : sortedExamIds) {
+            entitlementsByExam.put(examId, locker.lockOrCreatePurchase(command.userId(), examId));
+        }
+
+        List<GrantOrderResult.Line> results = new ArrayList<>(command.lines().size());
+        for (GrantLine line : command.lines()) {
+            Entitlement entitlement = entitlementsByExam.get(line.examId());
+            Optional<EntitlementGrant> existing = line.orderLineId() != null
+                    ? grantRepository.findByOrderLineIdAndExamId(line.orderLineId(), line.examId())
+                    : grantRepository.findByOrderIdAndExamId(command.orderId(), line.examId());
             if (existing.isPresent()) {
                 if (!existing.get().getEntitlementId().equals(entitlement.getId())) {
-                    // The order was granted to another buyer. Failing rolls back the entitlement row just created.
                     throw new IllegalStateException("Order " + command.orderId() + " already granted exam "
                             + line.examId() + " to another entitlement than the one of user " + command.userId());
                 }

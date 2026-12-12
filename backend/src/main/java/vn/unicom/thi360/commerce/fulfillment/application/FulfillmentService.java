@@ -2,6 +2,8 @@ package vn.unicom.thi360.commerce.fulfillment.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,8 +30,10 @@ import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrderItem;
+import vn.unicom.thi360.commerce.order.domain.PurchaseOrderLine;
 import vn.unicom.thi360.commerce.order.infrastructure.OrderHistoryRepository;
 import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderItemRepository;
+import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderLineRepository;
 import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderRepository;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService;
 import vn.unicom.thi360.identity.spi.AccountDeletionState;
@@ -56,6 +60,7 @@ public class FulfillmentService {
     private static final String AUDIT_ACTION_PAYMENT_NOT_RECONCILED = "ORDER_FULFILLMENT_SKIPPED_PAYMENT_NOT_RECONCILED";
 
     private final PurchaseOrderRepository purchaseOrderRepository;
+    private final PurchaseOrderLineRepository purchaseOrderLineRepository;
     private final PurchaseOrderItemRepository purchaseOrderItemRepository;
     private final OrderHistoryRepository orderHistoryRepository;
     private final EntitlementGrantService entitlementGrantService;
@@ -70,6 +75,7 @@ public class FulfillmentService {
 
     public FulfillmentService(
             PurchaseOrderRepository purchaseOrderRepository,
+            PurchaseOrderLineRepository purchaseOrderLineRepository,
             PurchaseOrderItemRepository purchaseOrderItemRepository,
             OrderHistoryRepository orderHistoryRepository,
             EntitlementGrantService entitlementGrantService,
@@ -82,6 +88,7 @@ public class FulfillmentService {
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
+        this.purchaseOrderLineRepository = Objects.requireNonNull(purchaseOrderLineRepository);
         this.purchaseOrderItemRepository = Objects.requireNonNull(purchaseOrderItemRepository);
         this.orderHistoryRepository = Objects.requireNonNull(orderHistoryRepository);
         this.entitlementGrantService = Objects.requireNonNull(entitlementGrantService);
@@ -182,25 +189,17 @@ public class FulfillmentService {
             return false;
         }
 
+        List<PurchaseOrderLine> orderLines =
+                purchaseOrderLineRepository.findByOrderIdOrderByPositionAsc(order.getId());
         List<PurchaseOrderItem> items = purchaseOrderItemRepository.findByOrderIdOrderByPositionAsc(order.getId());
         if (items.isEmpty()) {
             throw new IllegalStateException("Order " + order.getCode() + " has no purchase_order_item rows");
         }
 
-        // Thứ tự khóa: purchase_order (đã khóa) -> promotion -> entitlement -> entitlement_grant.
-        if (order.getPromotionId() != null || order.getVoucherId() != null) {
-            promotionRedemptionService.confirmByOrder(order.getId());
-        }
+        // Lock order: purchase_order (locked) -> promotion -> entitlement -> entitlement_grant.
+        promotionRedemptionService.confirmByOrder(order.getId());
 
-        List<GrantLine> lines = items.stream()
-                .map(item -> new GrantLine(
-                        item.getOrderLineId(),
-                        item.getExamId(),
-                        item.getExamVersionNo(),
-                        item.getAttemptsGranted(),
-                        item.getOptionCodes(),
-                        item.getBenefits()))
-                .toList();
+        List<GrantLine> lines = buildGrantLines(order.getCode(), orderLines, items);
         var granted = entitlementGrantService.grantForOrder(
                 new GrantOrderCommand(order.getId(), order.getCode(), order.getUserId(), lines));
 
@@ -301,6 +300,57 @@ public class FulfillmentService {
             order.recordFulfillmentFailure(message, clock.instant());
             purchaseOrderRepository.save(order);
         }
+    }
+
+    private static List<GrantLine> buildGrantLines(
+            String orderCode, List<PurchaseOrderLine> orderLines, List<PurchaseOrderItem> items) {
+        if (orderLines.isEmpty()) {
+            return items.stream()
+                    .sorted((a, b) -> EntitlementGrantService.UNSIGNED_UUID_ORDER.compare(a.getExamId(), b.getExamId()))
+                    .map(item -> new GrantLine(
+                            item.getOrderLineId(),
+                            item.getExamId(),
+                            item.getExamVersionNo(),
+                            item.getAttemptsGranted(),
+                            item.getOptionCodes(),
+                            item.getBenefits()))
+                    .toList();
+        }
+
+        Map<UUID, List<PurchaseOrderItem>> itemsByLine = new HashMap<>(orderLines.size() * 2);
+        List<PurchaseOrderItem> unlinkedItems = new ArrayList<>();
+        for (PurchaseOrderItem item : items) {
+            if (item.getOrderLineId() == null) {
+                unlinkedItems.add(item);
+            } else {
+                itemsByLine.computeIfAbsent(item.getOrderLineId(), ignored -> new ArrayList<>()).add(item);
+            }
+        }
+
+        List<GrantLine> grantLines = new ArrayList<>(items.size());
+        for (int i = 0; i < orderLines.size(); i++) {
+            PurchaseOrderLine line = orderLines.get(i);
+            List<PurchaseOrderItem> lineItems = new ArrayList<>(itemsByLine.getOrDefault(line.getId(), List.of()));
+            if (i == 0 && !unlinkedItems.isEmpty()) {
+                lineItems.addAll(unlinkedItems);
+                unlinkedItems.clear();
+            }
+            lineItems.sort((a, b) -> EntitlementGrantService.UNSIGNED_UUID_ORDER.compare(a.getExamId(), b.getExamId()));
+            int attempts = Math.multiplyExact(line.getQuantity(), line.getAttemptsPerUnit());
+            for (PurchaseOrderItem item : lineItems) {
+                grantLines.add(new GrantLine(
+                        line.getId(),
+                        item.getExamId(),
+                        item.getExamVersionNo(),
+                        attempts,
+                        item.getOptionCodes(),
+                        item.getBenefits()));
+            }
+        }
+        if (grantLines.size() != items.size()) {
+            throw new IllegalStateException("Order " + orderCode + " has purchase_order_item rows without matching line");
+        }
+        return grantLines;
     }
 
     private static String extractErrorMessage(Throwable ex) {

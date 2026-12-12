@@ -30,9 +30,7 @@ public class OrderExpiryRepository {
             UUID id,
             String code,
             OrderState state,
-            Instant expiresAt,
-            UUID promotionId,
-            UUID voucherId
+            Instant expiresAt
     ) {
     }
 
@@ -48,7 +46,7 @@ public class OrderExpiryRepository {
     }
 
     private static final String LOCK_ORDER_SQL = """
-            SELECT id, code, state, expires_at, promotion_id, voucher_id
+            SELECT id, code, state, expires_at
             FROM commerce.purchase_order
             WHERE id = ?
             FOR UPDATE
@@ -183,9 +181,7 @@ public class OrderExpiryRepository {
                 rs.getObject("id", UUID.class),
                 rs.getString("code"),
                 OrderState.valueOf(rs.getString("state")),
-                expiresOd == null ? null : expiresOd.toInstant(),
-                rs.getObject("promotion_id", UUID.class),
-                rs.getObject("voucher_id", UUID.class));
+                expiresOd == null ? null : expiresOd.toInstant());
     }
 
     private static LockedPayment mapLockedPayment(ResultSet rs, int rowNum) throws SQLException {
