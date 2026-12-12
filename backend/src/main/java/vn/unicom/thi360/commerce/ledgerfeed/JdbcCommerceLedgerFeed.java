@@ -125,10 +125,12 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
         List<OrderRow> out = new ArrayList<>(raw.size());
         for (var row : raw) {
             UUID orderId = row.cursor().orderId();
-            List<OrderLineFact> lines = linesByOrder.getOrDefault(orderId, List.of());
-            String productType = lines.isEmpty() ? null : lines.getFirst().productType();
-            UUID productId = lines.isEmpty() ? null : lines.getFirst().productId();
-            out.add(new OrderRow(row.cursor(), row.buyerId(), productType, productId, row.voucherId(),
+            List<OrderLineFact> lines = linesByOrder.get(orderId);
+            if (lines == null || lines.isEmpty()) {
+                throw new IllegalStateException("Order " + orderId + " has no lines");
+            }
+            OrderLineFact first = lines.getFirst();
+            out.add(new OrderRow(row.cursor(), row.buyerId(), first.productType(), first.productId(), row.voucherId(),
                     row.voucherDiscountVnd(), row.toState(), row.method(), row.creationChannel(),
                     row.createdAt(), row.paidAt(), row.freeConfirmedAt(), lines));
         }
@@ -221,7 +223,7 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
             Map<UUID, List<LineShare>> refundOriginalAlloc,
             Map<UUID, List<LineShare>> refundReversalAlloc) {
         if (orderLines.isEmpty()) {
-            return List.of();
+            throw new IllegalStateException("Order " + row.orderId() + " has no lines");
         }
         if (orderLines.size() == 1) {
             var only = orderLines.getFirst();

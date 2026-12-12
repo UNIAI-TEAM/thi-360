@@ -29,9 +29,6 @@ public record GrantOrderCommand(UUID orderId, String orderCode, UUID userId, Lis
         Set<LineExamKey> lineExams = new HashSet<>();
         for (GrantLine line : lines) {
             UUID orderLineId = line.orderLineId();
-            if (orderLineId == null) {
-                throw new IllegalArgumentException("orderLineId must not be null");
-            }
             UUID examId = line.examId();
             if (!lineExams.add(new LineExamKey(orderLineId, examId))) {
                 throw new IllegalArgumentException(

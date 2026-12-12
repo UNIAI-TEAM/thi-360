@@ -839,8 +839,7 @@ public class OrderService {
         if (existing.getAmountDueVnd() != calc.pricing().amountDueVnd()) {
             return false;
         }
-        String existingFingerprint = computePendingFingerprint(existing);
-        if (existingFingerprint == null || !existingFingerprint.equals(calc.pricing().fingerprint())) {
+        if (!computePendingFingerprint(existing).equals(calc.pricing().fingerprint())) {
             return false;
         }
         return paymentRepository.findMaxAttemptSeqByOrderId(existing.getId()) < OrderCodeGenerator.MAX_ATTEMPT_SEQ;
@@ -849,7 +848,7 @@ public class OrderService {
     private String computePendingFingerprint(PurchaseOrder existing) {
         List<PurchaseOrderLine> lines = purchaseOrderLineRepository.findByOrderIdOrderByPositionAsc(existing.getId());
         if (lines.isEmpty()) {
-            return null;
+            throw new IllegalStateException("Order " + existing.getCode() + " has no lines");
         }
         List<PurchaseOrderUnit> units = purchaseOrderUnitRepository.findByOrderIdOrdered(existing.getId());
         Map<UUID, List<FingerprintUnit>> unitsByLineId = new HashMap<>(lines.size());

@@ -44,7 +44,7 @@ public record LegacyOrderFields(
             List<PurchaseOrderLine> lines,
             List<PurchaseOrderUnit> units,
             List<PurchaseOrderItem> rawItems) {
-        if (lines == null || lines.isEmpty()) {
+        if (lines.isEmpty()) {
             throw new IllegalStateException("Order " + order.getCode() + " has no lines");
         }
 
@@ -116,15 +116,13 @@ public record LegacyOrderFields(
         long totalListPrice = 0L;
         long totalPromoDiscount = 0L;
         UUID firstLinePromotionId = null;
-        if (units != null) {
-            for (PurchaseOrderUnit unit : units) {
-                totalListPrice += unit.getListPriceVnd();
-                totalPromoDiscount += unit.getPromotionDiscountVnd();
-                if (firstLinePromotionId == null
-                        && first.getId().equals(unit.getLineId())
-                        && unit.getPromotionId() != null) {
-                    firstLinePromotionId = unit.getPromotionId();
-                }
+        for (PurchaseOrderUnit unit : units) {
+            totalListPrice += unit.getListPriceVnd();
+            totalPromoDiscount += unit.getPromotionDiscountVnd();
+            if (firstLinePromotionId == null
+                    && first.getId().equals(unit.getLineId())
+                    && unit.getPromotionId() != null) {
+                firstLinePromotionId = unit.getPromotionId();
             }
         }
 

@@ -270,7 +270,20 @@ class DropOrderHeaderMigrationIT extends AbstractIntegrationTest {
                         lineWith2Units)),
                 "trg_purchase_order_line_units_complete");
 
-        // 3b. Delete one of two lines so unit sum mismatches header total -> rejected by total trigger
+        // 3b. Delete unit ordinal 2 and re-insert with a different amount_due_vnd in the same tx
+        // so line unit completeness passes and trg_purchase_order_amount_due_matches_units rejects Σ mismatch
+        assertTriggerRejects(() -> newTx().executeWithoutResult(status -> {
+            jdbc.update("DELETE FROM commerce.purchase_order_unit WHERE line_id = ? AND ordinal = 2",
+                    lineWith2Units);
+            jdbc.update("""
+                    INSERT INTO commerce.purchase_order_unit
+                        (id, line_id, order_id, ordinal, list_price_vnd, promotion_discount_vnd,
+                         voucher_discount_vnd, amount_due_vnd)
+                    VALUES (?, ?, ?, 2, 90000, 0, 0, 90000)
+                    """, UUID.randomUUID(), lineWith2Units, multiUnitOrder.id());
+        }), "trg_purchase_order_amount_due_matches_units");
+
+        // 3c. Delete one of two lines so unit sum mismatches header total -> rejected by total trigger
         var twoLineOrder = fixtures.insertCartOrder(
                 buyer, OrderState.PAID, PaymentMethod.VNPAY, Instant.now(),
                 List.of(

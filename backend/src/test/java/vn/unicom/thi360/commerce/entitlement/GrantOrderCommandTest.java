@@ -3,6 +3,7 @@ package vn.unicom.thi360.commerce.entitlement;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -63,13 +64,13 @@ class GrantOrderCommandTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("orderLineId");
 
-        assertThatThrownBy(() -> new GrantOrderCommand(
-                orderId,
-                "DH261212NOLINE",
-                userId,
-                List.of(new GrantLine(null, examA, 1, 1, List.of(), Map.of()))))
+        assertThatThrownBy(() -> new GrantOrderCommand(orderId, "DH261212NOLINE", userId, List.of()))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("orderLineId");
+                .hasMessageContaining("lines");
+
+        assertThatThrownBy(() -> new GrantOrderCommand(
+                orderId, "DH261212NULLLN", userId, Collections.singletonList(null)))
+                .isInstanceOf(NullPointerException.class);
     }
 
     @Test
