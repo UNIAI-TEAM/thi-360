@@ -71,7 +71,6 @@ import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.AttemptPart;
 import vn.unicom.thi360.attempt.domain.AttemptState;
 import vn.unicom.thi360.attempt.domain.EndReason;
-import vn.unicom.thi360.attempt.domain.EssayAiDraftRecord;
 import vn.unicom.thi360.attempt.domain.ItemOutcome;
 import vn.unicom.thi360.attempt.domain.grading.EssayAiDraft;
 import vn.unicom.thi360.attempt.domain.grading.ScoreAggregator;
@@ -324,7 +323,8 @@ public class AttemptResultService {
                 : null;
         AttemptEvaluationView evaluation = buildEvaluation(attempt, items);
 
-        PreliminaryScore.PendingDrafts pendingDrafts = loadPendingDrafts(attempt, items);
+        PreliminaryScore.PendingDrafts pendingDrafts =
+                PreliminaryScore.classify(attempt, items, essayAiDraftRepository::findAllByItemIdIn);
         boolean essayAiPending = pendingDrafts.hasGenerating();
         PreliminaryResultView preliminaryView = null;
         if (!pendingDrafts.showableByItemId().isEmpty()) {
@@ -517,8 +517,9 @@ public class AttemptResultService {
             partById.put(p.getId(), p);
         }
 
-        Map<UUID, EssayAiDraft> showableDraftsByItemId =
-                loadPendingDrafts(attempt, allItems).showableByItemId();
+        Map<UUID, EssayAiDraft> showableDraftsByItemId = PreliminaryScore.classify(
+                        attempt, allItems, essayAiDraftRepository::findAllByItemIdIn)
+                .showableByItemId();
 
         ReviewGate gate = AttemptReviewSupport.evaluateReviewGate(
                 attempt, allItems, showableDraftsByItemId.keySet());
@@ -893,19 +894,6 @@ public class AttemptResultService {
             }
         }
         return new ReviewEssayFeedback(item.getEarnedPoints(), comment, criteria);
-    }
-
-    private PreliminaryScore.PendingDrafts loadPendingDrafts(Attempt attempt, List<AttemptItem> items) {
-        if (!PreliminaryScore.isEligibleAttempt(attempt)) {
-            return PreliminaryScore.PendingDrafts.EMPTY;
-        }
-        List<AttemptItem> pendingEssays = PreliminaryScore.pendingEssayItems(items);
-        if (pendingEssays.isEmpty()) {
-            return PreliminaryScore.PendingDrafts.EMPTY;
-        }
-        List<UUID> pendingIds = pendingEssays.stream().map(AttemptItem::getId).toList();
-        List<EssayAiDraftRecord> drafts = essayAiDraftRepository.findAllByItemIdIn(pendingIds);
-        return PreliminaryScore.classifyPending(pendingEssays, drafts);
     }
 
     private static Map<UUID, AttemptItem> indexItemsById(List<AttemptItem> items) {

@@ -52,8 +52,9 @@ class PreliminaryScoreTest {
         List<AttemptItem> items = List.of(mcq, essay1, essay2);
         ScoreAggregator.Input baseInput = scoreInput(attempt, partId, new BigDecimal("50"), items);
 
-        Optional<PreliminaryResultView> prelimOpt =
-                PreliminaryScore.of(attempt, items, List.of(d1, d2), Map.of(), baseInput);
+        PreliminaryScore.PendingDrafts pending =
+                PreliminaryScore.classify(attempt, items, ids -> List.of(d1, d2));
+        Optional<PreliminaryResultView> prelimOpt = PreliminaryScore.of(pending, Map.of(), baseInput);
         assertThat(prelimOpt).isPresent();
         PreliminaryResultView prelim = prelimOpt.get();
         assertThat(prelim.items()).hasSize(2);
@@ -92,9 +93,9 @@ class PreliminaryScoreTest {
         List<AttemptItem> items = List.of(mcq, essay);
         ScoreAggregator.Input baseInput = scoreInput(attempt, partId, new BigDecimal("60"), items);
 
-        PreliminaryResultView prelim = PreliminaryScore.of(
-                        attempt, items, List.of(draft), Map.of(), baseInput)
-                .orElseThrow();
+        PreliminaryScore.PendingDrafts pending =
+                PreliminaryScore.classify(attempt, items, ids -> List.of(draft));
+        PreliminaryResultView prelim = PreliminaryScore.of(pending, Map.of(), baseInput).orElseThrow();
 
         AggregatedScore direct = ScoreAggregator.aggregate(new ScoreAggregator.Input(
                 attempt.getExamKindCode(),
@@ -124,8 +125,10 @@ class PreliminaryScoreTest {
         EssayAiDraftRecord d2 = readyDraft(essay2.getId(), new BigDecimal("6"), Confidence.LOW, List.of(), "Uncertain");
 
         List<AttemptItem> items = List.of(mcq, essay1, essay2);
+        PreliminaryScore.PendingDrafts pending =
+                PreliminaryScore.classify(attempt, items, ids -> List.of(d1, d2));
         PreliminaryResultView prelim = PreliminaryScore.of(
-                        attempt, items, List.of(d1, d2), Map.of(), scoreInput(attempt, partId, new BigDecimal("50"), items))
+                        pending, Map.of(), scoreInput(attempt, partId, new BigDecimal("50"), items))
                 .orElseThrow();
 
         assertThat(prelim.items()).hasSize(1);
@@ -153,11 +156,18 @@ class PreliminaryScoreTest {
                 essay.getId(), EssayAiAutoDecision.REQUESTED, NOW);
         generating.markGenerating("rk-gen", NOW);
 
+        PreliminaryScore.PendingDrafts classifiedReady =
+                PreliminaryScore.classify(attempt, List.of(essay), ids -> List.of(ready));
+        PreliminaryScore.PendingDrafts classifiedGenerating =
+                PreliminaryScore.classify(attempt, List.of(essay), ids -> List.of(generating));
+
         assertThat(PreliminaryScore.of(
-                        attempt, List.of(essay), List.of(ready), Map.of(), scoreInput(attempt, partId, new BigDecimal("10"), List.of(essay))))
+                        classifiedReady,
+                        Map.of(),
+                        scoreInput(attempt, partId, new BigDecimal("10"), List.of(essay))))
                 .isEmpty();
-        assertThat(PreliminaryScore.classify(attempt, List.of(essay), List.of(generating)).hasGenerating()).isFalse();
-        assertThat(PreliminaryScore.classify(attempt, List.of(essay), List.of(ready)).showableByItemId()).isEmpty();
+        assertThat(classifiedGenerating.hasGenerating()).isFalse();
+        assertThat(classifiedReady.showableByItemId()).isEmpty();
     }
 
     @Test
@@ -185,10 +195,10 @@ class PreliminaryScoreTest {
                         new CriterionDraft("c2", new BigDecimal("0.0833"), "Lý do 2")),
                 "Tốt");
 
+        PreliminaryScore.PendingDrafts pending =
+                PreliminaryScore.classify(attempt, List.of(essay), ids -> List.of(draft));
         PreliminaryResultView prelim = PreliminaryScore.of(
-                        attempt,
-                        List.of(essay),
-                        List.of(draft),
+                        pending,
                         Map.of(new VersionKey(essay.getQuestionId(), essay.getQuestionVersionNo()), snap),
                         scoreInput(attempt, partId, new BigDecimal("0.125"), List.of(essay)))
                 .orElseThrow();
@@ -220,7 +230,7 @@ class PreliminaryScoreTest {
                 pending.getId(), new BigDecimal("6"), Confidence.HIGH, List.of(), "Xong");
 
         assertThat(PreliminaryScore.classify(
-                        attempt, List.of(finalized, pending), List.of(genOnFinalized, readyOnPending)).hasGenerating())
+                        attempt, List.of(finalized, pending), ids -> List.of(genOnFinalized, readyOnPending)).hasGenerating())
                 .isFalse();
 
         EssayAiDraftRecord genOnPending = EssayAiDraftRecord.forAutoDecision(
@@ -228,7 +238,7 @@ class PreliminaryScoreTest {
         genOnPending.markGenerating("rk-2", NOW);
 
         assertThat(PreliminaryScore.classify(
-                        attempt, List.of(finalized, pending), List.of(genOnFinalized, genOnPending)).hasGenerating())
+                        attempt, List.of(finalized, pending), ids -> List.of(genOnFinalized, genOnPending)).hasGenerating())
                 .isTrue();
     }
 

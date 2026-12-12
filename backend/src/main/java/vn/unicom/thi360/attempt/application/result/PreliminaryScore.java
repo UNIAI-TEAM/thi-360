@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.PreliminaryCriterionView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.PreliminaryItemView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.PreliminaryResultView;
@@ -42,15 +43,6 @@ public final class PreliminaryScore {
     }
 
     public record ScaledCriterion(String id, String name, BigDecimal max) {}
-
-    public static Optional<PreliminaryResultView> of(
-            Attempt attempt,
-            List<AttemptItem> items,
-            Collection<EssayAiDraftRecord> drafts,
-            Map<VersionKey, JsonNode> snapshots,
-            ScoreAggregator.Input baseScoreInput) {
-        return of(classify(attempt, items, drafts), snapshots, baseScoreInput);
-    }
 
     public static Optional<PreliminaryResultView> of(
             PendingDrafts pending,
@@ -87,20 +79,19 @@ public final class PreliminaryScore {
     }
 
     public static PendingDrafts classify(
-            Attempt attempt, List<AttemptItem> items, Collection<EssayAiDraftRecord> drafts) {
-        if (!isEligibleAttempt(attempt) || drafts.isEmpty()) {
+            Attempt attempt,
+            List<AttemptItem> items,
+            Function<List<UUID>, ? extends Collection<EssayAiDraftRecord>> draftLoader) {
+        if (!isEligibleAttempt(attempt)) {
             return PendingDrafts.EMPTY;
         }
         List<AttemptItem> pendingEssays = pendingEssayItems(items);
         if (pendingEssays.isEmpty()) {
             return PendingDrafts.EMPTY;
         }
-        return classifyPending(pendingEssays, drafts);
-    }
-
-    public static PendingDrafts classifyPending(
-            List<AttemptItem> pendingEssays, Collection<EssayAiDraftRecord> drafts) {
-        if (pendingEssays.isEmpty() || drafts.isEmpty()) {
+        List<UUID> pendingIds = pendingEssays.stream().map(AttemptItem::getId).toList();
+        Collection<EssayAiDraftRecord> drafts = draftLoader.apply(pendingIds);
+        if (drafts.isEmpty()) {
             return PendingDrafts.EMPTY;
         }
         Map<UUID, EssayAiDraftRecord> draftsByItemId = indexByItemId(drafts);
@@ -120,11 +111,11 @@ public final class PreliminaryScore {
         return new PendingDrafts(pendingEssays, showableByItemId, hasGenerating);
     }
 
-    public static boolean isEligibleAttempt(Attempt attempt) {
+    private static boolean isEligibleAttempt(Attempt attempt) {
         return attempt.getState() == AttemptState.PENDING_REVIEW && !attempt.isRegrading();
     }
 
-    public static List<AttemptItem> pendingEssayItems(List<AttemptItem> items) {
+    private static List<AttemptItem> pendingEssayItems(List<AttemptItem> items) {
         if (items.isEmpty()) {
             return List.of();
         }
@@ -150,9 +141,8 @@ public final class PreliminaryScore {
         return pending;
     }
 
-    public static boolean isShowable(EssayAiDraftRecord record) {
-        return record != null
-                && record.getState() == EssayAiState.READY
+    private static boolean isShowable(EssayAiDraftRecord record) {
+        return record.getState() == EssayAiState.READY
                 && record.getDraft() != null
                 && record.getDraft().confidence() != EssayAiDraft.Confidence.LOW;
     }
