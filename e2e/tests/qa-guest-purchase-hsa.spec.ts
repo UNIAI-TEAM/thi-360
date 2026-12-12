@@ -150,7 +150,7 @@ test.describe("QA Core Flow — AC-4: Guest đăng ký, mua và hoàn thành DS-
     await expect(page.getByRole("heading", { name: "Chọn phần thi thứ ba" })).toBeVisible({
       timeout: 20_000,
     });
-    await page.locator('input[type="radio"][name="attempt-part-choice"][value="SCIENCE"]').check();
+    await page.locator('input[type="radio"][name^="attempt-part-choice"][value="SCIENCE"]').check();
 
     const subjectCheckboxes = page.locator(
       'main input[type="checkbox"]:not(:disabled), main button[role="checkbox"]:not([disabled])',

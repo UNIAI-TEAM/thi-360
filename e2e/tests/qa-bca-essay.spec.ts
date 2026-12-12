@@ -116,7 +116,7 @@ test.describe("QA Core Flow — AC-6: Chấm tự luận BCA ẩn danh tới SCO
       }
 
       if (await partChoiceHeading.isVisible()) {
-        await studentPage.locator('input[type="radio"][name="attempt-part-choice"][value="CA1"]').check();
+        await studentPage.locator('input[type="radio"][name^="attempt-part-choice"][value="CA1"]').check();
         await studentPage.getByRole("button", { name: "Xác nhận chọn phần 3" }).click();
         await expect(submitBtn).toBeVisible({ timeout: 45_000 });
       }
