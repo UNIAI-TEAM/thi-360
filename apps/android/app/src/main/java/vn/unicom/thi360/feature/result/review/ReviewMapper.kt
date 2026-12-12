@@ -436,7 +436,7 @@ object ReviewMapper {
                 null
             }
             val preliminary = if (state == EssayGradingState.PENDING) {
-                ItemReviewMapper.mapPreliminary(item.preliminary)
+                item.preliminary?.let(ItemReviewMapper::mapPreliminary)
             } else {
                 null
             }

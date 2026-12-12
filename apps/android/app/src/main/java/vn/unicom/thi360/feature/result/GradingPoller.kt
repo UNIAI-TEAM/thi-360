@@ -220,13 +220,11 @@ class GradingPoller(
             return
         }
         if (policy == ResultPollPolicy.AI_DRAFT_PENDING && now >= effectiveDeadline) {
-            aiDraftWindowExhausted = true
-            effectivePolicy = ResultPollPolicy.SLOW_WATCH
-            activePolicy = effectivePolicy
+            effectivePolicy = exhaustAiDraftWindow()
             effectiveDeadline = Long.MAX_VALUE
+        } else {
+            _phase.value = PollPhase.Polling(effectiveDeadline)
         }
-
-        _phase.value = PollPhase.Polling(effectiveDeadline)
         cancelPollJob()
         pollJob = scope.launch {
             try {

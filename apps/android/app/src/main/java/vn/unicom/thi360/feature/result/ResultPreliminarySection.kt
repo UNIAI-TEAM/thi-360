@@ -134,14 +134,14 @@ internal fun ResultPreliminaryItemsSection(
 
             items.forEachIndexed { index, item ->
                 val itemKey = item.itemId?.toString() ?: (item.number ?: index).toString()
-                val mapped = ItemReviewMapper.mapPreliminary(item) ?: return@forEachIndexed
+                val mapped = ItemReviewMapper.mapPreliminary(item)
                 EssayPreliminaryBlock(
                     preliminary = mapped,
                     title = stringResource(
                         R.string.result_preliminary_itemTitle,
                         item.number ?: (index + 1),
                     ),
-                    showBadgeAndDisclaimer = false,
+                    showDisclaimer = false,
                     containerColor = colors.bgSubtle,
                     borderColor = colors.border,
                     dividerColor = colors.border,

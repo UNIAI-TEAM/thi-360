@@ -227,7 +227,7 @@ object ItemReviewMapper {
             emptyList()
         }
         val preliminary = if (state == EssayGradingState.PENDING) {
-            mapPreliminary(item.preliminary)
+            item.preliminary?.let(::mapPreliminary)
         } else {
             null
         }
@@ -241,9 +241,8 @@ object ItemReviewMapper {
         )
     }
 
-    internal fun mapPreliminary(preliminary: AttemptPreliminaryItem?): EssayPreliminaryReview? {
-        if (preliminary == null) return null
-        return EssayPreliminaryReview(
+    internal fun mapPreliminary(preliminary: AttemptPreliminaryItem): EssayPreliminaryReview =
+        EssayPreliminaryReview(
             points = preliminary.points,
             max = preliminary.max,
             criteria = preliminary.criteria.orEmpty().map { criterion ->
@@ -259,5 +258,4 @@ object ItemReviewMapper {
             },
             summary = preliminary.summary?.trim()?.takeIf { it.isNotEmpty() },
         )
-    }
 }

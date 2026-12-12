@@ -232,7 +232,7 @@ private fun EssayReviewBody(
             if (preliminary != null) {
                 EssayPreliminaryBlock(
                     preliminary = preliminary,
-                    showBadgeAndDisclaimer = true,
+                    showDisclaimer = true,
                     containerColor = status.infoBg,
                     borderColor = status.info.copy(alpha = 0.5f),
                     dividerColor = status.info.copy(alpha = 0.25f),
@@ -416,13 +416,13 @@ private fun EssayReviewBody(
 @Composable
 internal fun EssayPreliminaryBlock(
     preliminary: EssayPreliminaryReview,
+    showDisclaimer: Boolean,
+    containerColor: Color,
+    borderColor: Color,
+    dividerColor: Color,
+    summaryLabelColor: Color,
     modifier: Modifier = Modifier,
     title: String? = null,
-    showBadgeAndDisclaimer: Boolean = title == null,
-    containerColor: Color = Thi360Theme.colors.bgSubtle,
-    borderColor: Color = Thi360Theme.colors.border,
-    dividerColor: Color = Thi360Theme.colors.border,
-    summaryLabelColor: Color = Thi360Theme.colors.textMuted,
 ) {
     val colors = Thi360Theme.colors
     val statusColors = Thi360Theme.statusColors
@@ -485,7 +485,7 @@ internal fun EssayPreliminaryBlock(
                 }
             }
 
-            if (showBadgeAndDisclaimer) {
+            if (showDisclaimer) {
                 Text(
                     text = stringResource(R.string.result_preliminary_disclaimer),
                     style = MaterialTheme.typography.bodySmall,
