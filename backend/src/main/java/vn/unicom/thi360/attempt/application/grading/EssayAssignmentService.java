@@ -5,7 +5,6 @@ import jakarta.persistence.LockModeType;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -15,8 +14,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -62,7 +59,6 @@ public class EssayAssignmentService {
     private final GradingSettingsService gradingSettingsService;
     private final CurrentUserProvider currentUserProvider;
     private final AuditRecorder auditRecorder;
-    private final NamedParameterJdbcTemplate jdbc;
     private final EntityManager entityManager;
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
@@ -76,7 +72,6 @@ public class EssayAssignmentService {
             GradingSettingsService gradingSettingsService,
             CurrentUserProvider currentUserProvider,
             AuditRecorder auditRecorder,
-            NamedParameterJdbcTemplate jdbc,
             EntityManager entityManager,
             PlatformTransactionManager transactionManager,
             Clock clock) {
@@ -88,7 +83,6 @@ public class EssayAssignmentService {
         this.gradingSettingsService = Objects.requireNonNull(gradingSettingsService);
         this.currentUserProvider = Objects.requireNonNull(currentUserProvider);
         this.auditRecorder = Objects.requireNonNull(auditRecorder);
-        this.jdbc = Objects.requireNonNull(jdbc);
         this.entityManager = Objects.requireNonNull(entityManager);
         this.clock = Objects.requireNonNull(clock);
         TransactionTemplate tt = new TransactionTemplate(Objects.requireNonNull(transactionManager));
@@ -113,15 +107,8 @@ public class EssayAssignmentService {
         }
 
         Set<UUID> uniqueIds = new LinkedHashSet<>(itemIds);
-        Map<UUID, UUID> attemptByItem = loadAttemptIds(uniqueIds);
-
-        List<UUID> orderedIds = new ArrayList<>(uniqueIds);
-        orderedIds.sort(Comparator
-                .comparing((UUID id) -> attemptByItem.get(id), Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(Comparator.naturalOrder()));
-
-        Map<UUID, Outcome> outcomeByItem = new HashMap<>(orderedIds.size());
-        for (UUID itemId : orderedIds) {
+        Map<UUID, Outcome> outcomeByItem = new HashMap<>(uniqueIds.size());
+        for (UUID itemId : uniqueIds) {
             Outcome outcome = requiresNewTx.execute(status -> assignSingleInTx(actor, itemId, assigneeId, dueAt));
             outcomeByItem.put(itemId, outcome);
         }
@@ -269,19 +256,5 @@ public class EssayAssignmentService {
                 .build());
 
         return Outcome.UNASSIGNED;
-    }
-
-    private Map<UUID, UUID> loadAttemptIds(Set<UUID> itemIds) {
-        if (itemIds.isEmpty()) {
-            return Map.of();
-        }
-        Map<UUID, UUID> result = new HashMap<>(itemIds.size());
-        jdbc.query(
-                "SELECT id, attempt_id FROM attempt.attempt_item WHERE id IN (:ids)",
-                new MapSqlParameterSource("ids", itemIds),
-                rs -> {
-                    result.put(rs.getObject("id", UUID.class), rs.getObject("attempt_id", UUID.class));
-                });
-        return result;
     }
 }

@@ -15,7 +15,6 @@ import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import vn.unicom.thi360.attempt.domain.grading.GradingRound;
-import vn.unicom.thi360.shared.ids.Ids;
 
 /**
  * Manual essay grade claim, draft, or finalized score for an {@link AttemptItem} (LT §4, §9.2, F17).
@@ -179,10 +178,6 @@ public class EssayGrade {
                 gradingGuideVersion,
                 now,
                 reopenedReason);
-    }
-
-    public EssayGrade transferTo(UUID newHolder, Instant now) {
-        return transferTo(Ids.newId(), newHolder, now);
     }
 
     public EssayGrade transferTo(UUID newId, UUID newHolder, Instant now) {
