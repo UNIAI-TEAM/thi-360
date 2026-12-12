@@ -39,30 +39,58 @@ async function loginAsCredentials(context: BrowserContext, identifier: string, p
   await context.addCookies([{ name: "thi360_locale", value: locale, url: ADMIN_URL }]);
 }
 
-async function createPaidOrderViaCheckout(browser: Browser, cookies: Awaited<ReturnType<typeof createVerifiedAccount>>["cookies"], exam: PublishedExam): Promise<string> {
+async function createPaidCartOrder(
+  browser: Browser,
+  cookies: Awaited<ReturnType<typeof createVerifiedAccount>>["cookies"],
+  lines: Array<{ code: string; quantity: number }>,
+): Promise<string> {
   const ctx = await browser.newContext();
   try {
     await ctx.addCookies(cookies);
+    const meRes = await ctx.request.get(`${WEB_URL}/api/v1/me`);
+    expect(meRes.status(), `GET /api/v1/me: ${await meRes.text()}`).toBe(200);
+    const me = (await meRes.json()) as { id: string };
+
+    const quoteRes = await ctx.request.post(`${WEB_URL}/api/v1/me/cart-quote`, {
+      headers: { origin: WEB_URL },
+      data: { lines },
+    });
+    expect(quoteRes.status(), `cart-quote: ${await quoteRes.text()}`).toBe(200);
+    const quote = (await quoteRes.json()) as {
+      quoteFingerprint: string;
+      totals: { amountDueVnd: number };
+    };
+
+    const createRes = await ctx.request.post(`${WEB_URL}/api/v1/me/orders`, {
+      headers: { origin: WEB_URL, "Idempotency-Key": crypto.randomUUID() },
+      data: {
+        lines,
+        quoteFingerprint: quote.quoteFingerprint,
+        expectedAmountDue: quote.totals.amountDueVnd,
+        expectedAccountId: me.id,
+      },
+    });
+    expect(createRes.status(), `POST /api/v1/me/orders: ${await createRes.text()}`).toBe(201);
+    const created = (await createRes.json()) as { order: { code: string }; paymentUrl: string };
+
     const page = await ctx.newPage();
-    await page.goto(`${WEB_URL}/checkout/${encodeURIComponent(exam.productCode)}`);
-    await page.getByRole("button", { name: "Thanh toán qua VNPAY" }).click();
+    await page.goto(created.paymentUrl);
     await page.waitForURL(/\/mock-vnpay/);
     await page.locator('a[data-mock-action="success"]').click();
     await page.waitForURL(/\/checkout\/result/);
     await expect(page.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
-
-    const urlOrder = new URL(page.url()).searchParams.get("order");
-    if (urlOrder) return urlOrder;
-
-    const orderLink = page.locator('main a[href^="/account/orders/"]').first();
-    await expect(orderLink).toBeVisible();
-    const href = await orderLink.getAttribute("href");
-    const match = href ? /\/account\/orders\/([^/?#]+)/.exec(href) : null;
-    expect(match?.[1], `Could not extract order code from href=${href}`).toBeTruthy();
-    return decodeURIComponent(match![1]!);
+    return created.order.code;
   } finally {
     await ctx.close();
   }
+}
+
+async function createPaidOrderViaCheckout(
+  browser: Browser,
+  cookies: Awaited<ReturnType<typeof createVerifiedAccount>>["cookies"],
+  exam: PublishedExam,
+): Promise<string> {
+  return createPaidCartOrder(browser, cookies, [{ code: exam.productCode, quantity: 1 }]);
 }
 
 async function createCustomAdmin(permissionCodes: string[]) {
@@ -341,52 +369,10 @@ test.describe("Web Admin Orders, Buyers & Refund (FA-3)", () => {
     const exam2 = paidExams[1]!;
 
     const { cookies } = await createVerifiedAccount("t12.cartret");
-    let orderCode = "";
-    const learnerCtx = await browser.newContext();
-    try {
-      await learnerCtx.addCookies(cookies);
-      const meRes = await learnerCtx.request.get(`${WEB_URL}/api/v1/me`);
-      expect(meRes.status(), `GET /api/v1/me: ${await meRes.text()}`).toBe(200);
-      const me = (await meRes.json()) as { id: string };
-      const quoteRes = await learnerCtx.request.post(`${WEB_URL}/api/v1/me/cart-quote`, {
-        headers: { origin: WEB_URL },
-        data: {
-          lines: [
-            { code: exam1.productCode, quantity: 2 },
-            { code: exam2.productCode, quantity: 1 },
-          ],
-        },
-      });
-      expect(quoteRes.status(), `cart-quote: ${await quoteRes.text()}`).toBe(200);
-      const quote = (await quoteRes.json()) as {
-        quoteFingerprint: string;
-        totals: { amountDueVnd: number };
-      };
-      const createRes = await learnerCtx.request.post(`${WEB_URL}/api/v1/me/orders`, {
-        headers: { origin: WEB_URL, "Idempotency-Key": crypto.randomUUID() },
-        data: {
-          lines: [
-            { code: exam1.productCode, quantity: 2 },
-            { code: exam2.productCode, quantity: 1 },
-          ],
-          quoteFingerprint: quote.quoteFingerprint,
-          expectedAmountDue: quote.totals.amountDueVnd,
-          expectedAccountId: me.id,
-        },
-      });
-      expect(createRes.status(), `create 2-line order: ${await createRes.text()}`).toBe(201);
-      const created = (await createRes.json()) as { order: { code: string }; paymentUrl: string };
-      orderCode = created.order.code;
-
-      const learnerPage = await learnerCtx.newPage();
-      await learnerPage.goto(created.paymentUrl);
-      await learnerPage.waitForURL(/\/mock-vnpay/);
-      await learnerPage.locator('a[data-mock-action="success"]').click();
-      await learnerPage.waitForURL(/\/checkout\/result/);
-      await expect(learnerPage.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
-    } finally {
-      await learnerCtx.close();
-    }
+    const orderCode = await createPaidCartOrder(browser, cookies, [
+      { code: exam1.productCode, quantity: 2 },
+      { code: exam2.productCode, quantity: 1 },
+    ]);
 
     const adminCtx = await browser.newContext();
     try {
