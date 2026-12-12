@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -18,15 +19,21 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import vn.unicom.thi360.commerce.refund.application.LineReturnService;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.api.ApiError;
-import vn.unicom.thi360.shared.api.CartStubNotImplementedException;
 import vn.unicom.thi360.shared.security.RequirePermission;
 
 @Tag(name = "Admin Line Returns", description = "Quản trị trả lại đơn vị theo dòng đơn")
 @RestController
 @RequestMapping(value = "/api/v1/admin", produces = MediaType.APPLICATION_JSON_VALUE)
 public class LineReturnAdminController {
+
+    private final LineReturnService lineReturnService;
+
+    public LineReturnAdminController(LineReturnService lineReturnService) {
+        this.lineReturnService = Objects.requireNonNull(lineReturnService, "lineReturnService must not be null");
+    }
 
     @Operation(operationId = "quoteOrderLineReturn", summary = "Xem trước số tiền và đơn vị có thể trả lại của một dòng đơn")
     @ApiResponse(responseCode = "200", description = "Báo giá trả lại đơn vị",
@@ -43,7 +50,7 @@ public class LineReturnAdminController {
             @PathVariable String code,
             @PathVariable UUID lineId,
             @RequestParam(required = false) Integer units) {
-        throw new CartStubNotImplementedException();
+        return lineReturnService.returnQuote(code, lineId, units);
     }
 
     @Operation(operationId = "createOrderLineReturn", summary = "Tạo yêu cầu trả lại đơn vị theo dòng đơn (idempotent)")
@@ -55,7 +62,7 @@ public class LineReturnAdminController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "404", description = "ORDER_NOT_FOUND hoặc ORDER_LINE_NOT_FOUND",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
-    @ApiResponse(responseCode = "409", description = "REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED hoặc REFUND_ACTIVE_EXISTS",
+    @ApiResponse(responseCode = "409", description = "REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED, REFUND_ACTIVE_EXISTS, ORDER_NOT_FULFILLED, REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_AMOUNT_EXCEEDED hoặc IDEMPOTENCY_KEY_REUSED",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
     @RequirePermission(Permissions.ORDER_REFUND)
     @PostMapping(value = "/orders/{code}/lines/{lineId}/returns", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -65,7 +72,7 @@ public class LineReturnAdminController {
             @PathVariable UUID lineId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody CreateLineReturnRequest request) {
-        throw new CartStubNotImplementedException();
+        return lineReturnService.createReturn(code, lineId, idempotencyKey, request);
     }
 
     @Operation(operationId = "cancelLineReturn", summary = "Hủy yêu cầu trả lại đơn vị đang chờ hoàn tay")
@@ -84,7 +91,7 @@ public class LineReturnAdminController {
     public LineReturnView cancel(
             @PathVariable UUID id,
             @Valid @RequestBody LineReturnActionRequest request) {
-        throw new CartStubNotImplementedException();
+        return lineReturnService.cancel(id, request);
     }
 
     @Operation(operationId = "restoreLineReturnAttempts", summary = "Khôi phục lượt thi cho yêu cầu trả lại đã bị đảo giao dịch")
@@ -103,6 +110,6 @@ public class LineReturnAdminController {
     public LineReturnView restoreAttempts(
             @PathVariable UUID id,
             @Valid @RequestBody LineReturnActionRequest request) {
-        throw new CartStubNotImplementedException();
+        return lineReturnService.restoreAttempts(id, request);
     }
 }
