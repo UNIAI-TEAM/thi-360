@@ -1,0 +1,1471 @@
+{
+  "attemptId" : "01a269f4-8ed3-7428-acc3-04f1edcdad2e",
+  "state" : "SCORED",
+  "selectedPartCode" : null,
+  "parts" : [ {
+    "partId" : "01a269f4-90cc-7048-9dc2-11e94fdbcab3",
+    "partCode" : "9121a1f1-c924-572a-82cd-614cfe31b94b",
+    "partName" : "Tự luận Ngữ văn",
+    "ord" : 0,
+    "state" : "CLOSED",
+    "pendingReview" : false,
+    "score" : 0.125,
+    "maxScore" : 0.125
+  }, {
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "partName" : "Trắc nghiệm bắt buộc",
+    "ord" : 1,
+    "state" : "CLOSED",
+    "pendingReview" : false,
+    "score" : 1,
+    "maxScore" : 18.75
+  }, {
+    "partId" : "01a269f4-90cc-7048-9ddf-52446c18580a",
+    "partCode" : "5704c7c4-eb29-55d9-b491-ac2c64615302",
+    "partName" : "Trắc nghiệm tự chọn",
+    "ord" : 2,
+    "state" : "CLOSED",
+    "pendingReview" : false,
+    "score" : 0,
+    "maxScore" : 4
+  } ],
+  "items" : [ {
+    "itemId" : "01a269f4-90cc-7048-9dc3-3360dd095648",
+    "partId" : "01a269f4-90cc-7048-9dc2-11e94fdbcab3",
+    "partCode" : "9121a1f1-c924-572a-82cd-614cfe31b94b",
+    "displayNo" : 1,
+    "ord" : 1,
+    "unitCount" : 1,
+    "sectionId" : "75d4b1ae-5700-5275-bc67-6d79622a4809",
+    "componentCode" : "VAN",
+    "questionType" : "ESSAY",
+    "content" : "<p>Practice example</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : null,
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : 500
+    },
+    "studentAnswer" : {
+      "type" : "ESSAY",
+      "html" : "<p>Bài viết tự luận có tiêu chí</p>",
+      "wordCount" : 7
+    },
+    "pointsMax" : 0.125,
+    "earnedPoints" : 0.125,
+    "outcome" : "CORRECT",
+    "flagged" : false,
+    "gradingDetail" : {
+      "wordCount" : 7
+    },
+    "essayFeedback" : {
+      "points" : 0.125,
+      "comment" : "Đạt trọn điểm câu tự luận",
+      "criteria" : [ {
+        "id" : "c1",
+        "points" : 0.0417,
+        "comment" : "Ý chính rõ",
+        "max" : 0.0417
+      }, {
+        "id" : "c2",
+        "points" : 0.0833,
+        "comment" : "Diễn đạt mạch lạc",
+        "max" : 0.0833
+      } ]
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dc5-e668fbbb68a4",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "displayNo" : 2,
+    "ord" : 1,
+    "unitCount" : 1,
+    "sectionId" : "59b48679-0a34-5fb6-886e-969ad178ba0c",
+    "componentCode" : "TOAN",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>TESTQ-TOAN-MC10-329 content</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "studentAnswer" : {
+      "type" : "SINGLE_CHOICE",
+      "optionId" : "a"
+    },
+    "optionOrder" : [ "a", "b" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 1.0,
+    "outcome" : "CORRECT",
+    "flagged" : false,
+    "gradingDetail" : {
+      "selectedOptionId" : "a"
+    },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dc6-8b2726db431e",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "ord" : 2,
+    "unitCount" : 0,
+    "sectionId" : "59b48679-0a34-5fb6-886e-969ad178ba0c",
+    "componentCode" : "TOAN",
+    "questionType" : "QUESTION_SET",
+    "content" : "<p>Sample set</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : "<p>Sample context for TOAN set 4.</p>",
+      "options" : null,
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "pointsMax" : 3.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : {
+      "itemType" : "QUESTION_SET",
+      "childCount" : 3
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dc7-d99bf97d30f4",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dc6-8b2726db431e",
+    "displayNo" : 3,
+    "ord" : 3,
+    "unitCount" : 1,
+    "sectionId" : "59b48679-0a34-5fb6-886e-969ad178ba0c",
+    "componentCode" : "TOAN",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Sample child</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "b", "a" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dc8-4e3a1a744580",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dc6-8b2726db431e",
+    "displayNo" : 4,
+    "ord" : 4,
+    "unitCount" : 1,
+    "sectionId" : "59b48679-0a34-5fb6-886e-969ad178ba0c",
+    "componentCode" : "TOAN",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Sample child</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "a", "b" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dc9-f76a2e5004b1",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dc6-8b2726db431e",
+    "displayNo" : 5,
+    "ord" : 5,
+    "unitCount" : 1,
+    "sectionId" : "59b48679-0a34-5fb6-886e-969ad178ba0c",
+    "componentCode" : "TOAN",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Sample child</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "b", "a" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dca-5dbddd668fa1",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "displayNo" : 6,
+    "ord" : 6,
+    "unitCount" : 1,
+    "sectionId" : "59b48679-0a34-5fb6-886e-969ad178ba0c",
+    "componentCode" : "TOAN",
+    "questionType" : "SHORT_ANSWER",
+    "content" : "<p>DS-Q-TOAN-SA-1-039 question</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : null,
+      "scoringRule" : null,
+      "inputHint" : "",
+      "answerFormat" : "FRACTION",
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : null,
+      "acceptedTexts" : [ "1/2" ],
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    },
+    "solution" : "<p>DS-Q-TOAN-SA-1-039 solution</p>"
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dcb-23ea62936c23",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "displayNo" : 7,
+    "ord" : 7,
+    "unitCount" : 1,
+    "sectionId" : "51d3cb9f-7be1-521b-ae2a-25f84611967e",
+    "componentCode" : "SU",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Practice example 10</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "b", "a" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dcc-ccd86f09bc7c",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "ord" : 8,
+    "unitCount" : 0,
+    "sectionId" : "51d3cb9f-7be1-521b-ae2a-25f84611967e",
+    "componentCode" : "SU",
+    "questionType" : "QUESTION_SET",
+    "content" : "<p>Science set</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : "<p>Science context</p>",
+      "options" : null,
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "pointsMax" : 3.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : {
+      "itemType" : "QUESTION_SET",
+      "childCount" : 3
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dcd-ae5a8a29dad5",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dcc-ccd86f09bc7c",
+    "displayNo" : 8,
+    "ord" : 9,
+    "unitCount" : 1,
+    "sectionId" : "51d3cb9f-7be1-521b-ae2a-25f84611967e",
+    "componentCode" : "SU",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Science child</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "a", "b" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dce-112602c411da",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dcc-ccd86f09bc7c",
+    "displayNo" : 9,
+    "ord" : 10,
+    "unitCount" : 1,
+    "sectionId" : "51d3cb9f-7be1-521b-ae2a-25f84611967e",
+    "componentCode" : "SU",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Science child</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "b", "a" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dcf-4a33ae63cef5",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dcc-ccd86f09bc7c",
+    "displayNo" : 10,
+    "ord" : 11,
+    "unitCount" : 1,
+    "sectionId" : "51d3cb9f-7be1-521b-ae2a-25f84611967e",
+    "componentCode" : "SU",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Science child</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "a", "b" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dd0-b30130788bfe",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "displayNo" : 11,
+    "ord" : 12,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Language example 17</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "a", "b" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dd1-a1fd50422099",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "displayNo" : 12,
+    "ord" : 13,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Language example 20</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "b", "a" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dd2-0b556d389993",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "displayNo" : 13,
+    "ord" : 14,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Language example 9</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "a", "b" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dd3-493b684eb5ad",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "ord" : 15,
+    "unitCount" : 0,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "QUESTION_SET",
+    "content" : "<p>DS-Q-ANH-DOC-DIEN-004 question</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : "<p>DS-Q-ANH-DOC-DIEN-004 passage</p>",
+      "options" : null,
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "pointsMax" : 3.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : {
+      "itemType" : "QUESTION_SET",
+      "childCount" : 5
+    },
+    "solution" : "<p>DS-Q-ANH-DOC-DIEN-004 solution</p>"
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dd4-a757e8df803c",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dd3-493b684eb5ad",
+    "displayNo" : 14,
+    "ord" : 16,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>DS-Q-ANH-DOC-DIEN-004 child 1</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "d",
+        "content" : "<p>Option d</p>"
+      }, {
+        "id" : "c",
+        "content" : "<p>Option c</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>Option a</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Option b</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "d", "c", "a", "b" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dd5-ab500bf66014",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dd3-493b684eb5ad",
+    "displayNo" : 15,
+    "ord" : 17,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>DS-Q-ANH-DOC-DIEN-004 child 2</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "d",
+        "content" : "<p>Option d</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>Option a</p>"
+      }, {
+        "id" : "c",
+        "content" : "<p>Option c</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Option b</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "d", "a", "c", "b" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dd6-edac81405349",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dd3-493b684eb5ad",
+    "displayNo" : 16,
+    "ord" : 18,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>DS-Q-ANH-DOC-DIEN-004 child 3</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "a",
+        "content" : "<p>Option a</p>"
+      }, {
+        "id" : "c",
+        "content" : "<p>Option c</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Option b</p>"
+      }, {
+        "id" : "d",
+        "content" : "<p>Option d</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "a", "c", "b", "d" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dd7-ec553ba36829",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dd3-493b684eb5ad",
+    "displayNo" : 17,
+    "ord" : 19,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>DS-Q-ANH-DOC-DIEN-004 child 4</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "c",
+        "content" : "<p>Option c</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>Option a</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Option b</p>"
+      }, {
+        "id" : "d",
+        "content" : "<p>Option d</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "c", "a", "b", "d" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dd8-b878582f4e15",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dd3-493b684eb5ad",
+    "displayNo" : 18,
+    "ord" : 20,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>DS-Q-ANH-DOC-DIEN-004 child 5</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "a",
+        "content" : "<p>Option a</p>"
+      }, {
+        "id" : "d",
+        "content" : "<p>Option d</p>"
+      }, {
+        "id" : "c",
+        "content" : "<p>Option c</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Option b</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "a", "d", "c", "b" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dd9-f3fe3f379f46",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "ord" : 21,
+    "unitCount" : 0,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "QUESTION_SET",
+    "content" : "<p>DS-Q-ANH-DOC-HIEU-1-001 question</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : "<p>DS-Q-ANH-DOC-HIEU-1-001 passage</p>",
+      "options" : null,
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "pointsMax" : 3.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : {
+      "itemType" : "QUESTION_SET",
+      "childCount" : 5
+    },
+    "solution" : "<p>DS-Q-ANH-DOC-HIEU-1-001 solution</p>"
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dda-e2f30e3f5ba3",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dd9-f3fe3f379f46",
+    "displayNo" : 19,
+    "ord" : 22,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>DS-Q-ANH-DOC-HIEU-1-001 child 1</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "c",
+        "content" : "<p>Option c</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>Option a</p>"
+      }, {
+        "id" : "d",
+        "content" : "<p>Option d</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Option b</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "c", "a", "d", "b" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9ddb-117839078d91",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dd9-f3fe3f379f46",
+    "displayNo" : 20,
+    "ord" : 23,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>DS-Q-ANH-DOC-HIEU-1-001 child 2</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "c",
+        "content" : "<p>Option c</p>"
+      }, {
+        "id" : "d",
+        "content" : "<p>Option d</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Option b</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>Option a</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "c", "d", "b", "a" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9ddc-4730f2a96779",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dd9-f3fe3f379f46",
+    "displayNo" : 21,
+    "ord" : 24,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>DS-Q-ANH-DOC-HIEU-1-001 child 3</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "d",
+        "content" : "<p>Option d</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Option b</p>"
+      }, {
+        "id" : "c",
+        "content" : "<p>Option c</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>Option a</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "d", "b", "c", "a" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9ddd-ecf1922497ec",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dd9-f3fe3f379f46",
+    "displayNo" : 22,
+    "ord" : 25,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>DS-Q-ANH-DOC-HIEU-1-001 child 4</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "d",
+        "content" : "<p>Option d</p>"
+      }, {
+        "id" : "c",
+        "content" : "<p>Option c</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>Option a</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Option b</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "d", "c", "a", "b" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-90cc-7048-9dde-79104bc60e4b",
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "parentItemId" : "01a269f4-90cc-7048-9dd9-f3fe3f379f46",
+    "displayNo" : 23,
+    "ord" : 26,
+    "unitCount" : 1,
+    "sectionId" : "278cb261-75d8-5954-bc6b-47bc90384d15",
+    "componentCode" : "ANH",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>DS-Q-ANH-DOC-HIEU-1-001 child 5</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "d",
+        "content" : "<p>Option d</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Option b</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>Option a</p>"
+      }, {
+        "id" : "c",
+        "content" : "<p>Option c</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "d", "b", "a", "c" ],
+    "pointsMax" : 0.75,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-9229-71fc-8593-9a1bdb3eabde",
+    "partId" : "01a269f4-90cc-7048-9ddf-52446c18580a",
+    "partCode" : "5704c7c4-eb29-55d9-b491-ac2c64615302",
+    "displayNo" : 24,
+    "ord" : 1,
+    "unitCount" : 1,
+    "sectionId" : "7980a7cb-6698-5e06-8e69-fadab942838a",
+    "componentCode" : "HOA",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Practice example 8</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "a", "b" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-9229-71fc-8594-28d151d58835",
+    "partId" : "01a269f4-90cc-7048-9ddf-52446c18580a",
+    "partCode" : "5704c7c4-eb29-55d9-b491-ac2c64615302",
+    "ord" : 2,
+    "unitCount" : 0,
+    "sectionId" : "7980a7cb-6698-5e06-8e69-fadab942838a",
+    "componentCode" : "HOA",
+    "questionType" : "QUESTION_SET",
+    "content" : "<p>Science set</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : "<p>Science context</p>",
+      "options" : null,
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "pointsMax" : 3.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : {
+      "itemType" : "QUESTION_SET",
+      "childCount" : 3
+    }
+  }, {
+    "itemId" : "01a269f4-9229-71fc-8595-47fd6ae91fbc",
+    "partId" : "01a269f4-90cc-7048-9ddf-52446c18580a",
+    "partCode" : "5704c7c4-eb29-55d9-b491-ac2c64615302",
+    "parentItemId" : "01a269f4-9229-71fc-8594-28d151d58835",
+    "displayNo" : 25,
+    "ord" : 3,
+    "unitCount" : 1,
+    "sectionId" : "7980a7cb-6698-5e06-8e69-fadab942838a",
+    "componentCode" : "HOA",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Science child</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "b", "a" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-9229-71fc-8596-8a2dbae5780a",
+    "partId" : "01a269f4-90cc-7048-9ddf-52446c18580a",
+    "partCode" : "5704c7c4-eb29-55d9-b491-ac2c64615302",
+    "parentItemId" : "01a269f4-9229-71fc-8594-28d151d58835",
+    "displayNo" : 26,
+    "ord" : 4,
+    "unitCount" : 1,
+    "sectionId" : "7980a7cb-6698-5e06-8e69-fadab942838a",
+    "componentCode" : "HOA",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Science child</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      }, {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "a", "b" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  }, {
+    "itemId" : "01a269f4-9229-71fc-8597-2ded6c108908",
+    "partId" : "01a269f4-90cc-7048-9ddf-52446c18580a",
+    "partCode" : "5704c7c4-eb29-55d9-b491-ac2c64615302",
+    "parentItemId" : "01a269f4-9229-71fc-8594-28d151d58835",
+    "displayNo" : 27,
+    "ord" : 5,
+    "unitCount" : 1,
+    "sectionId" : "7980a7cb-6698-5e06-8e69-fadab942838a",
+    "componentCode" : "HOA",
+    "questionType" : "SINGLE_CHOICE",
+    "content" : "<p>Science child</p>",
+    "attachments" : [ ],
+    "body" : {
+      "passage" : null,
+      "options" : [ {
+        "id" : "b",
+        "content" : "<p>Two</p>"
+      }, {
+        "id" : "a",
+        "content" : "<p>One</p>"
+      } ],
+      "scoringRule" : null,
+      "inputHint" : null,
+      "answerFormat" : null,
+      "blanks" : null,
+      "statements" : null,
+      "left" : null,
+      "right" : null,
+      "reuseRight" : null,
+      "wordLimit" : null
+    },
+    "optionOrder" : [ "b", "a" ],
+    "pointsMax" : 1.0,
+    "earnedPoints" : 0.0,
+    "outcome" : "BLANK",
+    "flagged" : false,
+    "gradingDetail" : { },
+    "expectedAnswer" : {
+      "expectedOptionIds" : [ "a" ],
+      "acceptedTexts" : null,
+      "clozeKeys" : null,
+      "trueFalseKeys" : null,
+      "matchingKeys" : null
+    }
+  } ]
+}

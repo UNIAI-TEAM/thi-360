@@ -19,7 +19,6 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.unicom.thi360.attempt.api.CompensateAttemptRequest;
 import vn.unicom.thi360.attempt.api.FaultAttemptRequest;
 import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
-import vn.unicom.thi360.attempt.api.ReopenEssayRequest;
 import vn.unicom.thi360.attempt.api.SaveEssayDraftRequest;
 import vn.unicom.thi360.identity.spi.Permissions;
 
@@ -41,7 +40,6 @@ class AdminAttemptPermissionsIT extends AbstractAttemptDsIT {
         assertThat(call(post("/api/v1/admin/grading/items/{id}/claim", id), user)).isEqualTo(403);
         assertThat(call(putDraft(id), user)).isEqualTo(403);
         assertThat(call(postFinalize(id), user)).isEqualTo(403);
-        assertThat(call(postReopen(id), user)).isEqualTo(403);
         assertThat(call(putAssign(id), user)).isEqualTo(403);
         assertThat(call(putDue(id), user)).isEqualTo(403);
         assertThat(call(get("/api/v1/admin/grading/graders"), user)).isEqualTo(403);
@@ -66,7 +64,6 @@ class AdminAttemptPermissionsIT extends AbstractAttemptDsIT {
         assertThat(call(post("/api/v1/admin/grading/items/{id}/claim", id), user)).isEqualTo(404);
         assertThat(call(putDraft(id), user)).isEqualTo(404);
         assertThat(call(postFinalize(id), user)).isEqualTo(404);
-        assertThat(call(postReopen(id), user)).isEqualTo(404);
         assertThat(call(post("/api/v1/admin/attempts/{id}/regrade", id), user)).isEqualTo(404);
 
         assertThat(call(get("/api/v1/admin/attempts"), user)).isEqualTo(403);
@@ -96,7 +93,6 @@ class AdminAttemptPermissionsIT extends AbstractAttemptDsIT {
         assertThat(call(post("/api/v1/admin/grading/items/{id}/claim", id), user)).isEqualTo(403);
         assertThat(call(putDraft(id), user)).isEqualTo(403);
         assertThat(call(postFinalize(id), user)).isEqualTo(403);
-        assertThat(call(postReopen(id), user)).isEqualTo(403);
         assertThat(call(get("/api/v1/admin/attempts"), user)).isEqualTo(403);
     }
 
@@ -117,7 +113,6 @@ class AdminAttemptPermissionsIT extends AbstractAttemptDsIT {
         assertThat(call(post("/api/v1/admin/grading/items/{id}/claim", id), user)).isEqualTo(403);
         assertThat(call(putDraft(id), user)).isEqualTo(403);
         assertThat(call(postFinalize(id), user)).isEqualTo(403);
-        assertThat(call(postReopen(id), user)).isEqualTo(403);
         assertThat(call(putAssign(id), user)).isEqualTo(403);
         assertThat(call(putDue(id), user)).isEqualTo(403);
         assertThat(call(get("/api/v1/admin/grading/graders"), user)).isEqualTo(403);
@@ -142,7 +137,6 @@ class AdminAttemptPermissionsIT extends AbstractAttemptDsIT {
         assertThat(call(post("/api/v1/admin/grading/items/{id}/claim", id), user)).isEqualTo(403);
         assertThat(call(putDraft(id), user)).isEqualTo(403);
         assertThat(call(postFinalize(id), user)).isEqualTo(403);
-        assertThat(call(postReopen(id), user)).isEqualTo(403);
         assertThat(call(putAssign(id), user)).isEqualTo(403);
         assertThat(call(putDue(id), user)).isEqualTo(403);
         assertThat(call(get("/api/v1/admin/grading/graders"), user)).isEqualTo(403);
@@ -160,7 +154,6 @@ class AdminAttemptPermissionsIT extends AbstractAttemptDsIT {
                 () -> post("/api/v1/admin/grading/items/{id}/claim", id),
                 () -> putDraft(id),
                 () -> postFinalize(id),
-                () -> postReopen(id),
                 () -> get("/api/v1/admin/attempts"),
                 () -> get("/api/v1/admin/attempts/{id}", id),
                 () -> post("/api/v1/admin/attempts/{id}/regrade", id),
@@ -188,12 +181,6 @@ class AdminAttemptPermissionsIT extends AbstractAttemptDsIT {
         return post("/api/v1/admin/grading/items/{id}/finalize", id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(toJson(new FinalizeEssayRequest(null, null, BigDecimal.ONE, "ok")));
-    }
-
-    private MockHttpServletRequestBuilder postReopen(UUID id) {
-        return post("/api/v1/admin/grading/items/{id}/reopen", id)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(toJson(new ReopenEssayRequest("Lý do")));
     }
 
     private MockHttpServletRequestBuilder postFault(UUID id) {

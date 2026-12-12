@@ -25,7 +25,7 @@ import vn.unicom.thi360.shared.security.RequirePermission;
 
 /**
  * Admin endpoints for anonymous manual essay grading queue, claim/takeover, draft saves,
- * finalization, and reopening (LT §9.2, F17, BS §11).
+ * and finalization (LT §9.2, F17, BS §11).
  */
 @Tag(name = "Admin Grading", description = "Hàng chờ chấm tự luận ẩn danh cho người chấm")
 @RestController
@@ -59,12 +59,15 @@ public class AdminGradingController {
             @Parameter(description = "Lọc theo trạng thái AI: UNCERTAIN hoặc FAILED",
                     schema = @Schema(allowableValues = {"UNCERTAIN", "FAILED"}))
             @RequestParam(required = false) String ai,
+            @Parameter(description = "Lọc theo mã lượt làm bài (UUID)")
+            @RequestParam(required = false) UUID attempt,
             @Parameter(description = "Sắp xếp (due)",
                     schema = @Schema(allowableValues = {"due"}))
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
-        return essayGradingService.listItems(state, exam, kind, from, to, assignee, overdue, ai, sort, page, size);
+        return essayGradingService.listItems(
+                state, exam, kind, from, to, assignee, overdue, ai, attempt, sort, page, size);
     }
 
     @Operation(operationId = "getGradingItemCounts", summary = "Số đếm hàng chờ chấm theo trạng thái (BS §11)")
@@ -129,14 +132,5 @@ public class AdminGradingController {
             @PathVariable UUID itemId,
             @Valid @RequestBody(required = false) FinalizeEssayRequest request) {
         return essayGradingService.finalizeGrade(itemId, request);
-    }
-
-    @Operation(operationId = "reopenEssayGrade", summary = "Mở lại bản chấm tự luận đã hoàn tất để chấm lại")
-    @RequirePermission(Permissions.GRADING_MODIFY)
-    @PostMapping(value = "/{itemId}/reopen", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public EssayGradeView reopen(
-            @PathVariable UUID itemId,
-            @Valid @RequestBody ReopenEssayRequest request) {
-        return essayGradingService.reopen(itemId, request);
     }
 }

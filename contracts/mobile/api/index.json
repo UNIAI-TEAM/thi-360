@@ -168,6 +168,30 @@
     "variant": "rate-limited"
   },
   {
+    "file": "api/attempts-appeals-200.json",
+    "operationId": "submitAttemptAppeal",
+    "method": "POST",
+    "path": "/api/v1/me/attempts/{attemptId}/appeals",
+    "status": 200,
+    "variant": ""
+  },
+  {
+    "file": "api/attempts-appeals-409-regrade-already-open.json",
+    "operationId": "submitAttemptAppeal",
+    "method": "POST",
+    "path": "/api/v1/me/attempts/{attemptId}/appeals",
+    "status": 409,
+    "variant": "regrade-already-open"
+  },
+  {
+    "file": "api/attempts-appeals-422-appeal-window-closed.json",
+    "operationId": "submitAttemptAppeal",
+    "method": "POST",
+    "path": "/api/v1/me/attempts/{attemptId}/appeals",
+    "status": 422,
+    "variant": "appeal-window-closed"
+  },
+  {
     "file": "api/attempts-asset-401-unauthenticated.json",
     "operationId": "downloadAttemptAsset",
     "method": "GET",
@@ -456,6 +480,14 @@
     "variant": "invalid-date-filter"
   },
   {
+    "file": "api/attempts-result-200-appeal.json",
+    "operationId": "getResult",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/result",
+    "status": 200,
+    "variant": "appeal"
+  },
+  {
     "file": "api/attempts-result-200-compensated.json",
     "operationId": "getResult",
     "method": "GET",
@@ -494,6 +526,14 @@
     "path": "/api/v1/me/attempts/{attemptId}/result",
     "status": 200,
     "variant": "pending-review"
+  },
+  {
+    "file": "api/attempts-result-200-preliminary.json",
+    "operationId": "getResult",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/result",
+    "status": 200,
+    "variant": "preliminary"
   },
   {
     "file": "api/attempts-result-200-regrading.json",
@@ -590,6 +630,14 @@
     "path": "/api/v1/me/attempts/{attemptId}/parts/{partId}/retry",
     "status": 409,
     "variant": "part-not-awaiting"
+  },
+  {
+    "file": "api/attempts-review-200-essay-rubric-unit.json",
+    "operationId": "getReview",
+    "method": "GET",
+    "path": "/api/v1/me/attempts/{attemptId}/review",
+    "status": 200,
+    "variant": "essay-rubric-unit"
   },
   {
     "file": "api/attempts-review-200-full-solution.json",
@@ -1278,6 +1326,54 @@
     "path": "/api/v1/me/email/verify",
     "status": 422,
     "variant": "email-code-invalid"
+  },
+  {
+    "file": "api/me-notifications-list-200-empty.json",
+    "operationId": "listMyNotifications",
+    "method": "GET",
+    "path": "/api/v1/me/notifications",
+    "status": 200,
+    "variant": "empty"
+  },
+  {
+    "file": "api/me-notifications-list-200.json",
+    "operationId": "listMyNotifications",
+    "method": "GET",
+    "path": "/api/v1/me/notifications",
+    "status": 200,
+    "variant": ""
+  },
+  {
+    "file": "api/me-notifications-read-204.json",
+    "operationId": "markMyNotificationRead",
+    "method": "POST",
+    "path": "/api/v1/me/notifications/{id}/read",
+    "status": 204,
+    "variant": ""
+  },
+  {
+    "file": "api/me-notifications-read-404-not-found.json",
+    "operationId": "markMyNotificationRead",
+    "method": "POST",
+    "path": "/api/v1/me/notifications/{id}/read",
+    "status": 404,
+    "variant": "not-found"
+  },
+  {
+    "file": "api/me-notifications-read-all-204.json",
+    "operationId": "markAllMyNotificationsRead",
+    "method": "POST",
+    "path": "/api/v1/me/notifications/read-all",
+    "status": 204,
+    "variant": ""
+  },
+  {
+    "file": "api/me-notifications-unread-200.json",
+    "operationId": "getMyUnreadNotificationCount",
+    "method": "GET",
+    "path": "/api/v1/me/notifications/unread-count",
+    "status": 200,
+    "variant": ""
   },
   {
     "file": "api/me-profile-200-avatar-pending-email.json",

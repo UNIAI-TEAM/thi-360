@@ -1,0 +1,51 @@
+{
+  "items" : [ {
+    "id" : "00000000-0000-7000-8000-000000000001",
+    "kind" : "APPEAL_REJECTED",
+    "attemptId" : "00000000-0000-7000-8000-000000000011",
+    "payload" : {
+      "examName" : "BCA đầy đủ (thu nhỏ)",
+      "rejectReason" : "Điểm chấm đã phù hợp với hướng dẫn chấm"
+    },
+    "createdAt" : "2026-12-12T08:03:00Z",
+    "readAt" : null
+  }, {
+    "id" : "00000000-0000-7000-8000-000000000002",
+    "kind" : "ESSAY_REGRADED",
+    "attemptId" : "00000000-0000-7000-8000-000000000012",
+    "payload" : {
+      "examName" : "BCA đầy đủ (thu nhỏ)",
+      "before" : 7,
+      "after" : 8,
+      "scaleMax" : 47.75,
+      "isAppeal" : true
+    },
+    "createdAt" : "2026-12-12T08:02:00Z",
+    "readAt" : null
+  }, {
+    "id" : "00000000-0000-7000-8000-000000000003",
+    "kind" : "APPEAL_APPROVED",
+    "attemptId" : "00000000-0000-7000-8000-000000000013",
+    "payload" : {
+      "examName" : "BCA đầy đủ (thu nhỏ)",
+      "itemNumbers" : [ 1 ]
+    },
+    "createdAt" : "2026-12-12T08:01:00Z",
+    "readAt" : null
+  }, {
+    "id" : "00000000-0000-7000-8000-000000000004",
+    "kind" : "ESSAY_GRADED",
+    "attemptId" : "00000000-0000-7000-8000-000000000014",
+    "payload" : {
+      "examName" : "BCA đầy đủ (thu nhỏ)",
+      "score" : 7,
+      "scaleMax" : 47.75
+    },
+    "createdAt" : "2026-12-12T08:00:00Z",
+    "readAt" : null
+  } ],
+  "page" : 0,
+  "size" : 20,
+  "totalItems" : 4,
+  "totalPages" : 1
+}

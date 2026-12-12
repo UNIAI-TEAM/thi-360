@@ -7,7 +7,6 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.MediaType;
@@ -18,8 +17,8 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vn.unicom.thi360.attempt.application.AttemptAccessGate;
+import vn.unicom.thi360.attempt.application.regrade.RegradeCaseService;
 import vn.unicom.thi360.shared.api.ApiError;
-import vn.unicom.thi360.shared.api.NotImplementedStubException;
 
 @Tag(name = "My Attempts Results")
 @RestController
@@ -27,9 +26,12 @@ import vn.unicom.thi360.shared.api.NotImplementedStubException;
 public class MeAppealController {
 
     private final AttemptAccessGate attemptAccessGate;
+    private final RegradeCaseService regradeCaseService;
 
-    public MeAppealController(AttemptAccessGate attemptAccessGate) {
+    public MeAppealController(
+            AttemptAccessGate attemptAccessGate, RegradeCaseService regradeCaseService) {
         this.attemptAccessGate = Objects.requireNonNull(attemptAccessGate);
+        this.regradeCaseService = Objects.requireNonNull(regradeCaseService);
     }
 
     @Operation(operationId = "submitAttemptAppeal", summary = "Gửi yêu cầu phúc khảo cho một lượt thi đã chốt điểm")
@@ -52,8 +54,8 @@ public class MeAppealController {
                     required = true,
                     description = "Khóa chống gửi lặp bắt buộc khi gửi phúc khảo")
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody SubmitAppealRequest request) {
-        attemptAccessGate.requireLearner();
-        throw new NotImplementedStubException();
+            @RequestBody SubmitAppealRequest request) {
+        UUID ownerId = attemptAccessGate.requireLearner();
+        return regradeCaseService.submitAppeal(ownerId, attemptId, request, idempotencyKey);
     }
 }

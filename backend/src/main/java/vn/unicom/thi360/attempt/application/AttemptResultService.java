@@ -2,6 +2,7 @@ package vn.unicom.thi360.attempt.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -31,6 +32,7 @@ import vn.unicom.thi360.attempt.analysis.domain.AttemptEvaluation.EvaluationItem
 import vn.unicom.thi360.attempt.analysis.domain.LevelView;
 import vn.unicom.thi360.attempt.api.AttemptChoiceSummary;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse;
+import vn.unicom.thi360.attempt.api.AttemptResultResponse.AppealStatusView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.AttemptDifficultyStatView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.AttemptEvaluationView;
 import vn.unicom.thi360.attempt.api.AttemptResultResponse.AttemptLevelView;
@@ -64,6 +66,7 @@ import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewStatementView;
 import vn.unicom.thi360.attempt.api.AttemptReviewResponse.ReviewTrueFalseKey;
 import vn.unicom.thi360.attempt.api.ScoringPresentation;
 import vn.unicom.thi360.attempt.application.AttemptReviewSupport.ReviewGate;
+import vn.unicom.thi360.attempt.application.regrade.AttemptAppealStatusQuery;
 import vn.unicom.thi360.attempt.application.result.PreliminaryScore;
 import vn.unicom.thi360.attempt.domain.Attempt;
 import vn.unicom.thi360.attempt.domain.AttemptEventType;
@@ -128,6 +131,8 @@ public class AttemptResultService {
     private final TransactionTemplate readOnlyTx;
     private final AttemptSegmentResultBuilder segmentResultBuilder;
     private final EssayAiDraftRepository essayAiDraftRepository;
+    private final AttemptAppealStatusQuery appealStatusQuery;
+    private final Clock clock;
 
     private record SubjectCatalog(
             Map<String, String> namesByCode, Map<UUID, CatalogItemView> itemsById) {}
@@ -148,7 +153,9 @@ public class AttemptResultService {
             MessageSource messageSource,
             PlatformTransactionManager transactionManager,
             AttemptSegmentResultBuilder segmentResultBuilder,
-            EssayAiDraftRepository essayAiDraftRepository) {
+            EssayAiDraftRepository essayAiDraftRepository,
+            AttemptAppealStatusQuery appealStatusQuery,
+            Clock clock) {
         this.accessGate = Objects.requireNonNull(accessGate);
         this.attemptGuard = Objects.requireNonNull(attemptGuard);
         this.attempts = Objects.requireNonNull(attempts);
@@ -166,6 +173,8 @@ public class AttemptResultService {
         this.readOnlyTx.setReadOnly(true);
         this.segmentResultBuilder = Objects.requireNonNull(segmentResultBuilder);
         this.essayAiDraftRepository = Objects.requireNonNull(essayAiDraftRepository);
+        this.appealStatusQuery = Objects.requireNonNull(appealStatusQuery);
+        this.clock = Objects.requireNonNull(clock);
     }
 
     public AttemptResultResponse getResult(UUID attemptId) {
@@ -337,6 +346,8 @@ public class AttemptResultService {
             preliminaryView = PreliminaryScore.of(pendingDrafts, snapshots, baseScoreInput).orElse(null);
         }
 
+        AppealStatusView appealView = appealStatusQuery.forResult(attempt, items, clock.instant());
+
         return new AttemptResultResponse(
                 attempt.getId(),
                 revisionId,
@@ -380,7 +391,7 @@ public class AttemptResultService {
                 evaluation,
                 preliminaryView,
                 essayAiPending,
-                null);
+                appealView);
     }
 
     private AttemptEvaluationView buildEvaluation(Attempt attempt, List<AttemptItem> items) {

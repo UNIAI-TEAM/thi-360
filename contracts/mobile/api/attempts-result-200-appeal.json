@@ -1,0 +1,257 @@
+{
+  "attemptId" : "01a269f4-8ed3-7428-acc3-04f1edcdad2e",
+  "officialRevisionId" : "01a269f4-93b1-704a-8705-4f6e87e2f700",
+  "examId" : "01a269f4-04a5-7fc1-aabe-de0ca0d06927",
+  "examVersionNo" : 1,
+  "examName" : "BCA đầy đủ (thu nhỏ)",
+  "examKindCode" : "BCA",
+  "scope" : "FULL",
+  "choices" : {
+    "5704c7c4-eb29-55d9-b491-ac2c64615302" : {
+      "optionCode" : "CA2"
+    }
+  },
+  "attemptNo" : 1,
+  "state" : "SCORED",
+  "regrading" : false,
+  "endReason" : "SUBMITTED",
+  "startedAt" : "2026-11-20T10:00:00Z",
+  "finishedAt" : "2026-11-20T10:00:00Z",
+  "gradedAt" : "2026-11-20T10:00:00Z",
+  "practiceScoring" : "RAW",
+  "rawScore" : 1.125,
+  "displayScore" : 1.125,
+  "rawMaxScore" : 22.875,
+  "scaleMax" : 22.875,
+  "reviewAvailable" : true,
+  "compensated" : false,
+  "statistics" : {
+    "correctCount" : 2,
+    "partialCount" : 0,
+    "wrongCount" : 0,
+    "blankCount" : 25,
+    "pendingReviewCount" : 0,
+    "totalCount" : 27
+  },
+  "parts" : [ {
+    "partId" : "01a269f4-90cc-7048-9dc2-11e94fdbcab3",
+    "partCode" : "9121a1f1-c924-572a-82cd-614cfe31b94b",
+    "partName" : "Tự luận Ngữ văn",
+    "ord" : 0,
+    "skipped" : false,
+    "pendingReview" : false,
+    "score" : 0.125,
+    "maxScore" : 0.125,
+    "stats" : {
+      "correctCount" : 1,
+      "partialCount" : 0,
+      "wrongCount" : 0,
+      "blankCount" : 0,
+      "pendingReviewCount" : 0,
+      "totalCount" : 1
+    }
+  }, {
+    "partId" : "01a269f4-90cc-7048-9dc4-28409b16e749",
+    "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
+    "partName" : "Trắc nghiệm bắt buộc",
+    "ord" : 1,
+    "skipped" : false,
+    "pendingReview" : false,
+    "score" : 1,
+    "maxScore" : 18.75,
+    "stats" : {
+      "correctCount" : 1,
+      "partialCount" : 0,
+      "wrongCount" : 0,
+      "blankCount" : 21,
+      "pendingReviewCount" : 0,
+      "totalCount" : 22
+    }
+  }, {
+    "partId" : "01a269f4-90cc-7048-9ddf-52446c18580a",
+    "partCode" : "5704c7c4-eb29-55d9-b491-ac2c64615302",
+    "partName" : "Trắc nghiệm tự chọn",
+    "ord" : 2,
+    "skipped" : false,
+    "pendingReview" : false,
+    "score" : 0,
+    "maxScore" : 4,
+    "stats" : {
+      "correctCount" : 0,
+      "partialCount" : 0,
+      "wrongCount" : 0,
+      "blankCount" : 4,
+      "pendingReviewCount" : 0,
+      "totalCount" : 4
+    }
+  } ],
+  "subjects" : [ {
+    "code" : "VAN",
+    "name" : "Ngữ văn",
+    "pendingReview" : false,
+    "score" : 0.125,
+    "maxScore" : 0.125,
+    "stats" : {
+      "correctCount" : 1,
+      "partialCount" : 0,
+      "wrongCount" : 0,
+      "blankCount" : 0,
+      "pendingReviewCount" : 0,
+      "totalCount" : 1
+    }
+  }, {
+    "code" : "TOAN",
+    "name" : "Toán học",
+    "pendingReview" : false,
+    "score" : 1,
+    "maxScore" : 5,
+    "stats" : {
+      "correctCount" : 1,
+      "partialCount" : 0,
+      "wrongCount" : 0,
+      "blankCount" : 4,
+      "pendingReviewCount" : 0,
+      "totalCount" : 5
+    }
+  }, {
+    "code" : "SU",
+    "name" : "Lịch sử",
+    "pendingReview" : false,
+    "score" : 0,
+    "maxScore" : 4,
+    "stats" : {
+      "correctCount" : 0,
+      "partialCount" : 0,
+      "wrongCount" : 0,
+      "blankCount" : 4,
+      "pendingReviewCount" : 0,
+      "totalCount" : 4
+    }
+  }, {
+    "code" : "ANH",
+    "name" : "Tiếng Anh",
+    "pendingReview" : false,
+    "score" : 0,
+    "maxScore" : 9.75,
+    "stats" : {
+      "correctCount" : 0,
+      "partialCount" : 0,
+      "wrongCount" : 0,
+      "blankCount" : 13,
+      "pendingReviewCount" : 0,
+      "totalCount" : 13
+    }
+  }, {
+    "code" : "HOA",
+    "name" : "Hóa học",
+    "pendingReview" : false,
+    "score" : 0,
+    "maxScore" : 4,
+    "stats" : {
+      "correctCount" : 0,
+      "partialCount" : 0,
+      "wrongCount" : 0,
+      "blankCount" : 4,
+      "pendingReviewCount" : 0,
+      "totalCount" : 4
+    }
+  } ],
+  "evaluation" : {
+    "level" : {
+      "code" : "VERY_WEAK",
+      "rate" : 0.07407407407407407
+    },
+    "rate" : 0.07407407407407407,
+    "correct" : 2,
+    "partial" : 0,
+    "wrong" : 0,
+    "blank" : 25,
+    "pendingReview" : 0,
+    "questionTypeStats" : [ {
+      "questionType" : "SINGLE_CHOICE",
+      "total" : 25,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 24,
+      "rate" : 0.04,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.04
+      }
+    }, {
+      "questionType" : "SHORT_ANSWER",
+      "total" : 1,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 1,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    }, {
+      "questionType" : "ESSAY",
+      "total" : 1,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 0,
+      "rate" : 1.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ],
+    "difficultyStats" : [ {
+      "levelCode" : "NB",
+      "levelItemId" : "00000000-0000-7000-8200-000000000401",
+      "nameVi" : "Nhận biết",
+      "nameEn" : "Remembering",
+      "total" : 10,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 10,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.0
+      }
+    }, {
+      "levelCode" : "TH",
+      "levelItemId" : "00000000-0000-7000-8200-000000000402",
+      "nameVi" : "Thông hiểu",
+      "nameEn" : "Understanding",
+      "total" : 11,
+      "correct" : 2,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 9,
+      "rate" : 0.18181818181818182,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.18181818181818182
+      }
+    }, {
+      "levelCode" : "VD",
+      "levelItemId" : "00000000-0000-7000-8200-000000000403",
+      "nameVi" : "Vận dụng",
+      "nameEn" : "Applying",
+      "total" : 6,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 6,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ]
+  },
+  "essayAiPending" : false,
+  "appeal" : {
+    "canSubmit" : true,
+    "windowEndsAt" : "2026-11-27T10:00:00Z",
+    "remaining" : 3
+  }
+}

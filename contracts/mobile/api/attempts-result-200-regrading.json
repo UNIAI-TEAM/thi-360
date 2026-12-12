@@ -1,6 +1,6 @@
 {
-  "attemptId" : "00000000-0000-7000-8000-000000000001",
-  "examId" : "00000000-0000-7000-8000-000000000002",
+  "attemptId" : "01a269f4-89e6-70c7-81c9-aa7d717dfab1",
+  "examId" : "01a269f4-04a5-7fc1-aabe-de0ca0d06927",
   "examVersionNo" : 1,
   "examName" : "BCA đầy đủ (thu nhỏ)",
   "examKindCode" : "BCA",
@@ -34,7 +34,7 @@
     "totalCount" : 27
   },
   "parts" : [ {
-    "partId" : "00000000-0000-7000-8000-000000000003",
+    "partId" : "01a269f4-8bfb-7fa6-b327-c3cecabcaabf",
     "partCode" : "9121a1f1-c924-572a-82cd-614cfe31b94b",
     "partName" : "Tự luận Ngữ văn",
     "ord" : 0,
@@ -50,7 +50,7 @@
       "totalCount" : 1
     }
   }, {
-    "partId" : "00000000-0000-7000-8000-000000000004",
+    "partId" : "01a269f4-8bfc-729c-bc5a-7507f143d91b",
     "partCode" : "390de1a3-b572-5215-b0be-af7b6158c49a",
     "partName" : "Trắc nghiệm bắt buộc",
     "ord" : 1,
@@ -67,7 +67,7 @@
       "totalCount" : 22
     }
   }, {
-    "partId" : "00000000-0000-7000-8000-000000000005",
+    "partId" : "01a269f4-8bfc-729c-bc75-1d4857e97412",
     "partCode" : "5704c7c4-eb29-55d9-b491-ac2c64615302",
     "partName" : "Trắc nghiệm tự chọn",
     "ord" : 2,
@@ -154,5 +154,86 @@
       "totalCount" : 4
     }
   } ],
+  "evaluation" : {
+    "level" : {
+      "code" : "VERY_WEAK",
+      "rate" : 0.038461538461538464
+    },
+    "rate" : 0.038461538461538464,
+    "correct" : 1,
+    "partial" : 0,
+    "wrong" : 0,
+    "blank" : 25,
+    "pendingReview" : 1,
+    "questionTypeStats" : [ {
+      "questionType" : "SINGLE_CHOICE",
+      "total" : 25,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 24,
+      "rate" : 0.04,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.04
+      }
+    }, {
+      "questionType" : "SHORT_ANSWER",
+      "total" : 1,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 1,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ],
+    "difficultyStats" : [ {
+      "levelCode" : "NB",
+      "levelItemId" : "00000000-0000-7000-8200-000000000401",
+      "nameVi" : "Nhận biết",
+      "nameEn" : "Remembering",
+      "total" : 10,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 10,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.0
+      }
+    }, {
+      "levelCode" : "TH",
+      "levelItemId" : "00000000-0000-7000-8200-000000000402",
+      "nameVi" : "Thông hiểu",
+      "nameEn" : "Understanding",
+      "total" : 10,
+      "correct" : 1,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 9,
+      "rate" : 0.1,
+      "level" : {
+        "code" : "VERY_WEAK",
+        "rate" : 0.1
+      }
+    }, {
+      "levelCode" : "VD",
+      "levelItemId" : "00000000-0000-7000-8200-000000000403",
+      "nameVi" : "Vận dụng",
+      "nameEn" : "Applying",
+      "total" : 6,
+      "correct" : 0,
+      "partial" : 0,
+      "wrong" : 0,
+      "blank" : 6,
+      "rate" : 0.0,
+      "level" : {
+        "code" : "NOT_ENOUGH"
+      }
+    } ]
+  },
   "essayAiPending" : false
 }

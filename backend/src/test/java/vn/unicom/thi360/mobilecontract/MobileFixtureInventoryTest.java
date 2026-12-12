@@ -83,6 +83,7 @@ class MobileFixtureInventoryTest {
                 MobileAttemptFixturesIT.Fixtures.SET,
                 MobileAttemptContentFixturesIT.Fixtures.SET,
                 MobileResultFixturesIT.Fixtures.SET,
+                MobileNotificationFixturesIT.Fixtures.SET,
                 vn.unicom.thi360.attempt.ResultViewRemovalMatrixIT.Fixtures.SET,
                 MobileProfileFixturesIT.Fixtures.SET,
                 MeAccountDeletionContractIT.Fixtures.SET,
@@ -324,6 +325,11 @@ class MobileFixtureInventoryTest {
         m.put("audio-plays-end", "endAudioPlay");
         m.put("attempts-result", "getResult");
         m.put("attempts-review", "getReview");
+        m.put("attempts-appeals", "submitAttemptAppeal");
+        m.put("me-notifications-list", "listMyNotifications");
+        m.put("me-notifications-unread", "getMyUnreadNotificationCount");
+        m.put("me-notifications-read-all", "markAllMyNotificationsRead");
+        m.put("me-notifications-read", "markMyNotificationRead");
         m.put("me-profile-update", "updateMyProfile");
         m.put("me-profile", "getMyProfile");
         m.put("me-avatar-put", "replaceMyAvatar");
@@ -564,6 +570,8 @@ class MobileFixtureInventoryTest {
                 // 6.6 Result & Review (17; BE1-Q6 omits attempts-result-200-no-scale-max)
                 "api/attempts-result-200-scored.json",
                 "api/attempts-result-200-pending-review.json",
+                "api/attempts-result-200-preliminary.json",
+                "api/attempts-result-200-appeal.json",
                 "api/attempts-result-200-grading.json",
                 "api/attempts-result-200-grading-error.json",
                 "api/attempts-result-200-regrading.json",
@@ -578,8 +586,19 @@ class MobileFixtureInventoryTest {
                 "api/attempts-review-200-legacy-score-regrading.json",
                 "api/attempts-review-200-legacy-score-scored.json",
                 "api/attempts-review-200-pending-review.json",
+                "api/attempts-review-200-essay-rubric-unit.json",
                 "api/attempts-review-404-attempt-not-found.json",
                 "api/attempts-review-409-review-not-available.json",
+                "api/attempts-appeals-200.json",
+                "api/attempts-appeals-409-regrade-already-open.json",
+                "api/attempts-appeals-422-appeal-window-closed.json",
+                // UNI-3259 Student Notifications (6)
+                "api/me-notifications-list-200.json",
+                "api/me-notifications-list-200-empty.json",
+                "api/me-notifications-unread-200.json",
+                "api/me-notifications-read-204.json",
+                "api/me-notifications-read-404-not-found.json",
+                "api/me-notifications-read-all-204.json",
                 // 6.7 Profile, Avatar, Email (17)
                 "api/me-profile-200-avatar-pending-email.json",
                 "api/me-profile-update-200.json",

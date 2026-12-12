@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,9 +15,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import vn.unicom.thi360.attempt.application.regrade.RegradeCaseService;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.api.ApiError;
-import vn.unicom.thi360.shared.api.NotImplementedStubException;
 import vn.unicom.thi360.shared.api.PageResponse;
 import vn.unicom.thi360.shared.security.RequirePermission;
 
@@ -25,6 +25,12 @@ import vn.unicom.thi360.shared.security.RequirePermission;
 @RestController
 @RequestMapping(value = "/api/v1/admin/grading/regrade-requests", produces = MediaType.APPLICATION_JSON_VALUE)
 public class AdminRegradeRequestController {
+
+    private final RegradeCaseService regradeCaseService;
+
+    public AdminRegradeRequestController(RegradeCaseService regradeCaseService) {
+        this.regradeCaseService = Objects.requireNonNull(regradeCaseService);
+    }
 
     @Operation(operationId = "createRegradeRequest", summary = "Gửi yêu cầu mở chấm lại cho một lượt đã chốt điểm")
     @ApiResponse(responseCode = "200", description = "Yêu cầu mở chấm lại đã tạo",
@@ -35,8 +41,8 @@ public class AdminRegradeRequestController {
             content = @Content(schema = @Schema(implementation = ApiError.class)))
     @RequirePermission(Permissions.GRADING_MODIFY)
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    public RegradeCaseView create(@Valid @RequestBody CreateRegradeRequest request) {
-        throw new NotImplementedStubException();
+    public RegradeCaseView create(@RequestBody CreateRegradeRequest request) {
+        return regradeCaseService.requestStaff(request);
     }
 
     @Operation(operationId = "listRegradeRequests", summary = "Danh sách yêu cầu mở chấm lại")
@@ -46,7 +52,7 @@ public class AdminRegradeRequestController {
             @RequestParam(required = false) String state,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
-        throw new NotImplementedStubException();
+        return regradeCaseService.listStaffRequests(state, page, size);
     }
 
     @Operation(operationId = "decideRegradeRequest", summary = "Duyệt hoặc từ chối yêu cầu mở chấm lại")
@@ -61,7 +67,7 @@ public class AdminRegradeRequestController {
     @PostMapping(value = "/{id}/decision", consumes = MediaType.APPLICATION_JSON_VALUE)
     public RegradeCaseView decide(
             @PathVariable UUID id,
-            @Valid @RequestBody RegradeDecisionRequest request) {
-        throw new NotImplementedStubException();
+            @RequestBody RegradeDecisionRequest request) {
+        return regradeCaseService.decideStaff(id, request);
     }
 }
