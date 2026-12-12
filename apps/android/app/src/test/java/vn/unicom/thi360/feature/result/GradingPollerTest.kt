@@ -242,7 +242,7 @@ class GradingPollerTest {
         var polls = 0
         val fetcher: suspend () -> AttemptResultResponse? = {
             polls++
-            if (polls == 1) scored else scored
+            scored
         }
 
         poller.onResult(pending, this, fetcher)
@@ -273,32 +273,72 @@ class GradingPollerTest {
             regrading = false,
             essayAiPending = true,
         )
-        var polls = 0
-        poller.onResult(aiPending, this) {
-            polls++
+        val pollTimes = mutableListOf<Long>()
+        lateinit var fetcher: suspend () -> AttemptResultResponse?
+        fetcher = {
+            pollTimes.add(testScheduler.currentTime)
+            poller.onResult(aiPending, this, fetcher)
             aiPending
         }
+        poller.onResult(aiPending, this, fetcher)
 
         advanceTimeBy(5_000L)
         runCurrent()
-        assertEquals(1, polls)
+        assertEquals(listOf(5_000L), pollTimes)
 
         advanceTimeBy(5_000L)
         runCurrent()
-        assertEquals(2, polls)
+        assertEquals(listOf(5_000L, 10_000L), pollTimes)
 
-        advanceTimeBy(110_000L)
+        advanceTimeBy(390_000L)
         runCurrent()
-        val pollsAt2Minutes = polls
         assertTrue(poller.phase.value is PollPhase.Polling)
 
-        advanceTimeBy(59_999L)
-        runCurrent()
-        assertEquals(pollsAt2Minutes, polls)
+        val fastWindowPolls = pollTimes.filter { it < 120_000L }
+        val slowWindowPolls = pollTimes.filter { it >= 120_000L }
+        assertEquals((1..23).map { it * 5_000L }, fastWindowPolls)
+        assertEquals(listOf(180_000L, 240_000L, 300_000L, 360_000L), slowWindowPolls)
+        assertEquals(27, pollTimes.size)
 
-        advanceTimeBy(1L)
+        poller.stop()
+    }
+
+    @Test
+    fun essayAiPendingForegroundAfter2MinutesStaysOn60SecondCadence() = runTest {
+        val poller = GradingPoller(clockMillis = { testScheduler.currentTime })
+        val aiPending = AttemptResultResponse(
+            state = AttemptResultResponse.State.PENDING_REVIEW,
+            regrading = false,
+            essayAiPending = true,
+        )
+        val pollTimes = mutableListOf<Long>()
+        lateinit var fetcher: suspend () -> AttemptResultResponse?
+        fetcher = {
+            pollTimes.add(testScheduler.currentTime)
+            poller.onResult(aiPending, this, fetcher)
+            aiPending
+        }
+        poller.onResult(aiPending, this, fetcher)
+
+        advanceTimeBy(10_000L)
         runCurrent()
-        assertEquals(pollsAt2Minutes + 1, polls)
+        assertEquals(listOf(5_000L, 10_000L), pollTimes)
+
+        poller.onBackground()
+        advanceTimeBy(130_000L)
+        runCurrent()
+        assertEquals(listOf(5_000L, 10_000L), pollTimes)
+
+        poller.onForegroundResult(this, fetcher)
+        runCurrent()
+        assertEquals(listOf(5_000L, 10_000L, 140_000L), pollTimes)
+
+        advanceTimeBy(180_000L)
+        runCurrent()
+        assertEquals(
+            listOf(5_000L, 10_000L, 140_000L, 200_000L, 260_000L, 320_000L),
+            pollTimes,
+        )
 
         poller.stop()
     }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -15,12 +16,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.math.BigDecimal
 import java.util.UUID
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -219,5 +224,73 @@ class AppealSheetTest {
             .assertTextContains("The 7-day appeal window has closed.", substring = true)
         composeRule.onNodeWithText("Your score may increase or decrease after regrading").assertExists()
         composeRule.onNodeWithText("Grading is anonymous; do not include your name or email in the reason").assertExists()
+    }
+
+    @Test
+    fun modalBottomSheetBlocksDismissWhileSubmittingAndKeepsSubmitErrorVisible() {
+        val sampleItem = AppealSelectableEssayItem(
+            itemId = UUID.randomUUID(),
+            displayNo = 1,
+            earnedPoints = BigDecimal("6"),
+            maxPoints = BigDecimal("10"),
+        )
+        var dismissCount = 0
+        var sheetState by mutableStateOf(
+            AppealSheetState(
+                visible = true,
+                idempotencyKey = "k-submit",
+                itemsState = LoadState.Loaded(listOf(sampleItem)),
+                selectedItemIds = setOf(sampleItem.itemId),
+                reason = "Lý do phúc khảo đầy đủ trên hai mươi ký tự.",
+                isSubmitting = true,
+            ),
+        )
+
+        composeRule.setContent {
+            Thi360Theme(preferences = AppPreferences(locale = AppLocale.VI)) {
+                if (sheetState.visible) {
+                    AppealBottomSheet(
+                        sheetState = sheetState,
+                        onDismiss = {
+                            dismissCount++
+                            sheetState = sheetState.copy(visible = false)
+                        },
+                        onRetryLoadItems = {},
+                        onToggleItem = {},
+                        onUpdateReason = {},
+                        onSubmit = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(ResultTestTags.APPEAL_SHEET).assertIsDisplayed()
+        composeRule.onNodeWithTag(ResultTestTags.APPEAL_SHEET_CLOSE).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ResultTestTags.APPEAL_SUBMIT_BUTTON).assertIsNotEnabled()
+
+        composeRule.onNodeWithTag(ResultTestTags.APPEAL_SHEET).performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        assertEquals(0, dismissCount)
+        assertTrue(sheetState.visible)
+        composeRule.onNodeWithTag(ResultTestTags.APPEAL_SHEET).assertIsDisplayed()
+
+        sheetState = sheetState.copy(
+            isSubmitting = false,
+            submitError = AppealSubmitError.Generic,
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(0, dismissCount)
+        assertTrue(sheetState.visible)
+        composeRule.onNodeWithTag(ResultTestTags.APPEAL_SHEET).assertIsDisplayed()
+        composeRule.onNodeWithTag(ResultTestTags.APPEAL_SUBMIT_ERROR)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithTag(ResultTestTags.APPEAL_SHEET_CLOSE).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        assertFalse(sheetState.visible)
     }
 }

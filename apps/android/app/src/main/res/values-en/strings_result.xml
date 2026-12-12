@@ -178,7 +178,6 @@
     <string name="result_preliminary_sectionTitle">Preliminary essay scores</string>
     <string name="result_preliminary_itemTitle">Question %1$d</string>
     <string name="result_preliminary_itemScore">%1$s/%2$s pts</string>
-    <string name="result_preliminary_criterionScoreWithMax">%1$s / %2$s</string>
     <string name="result_preliminary_summaryLabel">AI overall feedback</string>
 
     <string name="result_appeal_sectionTitle">Appeal</string>

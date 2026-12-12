@@ -177,7 +177,6 @@
     <string name="result_preliminary_sectionTitle">Điểm sơ bộ câu tự luận</string>
     <string name="result_preliminary_itemTitle">Câu %1$d</string>
     <string name="result_preliminary_itemScore">%1$s/%2$s điểm</string>
-    <string name="result_preliminary_criterionScoreWithMax">%1$s / %2$s</string>
     <string name="result_preliminary_summaryLabel">Nhận xét chung của AI</string>
 
     <string name="result_appeal_sectionTitle">Phúc khảo</string>

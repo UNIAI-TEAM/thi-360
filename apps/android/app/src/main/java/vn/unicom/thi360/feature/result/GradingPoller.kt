@@ -61,25 +61,15 @@ class GradingPoller(
     private var reloadJob: Job? = null
     private var isForeground: Boolean = true
     private var activePolicy: ResultPollPolicy = ResultPollPolicy.NONE
+    private var aiDraftWindowExhausted: Boolean = false
 
     fun onResultState(
         state: AttemptResultResponse.State?,
         scope: CoroutineScope,
         pollAction: suspend () -> AttemptResultResponse.State?,
     ) {
-        val policy = if (state == AttemptResultResponse.State.GRADING) {
-            ResultPollPolicy.GRADING_FAST
-        } else {
-            ResultPollPolicy.NONE
-        }
-        onPolicy(policy, scope) {
-            pollAction()?.let { next ->
-                if (next == AttemptResultResponse.State.GRADING) {
-                    ResultPollPolicy.GRADING_FAST
-                } else {
-                    ResultPollPolicy.NONE
-                }
-            }
+        onPolicy(gradingOnlyPolicy(state), scope) {
+            pollAction()?.let(::gradingOnlyPolicy)
         }
     }
 
@@ -107,13 +97,7 @@ class GradingPoller(
         pollAction: suspend () -> AttemptResultResponse.State?,
     ) {
         onForegroundPolicy(scope) {
-            pollAction()?.let { next ->
-                if (next == AttemptResultResponse.State.GRADING) {
-                    ResultPollPolicy.GRADING_FAST
-                } else {
-                    ResultPollPolicy.NONE
-                }
-            }
+            pollAction()?.let(::gradingOnlyPolicy)
         }
     }
 
@@ -130,13 +114,7 @@ class GradingPoller(
         scope: CoroutineScope,
         pollAction: suspend () -> AttemptResultResponse.State?,
     ): Boolean = reloadPolicyFromTimeout(scope) {
-        pollAction()?.let { next ->
-            if (next == AttemptResultResponse.State.GRADING) {
-                ResultPollPolicy.GRADING_FAST
-            } else {
-                ResultPollPolicy.NONE
-            }
-        }
+        pollAction()?.let(::gradingOnlyPolicy)
     }
 
     fun reloadResultFromTimeout(
@@ -152,14 +130,16 @@ class GradingPoller(
         reloadJob = null
         _isReloading.value = false
         activePolicy = ResultPollPolicy.NONE
+        aiDraftWindowExhausted = false
         _phase.value = PollPhase.Idle
     }
 
     private fun onPolicy(
-        policy: ResultPollPolicy,
+        rawPolicy: ResultPollPolicy,
         scope: CoroutineScope,
         pollAction: suspend () -> ResultPollPolicy?,
     ) {
+        val policy = normalizePolicy(rawPolicy)
         if (policy == ResultPollPolicy.NONE) {
             activePolicy = ResultPollPolicy.NONE
             cancelPollJob()
@@ -224,8 +204,9 @@ class GradingPoller(
         val current = _phase.value
         if (current !is PollPhase.Paused) return
 
-        val policy = activePolicy
+        val policy = normalizePolicy(activePolicy)
         if (policy == ResultPollPolicy.NONE) {
+            activePolicy = ResultPollPolicy.NONE
             _phase.value = PollPhase.Idle
             return
         }
@@ -239,6 +220,7 @@ class GradingPoller(
             return
         }
         if (policy == ResultPollPolicy.AI_DRAFT_PENDING && now >= effectiveDeadline) {
+            aiDraftWindowExhausted = true
             effectivePolicy = ResultPollPolicy.SLOW_WATCH
             activePolicy = effectivePolicy
             effectiveDeadline = Long.MAX_VALUE
@@ -248,7 +230,7 @@ class GradingPoller(
         cancelPollJob()
         pollJob = scope.launch {
             try {
-                val updated = pollAction()
+                val updated = pollAction()?.let(::normalizePolicy)
                 val nextPolicy = updated ?: effectivePolicy
                 if (nextPolicy == ResultPollPolicy.NONE) {
                     activePolicy = ResultPollPolicy.NONE
@@ -280,7 +262,7 @@ class GradingPoller(
         cancelPollJob()
         reloadJob = scope.launch {
             try {
-                val updated = pollAction()
+                val updated = pollAction()?.let(::normalizePolicy)
                 if (updated != null) {
                     activePolicy = updated
                 }
@@ -332,10 +314,8 @@ class GradingPoller(
                 val remaining = deadlineMillis - clockMillis()
                 if (remaining <= 0L) {
                     if (policy == ResultPollPolicy.AI_DRAFT_PENDING) {
-                        policy = ResultPollPolicy.SLOW_WATCH
-                        activePolicy = policy
+                        policy = exhaustAiDraftWindow()
                         deadlineMillis = Long.MAX_VALUE
-                        _phase.value = PollPhase.Polling(deadlineMillis)
                         continue
                     }
                     if (_phase.value is PollPhase.Polling) {
@@ -353,17 +333,15 @@ class GradingPoller(
 
             if (deadlineMillis != Long.MAX_VALUE && clockMillis() >= deadlineMillis) {
                 if (policy == ResultPollPolicy.AI_DRAFT_PENDING) {
-                    policy = ResultPollPolicy.SLOW_WATCH
-                    activePolicy = policy
+                    policy = exhaustAiDraftWindow()
                     deadlineMillis = Long.MAX_VALUE
-                    _phase.value = PollPhase.Polling(deadlineMillis)
                     continue
                 }
                 _phase.value = PollPhase.TimedOut
                 return
             }
 
-            val updated = pollAction()
+            val updated = pollAction()?.let(::normalizePolicy)
             if (_phase.value !is PollPhase.Polling) {
                 return
             }
@@ -384,16 +362,39 @@ class GradingPoller(
 
             if (deadlineMillis != Long.MAX_VALUE && clockMillis() >= deadlineMillis) {
                 if (policy == ResultPollPolicy.AI_DRAFT_PENDING) {
-                    policy = ResultPollPolicy.SLOW_WATCH
-                    activePolicy = policy
+                    policy = exhaustAiDraftWindow()
                     deadlineMillis = Long.MAX_VALUE
-                    _phase.value = PollPhase.Polling(deadlineMillis)
                 } else {
                     _phase.value = PollPhase.TimedOut
                     return
                 }
             }
         }
+    }
+
+    private fun gradingOnlyPolicy(state: AttemptResultResponse.State?): ResultPollPolicy =
+        if (state == AttemptResultResponse.State.GRADING) {
+            ResultPollPolicy.GRADING_FAST
+        } else {
+            ResultPollPolicy.NONE
+        }
+
+    private fun normalizePolicy(policy: ResultPollPolicy): ResultPollPolicy {
+        if (policy == ResultPollPolicy.NONE || policy == ResultPollPolicy.GRADING_FAST) {
+            aiDraftWindowExhausted = false
+            return policy
+        }
+        if (policy == ResultPollPolicy.AI_DRAFT_PENDING && aiDraftWindowExhausted) {
+            return ResultPollPolicy.SLOW_WATCH
+        }
+        return policy
+    }
+
+    private fun exhaustAiDraftWindow(): ResultPollPolicy {
+        aiDraftWindowExhausted = true
+        activePolicy = ResultPollPolicy.SLOW_WATCH
+        _phase.value = PollPhase.Polling(Long.MAX_VALUE)
+        return ResultPollPolicy.SLOW_WATCH
     }
 
     private fun intervalFor(policy: ResultPollPolicy): Long = when (policy) {

@@ -248,16 +248,16 @@ object ItemReviewMapper {
             max = preliminary.max,
             criteria = preliminary.criteria.orEmpty().map { criterion ->
                 EssayPreliminaryCriterionReview(
-                    id = criterion.id?.takeIf { it.isNotBlank() },
-                    name = criterion.name?.takeIf { it.isNotBlank() }
-                        ?: criterion.id?.takeIf { it.isNotBlank() }
+                    id = criterion.id?.trim()?.takeIf { it.isNotEmpty() },
+                    name = criterion.name?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: criterion.id?.trim()?.takeIf { it.isNotEmpty() }
                         ?: "",
                     points = criterion.points,
                     max = criterion.max,
-                    reason = criterion.reason?.takeIf { it.isNotBlank() },
+                    reason = criterion.reason?.trim()?.takeIf { it.isNotEmpty() },
                 )
             },
-            summary = preliminary.summary?.takeIf { it.isNotBlank() },
+            summary = preliminary.summary?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 }

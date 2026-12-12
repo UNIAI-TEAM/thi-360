@@ -68,14 +68,7 @@ class NotificationBellViewModel(
         pollingActive = true
         if (!isForeground) return
         if (pollJob?.isActive == true) return
-        pollJob = scope.launch {
-            fetchUnreadCountOnce()
-            while (pollingActive && isForeground) {
-                delay(pollIntervalMillis)
-                if (!pollingActive || !isForeground) return@launch
-                fetchUnreadCountOnce()
-            }
-        }
+        launchUnreadLoop()
     }
 
     fun stopUnreadPolling() {
@@ -94,6 +87,10 @@ class NotificationBellViewModel(
         isForeground = true
         if (!pollingActive) return
         pollJob?.cancel()
+        launchUnreadLoop()
+    }
+
+    private fun launchUnreadLoop() {
         pollJob = scope.launch {
             fetchUnreadCountOnce()
             while (pollingActive && isForeground) {

@@ -26,12 +26,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -212,11 +216,17 @@ internal fun AppealBottomSheet(
     onSubmit: () -> Unit,
 ) {
     val colors = Thi360Theme.colors
-    val modalState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isSubmitting by rememberUpdatedState(sheetState.isSubmitting)
+    val modalState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target -> target != SheetValue.Hidden || !isSubmitting },
+    )
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
         sheetState = modalState,
+        sheetGesturesEnabled = !isSubmitting,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !isSubmitting),
         containerColor = colors.bgSurface,
         modifier = Modifier.testTag(ResultTestTags.APPEAL_SHEET),
     ) {

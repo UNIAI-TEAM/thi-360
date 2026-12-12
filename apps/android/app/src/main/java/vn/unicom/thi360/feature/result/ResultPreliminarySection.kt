@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,6 +26,8 @@ import vn.unicom.thi360.core.network.generated.model.AttemptPreliminaryTotal
 import vn.unicom.thi360.core.network.generated.model.AttemptResultResponse
 import vn.unicom.thi360.core.theme.LocalAppLocale
 import vn.unicom.thi360.core.theme.Thi360Theme
+import vn.unicom.thi360.feature.question.mapper.ItemReviewMapper
+import vn.unicom.thi360.feature.question.ui.EssayPreliminaryBlock
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -94,7 +94,6 @@ internal fun ResultPreliminaryItemsSection(
 ) {
     val colors = Thi360Theme.colors
     val statusColors = Thi360Theme.statusColors
-    val locale = LocalAppLocale.current
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -135,120 +134,20 @@ internal fun ResultPreliminaryItemsSection(
 
             items.forEachIndexed { index, item ->
                 val itemKey = item.itemId?.toString() ?: (item.number ?: index).toString()
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.bgSubtle,
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(ResultTestTags.preliminaryItem(itemKey)),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.result_preliminary_itemTitle,
-                                    item.number ?: (index + 1),
-                                ),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.text,
-                            )
-                            val scoreText = if (item.points != null && item.max != null) {
-                                stringResource(
-                                    R.string.result_preliminary_itemScore,
-                                    ResultFormat.formatScore(item.points, locale),
-                                    ResultFormat.formatScore(item.max, locale),
-                                )
-                            } else if (item.points != null) {
-                                ResultFormat.formatScore(item.points, locale)
-                            } else {
-                                "—"
-                            }
-                            Text(
-                                text = scoreText,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = statusColors.info,
-                            )
-                        }
-
-                        val criteria = item.criteria.orEmpty()
-                        if (criteria.isNotEmpty()) {
-                            HorizontalDivider(color = colors.border)
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                criteria.forEachIndexed { cIdx, criterion ->
-                                    val cName = criterion.name?.takeIf { it.isNotBlank() }
-                                        ?: criterion.id?.takeIf { it.isNotBlank() }
-                                        ?: stringResource(R.string.review_essayCriteria_criterionFallback, cIdx + 1)
-                                    val cScore = if (criterion.points != null && criterion.max != null) {
-                                        stringResource(
-                                            R.string.result_preliminary_criterionScoreWithMax,
-                                            ResultFormat.formatScore(criterion.points, locale),
-                                            ResultFormat.formatScore(criterion.max, locale),
-                                        )
-                                    } else if (criterion.points != null) {
-                                        ResultFormat.formatScore(criterion.points, locale)
-                                    } else {
-                                        "—"
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.Top,
-                                        ) {
-                                            Text(
-                                                text = cName,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = colors.text,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Text(
-                                                text = cScore,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = colors.primaryText,
-                                            )
-                                        }
-                                        criterion.reason?.trim()?.takeIf { it.isNotEmpty() }?.let { reason ->
-                                            Text(
-                                                text = reason,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = colors.textSecondary,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        item.summary?.trim()?.takeIf { it.isNotEmpty() }?.let { summary ->
-                            HorizontalDivider(color = colors.border)
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = stringResource(R.string.result_preliminary_summaryLabel),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.textMuted,
-                                )
-                                Text(
-                                    text = summary,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.text,
-                                )
-                            }
-                        }
-                    }
-                }
+                val mapped = ItemReviewMapper.mapPreliminary(item) ?: return@forEachIndexed
+                EssayPreliminaryBlock(
+                    preliminary = mapped,
+                    title = stringResource(
+                        R.string.result_preliminary_itemTitle,
+                        item.number ?: (index + 1),
+                    ),
+                    showBadgeAndDisclaimer = false,
+                    containerColor = colors.bgSubtle,
+                    borderColor = colors.border,
+                    dividerColor = colors.border,
+                    summaryLabelColor = colors.textMuted,
+                    modifier = Modifier.testTag(ResultTestTags.preliminaryItem(itemKey)),
+                )
             }
         }
     }

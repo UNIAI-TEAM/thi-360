@@ -1,5 +1,6 @@
 package vn.unicom.thi360.feature.question.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -33,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.math.BigDecimal
 import vn.unicom.thi360.R
 import vn.unicom.thi360.core.network.generated.model.AnswerValue
 import vn.unicom.thi360.core.network.generated.model.EssayAnswer
@@ -227,7 +230,15 @@ private fun EssayReviewBody(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (preliminary != null) {
-                EssayPreliminaryReviewBlock(preliminary = preliminary)
+                EssayPreliminaryBlock(
+                    preliminary = preliminary,
+                    showBadgeAndDisclaimer = true,
+                    containerColor = status.infoBg,
+                    borderColor = status.info.copy(alpha = 0.5f),
+                    dividerColor = status.info.copy(alpha = 0.25f),
+                    summaryLabelColor = brand.textSecondary,
+                    modifier = Modifier.testTag(QuestionTestTags.ESSAY_PRELIMINARY_BLOCK),
+                )
             } else {
                 Box(
                     modifier = Modifier
@@ -403,141 +414,150 @@ private fun EssayReviewBody(
 }
 
 @Composable
-private fun EssayPreliminaryReviewBlock(
+internal fun EssayPreliminaryBlock(
     preliminary: EssayPreliminaryReview,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    showBadgeAndDisclaimer: Boolean = title == null,
+    containerColor: Color = Thi360Theme.colors.bgSubtle,
+    borderColor: Color = Thi360Theme.colors.border,
+    dividerColor: Color = Thi360Theme.colors.border,
+    summaryLabelColor: Color = Thi360Theme.colors.textMuted,
 ) {
-    val brand = Thi360Theme.colors
-    val status = Thi360Theme.statusColors
+    val colors = Thi360Theme.colors
+    val statusColors = Thi360Theme.statusColors
     val locale = LocalAppLocale.current
-    val boxShape = RoundedCornerShape(10.dp)
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(boxShape)
-            .background(status.infoBg)
-            .border(1.dp, status.info.copy(alpha = 0.5f), boxShape)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag(QuestionTestTags.ESSAY_PRELIMINARY_BLOCK),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(brand.bgSurface)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.result_preliminary_badge),
-                    color = status.info,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            val scoreText = if (preliminary.points != null && preliminary.max != null) {
-                stringResource(
-                    R.string.result_preliminary_itemScore,
-                    OptionOrdering.formatScore(preliminary.points, locale),
-                    OptionOrdering.formatScore(preliminary.max, locale),
-                )
-            } else if (preliminary.points != null) {
-                OptionOrdering.formatScore(preliminary.points, locale)
-            } else {
-                null
-            }
-            if (scoreText != null) {
-                Text(
-                    text = scoreText,
-                    color = status.info,
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-
-        Text(
-            text = stringResource(R.string.result_preliminary_disclaimer),
-            color = brand.textSecondary,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-        )
-
-        if (preliminary.criteria.isNotEmpty()) {
-            HorizontalDivider(color = status.info.copy(alpha = 0.25f))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                preliminary.criteria.forEachIndexed { idx, criterion ->
-                    val name = criterion.name.ifBlank {
-                        stringResource(R.string.review_essayCriteria_criterionFallback, idx + 1)
-                    }
-                    val pointsText = if (criterion.points != null && criterion.max != null) {
-                        stringResource(
-                            R.string.result_preliminary_criterionScoreWithMax,
-                            OptionOrdering.formatScore(criterion.points, locale),
-                            OptionOrdering.formatScore(criterion.max, locale),
+                if (title != null) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.text,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(colors.bgSurface)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.result_preliminary_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = statusColors.info,
                         )
-                    } else if (criterion.points != null) {
-                        OptionOrdering.formatScore(criterion.points, locale)
-                    } else {
-                        "—"
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Text(
-                                text = name,
-                                color = brand.text,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = pointsText,
-                                color = brand.primaryText,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                }
+                val scoreText = when {
+                    preliminary.points != null && preliminary.max != null -> stringResource(
+                        R.string.result_preliminary_itemScore,
+                        OptionOrdering.formatScore(preliminary.points, locale),
+                        OptionOrdering.formatScore(preliminary.max, locale),
+                    )
+                    preliminary.points != null -> OptionOrdering.formatScore(preliminary.points, locale)
+                    title != null -> "—"
+                    else -> null
+                }
+                if (scoreText != null) {
+                    Text(
+                        text = scoreText,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColors.info,
+                    )
+                }
+            }
+
+            if (showBadgeAndDisclaimer) {
+                Text(
+                    text = stringResource(R.string.result_preliminary_disclaimer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+
+            if (preliminary.criteria.isNotEmpty()) {
+                HorizontalDivider(color = dividerColor)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    preliminary.criteria.forEachIndexed { cIdx, criterion ->
+                        val cName = criterion.name.ifBlank {
+                            stringResource(R.string.review_essayCriteria_criterionFallback, cIdx + 1)
                         }
-                        criterion.reason?.takeIf { it.isNotBlank() }?.let { reason ->
-                            Text(
-                                text = reason,
-                                color = brand.textSecondary,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
+                        val cScore = if (criterion.points != null && criterion.max != null) {
+                            stringResource(
+                                R.string.review_essayCriteria_pointsWithMax,
+                                OptionOrdering.formatScore(criterion.points, locale),
+                                OptionOrdering.formatScore(criterion.max, locale),
                             )
+                        } else if (criterion.points != null) {
+                            OptionOrdering.formatScore(criterion.points, locale)
+                        } else {
+                            "—"
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Text(
+                                    text = cName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.text,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = cScore,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primaryText,
+                                )
+                            }
+                            criterion.reason?.takeIf { it.isNotBlank() }?.let { reason ->
+                                Text(
+                                    text = reason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        preliminary.summary?.takeIf { it.isNotBlank() }?.let { summary ->
-            HorizontalDivider(color = status.info.copy(alpha = 0.25f))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.result_preliminary_summaryLabel),
-                    color = brand.textSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = summary,
-                    color = brand.text,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                )
+            preliminary.summary?.takeIf { it.isNotBlank() }?.let { summary ->
+                HorizontalDivider(color = dividerColor)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.result_preliminary_summaryLabel),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = summaryLabelColor,
+                    )
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.text,
+                    )
+                }
             }
         }
     }
