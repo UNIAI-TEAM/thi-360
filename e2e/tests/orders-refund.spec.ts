@@ -327,6 +327,105 @@ test.describe("Web Admin Orders, Buyers & Refund (FA-3)", () => {
     }
   });
 
+  test("AC-7 (giỏ): trả 1 đơn vị trên đơn 2 dòng", async ({ browser }) => {
+    test.skip(!moneyE2eStack, moneyE2eSkipReason);
+    const set = publishedExamSet();
+    const paidExams = allExams().filter(
+      (item) =>
+        item.code !== set.discontinuedExam &&
+        item.code !== set.voucherExam &&
+        item.listing.priceVnd > 0,
+    );
+    expect(paidExams.length, "Need at least 2 paid published exams for 2-line order").toBeGreaterThanOrEqual(2);
+    const exam1 = paidExams[0]!;
+    const exam2 = paidExams[1]!;
+
+    const { account, cookies } = await createVerifiedAccount("t12.cartret");
+    let orderCode = "";
+    const learnerCtx = await browser.newContext();
+    try {
+      await learnerCtx.addCookies(cookies);
+      const quoteRes = await learnerCtx.request.post(`${WEB_URL}/api/v1/me/cart-quote`, {
+        headers: { origin: WEB_URL },
+        data: {
+          lines: [
+            { code: exam1.productCode, quantity: 2 },
+            { code: exam2.productCode, quantity: 1 },
+          ],
+        },
+      });
+      expect(quoteRes.status(), `cart-quote: ${await quoteRes.text()}`).toBe(200);
+      const quote = (await quoteRes.json()) as {
+        quoteFingerprint: string;
+        totals: { amountDueVnd: number };
+      };
+      const createRes = await learnerCtx.request.post(`${WEB_URL}/api/v1/me/orders`, {
+        headers: { origin: WEB_URL, "Idempotency-Key": crypto.randomUUID() },
+        data: {
+          lines: [
+            { code: exam1.productCode, quantity: 2 },
+            { code: exam2.productCode, quantity: 1 },
+          ],
+          quoteFingerprint: quote.quoteFingerprint,
+          expectedAmountDue: quote.totals.amountDueVnd,
+          expectedAccountId: account.id,
+        },
+      });
+      expect(createRes.status(), `create 2-line order: ${await createRes.text()}`).toBe(201);
+      const created = (await createRes.json()) as { order: { code: string }; paymentUrl: string };
+      orderCode = created.order.code;
+
+      const learnerPage = await learnerCtx.newPage();
+      await learnerPage.goto(created.paymentUrl);
+      await learnerPage.waitForURL(/\/mock-vnpay/);
+      await learnerPage.locator('a[data-mock-action="success"]').click();
+      await learnerPage.waitForURL(/\/checkout\/result/);
+      await expect(learnerPage.getByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeVisible();
+    } finally {
+      await learnerCtx.close();
+    }
+
+    const adminCtx = await browser.newContext();
+    try {
+      await loginAdmin(adminCtx, "vi");
+      const page = await adminCtx.newPage();
+
+      const returnRequests: Request[] = [];
+      page.on("request", (req) => {
+        if (req.method() === "POST" && /\/api\/v1\/admin\/orders\/.+\/lines\/.+\/returns$/.test(req.url())) {
+          returnRequests.push(req);
+        }
+      });
+
+      await page.goto(`${ADMIN_URL}/orders/${encodeURIComponent(orderCode)}`);
+      await expect(page.getByRole("heading", { name: new RegExp(orderCode) })).toBeVisible();
+
+      const linesTable = page.getByRole("table", { name: "Bảng dòng sản phẩm trong đơn" });
+      await expect(linesTable).toBeVisible();
+      await expect(linesTable.getByText(exam1.productCode)).toBeVisible();
+      await expect(linesTable.getByText(exam2.productCode)).toBeVisible();
+
+      await linesTable.getByRole("button", { name: /Trả lại đơn vị/ }).first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByText("Có thể trả tối đa 2 đơn vị")).toBeVisible();
+
+      await dialog.getByLabel(/Lý do trả lại/).fill("T12 E2E trả 1 đơn vị dòng 1");
+      await dialog.getByRole("button", { name: "Xác nhận trả lại đơn vị" }).click();
+
+      await expect(dialog).toHaveCount(0);
+      expect(returnRequests).toHaveLength(1);
+      expect(returnRequests[0]!.headers()["idempotency-key"]).toBeTruthy();
+
+      await expect(linesTable.getByText("Đã trả 1/2")).toBeVisible();
+      await expect(page.getByText("Đã cấp quyền").first()).toBeVisible();
+      const returnsTable = page.getByRole("table", { name: "Bảng yêu cầu trả lại đơn vị" });
+      await expect(returnsTable.getByText("Hoàn tất")).toBeVisible();
+    } finally {
+      await adminCtx.close();
+    }
+  });
+
   test("AC-21: ảnh màn hình, tương phản, lẫn ngôn ngữ và chống tràn ngang 8 ô cho các màn đơn hàng", async ({
     browser: runnerBrowser,
   }) => {

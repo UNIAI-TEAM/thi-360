@@ -7,15 +7,20 @@ import { vnDateNextDayStartToIso, vnDateStartToIso } from "./format";
 import type {
   AdminOrderDetailResponse,
   AdminOrderListResponse,
+  CreateLineReturnRequest,
   CreateRefundRequest,
   ExamBuyersQueryParams,
   ExamBuyersResponse,
   ExamSelectOption,
   LateSuccessReviewRequest,
   LatestReconciliationReportResponse,
+  LineReturnActionRequest,
+  LineReturnQuote,
+  LineReturnView,
   MarkRefundFailedRequest,
   OrderAttentionSummary,
   OrdersListQueryParams,
+  ProductSelectOption,
   RecoverOrderRequest,
   RefundResponse,
   ResolveOrderReviewRequest,
@@ -287,10 +292,109 @@ export async function listAdminExamsForFilter(
   }));
 }
 
-/**
- * Fallback exam options derived from `GET /api/v1/admin/orders` for roles lacking `EXAM.VIEW`
- * (e.g. `operations` or custom `ORDER.VIEW`-only roles). Never calls `/api/v1/admin/exams`.
- */
+export async function getOrderLineReturnQuote(
+  code: string,
+  lineId: string,
+  units?: number,
+  signal?: AbortSignal,
+): Promise<LineReturnQuote> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.GET(
+    "/api/v1/admin/orders/{code}/lines/{lineId}/return-quote",
+    {
+      params: {
+        path: { code, lineId },
+        query: units != null ? { units } : undefined,
+      },
+      signal,
+    },
+  );
+  if (error || !data) {
+    throw toOrderApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function createOrderLineReturn(
+  code: string,
+  lineId: string,
+  body: CreateLineReturnRequest,
+  idempotencyKey: string,
+): Promise<LineReturnView> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.POST(
+    "/api/v1/admin/orders/{code}/lines/{lineId}/returns",
+    {
+      params: {
+        path: { code, lineId },
+        header: { "Idempotency-Key": idempotencyKey },
+      },
+      body,
+    },
+  );
+  if (error || !data) {
+    throw toOrderApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function cancelLineReturn(
+  id: string,
+  body: LineReturnActionRequest,
+): Promise<LineReturnView> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.POST("/api/v1/admin/line-returns/{id}/cancel", {
+    params: { path: { id } },
+    body,
+  });
+  if (error || !data) {
+    throw toOrderApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function restoreLineReturnAttempts(
+  id: string,
+  body: LineReturnActionRequest,
+): Promise<LineReturnView> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.POST(
+    "/api/v1/admin/line-returns/{id}/restore-attempts",
+    {
+      params: { path: { id } },
+      body,
+    },
+  );
+  if (error || !data) {
+    throw toOrderApiError(response.status, error);
+  }
+  return data;
+}
+
+export async function listAdminBundlesForFilter(
+  signal?: AbortSignal,
+): Promise<ProductSelectOption[]> {
+  const client = createBrowserApiClient();
+  const { data, error, response } = await client.GET("/api/v1/admin/bundles", {
+    params: {
+      query: {
+        page: 0,
+        size: 100,
+      },
+    },
+    signal,
+  });
+  if (error || !data) {
+    throw toOrderApiError(response.status, error);
+  }
+  return data.items.map((item) => ({
+    id: item.id,
+    code: item.code,
+    name: item.name,
+    productType: "BUNDLE" as const,
+  }));
+}
+
 export async function listOrderDerivedExamsForFilter(
   signal?: AbortSignal,
 ): Promise<ExamSelectOption[]> {

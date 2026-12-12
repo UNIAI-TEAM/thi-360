@@ -9,6 +9,7 @@ import {
   Badge,
   Button,
   Card,
+  CollapsibleChevron,
   DetailHeader,
   EmptyState,
   ListCard,
@@ -20,7 +21,7 @@ import {
   formatDateTime,
 } from "@thi360/ui";
 
-import { usePermissions } from "@/features/session/session-provider";
+import { usePermissions, useSession } from "@/features/session/session-provider";
 import { SourceJournalEntry } from "@/features/support/journal-entry";
 import { useSetBreadcrumbLeaf } from "@/features/shell/breadcrumb-leaf";
 import { useListBackHref } from "@/lib/list-return";
@@ -40,12 +41,15 @@ import {
 import { useAdminOrderDetailQuery } from "../queries";
 import type {
   AdminOrderDetailResponse,
+  AdminOrderLineView,
   GrantView,
+  LineReturnView,
   OrderItemView,
   PaymentDetailView,
   RefundResponse,
 } from "../types";
 import { ContinueFulfillDialog } from "./continue-fulfill-dialog";
+import { LineReturnPanel } from "./line-return-panel";
 import { RefundCreditConfirmation } from "./refund-credit-confirmation";
 import { LateSuccessDialog } from "./late-success-dialog";
 import {
@@ -59,7 +63,7 @@ import {
   RefundRowStateChip,
 } from "./order-status-chips";
 import { OriginalRefundDisclosure } from "./original-refund-disclosure";
-import { RefundDialog } from "./refund-dialog";
+import { RefundDialog, type RefundDialogMode } from "./refund-dialog";
 import { ResolveReviewDialog } from "./resolve-review-dialog";
 
 const KNOWN_REVIEW_REASONS = new Set([
@@ -107,6 +111,10 @@ interface RefundRowItem {
   refund: RefundResponse;
   payment: PaymentDetailView;
 }
+
+type RefundModalState =
+  | { mode: "AMOUNT"; paymentId: string; decisionId?: string }
+  | { mode: "LINE_RETURN"; lineId?: string; paymentId?: string };
 
 export function canContinueFulfill(order: AdminOrderDetailResponse): boolean {
   if (order.state !== "PAID") return false;
@@ -206,8 +214,10 @@ export function OrderDetailView({ code }: { code: string }) {
   const tAuditActions = useTranslations("orders.auditActions");
   const tHistoryReasons = useTranslations("orders.historyReasons");
   const tReviewReasons = useTranslations("orders.reviewReasons");
+  const tLines = useTranslations("orders.lines");
   const locale = useLocale();
   const permissions = usePermissions();
+  const sessionState = useSession();
 
   useSetBreadcrumbLeaf(code);
   const backHref = useListBackHref("/orders");
@@ -217,23 +227,38 @@ export function OrderDetailView({ code }: { code: string }) {
   const [fulfillOpen, setFulfillOpen] = useState(false);
   const [resolveReviewOpen, setResolveReviewOpen] = useState(false);
   const [lateSuccessPaymentId, setLateSuccessPaymentId] = useState<string | null>(null);
-  const [refundPaymentId, setRefundPaymentId] = useState<string | null>(null);
+  const [refundModal, setRefundModal] = useState<RefundModalState | null>(null);
 
-  const canRecover = !permissions.isLoading && permissions.can("ORDER.RECOVER");
-  const canRefund = !permissions.isLoading && permissions.can("ORDER.REFUND");
-  const canViewExam = !permissions.isLoading && permissions.can("EXAM.VIEW");
+  const isPlatformAdmin =
+    sessionState.status === "ready" && sessionState.session.realm === "MASTER";
+  const canRecover = !permissions.isLoading && (isPlatformAdmin || permissions.can("ORDER.RECOVER"));
+  const canRefund = !permissions.isLoading && (isPlatformAdmin || permissions.can("ORDER.REFUND"));
+  const canViewExam = !permissions.isLoading && (isPlatformAdmin || permissions.can("EXAM.VIEW"));
 
   const order = detailQuery.data;
-  const isBundleOrder = order?.productType === "BUNDLE";
+  const orderLines = useMemo<readonly AdminOrderLineView[]>(
+    () => order?.lines ?? [],
+    [order],
+  );
+  const isSingleBundleOrder = order?.productType === "BUNDLE" && orderLines.length <= 1;
 
   const sortedBundleItems = useMemo<OrderItemView[]>(
-    () => (isBundleOrder && order ? [...order.items].sort((a, b) => a.position - b.position) : []),
-    [isBundleOrder, order],
+    () =>
+      isSingleBundleOrder && order
+        ? [...order.items].sort((a, b) => a.position - b.position)
+        : [],
+    [isSingleBundleOrder, order],
   );
-  const bundleItemByExamId = useMemo(
-    () => new Map(sortedBundleItems.map((item) => [item.examId, item])),
-    [sortedBundleItems],
-  );
+  const bundleItemByExamId = useMemo(() => {
+    if (!order) return new Map<string, OrderItemView>();
+    if (isSingleBundleOrder) {
+      return new Map(sortedBundleItems.map((item) => [item.examId, item]));
+    }
+    if (orderLines.length > 1) {
+      return new Map(order.items.map((item) => [item.examId, item]));
+    }
+    return new Map<string, OrderItemView>();
+  }, [isSingleBundleOrder, order, orderLines.length, sortedBundleItems]);
 
   const activeLateSuccessPayment: PaymentDetailView | undefined = useMemo(() => {
     if (!order || !lateSuccessPaymentId) return undefined;
@@ -241,9 +266,9 @@ export function OrderDetailView({ code }: { code: string }) {
   }, [order, lateSuccessPaymentId]);
 
   const activeRefundPayment: PaymentDetailView | undefined = useMemo(() => {
-    if (!order || !refundPaymentId) return undefined;
-    return order.payments.find((p) => p.id === refundPaymentId);
-  }, [order, refundPaymentId]);
+    if (!order || !refundModal?.paymentId) return undefined;
+    return order.payments.find((p) => p.id === refundModal.paymentId);
+  }, [order, refundModal]);
 
   const timelineEntries = useMemo<TimelineEntry[]>(() => {
     if (!order) return [];
@@ -510,7 +535,7 @@ export function OrderDetailView({ code }: { code: string }) {
                 <PaymentRefundActionButton
                   payment={payment}
                   context="row"
-                  onOpen={() => setRefundPaymentId(payment.id)}
+                  onOpen={() => setRefundModal({ mode: "AMOUNT", paymentId: payment.id })}
                 />
               ) : null}
             </div>
@@ -622,7 +647,7 @@ export function OrderDetailView({ code }: { code: string }) {
                 variant="outline"
                 size="sm"
                 aria-label={t("detail.actions.queryRefundAria", { id: refund.id })}
-                onClick={() => setRefundPaymentId(payment.id)}
+                onClick={() => setRefundModal({ mode: "AMOUNT", paymentId: payment.id })}
               >
                 {t("detail.actions.queryRefund")}
               </Button>
@@ -633,6 +658,165 @@ export function OrderDetailView({ code }: { code: string }) {
     ],
     [canRefund, locale, t, tFallback],
   );
+
+  const orderLineColumns: ComponentProps<typeof Table<AdminOrderLineView>>["columns"] = useMemo(() => {
+    const showLineAction = canRefund && order?.state === "FULFILLED";
+    const countedPayment = order?.payments.find((p) => p.state === "SUCCEEDED" && !p.duplicate);
+    const cols: ComponentProps<typeof Table<AdminOrderLineView>>["columns"] = [
+      {
+        id: "product",
+        header: tLines("colProduct"),
+        cell: ({ row }) => {
+          const line = row.original;
+          const isBundleLine = line.productType === "BUNDLE";
+          const hasBundleItems = isBundleLine && line.items.length > 0;
+          return (
+            <div className="flex min-w-48 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-medium text-text" data-exam-content>
+                  {line.productName}
+                </span>
+                {isBundleLine ? <Badge>{t("bundle.badge")}</Badge> : null}
+              </div>
+              <span className="text-caption text-text-secondary tabular-nums">
+                <span className="tabular-nums" data-exam-content>
+                  {line.productCode}
+                </span>
+                {line.versionNo != null ? ` · v${line.versionNo}` : ""}
+              </span>
+              {hasBundleItems ? <BundleLineExamsDisclosure items={line.items} /> : null}
+            </div>
+          );
+        },
+      },
+      {
+        id: "quantity",
+        header: () => <span className="block text-right">{tLines("colQuantity")}</span>,
+        cell: ({ row }) => (
+          <span className="block text-right text-sm font-medium text-text tabular-nums">
+            {formatNumber(row.original.quantity, locale)}
+          </span>
+        ),
+      },
+      {
+        id: "unitGroups",
+        header: tLines("colUnitGroups"),
+        cell: ({ row }) => {
+          const groups = row.original.unitGroups ?? [];
+          if (groups.length === 0) {
+            return <span className="text-xs text-text-secondary">—</span>;
+          }
+          return (
+            <div className="flex min-w-32 flex-col gap-0.5 text-xs text-text tabular-nums">
+              {groups.map((g, idx) => (
+                <span key={idx} className="whitespace-nowrap">
+                  {formatNumber(g.count, locale)} ×{" "}
+                  {g.amountDueVnd === 0 ? tLines("free") : formatVnd(g.amountDueVnd, locale)}
+                </span>
+              ))}
+            </div>
+          );
+        },
+      },
+      {
+        id: "promotion",
+        header: () => <span className="block text-right">{tLines("colPromotion")}</span>,
+        cell: ({ row }) => {
+          const totalPromo = row.original.units.reduce((sum, u) => sum + u.promotionDiscountVnd, 0);
+          const promoNames = Array.from(
+            new Set(
+              row.original.units
+                .map((u) => u.promotionName)
+                .filter((name): name is string => Boolean(name)),
+            ),
+          );
+          if (totalPromo <= 0) {
+            return <span className="block text-right text-xs text-text-secondary">—</span>;
+          }
+          return (
+            <div className="flex flex-col items-end gap-0.5 text-right">
+              <span className="whitespace-nowrap text-xs text-text tabular-nums">
+                {"\u2212"}
+                {formatVnd(totalPromo, locale)}
+              </span>
+              {promoNames.length > 0 ? (
+                <span className="text-caption text-text-secondary" data-exam-content>
+                  {promoNames.join(", ")}
+                </span>
+              ) : null}
+            </div>
+          );
+        },
+      },
+      {
+        id: "voucher",
+        header: () => <span className="block text-right">{tLines("colVoucher")}</span>,
+        cell: ({ row }) => {
+          const totalVoucher = row.original.units.reduce((sum, u) => sum + u.voucherDiscountVnd, 0);
+          if (totalVoucher <= 0) {
+            return <span className="block text-right text-xs text-text-secondary">—</span>;
+          }
+          return (
+            <span className="block text-right whitespace-nowrap text-xs text-text tabular-nums">
+              {"\u2212"}
+              {formatVnd(totalVoucher, locale)}
+            </span>
+          );
+        },
+      },
+      {
+        id: "lineTotal",
+        header: () => <span className="block text-right">{tLines("colLineTotal")}</span>,
+        cell: ({ row }) => (
+          <span className="block text-right font-semibold whitespace-nowrap text-text tabular-nums">
+            {formatVnd(row.original.lineTotalVnd, locale)}
+          </span>
+        ),
+      },
+      {
+        id: "returned",
+        header: tLines("colReturned"),
+        cell: ({ row }) => (
+          <span className="whitespace-nowrap text-xs text-text-secondary tabular-nums">
+            {tLines("returnedProgress", {
+              returned: row.original.returnedUnits,
+              total: row.original.quantity,
+            })}
+          </span>
+        ),
+      },
+    ];
+
+    if (showLineAction) {
+      cols.push({
+        id: "action",
+        header: () => <span className="block text-right">{tLines("colAction")}</span>,
+        cell: ({ row }) => {
+          const line = row.original;
+          return (
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={tLines("returnUnitsAria", { product: line.productName })}
+                onClick={() =>
+                  setRefundModal({
+                    mode: "LINE_RETURN",
+                    lineId: line.id,
+                    paymentId: countedPayment?.id,
+                  })
+                }
+              >
+                {tLines("returnUnitsAction")}
+              </Button>
+            </div>
+          );
+        },
+      });
+    }
+    return cols;
+  }, [canRefund, locale, order, t, tLines]);
 
   const isOffline = detailQuery.fetchStatus === "paused" && detailQuery.isPending;
 
@@ -794,7 +978,9 @@ export function OrderDetailView({ code }: { code: string }) {
               <PaymentRefundActionButton
                 payment={primaryRefundCandidate}
                 context="header"
-                onOpen={() => setRefundPaymentId(primaryRefundCandidate.id)}
+                onOpen={() =>
+                  setRefundModal({ mode: "AMOUNT", paymentId: primaryRefundCandidate.id })
+                }
               />
             ) : null}
 
@@ -920,19 +1106,21 @@ export function OrderDetailView({ code }: { code: string }) {
               <dd className="text-caption text-text-secondary">{order.buyer.username}</dd>
             </div>
 
-            <div>
-              <dt className="text-xs text-text-secondary">{t("detail.snapshot.product")}</dt>
-              <dd className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-medium text-text">
-                <span data-exam-content>{order.productName}</span>
-                {order.productType === "BUNDLE" ? <Badge>{t("bundle.badge")}</Badge> : null}
-              </dd>
-              <dd className="text-caption text-text-secondary tabular-nums">
-                <span className="tabular-nums">{order.productCode}</span>
-                {order.productType === "BUNDLE" && order.bundleVersionNo != null
-                  ? ` · v${order.bundleVersionNo}`
-                  : ""}
-              </dd>
-            </div>
+            {orderLines.length === 0 ? (
+              <div>
+                <dt className="text-xs text-text-secondary">{t("detail.snapshot.product")}</dt>
+                <dd className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-medium text-text">
+                  <span data-exam-content>{order.productName}</span>
+                  {order.productType === "BUNDLE" ? <Badge>{t("bundle.badge")}</Badge> : null}
+                </dd>
+                <dd className="text-caption text-text-secondary tabular-nums">
+                  <span className="tabular-nums">{order.productCode}</span>
+                  {order.productType === "BUNDLE" && order.bundleVersionNo != null
+                    ? ` · v${order.bundleVersionNo}`
+                    : ""}
+                </dd>
+              </div>
+            ) : null}
 
             <div>
               <dt className="text-xs text-text-secondary">{t("detail.snapshot.attemptsGranted")}</dt>
@@ -1015,8 +1203,119 @@ export function OrderDetailView({ code }: { code: string }) {
         </div>
       </Card>
 
+      {/* Block 1A: Order Lines (always rendered) */}
+      <Card padding="none" className="overflow-hidden">
+        <div className="border-b border-border px-5 py-4">
+          <h2 className="text-base font-semibold text-text">{tLines("title")}</h2>
+        </div>
+        {orderLines.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-text-secondary">{tLines("empty")}</p>
+        ) : (
+          <Table
+            aria-label={tLines("tableLabel")}
+            columns={orderLineColumns}
+            data={[...orderLines]}
+            getRowId={(line) => line.id}
+            className="[&_:is(th,td)]:px-3 [&_:is(th,td):first-child]:ps-5 [&_:is(th,td):last-child]:pe-5"
+            empty={<p className="px-5 py-4 text-sm text-text-secondary">{tLines("empty")}</p>}
+            cards={{
+              render: (line) => {
+                const isBundleLine = line.productType === "BUNDLE";
+                const hasBundleItems = isBundleLine && line.items.length > 0;
+                const totalPromo = line.units.reduce((sum, u) => sum + u.promotionDiscountVnd, 0);
+                const totalVoucher = line.units.reduce((sum, u) => sum + u.voucherDiscountVnd, 0);
+                const countedPayment = order.payments.find(
+                  (p) => p.state === "SUCCEEDED" && !p.duplicate,
+                );
+                return (
+                  <ListCard
+                    title={<span data-exam-content>{line.productName}</span>}
+                    caption={
+                      <span className="tabular-nums">
+                        <span className="tabular-nums" data-exam-content>
+                          {line.productCode}
+                        </span>
+                        {line.versionNo != null ? ` · v${line.versionNo}` : ""}
+                      </span>
+                    }
+                    tags={
+                      <>
+                        {isBundleLine ? <ListCardTag>{t("bundle.badge")}</ListCardTag> : null}
+                        <ListCardTag>
+                          {tLines("returnedProgress", {
+                            returned: line.returnedUnits,
+                            total: line.quantity,
+                          })}
+                        </ListCardTag>
+                      </>
+                    }
+                    meta={[
+                      {
+                        label: tLines("colQuantity"),
+                        value: formatNumber(line.quantity, locale),
+                      },
+                      {
+                        label: tLines("colLineTotal"),
+                        value: (
+                          <span className="font-semibold text-text tabular-nums">
+                            {formatVnd(line.lineTotalVnd, locale)}
+                          </span>
+                        ),
+                      },
+                      totalPromo > 0 && {
+                        label: tLines("colPromotion"),
+                        value: `\u2212${formatVnd(totalPromo, locale)}`,
+                      },
+                      totalVoucher > 0 && {
+                        label: tLines("colVoucher"),
+                        value: `\u2212${formatVnd(totalVoucher, locale)}`,
+                      },
+                    ]}
+                  >
+                    {line.unitGroups.length > 0 ? (
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-caption text-text-secondary tabular-nums">
+                        {line.unitGroups.map((g, idx) => (
+                          <span key={idx}>
+                            {formatNumber(g.count, locale)} ×{" "}
+                            {g.amountDueVnd === 0 ? tLines("free") : formatVnd(g.amountDueVnd, locale)}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    {hasBundleItems ? (
+                      <div className="relative z-1 pt-1">
+                        <BundleLineExamsDisclosure items={line.items} />
+                      </div>
+                    ) : null}
+                    {canRefund && order.state === "FULFILLED" ? (
+                      <div className="relative z-1 flex flex-wrap gap-2 pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={tLines("returnUnitsAria", { product: line.productName })}
+                          onClick={() =>
+                            setRefundModal({
+                              mode: "LINE_RETURN",
+                              lineId: line.id,
+                              paymentId: countedPayment?.id,
+                            })
+                          }
+                        >
+                          {tLines("returnUnitsAction")}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </ListCard>
+                );
+              },
+            }}
+          />
+        )}
+      </Card>
+
       {/* Block 1B: Bundle Items */}
-      {isBundleOrder ? (
+      {isSingleBundleOrder ? (
         <Card padding="none" className="overflow-hidden">
           <div className="border-b border-border px-5 py-4">
             <h2 className="text-base font-semibold text-text">
@@ -1216,7 +1515,9 @@ export function OrderDetailView({ code }: { code: string }) {
                           <PaymentRefundActionButton
                             payment={payment}
                             context="row"
-                            onOpen={() => setRefundPaymentId(payment.id)}
+                            onOpen={() =>
+                              setRefundModal({ mode: "AMOUNT", paymentId: payment.id })
+                            }
                           />
                         ) : null}
                       </div>
@@ -1308,7 +1609,9 @@ export function OrderDetailView({ code }: { code: string }) {
                           variant="outline"
                           size="sm"
                           aria-label={t("detail.actions.queryRefundAria", { id: refund.id })}
-                          onClick={() => setRefundPaymentId(payment.id)}
+                          onClick={() =>
+                            setRefundModal({ mode: "AMOUNT", paymentId: payment.id })
+                          }
                         >
                           {t("detail.actions.queryRefund")}
                         </Button>
@@ -1321,6 +1624,30 @@ export function OrderDetailView({ code }: { code: string }) {
           />
         )}
       </Card>
+
+      {/* Block 3C: Line Return Requests */}
+      <LineReturnPanel
+        orderCode={order.code}
+        orderState={order.state}
+        lines={orderLines}
+        canRefund={canRefund}
+        onRecordManualRefund={(lineReturn: LineReturnView) => {
+          const matchingPayment =
+            (lineReturn.decisionId
+              ? order.payments.find((p) =>
+                  p.refunds.some((r) => r.decisionId === lineReturn.decisionId),
+                )
+              : undefined) ??
+            order.payments.find((p) => p.state === "SUCCEEDED" && !p.duplicate) ??
+            primaryRefundCandidate;
+          if (!matchingPayment) return;
+          setRefundModal({
+            mode: "AMOUNT",
+            paymentId: matchingPayment.id,
+            decisionId: lineReturn.decisionId ?? undefined,
+          });
+        }}
+      />
 
       {canRefund && allRefunds.map(({ refund, payment }) => refund.decisionId ? (
         <RefundCreditConfirmation key={refund.id} orderId={refund.orderId}
@@ -1415,15 +1742,61 @@ export function OrderDetailView({ code }: { code: string }) {
         />
       ) : null}
 
-      {canRefund && activeRefundPayment ? (
+      {canRefund && refundModal ? (
         <RefundDialog
-          open={Boolean(activeRefundPayment)}
+          open
           onOpenChange={(next) => {
-            if (!next) setRefundPaymentId(null);
+            if (!next) setRefundModal(null);
           }}
           order={order}
           payment={activeRefundPayment}
+          initialMode={refundModal.mode as RefundDialogMode}
+          initialLineId={refundModal.mode === "LINE_RETURN" ? refundModal.lineId : undefined}
+          initialDecisionId={refundModal.mode === "AMOUNT" ? refundModal.decisionId : undefined}
         />
+      ) : null}
+    </div>
+  );
+}
+
+function BundleLineExamsDisclosure({ items }: { items: readonly OrderItemView[] }) {
+  const tLines = useTranslations("orders.lines");
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div className="mt-1 flex flex-col gap-1.5">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((prev) => !prev)}
+        className={cn(
+          "inline-flex w-fit items-center gap-1 rounded text-caption font-medium text-primary-text hover:underline",
+          focusRing,
+        )}
+      >
+        <CollapsibleChevron open={expanded} className="h-3.5 w-3.5" />
+        <span>
+          {expanded
+            ? tLines("collapseBundleExams", { count: items.length })
+            : tLines("expandBundleExams", { count: items.length })}
+        </span>
+      </button>
+      {expanded ? (
+        <ul className="flex flex-col gap-1 rounded-md border border-border bg-subtle px-3 py-2 text-xs">
+          {items.map((item) => (
+            <li key={item.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-text">
+                <span data-exam-content>{item.examName}</span>{" "}
+                <span className="text-text-secondary tabular-nums" data-exam-content>
+                  ({item.examCode} · v{item.examVersionNo})
+                </span>
+              </span>
+              <span className="text-text-secondary tabular-nums">
+                {tLines("bundleExamAttempts", { count: item.attemptsGranted })}
+              </span>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </div>
   );

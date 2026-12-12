@@ -20,6 +20,7 @@ import {
   Button,
   Card,
   CollapsibleChevron,
+  Combobox,
   DateField,
   EmptyState,
   ExpandablePanel,
@@ -40,7 +41,7 @@ import {
   formatDateTime,
 } from "@thi360/ui";
 
-import { usePermissions } from "@/features/session/session-provider";
+import { usePermissions, useSession } from "@/features/session/session-provider";
 import { FILTER_FORM, FILTER_SEARCH } from "@/features/users/components/list-filters";
 
 import { resolveOrderErrorMessage } from "../errors";
@@ -50,6 +51,7 @@ import {
   parseAllowedSort,
 } from "../format";
 import {
+  useAdminBundlesForFilterQuery,
   useAdminExamsForFilterQuery,
   useAdminOrderAttentionQuery,
   useAdminOrdersListQuery,
@@ -224,9 +226,11 @@ export function OrderListView() {
   const tErrors = useTranslations("orders.errors");
   const locale = useLocale();
   const permissions = usePermissions();
+  const sessionState = useSession();
 
   const fromId = useId();
   const toId = useId();
+  const productFilterId = useId();
   const examFilterId = useId();
   const advancedFiltersId = useId();
   const paymentStatusId = useId();
@@ -250,8 +254,11 @@ export function OrderListView() {
   const searchField = useDebouncedSearch(params.q, commitSearch);
   const searchInput = searchField.value;
 
-  const canViewExams = !permissions.isLoading && permissions.can("EXAM.VIEW");
+  const isPlatformAdmin =
+    sessionState.status === "ready" && sessionState.session.realm === "MASTER";
+  const canViewExams = !permissions.isLoading && (isPlatformAdmin || permissions.can("EXAM.VIEW"));
   const adminExamsQuery = useAdminExamsForFilterQuery(canViewExams);
+  const adminBundlesQuery = useAdminBundlesForFilterQuery(canViewExams);
   const derivedExamsQuery = useOrderDerivedExamsForFilterQuery(!permissions.isLoading && !canViewExams);
 
   const listQuery = useAdminOrdersListQuery(params);
@@ -290,6 +297,72 @@ export function OrderListView() {
   const examSelectRef = useExamOptionContentMarker(
     examOptions.map((opt) => opt.value).join("|"),
   );
+
+  const productOptions: SelectOption[] = useMemo(() => {
+    const base: SelectOption[] = [
+      {
+        value: "__ALL__",
+        label: t("lines.productFilterAll"),
+        textValue: t("lines.productFilterAll"),
+      },
+    ];
+    const seen = new Set<string>();
+    const examSource = canViewExams ? adminExamsQuery.data : derivedExamsQuery.data;
+    for (const exam of examSource ?? []) {
+      if (seen.has(exam.id)) continue;
+      seen.add(exam.id);
+      const display = exam.code ? `${exam.name} (${exam.code})` : exam.name;
+      base.push({
+        value: exam.id,
+        label: <span data-exam-content>{display}</span>,
+        textValue: display,
+      });
+    }
+    const bundleSource = canViewExams ? adminBundlesQuery.data : undefined;
+    for (const bundle of bundleSource ?? []) {
+      if (seen.has(bundle.id)) continue;
+      seen.add(bundle.id);
+      const display = bundle.code ? `${bundle.name} (${bundle.code})` : bundle.name;
+      base.push({
+        value: bundle.id,
+        label: (
+          <span className="inline-flex items-center gap-1.5">
+            <span data-exam-content>{display}</span>
+            <Badge>{t("bundle.badge")}</Badge>
+          </span>
+        ),
+        textValue: `${display} ${t("bundle.badge")}`,
+      });
+    }
+    for (const order of listQuery.data?.items ?? []) {
+      const pid = order.bundleId ?? order.examId;
+      if (!pid || seen.has(pid)) continue;
+      seen.add(pid);
+      const cleanName = order.productName.replace(/\s+\+\d+$/, "");
+      const display = order.productCode ? `${cleanName} (${order.productCode})` : cleanName;
+      base.push({
+        value: pid,
+        label: <span data-exam-content>{display}</span>,
+        textValue: display,
+      });
+    }
+    if (params.productId && !seen.has(params.productId)) {
+      base.push({
+        value: params.productId,
+        label: t("lines.productFilterSelected"),
+        textValue: t("lines.productFilterSelected"),
+      });
+    }
+    return base;
+  }, [
+    adminBundlesQuery.data,
+    adminExamsQuery.data,
+    canViewExams,
+    derivedExamsQuery.data,
+    listQuery.data?.items,
+    params.productId,
+    t,
+  ]);
 
   const paymentStatusOptions: SelectOption[] = useMemo(
     () => [
@@ -342,6 +415,7 @@ export function OrderListView() {
   const advancedFilterCount = [
     params.fromDate,
     params.toDate,
+    params.productId,
     params.examId,
     params.paymentStatus !== "ALL",
     params.refundStatus !== "ALL",
@@ -413,7 +487,8 @@ export function OrderListView() {
         header: t("columns.exam"),
         cell: ({ row }) => {
           const item = row.original;
-          const isBundle = item.productType === "BUNDLE";
+          const lineCount = item.lineCount ?? 1;
+          const isBundle = item.productType === "BUNDLE" && lineCount <= 1;
           const sortedItems = isBundle
             ? [...(item.items ?? [])].sort((a, b) => a.position - b.position)
             : [];
@@ -424,6 +499,9 @@ export function OrderListView() {
                   {item.productName}
                 </span>
                 {isBundle ? <Badge>{t("bundle.badge")}</Badge> : null}
+                {lineCount > 1 ? (
+                  <Badge>{t("lines.lineCountBadge", { count: lineCount })}</Badge>
+                ) : null}
               </div>
               <span className="text-caption wrap-anywhere text-text-secondary tabular-nums">
                 {item.productCode}
@@ -646,6 +724,25 @@ export function OrderListView() {
             />
           </div>
 
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor={productFilterId} className="text-field-label font-medium text-text-secondary">
+              {t("lines.productFilterLabel")}
+            </label>
+            <Combobox
+              id={productFilterId}
+              aria-label={t("lines.productFilterLabel")}
+              options={productOptions}
+              value={params.productId || "__ALL__"}
+              labels={{
+                filterPlaceholder: t("lines.productFilterPlaceholder"),
+                filterLabel: t("lines.productFilterLabel"),
+              }}
+              onValueChange={(value) =>
+                updateUrlParams({ productId: value === "__ALL__" ? undefined : value, page: 0 })
+              }
+            />
+          </div>
+
           <div ref={examSelectRef} className="flex min-w-0 flex-col gap-1">
             <label htmlFor={examFilterId} className="text-field-label font-medium text-text-secondary">
               {t("filters.exam")}
@@ -782,7 +879,8 @@ export function OrderListView() {
             }
             cards={{
               render: (row) => {
-                const isBundle = row.productType === "BUNDLE";
+                const lineCount = row.lineCount ?? 1;
+                const isBundle = row.productType === "BUNDLE" && lineCount <= 1;
                 const sortedItems = isBundle
                   ? [...(row.items ?? [])].sort((a, b) => a.position - b.position)
                   : [];
@@ -805,6 +903,9 @@ export function OrderListView() {
                     tags={
                       <>
                         {isBundle ? <ListCardTag>{t("bundle.badge")}</ListCardTag> : null}
+                        {lineCount > 1 ? (
+                          <ListCardTag>{t("lines.lineCountBadge", { count: lineCount })}</ListCardTag>
+                        ) : null}
                         <OrderPaymentStatusChip status={row.paymentStatus} />
                         <OrderRefundStatusChip status={row.refundStatus} />
                         {row.needsReview ? (

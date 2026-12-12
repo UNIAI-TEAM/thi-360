@@ -8,6 +8,7 @@ import type {
   AdminPaymentStatus,
   AdminRefundStatus,
   GrantView,
+  LineReturnState,
   OrderState,
   PaymentDetailView,
   PaymentState,
@@ -53,6 +54,14 @@ const REFUND_ROW_TONE: Record<RefundState, ChipTone> = {
   PROCESSING: "info",
   UNKNOWN: "danger",
   FAILED: "danger",
+};
+
+const LINE_RETURN_TONE: Record<LineReturnState, ChipTone> = {
+  PROCESSING: "info",
+  WAITING_MANUAL: "warning",
+  COMPLETED: "success",
+  CANCELLED: "neutral",
+  REVERSED: "danger",
 };
 
 export const KNOWN_ORDER_STATES = new Set<string>(Object.keys(ORDER_STATE_TONE));
@@ -146,4 +155,13 @@ export function GrantStateChip({ grant }: { grant: GrantView }) {
     return <StatusChip tone="neutral">{t("EXHAUSTED")}</StatusChip>;
   }
   return <StatusChip tone="success">{t("ACTIVE")}</StatusChip>;
+}
+
+export function LineReturnStateChip({ state }: { state: LineReturnState | string }) {
+  const t = useTranslations("orders.lines.states");
+  const tFallback = useTranslations("orders.statusFallback");
+  if (Object.hasOwn(LINE_RETURN_TONE, state)) {
+    return <StatusChip tone={LINE_RETURN_TONE[state as LineReturnState]}>{t(state)}</StatusChip>;
+  }
+  return <StatusChip tone="neutral">{tFallback("unknown")}</StatusChip>;
 }

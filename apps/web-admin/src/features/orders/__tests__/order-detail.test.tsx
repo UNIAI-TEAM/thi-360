@@ -17,6 +17,7 @@ import {
 } from "../components/order-status-chips";
 import {
   makeGrant,
+  makeMultiLineOrderDetail,
   makeOrderDetail,
   makePayment,
   makeRefund,
@@ -813,5 +814,37 @@ describe("Đầu trang chi tiết đơn hàng (UNI-2825)", () => {
 
     const back = await screen.findByRole("link", { name: "Danh sách đơn hàng" });
     expect(back).toHaveAttribute("href", "/orders?q=an.nguyen&paymentStatus=SUCCEEDED");
+  });
+
+  it("luôn hiển thị bảng dòng (tên, số lượng, nhóm giá, khuyến mãi, phần mã, thành tiền, đã trả x/y), mở được danh sách đề của dòng bộ đề và không hiện UUID (T12 AC-1)", async () => {
+    const user = userEvent.setup();
+    const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+    fakeApi.get("/api/v1/admin/orders/{code}", () => ok(makeMultiLineOrderDetail()));
+
+    renderOrdersUi(<OrderDetailView code="DH-261121-0001" />);
+
+    const linesTable = await screen.findByRole("table", { name: "Bảng dòng sản phẩm trong đơn" });
+    expect(linesTable.textContent).not.toMatch(uuidPattern);
+
+    expect(within(linesTable).getByText("Đề HSA Toán 01")).toBeInTheDocument();
+    expect(within(linesTable).getByText("HSA-TOAN-01")).toBeInTheDocument();
+    expect(within(linesTable).getByText("1 × 74.782 đ")).toBeInTheDocument();
+    expect(within(linesTable).getByText("1 × 74.783 đ")).toBeInTheDocument();
+    expect(within(linesTable).getByText("\u221240.000 đ")).toBeInTheDocument();
+    expect(within(linesTable).getByText("\u221210.435 đ")).toBeInTheDocument();
+    expect(within(linesTable).getByText("149.565 đ")).toBeInTheDocument();
+    expect(within(linesTable).getByText("Đã trả 1/2")).toBeInTheDocument();
+
+    expect(within(linesTable).getByText("Bộ đề HSA tổng hợp")).toBeInTheDocument();
+    expect(within(linesTable).getByText("Đã trả 0/1")).toBeInTheDocument();
+    expect(within(linesTable).queryByText("Đề HSA Vật lí 01")).toBeNull();
+
+    const expandBtn = within(linesTable).getByRole("button", { name: "Xem danh sách đề (2)" });
+    expect(expandBtn).toHaveAttribute("aria-expanded", "false");
+    await user.click(expandBtn);
+    expect(expandBtn).toHaveAttribute("aria-expanded", "true");
+    expect(within(linesTable).getByText("Đề HSA Vật lí 01")).toBeInTheDocument();
+    expect(within(linesTable).getByText("Đề HSA Hóa học 01")).toBeInTheDocument();
+    expect(linesTable.textContent).not.toMatch(uuidPattern);
   });
 });
