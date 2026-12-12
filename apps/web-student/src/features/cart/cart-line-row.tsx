@@ -11,8 +11,6 @@ import {
 import { CART_MAX_QUANTITY, CART_MIN_QUANTITY } from "./cart-store";
 import type { CartQuoteLine } from "./use-cart-quote";
 
-export type { CartLinePriceChange };
-
 export function CartLineRow({
   line,
   quantity,

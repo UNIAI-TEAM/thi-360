@@ -676,11 +676,6 @@
       "title": "Exam not found"
     },
     "pageTitle": "Confirm purchase",
-    "priceChanged": {
-      "description": "Price or benefits have been updated to the latest version ({latest}). Please review before paying.",
-      "descriptionWithSeen": "Price or benefits updated to {latest} (previously shown {seen}). Please review before paying.",
-      "title": "Price or benefits changed"
-    },
     "product": {
       "attemptsGranted": "{count, plural, one {# attempt} other {# attempts}}",
       "sectionTitle": "Exam summary",
@@ -775,7 +770,6 @@
         "generic": "Unable to apply voucher code. Please try again."
       },
       "label": "Enter voucher code",
-      "notBetter": "Code {code} does not beat the active auto promotion, so the best price is kept.",
       "placeholder": "Example: SAVE20",
       "remove": "Remove",
       "sectionTitle": "Voucher code"

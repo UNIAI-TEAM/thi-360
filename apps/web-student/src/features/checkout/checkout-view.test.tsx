@@ -292,6 +292,9 @@ describe("CheckoutView (AC-2, AC-8 & hồi quy Mua ngay)", () => {
     );
 
     expect(await screen.findByRole("heading", { level: 1, name: "Xác nhận mua" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Sau khi hoàn tất, các bài thi trong đơn sẽ được cấp cho tài khoản/),
+    ).toHaveTextContent(STUDENT_SESSION.username);
     expect(await screen.findByText("Đề HSA Toán A")).toBeInTheDocument();
     expect(screen.getByText("Bộ đề HSA B")).toBeInTheDocument();
     expect(screen.getByText("2 × 80.000 đ")).toBeInTheDocument();
@@ -808,6 +811,9 @@ describe("CheckoutView (AC-2, AC-8 & hồi quy Mua ngay)", () => {
     );
 
     expect(await screen.findByText("Đề thi thử ĐGNL HSA số 1")).toHaveAttribute("data-exam-content");
+    expect(
+      screen.getByText(/Sau khi hoàn tất, bài thi sẽ được cấp cho tài khoản/),
+    ).toHaveTextContent(STUDENT_SESSION.username);
     expect(screen.getByText("Giải thích bằng AI: Có")).toBeInTheDocument();
     expect(screen.getByText("Đánh giá điểm mạnh, điểm yếu: Có")).toBeInTheDocument();
     expect(screen.queryByText(/Ôn luyện bổ sung|Mức xem kết quả/)).toBeNull();

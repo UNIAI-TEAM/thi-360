@@ -676,11 +676,6 @@
       "title": "Không tìm thấy bài thi"
     },
     "pageTitle": "Xác nhận mua",
-    "priceChanged": {
-      "description": "Giá hoặc quyền lợi vừa được cập nhật theo phiên bản mới nhất ({latest}). Vui lòng kiểm tra lại trước khi thanh toán.",
-      "descriptionWithSeen": "Giá hoặc quyền lợi vừa được cập nhật lên {latest} (trước đó hiển thị {seen}). Vui lòng kiểm tra lại trước khi thanh toán.",
-      "title": "Giá hoặc quyền lợi đã thay đổi"
-    },
     "product": {
       "attemptsGranted": "{count, plural, other {# lượt thi}}",
       "sectionTitle": "Thông tin bài thi",
@@ -775,7 +770,6 @@
         "generic": "Không thể áp dụng mã giảm giá. Vui lòng thử lại."
       },
       "label": "Nhập mã giảm giá",
-      "notBetter": "Mã {code} không giảm nhiều hơn ưu đãi tự động hiện tại nên hệ thống giữ nguyên mức giá tốt nhất.",
       "placeholder": "Ví dụ: GIAM20",
       "remove": "Gỡ mã",
       "sectionTitle": "Mã giảm giá"

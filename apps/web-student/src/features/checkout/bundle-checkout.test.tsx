@@ -166,12 +166,16 @@ describe("Bundle CheckoutView (Mua ngay bộ đề · AC-13)", () => {
     );
 
     expect(await screen.findByText("Bộ đề SP2E Toán + Văn")).toHaveAttribute("data-exam-content");
+    expect(
+      screen.getByText(/Sau khi hoàn tất, toàn bộ 2 bài thi trong bộ sẽ được cấp cho tài khoản/),
+    ).toHaveTextContent(STUDENT_SESSION.username);
     expect(screen.getByRole("link", { name: "Quay lại chi tiết bộ đề" })).toHaveAttribute(
       "href",
       "/exams/BO-SP2E-001",
     );
 
     const list = screen.getByRole("list", { name: "Các bài trong bộ và quyền nhận được" });
+    expect(screen.queryByRole("table", { name: "Các bài trong bộ và quyền nhận được" })).toBeNull();
     expect(within(list).getByText("Đề SP2E Toán 01")).toHaveAttribute("data-exam-content");
     expect(within(list).getByText("Đề SP2E Văn 01")).toHaveAttribute("data-exam-content");
     expect(within(list).getByText("Bài ôn")).toBeInTheDocument();
@@ -180,6 +184,7 @@ describe("Bundle CheckoutView (Mua ngay bộ đề · AC-13)", () => {
     expect(within(list).getByText("90 phút")).toBeInTheDocument();
     expect(within(list).getAllByText("10 điểm")).toHaveLength(2);
     expect(within(list).getAllByText("3 lượt")).toHaveLength(2);
+    expect(within(list).queryByText(/Điểm và đáp án|Mức xem kết quả|Ôn luyện bổ sung/)).toBeNull();
     expect(await within(list).findByText("Còn 2 lượt")).toBeInTheDocument();
     expect(await screen.findByText(/Bạn đã có 2 lượt bài/)).toHaveTextContent(
       "Bạn đã có 2 lượt bài Đề SP2E Toán 01; mua bộ sẽ cộng thêm lượt",
