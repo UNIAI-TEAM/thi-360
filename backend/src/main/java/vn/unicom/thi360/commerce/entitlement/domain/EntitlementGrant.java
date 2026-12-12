@@ -197,6 +197,10 @@ public class EntitlementGrant {
         return attempts;
     }
 
+    public int getAttemptsRevoked() {
+        return attemptsRevoked;
+    }
+
     public Map<String, Object> getBenefits() {
         return benefits;
     }
@@ -244,5 +248,27 @@ public class EntitlementGrant {
             revokedAt = now;
         }
         return unused;
+    }
+
+    public void revoke(int count) {
+        if (count <= 0) {
+            throw new IllegalArgumentException("count must be positive");
+        }
+        if (isRefunded() || attemptsLeft() < count) {
+            throw new IllegalStateException(
+                    "Grant " + id + " has " + attemptsLeft() + " unused attempts, cannot revoke " + count);
+        }
+        attemptsRevoked += count;
+    }
+
+    public void restore(int count) {
+        if (count <= 0) {
+            throw new IllegalArgumentException("count must be positive");
+        }
+        if (isRefunded() || count > attemptsRevoked) {
+            throw new IllegalStateException(
+                    "Grant " + id + " has " + attemptsRevoked + " revoked attempts, cannot restore " + count);
+        }
+        attemptsRevoked -= count;
     }
 }

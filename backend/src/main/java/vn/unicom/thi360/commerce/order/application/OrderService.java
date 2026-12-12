@@ -16,6 +16,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -46,29 +47,37 @@ import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.order.domain.ProductType;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrderItem;
+import vn.unicom.thi360.commerce.order.domain.PurchaseOrderLine;
+import vn.unicom.thi360.commerce.order.domain.PurchaseOrderUnit;
 import vn.unicom.thi360.commerce.order.infrastructure.OrderHistoryRepository;
 import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderItemRepository;
+import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderLineRepository;
 import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderRepository;
+import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderUnitRepository;
 import vn.unicom.thi360.commerce.order.infrastructure.StorefrontProductLockRepository;
 import vn.unicom.thi360.commerce.payment.domain.Payment;
 import vn.unicom.thi360.commerce.payment.domain.PaymentState;
 import vn.unicom.thi360.commerce.payment.gateway.VnpayGateway;
 import vn.unicom.thi360.commerce.payment.gateway.VnpayGateway.PayRequest;
 import vn.unicom.thi360.commerce.payment.infrastructure.PaymentRepository;
+import vn.unicom.thi360.commerce.pricing.CartQuoteService;
+import vn.unicom.thi360.commerce.pricing.PendingPaymentOrderLookup;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.AppliedAutoPromotion;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.AppliedVoucher;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartPricingResult;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartQuoteCommand;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.DiscountApplied;
-import vn.unicom.thi360.commerce.pricing.PriceQuote;
 import vn.unicom.thi360.commerce.pricing.VoucherQuoteRateLimiter;
+import vn.unicom.thi360.commerce.pricing.cart.QuoteFingerprint;
+import vn.unicom.thi360.commerce.pricing.cart.QuoteFingerprint.FingerprintLine;
+import vn.unicom.thi360.commerce.pricing.cart.QuoteFingerprint.FingerprintUnit;
+import vn.unicom.thi360.commerce.pricing.cart.UnitPrice;
 import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartQuote;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.PromotionRevisionChangedException;
 import vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.ReserveRequest;
 import vn.unicom.thi360.commerce.storefront.application.ProductDiscontinuedException;
-import vn.unicom.thi360.commerce.storefront.application.StorefrontErrorCodes;
 import vn.unicom.thi360.commerce.storefront.domain.SaleState;
 import vn.unicom.thi360.commerce.storefront.domain.StorefrontSearchText;
 import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepository.StoredProduct;
@@ -86,9 +95,6 @@ import vn.unicom.thi360.shared.ids.Ids;
 import vn.unicom.thi360.shared.security.LoginChannel;
 import vn.unicom.thi360.shared.web.AppMessages;
 
-/**
- * Nghiệp vụ đơn hàng của học viên (TM 8.3, E12, E13, E14, E22, E25, E26).
- */
 @Service
 public class OrderService {
 
@@ -100,10 +106,13 @@ public class OrderService {
     private final ExamLearnerGate learnerGate;
     private final StorefrontProductLockRepository storefrontLockRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
+    private final PurchaseOrderLineRepository purchaseOrderLineRepository;
+    private final PurchaseOrderUnitRepository purchaseOrderUnitRepository;
     private final PurchaseOrderItemRepository purchaseOrderItemRepository;
     private final OrderHistoryRepository orderHistoryRepository;
     private final PaymentRepository paymentRepository;
     private final PriceCalculator priceCalculator;
+    private final PendingPaymentOrderLookup pendingPaymentOrderLookup;
     private final PromotionRedemptionService promotionRedemptionService;
     private final FulfillmentService fulfillmentService;
     private final VnpayGateway vnpayGateway;
@@ -121,44 +130,19 @@ public class OrderService {
     private final PublishedExamPort publishedExamPort;
     private final VoucherQuoteRateLimiter voucherQuoteRateLimiter;
     private final EntityManager entityManager;
-    private final LegacyOrderLines legacyOrderLines;
-
-    public OrderService(
-            ExamLearnerGate learnerGate,
-            StorefrontProductLockRepository storefrontLockRepository,
-            PurchaseOrderRepository purchaseOrderRepository,
-            PurchaseOrderItemRepository purchaseOrderItemRepository,
-            OrderHistoryRepository orderHistoryRepository,
-            PaymentRepository paymentRepository,
-            PriceCalculator priceCalculator,
-            PromotionRedemptionService promotionRedemptionService,
-            FulfillmentService fulfillmentService,
-            VnpayGateway vnpayGateway,
-            OrderCodeGenerator codeGenerator,
-            UserDirectory userDirectory,
-            IdempotentCommand idempotentCommand,
-            AuditRecorder auditRecorder,
-            AppMessages messages,
-            ObjectMapper objectMapper,
-            PlatformTransactionManager transactionManager,
-            Clock clock,
-            Duration orderExpireDuration,
-            String webUrl) {
-        this(learnerGate, storefrontLockRepository, purchaseOrderRepository, purchaseOrderItemRepository,
-                orderHistoryRepository, paymentRepository, priceCalculator, promotionRedemptionService,
-                fulfillmentService, vnpayGateway, codeGenerator, userDirectory, idempotentCommand, auditRecorder,
-                messages, objectMapper, transactionManager, clock, orderExpireDuration, webUrl, null, null, null, null, null);
-    }
 
     @Autowired
     public OrderService(
             ExamLearnerGate learnerGate,
             StorefrontProductLockRepository storefrontLockRepository,
             PurchaseOrderRepository purchaseOrderRepository,
+            PurchaseOrderLineRepository purchaseOrderLineRepository,
+            PurchaseOrderUnitRepository purchaseOrderUnitRepository,
             PurchaseOrderItemRepository purchaseOrderItemRepository,
             OrderHistoryRepository orderHistoryRepository,
             PaymentRepository paymentRepository,
             PriceCalculator priceCalculator,
+            PendingPaymentOrderLookup pendingPaymentOrderLookup,
             PromotionRedemptionService promotionRedemptionService,
             FulfillmentService fulfillmentService,
             VnpayGateway vnpayGateway,
@@ -175,15 +159,17 @@ public class OrderService {
             BundleVersionRepository bundleVersionRepository,
             PublishedExamPort publishedExamPort,
             VoucherQuoteRateLimiter voucherQuoteRateLimiter,
-            EntityManager entityManager,
-            LegacyOrderLines legacyOrderLines) {
+            EntityManager entityManager) {
         this.learnerGate = Objects.requireNonNull(learnerGate);
         this.storefrontLockRepository = Objects.requireNonNull(storefrontLockRepository);
         this.purchaseOrderRepository = Objects.requireNonNull(purchaseOrderRepository);
+        this.purchaseOrderLineRepository = Objects.requireNonNull(purchaseOrderLineRepository);
+        this.purchaseOrderUnitRepository = Objects.requireNonNull(purchaseOrderUnitRepository);
         this.purchaseOrderItemRepository = Objects.requireNonNull(purchaseOrderItemRepository);
         this.orderHistoryRepository = Objects.requireNonNull(orderHistoryRepository);
         this.paymentRepository = Objects.requireNonNull(paymentRepository);
         this.priceCalculator = Objects.requireNonNull(priceCalculator);
+        this.pendingPaymentOrderLookup = Objects.requireNonNull(pendingPaymentOrderLookup);
         this.promotionRedemptionService = Objects.requireNonNull(promotionRedemptionService);
         this.fulfillmentService = Objects.requireNonNull(fulfillmentService);
         this.vnpayGateway = Objects.requireNonNull(vnpayGateway);
@@ -201,7 +187,6 @@ public class OrderService {
         this.publishedExamPort = publishedExamPort;
         this.voucherQuoteRateLimiter = voucherQuoteRateLimiter;
         this.entityManager = entityManager;
-        this.legacyOrderLines = legacyOrderLines;
     }
 
     public CreateOrderResponse createOrder(
@@ -211,6 +196,7 @@ public class OrderService {
             LoginChannel channel) {
         Objects.requireNonNull(channel, "channel must not be null");
         UUID userId = learnerGate.requireLearner();
+        CartQuoteService.validateCartLines(request.lines());
         if (!userId.equals(request.expectedAccountId())) {
             throw new ConflictException("ACCOUNT_CHANGED", messages.get("ACCOUNT_CHANGED"));
         }
@@ -231,15 +217,13 @@ public class OrderService {
                     });
         } catch (AutoPromotionStaleException ex) {
             throw new OrderPriceChangedException(
-                    recalculateFreshQuote(userId, ex.productCode, ex.voucherCode));
+                    recalculateFreshCartQuote(userId, ex.lines, ex.voucherCode));
         }
 
         if (!outcome.freeOrder()) {
             return outcome.response();
         }
 
-        // Đơn miễn phí (amount_due == 0): chỉ tự động gọi fulfill khi đơn vừa được tạo mới;
-        // replay idempotency chỉ đọc lại trạng thái mới nhất để tính `next`.
         boolean fulfilled = freshlyCreated.get() && fulfillmentService.fulfill(outcome.orderId());
         OrderDetail fresh = txTemplate.execute(status -> purchaseOrderRepository.findById(outcome.orderId())
                 .map(this::buildOrderDetail)
@@ -256,7 +240,27 @@ public class OrderService {
             Page<PurchaseOrder> raw = state == null
                     ? purchaseOrderRepository.findByUserId(userId, pageQuery.toPageable())
                     : purchaseOrderRepository.findByUserIdAndState(userId, state, pageQuery.toPageable());
-            return raw.map(OrderService::toSummary);
+            List<UUID> orderIds = raw.getContent().stream().map(PurchaseOrder::getId).toList();
+            if (orderIds.isEmpty()) {
+                return raw.map(o -> toSummary(o, List.of(), List.of(), List.of()));
+            }
+            Map<UUID, List<PurchaseOrderLine>> linesByOrder = new HashMap<>(orderIds.size());
+            for (PurchaseOrderLine line : purchaseOrderLineRepository.findByOrderIdInOrderByOrderIdAscPositionAsc(orderIds)) {
+                linesByOrder.computeIfAbsent(line.getOrderId(), k -> new ArrayList<>()).add(line);
+            }
+            Map<UUID, List<PurchaseOrderUnit>> unitsByOrder = new HashMap<>(orderIds.size());
+            for (PurchaseOrderUnit unit : purchaseOrderUnitRepository.findByOrderIdInOrdered(orderIds)) {
+                unitsByOrder.computeIfAbsent(unit.getOrderId(), k -> new ArrayList<>()).add(unit);
+            }
+            Map<UUID, List<PurchaseOrderItem>> itemsByOrder = new HashMap<>(orderIds.size());
+            for (PurchaseOrderItem item : purchaseOrderItemRepository.findByOrderIdInOrderByOrderIdAscPositionAsc(orderIds)) {
+                itemsByOrder.computeIfAbsent(item.getOrderId(), k -> new ArrayList<>()).add(item);
+            }
+            return raw.map(order -> toSummary(
+                    order,
+                    linesByOrder.getOrDefault(order.getId(), List.of()),
+                    unitsByOrder.getOrDefault(order.getId(), List.of()),
+                    itemsByOrder.getOrDefault(order.getId(), List.of())));
         });
         return PageResponse.from(page);
     }
@@ -306,50 +310,54 @@ public class OrderService {
     private CreateOrderOutcome createOrderInTx(
             UUID userId, CreateOrderRequest request, String clientIp, LoginChannel channel) {
         Instant now = clock.instant();
-        StoredProduct stored = requireOnSaleProduct(
-                storefrontLockRepository.lockByNormalizedCode(StorefrontSearchText.normalize(request.code()))
-                        .orElse(null));
+
+        // B3 lock order: user advisory lock -> products (id ASC) -> pending order -> promotions (id ASC).
+        storefrontLockRepository.lockUserPendingScope(userId);
+
+        List<String> normalizedCodes = request.lines().stream()
+                .map(line -> StorefrontSearchText.normalize(line.code()))
+                .toList();
+        Map<String, StoredProduct> lockedByCode = storefrontLockRepository.lockByNormalizedCodesInOrder(normalizedCodes);
+
+        List<ResolvedCartLine> resolvedLines = new ArrayList<>(request.lines().size());
+        List<CartLineRequest> canonicalLines = new ArrayList<>(request.lines().size());
+        for (int i = 0; i < request.lines().size(); i++) {
+            CartLineRequest lineReq = request.lines().get(i);
+            String requestedCode = lineReq.code().trim();
+            String normalized = StorefrontSearchText.normalize(requestedCode);
+            StoredProduct stored = requireOnSaleForCart(lockedByCode.get(normalized), requestedCode);
+            resolvedLines.add(new ResolvedCartLine(i + 1, stored, lineReq.quantity()));
+            canonicalLines.add(new CartLineRequest(stored.code(), lineReq.quantity()));
+        }
 
         String normalizedVoucher = trimToNull(request.voucherCode());
         if (normalizedVoucher != null && voucherQuoteRateLimiter != null) {
             voucherQuoteRateLimiter.checkAndConsume(userId);
         }
 
-        PurchaseOrder existingPending = purchaseOrderRepository
-                .lockPendingByUserAndProduct(userId, stored.code())
-                .orElse(null);
+        PurchaseOrder existingPending = purchaseOrderRepository.lockPendingByUser(userId).orElse(null);
         UUID existingPendingId = existingPending == null ? null : existingPending.getId();
 
-        CartPricingResult initialCalc = quoteSingleProduct(stored, userId, normalizedVoucher, existingPendingId, now);
-
-        if (!Integer.valueOf(stored.versionNo()).equals(request.expectedVersionNo())
-                || !Long.valueOf(initialCalc.pricing().amountDueVnd()).equals(request.expectedAmountDue())) {
-            throw new OrderPriceChangedException(PriceQuote.from(stored, initialCalc, true));
+        CartPricingResult initialCalc = quoteCartForOrder(userId, canonicalLines, normalizedVoucher, existingPendingId, now);
+        if (!initialCalc.unavailableCodes().isEmpty()) {
+            throw new OrderProductUnavailableException(initialCalc.unavailableCodes().getFirst());
         }
 
-        DiscountSnapshot initialDiscounts = resolveDiscounts(initialCalc);
+        String expectedFingerprint = request.quoteFingerprint().trim();
+        if (!Objects.equals(initialCalc.pricing().fingerprint(), expectedFingerprint)
+                || initialCalc.pricing().amountDueVnd() != request.expectedAmountDue()) {
+            throw new OrderPriceChangedException(CartQuoteService.toCartQuote(initialCalc));
+        }
 
-        // Khóa toàn bộ khuyến mãi cũ và mới theo thứ tự UUID tăng dần toàn cục (storefront_product -> purchase_order
-        // -> promotion ASC) TRƯỚC khi quyết định tái dùng/thay thế/chèn đơn, sau đó tính lại báo giá ngay dưới khóa
-        // (xóa L1 cache Hibernate để đọc dữ liệu mới nhất đã commit từ PostgreSQL).
         Set<UUID> promotionIdsToLock = new LinkedHashSet<>();
         if (existingPending != null) {
+            promotionIdsToLock.addAll(storefrontLockRepository.findReservedPromotionIdsByOrderId(existingPendingId));
             addIfNonNull(promotionIdsToLock, existingPending.getPromotionId());
             addIfNonNull(promotionIdsToLock, existingPending.getVoucherId());
         }
-        addIfNonNull(promotionIdsToLock, initialDiscounts.promotionId());
-        addIfNonNull(promotionIdsToLock, initialDiscounts.voucherId());
-        AppliedAutoPromotion initialAuto = initialCalc.singleAppliedAuto();
-        if (initialAuto != null) {
-            addIfNonNull(promotionIdsToLock, initialAuto.id());
-        }
-        AppliedVoucher initialVoucher = initialCalc.appliedVoucher();
-        if (initialVoucher != null) {
-            addIfNonNull(promotionIdsToLock, initialVoucher.id());
-        }
+        collectAppliedPromotionIds(initialCalc, promotionIdsToLock);
 
         CartPricingResult calc = initialCalc;
-        DiscountSnapshot discounts = initialDiscounts;
         Map<UUID, Long> lockedPromotionRevisions = Map.of();
         if (!promotionIdsToLock.isEmpty()) {
             lockedPromotionRevisions = storefrontLockRepository.lockPromotionsInOrderWithRevisions(promotionIdsToLock);
@@ -359,19 +367,18 @@ public class OrderService {
                     existingPending = purchaseOrderRepository.findById(existingPendingId).orElse(null);
                 }
             }
-            calc = quoteSingleProduct(stored, userId, normalizedVoucher, existingPendingId, now);
-            discounts = resolveDiscounts(calc);
-            if (!Integer.valueOf(stored.versionNo()).equals(request.expectedVersionNo())
-                    || !Long.valueOf(calc.pricing().amountDueVnd()).equals(request.expectedAmountDue())
-                    || calc.discountApplied() != initialCalc.discountApplied()
-                    || !discounts.equals(initialDiscounts)
-                    || (discounts.promotionId() != null && !lockedPromotionRevisions.containsKey(discounts.promotionId()))
-                    || (discounts.voucherId() != null && !lockedPromotionRevisions.containsKey(discounts.voucherId()))) {
-                throw new OrderPriceChangedException(PriceQuote.from(stored, calc, true));
+            calc = quoteCartForOrder(userId, canonicalLines, normalizedVoucher, existingPendingId, now);
+            if (!calc.unavailableCodes().isEmpty()) {
+                throw new OrderProductUnavailableException(calc.unavailableCodes().getFirst());
+            }
+            if (!Objects.equals(calc.pricing().fingerprint(), expectedFingerprint)
+                    || calc.pricing().amountDueVnd() != request.expectedAmountDue()
+                    || !allAppliedPromotionsLocked(calc, lockedPromotionRevisions)) {
+                throw new OrderPriceChangedException(CartQuoteService.toCartQuote(calc));
             }
         }
 
-        if (existingPending != null && canReusePendingOrder(existingPending, stored, calc, discounts, now)) {
+        if (existingPending != null && canReusePendingOrder(existingPending, calc, now)) {
             Payment payment = createNextPayment(existingPending, clientIp, now);
             String paymentUrl = buildPaymentUrl(existingPending, payment, resolveUserLocale(userId), clientIp, channel);
             orderHistoryRepository.save(new OrderHistory(
@@ -393,171 +400,53 @@ public class OrderService {
                     new CreateOrderResponse(detail, "REDIRECT", paymentUrl));
         }
 
+        UUID newOrderId = Ids.newId();
+        List<PreparedLine> preparedLines = prepareOrderLines(newOrderId, resolvedLines, calc, now);
+
         if (existingPending != null) {
-            // Bước 1: chuyển state sang REPLACED và flush trước khi chèn đơn mới để giải phóng unique index đơn chờ.
             existingPending.beginReplace(now);
             purchaseOrderRepository.saveAndFlush(existingPending);
-            if (existingPending.getPromotionId() != null || existingPending.getVoucherId() != null) {
-                promotionRedemptionService.releaseByOrder(existingPending.getId());
-            }
+            promotionRedemptionService.releaseByOrder(existingPending.getId());
         }
 
         UserSummary buyer = userDirectory.findById(userId)
                 .orElseThrow(() -> new IllegalStateException("Authenticated buyer missing in identity directory: " + userId));
 
-        UUID newOrderId = Ids.newId();
         String newOrderCode = codeGenerator.nextOrderCode();
         long amountDueVnd = calc.pricing().amountDueVnd();
         boolean isFree = amountDueVnd == 0L;
-        boolean isBundle = stored.productType() == ProductType.BUNDLE || stored.bundleId() != null;
 
-        PurchaseOrder newOrder;
-        List<PurchaseOrderItem> orderItems;
-        if (isBundle) {
-            UUID bundleId = Objects.requireNonNull(stored.bundleId(), "bundleId must not be null for BUNDLE product");
-            BundleVersion bundleVersion = Objects.requireNonNull(bundleVersionRepository,
-                            "bundleVersionRepository is required for BUNDLE orders")
-                    .findByBundleIdAndVersionNo(bundleId, stored.versionNo())
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Missing bundle_version for bundle " + bundleId + " version " + stored.versionNo()));
-            BundleSnapshot snapshot = bundleVersion.getSnapshot();
-            Map<String, Object> bundleBenefits = toBenefitsMap(snapshot.benefits());
-            int attemptsPerExam = snapshot.attemptsPerExam();
-            String productName = StringUtils.hasText(snapshot.name()) ? snapshot.name() : stored.name();
+        PreparedLine firstLine = preparedLines.getFirst();
+        PurchaseOrder.HeaderProduct headerProduct = new PurchaseOrder.HeaderProduct(
+                firstLine.line().getProductType(),
+                firstLine.line().getExamId(),
+                firstLine.line().getExamVersionNo(),
+                firstLine.line().getBundleId(),
+                firstLine.line().getBundleVersionNo(),
+                firstLine.line().getOptionCodes(),
+                firstLine.line().getProductCode(),
+                firstLine.line().getProductName(),
+                firstLine.firstPromotionId(),
+                firstLine.line().getAttemptsPerUnit(),
+                firstLine.line().getBenefits());
+        PurchaseOrder.Totals totals = new PurchaseOrder.Totals(
+                calc.pricing().listVnd(),
+                calc.pricing().promotionVnd(),
+                calc.pricing().voucherVnd(),
+                calc.discountApplied(),
+                amountDueVnd);
+        AppliedVoucher appliedVoucher = calc.appliedVoucher();
+        PurchaseOrder.VoucherInfo voucherInfo = appliedVoucher == null
+                ? null
+                : new PurchaseOrder.VoucherInfo(appliedVoucher.id(), appliedVoucher.code());
 
-            newOrder = isFree
-                    ? PurchaseOrder.createFreeBundleOrder(
-                            newOrderId,
-                            newOrderCode,
-                            userId,
-                            buyer.username(),
-                            buyer.fullName(),
-                            bundleId,
-                            stored.versionNo(),
-                            stored.code(),
-                            productName,
-                            stored.listPriceVnd(),
-                            discounts.promotionId(),
-                            discounts.promotionDiscountVnd(),
-                            discounts.voucherId(),
-                            discounts.voucherCode(),
-                            discounts.voucherDiscountVnd(),
-                            calc.discountApplied(),
-                            attemptsPerExam,
-                            bundleBenefits,
-                            now)
-                    : PurchaseOrder.createPendingBundleOrder(
-                            newOrderId,
-                            newOrderCode,
-                            userId,
-                            buyer.username(),
-                            buyer.fullName(),
-                            bundleId,
-                            stored.versionNo(),
-                            stored.code(),
-                            productName,
-                            stored.listPriceVnd(),
-                            discounts.promotionId(),
-                            discounts.promotionDiscountVnd(),
-                            discounts.voucherId(),
-                            discounts.voucherCode(),
-                            discounts.voucherDiscountVnd(),
-                            calc.discountApplied(),
-                            amountDueVnd,
-                            attemptsPerExam,
-                            bundleBenefits,
-                            now.plus(orderExpireDuration),
-                            now);
-
-            List<BundleSnapshot.SnapshotItem> sortedItems = snapshot.items().stream()
-                    .sorted(Comparator.comparingInt(BundleSnapshot.SnapshotItem::position))
-                    .toList();
-            orderItems = new ArrayList<>(sortedItems.size());
-            for (BundleSnapshot.SnapshotItem item : sortedItems) {
-                PublishedExamPort.ServingExam serving = (publishedExamPort == null || item.examId() == null)
-                        ? null
-                        : publishedExamPort.findServing(item.examId()).orElse(null);
-                if (serving == null
-                        || !"PUBLISHED".equals(serving.status())
-                        || serving.version() == null
-                        || serving.version().listing() == null) {
-                    throw new ConflictException("PRODUCT_UNAVAILABLE", messages.get("PRODUCT_UNAVAILABLE"));
-                }
-                PublishedExamPort.PublishedVersion liveVersion = serving.version();
-                List<String> itemOptionCodes = extractServingOptionCodes(serving);
-                orderItems.add(new PurchaseOrderItem(
-                        Ids.newId(),
-                        newOrderId,
-                        item.examId(),
-                        liveVersion.versionNo(),
-                        liveVersion.code(),
-                        liveVersion.name(),
-                        itemOptionCodes,
-                        attemptsPerExam,
-                        bundleBenefits,
-                        item.position()));
-            }
-        } else {
-            ProductDetailSnapshot detailSnapshot = parseDetailSnapshot(stored.detail());
-            newOrder = isFree
-                    ? PurchaseOrder.createFreeExamOrder(
-                            newOrderId,
-                            newOrderCode,
-                            userId,
-                            buyer.username(),
-                            buyer.fullName(),
-                            stored.examId(),
-                            stored.versionNo(),
-                            detailSnapshot.optionCodes(),
-                            stored.code(),
-                            stored.name(),
-                            stored.listPriceVnd(),
-                            discounts.promotionId(),
-                            discounts.promotionDiscountVnd(),
-                            discounts.voucherId(),
-                            discounts.voucherCode(),
-                            discounts.voucherDiscountVnd(),
-                            calc.discountApplied(),
-                            stored.attemptsGranted(),
-                            detailSnapshot.benefits(),
-                            now)
-                    : PurchaseOrder.createPendingExamOrder(
-                            newOrderId,
-                            newOrderCode,
-                            userId,
-                            buyer.username(),
-                            buyer.fullName(),
-                            stored.examId(),
-                            stored.versionNo(),
-                            detailSnapshot.optionCodes(),
-                            stored.code(),
-                            stored.name(),
-                            stored.listPriceVnd(),
-                            discounts.promotionId(),
-                            discounts.promotionDiscountVnd(),
-                            discounts.voucherId(),
-                            discounts.voucherCode(),
-                            discounts.voucherDiscountVnd(),
-                            calc.discountApplied(),
-                            amountDueVnd,
-                            stored.attemptsGranted(),
-                            detailSnapshot.benefits(),
-                            now.plus(orderExpireDuration),
-                            now);
-
-            orderItems = List.of(new PurchaseOrderItem(
-                    Ids.newId(),
-                    newOrderId,
-                    stored.examId(),
-                    stored.versionNo(),
-                    stored.code(),
-                    stored.name(),
-                    detailSnapshot.optionCodes(),
-                    stored.attemptsGranted(),
-                    detailSnapshot.benefits(),
-                    1));
-        }
-
+        PurchaseOrder newOrder = isFree
+                ? PurchaseOrder.createFree(
+                        newOrderId, newOrderCode, userId, buyer.username(), buyer.fullName(),
+                        headerProduct, totals, voucherInfo, now)
+                : PurchaseOrder.createPending(
+                        newOrderId, newOrderCode, userId, buyer.username(), buyer.fullName(),
+                        headerProduct, totals, voucherInfo, now.plus(orderExpireDuration), now);
         newOrder.recordCreationChannel(channel);
         purchaseOrderRepository.saveAndFlush(newOrder);
 
@@ -578,22 +467,27 @@ public class OrderService {
                     .build());
         }
 
-        if (legacyOrderLines != null) {
-            legacyOrderLines.write(newOrder, orderItems);
+        List<PurchaseOrderLine> linesToSave = new ArrayList<>(preparedLines.size());
+        List<PurchaseOrderUnit> unitsToSave = new ArrayList<>();
+        List<PurchaseOrderItem> itemsToSave = new ArrayList<>();
+        for (PreparedLine prepared : preparedLines) {
+            linesToSave.add(prepared.line());
+            unitsToSave.addAll(prepared.units());
+            itemsToSave.addAll(prepared.items());
         }
-        for (PurchaseOrderItem orderItem : orderItems) {
-            purchaseOrderItemRepository.saveAndFlush(orderItem);
-        }
+        purchaseOrderLineRepository.saveAllAndFlush(linesToSave);
+        purchaseOrderUnitRepository.saveAllAndFlush(unitsToSave);
+        purchaseOrderItemRepository.saveAllAndFlush(itemsToSave);
 
-        List<ReserveRequest> reserveRequests = buildReserveRequests(discounts, lockedPromotionRevisions);
+        List<ReserveRequest> reserveRequests = buildReserveRequests(calc, lockedPromotionRevisions);
         if (!reserveRequests.isEmpty()) {
             try {
                 promotionRedemptionService.reserveForOrder(userId, newOrderId, newOrderCode, reserveRequests);
             } catch (PromotionRevisionChangedException ex) {
-                throw new AutoPromotionStaleException(stored.code(), normalizedVoucher, ex);
+                throw new AutoPromotionStaleException(canonicalLines, normalizedVoucher, ex);
             } catch (BusinessRuleException ex) {
-                if (discounts.voucherId() == null) {
-                    throw new AutoPromotionStaleException(stored.code(), normalizedVoucher, ex);
+                if (appliedVoucher == null) {
+                    throw new AutoPromotionStaleException(canonicalLines, normalizedVoucher, ex);
                 }
                 throw ex;
             }
@@ -611,7 +505,8 @@ public class OrderService {
         auditRecorder.record(AuditEvent.builder("commerce", "ORDER_CREATED")
                 .target("PURCHASE_ORDER", newOrderId.toString(), newOrderCode)
                 .after(Map.of(
-                        "productCode", stored.code(),
+                        "productCode", firstLine.line().getProductCode(),
+                        "lineCount", linesToSave.size(),
                         "amountDueVnd", newOrder.getAmountDueVnd(),
                         "paymentMethod", newOrder.getPaymentMethod().name(),
                         "state", newOrder.getState().name()))
@@ -640,11 +535,24 @@ public class OrderService {
         if (order.getExpiresAt() != null && !order.getExpiresAt().isAfter(now)) {
             throw new ConflictException("ORDER_EXPIRED", messages.get("ORDER_EXPIRED"));
         }
-        requireOnSaleProduct(
-                storefrontLockRepository.findByNormalizedCode(StorefrontSearchText.normalize(order.getProductCode()))
-                        .orElse(null));
 
-        // TM 8.3: Không tính lại giá và không kiểm tra lại hạn khuyến mãi trên đơn đã chốt.
+        List<PurchaseOrderLine> lines = purchaseOrderLineRepository.findByOrderIdOrderByPositionAsc(order.getId());
+        if (!lines.isEmpty()) {
+            List<String> normalizedCodes = lines.stream()
+                    .map(line -> StorefrontSearchText.normalize(line.getProductCode()))
+                    .toList();
+            Map<String, StoredProduct> byCode = storefrontLockRepository.findByNormalizedCodes(normalizedCodes);
+            for (PurchaseOrderLine line : lines) {
+                String normalized = StorefrontSearchText.normalize(line.getProductCode());
+                requireOnSaleForCart(byCode.get(normalized), line.getProductCode());
+            }
+        } else {
+            requireOnSaleForCart(
+                    storefrontLockRepository.findByNormalizedCode(StorefrontSearchText.normalize(order.getProductCode()))
+                            .orElse(null),
+                    order.getProductCode());
+        }
+
         Payment payment = createNextPayment(order, clientIp, now);
         String paymentUrl = buildPaymentUrl(order, payment, resolveUserLocale(userId), clientIp, channel);
         orderHistoryRepository.save(new OrderHistory(
@@ -683,14 +591,149 @@ public class OrderService {
                 "LEARNER",
                 "CANCELLED_BY_USER",
                 now));
-        if (order.getPromotionId() != null || order.getVoucherId() != null) {
-            promotionRedemptionService.releaseByOrder(order.getId());
-        }
+        promotionRedemptionService.releaseByOrder(order.getId());
         auditRecorder.record(AuditEvent.builder("commerce", "ORDER_CANCELLED")
                 .target("PURCHASE_ORDER", order.getId().toString(), order.getCode())
                 .after(Map.of("state", OrderState.CANCELLED.name()))
                 .build());
         return buildOrderDetail(order);
+    }
+
+    private List<PreparedLine> prepareOrderLines(
+            UUID newOrderId,
+            List<ResolvedCartLine> resolvedLines,
+            CartPricingResult calc,
+            Instant now) {
+        Map<Integer, List<UnitPrice>> unitsByPosition = new HashMap<>(resolvedLines.size());
+        for (UnitPrice unit : calc.pricing().units()) {
+            unitsByPosition.computeIfAbsent(unit.position(), k -> new ArrayList<>()).add(unit);
+        }
+
+        List<PreparedLine> prepared = new ArrayList<>(resolvedLines.size());
+        int nextItemPosition = 1;
+
+        for (ResolvedCartLine entry : resolvedLines) {
+            StoredProduct stored = entry.stored();
+            int position = entry.position();
+            int quantity = entry.quantity();
+            UUID lineId = Ids.newId();
+            boolean isBundle = stored.productType() == ProductType.BUNDLE || stored.bundleId() != null;
+
+            PurchaseOrderLine orderLine;
+            List<PurchaseOrderItem> lineItems;
+            if (isBundle) {
+                UUID bundleId = Objects.requireNonNull(stored.bundleId(), "bundleId must not be null for BUNDLE product");
+                BundleVersion bundleVersion = Objects.requireNonNull(bundleVersionRepository,
+                                "bundleVersionRepository is required for BUNDLE orders")
+                        .findByBundleIdAndVersionNo(bundleId, stored.versionNo())
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Missing bundle_version for bundle " + bundleId + " version " + stored.versionNo()));
+                BundleSnapshot snapshot = bundleVersion.getSnapshot();
+                Map<String, Object> bundleBenefits = toBenefitsMap(snapshot.benefits());
+                int attemptsPerExam = snapshot.attemptsPerExam();
+                String productName = StringUtils.hasText(snapshot.name()) ? snapshot.name() : stored.name();
+
+                orderLine = PurchaseOrderLine.forBundle(
+                        lineId,
+                        newOrderId,
+                        position,
+                        bundleId,
+                        stored.versionNo(),
+                        stored.code(),
+                        productName,
+                        List.of(),
+                        bundleBenefits,
+                        quantity,
+                        attemptsPerExam,
+                        now);
+
+                List<BundleSnapshot.SnapshotItem> sortedItems = snapshot.items().stream()
+                        .sorted(Comparator.comparingInt(BundleSnapshot.SnapshotItem::position))
+                        .toList();
+                lineItems = new ArrayList<>(sortedItems.size());
+                for (BundleSnapshot.SnapshotItem item : sortedItems) {
+                    PublishedExamPort.ServingExam serving = (publishedExamPort == null || item.examId() == null)
+                            ? null
+                            : publishedExamPort.findServing(item.examId()).orElse(null);
+                    if (serving == null
+                            || !"PUBLISHED".equals(serving.status())
+                            || serving.version() == null
+                            || serving.version().listing() == null) {
+                        throw new OrderProductUnavailableException(stored.code());
+                    }
+                    PublishedExamPort.PublishedVersion liveVersion = serving.version();
+                    List<String> itemOptionCodes = extractServingOptionCodes(serving);
+                    lineItems.add(new PurchaseOrderItem(
+                            Ids.newId(),
+                            newOrderId,
+                            lineId,
+                            item.examId(),
+                            liveVersion.versionNo(),
+                            liveVersion.code(),
+                            liveVersion.name(),
+                            itemOptionCodes,
+                            attemptsPerExam,
+                            bundleBenefits,
+                            resolvedLines.size() == 1 ? item.position() : nextItemPosition++));
+                }
+            } else {
+                ProductDetailSnapshot detailSnapshot = parseDetailSnapshot(stored.detail());
+                orderLine = PurchaseOrderLine.forExam(
+                        lineId,
+                        newOrderId,
+                        position,
+                        stored.examId(),
+                        stored.versionNo(),
+                        stored.code(),
+                        stored.name(),
+                        detailSnapshot.optionCodes(),
+                        detailSnapshot.benefits(),
+                        quantity,
+                        stored.attemptsGranted(),
+                        now);
+
+                lineItems = List.of(new PurchaseOrderItem(
+                        Ids.newId(),
+                        newOrderId,
+                        lineId,
+                        stored.examId(),
+                        stored.versionNo(),
+                        stored.code(),
+                        stored.name(),
+                        detailSnapshot.optionCodes(),
+                        stored.attemptsGranted(),
+                        detailSnapshot.benefits(),
+                        nextItemPosition++));
+            }
+
+            List<UnitPrice> rawUnits = unitsByPosition.getOrDefault(position, List.of());
+            if (rawUnits.size() != quantity) {
+                throw new IllegalStateException(
+                        "Priced unit count (" + rawUnits.size() + ") does not match quantity (" + quantity
+                                + ") at position " + position);
+            }
+            List<PurchaseOrderUnit> lineUnits = new ArrayList<>(rawUnits.size());
+            UUID firstPromotionId = null;
+            for (UnitPrice unitPrice : rawUnits) {
+                if (firstPromotionId == null && unitPrice.promotionId() != null) {
+                    firstPromotionId = unitPrice.promotionId();
+                }
+                lineUnits.add(new PurchaseOrderUnit(
+                        Ids.newId(),
+                        lineId,
+                        newOrderId,
+                        unitPrice.ordinal(),
+                        unitPrice.listPriceVnd(),
+                        unitPrice.promotionId(),
+                        unitPrice.promotionDiscountVnd(),
+                        unitPrice.voucherDiscountVnd(),
+                        unitPrice.amountDueVnd()));
+            }
+
+            prepared.add(new PreparedLine(orderLine, lineUnits, lineItems, firstPromotionId));
+        }
+
+        return prepared;
     }
 
     private Payment createNextPayment(PurchaseOrder order, String clientIp, Instant now) {
@@ -739,11 +782,11 @@ public class OrderService {
                 .orElse("vn");
     }
 
-    private CartPricingResult quoteSingleProduct(
-            StoredProduct stored, UUID userId, String voucherCode, UUID excludedPendingOrderId, Instant now) {
+    private CartPricingResult quoteCartForOrder(
+            UUID userId, List<CartLineRequest> lines, String voucherCode, UUID excludedPendingOrderId, Instant now) {
         CartPricingResult result = priceCalculator.quoteCart(new CartQuoteCommand(
                 userId,
-                List.of(new CartLineRequest(stored.code(), 1)),
+                lines,
                 voucherCode,
                 excludedPendingOrderId,
                 null,
@@ -752,17 +795,18 @@ public class OrderService {
         return result;
     }
 
-    private PriceQuote recalculateFreshQuote(UUID userId, String productCode, String voucherCode) {
+    private CartQuote recalculateFreshCartQuote(UUID userId, List<CartLineRequest> lines, String voucherCode) {
         return txTemplate.execute(status -> {
             Instant now = clock.instant();
-            String normalizedProductCode = StorefrontSearchText.normalize(productCode);
-            StoredProduct stored = requireOnSaleProduct(
-                    storefrontLockRepository.findByNormalizedCode(normalizedProductCode).orElse(null));
-            UUID survivingPendingId = purchaseOrderRepository
-                    .findPendingPaymentOrderId(userId, normalizedProductCode)
-                    .orElse(null);
-            CartPricingResult freshCalc = quoteSingleProduct(stored, userId, voucherCode, survivingPendingId, now);
-            return PriceQuote.from(stored, freshCalc, true);
+            UUID survivingPendingId = pendingPaymentOrderLookup.findPendingPaymentOrderId(userId).orElse(null);
+            CartPricingResult freshCalc = priceCalculator.quoteCart(new CartQuoteCommand(
+                    userId,
+                    lines,
+                    voucherCode,
+                    survivingPendingId,
+                    null,
+                    now));
+            return CartQuoteService.toCartQuote(freshCalc);
         });
     }
 
@@ -772,28 +816,40 @@ public class OrderService {
         }
     }
 
-    private StoredProduct requireOnSaleProduct(StoredProduct stored) {
-        if (stored == null) {
-            throw new NotFoundException(StorefrontErrorCodes.PRODUCT_NOT_FOUND, null);
+    private static void collectAppliedPromotionIds(CartPricingResult calc, Set<UUID> target) {
+        for (UnitPrice unit : calc.pricing().units()) {
+            addIfNonNull(target, unit.promotionId());
         }
-        if (stored.saleState() == SaleState.UNAVAILABLE) {
-            throw new ConflictException("PRODUCT_UNAVAILABLE", messages.get("PRODUCT_UNAVAILABLE"));
+        AppliedVoucher voucher = calc.appliedVoucher();
+        if (voucher != null) {
+            addIfNonNull(target, voucher.id());
+        }
+    }
+
+    private static boolean allAppliedPromotionsLocked(CartPricingResult calc, Map<UUID, Long> lockedRevisions) {
+        for (UnitPrice unit : calc.pricing().units()) {
+            if (unit.promotionId() != null && !lockedRevisions.containsKey(unit.promotionId())) {
+                return false;
+            }
+        }
+        AppliedVoucher voucher = calc.appliedVoucher();
+        return voucher == null || lockedRevisions.containsKey(voucher.id());
+    }
+
+    private StoredProduct requireOnSaleForCart(StoredProduct stored, String requestedCode) {
+        if (stored == null) {
+            throw new OrderProductUnavailableException(requestedCode);
         }
         if (stored.saleState() == SaleState.DISCONTINUED) {
             throw new ProductDiscontinuedException(stored.code(), stored.name());
         }
         if (stored.saleState() != SaleState.ON_SALE) {
-            throw new NotFoundException(StorefrontErrorCodes.PRODUCT_NOT_FOUND, null);
+            throw new OrderProductUnavailableException(stored.code());
         }
         return stored;
     }
 
-    private boolean canReusePendingOrder(
-            PurchaseOrder existing,
-            StoredProduct stored,
-            CartPricingResult calc,
-            DiscountSnapshot discounts,
-            Instant now) {
+    private boolean canReusePendingOrder(PurchaseOrder existing, CartPricingResult calc, Instant now) {
         if (existing.getState() != OrderState.PENDING_PAYMENT || existing.getPaymentMethod() != PaymentMethod.VNPAY) {
             return false;
         }
@@ -803,24 +859,45 @@ public class OrderService {
         if (calc.pricing().amountDueVnd() <= 0L) {
             return false;
         }
-        Integer existingVersion = stored.bundleId() != null
-                ? existing.getBundleVersionNo()
-                : existing.getExamVersionNo();
-        boolean matchesSnapshot = existing.getProductType() == stored.productType()
-                && Objects.equals(existing.getBundleId(), stored.bundleId())
-                && Objects.equals(existing.getExamId(), stored.examId())
-                && Integer.valueOf(stored.versionNo()).equals(existingVersion)
-                && existing.getAttemptsGranted() == stored.attemptsGranted()
-                && existing.getListPriceVnd() == calc.pricing().listVnd()
-                && existing.getAmountDueVnd() == calc.pricing().amountDueVnd()
-                && existing.getDiscountApplied() == calc.discountApplied()
-                && Objects.equals(existing.getPromotionId(), discounts.promotionId())
-                && Objects.equals(existing.getVoucherId(), discounts.voucherId())
-                && Objects.equals(normalizeUpper(existing.getVoucherCode()), normalizeUpper(discounts.voucherCode()));
-        if (!matchesSnapshot) {
+        if (existing.getAmountDueVnd() != calc.pricing().amountDueVnd()) {
+            return false;
+        }
+        String existingFingerprint = computePendingFingerprint(existing);
+        if (existingFingerprint == null || !existingFingerprint.equals(calc.pricing().fingerprint())) {
             return false;
         }
         return paymentRepository.findMaxAttemptSeqByOrderId(existing.getId()) < OrderCodeGenerator.MAX_ATTEMPT_SEQ;
+    }
+
+    private String computePendingFingerprint(PurchaseOrder existing) {
+        List<PurchaseOrderLine> lines = purchaseOrderLineRepository.findByOrderIdOrderByPositionAsc(existing.getId());
+        if (lines.isEmpty()) {
+            return null;
+        }
+        List<PurchaseOrderUnit> units = purchaseOrderUnitRepository.findByOrderIdOrdered(existing.getId());
+        Map<UUID, List<FingerprintUnit>> unitsByLineId = new HashMap<>(lines.size());
+        for (PurchaseOrderUnit unit : units) {
+            unitsByLineId.computeIfAbsent(unit.getLineId(), k -> new ArrayList<>())
+                    .add(new FingerprintUnit(
+                            unit.getOrdinal(),
+                            unit.getListPriceVnd(),
+                            unit.getPromotionId(),
+                            unit.getPromotionDiscountVnd(),
+                            unit.getVoucherDiscountVnd()));
+        }
+        List<FingerprintLine> fpLines = new ArrayList<>(lines.size());
+        for (PurchaseOrderLine line : lines) {
+            int versionNo = line.getProductType() == ProductType.BUNDLE
+                    ? Objects.requireNonNullElse(line.getBundleVersionNo(), 0)
+                    : Objects.requireNonNullElse(line.getExamVersionNo(), 0);
+            fpLines.add(new FingerprintLine(
+                    line.getPosition(),
+                    line.getProductCode(),
+                    versionNo,
+                    line.getQuantity(),
+                    unitsByLineId.getOrDefault(line.getId(), List.of())));
+        }
+        return QuoteFingerprint.of(fpLines, existing.getVoucherId(), existing.getVoucherCode());
     }
 
     private static Map<String, Object> toBenefitsMap(BundleSnapshot.BundleBenefits benefits) {
@@ -848,38 +925,31 @@ public class OrderService {
         return codes.isEmpty() ? List.of() : List.copyOf(codes);
     }
 
-    private static DiscountSnapshot resolveDiscounts(CartPricingResult calc) {
-        AppliedAutoPromotion auto = calc.singleAppliedAuto();
-        AppliedVoucher voucher = calc.appliedVoucher();
-        return switch (calc.discountApplied()) {
-            case NONE -> new DiscountSnapshot(null, 0L, null, null, 0L);
-            case PROMOTION_ONLY -> new DiscountSnapshot(
-                    auto.id(), calc.pricing().promotionVnd(), null, null, 0L);
-            case VOUCHER_ONLY -> new DiscountSnapshot(
-                    null, 0L, voucher.id(), voucher.code(), calc.pricing().voucherVnd());
-            case COMBINED -> new DiscountSnapshot(
-                    auto.id(),
-                    calc.pricing().promotionVnd(),
-                    voucher.id(),
-                    voucher.code(),
-                    calc.pricing().voucherVnd());
-        };
-    }
-
     private static List<ReserveRequest> buildReserveRequests(
-            DiscountSnapshot discounts, Map<UUID, Long> lockedPromotionRevisions) {
-        List<ReserveRequest> list = new ArrayList<>(2);
-        if (discounts.promotionId() != null) {
-            list.add(new ReserveRequest(
-                    discounts.promotionId(),
-                    discounts.promotionDiscountVnd(),
-                    lockedPromotionRevisions.get(discounts.promotionId())));
+            CartPricingResult calc, Map<UUID, Long> lockedPromotionRevisions) {
+        Map<UUID, Integer> autoUnits = calc.pricing().autoUnitsUsed();
+        Map<UUID, Long> autoDiscountByPromo = new LinkedHashMap<>();
+        for (UnitPrice unit : calc.pricing().units()) {
+            if (unit.promotionId() != null) {
+                autoDiscountByPromo.merge(unit.promotionId(), unit.promotionDiscountVnd(), Long::sum);
+            }
         }
-        if (discounts.voucherId() != null) {
+        List<ReserveRequest> list = new ArrayList<>(autoUnits.size() + 1);
+        for (Map.Entry<UUID, Integer> entry : autoUnits.entrySet()) {
+            UUID promoId = entry.getKey();
+            int units = entry.getValue();
+            if (units > 0) {
+                long discount = autoDiscountByPromo.getOrDefault(promoId, 0L);
+                list.add(new ReserveRequest(promoId, units, discount, lockedPromotionRevisions.get(promoId)));
+            }
+        }
+        AppliedVoucher voucher = calc.appliedVoucher();
+        if (voucher != null) {
             list.add(new ReserveRequest(
-                    discounts.voucherId(),
-                    discounts.voucherDiscountVnd(),
-                    lockedPromotionRevisions.get(discounts.voucherId())));
+                    voucher.id(),
+                    1,
+                    calc.pricing().voucherVnd(),
+                    lockedPromotionRevisions.get(voucher.id())));
         }
         return list;
     }
@@ -919,18 +989,52 @@ public class OrderService {
     }
 
     private OrderDetail buildOrderDetail(PurchaseOrder order) {
-        List<OrderItemView> items = purchaseOrderItemRepository.findByOrderIdOrderByPositionAsc(order.getId()).stream()
-                .map(it -> new OrderItemView(
-                        it.getId(),
-                        it.getExamId(),
-                        it.getExamVersionNo(),
-                        it.getExamCode(),
-                        it.getExamName(),
-                        it.getOptionCodes(),
-                        it.getAttemptsGranted(),
-                        GrantBenefits.fromSource(it.getBenefits()).toMap(),
-                        it.getPosition()))
-                .toList();
+        List<PurchaseOrderLine> rawLines = purchaseOrderLineRepository.findByOrderIdOrderByPositionAsc(order.getId());
+        List<PurchaseOrderUnit> rawUnits = rawLines.isEmpty()
+                ? List.of()
+                : purchaseOrderUnitRepository.findByOrderIdOrdered(order.getId());
+        List<PurchaseOrderItem> rawItems = purchaseOrderItemRepository.findByOrderIdOrderByPositionAsc(order.getId());
+        LegacyOrderFields legacy = LegacyOrderFields.of(order, rawLines, rawUnits, rawItems);
+
+        Map<UUID, Integer> returnedByLine = new HashMap<>();
+        if (!rawLines.isEmpty()) {
+            for (Object[] row : purchaseOrderLineRepository.countHeldReturnedUnitsByOrderId(order.getId())) {
+                returnedByLine.put((UUID) row[0], ((Number) row[1]).intValue());
+            }
+        }
+        Map<UUID, List<PurchaseOrderUnit>> unitsByLine = new LinkedHashMap<>();
+        for (PurchaseOrderUnit unit : rawUnits) {
+            unitsByLine.computeIfAbsent(unit.getLineId(), k -> new ArrayList<>()).add(unit);
+        }
+
+        List<OrderLineView> lineViews = new ArrayList<>(rawLines.size());
+        for (PurchaseOrderLine line : rawLines) {
+            List<PurchaseOrderUnit> lineUnits = unitsByLine.getOrDefault(line.getId(), List.of());
+            List<OrderLineUnitGroupView> groups = buildUnitGroups(lineUnits);
+            long lineTotal = 0L;
+            for (PurchaseOrderUnit u : lineUnits) {
+                lineTotal += u.getAmountDueVnd();
+            }
+            int versionNo = line.getProductType() == ProductType.BUNDLE
+                    ? Objects.requireNonNullElse(line.getBundleVersionNo(), 0)
+                    : Objects.requireNonNullElse(line.getExamVersionNo(), 0);
+            lineViews.add(new OrderLineView(
+                    line.getId(),
+                    line.getPosition(),
+                    line.getProductType(),
+                    line.getProductCode(),
+                    line.getProductName(),
+                    versionNo,
+                    line.getQuantity(),
+                    line.getAttemptsPerUnit(),
+                    GrantBenefits.fromSource(line.getBenefits()).toMap(),
+                    line.getOptionCodes(),
+                    groups,
+                    returnedByLine.getOrDefault(line.getId(), 0),
+                    lineTotal,
+                    legacy.itemsByLineId().getOrDefault(line.getId(), List.of())));
+        }
+
         List<OrderPaymentView> payments = paymentRepository.findByOrderIdOrderByCreatedAtDesc(order.getId()).stream()
                 .map(p -> new OrderPaymentView(
                         p.getId(),
@@ -959,24 +1063,24 @@ public class OrderService {
                 order.getUserId(),
                 order.getBuyerUsername(),
                 order.getBuyerFullName(),
-                order.getProductType(),
-                order.getExamId(),
-                order.getExamVersionNo(),
-                order.getBundleId(),
-                order.getBundleVersionNo(),
-                order.getOptionCodes(),
-                order.getProductCode(),
-                order.getProductName(),
-                order.getListPriceVnd(),
-                order.getPromotionId(),
-                order.getPromotionDiscountVnd(),
+                legacy.productType(),
+                legacy.examId(),
+                legacy.examVersionNo(),
+                legacy.bundleId(),
+                legacy.bundleVersionNo(),
+                legacy.optionCodes(),
+                legacy.productCode(),
+                legacy.productName(),
+                legacy.listPriceVnd(),
+                legacy.promotionId(),
+                legacy.promotionDiscountVnd(),
                 order.getVoucherId(),
                 order.getVoucherCode(),
                 order.getVoucherDiscountVnd(),
                 order.getDiscountApplied(),
                 order.getAmountDueVnd(),
-                order.getAttemptsGranted(),
-                GrantBenefits.fromSource(order.getBenefits()).toMap(),
+                legacy.attemptsGranted(),
+                legacy.benefits(),
                 order.getPaymentMethod(),
                 order.getState(),
                 order.getReplacedByOrderId(),
@@ -986,40 +1090,69 @@ public class OrderService {
                 order.getFulfilledAt(),
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
-                items,
+                legacy.items(),
                 payments,
-                history);
+                history,
+                List.copyOf(lineViews));
     }
 
-    private static OrderSummary toSummary(PurchaseOrder order) {
+    private static List<OrderLineUnitGroupView> buildUnitGroups(List<PurchaseOrderUnit> units) {
+        if (units == null || units.isEmpty()) {
+            return List.of();
+        }
+        Map<UnitGroupKey, Integer> counts = new LinkedHashMap<>();
+        for (PurchaseOrderUnit unit : units) {
+            UnitGroupKey key = new UnitGroupKey(
+                    unit.getListPriceVnd(),
+                    unit.getPromotionDiscountVnd(),
+                    unit.getVoucherDiscountVnd(),
+                    unit.getAmountDueVnd());
+            counts.merge(key, 1, Integer::sum);
+        }
+        List<OrderLineUnitGroupView> groups = new ArrayList<>(counts.size());
+        for (Map.Entry<UnitGroupKey, Integer> entry : counts.entrySet()) {
+            UnitGroupKey k = entry.getKey();
+            groups.add(new OrderLineUnitGroupView(
+                    entry.getValue(),
+                    k.listPriceVnd(),
+                    k.promotionDiscountVnd(),
+                    k.voucherDiscountVnd(),
+                    k.amountDueVnd()));
+        }
+        return List.copyOf(groups);
+    }
+
+    private static OrderSummary toSummary(
+            PurchaseOrder order,
+            List<PurchaseOrderLine> lines,
+            List<PurchaseOrderUnit> units,
+            List<PurchaseOrderItem> items) {
+        LegacyOrderFields legacy = LegacyOrderFields.of(order, lines, units, items);
         return new OrderSummary(
                 order.getId(),
                 order.getCode(),
-                order.getProductType(),
-                order.getExamId(),
-                order.getBundleId(),
-                order.getProductCode(),
-                order.getProductName(),
-                order.getListPriceVnd(),
-                order.getPromotionDiscountVnd(),
+                legacy.productType(),
+                legacy.examId(),
+                legacy.bundleId(),
+                legacy.productCode(),
+                legacy.productName(),
+                legacy.listPriceVnd(),
+                legacy.promotionDiscountVnd(),
                 order.getVoucherDiscountVnd(),
                 order.getDiscountApplied(),
                 order.getAmountDueVnd(),
-                order.getAttemptsGranted(),
+                legacy.attemptsGranted(),
                 order.getPaymentMethod(),
                 order.getState(),
                 order.getExpiresAt(),
                 order.getPaidAt(),
                 order.getFulfilledAt(),
-                order.getCreatedAt());
+                order.getCreatedAt(),
+                legacy.lineCount());
     }
 
     private static String normalizeOrderCode(String raw) {
         return raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
-    }
-
-    private static String normalizeUpper(String raw) {
-        return raw == null ? null : raw.trim().toUpperCase(Locale.ROOT);
     }
 
     private static String trimToNull(String raw) {
@@ -1042,12 +1175,21 @@ public class OrderService {
         return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
     }
 
-    private record DiscountSnapshot(
-            UUID promotionId,
+    private record ResolvedCartLine(int position, StoredProduct stored, int quantity) {
+    }
+
+    private record PreparedLine(
+            PurchaseOrderLine line,
+            List<PurchaseOrderUnit> units,
+            List<PurchaseOrderItem> items,
+            UUID firstPromotionId) {
+    }
+
+    private record UnitGroupKey(
+            long listPriceVnd,
             long promotionDiscountVnd,
-            UUID voucherId,
-            String voucherCode,
-            long voucherDiscountVnd) {
+            long voucherDiscountVnd,
+            long amountDueVnd) {
     }
 
     private record ProductDetailSnapshot(
@@ -1062,34 +1204,31 @@ public class OrderService {
     }
 
     private static final class AutoPromotionStaleException extends RuntimeException {
-        private final String productCode;
+        private final List<CartLineRequest> lines;
         private final String voucherCode;
 
-        private AutoPromotionStaleException(String productCode, String voucherCode, Throwable cause) {
+        private AutoPromotionStaleException(List<CartLineRequest> lines, String voucherCode, Throwable cause) {
             super(cause);
-            this.productCode = productCode;
+            this.lines = lines;
             this.voucherCode = voucherCode;
         }
     }
 
     public record CreateOrderRequest(
-            @NotBlank(message = "{validation.order.code.notBlank}")
-            @Size(max = 100, message = "{validation.order.code.size}")
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            String code,
+            List<CartLineRequest> lines,
             @Size(max = 100, message = "{validation.order.voucherCode.size}")
             String voucherCode,
-            @NotNull(message = "{validation.order.expectedAccountId.notNull}")
+            @NotBlank(message = "{validation.order.quoteFingerprint.notBlank}")
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            UUID expectedAccountId,
-            @NotNull(message = "{validation.order.expectedVersionNo.notNull}")
-            @Min(value = 1, message = "{validation.order.expectedVersionNo.min}")
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            Integer expectedVersionNo,
+            String quoteFingerprint,
             @NotNull(message = "{validation.order.expectedAmountDue.notNull}")
             @Min(value = 0, message = "{validation.order.expectedAmountDue.min}")
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            Long expectedAmountDue) {
+            Long expectedAmountDue,
+            @NotNull(message = "{validation.order.expectedAccountId.notNull}")
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            UUID expectedAccountId) {
     }
 
     public record CreateOrderResponse(
@@ -1126,7 +1265,8 @@ public class OrderService {
             Instant expiresAt,
             Instant paidAt,
             Instant fulfilledAt,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt) {
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
+            Integer lineCount) {
     }
 
     public record OrderDetail(
@@ -1164,7 +1304,33 @@ public class OrderService {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OrderItemView> items,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OrderPaymentView> payments,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OrderHistoryView> history) {
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OrderHistoryView> history,
+            List<OrderLineView> lines) {
+    }
+
+    public record OrderLineView(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int position,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ProductType productType,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String productCode,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String productName,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int versionNo,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int quantity,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attemptsPerUnit,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Object> benefits,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> optionCodes,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OrderLineUnitGroupView> unitGroups,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int returnedUnits,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long lineTotalVnd,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OrderItemView> items) {
+    }
+
+    public record OrderLineUnitGroupView(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int count,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long listPriceVnd,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long promotionDiscountVnd,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long voucherDiscountVnd,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long amountDueVnd) {
     }
 
     public record OrderItemView(

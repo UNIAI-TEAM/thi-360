@@ -32,6 +32,7 @@ import vn.unicom.thi360.commerce.promotion.domain.PromotionAudienceType;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionScope;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.outbox.OutboxRelay;
 import vn.unicom.thi360.shared.security.SecurityProperties;
@@ -67,30 +68,18 @@ class LateSuccessReviewIT extends AbstractIntegrationTest {
     void acceptCountsPaymentAndFulfills() throws Exception {
         var buyer = fixtures.createLearner(true, "vi");
         var exam = fixtures.insertOnSaleProduct("HSA", 200_000L, 3);
-        var order = fixtures.insertStubOrder(
-                buyer, exam, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
-                200_000L, Instant.now().plusSeconds(900), null);
-        var p1 = fixtures.insertStubPayment(order, 1, 200_000L, PaymentState.CREATED);
 
-        // Chuyển p1 sang FAILED rồi nhận IPN 00/00 -> Ca C (PENDING).
-        callIpn(p1.txnRef(), 200_000L, "24", "02", "0");
-        callIpn(p1.txnRef(), 200_000L, "00", "00", "90071001");
-        assertThat(jdbc.queryForList("select payment_id from commerce.purchase_grant_clock where order_id=?",UUID.class,order.id())).isEmpty();
-
-        // Cũng kiểm tra ACCEPT trên đơn CANCELLED có voucher bị trả lại (reclaim voucher + không đặt needs_review).
+        // Kiểm tra ACCEPT trên đơn CANCELLED có voucher bị trả lại (reclaim voucher + không đặt needs_review).
         var voucher = fixtures.createVoucher(
                 "LSACC", DiscountType.AMOUNT, 50_000L, null, 5, 2, true,
                 PromotionScope.ALL, PromotionAudienceType.ALL);
+        String cancelOrderBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), exam.code(), voucher.getCode(), 150_000L));
         String createRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "ls-cancel-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", exam.code(),
-                                "voucherCode", voucher.getCode(),
-                                "expectedAccountId", buyer.id(),
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 150_000L))))
+                        .content(cancelOrderBody))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         var cancelNode = mapper.readTree(createRaw).path("order");
@@ -105,6 +94,16 @@ class LateSuccessReviewIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
         callIpn(cancelTxnRef, 150_000L, "24", "02", "0");
         callIpn(cancelTxnRef, 150_000L, "00", "00", "90071002");
+
+        // Đơn PENDING_PAYMENT có p1 chuyển sang FAILED rồi nhận IPN 00/00 -> Ca C (PENDING).
+        var order = fixtures.insertStubOrder(
+                buyer, exam, OrderState.PENDING_PAYMENT, PaymentMethod.VNPAY,
+                200_000L, Instant.now().plusSeconds(900), null);
+        var p1 = fixtures.insertStubPayment(order, 1, 200_000L, PaymentState.CREATED);
+
+        callIpn(p1.txnRef(), 200_000L, "24", "02", "0");
+        callIpn(p1.txnRef(), 200_000L, "00", "00", "90071001");
+        assertThat(jdbc.queryForList("select payment_id from commerce.purchase_grant_clock where order_id=?",UUID.class,order.id())).isEmpty();
 
         UUID adminId = UUID.randomUUID();
         mockMvc.perform(post("/api/v1/admin/orders/" + order.code() + "/payments/" + p1.id() + "/late-success")

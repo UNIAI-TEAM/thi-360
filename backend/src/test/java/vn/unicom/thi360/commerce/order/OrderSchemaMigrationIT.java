@@ -52,7 +52,7 @@ class OrderSchemaMigrationIT extends AbstractIntegrationTest {
 
         try {
             insertOrder(jdbc, order1, "DHM1" + shortToken(), userId, examId, productCode, "PENDING_PAYMENT");
-            // Đơn thứ hai PENDING_PAYMENT cùng (user_id, product_code) phải bị uq_purchase_order_pending_user_product từ chối.
+            // Đơn thứ hai PENDING_PAYMENT cùng user_id phải bị uq_purchase_order_pending_user từ chối.
             assertThatThrownBy(() ->
                     insertOrder(jdbc, order2, "DHM2" + shortToken(), userId, examId, productCode, "PENDING_PAYMENT"))
                     .isInstanceOf(DataIntegrityViolationException.class);

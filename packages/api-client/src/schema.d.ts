@@ -8687,13 +8687,12 @@ export interface components {
             units: number;
         };
         CreateOrderRequest: {
-            code: string;
             /** Format: uuid */
             expectedAccountId: string;
             /** Format: int64 */
             expectedAmountDue: number;
-            /** Format: int32 */
-            expectedVersionNo: number;
+            lines: components["schemas"]["CartLineRequest"][];
+            quoteFingerprint: string;
             voucherCode?: string;
         };
         CreateOrderResponse: {
@@ -8725,6 +8724,11 @@ export interface components {
             kind: "AUTO" | "VOUCHER";
             /** Format: int64 */
             maxDiscountVnd?: number;
+            /**
+             * Format: int64
+             * @description Đơn tối thiểu áp dụng cho VOUCHER (>= 1.000 đ); không gửi với AUTO
+             */
+            minEligibleSubtotalVnd?: number;
             name: string;
             /** Format: int32 */
             perUserLimit?: number;
@@ -11977,6 +11981,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             items: components["schemas"]["OrderItemView"][];
+            lines?: components["schemas"]["OrderLineView"][];
             /** Format: int64 */
             listPriceVnd: number;
             optionCodes: string[];
@@ -12036,6 +12041,44 @@ export interface components {
             /** Format: int32 */
             position: number;
         };
+        OrderLineUnitGroupView: {
+            /** Format: int64 */
+            amountDueVnd: number;
+            /** Format: int32 */
+            count: number;
+            /** Format: int64 */
+            listPriceVnd: number;
+            /** Format: int64 */
+            promotionDiscountVnd: number;
+            /** Format: int64 */
+            voucherDiscountVnd: number;
+        };
+        OrderLineView: {
+            /** Format: int32 */
+            attemptsPerUnit: number;
+            benefits: {
+                [key: string]: Record<string, never>;
+            };
+            /** Format: uuid */
+            id: string;
+            items: components["schemas"]["OrderItemView"][];
+            /** Format: int64 */
+            lineTotalVnd: number;
+            optionCodes: string[];
+            /** Format: int32 */
+            position: number;
+            productCode: string;
+            productName: string;
+            /** @enum {string} */
+            productType: "EXAM" | "BUNDLE";
+            /** Format: int32 */
+            quantity: number;
+            /** Format: int32 */
+            returnedUnits: number;
+            unitGroups: components["schemas"]["OrderLineUnitGroupView"][];
+            /** Format: int32 */
+            versionNo: number;
+        };
         OrderPaymentView: {
             /** Format: int64 */
             amountVnd: number;
@@ -12059,7 +12102,7 @@ export interface components {
             code: string;
             fieldErrors: components["schemas"]["FieldError"][];
             message: string;
-            quote: components["schemas"]["PriceQuote"];
+            quote: components["schemas"]["CartQuote"];
             traceId?: string;
         };
         OrderReceiptDay: {
@@ -12095,6 +12138,8 @@ export interface components {
             fulfilledAt?: string;
             /** Format: uuid */
             id: string;
+            /** Format: int32 */
+            lineCount?: number;
             /** Format: int64 */
             listPriceVnd: number;
             /** Format: date-time */
@@ -13944,6 +13989,8 @@ export interface components {
             kind: "AUTO" | "VOUCHER";
             /** Format: int64 */
             maxDiscountVnd?: number;
+            /** Format: int64 */
+            minEligibleSubtotalVnd?: number;
             name: string;
             /** Format: int32 */
             overLimitCount: number;
@@ -14046,6 +14093,8 @@ export interface components {
             kind: "AUTO" | "VOUCHER";
             /** Format: int64 */
             maxDiscountVnd?: number;
+            /** Format: int64 */
+            minEligibleSubtotalVnd?: number;
             name: string;
             /** Format: int32 */
             overLimitCount: number;
@@ -16086,6 +16135,7 @@ export interface components {
             bundleIds?: string[];
             clearDescription?: boolean;
             clearMaxDiscountVnd?: boolean;
+            clearMinEligibleSubtotalVnd?: boolean;
             clearPerUserLimit?: boolean;
             clearTotalLimit?: boolean;
             code?: string;
@@ -16105,6 +16155,8 @@ export interface components {
             kind?: "AUTO" | "VOUCHER";
             /** Format: int64 */
             maxDiscountVnd?: number;
+            /** Format: int64 */
+            minEligibleSubtotalVnd?: number;
             name?: string;
             /** Format: int32 */
             perUserLimit?: number;
@@ -35325,7 +35377,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED hoặc REFUND_ACTIVE_EXISTS */
+            /** @description REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED, REFUND_ACTIVE_EXISTS, ORDER_NOT_FULFILLED, REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_AMOUNT_EXCEEDED hoặc IDEMPOTENCY_KEY_REUSED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35728,7 +35780,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Conflict */
+            /** @description REFUND_CLAIM_NOT_VERIFIED, REFUND_DECISION_MISMATCH, REFUND_RECONCILIATION_REQUIRED, REFUND_BLOCKED_BY_LINE_RETURN, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_PREVIOUS_DECISION_REQUIRED hoặc REFUND_PREVIOUS_DECISION_UNSETTLED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35865,7 +35917,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiError"];
                 };
             };
-            /** @description REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_MANUAL_REQUIRES_FAILED_API hoặc IDEMPOTENCY_KEY_REUSED */
+            /** @description REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_DECISION_CLOSED, REFUND_BLOCKED_BY_LINE_RETURN, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_MANUAL_REQUIRES_FAILED_API hoặc IDEMPOTENCY_KEY_REUSED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -59100,7 +59152,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreateOrderResponse"];
                 };
             };
-            /** @description IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED */
+            /** @description CART_INVALID, IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED */
             400: {
                 headers: {
                     [name: string]: unknown;

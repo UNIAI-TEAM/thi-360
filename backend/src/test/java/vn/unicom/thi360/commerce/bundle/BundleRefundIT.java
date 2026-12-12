@@ -40,6 +40,7 @@ import vn.unicom.thi360.commerce.refund.domain.RefundKind;
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures.LearnerAccount;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.exam.spi.PublishedExamPort;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.api.ConflictException;
@@ -289,11 +290,8 @@ class BundleRefundIT extends AbstractIntegrationTest {
     }
 
     private JsonNode createAndPayBundleOrder(LearnerAccount learner) throws Exception {
-        String body = mapper.writeValueAsString(Map.of(
-                "code", BUNDLE_CODE,
-                "expectedAccountId", learner.id(),
-                "expectedVersionNo", 1,
-                "expectedAmountDue", 99_000L));
+        String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.plainSingle(
+                BUNDLE_CODE, 1, 99_000L, learner.id()));
         JsonNode created = mapper.readTree(mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(learner))
                         .header("Idempotency-Key", UUID.randomUUID().toString())

@@ -61,7 +61,7 @@ public class OrderController {
     @Operation(operationId = "createMyOrder", summary = "Tạo đơn mua bài thi (hoặc dùng lại/thay thế đơn chờ)")
     @ApiResponse(responseCode = "201", description = "Tạo đơn hoặc dùng lại đơn chờ thành công",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = CreateOrderResponse.class)))
-    @ApiResponse(responseCode = "400", description = "IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED")
+    @ApiResponse(responseCode = "400", description = "CART_INVALID, IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED")
     @ApiResponse(responseCode = "409", description = "ACCOUNT_CHANGED, IDEMPOTENCY_KEY_REUSED, PRICE_CHANGED hoặc PRODUCT_UNAVAILABLE")
     @ApiResponse(responseCode = "410", description = "PRODUCT_DISCONTINUED")
     @ApiResponse(responseCode = "422", description = "Lỗi voucher: VOUCHER_*")

@@ -9,7 +9,7 @@ import { ProductCard } from "./product-card";
 import type { AccessView } from "./exam-access";
 
 const PRODUCT = { code: "HSA-FULL-01", versionNo: 3, price: 199000 };
-const CHECKOUT = "/checkout/HSA-FULL-01?v=3&p=199000";
+const CHECKOUT = "/checkout/HSA-FULL-01";
 
 function renderAction(
   view: AccessView,
@@ -29,12 +29,14 @@ function renderAction(
 const ready = (overrides: Parameters<typeof accessRow>[0]): AccessView => ({ kind: "ready", row: accessRow(overrides) });
 
 describe("AccessAction · bảng nút TM 11.3", () => {
-  it("khách: Mua bài thi dẫn tới /login kèm callbackUrl là đường dẫn xác nhận mua, còn v và p", () => {
+  it("khách: Mua bài thi dẫn tới /login kèm callbackUrl là /checkout/<code> không có v, p (AC-9)", () => {
     renderAction({ kind: "guest" });
 
     const href = screen.getByRole("link", { name: "Mua bài thi" }).getAttribute("href")!;
     expect(href).toBe(`/login?callbackUrl=${encodeURIComponent(CHECKOUT)}`);
-    expect(new URL(href, "http://x").searchParams.get("callbackUrl")).toBe(CHECKOUT);
+    const callbackUrl = new URL(href, "http://x").searchParams.get("callbackUrl")!;
+    expect(callbackUrl).toBe(CHECKOUT);
+    expect(callbackUrl).not.toContain("?");
   });
 
   it("đang tải quyền: giữ chỗ cố định, chưa có nút Mua (AC-5)", () => {
@@ -62,7 +64,7 @@ describe("AccessAction · bảng nút TM 11.3", () => {
     expect(screen.getByText(/không có nút mua hay vào bài thi/)).toBeInTheDocument();
   });
 
-  it("NONE: Mua bài thi tới /checkout/<code>?v=&p=", () => {
+  it("NONE: Mua bài thi tới /checkout/<code> không có v, p (AC-9)", () => {
     renderAction(ready({ state: "NONE" }));
 
     expect(screen.getByRole("link", { name: "Mua bài thi" })).toHaveAttribute("href", CHECKOUT);

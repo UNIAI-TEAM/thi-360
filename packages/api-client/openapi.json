@@ -7672,11 +7672,6 @@
       },
       "CreateOrderRequest" : {
         "properties" : {
-          "code" : {
-            "maxLength" : 100,
-            "minLength" : 0,
-            "type" : "string"
-          },
           "expectedAccountId" : {
             "format" : "uuid",
             "type" : "string"
@@ -7686,10 +7681,14 @@
             "minimum" : 0,
             "type" : "integer"
           },
-          "expectedVersionNo" : {
-            "format" : "int32",
-            "minimum" : 1,
-            "type" : "integer"
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CartLineRequest"
+            },
+            "type" : "array"
+          },
+          "quoteFingerprint" : {
+            "type" : "string"
           },
           "voucherCode" : {
             "maxLength" : 100,
@@ -7697,7 +7696,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "code", "expectedAccountId", "expectedAmountDue", "expectedVersionNo" ],
+        "required" : [ "expectedAccountId", "expectedAmountDue", "lines", "quoteFingerprint" ],
         "type" : "object"
       },
       "CreateOrderResponse" : {
@@ -7788,6 +7787,11 @@
             "type" : "string"
           },
           "maxDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "minEligibleSubtotalVnd" : {
+            "description" : "Đơn tối thiểu áp dụng cho VOUCHER (>= 1.000 đ); không gửi với AUTO",
             "format" : "int64",
             "type" : "integer"
           },
@@ -15373,6 +15377,12 @@
             },
             "type" : "array"
           },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLineView"
+            },
+            "type" : "array"
+          },
           "listPriceVnd" : {
             "format" : "int64",
             "type" : "integer"
@@ -15519,6 +15529,100 @@
         "required" : [ "attemptsGranted", "benefits", "examCode", "examId", "examName", "examVersionNo", "id", "optionCodes", "position" ],
         "type" : "object"
       },
+      "OrderLineUnitGroupView" : {
+        "properties" : {
+          "amountDueVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "listPriceVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "promotionDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voucherDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amountDueVnd", "count", "listPriceVnd", "promotionDiscountVnd", "voucherDiscountVnd" ],
+        "type" : "object"
+      },
+      "OrderLineView" : {
+        "properties" : {
+          "attemptsPerUnit" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "benefits" : {
+            "additionalProperties" : {
+              "type" : "object"
+            },
+            "type" : "object"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderItemView"
+            },
+            "type" : "array"
+          },
+          "lineTotalVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "optionCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "productCode" : {
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "productType" : {
+            "enum" : [ "EXAM", "BUNDLE" ],
+            "type" : "string"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "returnedUnits" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "unitGroups" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLineUnitGroupView"
+            },
+            "type" : "array"
+          },
+          "versionNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "attemptsPerUnit", "benefits", "id", "items", "lineTotalVnd", "optionCodes", "position", "productCode", "productName", "productType", "quantity", "returnedUnits", "unitGroups", "versionNo" ],
+        "type" : "object"
+      },
       "OrderPaymentView" : {
         "properties" : {
           "amountVnd" : {
@@ -15581,7 +15685,7 @@
             "type" : "string"
           },
           "quote" : {
-            "$ref" : "#/components/schemas/PriceQuote"
+            "$ref" : "#/components/schemas/CartQuote"
           },
           "traceId" : {
             "type" : "string"
@@ -15661,6 +15765,10 @@
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "listPriceVnd" : {
             "format" : "int64",
@@ -19316,6 +19424,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "minEligibleSubtotalVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "name" : {
             "type" : "string"
           },
@@ -19547,6 +19659,10 @@
             "type" : "string"
           },
           "maxDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "minEligibleSubtotalVnd" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -24125,6 +24241,9 @@
           "clearMaxDiscountVnd" : {
             "type" : "boolean"
           },
+          "clearMinEligibleSubtotalVnd" : {
+            "type" : "boolean"
+          },
           "clearPerUserLimit" : {
             "type" : "boolean"
           },
@@ -24175,6 +24294,10 @@
             "type" : "string"
           },
           "maxDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "minEligibleSubtotalVnd" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -47482,7 +47605,7 @@
                 }
               }
             },
-            "description" : "REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED hoặc REFUND_ACTIVE_EXISTS"
+            "description" : "REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED, REFUND_ACTIVE_EXISTS, ORDER_NOT_FULFILLED, REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_AMOUNT_EXCEEDED hoặc IDEMPOTENCY_KEY_REUSED"
           },
           "412" : {
             "content" : {
@@ -47971,7 +48094,7 @@
                 }
               }
             },
-            "description" : "Conflict"
+            "description" : "REFUND_CLAIM_NOT_VERIFIED, REFUND_DECISION_MISMATCH, REFUND_RECONCILIATION_REQUIRED, REFUND_BLOCKED_BY_LINE_RETURN, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_PREVIOUS_DECISION_REQUIRED hoặc REFUND_PREVIOUS_DECISION_UNSETTLED"
           },
           "412" : {
             "content" : {
@@ -48142,7 +48265,7 @@
                 }
               }
             },
-            "description" : "REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_MANUAL_REQUIRES_FAILED_API hoặc IDEMPOTENCY_KEY_REUSED"
+            "description" : "REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_DECISION_CLOSED, REFUND_BLOCKED_BY_LINE_RETURN, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_MANUAL_REQUIRES_FAILED_API hoặc IDEMPOTENCY_KEY_REUSED"
           },
           "412" : {
             "content" : {
@@ -75724,7 +75847,7 @@
                 }
               }
             },
-            "description" : "IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED"
+            "description" : "CART_INVALID, IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED"
           },
           "401" : {
             "content" : {

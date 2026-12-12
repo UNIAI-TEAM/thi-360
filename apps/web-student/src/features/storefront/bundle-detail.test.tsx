@@ -171,7 +171,7 @@ describe("BundleDetailView (AC-3, AC-4, AC-11, AC-12, AC-17, A7.7)", () => {
     const buyLink = await within(aside).findByRole("link", { name: "Mua bộ đề" });
     expect(buyLink).toHaveAttribute(
       "href",
-      `/login?callbackUrl=${encodeURIComponent("/checkout/BO-SP2E-001?v=2&p=299000")}`,
+      `/login?callbackUrl=${encodeURIComponent("/checkout/BO-SP2E-001")}`,
     );
     const registerLink = within(aside).getByRole("link", { name: "Đăng ký" });
     expect(registerLink).toHaveClass("focus-visible:ring-primary-text", "pointer-coarse:after:-inset-x-2");
@@ -223,7 +223,7 @@ describe("BundleDetailView (AC-3, AC-4, AC-11, AC-12, AC-17, A7.7)", () => {
     renderWithProviders(<BundleDetailView product={BUNDLE_DETAIL} />);
 
     const buyLink = await screen.findByRole("link", { name: "Mua bộ đề" });
-    expect(buyLink).toHaveAttribute("href", "/checkout/BO-SP2E-001?v=2&p=299000");
+    expect(buyLink).toHaveAttribute("href", "/checkout/BO-SP2E-001");
 
     const notice = await screen.findByText(/Bạn đã có 2 lượt bài/);
     expect(notice).toHaveTextContent("Bạn đã có 2 lượt bài SP2E Toán – Đề luyện số 1; mua bộ sẽ cộng thêm lượt");

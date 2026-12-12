@@ -60,6 +60,7 @@ import vn.unicom.thi360.commerce.entitlement.application.GrantOrderCommand;
 import vn.unicom.thi360.commerce.entitlement.application.GrantOrderResult;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.exam.ExamListingFixture;
 import vn.unicom.thi360.exam.domain.BlockMatrix;
 import vn.unicom.thi360.exam.domain.ExamPart;
@@ -215,15 +216,13 @@ class MeApiIdorIT extends AbstractIntegrationTest {
                 .getContentAsString(StandardCharsets.UTF_8);
         JsonNode productNode = objectMapper.readTree(productRaw);
 
+        String alicePendingBody = OrderRequestBodies.toJson(objectMapper, OrderRequestBodies.quotedSingle(
+                mockMvc, objectMapper, asStudent(alice), alice.id(), pendingExamCode, productNode.path("price").asLong()));
         String alicePendingRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(asStudent(alice))
                         .header("Idempotency-Key", "idor-pend-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "code", pendingExamCode,
-                                "expectedAccountId", alice.id(),
-                                "expectedVersionNo", productNode.path("versionNo").asInt(),
-                                "expectedAmountDue", productNode.path("price").asLong()))))
+                        .content(alicePendingBody))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse()

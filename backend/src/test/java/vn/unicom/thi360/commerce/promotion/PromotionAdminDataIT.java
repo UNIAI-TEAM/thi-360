@@ -114,7 +114,7 @@ class PromotionAdminDataIT extends PromotionIntegrationTest {
         Instant now = Instant.now();
         promotionRepository.saveAndFlush(Promotion.auto(
                 promoId, "Cap Warning Auto " + tag, null, DiscountType.AMOUNT, 7_000L, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null,
                 PromotionScope.EXAM, PromotionStatus.ACTIVE, now, null, null));
         scopeItemRepository.saveAndFlush(PromotionScopeItem.forExam(Ids.newId(), promoId, flooredExam));
         scopeItemRepository.saveAndFlush(PromotionScopeItem.forExam(Ids.newId(), promoId, safeExam));
@@ -147,7 +147,7 @@ class PromotionAdminDataIT extends PromotionIntegrationTest {
         UUID voucherId = trackPromotion(Ids.newId());
         promotionRepository.saveAndFlush(Promotion.voucher(
                 voucherId, "Voucher No Cap Warning " + tag, null, "CAPV" + tag,
-                DiscountType.AMOUNT, 7_000L, null,
+                DiscountType.AMOUNT, 7_000L, null, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null, false,
                 PromotionScope.EXAM, PromotionAudienceType.ALL, PromotionStatus.ACTIVE, now, null, null));
         scopeItemRepository.saveAndFlush(PromotionScopeItem.forExam(Ids.newId(), voucherId, flooredExam));
@@ -179,7 +179,7 @@ class PromotionAdminDataIT extends PromotionIntegrationTest {
         Instant now = Instant.now();
         promotionRepository.saveAndFlush(Promotion.auto(
                 promoId, "Free Auto " + tag, null, DiscountType.PERCENT, 100L, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null,
                 PromotionScope.EXAM, PromotionStatus.ACTIVE, now, null, null));
         scopeItemRepository.saveAndFlush(PromotionScopeItem.forExam(Ids.newId(), promoId, freeExam));
 
@@ -196,7 +196,7 @@ class PromotionAdminDataIT extends PromotionIntegrationTest {
         Instant now = Instant.now();
         promotionRepository.saveAndFlush(Promotion.auto(
                 promoId, "NoFloor Auto " + tag, null, DiscountType.AMOUNT, 7_000L, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null,
                 PromotionScope.EXAM, PromotionStatus.ACTIVE, now, null, null));
         scopeItemRepository.saveAndFlush(PromotionScopeItem.forExam(Ids.newId(), promoId, examA));
 
@@ -420,15 +420,15 @@ class PromotionAdminDataIT extends PromotionIntegrationTest {
         UUID promoId = trackPromotion(Ids.newId());
         promotionRepository.saveAndFlush(Promotion.voucher(
                 promoId, "Exact Now Boundary", null, "EXN" + shortToken(),
-                DiscountType.AMOUNT, 10_000L, null,
+                DiscountType.AMOUNT, 10_000L, null, null,
                 fixedNow.minus(1, ChronoUnit.HOURS), fixedNow.plus(1, ChronoUnit.DAYS),
                 10, null, false, PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE,
                 fixedNow.minus(1, ChronoUnit.HOURS), null, null));
         jdbc.update("UPDATE commerce.promotion SET used_count = 1 WHERE id = ?", promoId);
 
         UpdatePromotionRequest reqAtExactNow = new UpdatePromotionRequest(
-                1L, null, null, null, null, null, null, null, null, null, null,
-                fixedNow, null, null, null, null, null, null, null, null, null, null, null, null);
+                1L, null, null, null, null, null, null, null, null, null, null, null, null,
+                fixedNow, null, null, null, null, null, null, null, null, null, null, null, null, null);
         assertThat(org.assertj.core.api.Assertions.catchThrowable(() ->
                 transactionTemplate.executeWithoutResult(status -> fixedClockService.updatePromotion(promoId, reqAtExactNow))))
                 .isInstanceOf(BusinessRuleException.class)
