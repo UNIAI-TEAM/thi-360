@@ -40,7 +40,7 @@ class LineReturnGatewayIT extends LineReturnBaseIT {
 
         assertThat(grantAttemptsRevoked(dt11.lineAId(), dt11.examA().examId())).isEqualTo(2);
 
-        doReturn(queryDrResult(true, "00", "05", dt11.payment().txnRef(), 80_000L, "90081001"))
+        doReturn(queryDrResult(true, "00", "05", dt11.payment().txnRef(), 80_000L, dt11.txnNo()))
                 .when(vnpayGateway).queryDr(any());
         mockMvc.perform(post("/api/v1/admin/refunds/{id}/query", refundId)
                         .with(admin).header(HttpHeaders.ORIGIN, adminOrigin()))
@@ -59,7 +59,7 @@ class LineReturnGatewayIT extends LineReturnBaseIT {
         Dt11Order dt11 = createFulfilledDt11Order();
         var admin = asUser(UUID.randomUUID(), "ops-admin", Permissions.ORDER_REFUND, Permissions.ORDER_VIEW);
 
-        doReturn(refundResult(true, "91", "09", dt11.payment().txnRef(), 80_000L, "90081001", "03"))
+        doReturn(refundResult(true, "91", "09", dt11.payment().txnRef(), 80_000L, dt11.txnNo(), "03"))
                 .when(vnpayGateway).refund(any());
         String raw = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
                         dt11.order().code(), dt11.lineAId())
@@ -107,7 +107,7 @@ class LineReturnGatewayIT extends LineReturnBaseIT {
         Dt11Order dt11 = createFulfilledDt11Order();
         var admin = asUser(UUID.randomUUID(), "ops-admin", Permissions.ORDER_REFUND, Permissions.ORDER_VIEW);
 
-        doReturn(refundResult(true, "91", "09", dt11.payment().txnRef(), 80_000L, "90081001", "03"))
+        doReturn(refundResult(true, "91", "09", dt11.payment().txnRef(), 80_000L, dt11.txnNo(), "03"))
                 .when(vnpayGateway).refund(any());
         String raw = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
                         dt11.order().code(), dt11.lineAId())
@@ -163,7 +163,7 @@ class LineReturnGatewayIT extends LineReturnBaseIT {
                 .andExpect(jsonPath("$.code").value("REFUND_DECISION_CLOSED"));
 
         // A2 đã giải phóng -> có thể tạo yêu cầu trả lại A2 lần mới thành công.
-        doReturn(refundResult(true, "00", "05", dt11.payment().txnRef(), 80_000L, "90081001", "03"))
+        doReturn(refundResult(true, "00", "05", dt11.payment().txnRef(), 80_000L, dt11.txnNo(), "03"))
                 .when(vnpayGateway).refund(any());
         mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
                         dt11.order().code(), dt11.lineAId())

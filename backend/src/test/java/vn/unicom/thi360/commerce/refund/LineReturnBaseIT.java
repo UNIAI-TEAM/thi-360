@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.Mockito;
@@ -42,6 +43,8 @@ import vn.unicom.thi360.shared.outbox.OutboxRelay;
 import vn.unicom.thi360.shared.security.SecurityProperties;
 
 abstract class LineReturnBaseIT extends AbstractIntegrationTest {
+
+    private static final AtomicLong TXN_NO_SEQ = new AtomicLong(90081000L);
 
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected ObjectMapper mapper;
@@ -87,6 +90,7 @@ abstract class LineReturnBaseIT extends AbstractIntegrationTest {
             StoredTestProduct examB2,
             StubOrder order,
             StubPayment payment,
+            String txnNo,
             UUID lineAId,
             UUID lineBId) {
     }
@@ -116,11 +120,12 @@ abstract class LineReturnBaseIT extends AbstractIntegrationTest {
 
         StubOrder order = fixtures.insertCartOrder(
                 buyer, OrderState.PAID, PaymentMethod.VNPAY, now, List.of(lineA, lineB));
-        StubPayment payment = insertSucceededPayment(order, 1, 460_000L, "90081001");
+        String txnNo = String.valueOf(TXN_NO_SEQ.incrementAndGet());
+        StubPayment payment = insertSucceededPayment(order, 1, 460_000L, txnNo);
         assertThat(fulfillmentService.fulfill(order.id())).isTrue();
 
         List<UUID> lineIds = fixtures.lineIdsOf(order.id());
-        return new Dt11Order(buyer, examA, examB1, examB2, order, payment, lineIds.get(0), lineIds.get(1));
+        return new Dt11Order(buyer, examA, examB1, examB2, order, payment, txnNo, lineIds.get(0), lineIds.get(1));
     }
 
     protected UUID insertPublishedBundle(UUID examKindItemId, long listPriceVnd, int attemptsPerExam) {

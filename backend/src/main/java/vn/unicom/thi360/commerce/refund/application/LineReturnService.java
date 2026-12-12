@@ -2,6 +2,7 @@ package vn.unicom.thi360.commerce.refund.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -257,7 +258,7 @@ public class LineReturnService {
             int attemptsToRestore = Math.multiplyExact(lineReturn.getUnits(), line.getAttemptsPerUnit());
             List<LineGrantChange> restored = entitlementGrantService.restoreForLine(line.getId(), attemptsToRestore);
 
-            lineReturn.markAttemptsRestored(actor.id(), trimmedReason, clock.instant());
+            lineReturn.markAttemptsRestored(actor.id(), trimmedReason, clock.instant().truncatedTo(ChronoUnit.MICROS));
             lineReturnRepository.saveAndFlush(lineReturn);
             recordGrantRestoredAudits(order.getId(), lineReturn.getId(), restored);
 
@@ -347,7 +348,7 @@ public class LineReturnService {
         int attemptsPerExam = Math.multiplyExact(request.units(), line.getAttemptsPerUnit());
         entitlementGrantService.revokeForLine(line.getId(), attemptsPerExam);
 
-        Instant now = clock.instant();
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         UUID returnId = Ids.newId();
         List<Integer> ordinals = selectedUnits.stream().map(PurchaseOrderUnit::getOrdinal).toList();
 

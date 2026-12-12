@@ -130,7 +130,7 @@ class LineReturnMixedIT extends LineReturnBaseIT {
 
         // --- ĐT 48a: X WAITING_MANUAL chặn duyệt decision khác -> hoàn tay X -> duyệt 46k chỉ phân về A1 và B1 ---
         Dt11Order dt48a = createFulfilledDt11Order();
-        doReturn(refundResult(true, "91", "09", dt48a.payment().txnRef(), 80_000L, "90081001", "03"))
+        doReturn(refundResult(true, "91", "09", dt48a.payment().txnRef(), 80_000L, dt48a.txnNo(), "03"))
                 .when(vnpayGateway).refund(any());
         String xRaw = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
                         dt48a.order().code(), dt48a.lineAId())
@@ -176,7 +176,7 @@ class LineReturnMixedIT extends LineReturnBaseIT {
                 .andExpect(jsonPath("$.state").value("SUCCEEDED"));
 
         UUID faultDecA = claims.approve(dt48a.order().code(), dt48a.payment().id(), faultDocA, 46_000L, xDecId, admin);
-        doReturn(refundResult(true, "00", "05", dt48a.payment().txnRef(), 46_000L, "90081001", "03"))
+        doReturn(refundResult(true, "00", "05", dt48a.payment().txnRef(), 46_000L, dt48a.txnNo(), "03"))
                 .when(vnpayGateway).refund(any());
         String faultRefARaw = mockMvc.perform(post("/api/v1/admin/orders/{code}/payments/{paymentId}/refunds",
                         dt48a.order().code(), dt48a.payment().id())
@@ -201,7 +201,7 @@ class LineReturnMixedIT extends LineReturnBaseIT {
         // --- ĐT 48c: Decision Y lỗi hệ thống 46k bị cổng từ chối đã xác minh, chưa đóng -> chặn tạo trả lại A2 ---
         Dt11Order dt48c = createFulfilledDt11Order();
         UUID yDecId = claims.first(dt48c.order().code(), dt48c.payment().id(), 46_000L, admin);
-        doReturn(refundResult(true, "91", "09", dt48c.payment().txnRef(), 46_000L, "90081001", "03"))
+        doReturn(refundResult(true, "91", "09", dt48c.payment().txnRef(), 46_000L, dt48c.txnNo(), "03"))
                 .when(vnpayGateway).refund(any());
         mockMvc.perform(post("/api/v1/admin/orders/{code}/payments/{paymentId}/refunds",
                         dt48c.order().code(), dt48c.payment().id())
@@ -227,7 +227,7 @@ class LineReturnMixedIT extends LineReturnBaseIT {
 
         // Đóng Y -> tạo trả lại A2 thành công (80.000).
         refundDecisions.close(yDecId, adminId, "Dong decision Y da tu choi");
-        doReturn(refundResult(true, "00", "05", dt48c.payment().txnRef(), 80_000L, "90081001", "03"))
+        doReturn(refundResult(true, "00", "05", dt48c.payment().txnRef(), 80_000L, dt48c.txnNo(), "03"))
                 .when(vnpayGateway).refund(any());
         mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
                         dt48c.order().code(), dt48c.lineAId())
@@ -242,7 +242,7 @@ class LineReturnMixedIT extends LineReturnBaseIT {
         // --- ĐT 48d: X WAITING_MANUAL chặn lệnh hoàn (API và MANUAL) của decision khác có trước X ---
         Dt11Order dt48d = createFulfilledDt11Order();
         UUID zDecId = claims.first(dt48d.order().code(), dt48d.payment().id(), 46_000L, admin);
-        doReturn(refundResult(true, "91", "09", dt48d.payment().txnRef(), 46_000L, "90081001", "03"))
+        doReturn(refundResult(true, "91", "09", dt48d.payment().txnRef(), 46_000L, dt48d.txnNo(), "03"))
                 .when(vnpayGateway).refund(any());
         mockMvc.perform(post("/api/v1/admin/orders/{code}/payments/{paymentId}/refunds",
                         dt48d.order().code(), dt48d.payment().id())

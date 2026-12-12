@@ -56,7 +56,7 @@ class LineReturnPermissionIT extends LineReturnBaseIT {
                 .andExpect(jsonPath("$.maxUnits").value(2))
                 .andExpect(jsonPath("$.amountVnd").value(80_000L));
 
-        doReturn(refundResult(true, "91", "09", dt11.payment().txnRef(), 80_000L, "90081001", "03"))
+        doReturn(refundResult(true, "91", "09", dt11.payment().txnRef(), 80_000L, dt11.txnNo(), "03"))
                 .when(vnpayGateway).refund(any());
         String raw = mockMvc.perform(post("/api/v1/admin/orders/{code}/lines/{lineId}/returns",
                         dt11.order().code(), dt11.lineAId())

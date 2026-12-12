@@ -215,7 +215,7 @@ class LineReturnIT extends LineReturnBaseIT {
         var admin = asUser(UUID.randomUUID(), "ops-admin", Permissions.ORDER_REFUND, Permissions.ORDER_VIEW);
 
         // Cổng trả 94 (PROCESSING) để yêu cầu đầu chưa kết thúc.
-        doAnswer(inv -> refundResult(true, "94", "", dt11.payment().txnRef(), 80_000L, "90081001", "03"))
+        doAnswer(inv -> refundResult(true, "94", "", dt11.payment().txnRef(), 80_000L, dt11.txnNo(), "03"))
                 .when(vnpayGateway).refund(any());
 
         String idemKey = "ac4-same-" + UUID.randomUUID();

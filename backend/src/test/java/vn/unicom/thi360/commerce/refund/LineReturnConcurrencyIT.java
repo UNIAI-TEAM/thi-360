@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementGrantService;
 import vn.unicom.thi360.commerce.entitlement.application.EntitlementRowLocker;
 import vn.unicom.thi360.commerce.order.domain.OrderState;
@@ -53,11 +54,13 @@ class LineReturnConcurrencyIT extends LineReturnBaseIT {
     @BeforeEach
     void resetLocker() {
         Mockito.reset(entitlementRowLocker);
+        Mockito.reset(AopTestUtils.<EntitlementRowLocker>getUltimateTargetObject(entitlementRowLocker));
     }
 
     @AfterEach
     void cleanupLocker() {
         Mockito.reset(entitlementRowLocker);
+        Mockito.reset(AopTestUtils.<EntitlementRowLocker>getUltimateTargetObject(entitlementRowLocker));
     }
 
     /** AC-3 (ĐT 44): bắt đầu thi đề A và trả 2 đơn vị A song song khi lượt rảnh vừa đủ một việc. */
@@ -268,6 +271,7 @@ class LineReturnConcurrencyIT extends LineReturnBaseIT {
         AtomicBoolean returnBarrierTriggered = new AtomicBoolean(false);
         AtomicBoolean fulfillBarrierTriggered = new AtomicBoolean(false);
 
+        EntitlementRowLocker lockerTarget = AopTestUtils.getUltimateTargetObject(entitlementRowLocker);
         doAnswer(inv -> {
             Object res = inv.callRealMethod();
             UUID lockedId = inv.getArgument(0);
@@ -276,7 +280,7 @@ class LineReturnConcurrencyIT extends LineReturnBaseIT {
                 assertThat(fulfillEnteringFirst.await(15, TimeUnit.SECONDS)).isTrue();
             }
             return res;
-        }).when(entitlementRowLocker).lockById(any());
+        }).when(lockerTarget).lockById(any());
 
         doAnswer(inv -> {
             UUID examId = inv.getArgument(1);
@@ -285,7 +289,7 @@ class LineReturnConcurrencyIT extends LineReturnBaseIT {
                 fulfillEnteringFirst.countDown();
             }
             return inv.callRealMethod();
-        }).when(entitlementRowLocker).lockOrCreatePurchase(any(), any());
+        }).when(lockerTarget).lockOrCreatePurchase(any(), any());
 
         var admin = asUser(UUID.randomUUID(), "ops-admin", Permissions.ORDER_REFUND, Permissions.ORDER_VIEW);
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {

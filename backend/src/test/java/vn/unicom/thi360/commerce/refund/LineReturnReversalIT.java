@@ -48,7 +48,7 @@ class LineReturnReversalIT extends LineReturnBaseIT {
                 .andExpect(jsonPath("$.code").value("LINE_RETURN_NOT_RESTORABLE"));
 
         // Tra cứu trả 00/09 -> đúng một REVERSAL, REVERSED, có cờ, lượt vẫn thu hồi, số dư A2 về 80.000.
-        doReturn(queryDrResult(true, "00", "09", dt11.payment().txnRef(), 80_000L, "90081001"))
+        doReturn(queryDrResult(true, "00", "09", dt11.payment().txnRef(), 80_000L, dt11.txnNo()))
                 .when(vnpayGateway).queryDr(any());
         mockMvc.perform(post("/api/v1/admin/refunds/{id}/query", refundId)
                         .with(admin).header(HttpHeaders.ORIGIN, adminOrigin()))
