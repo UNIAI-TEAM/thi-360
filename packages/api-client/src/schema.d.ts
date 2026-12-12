@@ -35307,7 +35307,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED hoặc REFUND_ACTIVE_EXISTS */
+            /** @description REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED, REFUND_ACTIVE_EXISTS, ORDER_NOT_FULFILLED, REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_AMOUNT_EXCEEDED hoặc IDEMPOTENCY_KEY_REUSED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35710,7 +35710,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Conflict */
+            /** @description REFUND_CLAIM_NOT_VERIFIED, REFUND_DECISION_MISMATCH, REFUND_RECONCILIATION_REQUIRED, REFUND_BLOCKED_BY_LINE_RETURN, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_PREVIOUS_DECISION_REQUIRED hoặc REFUND_PREVIOUS_DECISION_UNSETTLED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35847,7 +35847,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiError"];
                 };
             };
-            /** @description REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_MANUAL_REQUIRES_FAILED_API hoặc IDEMPOTENCY_KEY_REUSED */
+            /** @description REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_DECISION_CLOSED, REFUND_BLOCKED_BY_LINE_RETURN, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_MANUAL_REQUIRES_FAILED_API hoặc IDEMPOTENCY_KEY_REUSED */
             409: {
                 headers: {
                     [name: string]: unknown;
