@@ -47,12 +47,14 @@ async function createPaidCartOrder(
   const ctx = await browser.newContext();
   try {
     await ctx.addCookies(cookies);
+    const xsrf = cookies.find((c) => c.name === "thi360_xsrf")?.value ?? "";
+    expect(xsrf, "Missing thi360_xsrf cookie for learner").toBeTruthy();
     const meRes = await ctx.request.get(`${WEB_URL}/api/v1/me`);
     expect(meRes.status(), `GET /api/v1/me: ${await meRes.text()}`).toBe(200);
     const me = (await meRes.json()) as { id: string };
 
     const quoteRes = await ctx.request.post(`${WEB_URL}/api/v1/me/cart-quote`, {
-      headers: { origin: WEB_URL },
+      headers: { origin: WEB_URL, "x-xsrf-token": xsrf },
       data: { lines },
     });
     expect(quoteRes.status(), `cart-quote: ${await quoteRes.text()}`).toBe(200);
@@ -62,7 +64,7 @@ async function createPaidCartOrder(
     };
 
     const createRes = await ctx.request.post(`${WEB_URL}/api/v1/me/orders`, {
-      headers: { origin: WEB_URL, "Idempotency-Key": crypto.randomUUID() },
+      headers: { origin: WEB_URL, "x-xsrf-token": xsrf, "Idempotency-Key": crypto.randomUUID() },
       data: {
         lines,
         quoteFingerprint: quote.quoteFingerprint,
