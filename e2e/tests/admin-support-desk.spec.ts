@@ -167,12 +167,12 @@ if(process.env.DESK_BROWSER_CASE) test("transfer removes the open ticket from th
     if(item.code?.trim()) await expect(record).toContainText(item.code.trim());
     await expect(record).toContainText(senderPrimary);
     await expect(record).toContainText(expectedAssignee);
-    // "HH:mm dd/MM/yyyy" theo giờ Việt Nam, không kèm GMT, giống nhau ở vi và en (UNI-3178).
+    // "dd/MM/yyyy HH:mm" theo giờ Việt Nam, không kèm GMT, giống nhau ở vi và en (UNI-3227).
     const p=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{
       timeZone:"Asia/Ho_Chi_Minh",year:"numeric",month:"2-digit",day:"2-digit",
       hourCycle:"h23",hour:"2-digit",minute:"2-digit",
     }).formatToParts(new Date(item.receivedAt)).map(x=>[x.type,x.value]));
-    const localTime=`${p.hour==="24"?"00":p.hour}:${p.minute} ${p.day}/${p.month}/${p.year}`;
+    const localTime=`${p.day}/${p.month}/${p.year} ${p.hour==="24"?"00":p.hour}:${p.minute}`;
     await expect(record).toContainText(localTime);
     if(width!==320) await expect(record.locator("time")).toHaveAttribute("datetime",item.lastActivityAt??item.receivedAt);
     const stateLabels=locale==="vi"?{NEW:"Mới",IN_PROGRESS:"Đang xử lý",RESOLVED:"Đã đóng"}:{NEW:"New",IN_PROGRESS:"In progress",RESOLVED:"Resolved"};
