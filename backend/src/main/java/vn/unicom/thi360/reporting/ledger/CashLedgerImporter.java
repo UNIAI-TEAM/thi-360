@@ -106,6 +106,14 @@ public class CashLedgerImporter {
                             """, m.source().transitionId(), ++watermark, m.orderId(), m.paymentId(), m.refundId(),
                             m.decisionId(), m.source().correctsId(), m.kind().name(), m.source().excess(),
                             m.vnd(), ts(m.confirmedAt()), binding.paymentLookupCode(), binding.refundLookupCode());
+                    for (var share : m.lines()) {
+                        db.update("""
+                                INSERT INTO reporting.cash_line_allocation(transition_id,line_id,product_type,product_id,amount_vnd)
+                                VALUES (?,?,?,?,?)
+                                ON CONFLICT (transition_id, line_id) DO NOTHING
+                                """, m.source().transitionId(), share.lineId(), share.product().type().name(),
+                                share.product().id(), share.amountVnd());
+                    }
                     maxObserved = max(maxObserved, m.confirmedAt());
                 }
                 if (page.size() < PAGE) break;
@@ -129,6 +137,15 @@ public class CashLedgerImporter {
                 """, input.cursor().historyId(), watermark, o.orderId(), o.buyerId(), o.product().type().name(),
                 o.product().id(), o.voucherId(), o.voucherDiscountVnd(), o.channel().name(), o.bucket().name(),
                 ts(o.createdAt()), ts(o.effectiveAt()), ts(o.paidAt()), ts(o.freeConfirmedAt()));
+        for (var line : o.lines()) {
+            db.update("""
+                    INSERT INTO reporting.cash_order_line(history_id,line_id,position,product_type,product_id,
+                        quantity,voucher_discount_vnd)
+                    VALUES (?,?,?,?,?,?,?)
+                    ON CONFLICT (history_id, line_id) DO NOTHING
+                    """, input.cursor().historyId(), line.lineId(), line.position(), line.product().type().name(),
+                    line.product().id(), line.quantity(), line.voucherDiscountVnd());
+        }
     }
 
     private static Instant max(Instant a, Instant b) {

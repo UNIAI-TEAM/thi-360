@@ -43,14 +43,26 @@ export function buildReport(end: string, days: Period, attempts: AttemptDay[], r
       exam.submitted += row.submitted;
     } else collection.set(key, { ...row });
   }
+  const dayOrders = new Map<string, number>();
   for (const row of receipts) {
     const point = daily.get(row.day);
     if (!point) continue;
     point.receipts += row.amountVnd;
-    point.orders += row.orders;
     const total = row.day >= first ? current : previous;
     total.receipts += row.amountVnd;
-    total.orders += row.orders;
+    if (row.dayOrders != null) {
+      dayOrders.set(row.day, row.dayOrders);
+    } else if (!dayOrders.has(row.day)) {
+      point.orders += row.orders;
+    }
+  }
+  for (const [date, point] of daily) {
+    const exact = dayOrders.get(date);
+    if (exact != null) point.orders = exact;
+    if (point.orders > 0) {
+      const total = date >= first ? current : previous;
+      total.orders += point.orders;
+    }
   }
   return {
     first,

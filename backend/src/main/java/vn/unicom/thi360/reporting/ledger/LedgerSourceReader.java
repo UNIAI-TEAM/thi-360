@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 import vn.unicom.thi360.commerce.ledgerfeed.spi.CommerceLedgerFeed;
 import vn.unicom.thi360.commerce.ledgerfeed.spi.CommerceLedgerFeed.*;
 import vn.unicom.thi360.reporting.ledger.LedgerMovement.Kind;
+import vn.unicom.thi360.reporting.ledger.LedgerMovement.LineAllocation;
 import vn.unicom.thi360.reporting.ledger.LedgerProjection.*;
 
 /** Reads facts for import. The importing transaction allocates their local observation positions. */
@@ -32,8 +33,13 @@ public class LedgerSourceReader {
             case "REVERSAL" -> Kind.REVERSAL;
             default -> throw new IllegalArgumentException("Unknown money transition");
         };
+        var allocations = row.lines().stream()
+                .map(s -> new LineAllocation(s.lineId(),
+                        new Product(ProductType.valueOf(s.productType()), s.productId()), s.amountVnd()))
+                .toList();
         return new MoneyInput(row.cursor(), new LedgerMovement(row.orderId(), row.paymentId(), row.refundId(),
-                row.decisionId(), kind, row.amountVnd(), row.occurredAt(), new LedgerMovement.Source(row.id(), row.correctsId(), excess)));
+                row.decisionId(), kind, row.amountVnd(), row.occurredAt(),
+                new LedgerMovement.Source(row.id(), row.correctsId(), excess), allocations));
     }
 
     public List<OrderInput> historyAfter(HistoryCursor cursor, int limit) {
@@ -47,9 +53,14 @@ public class LedgerSourceReader {
                 case "MOBILE" -> Channel.APP;
                 default -> throw new IllegalArgumentException("Unknown order creation channel");
             };
+            var lines = row.lines().stream()
+                    .map(l -> new OrderLine(l.lineId(), l.position(),
+                            new Product(ProductType.valueOf(l.productType()), l.productId()),
+                            l.quantity(), l.voucherDiscountVnd()))
+                    .toList();
             return new OrderInput(row.cursor(), new OrderVersion(row.cursor().orderId(), row.buyerId(), product,
                     row.voucherId(), row.voucherDiscountVnd(), origin, bucket, row.createdAt(), row.cursor().at(),
-                    row.paidAt(), row.freeConfirmedAt()));
+                    row.paidAt(), row.freeConfirmedAt(), lines));
         }).toList();
     }
 }

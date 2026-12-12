@@ -92,7 +92,7 @@ class ReportVoucherDiscountIT extends ExportHttpFixture {
                 "product", Map.of("type", "EXAM", "id", product.examId()));
         var m1 = snapshot(actor, productFilter);
         var m1Id = UUID.fromString(m1.required("snapshotId").asText());
-        assertEquals("v8", m1.required("definitionVersion").asText());
+        assertEquals("v9", m1.required("definitionVersion").asText());
         assertEquals("DATA", m1.at("/totals/voucherDiscount/availability").asText());
         assertEquals(190_000, m1.at("/totals/voucherDiscount/value").longValue());
         assertEquals(150_000, m1.at("/totals/gross/value").longValue());
@@ -137,10 +137,11 @@ class ReportVoucherDiscountIT extends ExportHttpFixture {
         assertEquals(200, csv.statusCode());
         try (var parser = CSVFormat.RFC4180.builder().setHeader().setSkipHeaderRecord(true).get()
                 .parse(new StringReader(new String(csv.body(), StandardCharsets.UTF_8)))) {
-            assertEquals(List.of("people", "paidOrders", "primary", "excess", "gross", "voucherDiscount", "refund", "net"),
+            assertEquals(List.of("people", "paidOrders", "quantity", "primary", "excess", "gross", "voucherDiscount", "refund", "net"),
                     parser.getHeaderNames());
             var rows = parser.getRecords();
             assertEquals(1, rows.size());
+            assertEquals("3", rows.getFirst().get("quantity"));
             assertEquals("190000", rows.getFirst().get("voucherDiscount"));
             assertEquals("150000", rows.getFirst().get("gross"));
         }
@@ -160,6 +161,73 @@ class ReportVoucherDiscountIT extends ExportHttpFixture {
         var reopenedM1 = req("GET", ROOT + "/snapshots/" + m1Id, actor, null, null);
         assertEquals(200, reopenedM1.statusCode());
         assertEquals(190_000, json.readTree(reopenedM1.body()).at("/totals/voucherDiscount/value").longValue());
+    }
+
+    @Test void perLineVoucher() throws Exception {
+        var actor = owner();
+        var commerce = new CommerceTestFixtures(db, json, catalog, promotions, testSecuritySupport);
+        var buyer = commerce.createLearner();
+        var productA = commerce.insertOnSaleProduct("HSA", 80_000, 2);
+        var productB = commerce.insertOnSaleProduct("HSA", 300_000, 1);
+        UUID voucherId = insertPromotion("VOUCHER", "CART40", 40_000);
+
+        Instant now = Instant.now();
+        var order = commerce.insertOrder(buyer, new OrderSnapshot(
+                OrderState.PENDING_PAYMENT,
+                PaymentMethod.VNPAY,
+                List.of(
+                        OrderLineSnapshot.examUnits(
+                                productA, productA.attemptsGranted(),
+                                List.of(
+                                        new CommerceTestFixtures.OrderUnitSnapshot(80_000L, null, 0L, 8_000L),
+                                        new CommerceTestFixtures.OrderUnitSnapshot(80_000L, null, 0L, 7_000L)),
+                                List.of("OPT-A"), Map.of("aiExplanation", true)),
+                        OrderLineSnapshot.exam(
+                                productB, 1, productB.attemptsGranted(), null, 0L, 25_000L,
+                                List.of("OPT-A"), Map.of("aiExplanation", true))),
+                new VoucherSnapshot(voucherId, "CART40", 40_000L),
+                now.plusSeconds(3600),
+                null,
+                null,
+                now));
+        var pay = commerce.insertStubPayment(order, 1, 420_000L, PaymentState.CREATED);
+        assertEquals("00", payments.applyIpnOutcome(pay.id(), order.id(),
+                Map.of("vnp_ResponseCode", "00", "vnp_TransactionStatus", "00"), Map.of()).rspCode());
+        reconcileOrders(order.id());
+
+        var day = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        String from = day.minusDays(1).toString();
+        String to = day.plusDays(1).toString();
+
+        var snapA = snapshot(actor, Map.of("group", "COMMERCE", "fromDate", from, "toDate", to,
+                "product", Map.of("type", "EXAM", "id", productA.examId())));
+        assertEquals(15_000L, snapA.at("/totals/voucherDiscount/value").longValue());
+        assertEquals(145_000L, snapA.at("/totals/primary/value").longValue());
+        assertEquals(2L, snapA.at("/totals/quantity/value").longValue());
+
+        var snapB = snapshot(actor, Map.of("group", "COMMERCE", "fromDate", from, "toDate", to,
+                "product", Map.of("type", "EXAM", "id", productB.examId())));
+        assertEquals(25_000L, snapB.at("/totals/voucherDiscount/value").longValue());
+        assertEquals(275_000L, snapB.at("/totals/primary/value").longValue());
+        assertEquals(1L, snapB.at("/totals/quantity/value").longValue());
+
+        var snapVoucher = snapshot(actor, Map.of("group", "COMMERCE", "fromDate", from, "toDate", to,
+                "voucherId", voucherId));
+        assertEquals(40_000L, snapVoucher.at("/totals/voucherDiscount/value").longValue());
+        assertEquals(420_000L, snapVoucher.at("/totals/primary/value").longValue());
+        assertEquals(3L, snapVoucher.at("/totals/quantity/value").longValue());
+
+        var job = queue(actor, UUID.fromString(snapA.required("snapshotId").asText()), UUID.randomUUID());
+        assertTrue(jobs.runOne());
+        var csv = req("GET", path(job) + "/download", actor, null, null);
+        assertEquals(200, csv.statusCode());
+        try (var parser = CSVFormat.RFC4180.builder().setHeader().setSkipHeaderRecord(true).get()
+                .parse(new StringReader(new String(csv.body(), StandardCharsets.UTF_8)))) {
+            var row = parser.getRecords().getFirst();
+            assertEquals("2", row.get("quantity"));
+            assertEquals("15000", row.get("voucherDiscount"));
+            assertEquals("145000", row.get("primary"));
+        }
     }
 
     private UUID insertPromotion(String kind, String code, long discountValue) {

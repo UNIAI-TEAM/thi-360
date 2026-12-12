@@ -42,6 +42,16 @@ public final class LedgerProjection {
     }
     public enum OrderBucket { PENDING, FREE, OTHER }
 
+    public record OrderLine(UUID lineId, int position, Product product, int quantity, long voucherDiscountVnd) {
+        public OrderLine {
+            Objects.requireNonNull(lineId);
+            Objects.requireNonNull(product);
+            if (position < 1) throw new IllegalArgumentException("Line position must be >= 1");
+            if (quantity < 1) throw new IllegalArgumentException("Line quantity must be >= 1");
+            if (voucherDiscountVnd < 0) throw new IllegalArgumentException("Negative line voucher discount");
+        }
+    }
+
     /**
      * One historical order version, including its original selling dimensions. paidAt remains the original
      * purchase instant after fulfillment/refund. FREE uses its own confirmation history; a paidAt
@@ -49,7 +59,7 @@ public final class LedgerProjection {
      */
     public record OrderVersion(UUID orderId, UUID buyerId, Product product, UUID voucherId, long voucherDiscountVnd,
             Channel channel, OrderBucket bucket, Instant createdAt, Instant effectiveAt, Instant paidAt,
-            Instant freeConfirmedAt) {
+            Instant freeConfirmedAt, List<OrderLine> lines) {
         public OrderVersion {
             Objects.requireNonNull(orderId);
             Objects.requireNonNull(buyerId);
@@ -59,10 +69,52 @@ public final class LedgerProjection {
             Objects.requireNonNull(createdAt);
             Objects.requireNonNull(effectiveAt);
             if (channel == null) channel = Channel.UNKNOWN;
+            lines = lines == null ? List.of() : List.copyOf(lines);
         }
+
+        public OrderVersion(UUID orderId, UUID buyerId, Product product, UUID voucherId, long voucherDiscountVnd,
+                Channel channel, OrderBucket bucket, Instant createdAt, Instant effectiveAt, Instant paidAt,
+                Instant freeConfirmedAt) {
+            this(orderId, buyerId, product, voucherId, voucherDiscountVnd, channel, bucket, createdAt, effectiveAt,
+                    paidAt, freeConfirmedAt, List.of());
+        }
+
         public OrderVersion(UUID orderId, UUID buyerId, Product product, UUID voucherId, Channel channel,
                 OrderBucket bucket, Instant createdAt, Instant effectiveAt, Instant paidAt, Instant freeConfirmedAt) {
-            this(orderId, buyerId, product, voucherId, 0, channel, bucket, createdAt, effectiveAt, paidAt, freeConfirmedAt);
+            this(orderId, buyerId, product, voucherId, 0, channel, bucket, createdAt, effectiveAt, paidAt,
+                    freeConfirmedAt, List.of());
+        }
+
+        boolean matchesProduct(Product filter) {
+            if (filter == null) return true;
+            if (lines.isEmpty()) return filter.equals(product);
+            for (var line : lines) {
+                if (filter.equals(line.product())) return true;
+            }
+            return false;
+        }
+
+        long quantityFor(Product filter) {
+            if (lines.isEmpty()) return (filter == null || filter.equals(product)) ? 1L : 0L;
+            long sum = 0;
+            for (var line : lines) {
+                if (filter == null || filter.equals(line.product())) {
+                    sum = addExact(sum, line.quantity());
+                }
+            }
+            return sum;
+        }
+
+        long voucherDiscountFor(Product filter) {
+            if (filter == null) return voucherDiscountVnd;
+            if (lines.isEmpty()) return filter.equals(product) ? voucherDiscountVnd : 0L;
+            long sum = 0;
+            for (var line : lines) {
+                if (filter.equals(line.product())) {
+                    sum = addExact(sum, line.voucherDiscountVnd());
+                }
+            }
+            return sum;
         }
     }
 
@@ -89,7 +141,7 @@ public final class LedgerProjection {
         boolean matches(OrderVersion order) {
             if (order == null) return (channel == null || channel == Channel.UNKNOWN) && product == null && voucherId == null;
             return (channel == null || channel == order.channel)
-                    && (product == null || product.equals(order.product))
+                    && order.matchesProduct(product)
                     && (voucherId == null || voucherId.equals(order.voucherId));
         }
     }
@@ -105,14 +157,27 @@ public final class LedgerProjection {
 
     /** Internal source detail. A consumer must authorize source links separately before disclosing them. */
     public record Detail(LedgerMovement movement, LedgerMovement linkedRefundOrReversal, boolean missingOrderHistory,
-            long observationRevision, Long linkedObservationRevision) {
+            long observationRevision, Long linkedObservationRevision, long allocatedVnd) {
         /** Legacy aggregate-only details cannot establish an observation revision for a drill. */
         public Detail(LedgerMovement movement, LedgerMovement linkedRefundOrReversal, boolean missingOrderHistory) {
-            this(movement, linkedRefundOrReversal, missingOrderHistory, -1, null);
+            this(movement, linkedRefundOrReversal, missingOrderHistory, -1, null, movement.vnd());
+        }
+
+        public Detail(LedgerMovement movement, LedgerMovement linkedRefundOrReversal, boolean missingOrderHistory,
+                long observationRevision, Long linkedObservationRevision) {
+            this(movement, linkedRefundOrReversal, missingOrderHistory, observationRevision, linkedObservationRevision,
+                    movement.vnd());
         }
     }
+
     public record Result(Set<UUID> buyerIds, Set<UUID> paidOrderIds, Set<UUID> freeOrderIds,
-            Set<UUID> pendingOrderIds, List<Detail> rows, Totals totals) {}
+            Set<UUID> pendingOrderIds, long quantity, List<Detail> rows, Totals totals) {
+        public Result(Set<UUID> buyerIds, Set<UUID> paidOrderIds, Set<UUID> freeOrderIds,
+                Set<UUID> pendingOrderIds, List<Detail> rows, Totals totals) {
+            this(buyerIds, paidOrderIds, freeOrderIds, pendingOrderIds,
+                    (long) paidOrderIds.size() + freeOrderIds.size(), rows, totals);
+        }
+    }
 
     public static Result read(Cut cut, Window window, Collection<Observation<OrderVersion>> history,
             Collection<Observation<LedgerMovement>> cash) {
@@ -149,13 +214,15 @@ public final class LedgerProjection {
             if (!window.includes(row.confirmedAt())) continue;
             var linked = linkedMovement(row, visible);
             if (row.kind() == Kind.REVERSAL && linked == null) continue;
+            long allocated = row.amountFor(window.product());
+            if (allocated == 0L) continue;
             details.add(new Detail(row, linked, version == null, revisions.get(row.key()),
-                    linked == null ? null : revisions.get(linked.key())));
+                    linked == null ? null : revisions.get(linked.key()), allocated));
             switch (row.kind()) {
-                case PRIMARY -> primary = addExact(primary, row.vnd());
-                case EXCESS -> excess = addExact(excess, row.vnd());
-                case REFUND_PRIMARY, REFUND_EXCESS -> refund = addExact(refund, row.vnd());
-                case REVERSAL -> reversed = addExact(reversed, row.vnd());
+                case PRIMARY -> primary = addExact(primary, allocated);
+                case EXCESS -> excess = addExact(excess, allocated);
+                case REFUND_PRIMARY, REFUND_EXCESS -> refund = addExact(refund, allocated);
+                case REVERSAL -> reversed = addExact(reversed, allocated);
             }
         }
         details.sort(Comparator.comparing((Detail d) -> d.movement.confirmedAt())
@@ -165,6 +232,7 @@ public final class LedgerProjection {
         var paid = new HashSet<UUID>();
         var free = new HashSet<UUID>();
         var pending = new HashSet<UUID>();
+        long quantity = 0;
         long voucherDiscount = 0;
         for (var version : orders.values()) {
             var order = version.fact;
@@ -172,7 +240,8 @@ public final class LedgerProjection {
             if (order.bucket == OrderBucket.FREE) {
                 if (window.includes(order.freeConfirmedAt) && !order.freeConfirmedAt.isAfter(cut.asOf)) {
                     free.add(order.orderId);
-                    voucherDiscount = addExact(voucherDiscount, order.voucherDiscountVnd);
+                    quantity = addExact(quantity, order.quantityFor(window.product));
+                    voucherDiscount = addExact(voucherDiscount, order.voucherDiscountFor(window.product));
                 }
             } else if (order.bucket == OrderBucket.PENDING) {
                 if (window.includes(order.createdAt)) pending.add(order.orderId);
@@ -180,11 +249,12 @@ public final class LedgerProjection {
                     && !order.paidAt.isAfter(cut.asOf)) {
                 buyers.add(order.buyerId);
                 paid.add(order.orderId);
-                voucherDiscount = addExact(voucherDiscount, order.voucherDiscountVnd);
+                quantity = addExact(quantity, order.quantityFor(window.product));
+                voucherDiscount = addExact(voucherDiscount, order.voucherDiscountFor(window.product));
             }
         }
         return new Result(Set.copyOf(buyers), Set.copyOf(paid), Set.copyOf(free), Set.copyOf(pending),
-                List.copyOf(details), new Totals(primary, excess, refund, reversed, voucherDiscount));
+                quantity, List.copyOf(details), new Totals(primary, excess, refund, reversed, voucherDiscount));
     }
 
     private static Observation<OrderVersion> latest(Observation<OrderVersion> a, Observation<OrderVersion> b) {
