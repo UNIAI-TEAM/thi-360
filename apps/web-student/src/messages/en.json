@@ -779,6 +779,62 @@
       "placeholder": "Example: SAVE20",
       "remove": "Remove",
       "sectionTitle": "Voucher code"
+    },
+    "cart": {
+      "backToCart": "Back to cart",
+      "subtitle": "Review your cart items, discounts, and receiving account before paying.",
+      "sectionTitle": "Items in order ({lines, plural, one {# product} other {# products}} · {units, plural, one {# unit} other {# units}})",
+      "emptyTitle": "Your cart is empty",
+      "emptyDescription": "Add exams or bundles to your cart before checking out.",
+      "goToCart": "Go to cart",
+      "grantNotice": "Once completed, all exams in this order will be granted to account {username}.",
+      "refundBody": "Exams in this order are granted immediately after completion and cannot be refunded once any attempt is activated.",
+      "quantity": "Quantity",
+      "quantityBadge": "×{count}",
+      "quantityLabel": "Quantity for {name}",
+      "decreaseQuantity": "Decrease quantity for {name}",
+      "increaseQuantity": "Increase quantity for {name}",
+      "attemptsPerUnit": "{count, plural, one {# attempt per unit} other {# attempts per unit}}",
+      "unitGroup": "{count} × {price}",
+      "free": "Free",
+      "linePromoDiscount": "Auto promotion: −{amount}",
+      "lineVoucherDiscount": "Voucher share: −{amount}",
+      "productTypes": {
+        "EXAM": "Exam",
+        "BUNDLE": "Bundle"
+      },
+      "priceChanged": {
+        "title": "Prices or promotions have changed",
+        "description": "Some items in this order have updated prices. Please review each line and click Accept new price to continue.",
+        "badge": "Price changed",
+        "lineDiff": "Previous {oldPrice} → New {newPrice}",
+        "accept": "Accept new price"
+      },
+      "discontinued": {
+        "badge": "Discontinued",
+        "bannerTitle": "Product discontinued",
+        "bannerDescription": "Product {name} ({code}) has been discontinued. Please return to your cart and remove this item before checking out.",
+        "lineHint": "This product is discontinued and cannot be purchased."
+      },
+      "unavailable": {
+        "badge": "Unavailable",
+        "bannerTitle": "Some items cannot be purchased",
+        "bannerDescriptionWithProduct": "Product {name} ({code}) is currently unavailable. Please return to your cart to update your items before checking out.",
+        "bannerDescription": "One or more items in this order cannot be purchased right now. Please return to your cart to review and remove unavailable items.",
+        "lineHint": "This product is currently unavailable. Remove it from your cart to continue."
+      },
+      "voucher": {
+        "NOT_BETTER": "Code {code} is not better than active automatic promotions and was not applied.",
+        "MIN_SUBTOTAL": "Minimum eligible subtotal not met; {shortfall} more needed.",
+        "VOUCHER_MIN_SUBTOTAL": "Order does not meet the minimum subtotal required for this voucher.",
+        "INVALID": "Voucher code does not exist or is invalid.",
+        "EXPIRED": "This voucher code has expired.",
+        "EXHAUSTED": "This voucher code has no uses remaining.",
+        "USER_LIMIT": "You have reached the usage limit for this voucher code.",
+        "NOT_APPLICABLE": "This voucher code does not apply to the items in this order.",
+        "NOT_ELIGIBLE": "Your account is not eligible for this voucher code.",
+        "CART_INVALID": "The items in this order are invalid. Please review your cart."
+      }
     }
   },
   "common": {
@@ -1449,6 +1505,32 @@
       "07": "Amount deducted, but the transaction is flagged for review.",
       "09": "Your card or account is not registered for Internet Banking.",
       "generic": "The bank or VNPAY declined the transaction."
+    },
+    "lines": {
+      "multiProductTitle": "{first} +{others, plural, one {# other product} other {# other products}}",
+      "sectionTitle": "Items in order ({count})",
+      "tableLabel": "Order line items",
+      "columns": {
+        "product": "Product",
+        "quantity": "Qty",
+        "unitGroups": "Unit price",
+        "promotion": "Promotion",
+        "voucher": "Voucher share",
+        "lineTotal": "Line total",
+        "returned": "Returned"
+      },
+      "productTypes": {
+        "EXAM": "Exam",
+        "BUNDLE": "Bundle"
+      },
+      "attemptsPerUnit": "{count, plural, one {# attempt/unit} other {# attempts/unit}}",
+      "unitGroup": "{count} × {price}",
+      "free": "Free",
+      "returnedValue": "Returned {returned}/{total}",
+      "bundleItemsLabel": "Includes {count, plural, one {# exam} other {# exams}}",
+      "errors": {
+        "PRODUCT_UNAVAILABLE": "One or more products in this order are currently unavailable. Payment cannot continue."
+      }
     }
   },
   "prepare": {

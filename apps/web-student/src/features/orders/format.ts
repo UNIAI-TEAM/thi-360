@@ -1,5 +1,5 @@
 import type { StatusTone } from "@thi360/ui";
-import { OrderConflictError, ProductGoneError } from "@/features/checkout/api";
+import { OrderConflictError, ProductGoneError, ProductUnavailableError } from "@/features/checkout/api";
 import { readSupportContact } from "@/features/storefront/support";
 import { ApiStatusError } from "@/lib/api/client";
 import type { OrderDetail, OrderPaymentView, OrderSummary } from "./api";
@@ -11,6 +11,7 @@ import type { OrderDetail, OrderPaymentView, OrderSummary } from "./api";
 export function shouldResetIdempotencyKey(error: unknown): boolean {
   return (
     error instanceof ProductGoneError ||
+    error instanceof ProductUnavailableError ||
     error instanceof OrderConflictError ||
     (error instanceof ApiStatusError &&
       error.status >= 400 &&
@@ -80,13 +81,21 @@ export type OrderErrorKey =
   | "PAYMENT_ATTEMPTS_EXCEEDED"
   | "PRODUCT_DISCONTINUED"
   | "PRODUCT_NOT_FOUND"
+  | "PRODUCT_UNAVAILABLE"
   | "RATE_LIMITED"
   | "generic";
 
 export function mapOrderActionError(error: unknown): OrderErrorKey {
+  if (error instanceof ProductUnavailableError) {
+    return "PRODUCT_UNAVAILABLE";
+  }
+  if (error instanceof ProductGoneError) {
+    return "PRODUCT_DISCONTINUED";
+  }
   if (error instanceof ApiStatusError) {
     if (error.status === 429 || error.code === "RATE_LIMITED") return "RATE_LIMITED";
     if (error.status === 410 || error.code === "PRODUCT_DISCONTINUED") return "PRODUCT_DISCONTINUED";
+    if (error.status === 409 && error.code === "PRODUCT_UNAVAILABLE") return "PRODUCT_UNAVAILABLE";
     if (error.status === 404 && error.code === "PRODUCT_NOT_FOUND") return "PRODUCT_NOT_FOUND";
     if (error.status === 404 || error.code === "ORDER_NOT_FOUND") return "ORDER_NOT_FOUND";
     if (
@@ -98,6 +107,14 @@ export function mapOrderActionError(error: unknown): OrderErrorKey {
     }
   }
   return "generic";
+}
+
+export function extractFirstLineName(productName: string, lineCount?: number): string {
+  if (!lineCount || lineCount <= 1) return productName;
+  const suffix = ` +${lineCount - 1}`;
+  return productName.endsWith(suffix)
+    ? productName.slice(0, -suffix.length).trimEnd()
+    : productName;
 }
 
 export type HistoryActorKey = "LEARNER" | "SYSTEM" | "VNPAY_IPN" | "ADMIN" | "unknown";
