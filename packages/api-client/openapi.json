@@ -7646,6 +7646,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "minEligibleSubtotalVnd" : {
+            "description" : "Đơn tối thiểu áp dụng cho VOUCHER (>= 1.000 đ); không gửi với AUTO",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "name" : {
             "maxLength" : 200,
             "minLength" : 0,
@@ -19167,6 +19172,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "minEligibleSubtotalVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "name" : {
             "type" : "string"
           },
@@ -19398,6 +19407,10 @@
             "type" : "string"
           },
           "maxDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "minEligibleSubtotalVnd" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -23950,6 +23963,9 @@
           "clearMaxDiscountVnd" : {
             "type" : "boolean"
           },
+          "clearMinEligibleSubtotalVnd" : {
+            "type" : "boolean"
+          },
           "clearPerUserLimit" : {
             "type" : "boolean"
           },
@@ -24000,6 +24016,10 @@
             "type" : "string"
           },
           "maxDiscountVnd" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "minEligibleSubtotalVnd" : {
             "format" : "int64",
             "type" : "integer"
           },
