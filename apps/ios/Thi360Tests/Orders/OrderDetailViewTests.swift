@@ -383,6 +383,7 @@ final class OrderDetailViewTests: XCTestCase {
 
         let examATitleIndices = tree.tokens.indices.filter { tree.tokens[$0] == "Đề A (EXAM-A-01)" }
         XCTAssertEqual(examATitleIndices.count, 2, "Expected 2 rendered Đề A items in \(tree.tokens)")
+        guard examATitleIndices.count == 2 else { return }
 
         let firstIdx = examATitleIndices[0]
         let secondIdx = examATitleIndices[1]
@@ -509,7 +510,7 @@ private enum OrderDetailTreeInspector {
     }
 
     private static func walk(_ value: Any, into snapshot: inout OrderDetailTreeSnapshot, depth: Int) {
-        guard depth < 40 else { return }
+        guard depth < 120 else { return }
 
         if let row = value as? PaymentKeyValueRow {
             snapshot.rows.append(
