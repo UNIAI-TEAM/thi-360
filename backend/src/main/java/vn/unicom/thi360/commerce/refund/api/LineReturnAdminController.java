@@ -62,7 +62,7 @@ public class LineReturnAdminController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "404", description = "ORDER_NOT_FOUND hoặc ORDER_LINE_NOT_FOUND",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
-    @ApiResponse(responseCode = "409", description = "REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED hoặc REFUND_ACTIVE_EXISTS",
+    @ApiResponse(responseCode = "409", description = "REFUND_UNITS_EXCEED_UNUSED, REFUND_PREVIOUS_DECISION_UNSETTLED, REFUND_RECONCILIATION_REQUIRED, REFUND_ACTIVE_EXISTS, ORDER_NOT_FULFILLED, REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_AMOUNT_EXCEEDED hoặc IDEMPOTENCY_KEY_REUSED",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
     @RequirePermission(Permissions.ORDER_REFUND)
     @PostMapping(value = "/orders/{code}/lines/{lineId}/returns", consumes = MediaType.APPLICATION_JSON_VALUE)
