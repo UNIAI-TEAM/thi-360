@@ -1,5 +1,6 @@
 package vn.unicom.thi360.commerce.support;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -126,13 +127,16 @@ public final class OrderRequestBodies {
             RequestPostProcessor auth,
             UUID expectedAccountId,
             List<CartLineRequest> lines,
-            String voucherCode) throws Exception {
+            String voucherCode,
+            long expectedAmountDue) throws Exception {
         JsonNode quote = fetchCartQuote(mockMvc, mapper, auth, lines, voucherCode);
+        long actualAmountDue = quote.path("totals").path("amountDueVnd").asLong();
+        assertThat(actualAmountDue).isEqualTo(expectedAmountDue);
         return cart(
                 lines,
                 voucherCode,
                 quote.path("quoteFingerprint").asText(),
-                quote.path("totals").path("amountDueVnd").asLong(),
+                expectedAmountDue,
                 expectedAccountId);
     }
 
@@ -142,10 +146,11 @@ public final class OrderRequestBodies {
             RequestPostProcessor auth,
             UUID expectedAccountId,
             String productCode,
-            String voucherCode) throws Exception {
+            String voucherCode,
+            long expectedAmountDue) throws Exception {
         return quotedCart(
                 mockMvc, mapper, auth, expectedAccountId,
-                List.of(new CartLineRequest(productCode, 1)), voucherCode);
+                List.of(new CartLineRequest(productCode, 1)), voucherCode, expectedAmountDue);
     }
 
     public static Map<String, Object> quotedSingle(
@@ -153,8 +158,9 @@ public final class OrderRequestBodies {
             ObjectMapper mapper,
             RequestPostProcessor auth,
             UUID expectedAccountId,
-            String productCode) throws Exception {
-        return quotedSingle(mockMvc, mapper, auth, expectedAccountId, productCode, null);
+            String productCode,
+            long expectedAmountDue) throws Exception {
+        return quotedSingle(mockMvc, mapper, auth, expectedAccountId, productCode, null, expectedAmountDue);
     }
 
     public static Map<String, Object> singleFromCalculator(

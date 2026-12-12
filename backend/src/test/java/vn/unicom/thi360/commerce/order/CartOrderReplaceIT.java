@@ -79,8 +79,7 @@ class CartOrderReplaceIT extends AbstractIntegrationTest {
 
         // Đơn X dùng cả AUTO deal (40k) + combinable voucher (20k) = 140k.
         Map<String, Object> reqX = OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), prodX.code(), voucher.getCode());
-        assertThat(reqX.get("expectedAmountDue")).isEqualTo(140_000L);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), prodX.code(), voucher.getCode(), 140_000L);
         String rawX = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "t5-rep-x-" + UUID.randomUUID())
@@ -98,7 +97,7 @@ class CartOrderReplaceIT extends AbstractIntegrationTest {
                 new CartLineRequest(prodA.code(), 1),
                 new CartLineRequest(prodB.code(), 1));
         Map<String, Object> reqY = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cartY, null);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cartY, null, 300_000L);
         String rawY = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "t5-rep-y-" + UUID.randomUUID())
@@ -133,7 +132,7 @@ class CartOrderReplaceIT extends AbstractIntegrationTest {
                 10, 5, false, PromotionScope.ALL, PromotionAudienceType.ALL);
 
         Map<String, Object> req1 = OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), prodA.code(), v1.getCode());
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), prodA.code(), v1.getCode(), 190_000L);
         String raw1 = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "t5-sw-1-" + UUID.randomUUID())
@@ -145,8 +144,7 @@ class CartOrderReplaceIT extends AbstractIntegrationTest {
 
         // Đổi sang V2 cùng giảm 10k (cùng amountDueVnd = 190k, khác quoteFingerprint) -> thay đơn, trả V1, giữ V2.
         Map<String, Object> req2 = OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), prodA.code(), v2.getCode());
-        assertThat(req2.get("expectedAmountDue")).isEqualTo(190_000L);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), prodA.code(), v2.getCode(), 190_000L);
         assertThat(req2.get("quoteFingerprint")).isNotEqualTo(req1.get("quoteFingerprint"));
 
         String raw2 = mockMvc.perform(post("/api/v1/me/orders")
@@ -178,7 +176,7 @@ class CartOrderReplaceIT extends AbstractIntegrationTest {
                 new CartLineRequest(prodA.code(), 2),
                 new CartLineRequest(prodB.code(), 1));
         Map<String, Object> req = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null, 350_000L);
 
         String raw1 = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
@@ -216,9 +214,7 @@ class CartOrderReplaceIT extends AbstractIntegrationTest {
 
         List<CartLineRequest> cart = List.of(new CartLineRequest(prodG.code(), 3));
         Map<String, Object> req1 = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null);
-        // 1 chiếc miễn phí (deal per_user_limit = 1) + 2 chiếc nguyên giá = 100_000.
-        assertThat(req1.get("expectedAmountDue")).isEqualTo(100_000L);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null, 100_000L);
 
         String raw1 = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
@@ -232,8 +228,7 @@ class CartOrderReplaceIT extends AbstractIntegrationTest {
 
         // Trong khi đơn X đang PENDING_PAYMENT, báo giá lại [G x 3] vẫn thấy suất deal (100k) và tái sử dụng đơn X.
         Map<String, Object> req2 = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null);
-        assertThat(req2.get("expectedAmountDue")).isEqualTo(100_000L);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null, 100_000L);
         assertThat(req2.get("quoteFingerprint")).isEqualTo(req1.get("quoteFingerprint"));
 
         mockMvc.perform(post("/api/v1/me/orders")

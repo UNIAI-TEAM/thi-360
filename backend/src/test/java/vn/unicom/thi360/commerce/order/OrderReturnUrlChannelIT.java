@@ -349,7 +349,7 @@ class OrderReturnUrlChannelIT extends AbstractKeycloakIntegrationTest {
                 5, 1, false, PromotionScope.ALL, PromotionAudienceType.ALL);
 
         String freeBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asMobileLearner(buyer), buyer.id(), product.code(), fullVoucher.getCode()));
+                mockMvc, mapper, fixtures.asMobileLearner(buyer), buyer.id(), product.code(), fullVoucher.getCode(), 0L));
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asMobileLearner(buyer))
                         .header("Idempotency-Key", "mfree-" + UUID.randomUUID())

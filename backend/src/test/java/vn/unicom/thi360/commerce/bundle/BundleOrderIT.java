@@ -426,8 +426,8 @@ class BundleOrderIT extends AbstractBundleIT {
         RequestPostProcessor auth = fixtures.asLearner(learner);
         Map<String, Object> payload;
         if (voucherCode != null) {
-            payload = OrderRequestBodies.quotedSingle(mockMvc, mapper, auth, learner.id(), code, voucherCode);
-            assertThat(payload.get("expectedAmountDue")).isEqualTo(expectedAmountDue);
+            payload = OrderRequestBodies.quotedSingle(
+                    mockMvc, mapper, auth, learner.id(), code, voucherCode, expectedAmountDue);
         } else {
             payload = OrderRequestBodies.plainSingle(code, versionNo, expectedAmountDue, learner.id());
         }

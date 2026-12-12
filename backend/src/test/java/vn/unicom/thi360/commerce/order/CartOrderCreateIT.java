@@ -82,8 +82,7 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
                 new CartLineRequest(prodA.code(), 2),
                 new CartLineRequest(prodB.code(), 1));
         Map<String, Object> req = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null);
-        assertThat(req.get("expectedAmountDue")).isEqualTo(460_000L);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null, 460_000L);
 
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
@@ -304,8 +303,7 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
                 new CartLineRequest(prodB.code(), 1),
                 new CartLineRequest(prodC.code(), 1));
         Map<String, Object> req = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), threeLines, voucher.getCode());
-        assertThat(req.get("expectedAmountDue")).isEqualTo(270_000L);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), threeLines, voucher.getCode(), 270_000L);
 
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
@@ -350,7 +348,7 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
                 new CartLineRequest(prodA.code(), 1),
                 new CartLineRequest(prodB.code(), 1));
         Map<String, Object> body = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null, 250_000L);
         String jsonBody = OrderRequestBodies.toJson(mapper, body);
         String idemKey = "t5-ac10-" + UUID.randomUUID();
 
@@ -422,8 +420,7 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
                 new CartLineRequest(prodA.code(), 1),
                 new CartLineRequest(prodB.code(), 1));
         Map<String, Object> body = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, fullVoucher.getCode());
-        assertThat(body.get("expectedAmountDue")).isEqualTo(0L);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, fullVoucher.getCode(), 0L);
 
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
@@ -467,7 +464,7 @@ class CartOrderCreateIT extends AbstractIntegrationTest {
                 new CartLineRequest(prodA.code(), 1),
                 new CartLineRequest(prodB.code(), 1));
         Map<String, Object> req = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(), cart, null);
+                mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(), cart, null, 250_000L);
         String createdRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer1))
                         .header("Idempotency-Key", "t5-pay2-cr-" + UUID.randomUUID())

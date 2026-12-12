@@ -138,7 +138,7 @@ public class MobileCommerceFixturesIT extends AbstractIntegrationTest {
         postOrder(buyer, "ord-reuse-" + UUID.randomUUID(), redirectReq);
 
         Map<String, Object> freeReq = OrderRequestBodies.quotedSingle(
-                mockMvc, objectMapper, fixtures.asLearner(freeBuyer), freeBuyer.id(), product.code(), freeVoucher.getCode());
+                mockMvc, objectMapper, fixtures.asLearner(freeBuyer), freeBuyer.id(), product.code(), freeVoucher.getCode(), 0L);
         MvcResult createFulfilled = postOrder(freeBuyer, "ord-free-ok-" + UUID.randomUUID(), freeReq);
         String freeFulfilledCode = objectMapper.readTree(createFulfilled.getResponse().getContentAsString())
                 .path("order").path("code").asText();

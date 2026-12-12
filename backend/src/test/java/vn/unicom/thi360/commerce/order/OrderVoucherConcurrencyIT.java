@@ -181,7 +181,7 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 1, PromotionScope.ALL);
 
         String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code()));
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), 150_000L));
 
         TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
         requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -223,7 +223,7 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 10, PromotionScope.ALL);
 
         String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code()));
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), 0L));
 
         TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
         requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -285,7 +285,7 @@ class OrderVoucherConcurrencyIT extends AbstractIntegrationTest {
                 10, PromotionScope.ALL);
 
         String initBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code()));
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), 150_000L));
         String firstRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "reuse-init-" + UUID.randomUUID())

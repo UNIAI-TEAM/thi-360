@@ -79,7 +79,7 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                         .header("Idempotency-Key", "flr-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), promoProduct.code()))))
+                                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), promoProduct.code(), 10_000L))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("REDIRECT"))
                 .andExpect(jsonPath("$.order.amountDueVnd").value(10_000L));
@@ -96,7 +96,7 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
                                 mockMvc, mapper, fixtures.asLearner(buyer3), buyer3.id(),
-                                flooredProduct1.code(), subMinVoucher.getCode()))))
+                                flooredProduct1.code(), subMinVoucher.getCode(), 10_000L))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("REDIRECT"))
                 .andExpect(jsonPath("$.order.paymentMethod").value("VNPAY"))
@@ -116,7 +116,7 @@ class OrderAmountBoundaryIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
                                 mockMvc, mapper, fixtures.asLearner(buyer4), buyer4.id(),
-                                oneVndAfterVoucherProduct.code(), toOneVndVoucher.getCode()))))
+                                oneVndAfterVoucherProduct.code(), toOneVndVoucher.getCode(), 10_000L))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.next").value("REDIRECT"))
                 .andExpect(jsonPath("$.order.paymentMethod").value("VNPAY"))

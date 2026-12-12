@@ -74,8 +74,7 @@ class CartOrderCancelIT extends AbstractIntegrationTest {
                 new CartLineRequest(prodPlain.code(), 1),
                 new CartLineRequest(prodDeal.code(), 2));
         Map<String, Object> req = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null);
-        assertThat(req.get("expectedAmountDue")).isEqualTo(200_000L);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null, 200_000L);
 
         String createRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))

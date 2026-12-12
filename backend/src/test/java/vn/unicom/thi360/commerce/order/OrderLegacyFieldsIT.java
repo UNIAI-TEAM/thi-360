@@ -125,13 +125,16 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
         int bundleAttemptsPerExam = jdbc.queryForObject(
                 "SELECT attempts_granted FROM commerce.storefront_product WHERE code = ?", Integer.class, BUNDLE_CODE);
 
+        long expectedListTotal = mathPrice * 2L + bundlePrice + 120_000L;
+        int expectedAttemptsTotal = (2 * mathAttempts) + (3 * bundleAttemptsPerExam) + 4;
+
         // Đơn 3 dòng: [MATH x 2, BUNDLE (chứa MATH, VAN, ANH) x 1, customC x 1].
         List<CartLineRequest> cart = List.of(
                 new CartLineRequest(MATH_CODE, 2),
                 new CartLineRequest(BUNDLE_CODE, 1),
                 new CartLineRequest(customC.code(), 1));
         Map<String, Object> req = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), cart, null, expectedListTotal);
 
         String createRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
@@ -141,9 +144,6 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         String orderCode = mapper.readTree(createRaw).path("order").path("code").asText();
-
-        long expectedListTotal = mathPrice * 2L + bundlePrice + 120_000L;
-        int expectedAttemptsTotal = (2 * mathAttempts) + (3 * bundleAttemptsPerExam) + 4;
 
         // 1. OrderSummary (/me/orders): productName = "<first> +2", lineCount = 3, tổng giá và tổng lượt.
         mockMvc.perform(get("/api/v1/me/orders").with(fixtures.asLearner(buyer)))
@@ -205,7 +205,7 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
                 new CartLineRequest(prodA.code(), 1),
                 new CartLineRequest(prodB.code(), 1));
         Map<String, Object> multiReq = OrderRequestBodies.quotedCart(
-                mockMvc, mapper, fixtures.asLearner(buyerMulti), buyerMulti.id(), twoLines, null);
+                mockMvc, mapper, fixtures.asLearner(buyerMulti), buyerMulti.id(), twoLines, null, 250_000L);
         String multiRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyerMulti))
                         .header("Idempotency-Key", "t5-leg-same-" + UUID.randomUUID())

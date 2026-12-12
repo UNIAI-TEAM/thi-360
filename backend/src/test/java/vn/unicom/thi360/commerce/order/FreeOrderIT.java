@@ -82,7 +82,7 @@ class FreeOrderIT extends AbstractIntegrationTest {
 
         // 1. Thành công -> next = FULFILLED, 0 dòng payment.
         String okBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(), product.code(), fullVoucher.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(), product.code(), fullVoucher.getCode(), 0L));
         String okRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer1))
                         .header("Idempotency-Key", "free-ok-" + UUID.randomUUID())
@@ -106,7 +106,7 @@ class FreeOrderIT extends AbstractIntegrationTest {
         failGrant.set(true);
         String freeCheckingKey = "free-chk-" + UUID.randomUUID();
         String freeCheckingBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), product.code(), fullVoucher.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), product.code(), fullVoucher.getCode(), 0L));
         String checkingRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer2))
                         .header("Idempotency-Key", freeCheckingKey)

@@ -70,7 +70,7 @@ class OrderPayCancelIT extends AbstractIntegrationTest {
                         .header("Idempotency-Key", "pay1-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code()))))
+                                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), 150_000L))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         JsonNode createdOrder = mapper.readTree(createdRaw).path("order");
@@ -158,7 +158,7 @@ class OrderPayCancelIT extends AbstractIntegrationTest {
                 1, 1, true, PromotionScope.ALL, PromotionAudienceType.ALL);
 
         String canBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), voucher.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), voucher.getCode(), 160_000L));
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "can1-" + UUID.randomUUID())

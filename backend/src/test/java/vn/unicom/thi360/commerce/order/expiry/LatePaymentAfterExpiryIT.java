@@ -277,8 +277,7 @@ class LatePaymentAfterExpiryIT extends AbstractIntegrationTest {
             LearnerAccount buyer, StoredTestProduct product, String voucherCode, long expectedAmountDue)
             throws Exception {
         Map<String, Object> body = OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), voucherCode);
-        assertThat(body.get("expectedAmountDue")).isEqualTo(expectedAmountDue);
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), voucherCode, expectedAmountDue);
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "late-exp-" + UUID.randomUUID())

@@ -392,7 +392,7 @@ class BundlePromotionIT extends AbstractBundleIT {
 
         UUID buyerId = createActiveLearner();
         String freeOrderBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, learner(buyerId), buyerId, codeLow, freeVoucherCode));
+                mockMvc, mapper, learner(buyerId), buyerId, codeLow, freeVoucherCode, 0L));
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(learner(buyerId))
                         .header("Idempotency-Key", UUID.randomUUID().toString())

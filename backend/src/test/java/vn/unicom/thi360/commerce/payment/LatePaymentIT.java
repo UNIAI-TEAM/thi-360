@@ -69,7 +69,7 @@ class LatePaymentIT extends AbstractIntegrationTest {
                 5, PromotionScope.ALL);
 
         String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code()));
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), 150_000L));
         String createdRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "late1-" + UUID.randomUUID())
@@ -106,7 +106,7 @@ class LatePaymentIT extends AbstractIntegrationTest {
 
         // Ca 1: buyer1 hủy đơn rồi tiền về muộn khi lượt voucher vẫn còn -> thu hồi thành công -> FULFILLED.
         String r1Body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(), product.code(), sharedOneShotVoucher.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(), product.code(), sharedOneShotVoucher.getCode(), 150_000L));
         String r1 = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer1))
                         .header("Idempotency-Key", "lc1-" + UUID.randomUUID())
@@ -133,7 +133,7 @@ class LatePaymentIT extends AbstractIntegrationTest {
                 "LATEC2", DiscountType.AMOUNT, 50_000L, null,
                 1, 1, true, PromotionScope.ALL, PromotionAudienceType.ALL);
         String r2Body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer3), buyer3.id(), product.code(), singleUse.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer3), buyer3.id(), product.code(), singleUse.getCode(), 150_000L));
         String r2 = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer3))
                         .header("Idempotency-Key", "lc2-" + UUID.randomUUID())
@@ -150,7 +150,7 @@ class LatePaymentIT extends AbstractIntegrationTest {
 
         // buyer2 lấy mất lượt voucher duy nhất ngay trước khi IPN muộn của buyer3 về!
         String lc3Body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), product.code(), singleUse.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), product.code(), singleUse.getCode(), 150_000L));
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer2))
                         .header("Idempotency-Key", "lc3-" + UUID.randomUUID())
@@ -208,7 +208,7 @@ class LatePaymentIT extends AbstractIntegrationTest {
                 1, 5, true, PromotionScope.ALL, PromotionAudienceType.ALL);
 
         String dc1Body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), sharedOneShot.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), sharedOneShot.getCode(), 150_000L));
         String r1 = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "dc1-" + UUID.randomUUID())
@@ -236,7 +236,7 @@ class LatePaymentIT extends AbstractIntegrationTest {
 
         var otherBuyer = fixtures.createLearner();
         String dcOtherBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(otherBuyer), otherBuyer.id(), product.code(), sharedOneShot.getCode()));
+                mockMvc, mapper, fixtures.asLearner(otherBuyer), otherBuyer.id(), product.code(), sharedOneShot.getCode(), 150_000L));
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(otherBuyer))
                         .header("Idempotency-Key", "dc-other-" + UUID.randomUUID())

@@ -69,7 +69,7 @@ class OrderCreateIT extends AbstractIntegrationTest {
 
         String idkKey = "ord-create-" + UUID.randomUUID();
         String body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code()));
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), 160_000L));
 
         String raw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
@@ -245,7 +245,7 @@ class OrderCreateIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
                                 mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(),
-                                product.code(), weakVoucher.getCode()))))
+                                product.code(), weakVoucher.getCode(), 100_000L))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.order.discountApplied").value("PROMOTION_ONLY"))
                 .andExpect(jsonPath("$.order.voucherCode").isEmpty())

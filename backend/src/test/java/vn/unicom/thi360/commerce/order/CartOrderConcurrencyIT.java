@@ -150,9 +150,9 @@ class CartOrderConcurrencyIT extends AbstractIntegrationTest {
                 1, 1, false, PromotionScope.ALL, PromotionAudienceType.ALL);
 
         String body1 = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(), prod.code(), lastVoucher.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(), prod.code(), lastVoucher.getCode(), 150_000L));
         String body2 = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), prod.code(), lastVoucher.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(), prod.code(), lastVoucher.getCode(), 150_000L));
 
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
@@ -203,10 +203,10 @@ class CartOrderConcurrencyIT extends AbstractIntegrationTest {
 
         String bodyAB = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedCart(
                 mockMvc, mapper, fixtures.asLearner(buyer1), buyer1.id(),
-                List.of(new CartLineRequest(prodA.code(), 1), new CartLineRequest(prodB.code(), 1)), null));
+                List.of(new CartLineRequest(prodA.code(), 1), new CartLineRequest(prodB.code(), 1)), null, 250_000L));
         String bodyBA = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedCart(
                 mockMvc, mapper, fixtures.asLearner(buyer2), buyer2.id(),
-                List.of(new CartLineRequest(prodB.code(), 1), new CartLineRequest(prodA.code(), 1)), null));
+                List.of(new CartLineRequest(prodB.code(), 1), new CartLineRequest(prodA.code(), 1)), null, 250_000L));
 
         // Chặn cả 2 luồng tại đúng điểm vào lockByNormalizedCodesInOrder (concrete bean) để ép tranh khóa sản phẩm ngược chiều.
         CountDownLatch enteredLock = new CountDownLatch(2);
@@ -532,7 +532,7 @@ class CartOrderConcurrencyIT extends AbstractIntegrationTest {
                         .header("Idempotency-Key", "t5-old-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), prod.code(), voucherCode))))
+                                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), prod.code(), voucherCode, 150_000L))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         UUID oldOrderId = UUID.fromString(mapper.readTree(rawOld).path("order").path("id").asText());

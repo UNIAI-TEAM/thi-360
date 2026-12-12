@@ -74,7 +74,7 @@ class LateSuccessReviewIT extends AbstractIntegrationTest {
                 "LSACC", DiscountType.AMOUNT, 50_000L, null, 5, 2, true,
                 PromotionScope.ALL, PromotionAudienceType.ALL);
         String cancelOrderBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), exam.code(), voucher.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), exam.code(), voucher.getCode(), 150_000L));
         String createRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "ls-cancel-" + UUID.randomUUID())

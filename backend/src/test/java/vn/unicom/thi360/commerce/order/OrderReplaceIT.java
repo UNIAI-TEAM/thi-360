@@ -75,7 +75,7 @@ class OrderReplaceIT extends AbstractIntegrationTest {
 
         // 1. Tạo đơn chờ lần 1 với oneShotVoucher.
         String firstBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), oneShotVoucher.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), oneShotVoucher.getCode(), 150_000L));
         String firstRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "o1-" + UUID.randomUUID())
@@ -106,7 +106,7 @@ class OrderReplaceIT extends AbstractIntegrationTest {
 
         // 3. Đổi sang voucher khác -> đơn 1 thành REPLACED, liên kết sang đơn mới, oneShotVoucher được RELEASED.
         String otherBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), otherVoucher.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), otherVoucher.getCode(), 130_000L));
         String replacedRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "o3-" + UUID.randomUUID())
@@ -214,7 +214,7 @@ class OrderReplaceIT extends AbstractIntegrationTest {
 
         // 1. Learner A creates PENDING_PAYMENT order taking the last slot of lastSlotVoucher.
         String bodyA = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyerA), buyerA.id(), product.code(), lastSlotVoucher.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyerA), buyerA.id(), product.code(), lastSlotVoucher.getCode(), 150_000L));
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyerA))
                         .header("Idempotency-Key", "ac39-a1-" + UUID.randomUUID())
@@ -290,7 +290,7 @@ class OrderReplaceIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
                                 mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(),
-                                product.code(), voucherB.getCode()))))
+                                product.code(), voucherB.getCode(), dueWithB))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         UUID firstOrderId = UUID.fromString(mapper.readTree(firstRaw).path("order").path("id").asText());
@@ -301,7 +301,7 @@ class OrderReplaceIT extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
                                 mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(),
-                                product.code(), voucherA.getCode()))))
+                                product.code(), voucherA.getCode(), dueWithA))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.order.state").value("PENDING_PAYMENT"))
                 .andExpect(jsonPath("$.order.voucherCode").value(voucherA.getCode()))
@@ -329,7 +329,7 @@ class OrderReplaceIT extends AbstractIntegrationTest {
                 5, 1, false, PromotionScope.ALL, PromotionAudienceType.ALL);
 
         String max99Body = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
-                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), voucher.getCode()));
+                mockMvc, mapper, fixtures.asLearner(buyer), buyer.id(), product.code(), voucher.getCode(), 150_000L));
         String firstRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(fixtures.asLearner(buyer))
                         .header("Idempotency-Key", "max99-1-" + UUID.randomUUID())

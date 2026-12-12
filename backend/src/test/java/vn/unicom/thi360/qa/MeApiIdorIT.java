@@ -217,7 +217,7 @@ class MeApiIdorIT extends AbstractIntegrationTest {
         JsonNode productNode = objectMapper.readTree(productRaw);
 
         String alicePendingBody = OrderRequestBodies.toJson(objectMapper, OrderRequestBodies.quotedSingle(
-                mockMvc, objectMapper, asStudent(alice), alice.id(), pendingExamCode));
+                mockMvc, objectMapper, asStudent(alice), alice.id(), pendingExamCode, productNode.path("price").asLong()));
         String alicePendingRaw = mockMvc.perform(post("/api/v1/me/orders")
                         .with(asStudent(alice))
                         .header("Idempotency-Key", "idor-pend-" + UUID.randomUUID())
