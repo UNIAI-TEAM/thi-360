@@ -433,6 +433,13 @@ function LoadedReviewContent({
   const lastScrolledHashRef = useRef<string | null>(null);
 
   const mapped = useMemo(() => mapAttemptReview(reviewData), [reviewData]);
+  const hasPreliminary = useMemo(
+    () =>
+      mapped.items.some(
+        (group) => group.preliminary != null || group.childPreliminaries.length > 0,
+      ),
+    [mapped.items],
+  );
 
   const hashTargetGroup = useMemo(
     () => (hashItemId ? findGroupByItemId(mapped.items, hashItemId) : undefined),
@@ -585,7 +592,9 @@ function LoadedReviewContent({
           className="flex items-start gap-3 rounded-xl border border-warning bg-warning-bg px-4 py-3 text-body text-warning"
         >
           <Clock aria-hidden className="mt-0.5 size-4.5 shrink-0" />
-          <span className="font-medium text-text">{t("pendingBanner")}</span>
+          <span className="font-medium text-text">
+            {hasPreliminary ? t("pendingPreliminaryBanner") : t("pendingBanner")}
+          </span>
         </div>
       )}
 

@@ -858,6 +858,10 @@ function LoadedResultContent({
     result.compensated === true || result.faultFlag === "SYSTEM_FAULT" || result.endReason === "FAULT_CLOSED";
 
   const reviewHref = `/attempts/${encodeURIComponent(attemptId)}/review`;
+  const hasPreliminary =
+    result.state === "PENDING_REVIEW" &&
+    !result.regrading &&
+    (result.preliminary?.items?.length ?? 0) > 0;
   const canOpenReview =
     result.reviewAvailable === true &&
     (result.state === "SCORED" || result.state === "PENDING_REVIEW");
@@ -1122,7 +1126,9 @@ function LoadedResultContent({
               >
                 <Link href={reviewHref}>
                   <Eye aria-hidden />
-                  {result.state === "PENDING_REVIEW" ? t("actions.reviewAutoGraded") : t("actions.reviewFull")}
+                  {result.state === "PENDING_REVIEW" && !hasPreliminary
+                    ? t("actions.reviewAutoGraded")
+                    : t("actions.reviewFull")}
                 </Link>
               </Button>
             )}
@@ -1156,7 +1162,9 @@ function LoadedResultContent({
               <ListReturnLink listPath="/history">{t("backToHistory")}</ListReturnLink>
             </Button>
             {result.state === "PENDING_REVIEW" && result.reviewAvailable && (
-              <span className="text-body text-text-muted">{t("actions.pendingReviewNote")}</span>
+              <span className="text-body text-text-muted">
+                {hasPreliminary ? t("actions.pendingPreliminaryNote") : t("actions.pendingReviewNote")}
+              </span>
             )}
           </div>
         </section>

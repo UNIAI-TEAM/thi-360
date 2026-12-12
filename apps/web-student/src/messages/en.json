@@ -1601,6 +1601,7 @@
   "result": {
     "actions": {
       "myExams": "My exams",
+      "pendingPreliminaryNote": "Essay questions are awaiting teacher grading; you can view AI preliminary scores now, and official scores will appear once grading completes.",
       "pendingReviewNote": "Essay questions can be reviewed once grading completes.",
       "reviewAutoGraded": "Review auto-graded questions",
       "reviewFull": "Review attempt",
@@ -1909,6 +1910,7 @@
     },
     "pageTitle": "Review attempt",
     "pendingBanner": "This attempt still has essay questions pending manual grading. Only auto-graded questions are shown until grading completes.",
+    "pendingPreliminaryBanner": "This attempt still has essay questions awaiting teacher grading. Essays with AI preliminary scores are shown with feedback; official scores will appear once grading completes.",
     "questionLabel": "Question {no}",
     "questionRangeLabel": "Questions {from}–{to}",
     "skippedPart": {
