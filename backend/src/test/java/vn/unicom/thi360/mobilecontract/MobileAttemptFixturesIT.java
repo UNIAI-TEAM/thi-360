@@ -267,7 +267,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
     private MobileFixtureCertifier certifier;
 
     private static final String SHARED_SEQUENTIAL_EXAM = "DS-HSCA-TOAN";
-    private List<Map<String, Object>> sharedExamNavigation = List.of();
+    private AttemptTestFixtures.NavigationModePin sharedExamNavigationPin;
 
     @BeforeEach
     void setUp() {
@@ -279,12 +279,18 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
         pinCandidateOrder();
         pinSolverSeed();
         pinAssemblerSeed();
-        pinSharedExamSequential();
+        // Fixture "shared" mô tả bài tính giờ chung, làm lần lượt từng phần (SEQUENTIAL); từ UNI-3246/3249
+        // H-SCA không phải Tiếng Anh mặc định FREE nên ghim tạm về SEQUENTIAL rồi trả lại ở tearDown.
+        sharedExamNavigationPin = AttemptTestFixtures.pinExamNavigationMode(
+                jdbc, SHARED_SEQUENTIAL_EXAM, NavigationMode.SEQUENTIAL);
     }
 
     @AfterEach
     void tearDown() {
-        restoreSharedExamNavigation();
+        if (sharedExamNavigationPin != null) {
+            sharedExamNavigationPin.close();
+            sharedExamNavigationPin = null;
+        }
         SecurityContextHolder.clearContext();
         mutableClock.setAt(AttemptTestFixtures.DEFAULT_CLOCK_START);
         reset(paperSolverPort, attemptPaperAssembler, questionSourcePort);
@@ -862,39 +868,6 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 Ids.newId(), v.practiceScoring(), v.referenceMax(), v.maxScore(),
                 "seed-starting-" + attemptId, mutableClock.instant()));
         return attemptId;
-    }
-
-    /**
-     * Fixture "shared" mô tả bài tính giờ chung, làm lần lượt từng phần (SEQUENTIAL). Từ UNI-3246/3249 H-SCA không
-     * phải Tiếng Anh mặc định FREE (đã có fixture free-navigation riêng), nên ghim DS-HSCA-TOAN về SEQUENTIAL trong
-     * lúc chạy và trả lại sau đó để không ảnh hưởng IT khác dùng chung bộ đề.
-     */
-    private void pinSharedExamSequential() {
-        sharedExamNavigation = jdbc.queryForList(
-                "SELECT v.id, v.config ->> 'navigationMode' AS mode FROM exam.exam_version v "
-                        + "JOIN exam.exam e ON e.id = v.exam_id WHERE e.code = ?",
-                SHARED_SEQUENTIAL_EXAM);
-        for (Map<String, Object> row : sharedExamNavigation) {
-            jdbc.update(
-                    "UPDATE exam.exam_version SET config = jsonb_set(config, '{navigationMode}', '\"SEQUENTIAL\"') "
-                            + "WHERE id = ?",
-                    row.get("id"));
-        }
-    }
-
-    private void restoreSharedExamNavigation() {
-        for (Map<String, Object> row : sharedExamNavigation) {
-            Object mode = row.get("mode");
-            if (mode == null) {
-                jdbc.update("UPDATE exam.exam_version SET config = config - 'navigationMode' WHERE id = ?", row.get("id"));
-            } else {
-                jdbc.update(
-                        "UPDATE exam.exam_version SET config = jsonb_set(config, '{navigationMode}', to_jsonb(?::text)) "
-                                + "WHERE id = ?",
-                        mode, row.get("id"));
-            }
-        }
-        sharedExamNavigation = List.of();
     }
 
     private GrantOrderResult.Line grant(UUID userId, String examCode, int attempts, List<String> optionCodes) {

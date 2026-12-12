@@ -262,88 +262,93 @@ class AttemptFlowIT extends AbstractAttemptDsIT {
     @Test
     void sp2eMath2025And2026() throws Exception {
         for (String examCode : List.of("DS-SP2E-MATH-2025-MINI", "DS-SP2E-MATH-2026-MINI")) {
-            UUID userId = createStudent("flow-" + examCode);
-            GrantOrderResult.Line line = grant(userId, examCode, 2, List.of());
-            Attempt attempt = startAndAwaitOpen(userId, "sp2e-" + examCode, line.entitlementId(), null);
+            try (var ignored = AttemptTestFixtures.pinExamNavigationMode(jdbc, examCode, NavigationMode.SEQUENTIAL)) {
+                UUID userId = createStudent("flow-" + examCode);
+                GrantOrderResult.Line line = grant(userId, examCode, 2, List.of());
+                Attempt attempt = startAndAwaitOpen(userId, "sp2e-" + examCode, line.entitlementId(), null);
+                UUID sid = claimSession(userId, attempt.getId());
+
+                List<AttemptPart> parts =
+                        attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
+                assertThat(parts.size()).isGreaterThanOrEqualTo(2);
+
+                for (int i = 0; i < parts.size() - 1; i++) {
+                    mutableClock.advance(Duration.ofMinutes(1));
+                    MvcResult fin =
+                            performFinishPart(userId, attempt.getId(), parts.get(i).getId(), sid, null);
+                    assertThat(fin.getResponse().getStatus()).isEqualTo(200);
+                    assertThat(json(fin).path("nextPart").path("partId").asText())
+                            .isEqualTo(parts.get(i + 1).getId().toString());
+                    assertThat(json(fin).path("nextPart").path("state").asText()).isEqualTo("OPEN");
+                }
+
+                MvcResult sub = performSubmit(userId, attempt.getId(), "sp2e-sub-" + examCode, sid, null);
+                assertThat(sub.getResponse().getStatus()).isEqualTo(200);
+                assertThat(json(sub).path("state").asText()).isEqualTo("GRADING");
+                assertThat(json(sub).path("endReason").asText()).isEqualTo("SUBMITTED");
+                assertThat(countEntitlementUsage(attempt.getId(), "USED")).isEqualTo(1);
+                assertThat(countOutboxEvents(attempt.getId(), "attempt.finished")).isEqualTo(1);
+            }
+        }
+    }
+
+    @Test
+    void hscaThreePartsSharedSequential() throws Exception {
+        try (var ignored = AttemptTestFixtures.pinExamNavigationMode(
+                jdbc, "DS-HSCA-TOAN", NavigationMode.SEQUENTIAL)) {
+            UUID userId = createStudent("flow-hsca-seq");
+            GrantOrderResult.Line line = grant(userId, "DS-HSCA-TOAN", 2, List.of());
+            Attempt attempt = startAndAwaitOpen(userId, "hsca-3p", line.entitlementId(), null);
             UUID sid = claimSession(userId, attempt.getId());
+
+            assertThat(attempt.getNavigationMode()).isEqualTo(NavigationMode.SEQUENTIAL);
+            assertThat(attempt.getTiming()).isEqualTo(AttemptTiming.SHARED);
+            Instant sharedDeadline = attempt.getStartedAt().plus(Duration.ofMinutes(90));
+            assertThat(attempt.getDeadlineAt()).isEqualTo(sharedDeadline);
 
             List<AttemptPart> parts =
                     attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
-            assertThat(parts.size()).isGreaterThanOrEqualTo(2);
+            assertThat(parts).hasSize(3);
+            assertThat(parts.get(0).getState()).isEqualTo(PartState.OPEN);
+            assertThat(parts.get(1).getState()).isEqualTo(PartState.PENDING);
+            assertThat(parts.get(2).getState()).isEqualTo(PartState.PENDING);
 
-            for (int i = 0; i < parts.size() - 1; i++) {
-                mutableClock.advance(Duration.ofMinutes(1));
-                MvcResult fin =
-                        performFinishPart(userId, attempt.getId(), parts.get(i).getId(), sid, null);
-                assertThat(fin.getResponse().getStatus()).isEqualTo(200);
-                assertThat(json(fin).path("nextPart").path("partId").asText())
-                        .isEqualTo(parts.get(i + 1).getId().toString());
-                assertThat(json(fin).path("nextPart").path("state").asText()).isEqualTo("OPEN");
-            }
+            // Finish Part 0 -> Part 1 opens with unchanged shared deadline.
+            mutableClock.advance(Duration.ofMinutes(10));
+            Instant t1 = mutableClock.instant();
+            MvcResult f0 = performFinishPart(userId, attempt.getId(), parts.get(0).getId(), sid, null);
+            assertThat(f0.getResponse().getStatus()).isEqualTo(200);
+            assertThat(Instant.parse(json(f0).path("nextPart").path("deadlineAt").asText()))
+                    .isEqualTo(sharedDeadline);
 
-            MvcResult sub = performSubmit(userId, attempt.getId(), "sp2e-sub-" + examCode, sid, null);
+            // Calling finish on already-closed Part 0 never reopens it or alters Part 1.
+            mutableClock.advance(Duration.ofMinutes(5));
+            MvcResult f0Replay =
+                    performFinishPart(userId, attempt.getId(), parts.get(0).getId(), sid, null);
+            assertThat(f0Replay.getResponse().getStatus()).isEqualTo(200);
+            assertThat(json(f0Replay).path("closedPart").path("state").asText()).isEqualTo("CLOSED");
+            assertThat(Instant.parse(json(f0Replay).path("closedPart").path("closedAt").asText()))
+                    .isEqualTo(t1);
+            assertThat(json(f0Replay).path("nextPart").path("state").asText()).isEqualTo("OPEN");
+            assertThat(Instant.parse(json(f0Replay).path("nextPart").path("startedAt").asText()))
+                    .isEqualTo(t1);
+
+            // Finish Part 1 -> Part 2 opens with unchanged shared deadline.
+            MvcResult f1 = performFinishPart(userId, attempt.getId(), parts.get(1).getId(), sid, null);
+            assertThat(f1.getResponse().getStatus()).isEqualTo(200);
+            assertThat(json(f1).path("nextPart").path("partId").asText())
+                    .isEqualTo(parts.get(2).getId().toString());
+            assertThat(Instant.parse(json(f1).path("nextPart").path("deadlineAt").asText()))
+                    .isEqualTo(sharedDeadline);
+
+            // Submit -> GRADING.
+            MvcResult sub = performSubmit(userId, attempt.getId(), "hsca-sub", sid, null);
             assertThat(sub.getResponse().getStatus()).isEqualTo(200);
             assertThat(json(sub).path("state").asText()).isEqualTo("GRADING");
             assertThat(json(sub).path("endReason").asText()).isEqualTo("SUBMITTED");
             assertThat(countEntitlementUsage(attempt.getId(), "USED")).isEqualTo(1);
             assertThat(countOutboxEvents(attempt.getId(), "attempt.finished")).isEqualTo(1);
         }
-    }
-
-    @Test
-    void hscaThreePartsSharedSequential() throws Exception {
-        UUID userId = createStudent("flow-hsca-seq");
-        GrantOrderResult.Line line = grant(userId, "DS-HSCA-TOAN", 2, List.of());
-        Attempt attempt = startAndAwaitOpen(userId, "hsca-3p", line.entitlementId(), null);
-        UUID sid = claimSession(userId, attempt.getId());
-
-        assertThat(attempt.getNavigationMode()).isEqualTo(NavigationMode.SEQUENTIAL);
-        assertThat(attempt.getTiming()).isEqualTo(AttemptTiming.SHARED);
-        Instant sharedDeadline = attempt.getStartedAt().plus(Duration.ofMinutes(90));
-        assertThat(attempt.getDeadlineAt()).isEqualTo(sharedDeadline);
-
-        List<AttemptPart> parts =
-                attemptPartRepository.findByAttemptIdOrderByOrdAsc(attempt.getId());
-        assertThat(parts).hasSize(3);
-        assertThat(parts.get(0).getState()).isEqualTo(PartState.OPEN);
-        assertThat(parts.get(1).getState()).isEqualTo(PartState.PENDING);
-        assertThat(parts.get(2).getState()).isEqualTo(PartState.PENDING);
-
-        // Finish Part 0 -> Part 1 opens with unchanged shared deadline.
-        mutableClock.advance(Duration.ofMinutes(10));
-        Instant t1 = mutableClock.instant();
-        MvcResult f0 = performFinishPart(userId, attempt.getId(), parts.get(0).getId(), sid, null);
-        assertThat(f0.getResponse().getStatus()).isEqualTo(200);
-        assertThat(Instant.parse(json(f0).path("nextPart").path("deadlineAt").asText()))
-                .isEqualTo(sharedDeadline);
-
-        // Calling finish on already-closed Part 0 never reopens it or alters Part 1.
-        mutableClock.advance(Duration.ofMinutes(5));
-        MvcResult f0Replay =
-                performFinishPart(userId, attempt.getId(), parts.get(0).getId(), sid, null);
-        assertThat(f0Replay.getResponse().getStatus()).isEqualTo(200);
-        assertThat(json(f0Replay).path("closedPart").path("state").asText()).isEqualTo("CLOSED");
-        assertThat(Instant.parse(json(f0Replay).path("closedPart").path("closedAt").asText()))
-                .isEqualTo(t1);
-        assertThat(json(f0Replay).path("nextPart").path("state").asText()).isEqualTo("OPEN");
-        assertThat(Instant.parse(json(f0Replay).path("nextPart").path("startedAt").asText()))
-                .isEqualTo(t1);
-
-        // Finish Part 1 -> Part 2 opens with unchanged shared deadline.
-        MvcResult f1 = performFinishPart(userId, attempt.getId(), parts.get(1).getId(), sid, null);
-        assertThat(f1.getResponse().getStatus()).isEqualTo(200);
-        assertThat(json(f1).path("nextPart").path("partId").asText())
-                .isEqualTo(parts.get(2).getId().toString());
-        assertThat(Instant.parse(json(f1).path("nextPart").path("deadlineAt").asText()))
-                .isEqualTo(sharedDeadline);
-
-        // Submit -> GRADING.
-        MvcResult sub = performSubmit(userId, attempt.getId(), "hsca-sub", sid, null);
-        assertThat(sub.getResponse().getStatus()).isEqualTo(200);
-        assertThat(json(sub).path("state").asText()).isEqualTo("GRADING");
-        assertThat(json(sub).path("endReason").asText()).isEqualTo("SUBMITTED");
-        assertThat(countEntitlementUsage(attempt.getId(), "USED")).isEqualTo(1);
-        assertThat(countOutboxEvents(attempt.getId(), "attempt.finished")).isEqualTo(1);
     }
 
     @Test
