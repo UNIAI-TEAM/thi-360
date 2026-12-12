@@ -54,11 +54,11 @@ describe("order audit action labels (AC-23)", () => {
     );
   });
 
-  it("đủ nhãn vi/en cho 3 action trả lại đơn vị trong orders.auditActions (T12 R1-2)", () => {
+  it("đủ nhãn vi/en cho 2 action trả lại đơn vị trong orders.auditActions (T12 R2-4)", () => {
     const viOrderActions = vi.orders.auditActions as Record<string, string>;
     const enOrderActions = en.orders.auditActions as Record<string, string>;
 
-    for (const action of ["LINE_RETURN_CREATED", "LINE_RETURN_CANCELLED", "GRANT_RESTORED"] as const) {
+    for (const action of ["LINE_RETURN_CREATED", "LINE_RETURN_CANCELLED"] as const) {
       expect(KNOWN_ORDER_AUDIT_ACTIONS[action]).toBe(true);
       expect(viOrderActions[action], `vi.orders.auditActions.${action}`).toBeTruthy();
       expect(enOrderActions[action], `en.orders.auditActions.${action}`).toBeTruthy();

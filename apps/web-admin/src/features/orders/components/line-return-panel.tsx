@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { type ComponentProps, useCallback, useMemo, useState } from "react";
+import { type ComponentProps, useCallback, useId, useMemo, useState } from "react";
 
 import {
   Button,
@@ -54,6 +54,7 @@ export function LineReturnPanel({
   const tLines = useTranslations("orders.lines");
   const tDialog = useTranslations("orders.dialogs.lineReturn");
   const tErrors = useTranslations("orders.errors");
+  const panelId = useId();
   const locale = useLocale();
 
   const cancelMutation = useCancelLineReturnMutation(orderCode);
@@ -117,9 +118,9 @@ export function LineReturnPanel({
   };
 
   const renderActions = useCallback(
-    (row: LineReturnRow) => {
+    (row: LineReturnRow, productNameId: string, actionPrefix: string) => {
       if (!canRefund) return null;
-      const { lineReturn, line } = row;
+      const { lineReturn } = row;
       const canManualAndCancel = lineReturn.state === "WAITING_MANUAL";
       const canRestore =
         lineReturn.state === "REVERSED" &&
@@ -127,6 +128,10 @@ export function LineReturnPanel({
         orderState !== "REFUNDED";
 
       if (!canManualAndCancel && !canRestore) return null;
+
+      const manualLabelId = `${actionPrefix}-manual`;
+      const cancelLabelId = `${actionPrefix}-cancel`;
+      const restoreLabelId = `${actionPrefix}-restore`;
 
       return (
         <div className="relative z-1 flex flex-wrap justify-end gap-2">
@@ -136,19 +141,19 @@ export function LineReturnPanel({
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={tLines("actions.recordManualAria", { product: line.productCode })}
+                aria-labelledby={`${manualLabelId} ${productNameId}`}
                 onClick={() => openAction({ kind: "manual", row })}
               >
-                {tLines("actions.recordManual")}
+                <span id={manualLabelId}>{tLines("actions.recordManual")}</span>
               </Button>
               <Button
                 type="button"
                 variant="danger"
                 size="sm"
-                aria-label={tLines("actions.cancelReturnAria", { product: line.productCode })}
+                aria-labelledby={`${cancelLabelId} ${productNameId}`}
                 onClick={() => openAction({ kind: "cancel", row })}
               >
-                {tLines("actions.cancelReturn")}
+                <span id={cancelLabelId}>{tLines("actions.cancelReturn")}</span>
               </Button>
             </>
           ) : null}
@@ -157,10 +162,10 @@ export function LineReturnPanel({
               type="button"
               variant="outline"
               size="sm"
-              aria-label={tLines("actions.restoreAttemptsAria", { product: line.productCode })}
+              aria-labelledby={`${restoreLabelId} ${productNameId}`}
               onClick={() => openAction({ kind: "restore", row })}
             >
-              {tLines("actions.restoreAttempts")}
+              <span id={restoreLabelId}>{tLines("actions.restoreAttempts")}</span>
             </Button>
           ) : null}
         </div>
@@ -176,7 +181,11 @@ export function LineReturnPanel({
         header: tLines("returnsColLine"),
         cell: ({ row }) => (
           <div className="flex min-w-36 flex-col gap-0.5">
-            <span className="text-sm font-medium text-text" data-exam-content>
+            <span
+              id={`${panelId}-row-${row.index}-name`}
+              className="text-sm font-medium text-text"
+              data-exam-content
+            >
               {row.original.line.productName}
             </span>
             <span className="text-caption text-text-secondary tabular-nums" data-exam-content>
@@ -234,7 +243,11 @@ export function LineReturnPanel({
         id: "action",
         header: () => <span className="block text-right">{tLines("returnsColAction")}</span>,
         cell: ({ row }) => {
-          const controls = renderActions(row.original);
+          const controls = renderActions(
+            row.original,
+            `${panelId}-row-${row.index}-name`,
+            `${panelId}-row-${row.index}`,
+          );
           if (!controls) {
             return <span className="block text-right text-xs text-text-secondary">—</span>;
           }
@@ -242,7 +255,7 @@ export function LineReturnPanel({
         },
       },
     ],
-    [locale, renderActions, tLines],
+    [locale, panelId, renderActions, tLines],
   );
 
   const actionErrorMessage = actionError
@@ -266,11 +279,16 @@ export function LineReturnPanel({
           className="[&_:is(th,td)]:px-3 [&_:is(th,td):first-child]:ps-5 [&_:is(th,td):last-child]:pe-5"
           empty={<p className="px-5 py-4 text-sm text-text-secondary">{tLines("returnsEmpty")}</p>}
           cards={{
-            render: (row) => {
-              const controls = renderActions(row);
+            render: (row, index) => {
+              const productNameId = `${panelId}-card-${index}-name`;
+              const controls = renderActions(row, productNameId, `${panelId}-card-${index}`);
               return (
                 <ListCard
-                  title={<span data-exam-content>{row.line.productName}</span>}
+                  title={
+                    <span id={productNameId} data-exam-content>
+                      {row.line.productName}
+                    </span>
+                  }
                   caption={
                     <span className="tabular-nums" data-exam-content>
                       {row.line.productCode} ·{" "}

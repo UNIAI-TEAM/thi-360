@@ -105,7 +105,10 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
     expect(container.textContent).not.toMatch(UUID_REGEX);
 
     // 1. Ghi hoàn tay -> ConfirmDialog -> onRecordManualRefund
-    await user.click(within(table).getByRole("button", { name: "Ghi hoàn tay cho HSA-TOAN-01" }));
+    const manualBtn = within(table).getByRole("button", { name: "Ghi hoàn tay Đề HSA Toán 01" });
+    expect(manualBtn).not.toHaveAttribute("aria-label");
+    expect(manualBtn).toHaveAttribute("aria-labelledby");
+    await user.click(manualBtn);
     const manualDialog = await screen.findByRole("dialog");
     expect(within(manualDialog).getByText("Chuyển sang ghi nhận hoàn tay?")).toBeInTheDocument();
     expect(manualDialog.textContent).not.toMatch(UUID_REGEX);
@@ -116,9 +119,9 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
     );
 
     // 2. Hủy yêu cầu -> ConfirmDialog yêu cầu lý do -> POST /cancel
-    await user.click(
-      within(table).getByRole("button", { name: "Hủy yêu cầu trả lại cho HSA-TOAN-01" }),
-    );
+    const cancelBtn = within(table).getByRole("button", { name: "Hủy yêu cầu Đề HSA Toán 01" });
+    expect(cancelBtn).not.toHaveAttribute("aria-label");
+    await user.click(cancelBtn);
     const cancelDialog = await screen.findByRole("dialog");
     await user.click(within(cancelDialog).getByRole("button", { name: "Xác nhận hủy yêu cầu" }));
     expect(cancelCall).toBeUndefined();
@@ -135,9 +138,9 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
     });
 
     // 3. Khôi phục lượt -> ConfirmDialog yêu cầu lý do -> POST /restore-attempts
-    await user.click(
-      within(table).getByRole("button", { name: "Khôi phục lượt cho HSA-TOAN-01" }),
-    );
+    const restoreBtn = within(table).getByRole("button", { name: "Khôi phục lượt Đề HSA Toán 01" });
+    expect(restoreBtn).not.toHaveAttribute("aria-label");
+    await user.click(restoreBtn);
     const restoreDialog = await screen.findByRole("dialog");
     await user.type(
       within(restoreDialog).getByLabelText(/Lý do khôi phục lượt/),
@@ -198,10 +201,10 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
         realm: "MASTER",
       });
       await screen.findByText("Đơn hàng DH-261121-0001");
-      expect(screen.getByRole("button", { name: /Trả lại đơn vị/ })).toBeVisible();
-      expect(screen.getByRole("button", { name: /Ghi hoàn tay/ })).toBeVisible();
-      expect(screen.getByRole("button", { name: /Hủy yêu cầu/ })).toBeVisible();
-      expect(screen.getByRole("button", { name: /Khôi phục lượt/ })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Trả lại đơn vị Đề HSA Toán 01" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Ghi hoàn tay Đề HSA Toán 01" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Hủy yêu cầu Đề HSA Toán 01" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Khôi phục lượt Đề HSA Toán 01" })).toBeVisible();
     });
   });
 
@@ -277,7 +280,15 @@ describe("LineReturnPanel (AC-4, AC-5, AC-6)", () => {
     );
     const list = screen.getByRole("list", { name: "Unit return requests table" });
     expect(within(list).getByText("Waiting manual refund")).toBeInTheDocument();
-    expect(within(list).getByRole("button", { name: /Record manual refund/ })).toBeVisible();
-    expect(within(list).getByRole("button", { name: /Cancel return request/ })).toBeVisible();
+    const cardManualBtn = within(list).getByRole("button", {
+      name: "Record manual refund HSA Math Test 01",
+    });
+    const cardCancelBtn = within(list).getByRole("button", {
+      name: "Cancel request HSA Math Test 01",
+    });
+    expect(cardManualBtn).toBeVisible();
+    expect(cardManualBtn).not.toHaveAttribute("aria-label");
+    expect(cardCancelBtn).toBeVisible();
+    expect(cardCancelBtn).not.toHaveAttribute("aria-label");
   });
 });

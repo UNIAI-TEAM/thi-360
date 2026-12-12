@@ -3,7 +3,7 @@
 import { AlertCircle, AlertTriangle, ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { type ComponentProps, useMemo, useState } from "react";
+import { type ComponentProps, useId, useMemo, useState } from "react";
 
 import {
   Badge,
@@ -215,6 +215,7 @@ export function OrderDetailView({ code }: { code: string }) {
   const tHistoryReasons = useTranslations("orders.historyReasons");
   const tReviewReasons = useTranslations("orders.reviewReasons");
   const tLines = useTranslations("orders.lines");
+  const linesTableId = useId();
   const locale = useLocale();
   const permissions = usePermissions();
   const sessionState = useSession();
@@ -673,7 +674,11 @@ export function OrderDetailView({ code }: { code: string }) {
           return (
             <div className="flex min-w-48 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-sm font-medium text-text" data-exam-content>
+                <span
+                  id={`${linesTableId}-line-${row.index}-name`}
+                  className="text-sm font-medium text-text"
+                  data-exam-content
+                >
                   {line.productName}
                 </span>
                 {isBundleLine ? <Badge>{t("bundle.badge")}</Badge> : null}
@@ -793,13 +798,15 @@ export function OrderDetailView({ code }: { code: string }) {
         header: () => <span className="block text-right">{tLines("colAction")}</span>,
         cell: ({ row }) => {
           const line = row.original;
+          const productNameId = `${linesTableId}-line-${row.index}-name`;
+          const actionLabelId = `${linesTableId}-line-${row.index}-return`;
           return (
             <div className="flex justify-end">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={tLines("returnUnitsAria", { product: line.productCode })}
+                aria-labelledby={`${actionLabelId} ${productNameId}`}
                 onClick={() =>
                   setRefundModal({
                     mode: "LINE_RETURN",
@@ -808,7 +815,7 @@ export function OrderDetailView({ code }: { code: string }) {
                   })
                 }
               >
-                {tLines("returnUnitsAction")}
+                <span id={actionLabelId}>{tLines("returnUnitsAction")}</span>
               </Button>
             </div>
           );
@@ -816,7 +823,7 @@ export function OrderDetailView({ code }: { code: string }) {
       });
     }
     return cols;
-  }, [canRefund, locale, order, t, tLines]);
+  }, [canRefund, linesTableId, locale, order, t, tLines]);
 
   const isOffline = detailQuery.fetchStatus === "paused" && detailQuery.isPending;
 
@@ -1199,7 +1206,7 @@ export function OrderDetailView({ code }: { code: string }) {
           className="[&_:is(th,td)]:px-3 [&_:is(th,td):first-child]:ps-5 [&_:is(th,td):last-child]:pe-5"
           empty={null}
           cards={{
-              render: (line) => {
+              render: (line, index) => {
                 const isBundleLine = line.productType === "BUNDLE";
                 const hasBundleItems = isBundleLine && line.items.length > 0;
                 const totalPromo = line.units.reduce((sum, u) => sum + u.promotionDiscountVnd, 0);
@@ -1207,9 +1214,15 @@ export function OrderDetailView({ code }: { code: string }) {
                 const countedPayment = order.payments.find(
                   (p) => p.state === "SUCCEEDED" && !p.duplicate,
                 );
+                const productNameId = `${linesTableId}-card-${index}-name`;
+                const actionLabelId = `${linesTableId}-card-${index}-return`;
                 return (
                   <ListCard
-                    title={<span data-exam-content>{line.productName}</span>}
+                    title={
+                      <span id={productNameId} data-exam-content>
+                        {line.productName}
+                      </span>
+                    }
                     caption={
                       <span className="tabular-nums">
                         <span className="tabular-nums" data-exam-content>
@@ -1273,7 +1286,7 @@ export function OrderDetailView({ code }: { code: string }) {
                           type="button"
                           variant="outline"
                           size="sm"
-                          aria-label={tLines("returnUnitsAria", { product: line.productCode })}
+                          aria-labelledby={`${actionLabelId} ${productNameId}`}
                           onClick={() =>
                             setRefundModal({
                               mode: "LINE_RETURN",
@@ -1282,7 +1295,7 @@ export function OrderDetailView({ code }: { code: string }) {
                             })
                           }
                         >
-                          {tLines("returnUnitsAction")}
+                          <span id={actionLabelId}>{tLines("returnUnitsAction")}</span>
                         </Button>
                       </div>
                     ) : null}
