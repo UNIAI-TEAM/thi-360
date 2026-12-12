@@ -34,23 +34,23 @@ class ExamCheckUnitSummaryTests {
     }
 
     @Test
-    void reportsSetsCommandsPointsAndOmittedEssay() {
+    void reportsSetsCommandsPointsAndEssay() {
         var document = codec.read("""
-                {"parts":[{"id":"p","name":"Part","questionCount":8,"sections":[
-                  {"id":"s","subjectCode":"VAN","questionCount":8,"blocks":[
+                {"parts":[{"id":"p","name":"Part","questionCount":9,"sections":[
+                  {"id":"s","subjectCode":"VAN","questionCount":9,"blocks":[
                     {"id":"set","questionType":"QUESTION_SET","childAnswerType":"SINGLE_CHOICE",
                      "setCount":2,"setSize":3,"requiredPointsPerQuestion":0.75},
                     {"id":"tf","questionType":"TRUE_FALSE","questionCount":2,
                      "itemShape":{"statements":4},"requiredPointsPerQuestion":1},
-                    {"id":"essay","questionType":"ESSAY","questionCount":1,"omitted":true,
+                    {"id":"essay","questionType":"ESSAY","questionCount":1,
                      "requiredPointsPerQuestion":4}]}]}]}
                 """);
         var row = ExamCheckUnitSummary.summarize(new ExamStructureResponse(UUID.randomUUID(), document.parts(), 1))
                 .parts().getFirst();
-        assertThat(row.allocated()).isEqualTo(8);
-        assertThat(row.commandCount()).isEqualTo(14);
-        assertThat(row.maxPoints()).isEqualByComparingTo("6.5");
-        assertThat(row.essayCount()).isZero();
+        assertThat(row.allocated()).isEqualTo(9);
+        assertThat(row.commandCount()).isEqualTo(15);
+        assertThat(row.maxPoints()).isEqualByComparingTo("10.5");
+        assertThat(row.essayCount()).isEqualTo(1);
         assertThat(row.objectiveCount()).isEqualTo(8);
         var set = row.children().getFirst().children().getFirst();
         assertThat(set.setCount()).isEqualTo(2);

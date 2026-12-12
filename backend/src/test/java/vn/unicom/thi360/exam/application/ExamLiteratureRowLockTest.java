@@ -27,10 +27,10 @@ class ExamLiteratureRowLockTest {
                  "setCount":2,"setSize":4}]},
               {"id":"toan","subjectCode":"TOAN","questionCount":10,"blocks":[
                 {"id":"t1","templateGroupCode":"T1","questionType":"SINGLE_CHOICE","questionCount":10}]}]},
-             {"id":"p2","name":"Writing","questionCount":0,"sections":[
-              {"id":"write","subjectCode":"VAN","questionCount":0,"blocks":[
-                {"id":"w1","name":"Essay 1","templateGroupCode":"W1","questionType":"ESSAY","questionCount":1,"omitted":true},
-                {"id":"w2","name":"Essay 2","templateGroupCode":"W2","questionType":"ESSAY","questionCount":1,"omitted":true}]}]}]}
+             {"id":"p2","name":"Writing","questionCount":2,"sections":[
+              {"id":"write","subjectCode":"VAN","questionCount":2,"blocks":[
+                {"id":"w1","name":"Essay 1","templateGroupCode":"W1","questionType":"ESSAY","questionCount":1},
+                {"id":"w2","name":"Essay 2","templateGroupCode":"W2","questionType":"ESSAY","questionCount":1}]}]}]}
             """;
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -56,7 +56,7 @@ class ExamLiteratureRowLockTest {
     /** Each template is the counted rows of its parts; every non-empty choice of parts is edited on a copy with new ids. */
     @ParameterizedTest
     @CsvSource({"1,12", "2,9/6", "2,4/4", "3,9/6/5", "3,7/7/7", "4,9/6/5/8", "4,3/3/3/3",
-            "1,30/0", "1,5+7+8/0/0", "3,9/6/5/0", "1,8+8+7+7/0"})
+            "1,30/E", "1,5+7+8/E/E", "3,9/6/5/E", "1,8+8+7+7/E"})
     void aCopyOfSeveralLiteraturePartsIsNotLocked(int counted, String shape) throws Exception {
         ObjectNode template = literature(shape.split("/"));
         for (int chosen = 0; chosen < 1 << counted; chosen++) {
@@ -95,16 +95,24 @@ class ExamLiteratureRowLockTest {
     }
 
     @Test
-    void omittedRowsCanBeTurnedOnOrRemovedWithoutTemplateLock() throws Exception {
-        assertThat(codes(edit(tree -> ((ObjectNode) tree.at("/parts/1/sections/0/blocks/0")).put("omitted", false))))
-                .isEmpty();
-        String removed = edit(tree -> ((ArrayNode) tree.at("/parts/1/sections/0/blocks")).remove(1));
+    void essayRowsCanBeRemovedOrResizedWithoutTemplateLock() throws Exception {
+        String resized = edit(tree -> {
+            ((ObjectNode) tree.at("/parts/1/sections/0/blocks/0")).put("questionCount", 2);
+            ((ObjectNode) tree.at("/parts/1/sections/0")).put("questionCount", 3);
+            ((ObjectNode) tree.at("/parts/1")).put("questionCount", 3);
+        });
+        assertThat(codes(resized)).isEmpty();
+        String removed = edit(tree -> {
+            ((ArrayNode) tree.at("/parts/1/sections/0/blocks")).remove(1);
+            ((ObjectNode) tree.at("/parts/1/sections/0")).put("questionCount", 1);
+            ((ObjectNode) tree.at("/parts/1")).put("questionCount", 1);
+        });
         assertThat(codes(removed)).isEmpty();
         assertThat(codes(ExamStructureOps.regenerateIds(document(removed)))).isEmpty();
         assertThat(codes(ExamStructureOps.regenerateIds(document(TEMPLATE)))).isEmpty();
     }
 
-    /** One Ngữ văn part per element: "5+7" is two rows with those counts, "0" an omitted essay. */
+    /** One Ngữ văn part per element: "5+7" is two SINGLE_CHOICE rows with those counts, "E" an ESSAY row of 1 question. */
     private ObjectNode literature(String... parts) {
         ObjectNode tree = mapper.createObjectNode();
         ArrayNode all = tree.putArray("parts");
@@ -114,11 +122,12 @@ class ExamLiteratureRowLockTest {
             ArrayNode rows = section.putArray("blocks");
             int total = 0;
             for (String count : parts[p].split("\\+")) {
-                boolean omitted = "0".equals(count);
+                boolean essay = "E".equals(count);
+                int questions = essay ? 1 : Integer.parseInt(count);
                 rows.addObject().put("id", "b" + p + "-" + rows.size()).put("templateGroupCode", "G" + p + "-" + rows.size())
-                        .put("questionType", omitted ? "ESSAY" : "SINGLE_CHOICE").put("omitted", omitted)
-                        .put("questionCount", omitted ? 1 : Integer.parseInt(count));
-                total += Integer.parseInt(count);
+                        .put("questionType", essay ? "ESSAY" : "SINGLE_CHOICE")
+                        .put("questionCount", questions);
+                total += questions;
             }
             section.put("questionCount", total);
             part.put("questionCount", total);

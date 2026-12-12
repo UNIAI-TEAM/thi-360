@@ -157,10 +157,6 @@ final class TestExam {
         return new BlockSummary("QUESTION_SET", count, childType, null, sectionId);
     }
 
-    static BlockSummary omittedBlock(String sectionId, String type, int count) {
-        return new BlockSummary(type, count, null, null, sectionId);
-    }
-
     /** A block of one option's section. */
     static BlockSummary optionBlock(String optionId, String sectionId, String type, int count) {
         return new BlockSummary(type, count, null, optionId, sectionId);

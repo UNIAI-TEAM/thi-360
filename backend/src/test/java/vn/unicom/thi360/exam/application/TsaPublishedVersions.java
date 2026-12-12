@@ -54,7 +54,7 @@ final class TsaPublishedVersions {
                         + "SELECT ?, e.id, ?, jsonb_build_object('code', e.code, 'name', e.name, 'kindItemId', e.kind_item_id, "
                         + "'scope', e.scope, 'partCode', e.part_code, 'subjectItemId', e.subject_item_id, 'timing', e.timing, "
                         + "'durationMinutes', e.duration_minutes, 'maxScore', e.max_score, 'practiceScoring', e.practice_scoring, "
-                        + "'kindCode', k.code, 'combinations', '[]'::jsonb, 'omittedGroups', '[]'::jsonb, "
+                        + "'kindCode', k.code, 'combinations', '[]'::jsonb, "
                         + "'listing', jsonb_build_object('summary', 'Tóm tắt', 'listPriceVnd', 99000, 'attemptsGranted', 2, "
                         + "'benefitAiExplanation', false, 'benefitStrengthWeakness', false)), ?::jsonb, ?, ?, ?, 'SERVING', 'PUBLISHED', ?, ? "
                         + "FROM exam.exam e JOIN catalog.catalog_item k ON k.id = e.kind_item_id WHERE e.id = ?",
@@ -90,7 +90,6 @@ final class TsaPublishedVersions {
                 proof.set("questionCount", section.path("questionCount"));
                 ArrayNode groups = proof.putArray("groups");
                 for (JsonNode block : section.path("blocks")) {
-                    if (block.path("omitted").asBoolean(false)) continue;
                     ObjectNode group = groups.addObject().put("groupId", block.path("id").asText());
                     Integer count = solved.get(block.path("id").asText());
                     if (count == null && block.path("setCount").isIntegralNumber()) {

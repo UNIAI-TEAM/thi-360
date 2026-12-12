@@ -314,7 +314,7 @@ class StorefrontPublicApiIT extends AbstractStorefrontIT {
     void answerTypesAreNeverAddedAcrossExclusiveOptions() throws Exception {
         Part p1 = TestExam.withBlocks(TestExam.part("p1", 1, "Toan hoc", "TOAN", 50, 75, 50), List.of(
                 TestExam.block("s-p1", "SINGLE_CHOICE", 35), TestExam.block("s-p1", "SHORT_ANSWER", 15),
-                TestExam.omittedBlock("s-p1", "ESSAY", 1)));
+                TestExam.block("s-p1", "ESSAY", 1)));
         Part p3 = TestExam.withBlocks(TestExam.choicePart("p3", 3, "Khoa hoc hoac Tieng Anh", 50, 60, List.of(
                 TestExam.option("o-sci", "SUBJECT_CHOICE", "SCIENCE", "Khoa hoc", 2, List.of(25, 25),
                         List.of(TestExam.section("LY", 25), TestExam.section("HOA", 25))),

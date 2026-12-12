@@ -283,28 +283,49 @@ class ExamCheckDistributionTests {
     }
 
     @Test
-    void optionDirectBlocksExcludeOmittedAndUseSetPrecedence() throws Exception {
+    void optionDirectBlocksIncludeEssayAndUseSetPrecedence() throws Exception {
         var document = document("""
-                {"parts":[{"id":"p","name":"Part","questionCount":6,"participation":{"mode":"CHOICE","choose":1},
+                {"parts":[{"id":"p","name":"Part","questionCount":9,"participation":{"mode":"CHOICE","choose":1},
                   "options":[{"id":"o1","kind":"SUBJECT","code":"EN","blocks":[
-                    {"id":"omit","questionType":"ESSAY","questionCount":3,"omitted":true,
+                    {"id":"essay","questionType":"ESSAY","questionCount":3,
                      "matrix":{"mode":"SEPARATE","unit":"COUNT","byGrade":[{"code":"G10","value":3}],"gradeEnforcement":"REFERENCE"}},
                     {"id":"set","questionType":"QUESTION_SET","questionCount":10,"setCount":2,"setSize":3}]}]}]}
                 """);
         ExamCheckDistribution distribution = new ExamCheckDistribution(mapper, document);
-        assertThat(distribution.sectionQuestionCount("o1:blocks")).isEqualTo(6);
+        assertThat(distribution.sectionQuestionCount("o1:blocks")).isEqualTo(9);
 
-        var group = GroupQuota.set("set", 2, 3, null);
-        var section = new SectionOnPath("EN", "o1:blocks", 6, null, List.of(group));
+        var essayGroup = GroupQuota.single("essay", 3);
+        var setGroup = GroupQuota.set("set", 2, 3, null);
+        var section = new SectionOnPath("EN", "o1:blocks", 9, null, List.of(essayGroup, setGroup));
         var result = new PathResult(SolvePath.of(0, List.of(section)), SolveStatus.VALID,
                 null, null, null, List.of(), List.of(), null);
-        var report = ExamCheckDistribution.analyze(document,
-                new ExamCheckDistribution.PathEvidence(result, "o1", List.of(),
-                        List.of(new ExamCheckDistribution.PickedUnit("EN", "o1:blocks", 6, true, "set",
-                                new QuestionSourcePort.Unit(UUID.randomUUID(), null, QuestionType.SINGLE_CHOICE,
-                                        "G12", "D", List.of(), List.of(), BigDecimal.ONE)))),
+        var setPick = new ExamCheckDistribution.PickedUnit("EN", "o1:blocks", 9, true, "set",
+                new QuestionSourcePort.Unit(UUID.randomUUID(), null, QuestionType.SINGLE_CHOICE,
+                        "G12", "D", List.of(), List.of(), BigDecimal.ONE));
+
+        var deviating = ExamCheckDistribution.analyze(document,
+                new ExamCheckDistribution.PathEvidence(result, "o1", List.of(), List.of(setPick)), mapper);
+        assertThat(codes(deviating)).containsExactly("DISTRIBUTION_DEVIATION");
+        ObjectNode issue = deviating.issues().getFirst();
+        assertThat(issue.path("blockId").asText()).isEqualTo("essay");
+        assertThat(issue.path("gradeCode").asText()).isEqualTo("G10");
+        assertThat(issue.path("required").asInt()).isEqualTo(3);
+        assertThat(issue.path("available").asInt()).isZero();
+
+        var matched = ExamCheckDistribution.analyze(document,
+                new ExamCheckDistribution.PathEvidence(result, "o1", List.of(), List.of(
+                        setPick,
+                        new ExamCheckDistribution.PickedUnit("EN", "o1:blocks", 9, true, "essay",
+                                new QuestionSourcePort.Unit(UUID.randomUUID(), null, QuestionType.ESSAY,
+                                        "G10", "D", List.of(), List.of(), BigDecimal.ONE)),
+                        new ExamCheckDistribution.PickedUnit("EN", "o1:blocks", 9, true, "essay",
+                                new QuestionSourcePort.Unit(UUID.randomUUID(), null, QuestionType.ESSAY,
+                                        "G10", "D", List.of(), List.of(), BigDecimal.ONE)),
+                        new ExamCheckDistribution.PickedUnit("EN", "o1:blocks", 9, true, "essay",
+                                new QuestionSourcePort.Unit(UUID.randomUUID(), null, QuestionType.ESSAY,
+                                        "G10", "D", List.of(), List.of(), BigDecimal.ONE)))),
                 mapper);
-        assertThat(codes(report)).isEmpty();
+        assertThat(codes(matched)).isEmpty();
     }
 
     private static List<String> texts(ObjectNode issue, String field) {
