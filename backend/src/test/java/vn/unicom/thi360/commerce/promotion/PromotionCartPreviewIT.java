@@ -314,7 +314,8 @@ class PromotionCartPreviewIT extends PromotionIntegrationTest {
                         .content(mapper.writeValueAsString(Map.of(
                                 "promotionId", promo.getId(),
                                 "lines", List.of()))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         List<Map<String, Object>> sixLines = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
@@ -327,7 +328,8 @@ class PromotionCartPreviewIT extends PromotionIntegrationTest {
                         .content(mapper.writeValueAsString(Map.of(
                                 "promotionId", promo.getId(),
                                 "lines", sixLines))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         mockMvc.perform(post(CART_PREVIEW)
                         .with(viewOnly)

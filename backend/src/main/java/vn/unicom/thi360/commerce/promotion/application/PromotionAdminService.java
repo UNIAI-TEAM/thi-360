@@ -117,7 +117,6 @@ public class PromotionAdminService {
     private static final int MAX_NAME_LENGTH = 200;
     private static final int MAX_DESCRIPTION_LENGTH = 2000;
     private static final long MIN_ELIGIBLE_SUBTOTAL_FLOOR_VND = 1_000L;
-    private static final int MAX_CART_PREVIEW_LINES = 5;
     private static final int REDEMPTION_USER_BATCH_SIZE = 500;
     private static final Sort DEFAULT_LIST_SORT = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
     private static final Sort DEFAULT_REDEMPTION_SORT = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
@@ -469,35 +468,15 @@ public class PromotionAdminService {
 
     @Transactional(readOnly = true)
     public CartQuote cartPreview(PromotionCartPreviewRequest request) {
-        if (request == null || request.promotionId() == null) {
-            throw fieldValidation(
-                    "promotionId",
-                    "REQUIRED",
-                    "validation.promotion.preview.promotionId.required");
-        }
         List<PromotionCartPreviewRequest.CartPreviewLine> lines = request.lines();
-        if (lines == null || lines.isEmpty() || lines.size() > MAX_CART_PREVIEW_LINES) {
-            throw new ValidationException(
-                    CartQuoteService.CART_INVALID,
-                    null,
-                    List.of(new FieldError("lines", CartQuoteService.CART_INVALID,
-                            "Cart preview must contain between 1 and 5 lines")));
-        }
         List<FieldError> errors = new ArrayList<>();
         Set<PreviewProductKey> seenProducts = new HashSet<>(lines.size());
         List<CartLineRequest> cartLines = new ArrayList<>(lines.size());
         for (int i = 0; i < lines.size(); i++) {
             PromotionCartPreviewRequest.CartPreviewLine line = lines.get(i);
             String prefix = "lines[" + i + "]";
-            if (line == null || line.productType() == null || line.productId() == null) {
+            if (line == null) {
                 errors.add(new FieldError(prefix, CartQuoteService.CART_INVALID, "Invalid cart preview line"));
-                continue;
-            }
-            if (line.quantity() == null
-                    || line.quantity() < CartQuoteService.MIN_QUANTITY
-                    || line.quantity() > CartQuoteService.MAX_QUANTITY) {
-                errors.add(new FieldError(prefix + ".quantity", CartQuoteService.CART_INVALID,
-                        "Quantity must be between 1 and 10"));
                 continue;
             }
             if (!seenProducts.add(new PreviewProductKey(line.productType(), line.productId()))) {
