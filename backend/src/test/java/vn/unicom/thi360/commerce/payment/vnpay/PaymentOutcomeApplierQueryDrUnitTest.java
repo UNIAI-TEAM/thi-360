@@ -82,9 +82,7 @@ class PaymentOutcomeApplierQueryDrUnitTest {
 
         PurchaseOrder order = PurchaseOrder.createPending(
                 orderId, "DH261121SIG01", UUID.randomUUID(), "u", "User",
-                new PurchaseOrder.HeaderProduct(
-                        ProductType.EXAM, UUID.randomUUID(), 1, null, null, List.of(), "HSA01", "Exam", null, 1, Map.of()),
-                new PurchaseOrder.Totals(200_000L, 0L, 0L, DiscountApplied.NONE, 200_000L),
+                new PurchaseOrder.Totals(0L, DiscountApplied.NONE, 200_000L),
                 null, FIXED_NOW.plusSeconds(900), FIXED_NOW);
         Payment payment = new Payment(
                 paymentId, orderId, 1, "DH261121SIG0101", "20261121100000", "20261121101500", 200_000L, FIXED_NOW);

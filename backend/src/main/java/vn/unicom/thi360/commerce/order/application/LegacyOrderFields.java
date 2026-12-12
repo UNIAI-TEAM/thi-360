@@ -45,35 +45,7 @@ public record LegacyOrderFields(
             List<PurchaseOrderUnit> units,
             List<PurchaseOrderItem> rawItems) {
         if (lines == null || lines.isEmpty()) {
-            List<OrderItemView> fallbackItems = rawItems == null ? List.of() : rawItems.stream()
-                    .map(it -> new OrderItemView(
-                            it.getId(),
-                            it.getExamId(),
-                            it.getExamVersionNo(),
-                            it.getExamCode(),
-                            it.getExamName(),
-                            it.getOptionCodes(),
-                            it.getAttemptsGranted(),
-                            GrantBenefits.fromSource(it.getBenefits()).toMap(),
-                            it.getPosition()))
-                    .toList();
-            return new LegacyOrderFields(
-                    order.getProductType(),
-                    order.getExamId(),
-                    order.getExamVersionNo(),
-                    order.getBundleId(),
-                    order.getBundleVersionNo(),
-                    order.getOptionCodes(),
-                    order.getProductCode(),
-                    order.getProductName(),
-                    order.getListPriceVnd(),
-                    order.getPromotionId(),
-                    order.getPromotionDiscountVnd(),
-                    order.getAttemptsGranted(),
-                    GrantBenefits.fromSource(order.getBenefits()).toMap(),
-                    1,
-                    fallbackItems,
-                    Map.of());
+            throw new IllegalStateException("Order " + order.getCode() + " has no lines");
         }
 
         List<PurchaseOrderLine> orderedLines = lines.stream()
@@ -144,7 +116,7 @@ public record LegacyOrderFields(
         long totalListPrice = 0L;
         long totalPromoDiscount = 0L;
         UUID firstLinePromotionId = null;
-        if (units != null && !units.isEmpty()) {
+        if (units != null) {
             for (PurchaseOrderUnit unit : units) {
                 totalListPrice += unit.getListPriceVnd();
                 totalPromoDiscount += unit.getPromotionDiscountVnd();
@@ -154,10 +126,6 @@ public record LegacyOrderFields(
                     firstLinePromotionId = unit.getPromotionId();
                 }
             }
-        } else {
-            totalListPrice = order.getListPriceVnd();
-            totalPromoDiscount = order.getPromotionDiscountVnd();
-            firstLinePromotionId = order.getPromotionId();
         }
 
         boolean singleUnitSingleLine = orderedLines.size() == 1 && first.getQuantity() == 1;

@@ -18,6 +18,9 @@ public record GrantLine(
         Map<String, Object> benefits) {
 
     public GrantLine {
+        if (orderLineId == null) {
+            throw new IllegalArgumentException("orderLineId must not be null");
+        }
         if (examId == null) {
             throw new IllegalArgumentException("examId must not be null");
         }

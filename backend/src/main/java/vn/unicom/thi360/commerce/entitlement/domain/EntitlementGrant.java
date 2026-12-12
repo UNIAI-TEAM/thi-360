@@ -112,16 +112,12 @@ public class EntitlementGrant {
         this.grantedBy = grantedBy;
     }
 
-    public static EntitlementGrant purchase(UUID id, UUID entitlementId, UUID orderId, String orderCode, UUID examId,
-            List<String> optionCodes, int attempts, Map<String, Object> benefits,
-            int examVersionNo, Instant grantedAt, String grantedBy) {
-        return purchase(id, entitlementId, orderId, null, orderCode, examId,
-                optionCodes, attempts, benefits, examVersionNo, grantedAt, grantedBy);
-    }
-
     public static EntitlementGrant purchase(UUID id, UUID entitlementId, UUID orderId, UUID orderLineId,
             String orderCode, UUID examId, List<String> optionCodes, int attempts, Map<String, Object> benefits,
             int examVersionNo, Instant grantedAt, String grantedBy) {
+        if (orderLineId == null) {
+            throw new IllegalArgumentException("orderLineId must not be null for PURCHASE grant");
+        }
         EntitlementGrant grant = new EntitlementGrant(id, entitlementId, GrantSource.PURCHASE, examId, optionCodes,
                 attempts, benefits, examVersionNo, grantedAt, grantedBy);
         grant.orderId = orderId;

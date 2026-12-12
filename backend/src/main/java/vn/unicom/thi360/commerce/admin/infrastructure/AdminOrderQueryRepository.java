@@ -139,11 +139,7 @@ public class AdminOrderQueryRepository {
         return jdbc.query("""
                 WITH qualified_orders AS (
                     SELECT o.id,
-                           to_char(o.paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day,
-                           o.product_type,
-                           COALESCE(o.bundle_id, o.exam_id) AS product_id,
-                           o.product_name,
-                           o.amount_due_vnd
+                           to_char(o.paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS day
                     FROM commerce.purchase_order o
                     WHERE o.paid_at >= :start AND o.paid_at < :until AND o.amount_due_vnd > 0
                 ),
@@ -165,18 +161,18 @@ public class AdminOrderQueryRepository {
                     GROUP BY day
                 )
                 SELECT qo.day,
-                       COALESCE(lt.product_id, qo.product_id) AS product,
-                       MAX(COALESCE(lt.product_name, qo.product_name)) AS name,
-                       COALESCE(lt.product_type, qo.product_type) AS product_type,
+                       lt.product_id AS product,
+                       MAX(lt.product_name) AS name,
+                       lt.product_type,
                        COUNT(DISTINCT qo.id) AS orders,
-                       SUM(COALESCE(lt.line_amount_vnd, qo.amount_due_vnd)) AS amount,
+                       SUM(lt.line_amount_vnd) AS amount,
                        dt.day_orders
                 FROM qualified_orders qo
-                LEFT JOIN line_totals lt ON lt.order_id = qo.id
+                JOIN line_totals lt ON lt.order_id = qo.id
                 JOIN day_totals dt ON dt.day = qo.day
-                WHERE COALESCE(lt.line_amount_vnd, qo.amount_due_vnd) > 0
-                GROUP BY qo.day, product, COALESCE(lt.product_type, qo.product_type), dt.day_orders
-                ORDER BY qo.day, product
+                WHERE lt.line_amount_vnd > 0
+                GROUP BY qo.day, lt.product_id, lt.product_type, dt.day_orders
+                ORDER BY qo.day, lt.product_id
                 """, Map.of("start", Timestamp.from(window.from()), "until", Timestamp.from(window.until())),
                 (rs, n) -> new OrderReceiptDay(rs.getString("day"), rs.getObject("product", UUID.class),
                         rs.getString("name"), rs.getString("product_type"), rs.getLong("orders"),

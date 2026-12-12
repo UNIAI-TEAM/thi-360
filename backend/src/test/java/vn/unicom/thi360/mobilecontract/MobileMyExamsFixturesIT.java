@@ -130,26 +130,45 @@ public class MobileMyExamsFixturesIT extends AbstractIntegrationTest {
                 bundleId, bundleCode, bundleCode.toLowerCase(), hsaItemId,
                 Timestamp.from(baseTime), Timestamp.from(baseTime));
         extraBundleIds.add(bundleId);
-        jdbc.update("""
-                INSERT INTO commerce.purchase_order
-                    (id, code, user_id, buyer_username, buyer_full_name, product_type, bundle_id, bundle_version_no,
-                     option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                     attempts_granted, benefits, payment_method, state, paid_at, fulfilled_at,
-                     created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, 'BUNDLE', ?, 1,
-                        '{}'::text[], ?, 'Bộ đề luyện thi HSA', 300000, 'NONE', 300000,
-                        3, '{"aiExplanation":true}'::jsonb, 'VNPAY', 'FULFILLED', ?, ?, ?, ?, 0)
-                """,
-                bundleOrderId, bundleOrderCode, learner.id(), learner.username(), learner.fullName(),
-                bundleId, bundleCode, Timestamp.from(baseTime), Timestamp.from(baseTime),
-                Timestamp.from(baseTime), Timestamp.from(baseTime));
-        jdbc.update("""
-                INSERT INTO commerce.purchase_order_item
-                    (id, order_id, exam_id, exam_version_no, exam_code, exam_name, option_codes,
-                     attempts_granted, benefits, position)
-                VALUES (?, ?, ?, 1, ?, ?, '{}'::text[], 3, '{"aiExplanation":true}'::jsonb, 1)
-                """,
-                Ids.newId(), bundleOrderId, bundleExamProduct.examId(), bundleExamProduct.code(), bundleExamProduct.name());
+        UUID bundleLineId = Ids.newId();
+        new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()))
+                .executeWithoutResult(status -> {
+                    jdbc.update("""
+                            INSERT INTO commerce.purchase_order
+                                (id, code, user_id, buyer_username, buyer_full_name,
+                                 discount_applied, amount_due_vnd, payment_method, state, paid_at, fulfilled_at,
+                                 created_at, updated_at, version)
+                            VALUES (?, ?, ?, ?, ?,
+                                    'NONE', 300000, 'VNPAY', 'FULFILLED', ?, ?, ?, ?, 0)
+                            """,
+                            bundleOrderId, bundleOrderCode, learner.id(), learner.username(), learner.fullName(),
+                            Timestamp.from(baseTime), Timestamp.from(baseTime),
+                            Timestamp.from(baseTime), Timestamp.from(baseTime));
+                    jdbc.update("""
+                            INSERT INTO commerce.purchase_order_line
+                                (id, order_id, position, product_type, bundle_id, bundle_version_no,
+                                 product_code, product_name, option_codes, benefits, quantity, attempts_per_unit, created_at)
+                            VALUES (?, ?, 1, 'BUNDLE', ?, 1, ?, 'Bộ đề luyện thi HSA', '{}'::text[],
+                                    '{"aiExplanation":true}'::jsonb, 1, 3, ?)
+                            """,
+                            bundleLineId, bundleOrderId, bundleId, bundleCode, Timestamp.from(baseTime));
+                    jdbc.update("""
+                            INSERT INTO commerce.purchase_order_unit
+                                (id, line_id, order_id, ordinal, list_price_vnd, promotion_discount_vnd,
+                                 voucher_discount_vnd, amount_due_vnd)
+                            VALUES (?, ?, ?, 1, 300000, 0, 0, 300000)
+                            """,
+                            Ids.newId(), bundleLineId, bundleOrderId);
+                    jdbc.update("""
+                            INSERT INTO commerce.purchase_order_item
+                                (id, order_id, order_line_id, exam_id, exam_version_no, exam_code, exam_name, option_codes,
+                                 attempts_granted, benefits, position)
+                            VALUES (?, ?, ?, ?, 1, ?, ?, '{}'::text[], 3, '{"aiExplanation":true}'::jsonb, 1)
+                            """,
+                            Ids.newId(), bundleOrderId, bundleLineId, bundleExamProduct.examId(),
+                            bundleExamProduct.code(), bundleExamProduct.name());
+                });
         extraOrderIds.add(bundleOrderId);
         var bundleLine = fixtures.grantOrder(
                 grantService, bundleOrderId, bundleOrderCode, learner.id(), bundleExamProduct.examId(), 3);

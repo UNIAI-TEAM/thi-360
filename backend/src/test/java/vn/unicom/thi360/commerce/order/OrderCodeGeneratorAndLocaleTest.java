@@ -87,23 +87,31 @@ class OrderCodeGeneratorAndLocaleTest {
         UUID userId = UUID.randomUUID();
         UUID examId = UUID.randomUUID();
         String orderCode = "DH261121UNIT01";
+        UUID orderId = UUID.randomUUID();
+        UUID lineId = UUID.randomUUID();
         PurchaseOrder order = PurchaseOrder.createPending(
-                UUID.randomUUID(), orderCode, userId, "hocvien", "Hoc Vien",
-                new PurchaseOrder.HeaderProduct(
-                        ProductType.EXAM, examId, 1, null, null, List.of(), "HSA01", "Exam HSA01", null, 2, Map.of()),
-                new PurchaseOrder.Totals(200_000L, 0L, 0L, DiscountApplied.NONE, 200_000L),
+                orderId, orderCode, userId, "hocvien", "Hoc Vien",
+                new PurchaseOrder.Totals(0L, DiscountApplied.NONE, 200_000L),
                 null, FIXED_NOW.plusSeconds(900), FIXED_NOW);
+        PurchaseOrderLine line = PurchaseOrderLine.forExam(
+                lineId, orderId, 1, examId, 1, "HSA01", "Exam HSA01", List.of(), Map.of(), 1, 2, FIXED_NOW);
+        PurchaseOrderUnit unit = new PurchaseOrderUnit(
+                UUID.randomUUID(), lineId, orderId, 1, 200_000L, null, 0L, 0L, 200_000L);
 
         ExamLearnerGate learnerGate = mock(ExamLearnerGate.class);
         when(learnerGate.requireLearner()).thenReturn(userId);
         StorefrontProductLockRepository lockRepo = mock(StorefrontProductLockRepository.class);
-        when(lockRepo.findByNormalizedCode("hsa01")).thenReturn(Optional.of(new StoredProduct(
+        when(lockRepo.findByNormalizedCodes(List.of("hsa01"))).thenReturn(Map.of("hsa01", new StoredProduct(
                 UUID.randomUUID(), examId, UUID.randomUUID(), "HSA01", "Exam HSA01",
                 SaleState.ON_SALE, 1, 200_000L, 2, "{}", "{}")));
 
         PurchaseOrderRepository orderRepo = mock(PurchaseOrderRepository.class);
         when(orderRepo.lockByCode(orderCode)).thenReturn(Optional.of(order));
         when(orderRepo.findById(any())).thenReturn(Optional.of(order));
+        PurchaseOrderLineRepository lineRepo = mock(PurchaseOrderLineRepository.class);
+        when(lineRepo.findByOrderIdOrderByPositionAsc(orderId)).thenReturn(List.of(line));
+        PurchaseOrderUnitRepository unitRepo = mock(PurchaseOrderUnitRepository.class);
+        when(unitRepo.findByOrderIdOrdered(orderId)).thenReturn(List.of(unit));
 
         PaymentRepository paymentRepo = mock(PaymentRepository.class);
         when(paymentRepo.findMaxAttemptSeqByOrderId(order.getId())).thenReturn(99);
@@ -119,8 +127,8 @@ class OrderCodeGeneratorAndLocaleTest {
                 learnerGate,
                 lockRepo,
                 orderRepo,
-                mock(PurchaseOrderLineRepository.class),
-                mock(PurchaseOrderUnitRepository.class),
+                lineRepo,
+                unitRepo,
                 mock(PurchaseOrderItemRepository.class),
                 mock(OrderHistoryRepository.class),
                 paymentRepo,
@@ -185,9 +193,7 @@ class OrderCodeGeneratorAndLocaleTest {
         UUID lineId = UUID.randomUUID();
         PurchaseOrder exhaustedPending = PurchaseOrder.createPending(
                 exhaustedId, "DH261121EXH099", userId, "hocvien", "Hoc Vien",
-                new PurchaseOrder.HeaderProduct(
-                        ProductType.EXAM, examId, 1, null, null, List.of(), "HSA01", "Exam HSA01", null, 2, Map.of()),
-                new PurchaseOrder.Totals(200_000L, 0L, 0L, DiscountApplied.NONE, 200_000L),
+                new PurchaseOrder.Totals(0L, DiscountApplied.NONE, 200_000L),
                 null, FIXED_NOW.plusSeconds(900), FIXED_NOW);
         PurchaseOrderLine existingLine = PurchaseOrderLine.forExam(
                 lineId, exhaustedId, 1, examId, 1, "HSA01", "Exam HSA01", List.of(), Map.of(), 1, 2, FIXED_NOW);
@@ -211,10 +217,31 @@ class OrderCodeGeneratorAndLocaleTest {
         when(orderRepo.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         when(orderRepo.existsByCode(any())).thenReturn(false);
 
+        Map<UUID, List<PurchaseOrderLine>> savedLinesByOrder = new java.util.HashMap<>();
+        savedLinesByOrder.put(exhaustedId, List.of(existingLine));
         PurchaseOrderLineRepository lineRepo = mock(PurchaseOrderLineRepository.class);
-        when(lineRepo.findByOrderIdOrderByPositionAsc(exhaustedId)).thenReturn(List.of(existingLine));
+        when(lineRepo.saveAllAndFlush(any())).thenAnswer(inv -> {
+            List<PurchaseOrderLine> list = inv.getArgument(0);
+            for (PurchaseOrderLine l : list) {
+                savedLinesByOrder.computeIfAbsent(l.getOrderId(), k -> new java.util.ArrayList<>()).add(l);
+            }
+            return list;
+        });
+        when(lineRepo.findByOrderIdOrderByPositionAsc(any()))
+                .thenAnswer(inv -> savedLinesByOrder.getOrDefault(inv.getArgument(0), List.of()));
+
+        Map<UUID, List<PurchaseOrderUnit>> savedUnitsByOrder = new java.util.HashMap<>();
+        savedUnitsByOrder.put(exhaustedId, List.of(existingUnit));
         PurchaseOrderUnitRepository unitRepo = mock(PurchaseOrderUnitRepository.class);
-        when(unitRepo.findByOrderIdOrdered(exhaustedId)).thenReturn(List.of(existingUnit));
+        when(unitRepo.saveAllAndFlush(any())).thenAnswer(inv -> {
+            List<PurchaseOrderUnit> list = inv.getArgument(0);
+            for (PurchaseOrderUnit u : list) {
+                savedUnitsByOrder.computeIfAbsent(u.getOrderId(), k -> new java.util.ArrayList<>()).add(u);
+            }
+            return list;
+        });
+        when(unitRepo.findByOrderIdOrdered(any()))
+                .thenAnswer(inv -> savedUnitsByOrder.getOrDefault(inv.getArgument(0), List.of()));
 
         PaymentRepository paymentRepo = mock(PaymentRepository.class);
         when(paymentRepo.findMaxAttemptSeqByOrderId(exhaustedPending.getId())).thenReturn(99);

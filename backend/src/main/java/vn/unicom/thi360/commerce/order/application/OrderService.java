@@ -352,7 +352,6 @@ public class OrderService {
         Set<UUID> promotionIdsToLock = new LinkedHashSet<>();
         if (existingPending != null) {
             promotionIdsToLock.addAll(storefrontLockRepository.findReservedPromotionIdsByOrderId(existingPendingId));
-            addIfNonNull(promotionIdsToLock, existingPending.getPromotionId());
             addIfNonNull(promotionIdsToLock, existingPending.getVoucherId());
         }
         collectAppliedPromotionIds(initialCalc, promotionIdsToLock);
@@ -417,21 +416,7 @@ public class OrderService {
         boolean isFree = amountDueVnd == 0L;
 
         PreparedLine firstLine = preparedLines.getFirst();
-        PurchaseOrder.HeaderProduct headerProduct = new PurchaseOrder.HeaderProduct(
-                firstLine.line().getProductType(),
-                firstLine.line().getExamId(),
-                firstLine.line().getExamVersionNo(),
-                firstLine.line().getBundleId(),
-                firstLine.line().getBundleVersionNo(),
-                firstLine.line().getOptionCodes(),
-                firstLine.line().getProductCode(),
-                firstLine.line().getProductName(),
-                firstLine.firstPromotionId(),
-                firstLine.line().getAttemptsPerUnit(),
-                firstLine.line().getBenefits());
         PurchaseOrder.Totals totals = new PurchaseOrder.Totals(
-                calc.pricing().listVnd(),
-                calc.pricing().promotionVnd(),
                 calc.pricing().voucherVnd(),
                 calc.discountApplied(),
                 amountDueVnd);
@@ -443,10 +428,10 @@ public class OrderService {
         PurchaseOrder newOrder = isFree
                 ? PurchaseOrder.createFree(
                         newOrderId, newOrderCode, userId, buyer.username(), buyer.fullName(),
-                        headerProduct, totals, voucherInfo, now)
+                        totals, voucherInfo, now)
                 : PurchaseOrder.createPending(
                         newOrderId, newOrderCode, userId, buyer.username(), buyer.fullName(),
-                        headerProduct, totals, voucherInfo, now.plus(orderExpireDuration), now);
+                        totals, voucherInfo, now.plus(orderExpireDuration), now);
         newOrder.recordCreationChannel(channel);
         purchaseOrderRepository.saveAndFlush(newOrder);
 
@@ -537,20 +522,16 @@ public class OrderService {
         }
 
         List<PurchaseOrderLine> lines = purchaseOrderLineRepository.findByOrderIdOrderByPositionAsc(order.getId());
-        if (!lines.isEmpty()) {
-            List<String> normalizedCodes = lines.stream()
-                    .map(line -> StorefrontSearchText.normalize(line.getProductCode()))
-                    .toList();
-            Map<String, StoredProduct> byCode = storefrontLockRepository.findByNormalizedCodes(normalizedCodes);
-            for (PurchaseOrderLine line : lines) {
-                String normalized = StorefrontSearchText.normalize(line.getProductCode());
-                requireOnSaleForCart(byCode.get(normalized), line.getProductCode());
-            }
-        } else {
-            requireOnSaleForCart(
-                    storefrontLockRepository.findByNormalizedCode(StorefrontSearchText.normalize(order.getProductCode()))
-                            .orElse(null),
-                    order.getProductCode());
+        if (lines.isEmpty()) {
+            throw new IllegalStateException("Order " + order.getCode() + " has no lines");
+        }
+        List<String> normalizedCodes = lines.stream()
+                .map(line -> StorefrontSearchText.normalize(line.getProductCode()))
+                .toList();
+        Map<String, StoredProduct> byCode = storefrontLockRepository.findByNormalizedCodes(normalizedCodes);
+        for (PurchaseOrderLine line : lines) {
+            String normalized = StorefrontSearchText.normalize(line.getProductCode());
+            requireOnSaleForCart(byCode.get(normalized), line.getProductCode());
         }
 
         Payment payment = createNextPayment(order, clientIp, now);
@@ -713,11 +694,7 @@ public class OrderService {
                                 + ") at position " + position);
             }
             List<PurchaseOrderUnit> lineUnits = new ArrayList<>(rawUnits.size());
-            UUID firstPromotionId = null;
             for (UnitPrice unitPrice : rawUnits) {
-                if (firstPromotionId == null && unitPrice.promotionId() != null) {
-                    firstPromotionId = unitPrice.promotionId();
-                }
                 lineUnits.add(new PurchaseOrderUnit(
                         Ids.newId(),
                         lineId,
@@ -730,7 +707,7 @@ public class OrderService {
                         unitPrice.amountDueVnd()));
             }
 
-            prepared.add(new PreparedLine(orderLine, lineUnits, lineItems, firstPromotionId));
+            prepared.add(new PreparedLine(orderLine, lineUnits, lineItems));
         }
 
         return prepared;
@@ -1181,8 +1158,7 @@ public class OrderService {
     private record PreparedLine(
             PurchaseOrderLine line,
             List<PurchaseOrderUnit> units,
-            List<PurchaseOrderItem> items,
-            UUID firstPromotionId) {
+            List<PurchaseOrderItem> items) {
     }
 
     private record UnitGroupKey(

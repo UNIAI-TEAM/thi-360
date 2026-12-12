@@ -151,14 +151,23 @@ class ExamDeleteIT extends AbstractIntegrationTest {
         // 3. Đã có đơn / mục đơn (commerce.purchase_order + purchase_order_item)
         UUID withOrderId = insertDraftRow("DEL-ORD-" + suffix);
         UUID orderId = UUID.randomUUID();
+        UUID orderLineId = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO commerce.purchase_order (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd, attempts_granted, payment_method, state, expires_at, created_at, updated_at, version) "
-                        + "VALUES (?, ?, ?, 'buyer', 'Buyer', 'EXAM', ?, 1, ?, 'Order Exam', 10000, 'NONE', 10000, 1, 'VNPAY', 'PENDING_PAYMENT', now() + interval '1 hour', now(), now(), 0)",
-                orderId, "ORD-" + suffix, UUID.randomUUID(), withOrderId, "DEL-ORD-" + suffix);
+                "INSERT INTO commerce.purchase_order (id, code, user_id, buyer_username, buyer_full_name, discount_applied, amount_due_vnd, payment_method, state, expires_at, created_at, updated_at, version) "
+                        + "VALUES (?, ?, ?, 'buyer', 'Buyer', 'NONE', 10000, 'VNPAY', 'PENDING_PAYMENT', now() + interval '1 hour', now(), now(), 0)",
+                orderId, "ORD-" + suffix, UUID.randomUUID());
         jdbc.update(
-                "INSERT INTO commerce.purchase_order_item (id, order_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted, position) "
-                        + "VALUES (?, ?, ?, 1, ?, 'Order Exam', 1, 1)",
-                UUID.randomUUID(), orderId, withOrderId, "DEL-ORD-" + suffix);
+                "INSERT INTO commerce.purchase_order_line (id, order_id, position, product_type, exam_id, exam_version_no, product_code, product_name, option_codes, benefits, quantity, attempts_per_unit, created_at) "
+                        + "VALUES (?, ?, 1, 'EXAM', ?, 1, ?, 'Order Exam', '{}'::text[], '{}'::jsonb, 1, 1, now())",
+                orderLineId, orderId, withOrderId, "DEL-ORD-" + suffix);
+        jdbc.update(
+                "INSERT INTO commerce.purchase_order_unit (id, line_id, order_id, ordinal, list_price_vnd, promotion_discount_vnd, voucher_discount_vnd, amount_due_vnd) "
+                        + "VALUES (?, ?, ?, 1, 10000, 0, 0, 10000)",
+                UUID.randomUUID(), orderLineId, orderId);
+        jdbc.update(
+                "INSERT INTO commerce.purchase_order_item (id, order_id, order_line_id, exam_id, exam_version_no, exam_code, exam_name, attempts_granted, position) "
+                        + "VALUES (?, ?, ?, ?, 1, ?, 'Order Exam', 1, 1)",
+                UUID.randomUUID(), orderId, orderLineId, withOrderId, "DEL-ORD-" + suffix);
 
         // 4. Đã giao cho lớp (commerce.class_exam_assignment)
         UUID withClassId = insertDraftRow("DEL-CLS-" + suffix);

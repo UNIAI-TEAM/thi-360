@@ -129,14 +129,14 @@ class OrderLineConstraintsIT extends AbstractIntegrationTest {
         var buyer = fixtures.createLearner();
         var product = fixtures.insertOnSaleProduct("HSA", 100_000L, 2);
 
-        UUID orderBadOrdinal = insertRawOrder(buyer.id(), product.examId(), 100_000L);
         assertSqlError(() -> newTx().executeWithoutResult(s -> {
+            UUID orderBadOrdinal = insertRawOrderInCurrentTx(buyer.id(), 100_000L);
             UUID lineId = insertLine(orderBadOrdinal, 1, product.examId(), "ORDINAL2", 1);
             insertUnit(lineId, orderBadOrdinal, 2, 100_000L, 0L, 0L, 100_000L);
         }), "23514", "trg_purchase_order_line_units_complete");
 
-        UUID orderMissingUnit = insertRawOrder(buyer.id(), product.examId(), 100_000L);
         assertSqlError(() -> newTx().executeWithoutResult(s -> {
+            UUID orderMissingUnit = insertRawOrderInCurrentTx(buyer.id(), 100_000L);
             UUID lineId = insertLine(orderMissingUnit, 1, product.examId(), "MISSING1", 2);
             insertUnit(lineId, orderMissingUnit, 1, 100_000L, 0L, 0L, 100_000L);
         }), "23514", "trg_purchase_order_line_units_complete");
@@ -463,20 +463,13 @@ class OrderLineConstraintsIT extends AbstractIntegrationTest {
                     """, UUID.randomUUID(), entId, order.id(), lineIds.get(0), order.code(), examA.examId()),
                     "23505", "uq_entitlement_grant_line_exam");
 
-            UUID nullLineOrder = insertRawOrder(buyer.id(), examA.examId(), 100_000L);
-            jdbc.update("""
-                    INSERT INTO commerce.entitlement_grant
-                        (id, entitlement_id, kind, order_id, order_code, exam_id, attempts,
-                         exam_version_no, granted_at, granted_by)
-                    VALUES (?, ?, 'PURCHASE', ?, 'DHNULL1', ?, 1, 1, now(), 'SYSTEM')
-                    """, UUID.randomUUID(), entId, nullLineOrder, examA.examId());
             assertSqlError(() -> jdbc.update("""
                     INSERT INTO commerce.entitlement_grant
                         (id, entitlement_id, kind, order_id, order_code, exam_id, attempts,
                          exam_version_no, granted_at, granted_by)
-                    VALUES (?, ?, 'PURCHASE', ?, 'DHNULL1', ?, 1, 1, now(), 'SYSTEM')
-                    """, UUID.randomUUID(), entId, nullLineOrder, examA.examId()),
-                    "23505", "uq_entitlement_grant_order_exam");
+                    VALUES (?, ?, 'PURCHASE', ?, ?, ?, 1, 1, now(), 'SYSTEM')
+                    """, UUID.randomUUID(), entId, order.id(), order.code(), examA.examId()),
+                    "23514", "ck_entitlement_grant_order_line_kind");
         } finally {
             fixtures.cleanup();
             jdbc.update("DELETE FROM commerce.bundle WHERE id = ?", bundleId);
@@ -522,19 +515,16 @@ class OrderLineConstraintsIT extends AbstractIntegrationTest {
         return template;
     }
 
-    private UUID insertRawOrder(UUID userId, UUID examId, long amountDue) {
+    private UUID insertRawOrderInCurrentTx(UUID userId, long amountDue) {
         UUID orderId = UUID.randomUUID();
         String code = "DHRAW" + CommerceTestFixtures.shortToken();
         jdbc.update("""
                 INSERT INTO commerce.purchase_order
-                    (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
-                     option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                     attempts_granted, benefits, payment_method, state, paid_at, created_at, updated_at, version)
-                VALUES (?, ?, ?, 'raw.user', 'Raw User', 'EXAM', ?, 1,
-                        '{}'::text[], ?, 'Raw Exam', ?, 'NONE', ?,
-                        1, '{}'::jsonb, 'VNPAY', 'PAID', now(), now(), now(), 0)
-                """, orderId, code, userId, examId, code, amountDue, amountDue);
-        fixtures.trackOrderId(orderId);
+                    (id, code, user_id, buyer_username, buyer_full_name,
+                     discount_applied, amount_due_vnd, payment_method, state, paid_at, created_at, updated_at, version)
+                VALUES (?, ?, ?, 'raw.user', 'Raw User',
+                        'NONE', ?, 'VNPAY', 'PAID', now(), now(), now(), 0)
+                """, orderId, code, userId, amountDue);
         return orderId;
     }
 

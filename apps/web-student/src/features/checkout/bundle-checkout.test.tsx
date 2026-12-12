@@ -184,7 +184,7 @@ describe("Bundle CheckoutView (Mua ngay bộ đề · AC-13)", () => {
     expect(within(list).getByText("90 phút")).toBeInTheDocument();
     expect(within(list).getAllByText("10 điểm")).toHaveLength(2);
     expect(within(list).getAllByText("3 lượt")).toHaveLength(2);
-    expect(within(list).queryByText(/Điểm và đáp án|Mức xem kết quả|Ôn luyện bổ sung/)).toBeNull();
+    expect(within(list).queryByText(/Giải thích bằng AI|Đánh giá điểm mạnh|Thời điểm xem kết quả/)).toBeNull();
     expect(await within(list).findByText("Còn 2 lượt")).toBeInTheDocument();
     expect(await screen.findByText(/Bạn đã có 2 lượt bài/)).toHaveTextContent(
       "Bạn đã có 2 lượt bài Đề SP2E Toán 01; mua bộ sẽ cộng thêm lượt",

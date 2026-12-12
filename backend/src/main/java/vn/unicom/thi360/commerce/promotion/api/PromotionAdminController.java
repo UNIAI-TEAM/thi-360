@@ -20,14 +20,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import vn.unicom.thi360.commerce.pricing.PriceQuote;
 import vn.unicom.thi360.commerce.pricing.cart.api.CartQuote;
 import vn.unicom.thi360.commerce.promotion.application.PromotionAdminService;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionKind;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionStatus;
 import vn.unicom.thi360.commerce.promotion.domain.PromotionTimeState;
 import vn.unicom.thi360.commerce.promotion.domain.RedemptionState;
-import vn.unicom.thi360.commerce.storefront.api.ProductGoneResponse;
 import vn.unicom.thi360.identity.spi.Permissions;
 import vn.unicom.thi360.shared.api.ApiError;
 import vn.unicom.thi360.shared.api.PageResponse;
@@ -62,7 +60,7 @@ public class PromotionAdminController {
 
     @Operation(operationId = "getPromotion", summary = "Chi tiết khuyến mãi, lượt dùng và lịch sử thay đổi")
     @RequirePermission(Permissions.PROMOTION_VIEW)
-    @GetMapping("/{id}")
+    @GetMapping("/{id:[0-9a-fA-F-]{36}}")
     public PromotionDetail get(
             @PathVariable UUID id,
             @RequestParam(required = false) Integer redemptionPage,
@@ -84,7 +82,7 @@ public class PromotionAdminController {
 
     @Operation(operationId = "updatePromotion", summary = "Cập nhật khuyến mãi hoặc voucher")
     @RequirePermission(Permissions.PROMOTION_MODIFY)
-    @PatchMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PatchMapping(value = "/{id:[0-9a-fA-F-]{36}}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public PromotionDetail update(
             @PathVariable UUID id,
             @Valid @RequestBody UpdatePromotionRequest request) {
@@ -111,7 +109,7 @@ public class PromotionAdminController {
 
     @Operation(operationId = "deletePromotion", summary = "Xóa mềm khuyến mãi hoặc voucher chưa có lượt dùng")
     @RequirePermission(Permissions.PROMOTION_MODIFY)
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/{id:[0-9a-fA-F-]{36}}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id) {
         service.deletePromotion(id);
@@ -122,18 +120,6 @@ public class PromotionAdminController {
     @GetMapping("/suggested-code")
     public SuggestedCodeResponse suggestedCode() {
         return service.suggestCode();
-    }
-
-    @Operation(operationId = "previewPromotionPrice", summary = "Thử giá khuyến mãi trên một bài thi")
-    @ApiResponse(responseCode = "200", description = "Kết quả thử giá",
-            content = @Content(mediaType = "application/json", schema = @Schema(implementation = PriceQuote.class)))
-    @ApiResponse(responseCode = "404", description = "PRODUCT_NOT_FOUND hoặc PROMOTION_NOT_FOUND")
-    @ApiResponse(responseCode = "410", description = "PRODUCT_DISCONTINUED",
-            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProductGoneResponse.class)))
-    @RequirePermission(Permissions.PROMOTION_VIEW)
-    @PostMapping(value = "/price-preview", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public PriceQuote pricePreview(@Valid @RequestBody PromotionPricePreviewRequest request) {
-        return service.pricePreview(request);
     }
 
     @Operation(operationId = "previewPromotionCart", summary = "Thử giá khuyến mãi trên giỏ 1–5 sản phẩm")

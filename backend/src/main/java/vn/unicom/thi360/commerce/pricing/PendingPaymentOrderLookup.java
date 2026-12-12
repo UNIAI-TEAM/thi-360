@@ -11,19 +11,7 @@ public interface PendingPaymentOrderLookup {
 
     Optional<UUID> findPendingPaymentOrderId(UUID userId);
 
-    Optional<UUID> findPendingPaymentOrderId(UUID userId, String productCodeNormalized);
-
     static PendingPaymentOrderLookup empty() {
-        return new PendingPaymentOrderLookup() {
-            @Override
-            public Optional<UUID> findPendingPaymentOrderId(UUID userId) {
-                return Optional.empty();
-            }
-
-            @Override
-            public Optional<UUID> findPendingPaymentOrderId(UUID userId, String productCodeNormalized) {
-                return Optional.empty();
-            }
-        };
+        return userId -> Optional.empty();
     }
 }

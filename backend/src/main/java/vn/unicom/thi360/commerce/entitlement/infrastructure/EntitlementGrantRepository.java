@@ -41,8 +41,6 @@ public interface EntitlementGrantRepository extends JpaRepository<EntitlementGra
             """)
     List<EntitlementGrant> lockByOrderLineIdOrderByExamIdAscIdAsc(@Param("orderLineId") UUID orderLineId);
 
-    Optional<EntitlementGrant> findByOrderIdAndExamId(UUID orderId, UUID examId);
-
     Optional<EntitlementGrant> findByCompensationAttemptId(UUID compensationAttemptId);
 
     @Query("SELECT g.entitlementId FROM EntitlementGrant g WHERE g.id = :id")

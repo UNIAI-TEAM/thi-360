@@ -45,12 +45,11 @@ class BundleSchemaMigrationIT extends AbstractIntegrationTest {
         List<String> fks = jdbc.queryForList("""
                 SELECT conname
                 FROM pg_constraint
-                WHERE conname IN ('fk_purchase_order_bundle', 'fk_promotion_scope_item_bundle', 'uq_storefront_product_bundle')
+                WHERE conname IN ('fk_promotion_scope_item_bundle', 'uq_storefront_product_bundle')
                 ORDER BY conname
                 """, String.class);
         assertThat(fks).containsExactly(
                 "fk_promotion_scope_item_bundle",
-                "fk_purchase_order_bundle",
                 "uq_storefront_product_bundle");
 
         // storefront_product chấp nhận scope = 'BUNDLE' và ràng buộc duy nhất bundle_id

@@ -70,7 +70,7 @@ class BundlePromotionIT extends AbstractBundleIT {
     }
 
     @Test
-    void validatesBundleScopeTargetsAppliesAutoAndVoucherAndSupportsPricePreview() throws Exception {
+    void validatesBundleScopeTargetsAppliesAutoAndVoucher() throws Exception {
         UUID actor = trackActor();
         var auth = asUser(actor, "combo.admin",
                 Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY, Permissions.EXAM_PUBLISH,
@@ -164,18 +164,6 @@ class BundlePromotionIT extends AbstractBundleIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[?(@.code=='" + codeA + "')].price", hasItem(170_000)))
                 .andExpect(jsonPath("$.items[?(@.code=='" + codeB + "')].price", hasItem(230_000)));
-
-        // 3. Price preview cho bundleId
-        mockMvc.perform(post(PROMO_BASE + "/price-preview")
-                        .with(auth)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "bundleId", bundleA,
-                                "promotionId", promoBundleId))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.productCode").value(codeA))
-                .andExpect(jsonPath("$.listPrice").value(200_000))
-                .andExpect(jsonPath("$.finalPrice").value(170_000));
 
         // 4. Voucher scope = BUNDLE áp dụng cho bundleA nhưng không áp dụng cho bundleB
         String voucherCode = "VBD" + shortToken();
@@ -284,7 +272,7 @@ class BundlePromotionIT extends AbstractBundleIT {
     }
 
     @Test
-    void sortsBundlesByPostPromotionPriceValidatesPatchBundleIdsAndPricePreviewXor() throws Exception {
+    void sortsBundlesByPostPromotionPriceAndValidatesPatchBundleIds() throws Exception {
         UUID actor = trackActor();
         var auth = asUser(actor, "combo.sort.admin",
                 Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY, Permissions.EXAM_PUBLISH,
@@ -409,26 +397,6 @@ class BundlePromotionIT extends AbstractBundleIT {
                                 "bundleIds", List.of(bundleHigh)))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PROMOTION_IN_USE"));
-
-        // R1-29 & R1-37: price-preview XOR (thiếu cả hai -> 400 REQUIRED; có cả hai -> 400 INVALID).
-        mockMvc.perform(post(PROMO_BASE + "/price-preview")
-                        .with(auth)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("promotionId", highPromoId))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("examId"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("REQUIRED"));
-
-        mockMvc.perform(post(PROMO_BASE + "/price-preview")
-                        .with(auth)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "examId", e1.examId,
-                                "bundleId", bundleHigh,
-                                "promotionId", highPromoId))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("bundleId"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID"));
     }
 
     private Map<String, Object> autoPromoPayload(String name, long value, String scope, Map<String, Object> extra) {

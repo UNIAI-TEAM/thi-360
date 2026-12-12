@@ -816,7 +816,7 @@ describe("CheckoutView (AC-2, AC-8 & hồi quy Mua ngay)", () => {
     ).toHaveTextContent(STUDENT_SESSION.username);
     expect(screen.getByText("Giải thích bằng AI: Có")).toBeInTheDocument();
     expect(screen.getByText("Đánh giá điểm mạnh, điểm yếu: Có")).toBeInTheDocument();
-    expect(screen.queryByText(/Ôn luyện bổ sung|Mức xem kết quả/)).toBeNull();
+    expect(screen.queryByText(/Thời điểm xem kết quả/)).toBeNull();
     expect(await screen.findByText("0 đ (đã áp dụng voucher)")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dùng voucher và nhận bài thi" }));
     await waitFor(() =>

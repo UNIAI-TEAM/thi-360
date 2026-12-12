@@ -46,18 +46,15 @@ class PaymentOutcomeApplierConcurrencyUnitTest {
         UUID o2Id = UUID.fromString("00000000-0000-7000-8000-000000000002");
         UUID o3Id = UUID.fromString("00000000-0000-7000-8000-000000000003");
 
-        PurchaseOrder.HeaderProduct header = new PurchaseOrder.HeaderProduct(
-                ProductType.EXAM, examId, 1, null, null, List.of(), "HSA01", "Exam", null, 1, Map.of());
-        PurchaseOrder.Totals totals = new PurchaseOrder.Totals(200_000L, 0L, 0L, DiscountApplied.NONE, 200_000L);
+        PurchaseOrder.Totals totals = new PurchaseOrder.Totals(0L, DiscountApplied.NONE, 200_000L);
         PurchaseOrder o1 = PurchaseOrder.createPending(
                 o1Id, "DH261121ORD001", userId, "u", "User",
-                header, totals, null, FIXED_NOW.plusSeconds(900), FIXED_NOW);
+                totals, null, FIXED_NOW.plusSeconds(900), FIXED_NOW);
         o1.markReplaced(o2Id, FIXED_NOW);
 
-        // Giả lập O2 ban đầu không có người kế nhiệm khi pre-lock query chạy, nhưng khi khóa xong O2 đã trỏ sang O3.
         PurchaseOrder o2 = PurchaseOrder.createPending(
                 o2Id, "DH261121ORD002", userId, "u", "User",
-                header, totals, null, FIXED_NOW.plusSeconds(900), FIXED_NOW);
+                totals, null, FIXED_NOW.plusSeconds(900), FIXED_NOW);
         o2.markReplaced(o3Id, FIXED_NOW);
 
         UUID p1Id = UUID.randomUUID();

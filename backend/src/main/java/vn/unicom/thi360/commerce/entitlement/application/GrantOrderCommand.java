@@ -27,25 +27,16 @@ public record GrantOrderCommand(UUID orderId, String orderCode, UUID userId, Lis
         }
         lines = List.copyOf(lines);
         Set<LineExamKey> lineExams = new HashSet<>();
-        Set<UUID> legacyExams = new HashSet<>();
-        Set<UUID> seenExams = new HashSet<>();
         for (GrantLine line : lines) {
             UUID orderLineId = line.orderLineId();
-            UUID examId = line.examId();
             if (orderLineId == null) {
-                if (!legacyExams.add(examId) || seenExams.contains(examId)) {
-                    throw new IllegalArgumentException("exam " + examId + " appears twice in the order");
-                }
-            } else {
-                if (legacyExams.contains(examId)) {
-                    throw new IllegalArgumentException("exam " + examId + " appears twice in the order");
-                }
-                if (!lineExams.add(new LineExamKey(orderLineId, examId))) {
-                    throw new IllegalArgumentException(
-                            "exam " + examId + " appears twice for order line " + orderLineId);
-                }
+                throw new IllegalArgumentException("orderLineId must not be null");
             }
-            seenExams.add(examId);
+            UUID examId = line.examId();
+            if (!lineExams.add(new LineExamKey(orderLineId, examId))) {
+                throw new IllegalArgumentException(
+                        "exam " + examId + " appears twice for order line " + orderLineId);
+            }
         }
     }
 

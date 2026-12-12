@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartQuoteController;
 import vn.unicom.thi360.commerce.promotion.api.PromotionAdminController;
 import vn.unicom.thi360.commerce.storefront.api.ProductGoneResponse;
 import vn.unicom.thi360.commerce.storefront.application.ProductDiscontinuedException;
@@ -19,17 +20,13 @@ import vn.unicom.thi360.commerce.storefront.application.StorefrontErrorCodes;
 import vn.unicom.thi360.shared.web.LocaleConfig;
 import vn.unicom.thi360.shared.web.TraceIdFilter;
 
-/**
- * Maps {@link ProductDiscontinuedException} to HTTP 410 {@link ProductGoneResponse} for learner price quotes and admin
- * price previews.
- */
-@RestControllerAdvice(assignableTypes = {PriceQuoteController.class, PromotionAdminController.class})
+@RestControllerAdvice(assignableTypes = {CartQuoteController.class, PromotionAdminController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
-public class PriceQuoteExceptionAdvice {
+public class CartQuoteExceptionAdvice {
 
     private final MessageSource messages;
 
-    public PriceQuoteExceptionAdvice(MessageSource messages) {
+    public CartQuoteExceptionAdvice(MessageSource messages) {
         this.messages = messages;
     }
 

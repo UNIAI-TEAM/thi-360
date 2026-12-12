@@ -54,48 +54,22 @@ class GrantOrderCommandTest {
     }
 
     @Test
-    void rejectsDuplicateExamWhenOrderLineIdIsNull() {
+    void lineIdRequired() {
         UUID orderId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         UUID examA = UUID.randomUUID();
 
-        assertThatThrownBy(() -> new GrantOrderCommand(
-                orderId,
-                "DH261212LEG001",
-                userId,
-                List.of(
-                        new GrantLine(null, examA, 1, 2, List.of(), Map.of()),
-                        new GrantLine(null, examA, 1, 1, List.of(), Map.of()))))
+        assertThatThrownBy(() -> new GrantLine(null, examA, 1, 2, List.of(), Map.of()))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("exam " + examA + " appears twice in the order");
-    }
-
-    @Test
-    void rejectsMixingNullAndNonNullOrderLineIdForSameExam() {
-        UUID orderId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
-        UUID examA = UUID.randomUUID();
-        UUID line1 = UUID.randomUUID();
+                .hasMessageContaining("orderLineId");
 
         assertThatThrownBy(() -> new GrantOrderCommand(
                 orderId,
-                "DH261212MIX001",
+                "DH261212NOLINE",
                 userId,
-                List.of(
-                        new GrantLine(null, examA, 1, 1, List.of(), Map.of()),
-                        new GrantLine(line1, examA, 1, 1, List.of(), Map.of()))))
+                List.of(new GrantLine(null, examA, 1, 1, List.of(), Map.of()))))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("exam " + examA + " appears twice in the order");
-
-        assertThatThrownBy(() -> new GrantOrderCommand(
-                orderId,
-                "DH261212MIX002",
-                userId,
-                List.of(
-                        new GrantLine(line1, examA, 1, 1, List.of(), Map.of()),
-                        new GrantLine(null, examA, 1, 1, List.of(), Map.of()))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("exam " + examA + " appears twice in the order");
+                .hasMessageContaining("orderLineId");
     }
 
     @Test

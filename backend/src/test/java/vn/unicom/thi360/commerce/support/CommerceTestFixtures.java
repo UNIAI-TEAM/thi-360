@@ -322,11 +322,9 @@ public class CommerceTestFixtures {
         Timestamp paidTs = snapshot.paidAt() == null ? null : Timestamp.from(snapshot.paidAt());
         Timestamp fulfilledTs = snapshot.fulfilledAt() == null ? null : Timestamp.from(snapshot.fulfilledAt());
 
-        long totalList = 0L;
         long totalPromo = 0L;
         long totalVoucher = 0L;
         long totalDue = 0L;
-        UUID headerPromoId = null;
         for (OrderLineSnapshot line : snapshot.lines()) {
             if (line.quantity() < 1 || line.quantity() > 10) {
                 throw new IllegalArgumentException("line quantity must be 1..10");
@@ -343,10 +341,6 @@ public class CommerceTestFixtures {
                 if (unit.promotionDiscountVnd() > 0 && unit.promotionId() == null) {
                     throw new IllegalArgumentException("promotionId is required when promotionDiscountVnd > 0");
                 }
-                if (headerPromoId == null && unit.promotionId() != null) {
-                    headerPromoId = unit.promotionId();
-                }
-                totalList += unit.listPriceVnd();
                 totalPromo += unit.promotionDiscountVnd();
                 totalVoucher += unit.voucherDiscountVnd();
                 totalDue += due;
@@ -373,10 +367,6 @@ public class CommerceTestFixtures {
             discountApplied = DiscountApplied.NONE;
         }
 
-        OrderLineSnapshot first = snapshot.lines().getFirst();
-        UUID resolvedHeaderPromoId = headerPromoId;
-        long resolvedTotalList = totalList;
-        long resolvedTotalPromo = totalPromo;
         long resolvedTotalVoucher = totalVoucher;
         long resolvedTotalDue = totalDue;
         UUID voucherId = voucher == null ? null : voucher.id();
@@ -385,22 +375,16 @@ public class CommerceTestFixtures {
         runInTx(jdbc, transactionManager, () -> {
             jdbc.update("""
                     INSERT INTO commerce.purchase_order
-                        (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
-                         bundle_id, bundle_version_no, option_codes, product_code, product_name, list_price_vnd,
-                         promotion_id, promotion_discount_vnd, voucher_id, voucher_code, voucher_discount_vnd,
-                         discount_applied, amount_due_vnd, attempts_granted, benefits, payment_method, state,
+                        (id, code, user_id, buyer_username, buyer_full_name,
+                         voucher_id, voucher_code, voucher_discount_vnd,
+                         discount_applied, amount_due_vnd, payment_method, state,
                          expires_at, paid_at, fulfilled_at, created_at, updated_at, version)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?,
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                             ?, ?, ?, ?, ?, 0)
                     """,
                     orderId, orderCode, buyer.id(), buyer.username(), buyer.fullName(),
-                    first.productType().name(), first.examId(), first.examVersionNo(),
-                    first.bundleId(), first.bundleVersionNo(),
-                    first.optionCodes().toArray(String[]::new),
-                    first.productCode(), first.productName(), resolvedTotalList,
-                    resolvedHeaderPromoId, resolvedTotalPromo, voucherId, voucherCode, resolvedTotalVoucher,
-                    discountApplied.name(), resolvedTotalDue, first.attemptsPerUnit(),
-                    toJson(first.benefits()),
+                    voucherId, voucherCode, resolvedTotalVoucher,
+                    discountApplied.name(), resolvedTotalDue,
                     snapshot.paymentMethod().name(), snapshot.state().name(),
                     expiresTs, paidTs, fulfilledTs, createdTs, createdTs);
 
@@ -666,20 +650,16 @@ public class CommerceTestFixtures {
         runInTx(jdbc, () -> {
             int inserted = jdbc.update("""
                     INSERT INTO commerce.purchase_order
-                        (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
-                         option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                         attempts_granted, benefits, payment_method, state, paid_at,
+                        (id, code, user_id, buyer_username, buyer_full_name,
+                         discount_applied, amount_due_vnd, payment_method, state, paid_at,
                          created_at, updated_at, version)
-                    VALUES (?, ?, ?, 'stub.buyer', 'Stub Buyer', 'EXAM', ?, 1,
-                            '{}'::text[], ?, 'Stub Exam', 100000, 'NONE', 100000,
-                            1, '{}'::jsonb, 'VNPAY', ?, ?, ?, ?, 0)
+                    VALUES (?, ?, ?, 'stub.buyer', 'Stub Buyer',
+                            'NONE', 100000, 'VNPAY', ?, ?, ?, ?, 0)
                     ON CONFLICT (id) DO NOTHING
                     """,
                     orderId,
                     effectiveCode,
                     effectiveUserId,
-                    effectiveExamId,
-                    productCode,
                     state.name(),
                     paidTs,
                     now,
@@ -715,16 +695,14 @@ public class CommerceTestFixtures {
         runInTx(jdbc, () -> {
             int inserted = jdbc.update("""
                     INSERT INTO commerce.purchase_order
-                        (id, code, user_id, buyer_username, buyer_full_name, product_type, exam_id, exam_version_no,
-                         option_codes, product_code, product_name, list_price_vnd, promotion_id, promotion_discount_vnd,
-                         discount_applied, amount_due_vnd, attempts_granted, benefits, payment_method, state, paid_at,
+                        (id, code, user_id, buyer_username, buyer_full_name,
+                         discount_applied, amount_due_vnd, payment_method, state, paid_at,
                          created_at, updated_at, version)
-                    VALUES (?, ?, ?, 'stub.buyer', 'Stub Buyer', 'EXAM', ?, 1,
-                            '{}'::text[], ?, 'Stub Exam', 100000, ?, 100000,
-                            'PROMOTION_ONLY', 0, 1, '{}'::jsonb, 'FREE', 'PAID', ?, ?, ?, 0)
+                    VALUES (?, ?, ?, 'stub.buyer', 'Stub Buyer',
+                            'PROMOTION_ONLY', 0, 'FREE', 'PAID', ?, ?, ?, 0)
                     ON CONFLICT (id) DO NOTHING
                     """,
-                    orderId, effectiveCode, effectiveUserId, effectiveExamId, productCode, promotionId, now, now, now);
+                    orderId, effectiveCode, effectiveUserId, now, now, now);
             if (inserted > 0) {
                 UUID lineId = Ids.newId();
                 jdbc.update("""
@@ -755,14 +733,12 @@ public class CommerceTestFixtures {
         runInTx(jdbc, () -> {
             jdbc.update("""
                     INSERT INTO commerce.purchase_order
-                        (id, code, user_id, buyer_username, buyer_full_name, product_type, bundle_id,
-                         option_codes, product_code, product_name, list_price_vnd, discount_applied, amount_due_vnd,
-                         attempts_granted, benefits, payment_method, state, paid_at,
+                        (id, code, user_id, buyer_username, buyer_full_name,
+                         discount_applied, amount_due_vnd, payment_method, state, paid_at,
                          created_at, updated_at, version)
-                    VALUES (?, ?, ?, 'stub.buyer', 'Stub Buyer', 'BUNDLE', ?,
-                            '{}'::text[], ?, 'Stub Bundle', 100000, 'NONE', 100000,
-                            ?, '{}'::jsonb, 'VNPAY', 'PAID', ?, ?, ?, 0)
-                    """, orderId, effectiveCode, userId, bundleId, effectiveCode, attemptsPerUnit, now, now, now);
+                    VALUES (?, ?, ?, 'stub.buyer', 'Stub Buyer',
+                            'NONE', 100000, 'VNPAY', 'PAID', ?, ?, ?, 0)
+                    """, orderId, effectiveCode, userId, now, now, now);
             jdbc.update("""
                     INSERT INTO commerce.purchase_order_line
                         (id, order_id, position, product_type, bundle_id, product_code, product_name,

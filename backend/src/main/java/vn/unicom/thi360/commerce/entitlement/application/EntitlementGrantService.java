@@ -57,7 +57,7 @@ public class EntitlementGrantService {
      * Grants every line of the order (TM 8.5 steps 2 and 3). All involved entitlements are locked first in
      * ascending unsigned {@code exam_id} order, then grants are inserted in arrival order (line position, exam_id)
      * so FIFO {@code seq} is deterministic without lock cycles (B3). A line whose {@code (order_line_id, exam_id)}
-     * (or {@code (order_id, exam_id)} when unlinked) already has a grant is skipped as already granted.
+     * already has a grant is skipped as already granted.
      */
     @Transactional
     public GrantOrderResult grantForOrder(GrantOrderCommand command) {
@@ -77,9 +77,8 @@ public class EntitlementGrantService {
         List<GrantOrderResult.Line> results = new ArrayList<>(command.lines().size());
         for (GrantLine line : command.lines()) {
             Entitlement entitlement = entitlementsByExam.get(line.examId());
-            Optional<EntitlementGrant> existing = line.orderLineId() != null
-                    ? grantRepository.findByOrderLineIdAndExamId(line.orderLineId(), line.examId())
-                    : grantRepository.findByOrderIdAndExamId(command.orderId(), line.examId());
+            Optional<EntitlementGrant> existing = grantRepository.findByOrderLineIdAndExamId(
+                    line.orderLineId(), line.examId());
             if (existing.isPresent()) {
                 if (!existing.get().getEntitlementId().equals(entitlement.getId())) {
                     throw new IllegalStateException("Order " + command.orderId() + " already granted exam "

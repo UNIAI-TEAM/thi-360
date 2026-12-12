@@ -94,16 +94,11 @@ abstract class LedgerPostgresFixture {
     protected CartOrderCreated cartOrder(UUID buyerId, boolean free, String creationChannel, UUID voucherId,
             List<CartLineSpec> lines) {
         UUID orderId = UUID.randomUUID();
-        var first = lines.getFirst();
-        long listSum = lines.stream().flatMap(l -> l.units().stream()).mapToLong(CartUnitSpec::listPriceVnd).sum();
         long promoSum = lines.stream().flatMap(l -> l.units().stream()).mapToLong(CartUnitSpec::promotionDiscountVnd).sum();
         long voucherSum = lines.stream().flatMap(l -> l.units().stream()).mapToLong(CartUnitSpec::voucherDiscountVnd).sum();
         long amountDue = lines.stream().flatMap(l -> l.units().stream()).mapToLong(CartUnitSpec::amountDueVnd).sum();
         String discountApplied = promoSum > 0 && voucherSum > 0 ? "COMBINED"
                 : promoSum > 0 ? "PROMOTION_ONLY" : voucherSum > 0 ? "VOUCHER_ONLY" : "NONE";
-        UUID firstExamId = "EXAM".equals(first.productType()) ? first.productId() : null;
-        Integer firstExamVer = "EXAM".equals(first.productType()) ? 1 : null;
-        UUID firstBundleId = "BUNDLE".equals(first.productType()) ? first.productId() : null;
         var lineIds = new java.util.ArrayList<UUID>();
         var unitIdsByLine = new HashMap<UUID, List<UUID>>();
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
@@ -117,16 +112,13 @@ abstract class LedgerPostgresFixture {
                 }
             }
             db.update("""
-                    INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
-                        exam_id,exam_version_no,bundle_id,product_code,product_name,list_price_vnd,
-                        promotion_id,promotion_discount_vnd,voucher_id,voucher_discount_vnd,discount_applied,amount_due_vnd,
-                        attempts_granted,payment_method,state,paid_at,created_at,updated_at,creation_channel)
-                    VALUES (?,?,?,'ledger','Ledger',?,?,?,?,?,?,?,?,?,?,?,?,?,?,
-                        ?,?,?,?,?,?)
+                    INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,
+                        voucher_id,voucher_discount_vnd,discount_applied,amount_due_vnd,
+                        payment_method,state,paid_at,created_at,updated_at,creation_channel)
+                    VALUES (?,?,?,'ledger','Ledger',?,?,?,?,?,?,?,?,?,?)
                     """,
-                    orderId, orderId.toString(), buyerId, first.productType(), firstExamId, firstExamVer, firstBundleId,
-                    first.productCode(), first.productName(), listSum, null, promoSum, voucherId, voucherSum,
-                    discountApplied, amountDue, first.attemptsPerUnit(),
+                    orderId, orderId.toString(), buyerId, voucherId, voucherSum,
+                    discountApplied, amountDue,
                     free ? "FREE" : "VNPAY", free ? "PAID" : "PENDING_PAYMENT",
                     free ? Timestamp.from(T) : null,
                     Timestamp.from(T.minusSeconds(1)), Timestamp.from(T), creationChannel);
@@ -212,6 +204,12 @@ abstract class LedgerPostgresFixture {
         long amountDue = listPrice - promoDiscount - voucherDiscount;
         String discountApplied = promoDiscount > 0 ? "PROMOTION_ONLY"
                 : (voucherDiscount > 0 ? "VOUCHER_ONLY" : "NONE");
+        boolean hasHeaderProductCols = Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema='commerce' AND table_name='purchase_order' AND column_name='product_type'
+                )
+                """, Boolean.class));
         boolean hasResultView = Boolean.TRUE.equals(db.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1 FROM information_schema.columns
@@ -236,28 +234,41 @@ abstract class LedgerPostgresFixture {
                             'ALL','ACTIVE',now(),now())
                         """, promotionId);
             }
-            db.update(hasResultView
-                    ? """
-                    INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
-                        exam_id,exam_version_no,bundle_id,product_code,product_name,list_price_vnd,
-                        promotion_id,promotion_discount_vnd,voucher_id,voucher_discount_vnd,discount_applied,amount_due_vnd,
-                        attempts_granted,result_view,payment_method,state,paid_at,created_at,updated_at,creation_channel)
-                    VALUES (?,?,?,'ledger','Ledger',?,?,?,?,?,'Example',?,?,?,?,?,?,?,1,
-                        'FULL_SOLUTION',?,?,?,?,?,?)
-                    """
-                    : """
-                    INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
-                        exam_id,exam_version_no,bundle_id,product_code,product_name,list_price_vnd,
-                        promotion_id,promotion_discount_vnd,voucher_id,voucher_discount_vnd,discount_applied,amount_due_vnd,
-                        attempts_granted,payment_method,state,paid_at,created_at,updated_at,creation_channel)
-                    VALUES (?,?,?,'ledger','Ledger',?,?,?,?,?,'Example',?,?,?,?,?,?,?,1,
-                        ?,?,?,?,?,?)
-                    """,
-                    id, id.toString(), buyerId, productType, examId, examVersionNo, bundleId, id.toString(),
-                    listPrice, promotionId, promoDiscount, voucherId, voucherDiscount, discountApplied, amountDue,
-                    free ? "FREE" : "VNPAY", free ? "PAID" : "PENDING_PAYMENT",
-                    free ? Timestamp.from(T) : null,
-                    Timestamp.from(T.minusSeconds(1)), Timestamp.from(T), creationChannel);
+            if (!hasHeaderProductCols) {
+                db.update("""
+                        INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,
+                            voucher_id,voucher_discount_vnd,discount_applied,amount_due_vnd,
+                            payment_method,state,paid_at,created_at,updated_at,creation_channel)
+                        VALUES (?,?,?,'ledger','Ledger',?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        id, id.toString(), buyerId, voucherId, voucherDiscount, discountApplied, amountDue,
+                        free ? "FREE" : "VNPAY", free ? "PAID" : "PENDING_PAYMENT",
+                        free ? Timestamp.from(T) : null,
+                        Timestamp.from(T.minusSeconds(1)), Timestamp.from(T), creationChannel);
+            } else {
+                db.update(hasResultView
+                        ? """
+                        INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
+                            exam_id,exam_version_no,bundle_id,product_code,product_name,list_price_vnd,
+                            promotion_id,promotion_discount_vnd,voucher_id,voucher_discount_vnd,discount_applied,amount_due_vnd,
+                            attempts_granted,result_view,payment_method,state,paid_at,created_at,updated_at,creation_channel)
+                        VALUES (?,?,?,'ledger','Ledger',?,?,?,?,?,'Example',?,?,?,?,?,?,?,1,
+                            'FULL_SOLUTION',?,?,?,?,?,?)
+                        """
+                        : """
+                        INSERT INTO commerce.purchase_order(id,code,user_id,buyer_username,buyer_full_name,product_type,
+                            exam_id,exam_version_no,bundle_id,product_code,product_name,list_price_vnd,
+                            promotion_id,promotion_discount_vnd,voucher_id,voucher_discount_vnd,discount_applied,amount_due_vnd,
+                            attempts_granted,payment_method,state,paid_at,created_at,updated_at,creation_channel)
+                        VALUES (?,?,?,'ledger','Ledger',?,?,?,?,?,'Example',?,?,?,?,?,?,?,1,
+                            ?,?,?,?,?,?)
+                        """,
+                        id, id.toString(), buyerId, productType, examId, examVersionNo, bundleId, id.toString(),
+                        listPrice, promotionId, promoDiscount, voucherId, voucherDiscount, discountApplied, amountDue,
+                        free ? "FREE" : "VNPAY", free ? "PAID" : "PENDING_PAYMENT",
+                        free ? Timestamp.from(T) : null,
+                        Timestamp.from(T.minusSeconds(1)), Timestamp.from(T), creationChannel);
+            }
             if (hasLines) {
                 UUID lineId = UUID.randomUUID();
                 db.update("""

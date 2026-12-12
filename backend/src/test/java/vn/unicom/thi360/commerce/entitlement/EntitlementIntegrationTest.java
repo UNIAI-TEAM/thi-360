@@ -55,18 +55,35 @@ abstract class EntitlementIntegrationTest extends AbstractIntegrationTest {
         return UUID.randomUUID();
     }
 
-    protected static GrantLine line(UUID examId, int attempts) {
-        return new GrantLine(null, examId, 1, attempts, List.of("OPT-A"), Map.of("aiExplanation", true));
+    protected record LineSpec(
+            UUID examId,
+            int examVersionNo,
+            int attempts,
+            List<String> optionCodes,
+            Map<String, Object> benefits) {
     }
 
-    protected GrantOrderCommand order(UUID orderId, UUID userId, GrantLine... lines) {
+    protected static LineSpec line(UUID examId, int attempts) {
+        return new LineSpec(examId, 1, attempts, List.of("OPT-A"), Map.of("aiExplanation", true));
+    }
+
+    protected static LineSpec line(
+            UUID examId,
+            int examVersionNo,
+            int attempts,
+            List<String> optionCodes,
+            Map<String, Object> benefits) {
+        return new LineSpec(examId, examVersionNo, attempts, optionCodes, benefits);
+    }
+
+    protected GrantOrderCommand order(UUID orderId, UUID userId, LineSpec... lines) {
         String orderCode = "ORD-" + orderId.toString().replace("-", "").substring(0, 12).toUpperCase();
         UUID examId = (lines != null && lines.length > 0) ? lines[0].examId() : newId();
         CommerceTestFixtures.insertMinimalStubOrder(jdbc, orderId, userId, examId, orderCode);
         createdStubOrderIds.add(orderId);
         UUID lineId = CommerceTestFixtures.lineIdsOf(jdbc, orderId).getFirst();
         List<GrantLine> resolved = Arrays.stream(lines)
-                .map(l -> l.orderLineId() != null ? l : new GrantLine(
+                .map(l -> new GrantLine(
                         lineId, l.examId(), l.examVersionNo(), l.attempts(), l.optionCodes(), l.benefits()))
                 .toList();
         return new GrantOrderCommand(orderId, orderCode, userId, resolved);
@@ -82,7 +99,7 @@ abstract class EntitlementIntegrationTest extends AbstractIntegrationTest {
             UUID userId, UUID examId, int attempts, List<String> optionCodes, Map<String, Object> benefits,
             int examVersionNo) {
         return grantService.grantForOrder(order(newId(), userId,
-                new GrantLine(null, examId, examVersionNo, attempts, optionCodes, benefits))).lines().get(0);
+                line(examId, examVersionNo, attempts, optionCodes, benefits))).lines().get(0);
     }
 
     protected Map<String, Object> entitlementRow(UUID entitlementId) {

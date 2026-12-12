@@ -33,9 +33,7 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
 
     private record LineMeta(UUID lineId, int position, String productType, UUID productId, long amountDueVnd) {}
 
-    private record HeaderProduct(String productType, UUID productId) {}
-
-    private record RawOrder(HistoryCursor cursor, UUID buyerId, String productType, UUID productId, UUID voucherId,
+    private record RawOrder(HistoryCursor cursor, UUID buyerId, UUID voucherId,
             long voucherDiscountVnd, String toState, String method, String creationChannel, Instant createdAt,
             Instant paidAt, Instant freeConfirmedAt) {}
 
@@ -75,7 +73,6 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
             if (row.refundId() != null) refundIds.add(row.refundId());
         }
         Map<UUID, List<LineMeta>> linesByOrder = loadOrderLineMeta(orderIds);
-        Map<UUID, HeaderProduct> headerFallback = loadHeaderProducts(orderIds);
         Map<UUID, List<LineShare>> refundOriginalAlloc = new HashMap<>();
         Map<UUID, List<LineShare>> refundReversalAlloc = new HashMap<>();
         if (!refundIds.isEmpty()) {
@@ -87,7 +84,6 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
             List<LineShare> shares = allocateShares(
                     row,
                     linesByOrder.getOrDefault(row.orderId(), List.of()),
-                    headerFallback.get(row.orderId()),
                     refundOriginalAlloc,
                     refundReversalAlloc);
             out.add(new MoneyRow(row.cursor(), row.id(), row.kind(), row.paymentClass(), row.orderId(),
@@ -103,8 +99,7 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
         var args = cursor == null ? new Object[]{checked(limit)}
                 : new Object[]{cursor.orderId(), Timestamp.from(cursor.at()), cursor.historyId(), checked(limit)};
         List<RawOrder> raw = jdbc.query("""
-                SELECT h.id, h.order_id, h.at, h.to_state, o.user_id, o.product_type,
-                       coalesce(o.bundle_id, o.exam_id) AS product_id, o.voucher_id, o.voucher_discount_vnd,
+                SELECT h.id, h.order_id, h.at, h.to_state, o.user_id, o.voucher_id, o.voucher_discount_vnd,
                        o.payment_method, o.creation_channel,
                        o.created_at, CASE WHEN o.paid_at <= h.at THEN o.paid_at END AS paid_at,
                        CASE WHEN o.payment_method = 'FREE' THEN
@@ -115,8 +110,7 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
                 """ + after + " ORDER BY h.order_id, h.at, h.id LIMIT ?", (rs, index) ->
                 new RawOrder(new HistoryCursor(rs.getObject("order_id", UUID.class),
                         rs.getTimestamp("at").toInstant(), rs.getObject("id", UUID.class)),
-                        rs.getObject("user_id", UUID.class), rs.getString("product_type"),
-                        rs.getObject("product_id", UUID.class), rs.getObject("voucher_id", UUID.class),
+                        rs.getObject("user_id", UUID.class), rs.getObject("voucher_id", UUID.class),
                         rs.getLong("voucher_discount_vnd"),
                         rs.getString("to_state"), rs.getString("payment_method"), rs.getString("creation_channel"),
                         rs.getTimestamp("created_at").toInstant(),
@@ -132,14 +126,8 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
         for (var row : raw) {
             UUID orderId = row.cursor().orderId();
             List<OrderLineFact> lines = linesByOrder.getOrDefault(orderId, List.of());
-            String productType = row.productType();
-            UUID productId = row.productId();
-            if (lines.isEmpty() && productType != null && productId != null) {
-                lines = List.of(new OrderLineFact(orderId, 1, productType, productId, 1, row.voucherDiscountVnd()));
-            } else if (!lines.isEmpty() && (productType == null || productId == null)) {
-                productType = lines.getFirst().productType();
-                productId = lines.getFirst().productId();
-            }
+            String productType = lines.isEmpty() ? null : lines.getFirst().productType();
+            UUID productId = lines.isEmpty() ? null : lines.getFirst().productId();
             out.add(new OrderRow(row.cursor(), row.buyerId(), productType, productId, row.voucherId(),
                     row.voucherDiscountVnd(), row.toState(), row.method(), row.creationChannel(),
                     row.createdAt(), row.paidAt(), row.freeConfirmedAt(), lines));
@@ -166,19 +154,6 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
                     rs.getString("product_type"),
                     rs.getObject("product_id", UUID.class),
                     rs.getLong("line_amount_due_vnd")));
-        });
-        return result;
-    }
-
-    private Map<UUID, HeaderProduct> loadHeaderProducts(Set<UUID> orderIds) {
-        Map<UUID, HeaderProduct> result = new HashMap<>();
-        named.query("""
-                SELECT id, product_type, COALESCE(bundle_id, exam_id) AS product_id
-                FROM commerce.purchase_order
-                WHERE id IN (:orderIds) AND product_type IS NOT NULL AND COALESCE(bundle_id, exam_id) IS NOT NULL
-                """, Map.of("orderIds", orderIds), rs -> {
-            result.put(rs.getObject("id", UUID.class),
-                    new HeaderProduct(rs.getString("product_type"), rs.getObject("product_id", UUID.class)));
         });
         return result;
     }
@@ -243,12 +218,10 @@ public class JdbcCommerceLedgerFeed implements CommerceLedgerFeed {
     }
 
     private static List<LineShare> allocateShares(RawMoney row, List<LineMeta> orderLines,
-            HeaderProduct fallback,
             Map<UUID, List<LineShare>> refundOriginalAlloc,
             Map<UUID, List<LineShare>> refundReversalAlloc) {
         if (orderLines.isEmpty()) {
-            if (fallback == null) return List.of();
-            return List.of(new LineShare(row.orderId(), fallback.productType(), fallback.productId(), row.amountVnd()));
+            return List.of();
         }
         if (orderLines.size() == 1) {
             var only = orderLines.getFirst();

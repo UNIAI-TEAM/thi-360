@@ -256,14 +256,17 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
                 .andReturn().getResponse().getContentAsString());
         long rev2 = stopped.path("revision").asLong();
 
-        mockMvc.perform(post("/api/v1/me/price-quote")
+        mockMvc.perform(post("/api/v1/me/cart-quote")
                         .with(testSecuritySupport.apply(
                                 new vn.unicom.thi360.shared.security.TestSecurity.SimulatedPrincipal(
                                         learner, "buyer." + learner, "STUDENT", false, List.of())))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("code", productCode, "voucherCode", code))))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("VOUCHER_INVALID"));
+                        .content(mapper.writeValueAsString(Map.of(
+                                "lines", List.of(Map.of("code", productCode, "quantity", 1)),
+                                "voucherCode", code))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.voucher.state").value("INVALID"))
+                .andExpect(jsonPath("$.voucher.discountVnd").value(0));
 
         mockMvc.perform(post(BASE + "/" + autoId + "/stop")
                         .with(adminAs(actor))
@@ -650,7 +653,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
     }
 
     @Test
-    void suggestedCodeAndPricePreview() throws Exception {
+    void suggestedCode() throws Exception {
         for (int i = 0; i < 10; i++) {
             JsonNode res = mapper.readTree(mockMvc.perform(get(BASE + "/suggested-code").with(adminAll()))
                     .andExpect(status().isOk())
@@ -662,117 +665,6 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
                 assertThat(ALLOWED_CODE_CHARS.indexOf(c)).isGreaterThanOrEqualTo(0);
             }
         }
-
-        UUID examId = insertOnSaleExam("HSA", 200_000L);
-        UUID promoId = trackPromotion(Ids.newId());
-        Instant now = Instant.now();
-        promotionRepository.saveAndFlush(Promotion.auto(
-                promoId, "Preview 25%", null, DiscountType.PERCENT, 25, 40_000L,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null,
-                PromotionScope.ALL, PromotionStatus.ACTIVE, now, null, null));
-
-        mockMvc.perform(post(BASE + "/price-preview")
-                        .with(adminAll())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("examId", examId, "promotionId", promoId))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.listPrice").value(200_000L))
-                .andExpect(jsonPath("$.finalPrice").value(160_000L))
-                .andExpect(jsonPath("$.promotion.id").value(promoId.toString()))
-                .andExpect(jsonPath("$.changed").value(false));
-
-        // Combinable and non-combinable VOUCHER preview alongside active AUTO promo (R1-18)
-        UUID stackVoucherId = trackPromotion(Ids.newId());
-        promotionRepository.saveAndFlush(Promotion.voucher(
-                stackVoucherId, "Stack 10%", null, "PRVS" + shortToken(), DiscountType.PERCENT, 10, null, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null, true,
-                PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE, now, null, null));
-        mockMvc.perform(post(BASE + "/price-preview")
-                        .with(adminAll())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("examId", examId, "promotionId", stackVoucherId))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.discountApplied").value("COMBINED"))
-                .andExpect(jsonPath("$.promotion.discountVnd").value(40_000L))
-                .andExpect(jsonPath("$.voucher.discountVnd").value(16_000L))
-                .andExpect(jsonPath("$.finalPrice").value(144_000L));
-
-        UUID betterVoucherId = trackPromotion(Ids.newId());
-        promotionRepository.saveAndFlush(Promotion.voucher(
-                betterVoucherId, "Better 50k", null, "PRVB" + shortToken(), DiscountType.AMOUNT, 50_000L, null, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null, false,
-                PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE, now, null, null));
-        mockMvc.perform(post(BASE + "/price-preview")
-                        .with(adminAll())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("examId", examId, "promotionId", betterVoucherId))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.discountApplied").value("VOUCHER_ONLY"))
-                .andExpect(jsonPath("$.voucher.discountVnd").value(50_000L))
-                .andExpect(jsonPath("$.finalPrice").value(150_000L))
-                .andExpect(jsonPath("$.voucherNotBetter").value(false));
-
-        UUID worseVoucherId = trackPromotion(Ids.newId());
-        promotionRepository.saveAndFlush(Promotion.voucher(
-                worseVoucherId, "Worse 10k", null, "PRVW" + shortToken(), DiscountType.AMOUNT, 10_000L, null, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null, false,
-                PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE, now, null, null));
-        mockMvc.perform(post(BASE + "/price-preview")
-                        .with(adminAll())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("examId", examId, "promotionId", worseVoucherId))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.discountApplied").value("PROMOTION_ONLY"))
-                .andExpect(jsonPath("$.voucher").isEmpty())
-                .andExpect(jsonPath("$.voucherNotBetter").value(true))
-                .andExpect(jsonPath("$.finalPrice").value(160_000L));
-
-        // Out-of-scope AUTO promo preview yields NONE at full listPrice
-        UUID qdaKindId = catalogLookup.findActiveItem("EXAM", "QDA").orElseThrow().id();
-        UUID outOfScopeId = trackPromotion(Ids.newId());
-        promotionRepository.saveAndFlush(Promotion.auto(
-                outOfScopeId, "QDA Only", null, DiscountType.AMOUNT, 50_000L, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null,
-                PromotionScope.EXAM_KIND, PromotionStatus.ACTIVE, now, null, null));
-        jdbc.update("""
-                INSERT INTO commerce.promotion_scope_item (id, promotion_id, exam_item_id)
-                VALUES (?, ?, ?)
-                """, Ids.newId(), outOfScopeId, qdaKindId);
-        mockMvc.perform(post(BASE + "/price-preview")
-                        .with(adminAll())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("examId", examId, "promotionId", outOfScopeId))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.discountApplied").value("NONE"))
-                .andExpect(jsonPath("$.finalPrice").value(200_000L));
-
-        // Discontinued exam -> 410 PRODUCT_DISCONTINUED; unknown exam / promotion -> 404 (R1-18)
-        ExamRow discontinued = insertProduct("HSA", "DISCONTINUED", 150_000L);
-        mockMvc.perform(post(BASE + "/price-preview")
-                        .with(adminAll())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "examId", discontinued.examId(), "promotionId", promoId))))
-                .andExpect(status().isGone())
-                .andExpect(jsonPath("$.code").value("PRODUCT_DISCONTINUED"))
-                .andExpect(jsonPath("$.product.code").value(discontinued.code()))
-                .andExpect(jsonPath("$.product.name").value(discontinued.name()));
-
-        mockMvc.perform(post(BASE + "/price-preview")
-                        .with(adminAll())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "examId", UUID.randomUUID(), "promotionId", promoId))))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"));
-
-        mockMvc.perform(post(BASE + "/price-preview")
-                        .with(adminAll())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "examId", examId, "promotionId", UUID.randomUUID()))))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("PROMOTION_NOT_FOUND"));
     }
 
     @Test
@@ -831,12 +723,15 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
         RequestPostProcessor noPromoPerms = asUser(actor, "other", Permissions.USER_VIEW);
         RequestPostProcessor modifyAndView = asUser(actor, "editor", Permissions.PROMOTION_VIEW, Permissions.PROMOTION_MODIFY);
 
-        // Unauthenticated -> 401
+        Map<String, Object> cartPreviewPayload = Map.of(
+                "promotionId", promo.getId(),
+                "lines", List.of(Map.of("productType", "EXAM", "productId", examId, "quantity", 1)));
+
         mockMvc.perform(get(BASE)).andExpect(status().isUnauthorized());
         mockMvc.perform(get(BASE + "/" + promo.getId())).andExpect(status().isUnauthorized());
-        mockMvc.perform(post(BASE + "/price-preview")
+        mockMvc.perform(post(BASE + "/cart-preview")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("examId", examId, "promotionId", promo.getId()))))
+                        .content(mapper.writeValueAsString(cartPreviewPayload)))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get(BASE + "/suggested-code")).andExpect(status().isUnauthorized());
         mockMvc.perform(post(BASE)
@@ -844,22 +739,20 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
                         .content(mapper.writeValueAsString(voucherPayload("NoAuth", "NOA" + shortToken(), 10_000L))))
                 .andExpect(status().isUnauthorized());
 
-        // Missing PROMOTION.VIEW -> 403 on read endpoints
         mockMvc.perform(get(BASE).with(noPromoPerms)).andExpect(status().isForbidden());
         mockMvc.perform(get(BASE + "/" + promo.getId()).with(noPromoPerms)).andExpect(status().isForbidden());
-        mockMvc.perform(post(BASE + "/price-preview")
+        mockMvc.perform(post(BASE + "/cart-preview")
                         .with(noPromoPerms)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("examId", examId, "promotionId", promo.getId()))))
+                        .content(mapper.writeValueAsString(cartPreviewPayload)))
                 .andExpect(status().isForbidden());
 
-        // PROMOTION.VIEW only -> 200 on read endpoints, 403 on all writes + suggested-code
         mockMvc.perform(get(BASE).with(viewOnly)).andExpect(status().isOk());
         mockMvc.perform(get(BASE + "/" + promo.getId()).with(viewOnly)).andExpect(status().isOk());
-        mockMvc.perform(post(BASE + "/price-preview")
+        mockMvc.perform(post(BASE + "/cart-preview")
                         .with(viewOnly)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("examId", examId, "promotionId", promo.getId()))))
+                        .content(mapper.writeValueAsString(cartPreviewPayload)))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get(BASE + "/suggested-code").with(viewOnly)).andExpect(status().isForbidden());

@@ -35,7 +35,6 @@ import vn.unicom.thi360.commerce.pricing.PriceCalculator;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartPricingResult;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartQuoteCommand;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.PreviewTarget;
-import vn.unicom.thi360.commerce.pricing.PriceQuote;
 import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
 import vn.unicom.thi360.commerce.pricing.cart.api.CartQuote;
 import vn.unicom.thi360.commerce.promotion.api.CapWarning;
@@ -45,7 +44,6 @@ import vn.unicom.thi360.commerce.promotion.api.PromotionAudienceUserView;
 import vn.unicom.thi360.commerce.promotion.api.PromotionCartPreviewRequest;
 import vn.unicom.thi360.commerce.promotion.api.PromotionChangeLogView;
 import vn.unicom.thi360.commerce.promotion.api.PromotionDetail;
-import vn.unicom.thi360.commerce.promotion.api.PromotionPricePreviewRequest;
 import vn.unicom.thi360.commerce.promotion.api.PromotionRedemptionView;
 import vn.unicom.thi360.commerce.promotion.api.PromotionScopeItemView;
 import vn.unicom.thi360.commerce.promotion.api.PromotionSummary;
@@ -74,9 +72,6 @@ import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionChangeLogRepo
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRedemptionRepository;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionScopeItemRepository;
-import vn.unicom.thi360.commerce.storefront.application.ProductDiscontinuedException;
-import vn.unicom.thi360.commerce.storefront.application.StorefrontErrorCodes;
-import vn.unicom.thi360.commerce.storefront.domain.SaleState;
 import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepository;
 import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepository.BundleRef;
 import vn.unicom.thi360.commerce.storefront.infrastructure.StorefrontProductRepository.ExamRef;
@@ -427,43 +422,6 @@ public class PromotionAdminService {
             }
         }
         throw new IllegalStateException("Failed to generate a unique suggested voucher code");
-    }
-
-    @Transactional(readOnly = true)
-    public PriceQuote pricePreview(PromotionPricePreviewRequest request) {
-        if (request.examId() == null && request.bundleId() == null) {
-            throw fieldValidation(
-                    "examId",
-                    "REQUIRED",
-                    "validation.promotion.preview.target.required");
-        }
-        if (request.examId() != null && request.bundleId() != null) {
-            throw fieldValidation(
-                    "bundleId",
-                    "INVALID",
-                    "validation.promotion.preview.target.conflict");
-        }
-        StoredProduct stored = request.bundleId() != null
-                ? storefrontProductRepository.findByBundleId(request.bundleId()).orElse(null)
-                : storefrontProductRepository.findByExamId(request.examId()).orElse(null);
-        if (stored == null || stored.saleState() == SaleState.UNAVAILABLE) {
-            throw new NotFoundException(StorefrontErrorCodes.PRODUCT_NOT_FOUND, null);
-        }
-        if (stored.saleState() == SaleState.DISCONTINUED) {
-            throw new ProductDiscontinuedException(stored.code(), stored.name());
-        }
-        if (stored.saleState() != SaleState.ON_SALE) {
-            throw new NotFoundException(StorefrontErrorCodes.PRODUCT_NOT_FOUND, null);
-        }
-
-        CartPricingResult result = priceCalculator.quoteCart(new CartQuoteCommand(
-                null,
-                List.of(new CartLineRequest(stored.code(), 1)),
-                null,
-                null,
-                new PreviewTarget(request.promotionId()),
-                null));
-        return PriceQuote.from(stored, result, false);
     }
 
     @Transactional(readOnly = true)
