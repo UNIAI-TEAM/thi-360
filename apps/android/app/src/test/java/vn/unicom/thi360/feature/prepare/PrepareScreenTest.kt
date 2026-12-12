@@ -40,7 +40,6 @@ import vn.unicom.thi360.core.network.MutableConnectivityMonitor
 import vn.unicom.thi360.core.network.Thi360ApiFactory
 import vn.unicom.thi360.core.network.generated.model.AttemptPrepareResponse
 import vn.unicom.thi360.core.network.generated.model.GrantSourceView
-import vn.unicom.thi360.core.network.generated.model.OmittedGroupView
 import vn.unicom.thi360.core.network.generated.model.PreparePartView
 import vn.unicom.thi360.core.preferences.AppLocale
 import vn.unicom.thi360.core.preferences.AppPreferences
@@ -305,9 +304,6 @@ class PrepareScreenTest {
                 maxPlays = null,
                 seekable = false,
             ),
-            omittedGroups = listOf(
-                OmittedGroupView(name = "Tự luận mở rộng", points = BigDecimal("2.5")),
-            ),
         )
         val entPerPart = UUID.fromString("00000000-0000-7000-8000-000000000011")
         val perPartResponse = PrepareTestFixtures.loadPrepare("per-part").copy(entitlementId = entPerPart)
@@ -316,7 +312,6 @@ class PrepareScreenTest {
             entitlementId = entShared,
             answerFormats = emptyList(),
             listeningPolicy = null,
-            omittedGroups = emptyList(),
         )
         server.respondJson("GET", preparePath, 200, PrepareTestFixtures.encodePrepare(freeWithExtras))
         server.respondJson(
@@ -356,11 +351,6 @@ class PrepareScreenTest {
             .assertTextContains("Mỗi tệp âm thanh được nghe tối đa 2 lần.", substring = true)
             .assertTextContains("Không có thanh tua, không tạm dừng và không đổi tốc độ phát.", substring = true)
 
-        scrollToTag(PrepareTestTags.OMITTED_GROUPS_SECTION)
-        composeRule.onNodeWithTag(PrepareTestTags.OMITTED_GROUPS_SECTION)
-            .assertTextContains("Tự luận mở rộng", substring = true)
-            .assertTextContains("2,5 điểm", substring = true)
-
         composeRule.runOnIdle { navigator.openPrepare(entPerPart.toString()) }
         waitForTag(PrepareTestTags.HEADER_TITLE)
         scrollToTag(PrepareTestTags.TIMING_BANNER)
@@ -374,7 +364,43 @@ class PrepareScreenTest {
             .assertTextContains("Một đồng hồ chung cho cả bài", substring = true)
         composeRule.onNodeWithTag(PrepareTestTags.ANSWER_FORMATS_SECTION).assertDoesNotExist()
         composeRule.onNodeWithTag(PrepareTestTags.LISTENING_POLICY_BANNER).assertDoesNotExist()
-        composeRule.onNodeWithTag(PrepareTestTags.OMITTED_GROUPS_SECTION).assertDoesNotExist()
+    }
+
+    @Test
+    fun essayGroupListedAsPart() {
+        val withWritingPart = PrepareTestFixtures.loadPrepare("shared").copy(
+            parts = listOf(
+                PreparePartView(
+                    partCode = "P1",
+                    ord = 0,
+                    name = "Phần I · Đọc hiểu",
+                    required = true,
+                    durationMinutes = null,
+                    questionCount = 20,
+                    maxPoints = BigDecimal("120"),
+                ),
+                PreparePartView(
+                    partCode = "P2",
+                    ord = 1,
+                    name = "Phần IV · Viết",
+                    required = true,
+                    durationMinutes = null,
+                    questionCount = 1,
+                    maxPoints = BigDecimal("30"),
+                ),
+            ),
+            answerFormats = listOf("SINGLE_CHOICE", "ESSAY"),
+        )
+        server.respondJson("GET", preparePath, 200, PrepareTestFixtures.encodePrepare(withWritingPart))
+
+        mountPrepareRoute()
+        waitForTag(PrepareTestTags.HEADER_TITLE)
+
+        scrollToTag(PrepareTestTags.partRow(1))
+        composeRule.onNodeWithTag(PrepareTestTags.partRow(1))
+            .assertTextContains("Phần IV · Viết", substring = true)
+            .assertTextContains("1 câu", substring = true)
+        composeRule.onNodeWithTag("prepare_omitted_groups_section").assertDoesNotExist()
     }
 
     @Test

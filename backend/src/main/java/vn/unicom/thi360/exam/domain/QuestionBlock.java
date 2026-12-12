@@ -12,7 +12,7 @@ import vn.unicom.thi360.questionbank.spi.QuestionType;
  * whose total is {@code questionCount} (exclusive with the {@code setCount} x {@code setSize} pair).
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-@JsonIgnoreProperties("shuffle")
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record QuestionBlock(
         String id,
         String name,
@@ -34,7 +34,6 @@ public record QuestionBlock(
         List<ChildCondition> childConditions,
         ItemShape itemShape,
         List<String> answerFormats,
-        Boolean omitted,
         List<TopicQuota> topicQuotas,
         PositionRange positionRange,
         BigDecimal questionPercent,
@@ -45,7 +44,6 @@ public record QuestionBlock(
     public QuestionBlock {
         shuffleUnits = shuffleUnits == null ? true : shuffleUnits;
         shuffleEditable = shuffleEditable == null ? false : shuffleEditable;
-        omitted = omitted == null ? false : omitted;
         tagCodes = tagCodes == null ? List.of() : List.copyOf(tagCodes);
         slots = slots == null ? List.of() : List.copyOf(slots);
         childConditions = childConditions == null ? List.of() : List.copyOf(childConditions);
@@ -59,10 +57,10 @@ public record QuestionBlock(
             String templateGroupCode, Boolean answerTypeLocked, BigDecimal requiredPointsPerQuestion,
             List<String> tagCodes, BlockExpectedScoring expectedScoring, Boolean shuffleUnits, Boolean shuffleEditable,
             List<BlockSlot> slots, List<ChildCondition> childConditions, ItemShape itemShape,
-            List<String> answerFormats, Boolean omitted, List<TopicQuota> topicQuotas, PositionRange positionRange) {
+            List<String> answerFormats, List<TopicQuota> topicQuotas, PositionRange positionRange) {
         this(id, name, questionType, questionCount, setCount, setSize, knowledgeScope, matrix, childAnswerType,
                 templateGroupCode, answerTypeLocked, requiredPointsPerQuestion, tagCodes, expectedScoring,
-                shuffleUnits, shuffleEditable, slots, childConditions, itemShape, answerFormats, omitted, topicQuotas,
+                shuffleUnits, shuffleEditable, slots, childConditions, itemShape, answerFormats, topicQuotas,
                 positionRange, null, null, null, null, null);
     }
 }

@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "f6134227dd43e536051fc404a85b64afe83a95ff218d88d35ceccc571b5c647a",
+  "checkFingerprint" : "339a36e5edecc56ef108c61691b470b29f7b8fe0d94e88f90ce9178dfc6ca99e",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:51",
@@ -39,7 +39,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Từ khác nhóm nghĩa",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -55,7 +54,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000004",
           "name" : "Từ sai",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -71,7 +69,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000005",
           "name" : "Cặp từ điền chỗ trống",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -87,7 +84,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000006",
           "name" : "Một ngữ liệu một câu",
-          "omitted" : false,
           "questionCount" : "n:10",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -104,7 +100,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000007",
           "name" : "Đọc hiểu",
-          "omitted" : false,
           "questionCount" : "n:25",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -122,7 +117,7 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000008",
           "name" : "Added row",
-          "omitted" : true,
+          "questionCount" : "n:1",
           "questionType" : "ESSAY",
           "requiredPointsPerQuestion" : "n:1",
           "shuffleEditable" : false,
@@ -139,10 +134,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "saved" : [ {
-    "status" : "n:200"
-  }, {
-    "status" : "n:200"
-  } ],
-  "structureHash" : "ef9ffd72395dab397c8d5737503d22f2262e8e80bd3334c36490c88263111686"
+  "structureHash" : "4bab0e652e59eed9fc49e703ca43a99489687d72d9f582ef761b8c28abf12ebd"
 }

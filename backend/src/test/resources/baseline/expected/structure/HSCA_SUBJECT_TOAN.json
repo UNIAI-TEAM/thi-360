@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "e71df3402705b60b4839dade56482dcbb3753bf96d3fcba860c277415576f23e",
+  "checkFingerprint" : "f1f1f52c828bec81715e20da66ec2220fb58dbe0f43bc8f46ca29b9e9a948d12",
   "examQuotas" : [ {
     "basis" : "QUESTION",
     "buckets" : [ {
@@ -97,7 +97,6 @@
             "options" : "n:4"
           },
           "name" : "Trắc nghiệm chọn một",
-          "omitted" : false,
           "questionCount" : "n:20",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -115,7 +114,6 @@
           },
           "id" : "ba5e0000-0000-7000-9000-000000000004",
           "name" : "Trắc nghiệm chọn nhiều",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "MULTIPLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -151,7 +149,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000007",
           "name" : "Chùm dữ liệu tổng hợp",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -187,7 +184,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000010",
           "name" : "Trả lời ngắn",
-          "omitted" : false,
           "questionCount" : "n:10",
           "questionType" : "SHORT_ANSWER",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -206,5 +202,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "8639ef44594a06b7955ec92587ffb559fbe2a74f1d42b795de39e00a2f72040a"
+  "structureHash" : "c857943d122575a7d69fc9e879de157428028256824562b50ec125ba1451a4f3"
 }

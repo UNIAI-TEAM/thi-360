@@ -457,7 +457,6 @@ class SampleQuestionCoverageIT extends AbstractIntegrationTest {
             if (blocks.isArray()) {
                 int fixed = 0;
                 for (JsonNode block : blocks) {
-                    if (block.path("omitted").asBoolean(false)) continue;
                     String type = text(block, "questionType", null);
                     boolean set = "QUESTION_SET".equals(type) || "CLOZE".equals(type);
                     if (flexibleSet(block)) fixed += block.path("questionCount").asInt(0);
@@ -466,7 +465,6 @@ class SampleQuestionCoverageIT extends AbstractIntegrationTest {
                 }
                 Integer count = currentChoiceCount != null ? currentChoiceCount : integer(node, "questionCount");
                 for (JsonNode block : blocks) {
-                    if (block.path("omitted").asBoolean(false)) continue;
                     checked[0]++;
                     String type = text(block, "questionType", null);
                     boolean set = "QUESTION_SET".equals(type) || "CLOZE".equals(type);

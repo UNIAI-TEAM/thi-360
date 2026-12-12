@@ -157,7 +157,6 @@ class AttemptStartServiceTest {
                         null,
                         List.of(),
                         List.of(),
-                        List.of(),
                         List.of("default"),
                         List.of("default"));
         ServingPath path =
@@ -402,7 +401,6 @@ class AttemptStartServiceTest {
                         null,
                         List.of(),
                         List.of(),
-                        List.of(),
                         List.of("default"),
                         List.of("default"));
         ServingPath path =
@@ -526,7 +524,6 @@ class AttemptStartServiceTest {
                         null,
                         null,
                         null,
-                        List.of(),
                         List.of(),
                         List.of(),
                         List.of("default"),
@@ -696,7 +693,7 @@ class AttemptStartServiceTest {
                         examId, 1, "SERVING", "PUBLISHED", now, "BCA-PART-1", "BCA Part Choice",
                         UUID.randomUUID(), "BCA", "PART", "TN_TU_CHON", null,
                         "STANDARD", "SHARED", 30, BigDecimal.TEN, null, null, null,
-                        List.of(), List.of(), List.of(), List.of("p1:CA1"), List.of("p1:CA1"));
+                        List.of(), List.of(),List.of("p1:CA1"), List.of("p1:CA1"));
         ServingPath path = new ServingPath("p1:CA1", 1, List.of(), 10, BigDecimal.TEN, 30, List.of(), List.of());
         ServingExam serving = new ServingExam(examId, "PUBLISHED", version, List.of(path));
         when(publishedExamPort.findServing(examId)).thenReturn(Optional.of(serving));

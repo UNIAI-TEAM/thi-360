@@ -85,7 +85,7 @@ class TsaQuestionUsageIT extends AbstractIntegrationTest {
                         AnswerQuotaOperator.AT_LEAST, TsaStructureFixtures.NUMERIC_FORMATS)));
         QuestionBlock openBlock = new QuestionBlock(
                 "hoa-open", "Câu mở", null, 5, null, null, null, null, null, null, null,
-                BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null);
+                BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
         QuestionBlock setBlock = TsaStructureFixtures.scienceRangedSetBlock("hoa-set", "Khoa học chùm", 8);
         ExamSection hoaSection = new ExamSection(
                 "tsa-hoa", "HOA", 13, null, hoaQuotas, null, null, List.of(openBlock, setBlock), List.of(), null,

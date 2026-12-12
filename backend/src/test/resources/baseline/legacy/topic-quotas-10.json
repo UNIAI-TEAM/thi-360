@@ -23,7 +23,6 @@
               "questionType": "SINGLE_CHOICE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 10,
               "requiredPointsPerQuestion": 1
             }

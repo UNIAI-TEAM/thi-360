@@ -21,9 +21,9 @@ public final class BlockCounts {
         return block.questionType() == QuestionType.QUESTION_SET || block.questionType() == QuestionType.CLOZE;
     }
 
-    /** A "take the remainder" group: not omitted, not a set, and without its own question count or percent. */
+    /** A "take the remainder" group: not a set, and without its own question count or percent. */
     public static boolean isRemainder(QuestionBlock block) {
-        return !Boolean.TRUE.equals(block.omitted()) && !isSet(block) && block.questionCount() == null
+        return !isSet(block) && block.questionCount() == null
                 && block.questionPercent() == null;
     }
 
@@ -39,7 +39,7 @@ public final class BlockCounts {
     }
 
     /**
-     * Questions the group is configured with, whether or not it is omitted: {@code setCount x setSize} for a set that
+     * Questions the group is configured with: {@code setCount x setSize} for a set that
      * has a set shape, else its question count. Null when the configuration states none, or an incomplete or
      * unrepresentable set shape.
      */
@@ -52,9 +52,9 @@ public final class BlockCounts {
         return block.questionCount();
     }
 
-    /** Questions the group takes by its own declaration: zero when omitted; null for a remainder group. */
+    /** Questions the group takes by its own declaration: null for a remainder group. */
     public static Integer declared(QuestionBlock block) {
-        return Boolean.TRUE.equals(block.omitted()) ? Integer.valueOf(0) : configured(block);
+        return configured(block);
     }
 
     /**
@@ -67,8 +67,8 @@ public final class BlockCounts {
     }
 
     /**
-     * Questions every group of the section takes, out of {@code countOverride} or else the section count: zero when
-     * omitted; a set by {@link #configured} (a ranged set by its total); percent rows share the target by
+     * Questions every group of the section takes, out of {@code countOverride} or else the section count:
+     * a set by {@link #configured} (a ranged set by its total); percent rows share the target by
      * {@link Percentages#apportion} once their percents add up to 100; a count row its count; the remainder row what
      * the others leave. Literature rows keep their own count ({@code LiteratureScale}, plan P-16).
      */
@@ -77,7 +77,7 @@ public final class BlockCounts {
         List<BigDecimal> percents = new ArrayList<>();
         boolean remainderRow = false;
         for (QuestionBlock block : section.blocks()) {
-            if (block == null || Boolean.TRUE.equals(block.omitted()) || isSet(block)) continue;
+            if (block == null || isSet(block)) continue;
             RowForm form = rowForm(block);
             if (form == RowForm.PERCENT) percents.add(block.questionPercent());
             if (form == RowForm.REMAINDER) remainderRow = true;
@@ -95,9 +95,7 @@ public final class BlockCounts {
         for (QuestionBlock block : section.blocks()) {
             if (block == null) continue;
             Integer count;
-            if (Boolean.TRUE.equals(block.omitted())) {
-                count = 0;
-            } else if (isSet(block)) {
+            if (isSet(block)) {
                 count = configured(block);
             } else {
                 count = switch (rowForm(block)) {
@@ -134,7 +132,7 @@ public final class BlockCounts {
     }
 
     /**
-     * MAPID units of one block (UNI-1790): 0 when omitted; for a fixed-count set block ({@code setCount x setSize} or
+     * MAPID units of one block (UNI-1790): for a fixed-count set block ({@code setCount x setSize} or
      * {@code setCountRange} with {@code min == max}), the number of sets (1 per set); for a flexible or variable-ranged
      * set block, its configured child question count; for a single-question block, its resolved question count.
      */
@@ -145,7 +143,6 @@ public final class BlockCounts {
     /** Overload reusing an already-resolved {@link ResolvedCounts} for {@code section}. */
     public static Integer mapidUnits(ExamSection section, QuestionBlock block, ResolvedCounts resolved) {
         if (block == null) return null;
-        if (Boolean.TRUE.equals(block.omitted())) return 0;
         if (isSet(block)) {
             Integer fixedSets = setUnitCount(block);
             return fixedSets != null ? fixedSets : configured(block);
@@ -155,9 +152,9 @@ public final class BlockCounts {
 
     /**
      * MAPID units of the whole section (UNI-1790): section question count minus the extra child questions of each
-     * non-omitted fixed-count set block ({@code children - sets}), so every fixed set counts as 1 unit while flexible
+     * fixed-count set block ({@code children - sets}), so every fixed set counts as 1 unit while flexible
      * and variable-ranged sets keep counting by child question (0 excess). Returns null when the section count is
-     * unknown, any non-omitted fixed-count set block is incomplete, or the difference is negative.
+     * unknown, any fixed-count set block is incomplete, or the difference is negative.
      */
     public static Integer mapidUnits(ExamSection section) {
         return mapidUnits(section, (Integer) null);
@@ -168,7 +165,7 @@ public final class BlockCounts {
         if (total == null) return null;
         long excess = 0;
         for (QuestionBlock block : section.blocks()) {
-            if (block == null || Boolean.TRUE.equals(block.omitted()) || !isSet(block)) continue;
+            if (block == null || !isSet(block)) continue;
             Integer sets = setUnitCount(block);
             if (sets == null) {
                 if (setForm(block) == SetForm.FIXED) return null;
@@ -192,7 +189,7 @@ public final class BlockCounts {
         if (total == null) return null;
         long excess = 0;
         for (QuestionBlock block : section.blocks()) {
-            if (block == null || Boolean.TRUE.equals(block.omitted()) || !isSet(block)) continue;
+            if (block == null || !isSet(block)) continue;
             Integer sets = setUnitCount(block);
             Integer children = configured(block);
             if (sets == null || children == null) continue;

@@ -48,8 +48,6 @@ public record AttemptPrepareResponse(
         String servingStatus,
         @Schema(description = "Lượt đang mở (STARTING hoặc IN_PROGRESS) nếu có", nullable = true)
         OpenAttemptView openAttempt,
-        @Schema(description = "Nhóm bài tự luận bị lược khỏi lượt thi tự động", requiredMode = Schema.RequiredMode.REQUIRED)
-        List<OmittedGroupView> omittedGroups,
         @Schema(description = "Danh sách phần theo thứ tự cố định của bài", requiredMode = Schema.RequiredMode.REQUIRED)
         List<PreparePartView> parts,
         @Schema(description = "Lựa chọn sẽ gặp sau khi vào làm bài", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -66,7 +64,6 @@ public record AttemptPrepareResponse(
         @Schema(description = "Dấu chuẩn bị lượt thi do máy chủ cấp", nullable = true) String preparationToken) {
 
     public AttemptPrepareResponse {
-        omittedGroups = omittedGroups == null ? List.of() : List.copyOf(omittedGroups);
         parts = parts == null ? List.of() : List.copyOf(parts);
         afterStartChoices = afterStartChoices == null ? List.of() : List.copyOf(afterStartChoices);
         answerFormats = answerFormats == null ? List.of() : List.copyOf(answerFormats);
@@ -81,8 +78,6 @@ public record AttemptPrepareResponse(
     public record GrantSourceView(GrantSource source, String orderCode, Instant grantedAt) {}
 
     public record OpenAttemptView(UUID attemptId, AttemptState state) {}
-
-    public record OmittedGroupView(String name, BigDecimal points) {}
 
     public record PreparePartView(
             String partCode,

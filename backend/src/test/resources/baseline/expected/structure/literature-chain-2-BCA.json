@@ -17,7 +17,7 @@
   },
   "step" : "new",
   "stored" : {
-    "checkFingerprint" : "6c291b61a2be32c03e1bce03207c41d25938e4349bfe3f884958dcd71dd01f6b",
+    "checkFingerprint" : "a1dd196879246af44665c66276fad98aed5ac0dae449a0136331b7081a5850c2",
     "examQuotas" : [ ],
     "parts" : {
       "examQuotas" : [ ],
@@ -40,7 +40,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000003",
             "name" : "Nghị luận xã hội từ 500 chữ",
-            "omitted" : false,
             "questionCount" : "n:1",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:25",
@@ -59,7 +58,7 @@
         "subjectPool" : [ ]
       } ]
     },
-    "structureHash" : "7ea4bd8e8a92089842a4ad025cb7909974df7f2b997e344faddd78ccac63a83f"
+    "structureHash" : "ebb55a7faeef2d394ee6c19db5e7897eaab3b591de75ce5af1ea962634b84d5c"
   },
   "verdict" : {
     "codes" : [ "WARNING MANUAL_GRADING_REQUIRED" ],
@@ -84,7 +83,7 @@
   },
   "step" : "added",
   "stored" : {
-    "checkFingerprint" : "d83203e6f4dcc9ebee1aada2090f35beb7f96b77fae8ef6f8c6c0db2b8574842",
+    "checkFingerprint" : "579f8ccb297684e4721f73aaea3d478477d5c66840f5c5ec1d7c3b2635def1bf",
     "examQuotas" : [ ],
     "parts" : {
       "examQuotas" : [ ],
@@ -108,7 +107,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000003",
             "name" : "Nghị luận xã hội từ 500 chữ",
-            "omitted" : false,
             "questionCount" : "n:1",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:25",
@@ -124,7 +122,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000004",
             "name" : "Added row",
-            "omitted" : false,
             "questionCount" : "n:1",
             "questionType" : "SINGLE_CHOICE",
             "requiredPointsPerQuestion" : "n:25",
@@ -142,7 +139,7 @@
         "subjectPool" : [ ]
       } ]
     },
-    "structureHash" : "15175c8df2abd33c2a0af63482fe00703390e170339163fecc4ee2d1def07042"
+    "structureHash" : "58ae1d0b943c5990bc16053399efad9b2a1067f7f8201ee87f6863d5ee33f2ca"
   },
   "verdict" : {
     "codes" : [ "WARNING MANUAL_GRADING_REQUIRED" ],
@@ -167,7 +164,7 @@
   },
   "step" : "reloaded",
   "stored" : {
-    "checkFingerprint" : "6c291b61a2be32c03e1bce03207c41d25938e4349bfe3f884958dcd71dd01f6b",
+    "checkFingerprint" : "a1dd196879246af44665c66276fad98aed5ac0dae449a0136331b7081a5850c2",
     "examQuotas" : [ ],
     "parts" : {
       "examQuotas" : [ ],
@@ -190,7 +187,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000003",
             "name" : "Nghị luận xã hội từ 500 chữ",
-            "omitted" : false,
             "questionCount" : "n:1",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:25",
@@ -209,7 +205,7 @@
         "subjectPool" : [ ]
       } ]
     },
-    "structureHash" : "7ea4bd8e8a92089842a4ad025cb7909974df7f2b997e344faddd78ccac63a83f"
+    "structureHash" : "ebb55a7faeef2d394ee6c19db5e7897eaab3b591de75ce5af1ea962634b84d5c"
   },
   "verdict" : {
     "codes" : [ "WARNING MANUAL_GRADING_REQUIRED" ],

@@ -360,6 +360,6 @@ class MapidRuleConflictTest {
 
     private static QuestionBlock block(String id, QuestionType type, Integer count, Integer setCount, Integer setSize) {
         return new QuestionBlock(id, id, type, count, setCount, setSize, null, null, null, null, false, null,
-                List.of(), null, true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null);
     }
 }

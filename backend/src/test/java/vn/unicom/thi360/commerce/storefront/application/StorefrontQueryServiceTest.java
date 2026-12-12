@@ -174,8 +174,7 @@ class StorefrontQueryServiceTest {
                 "BO-BCA-01", "Bộ đề BCA", null, null,
                 new ExamKindRef("BCA", "BCA", "BCA"), "BUNDLE", null, "STANDARD",
                 null, null, null, 2, 100_000L, 100_000L, null, 1,
-                null, null, null, List.of(), List.of(), new DetailScoring(null, null, null, null),
-                List.of(), benefits, "BUNDLE",
+                null, null, null, List.of(), List.of(), new DetailScoring(null, null, null, null),benefits, "BUNDLE",
                 List.of(legacyPartItem1, legacyPartItem2, alreadyNamedPartItem, subjectItem));
 
         StoredProduct stored = new StoredProduct(
@@ -225,8 +224,7 @@ class StorefrontQueryServiceTest {
                 "BO-BCA-02", "Bộ đề BCA 2", null, null,
                 new ExamKindRef("BCA", "BCA", "BCA"), "BUNDLE", null, "STANDARD",
                 null, null, null, 2, 100_000L, 100_000L, null, 1,
-                null, null, null, List.of(), List.of(), new DetailScoring(null, null, null, null),
-                List.of(), benefits, "BUNDLE", List.of(namedItem));
+                null, null, null, List.of(), List.of(), new DetailScoring(null, null, null, null),benefits, "BUNDLE", List.of(namedItem));
 
         StoredProduct stored = new StoredProduct(
                 UUID.randomUUID(), null, kindId, "BO-BCA-02", "Bộ đề BCA 2",

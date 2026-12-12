@@ -506,8 +506,8 @@
     "isDefault": false
   },
   "HSCA_SUBJECT_VAN": {
-    "questions": 20,
-    "maxPoints": 20,
+    "questions": 22,
+    "maxPoints": 22,
     "durationMinutes": null,
     "examKind": "HSCA",
     "scope": "SUBJECT",
@@ -550,8 +550,8 @@
     "isDefault": true
   },
   "SP2E_VAN_2026": {
-    "questions": 20,
-    "maxPoints": 5,
+    "questions": 22,
+    "maxPoints": 7,
     "durationMinutes": 90,
     "examKind": "SP2E",
     "scope": "SUBJECT",
@@ -561,8 +561,8 @@
     "isDefault": false
   },
   "SP2E_VAN_OLD": {
-    "questions": 30,
-    "maxPoints": 6,
+    "questions": 31,
+    "maxPoints": 10,
     "durationMinutes": null,
     "examKind": "SP2E",
     "scope": "SUBJECT",
@@ -693,8 +693,8 @@
     "isDefault": false
   },
   "SPT_MATH_2025": {
-    "questions": 22,
-    "maxPoints": 7,
+    "questions": 25,
+    "maxPoints": 10,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -704,8 +704,8 @@
     "isDefault": true
   },
   "SPT_LY_2025": {
-    "questions": 19,
-    "maxPoints": 7,
+    "questions": 21,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -715,8 +715,8 @@
     "isDefault": true
   },
   "SPT_HOA_2025": {
-    "questions": 26,
-    "maxPoints": 8,
+    "questions": 27,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -726,8 +726,8 @@
     "isDefault": true
   },
   "SPT_SINH_2025": {
-    "questions": 19,
-    "maxPoints": 7,
+    "questions": 22,
+    "maxPoints": 10,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -737,8 +737,8 @@
     "isDefault": true
   },
   "SPT_SU_2025": {
-    "questions": 22,
-    "maxPoints": 7,
+    "questions": 25,
+    "maxPoints": 10,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -748,8 +748,8 @@
     "isDefault": true
   },
   "SPT_DIA_2025": {
-    "questions": 19,
-    "maxPoints": 7,
+    "questions": 20,
+    "maxPoints": 8,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -759,8 +759,8 @@
     "isDefault": true
   },
   "SPT_ECON_LAW_2025": {
-    "questions": 19,
-    "maxPoints": 7,
+    "questions": 21,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -770,8 +770,8 @@
     "isDefault": true
   },
   "SPT_TECH_INDUSTRY_2025": {
-    "questions": 22,
-    "maxPoints": 7,
+    "questions": 24,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -781,8 +781,8 @@
     "isDefault": true
   },
   "SPT_TECH_AGRICULTURE_2025": {
-    "questions": 22,
-    "maxPoints": 7,
+    "questions": 24,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -792,8 +792,8 @@
     "isDefault": true
   },
   "SPT_VAN_2025": {
-    "questions": 10,
-    "maxPoints": 3,
+    "questions": 12,
+    "maxPoints": 5,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -803,8 +803,8 @@
     "isDefault": true
   },
   "SPT_ANH_2025": {
-    "questions": 32,
-    "maxPoints": 8,
+    "questions": 33,
+    "maxPoints": 9,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -814,8 +814,8 @@
     "isDefault": true
   },
   "SPT_INFORMATICS_2025": {
-    "questions": 22,
-    "maxPoints": 7,
+    "questions": 25,
+    "maxPoints": 10,
     "durationMinutes": null,
     "examKind": "SPT",
     "scope": "SUBJECT",
@@ -1265,8 +1265,8 @@
     "isDefault": true
   },
   "VSAT_SUBJECT_VAN": {
-    "questions": 20,
-    "maxPoints": 120,
+    "questions": 21,
+    "maxPoints": 150,
     "durationMinutes": null,
     "examKind": "VSAT",
     "scope": "SUBJECT",

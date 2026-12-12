@@ -23,8 +23,7 @@ final class ServingExams {
                 "Mo ta", null);
         PublishedVersion version = new PublishedVersion(examId, 1, "SERVING", status,
                 Instant.parse("2026-11-01T00:00:00Z"), code, "Bai thi " + code, null, "HSA", "FULL", null, null,
-                "STANDARD", "PER_PART", null, new BigDecimal("150"), null, "LINEAR", listing, List.of(), List.of(),
-                List.of(), pathIds, pathIds);
+                "STANDARD", "PER_PART", null, new BigDecimal("150"), null, "LINEAR", listing, List.of(), List.of(),pathIds, pathIds);
         return new ServingExam(examId, status, version, List.of(paths));
     }
 

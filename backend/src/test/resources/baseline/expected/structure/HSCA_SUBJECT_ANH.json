@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "87845cab3381ae844b78bfdc6b30771834376e7c5eecb9d90363f586441937e0",
+  "checkFingerprint" : "2a4a277913d536a41e974d0bab5fbc44254558294f87cc5b69d60941fd118961",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:75",
@@ -49,7 +49,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Nghe – câu đơn",
-          "omitted" : false,
           "questionCount" : "n:8",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -65,7 +64,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000004",
           "name" : "Nghe – chùm 4 câu",
-          "omitted" : false,
           "questionCount" : "n:12",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -83,7 +81,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000005",
           "name" : "Nghe – chùm 5 câu",
-          "omitted" : false,
           "questionCount" : "n:15",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -126,7 +123,6 @@
             "options" : "n:4"
           },
           "name" : "Đọc – chùm 10 câu",
-          "omitted" : false,
           "questionCount" : "n:40",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -147,5 +143,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "d3192e74ccd7c7858276bdb39c4f12f2d9785caa98ad5d8b5ef9c61d2c4415c5"
+  "structureHash" : "fb07129759e98617bb490a556960712ef84685327848169027ec7ec5f76bddc7"
 }

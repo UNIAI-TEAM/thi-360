@@ -157,7 +157,6 @@ public class ExamVersionQueryService {
             UUID kind = config.hasNonNull("kindItemId") ? UUID.fromString(config.path("kindItemId").asText()) : null;
             config.set("combinations", snapshot.combinations(parts, Set.copyOf(paths), kind, catalog).path("combinations"));
         }
-        if (old.has("omittedGroups")) config.set("omittedGroups", snapshot.omittedGroups(parts));
         if (!old.has("examQuotas")) config.remove("examQuotas");
         // A version saved before EX-1 has no listing, and an exam that was never given one has none either: equal.
         // A listing saved after such a version is a real change and stays in the comparison (R1-3).
@@ -170,7 +169,7 @@ public class ExamVersionQueryService {
     }
 
     private JsonNode currentConfig(UUID examId) {
-        // Same representation as publish: STANDARD is omitted, REVIEW is kept; a snapshot without the key is STANDARD.
+        // Same representation as publish: STANDARD is absent, REVIEW is kept; a snapshot without the key is STANDARD.
         String config = jdbc.queryForObject("""
                 select (jsonb_build_object('code', e.code, 'name', e.name, 'description', e.description,
                 'instructions', e.instructions, 'kindItemId', e.kind_item_id, 'scope', e.scope,

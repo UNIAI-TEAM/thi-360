@@ -174,7 +174,6 @@ class ScoringPresentationTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                List.of(),
                 null,
                 null,
                 null);
@@ -209,7 +208,6 @@ class ScoringPresentationTest {
                 1,
                 "PUBLISHED",
                 null,
-                List.of(),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -820,7 +818,6 @@ class ScoringPresentationTest {
                 null,
                 "RAW",
                 null,
-                List.of(),
                 List.of(),
                 List.of(),
                 List.of(),

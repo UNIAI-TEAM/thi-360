@@ -1,18 +1,18 @@
 {
   "overview" : {
-    "maxScore" : "n:10",
+    "maxScore" : "n:50",
     "parts" : [ {
-      "maxPoints" : "n:10",
+      "maxPoints" : "n:50",
       "name" : "Ngữ văn",
-      "questionCount" : "n:6",
-      "questionCountOnPaper" : "n:6",
-      "questionCountRequired" : "n:6",
+      "questionCount" : "n:2",
+      "questionCountOnPaper" : "n:2",
+      "questionCountRequired" : "n:2",
       "sections" : [ {
-        "questionCount" : "n:6",
+        "questionCount" : "n:2",
         "subjectCode" : "VAN"
       } ]
     } ],
-    "questionCount" : "n:6",
+    "questionCount" : "n:2",
     "referenceMax" : null
   },
   "result" : {
@@ -27,7 +27,7 @@
         "answerType" : null,
         "available" : null,
         "blockId" : "uuid-1",
-        "blockName" : "Đọc hiểu",
+        "blockName" : "Nghị luận xã hội từ 500 chữ",
         "code" : "MANUAL_GRADING_REQUIRED",
         "competencyCode" : null,
         "difficultyCode" : null,
@@ -55,7 +55,7 @@
         "answerType" : null,
         "available" : null,
         "blockId" : "uuid-4",
-        "blockName" : "Viết đoạn văn (khoảng 200 chữ)",
+        "blockName" : "Added row",
         "code" : "MANUAL_GRADING_REQUIRED",
         "competencyCode" : null,
         "difficultyCode" : null,
@@ -66,34 +66,6 @@
         "key" : "MANUAL_GRADING_REQUIRED|uuid-4|||||||",
         "location" : {
           "blockId" : "uuid-4",
-          "partId" : "uuid-2",
-          "sectionId" : "uuid-3"
-        },
-        "optionId" : null,
-        "partId" : "uuid-2",
-        "partName" : "Ngữ văn",
-        "questionCodes" : null,
-        "required" : null,
-        "sectionId" : "uuid-3",
-        "severity" : "WARNING",
-        "subjectCode" : "VAN",
-        "subjectCount" : null
-      }, {
-        "affectedCodes" : [ ],
-        "answerType" : null,
-        "available" : null,
-        "blockId" : "uuid-5",
-        "blockName" : "Viết bài văn (khoảng 600 chữ)",
-        "code" : "OMITTED_GROUPS_PRESENT",
-        "competencyCode" : null,
-        "difficultyCode" : null,
-        "dimension" : null,
-        "excludedPoints" : null,
-        "gradeCode" : null,
-        "group" : "STRUCTURE",
-        "key" : "OMITTED_GROUPS_PRESENT|uuid-5|||||||",
-        "location" : {
-          "blockId" : "uuid-5",
           "partId" : "uuid-2",
           "sectionId" : "uuid-3"
         },
@@ -134,21 +106,21 @@
       "status" : "PASS"
     } ],
     "invalidReason" : null,
-    "issueCount" : "n:3",
-    "maxScore" : "n:10",
+    "issueCount" : "n:2",
+    "maxScore" : "n:50",
     "partCount" : "n:1",
     "paths" : [ {
       "blocks" : [ {
         "available" : "n:27",
         "availableSets" : null,
         "blockId" : "uuid-1",
-        "blockName" : "Đọc hiểu",
+        "blockName" : "Nghị luận xã hội từ 500 chữ",
         "issues" : [ {
           "affectedCodes" : [ ],
           "answerType" : null,
           "available" : null,
           "blockId" : "uuid-1",
-          "blockName" : "Đọc hiểu",
+          "blockName" : "Nghị luận xã hội từ 500 chữ",
           "code" : "MANUAL_GRADING_REQUIRED",
           "competencyCode" : null,
           "difficultyCode" : null,
@@ -177,7 +149,7 @@
         "partName" : "Ngữ văn",
         "partOrder" : "n:1",
         "questionType" : "ESSAY",
-        "required" : "n:5",
+        "required" : "n:1",
         "requirement" : null,
         "result" : "FOUND",
         "sectionId" : "uuid-3",
@@ -188,13 +160,13 @@
         "available" : "n:27",
         "availableSets" : null,
         "blockId" : "uuid-4",
-        "blockName" : "Viết đoạn văn (khoảng 200 chữ)",
+        "blockName" : "Added row",
         "issues" : [ {
           "affectedCodes" : [ ],
           "answerType" : null,
           "available" : null,
           "blockId" : "uuid-4",
-          "blockName" : "Viết đoạn văn (khoảng 200 chữ)",
+          "blockName" : "Added row",
           "code" : "MANUAL_GRADING_REQUIRED",
           "competencyCode" : null,
           "difficultyCode" : null,
@@ -237,7 +209,7 @@
         "answerType" : null,
         "available" : null,
         "blockId" : "uuid-1",
-        "blockName" : "Đọc hiểu",
+        "blockName" : "Nghị luận xã hội từ 500 chữ",
         "code" : "MANUAL_GRADING_REQUIRED",
         "competencyCode" : null,
         "difficultyCode" : null,
@@ -265,7 +237,7 @@
         "answerType" : null,
         "available" : null,
         "blockId" : "uuid-4",
-        "blockName" : "Viết đoạn văn (khoảng 200 chữ)",
+        "blockName" : "Added row",
         "code" : "MANUAL_GRADING_REQUIRED",
         "competencyCode" : null,
         "difficultyCode" : null,
@@ -288,34 +260,6 @@
         "severity" : "WARNING",
         "subjectCode" : "VAN",
         "subjectCount" : null
-      }, {
-        "affectedCodes" : [ ],
-        "answerType" : null,
-        "available" : null,
-        "blockId" : "uuid-5",
-        "blockName" : "Viết bài văn (khoảng 600 chữ)",
-        "code" : "OMITTED_GROUPS_PRESENT",
-        "competencyCode" : null,
-        "difficultyCode" : null,
-        "dimension" : null,
-        "excludedPoints" : null,
-        "gradeCode" : null,
-        "group" : "STRUCTURE",
-        "key" : "OMITTED_GROUPS_PRESENT|uuid-5|||||||",
-        "location" : {
-          "blockId" : "uuid-5",
-          "partId" : "uuid-2",
-          "sectionId" : "uuid-3"
-        },
-        "optionId" : null,
-        "partId" : "uuid-2",
-        "partName" : "Ngữ văn",
-        "questionCodes" : null,
-        "required" : null,
-        "sectionId" : "uuid-3",
-        "severity" : "WARNING",
-        "subjectCode" : "VAN",
-        "subjectCount" : null
       } ],
       "partIds" : [ "uuid-2" ],
       "pathId" : "default",
@@ -326,15 +270,15 @@
         "byDifficulty" : [ ],
         "byGrade" : [ ],
         "optionId" : null,
-        "questionCount" : "n:6",
+        "questionCount" : "n:2",
         "sectionId" : "uuid-3",
         "subjectCode" : "VAN"
       } ],
-      "totalMinutes" : "n:120",
-      "totalPoints" : "n:10",
-      "totalQuestions" : "n:6"
+      "totalMinutes" : "n:60",
+      "totalPoints" : "n:50",
+      "totalQuestions" : "n:2"
     } ],
-    "printedQuestions" : "n:6",
+    "printedQuestions" : "n:2",
     "sectionStates" : [ {
       "partId" : "uuid-2",
       "sectionId" : "uuid-3",
@@ -343,6 +287,6 @@
     } ],
     "stale" : false,
     "status" : "VALID",
-    "totalPoints" : "n:10"
+    "totalPoints" : "n:50"
   }
 }

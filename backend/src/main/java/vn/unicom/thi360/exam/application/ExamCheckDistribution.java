@@ -229,7 +229,7 @@ final class ExamCheckDistribution {
             variants.forEach((count, units) -> {
                 compareMatrices(found, section.matrix(), section, null, evidence, units);
                 for (QuestionBlock block : section.blocks()) {
-                    if (Boolean.TRUE.equals(block.omitted()) || block.matrix() == null) continue;
+                    if (block.matrix() == null) continue;
                     List<PickedUnit> blockUnits = units.stream()
                             .filter(unit -> block.id().equals(unit.blockId())).toList();
                     compareMatrices(found, block.matrix(), section, block, evidence, blockUnits);

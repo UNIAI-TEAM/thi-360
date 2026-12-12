@@ -186,8 +186,7 @@ class TsaStructureSaveConcurrencyIT extends AbstractIntegrationTest {
                 List.of(new MatrixDimensionValue("TH", BigDecimal.valueOf(rowTh))), List.of(),
                 QuotaEnforcement.REQUIRED, QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION);
         QuestionBlock b1 = new QuestionBlock("b1", "Một lựa chọn", QuestionType.SINGLE_CHOICE, 20, null, null, null,
-                rowMatrix, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null);
+                rowMatrix, null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null, null, null, null, null, null);
         QuestionBlock b2 = TsaStructureFixtures.singleBlock("b2", "Trả lời ngắn", QuestionType.SHORT_ANSWER, 20);
         return TsaStructureFixtures.partOf("p-conc", 1, "Toán", 60,
                 TsaStructureFixtures.mathSection("sec-conc", 40, subjectMatrix, null, null, List.of(),

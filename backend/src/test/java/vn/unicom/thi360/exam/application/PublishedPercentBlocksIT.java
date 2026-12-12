@@ -59,30 +59,30 @@ class PublishedPercentBlocksIT extends AbstractIntegrationTest {
         put(exam, math(List.of(a, b)));
         versions.publish(exam, Map.of("row-a", 5, "row-b", 4));
         assertThat(port.loadVersion(exam, 1).orElseThrow().parts().getFirst().blocks())
-                .extracting(BlockSummary::questionType, BlockSummary::questionCount, BlockSummary::omitted)
-                .containsExactly(tuple("SINGLE_CHOICE", 5, false), tuple("SHORT_ANSWER", 4, false));
+                .extracting(BlockSummary::questionType, BlockSummary::questionCount)
+                .containsExactly(tuple("SINGLE_CHOICE", 5), tuple("SHORT_ANSWER", 4));
         projection.project(exam);
         assertThat(detailTypes(exam)).containsExactly(tuple("SINGLE_CHOICE", 5), tuple("SHORT_ANSWER", 4));
 
         put(exam, math(List.of(b, a)));
         versions.publish(exam, Map.of("row-b", 5, "row-a", 4));
         assertThat(port.findServing(exam).orElseThrow().version().parts().getFirst().blocks())
-                .extracting(BlockSummary::questionType, BlockSummary::questionCount, BlockSummary::omitted)
-                .containsExactly(tuple("SHORT_ANSWER", 5, false), tuple("SINGLE_CHOICE", 4, false));
+                .extracting(BlockSummary::questionType, BlockSummary::questionCount)
+                .containsExactly(tuple("SHORT_ANSWER", 5), tuple("SINGLE_CHOICE", 4));
         projection.project(exam);
         assertThat(detailTypes(exam)).containsExactly(tuple("SHORT_ANSWER", 5), tuple("SINGLE_CHOICE", 4));
     }
 
     @Test
-    void anOmittedEssayKeepsItsConfiguredCountAndOptionBlocksKeepTheirOption() throws Exception {
+    void essayBlockStaysActiveInStorefrontAndOptionBlocksKeepTheirOption() throws Exception {
         UUID exam = track(TsaStructureFixtures.insertExam(jdbc, "hsa", "FULL", null, null, "PER_PART", null, null));
         String parts = """
                 {"parts":[{"id":"p1","order":1,"name":"Phan 1","durationMinutes":60,"questionCount":9,
                   "questionCountOnPaper":9,"questionCountRequired":9,"participation":{"mode":"ALL"},"maxPoints":7,
                   "sections":[{"id":"s1","subjectCode":"TOAN","questionCount":9,
                     "blocks":[{"id":"b1","questionType":"SINGLE_CHOICE","questionCount":7},
-                              {"id":"e1","questionType":"ESSAY","questionCount":2,"omitted":true}]}],
-                  "paths":[{"pathId":"o1","questionCount":7,"maxPoints":7,"durationMinutes":60}]},
+                              {"id":"e1","questionType":"ESSAY","questionCount":2}]}],
+                  "paths":[{"pathId":"o1","questionCount":9,"maxPoints":7,"durationMinutes":60}]},
                  {"id":"p2","order":2,"name":"Phan 2","durationMinutes":30,"questionCount":5,
                   "questionCountOnPaper":5,"questionCountRequired":5,"participation":{"mode":"CHOICE","choose":1},
                   "maxPoints":5,
@@ -95,16 +95,17 @@ class PublishedPercentBlocksIT extends AbstractIntegrationTest {
         var version = port.loadVersion(exam, 1).orElseThrow();
         assertThat(version.parts().get(0).blocks())
                 .extracting(BlockSummary::questionType, BlockSummary::questionCount, BlockSummary::optionId,
-                        BlockSummary::sectionId, BlockSummary::omitted)
-                .containsExactly(tuple("SINGLE_CHOICE", 7, null, "s1", false), tuple("ESSAY", 2, null, "s1", true));
+                        BlockSummary::sectionId)
+                .containsExactly(tuple("SINGLE_CHOICE", 7, null, "s1"), tuple("ESSAY", 2, null, "s1"));
         assertThat(version.parts().get(1).blocks())
                 .extracting(BlockSummary::questionType, BlockSummary::questionCount, BlockSummary::optionId,
-                        BlockSummary::sectionId, BlockSummary::omitted)
-                .containsExactly(tuple("SHORT_ANSWER", 5, "o1", null, false));
+                        BlockSummary::sectionId)
+                .containsExactly(tuple("SHORT_ANSWER", 5, "o1", null));
 
         projection.project(exam);
         JsonNode detail = detail(exam);
-        assertThat(types(detail.path("parts").get(0).path("answerTypes"))).containsExactly(tuple("SINGLE_CHOICE", 7));
+        assertThat(types(detail.path("parts").get(0).path("answerTypes")))
+                .containsExactly(tuple("SINGLE_CHOICE", 7), tuple("ESSAY", 2));
         JsonNode option = detail.path("choices").get(0).path("options").get(0);
         assertThat(types(option.path("answerTypes"))).containsExactly(tuple("SHORT_ANSWER", 5));
     }

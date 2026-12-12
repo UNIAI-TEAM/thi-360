@@ -68,7 +68,7 @@ class BlockCountsTest {
         assertThat(BlockCounts.mapidMaxUnits(section, null)).isEqualTo(14);
 
         QuestionBlock cloze = new QuestionBlock("cloze", null, QuestionType.CLOZE, 10, 2, 5, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null,null, null, null, null, null, null,
                 null);
         QuestionBlock remainder = row("rem", null, null);
         ExamSection withCloze = new ExamSection("s2", "ANH", 25, null, null, null, null, List.of(cloze, remainder));
@@ -79,7 +79,7 @@ class BlockCountsTest {
         // Flexible set (V-ACT Math: 12 single + 18 flexible set children) counts by child question, not null.
         QuestionBlock vactSingle = row("sc", 12, null);
         QuestionBlock vactFlexible = new QuestionBlock("flex", null, QuestionType.QUESTION_SET, 18, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null,null, null, null,
                 null, null, null, null);
         ExamSection vactMath = new ExamSection("s3", "TOAN", 30, null, null, null, null,
                 List.of(vactSingle, vactFlexible));
@@ -115,12 +115,12 @@ class BlockCountsTest {
 
     private static QuestionBlock row(String id, Integer count, BigDecimal percent) {
         return new QuestionBlock(id, null, QuestionType.SINGLE_CHOICE, count, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, percent, null, null, null, null);
+                null, null, null, null, null, null, null, null, null,null, null, percent, null, null, null, null);
     }
 
     private static QuestionBlock set(Integer setCount, Integer setSize, CountRange sets, CountRange sizes) {
         return new QuestionBlock("set", null, QuestionType.QUESTION_SET, 12, setCount, setSize, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, sets, sizes, null,
+                null, null, null, null, null, null, null, null, null, null,null, null, null, sets, sizes, null,
                 null);
     }
 }

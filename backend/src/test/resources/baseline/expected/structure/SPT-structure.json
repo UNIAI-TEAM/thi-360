@@ -1,8 +1,8 @@
 {
-  "checkFingerprint" : "d7bbff3de004287394f60fc426b46e02c8adce7d1243330285ffbdf84f302a99",
+  "checkFingerprint" : "a933a8975732e343b98914a03278e32392a83524a6052efff8a6cc56bec17e1c",
   "examQuotas" : [ ],
   "overview" : {
-    "maxScore" : "n:4",
+    "maxScore" : "n:5",
     "parts" : [ {
       "maxPoints" : "n:1",
       "name" : "Phần I · Trắc nghiệm",
@@ -24,17 +24,17 @@
         "subjectCode" : "TOAN"
       } ]
     }, {
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:2",
       "name" : "Phần III · Trả lời ngắn",
-      "questionCount" : "n:4",
-      "questionCountOnPaper" : "n:4",
-      "questionCountRequired" : "n:4",
+      "questionCount" : "n:5",
+      "questionCountOnPaper" : "n:5",
+      "questionCountRequired" : "n:5",
       "sections" : [ {
-        "questionCount" : "n:4",
+        "questionCount" : "n:5",
         "subjectCode" : "TOAN"
       } ]
     } ],
-    "questionCount" : "n:10",
+    "questionCount" : "n:11",
     "referenceMax" : null
   },
   "parts" : {
@@ -78,7 +78,6 @@
             "unit" : "COUNT"
           },
           "name" : "Một đáp án",
-          "omitted" : false,
           "questionCount" : "n:4",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -125,7 +124,6 @@
             "statements" : "n:4"
           },
           "name" : "Đúng/Sai",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "TRUE_FALSE",
           "requiredPointsPerQuestion" : "n:1",
@@ -148,7 +146,7 @@
     }, {
       "durationMinutes" : "n:15",
       "id" : "p-spt-3",
-      "maxPoints" : "n:1",
+      "maxPoints" : "n:2",
       "name" : "Phần III · Trả lời ngắn",
       "options" : [ ],
       "order" : "n:3",
@@ -156,16 +154,15 @@
         "choose" : null,
         "mode" : "ALL"
       },
-      "questionCount" : "n:4",
-      "questionCountOnPaper" : "n:4",
-      "questionCountRequired" : "n:4",
+      "questionCount" : "n:5",
+      "questionCountOnPaper" : "n:5",
+      "questionCountRequired" : "n:5",
       "sections" : [ {
         "blocks" : [ {
           "answerFormats" : [ ],
           "childConditions" : [ ],
           "id" : "b-spt-sa",
           "name" : "Trả lời ngắn",
-          "omitted" : false,
           "questionCount" : "n:4",
           "questionType" : "SHORT_ANSWER",
           "requiredPointsPerQuestion" : "n:0.25",
@@ -178,10 +175,10 @@
           "answerFormats" : [ ],
           "childConditions" : [ ],
           "id" : "b-spt-essay",
-          "name" : "Tự luận – tạm bỏ qua",
-          "omitted" : true,
+          "name" : "Tự luận",
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -193,12 +190,12 @@
           "competencyCodes" : [ ],
           "nodeIds" : [ "ba5e0001-0000-7000-8000-000000000021" ]
         },
-        "questionCount" : "n:4",
+        "questionCount" : "n:5",
         "subjectCode" : "TOAN",
         "topicQuotas" : [ ]
       } ],
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "35223d0cbd8eef1201b5a7bc93df6d022fad960e38903872ca49adb2d1bb8956"
+  "structureHash" : "be8e6ed9eccb22f0f18d74a88860f912c347b6194ea1f791dfc65049908d9984"
 }

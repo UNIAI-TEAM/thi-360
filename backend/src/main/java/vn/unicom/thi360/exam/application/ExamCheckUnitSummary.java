@@ -82,26 +82,25 @@ public final class ExamCheckUnitSummary {
     }
 
     private static Row block(String partId, String sectionId, QuestionBlock block, Integer count) {
-        boolean omitted = Boolean.TRUE.equals(block.omitted());
         boolean set = BlockCounts.isSet(block);
         QuestionType answer = set && block.questionType() == QuestionType.QUESTION_SET
                 ? block.childAnswerType() : block.questionType();
-        Integer commands = answer == null && !omitted ? null : count;
-        if (!omitted && (answer == QuestionType.TRUE_FALSE || answer == QuestionType.MATCHING)) {
+        Integer commands = answer == null ? null : count;
+        if (answer == QuestionType.TRUE_FALSE || answer == QuestionType.MATCHING) {
             Integer perQuestion = block.itemShape() == null ? null : answer == QuestionType.TRUE_FALSE
                     ? block.itemShape().statements() : block.itemShape().leftItems();
             commands = multiply(count, perQuestion);
         }
-        if (!omitted && commands == null && block.questionType() == QuestionType.QUESTION_SET) {
+        if (commands == null && block.questionType() == QuestionType.QUESTION_SET) {
             // Chùm trộn dạng (H39, spec 5.2 rule 5): the answer type lives on the typed child
             // conditions, so the command count is the per-position sum over one set.
             commands = multiply(block.setCount(), typedSetCommands(block));
         }
-        BigDecimal points = omitted ? BigDecimal.ZERO : count == null || block.requiredPointsPerQuestion() == null
+        BigDecimal points = count == null || block.requiredPointsPerQuestion() == null
                 ? null : block.requiredPointsPerQuestion().multiply(BigDecimal.valueOf(count));
         Integer none = 0;
-        Integer essays = answer == null && !omitted ? null : answer == QuestionType.ESSAY ? count : none;
-        Integer objective = answer == null && !omitted ? null : answer == QuestionType.ESSAY ? none : count;
+        Integer essays = answer == null ? null : answer == QuestionType.ESSAY ? count : none;
+        Integer objective = answer == null ? null : answer == QuestionType.ESSAY ? none : count;
         Totals totals = new Totals(count, commands, points, essays, objective);
         return row(partId, sectionId, block.id(), block.name(), count, totals,
                 set ? block.setCount() : null, set ? count : null, List.of());

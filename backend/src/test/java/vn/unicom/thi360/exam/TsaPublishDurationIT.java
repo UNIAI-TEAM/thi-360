@@ -213,7 +213,7 @@ class TsaPublishDurationIT extends AbstractIntegrationTest {
     void tsaSubjectCheckNeverEmitsHsaScienceLimitsWhileHsaControlRaisesBoth() throws Exception {
         QuestionBlock twoSetsOfFive = new QuestionBlock("sinh-2x5", "Sinh 2x5", QuestionType.QUESTION_SET,
                 10, 2, 5, null, null, null, null, null, BigDecimal.ONE, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null,null, null, null, null, null, null, null);
         ExamSection noQuotasSection = new ExamSection("sec-sinh", "SINH", 10, null, null, null, null,
                 List.of(twoSetsOfFive), List.of(), null, null, List.of(), null, null, List.of());
         List<ExamPart> noQuotasParts = List.of(
@@ -252,7 +252,7 @@ class TsaPublishDurationIT extends AbstractIntegrationTest {
             throws Exception {
         QuestionBlock tenSet = new QuestionBlock("sci-set", subjectCode + " chùm", QuestionType.QUESTION_SET,
                 10, 2, 5, null, null, null, null, null, BigDecimal.ONE, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null,null, null, null, null, null, null, null);
         ExamSection tenSection = new ExamSection("sec-sci", subjectCode, 10, null,
                 TsaStructureFixtures.scienceDefaultAnswerQuotas(), null, null,
                 List.of(tenSet), List.of(), null, null, List.of(), null, null, List.of());
@@ -301,7 +301,7 @@ class TsaPublishDurationIT extends AbstractIntegrationTest {
         ));
         QuestionBlock setBlock = new QuestionBlock("sinh-set", "Chùm Sinh", QuestionType.QUESTION_SET,
                 6, 2, 3, null, null, null, null, null, BigDecimal.ONE, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null,null, null, null, null, null, null, null);
         return new ExamSection("sec-sinh", "SINH", 6, null, quotas, null, null,
                 List.of(setBlock), List.of(), null, null, List.of(), null, null, List.of());
     }

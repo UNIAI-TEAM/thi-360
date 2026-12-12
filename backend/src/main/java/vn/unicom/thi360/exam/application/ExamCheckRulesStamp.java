@@ -11,8 +11,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 final class ExamCheckRulesStamp {
     /** Key inside {@code exam_check_run.result}. */
     static final String KEY = "rulesStamp";
-    /** UNI-1769: template publish bans and omitted-block locks removed. Change it when check rules change. */
-    static final String CURRENT = "UNI_1769";
+    /** UNI-3254: essay groups are always active; previous rule flags removed. Change it when check rules change. */
+    static final String CURRENT = "UNI_3254";
 
     private ExamCheckRulesStamp() { }
 

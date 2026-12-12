@@ -17,7 +17,7 @@
   },
   "step" : "new",
   "stored" : {
-    "checkFingerprint" : "815f5b673ea281d9cf39303971461b4d9924da04f7898679ac0e4f6e52e5da90",
+    "checkFingerprint" : "fa74006fcd680f0d19237ead93315e0eb7a6280ce30d0312263d3524a1e2cace",
     "examQuotas" : [ ],
     "parts" : {
       "examQuotas" : [ ],
@@ -41,7 +41,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000003",
             "name" : "Đọc hiểu",
-            "omitted" : false,
             "questionCount" : "n:5",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:0.8",
@@ -56,7 +55,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000004",
             "name" : "Viết đoạn văn (khoảng 200 chữ)",
-            "omitted" : false,
             "questionCount" : "n:1",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:2",
@@ -71,7 +69,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000005",
             "name" : "Viết bài văn (khoảng 600 chữ)",
-            "omitted" : false,
             "questionCount" : "n:1",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:4",
@@ -90,7 +87,7 @@
         "subjectPool" : [ ]
       } ]
     },
-    "structureHash" : "38b3c2eec687dc6fcde2d78c1a28219d443847e19bd1a60eaf7a0062747a3272"
+    "structureHash" : "cd73a08bc9bcb1d567fefd42bdf791aa64643a52ffb679cad1ebacdc07476ae4"
   },
   "verdict" : {
     "codes" : [ "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED" ],
@@ -115,7 +112,7 @@
   },
   "step" : "added",
   "stored" : {
-    "checkFingerprint" : "309e48f44d1e724b9baf335a6ffd84267d2f88b0a1c569966479adc264e69124",
+    "checkFingerprint" : "8d7df5402b60880a6d0ac9973c59e235a330a21131d212f679cb50667779a878",
     "examQuotas" : [ ],
     "parts" : {
       "examQuotas" : [ ],
@@ -140,7 +137,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000003",
             "name" : "Đọc hiểu",
-            "omitted" : false,
             "questionCount" : "n:5",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:0.8",
@@ -156,7 +152,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000004",
             "name" : "Viết đoạn văn (khoảng 200 chữ)",
-            "omitted" : false,
             "questionCount" : "n:1",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:2",
@@ -172,7 +167,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000005",
             "name" : "Viết bài văn (khoảng 600 chữ)",
-            "omitted" : false,
             "questionCount" : "n:1",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:4",
@@ -188,7 +182,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000006",
             "name" : "Added row",
-            "omitted" : false,
             "questionCount" : "n:1",
             "questionType" : "SINGLE_CHOICE",
             "requiredPointsPerQuestion" : "n:4",
@@ -206,7 +199,7 @@
         "subjectPool" : [ ]
       } ]
     },
-    "structureHash" : "0f73438708dc65fabe8695d255922b9f96e2efaef7135a2f07a1f8dcef96fe3b"
+    "structureHash" : "d8e6954cec7eba2c5de7ed3ff719168b59a34738a61a24546c06fb608617d7b1"
   },
   "verdict" : {
     "codes" : [ "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED" ],
@@ -231,7 +224,7 @@
   },
   "step" : "reloaded",
   "stored" : {
-    "checkFingerprint" : "1fb3fb582b548a341fc57c18104771bd58c2a2b728dbf534f8b8a62424f51dfa",
+    "checkFingerprint" : "6ed2ae9b347e63915461eceab99e1127d1aac58e956903763d6e3657e6b75a21",
     "examQuotas" : [ ],
     "parts" : {
       "examQuotas" : [ ],
@@ -255,7 +248,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000003",
             "name" : "Đọc hiểu",
-            "omitted" : false,
             "questionCount" : "n:5",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:0.8",
@@ -270,7 +262,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000004",
             "name" : "Viết đoạn văn (khoảng 200 chữ)",
-            "omitted" : false,
             "questionCount" : "n:1",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:2",
@@ -285,7 +276,6 @@
             "childConditions" : [ ],
             "id" : "ba5e0000-0000-7000-9000-000000000005",
             "name" : "Viết bài văn (khoảng 600 chữ)",
-            "omitted" : false,
             "questionCount" : "n:1",
             "questionType" : "ESSAY",
             "requiredPointsPerQuestion" : "n:4",
@@ -304,7 +294,7 @@
         "subjectPool" : [ ]
       } ]
     },
-    "structureHash" : "b7eaff7b53aee5c1d18950048cb73ce4cd596d57f16e20e12da7ed289d350e36"
+    "structureHash" : "57d68dcfd83a37e18711686dce115c990ad7a8536278bd0699d9eb6315c3d13b"
   },
   "verdict" : {
     "codes" : [ "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED", "WARNING MANUAL_GRADING_REQUIRED" ],

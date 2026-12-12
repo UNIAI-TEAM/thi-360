@@ -94,7 +94,7 @@ class TsaGenerationIT extends AbstractIntegrationTest {
             blocks.add(new QuestionBlock(
                     blockId, "Vị trí " + position, answerType, 1, null, null, null, matrix,
                     null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, Boolean.TRUE, topic));
+                    null, null,null, null, null, null, null, Boolean.TRUE, topic));
             rules.add(new MapidRule("src-" + blockId, MapidRuleType.SOURCE, blockId, nodeIds, null, null, null));
             expectedByBlockId.put(blockId, new PositionExpectation(answerType, grade, difficulty, Set.copyOf(nodeIds)));
         }

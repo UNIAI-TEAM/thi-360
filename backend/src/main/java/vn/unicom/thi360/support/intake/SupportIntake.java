@@ -124,7 +124,7 @@ public final class SupportIntake {
             Instant latestVisibleAt,
             @io.swagger.v3.oas.annotations.media.Schema(types = {"string", "null"}, format = "date-time")
             Instant publicDeadlineAt,
-            @io.swagger.v3.oas.annotations.media.Schema(maxLength = 80, description = "Excerpt of the visible opening message, omitted when unavailable.")
+            @io.swagger.v3.oas.annotations.media.Schema(maxLength = 80, description = "Excerpt of the visible opening message, absent when unavailable.")
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
             String shortTitle,
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)

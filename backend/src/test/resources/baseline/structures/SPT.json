@@ -5,7 +5,7 @@
   "timing": "PER_PART",
   "durationMinutes": 45,
   "practiceScoring": "RAW",
-  "maxScore": 4,
+  "maxScore": 5,
   "referenceMax": null,
   "combinations": null,
   "publishedPathIds": [
@@ -37,7 +37,6 @@
               "questionType": "SINGLE_CHOICE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 4,
               "matrix": {
                 "mode": "COMBINED",
@@ -95,7 +94,6 @@
               "questionType": "TRUE_FALSE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 2,
               "requiredPointsPerQuestion": 1,
               "expectedScoring": {
@@ -127,10 +125,10 @@
       "order": 3,
       "name": "Phần III · Trả lời ngắn",
       "durationMinutes": 15,
-      "questionCount": 4,
-      "questionCountOnPaper": 4,
-      "questionCountRequired": 4,
-      "maxPoints": 1,
+      "questionCount": 5,
+      "questionCountOnPaper": 5,
+      "questionCountRequired": 5,
+      "maxPoints": 2,
       "participation": {
         "mode": "ALL"
       },
@@ -138,7 +136,7 @@
         {
           "id": "s-spt-3",
           "subjectCode": "TOAN",
-          "questionCount": 4,
+          "questionCount": 5,
           "blocks": [
             {
               "id": "b-spt-sa",
@@ -146,18 +144,17 @@
               "questionType": "SHORT_ANSWER",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 4,
               "requiredPointsPerQuestion": 0.25
             },
             {
               "id": "b-spt-essay",
-              "name": "Tự luận – tạm bỏ qua",
+              "name": "Tự luận",
               "questionType": "ESSAY",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": true,
-              "questionCount": 1
+              "questionCount": 1,
+              "requiredPointsPerQuestion": 1
             }
           ],
           "knowledgeScope": {

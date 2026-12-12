@@ -226,7 +226,7 @@ public final class MapidRuleCompiler {
         return new QuestionBlock(b.id(), b.name(), b.questionType(), b.questionCount(), b.setCount(), b.setSize(),
                 scope, b.matrix(), b.childAnswerType(), b.templateGroupCode(), b.answerTypeLocked(),
                 b.requiredPointsPerQuestion(), b.tagCodes(), b.expectedScoring(), b.shuffleUnits(),
-                b.shuffleEditable(), b.slots(), b.childConditions(), b.itemShape(), b.answerFormats(), b.omitted(),
+                b.shuffleEditable(), b.slots(), b.childConditions(), b.itemShape(), b.answerFormats(),
                 quotas, b.positionRange(), b.questionPercent(), b.setCountRange(), b.setSizeRange(), b.positionRow(),
                 b.topicLabel());
     }

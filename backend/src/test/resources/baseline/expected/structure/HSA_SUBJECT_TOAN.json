@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "4f560e3ca62c5181f07ff2506df69ea5345d75363a5842ff51ea25e859d19120",
+  "checkFingerprint" : "26ac51fa44d7e7765b5b4dc9ea56f47f9384d6d760c097839a81f4cc9c361c66",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:50",
@@ -51,7 +51,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Trắc nghiệm độc lập",
-          "omitted" : false,
           "questionCount" : "n:32",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -66,7 +65,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000004",
           "name" : "Trả lời ngắn",
-          "omitted" : false,
           "questionCount" : "n:15",
           "questionType" : "SHORT_ANSWER",
           "requiredPointsPerQuestion" : "n:1",
@@ -82,7 +80,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000005",
           "name" : "Chùm cuối",
-          "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -135,5 +132,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "24d52b13b92710d93d92be4b10a8a38f8c54ee360c46391d3c99f43d7d615660"
+  "structureHash" : "a431ce531cd7c635dbcf2dd3ebd85f03f7a19001a5e088849dd5630c9eb9a424"
 }

@@ -36,7 +36,6 @@
               "questionType": "SINGLE_CHOICE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 4,
               "requiredPointsPerQuestion": 10
             }
@@ -98,7 +97,6 @@
               "questionType": "SINGLE_CHOICE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 3,
               "requiredPointsPerQuestion": 10
             },
@@ -108,7 +106,6 @@
               "questionType": "QUESTION_SET",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 6,
               "childAnswerType": "SINGLE_CHOICE",
               "requiredPointsPerQuestion": 10
@@ -149,7 +146,6 @@
               "questionType": "QUESTION_SET",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 6,
               "setCount": 2,
               "setSize": 3,

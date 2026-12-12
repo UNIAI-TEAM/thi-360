@@ -215,13 +215,12 @@ class ExamStructureFieldPassThroughTest {
 
     private static ExamStructureDocument tsaStructure() {
         QuestionBlock row = new QuestionBlock("r1", "Dòng", QuestionType.SINGLE_CHOICE, null, null, null, null, null,
-                null, null, false, BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
-                false, List.of(), null, new BigDecimal("33.3"), null, null, true, "Tổng hợp");
+                null, null, false, BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null, new BigDecimal("33.3"), null, null, true, "Tổng hợp");
         QuestionBlock set = new QuestionBlock("r2", "Chùm", QuestionType.QUESTION_SET, 12, null, null, null, null,
                 null, null, false, BigDecimal.ONE, List.of(), null, true, false, List.of(),
                 List.of(new ChildCondition(1, 1, List.of(), QuestionType.TRUE_FALSE,
                         new ItemShape(null, null, null, null, List.of(3, 4), List.of(4)), "TH", "Ý chính")),
-                null, List.of(), false, List.of(), null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
+                null, List.of(),List.of(), null, null, new CountRange(2, 3), new CountRange(3, 5), null, null);
         AnswerQuotas quotas = new AnswerQuotas(MatrixUnit.PERCENT, List.of(
                 new AnswerQuota(QuestionType.SINGLE_CHOICE, new BigDecimal("50")),
                 new AnswerQuota(QuestionType.SHORT_ANSWER, new BigDecimal("10"), AnswerQuotaOperator.AT_LEAST,
@@ -272,13 +271,13 @@ class ExamStructureFieldPassThroughTest {
                 List.of(new ChildCondition(1, 2, List.of(), QuestionType.TRUE_FALSE, new ItemShape(4, null, null)),
                         new ChildCondition(3, 8, List.of(), QuestionType.SINGLE_CHOICE,
                                 new ItemShape(null, null, null, 4))),
-                new ItemShape(null, null, null, 4), List.of(), false, List.of(), null);
+                new ItemShape(null, null, null, 4), List.of(),List.of(), null);
         QuestionBlock single = new QuestionBlock("b2", "Câu đơn", QuestionType.SINGLE_CHOICE, 7, null, null,
                 null, null, null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null,
-                List.of(), false, List.of(), null);
+                List.of(),List.of(), null);
         QuestionBlock optionBlock = new QuestionBlock("b3", "Câu của tùy chọn", QuestionType.SINGLE_CHOICE, 1, null,
                 null, null, null, null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null,
-                List.of(), false, List.of(), null);
+                List.of(),List.of(), null);
         ExamSection listening = new ExamSection("s1", "ANH", 8, null, null, null, null, List.of(set), List.of(),
                 AudioRequirement.REQUIRED, null, null, true);
         ExamSection reading = new ExamSection("s2", "ANH", 7, null, null, null, null, List.of(single), List.of(),

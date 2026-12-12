@@ -324,7 +324,7 @@ class TsaTopicExamIT extends AbstractIntegrationTest {
                     "row-th", "Thông hiểu", QuestionType.SINGLE_CHOICE, 7, null, null, null, rowTh7Matrix,
                     null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
                     new ItemShape(null, null, null, null, null, List.of(4)),
-                    null, null, null, null, null, null, null, null, null);
+                    null,null, null, null, null, null, null, null);
             QuestionBlock rowRest33 = shapedBlock("row-rest", "Phần còn lại", QuestionType.SINGLE_CHOICE, 33);
 
             MapidRule sourceRule = new MapidRule(
@@ -357,7 +357,7 @@ class TsaTopicExamIT extends AbstractIntegrationTest {
                     "row-th", "Thông hiểu", QuestionType.SINGLE_CHOICE, 8, null, null, null, rowTh8Matrix,
                     null, null, null, BigDecimal.ONE, null, null, null, null, null, null,
                     new ItemShape(null, null, null, null, null, List.of(4)),
-                    null, null, null, null, null, null, null, null, null);
+                    null,null, null, null, null, null, null, null);
             QuestionBlock rowRest32 = shapedBlock("row-rest", "Phần còn lại", QuestionType.SINGLE_CHOICE, 32);
             ExamSection mutatedSection = TsaStructureFixtures.mathSection(
                     sectionId, 40, subjectMatrix, null, MapidMode.MATRIX, List.of(sourceRule),
@@ -469,7 +469,7 @@ class TsaTopicExamIT extends AbstractIntegrationTest {
         };
         return new QuestionBlock(
                 id, name, type, count, null, null, null, null, null, null, null, BigDecimal.ONE,
-                null, null, null, null, null, null, shape, null, null, null, null,
+                null, null, null, null, null, null, shape, null,null, null,
                 null, null, null, null, null);
     }
 

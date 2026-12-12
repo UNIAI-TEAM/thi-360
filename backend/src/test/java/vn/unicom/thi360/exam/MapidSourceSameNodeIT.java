@@ -120,7 +120,7 @@ class MapidSourceSameNodeIT extends AbstractIntegrationTest {
 
     private static QuestionBlock block(String id, KnowledgeScope scope) {
         return new QuestionBlock(id, id, QuestionType.QUESTION_SET, null, 1, 2, scope, null, null, null, false, null,
-                List.of(), null, true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null);
     }
 
     /** A set whose child {@code i} carries the nodes of {@code children[i]} (the first is the primary one). */

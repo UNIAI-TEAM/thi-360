@@ -102,11 +102,11 @@
       "expected": { "counts": { "a": null, "b": null }, "allocated": null, "form": "REMAINDER" }
     },
     {
-      "name": "đối chứng TSA AC 101: chùm 2 × 3 và dòng bỏ qua, tổng 6",
-      "section": { "id": "s", "subjectCode": "VAN", "questionCount": 6, "blocks": [
+      "name": "đối chứng TSA AC 101: chùm 2 × 3 và dòng tự luận 1 câu, tổng 7",
+      "section": { "id": "s", "subjectCode": "VAN", "questionCount": 7, "blocks": [
         { "id": "set", "questionType": "QUESTION_SET", "questionCount": 9, "setCount": 2, "setSize": 3 },
-        { "id": "essay", "questionType": "ESSAY", "questionCount": 1, "omitted": true } ] },
-      "expected": { "counts": { "set": 6, "essay": 0 }, "allocated": 6, "form": "COUNT" }
+        { "id": "essay", "questionType": "ESSAY", "questionCount": 1 } ] },
+      "expected": { "counts": { "set": 6, "essay": 1 }, "allocated": 7, "form": "COUNT" }
     },
     {
       "name": "chùm cỡ linh hoạt lấy tổng câu con",

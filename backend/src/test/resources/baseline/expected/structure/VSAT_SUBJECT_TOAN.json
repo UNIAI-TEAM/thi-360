@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "63c8ec5e980b905ade4239782ee8397f84fde6d97407346701444e44192896f3",
+  "checkFingerprint" : "ddeae5ea22b6bbd2afe47f7b434c5658b7da2f82e0c60619566822bd1066040b",
   "examQuotas" : [ {
     "basis" : "PROMPT",
     "buckets" : [ {
@@ -111,7 +111,6 @@
             "statements" : "n:4"
           },
           "name" : "Đúng/Sai bốn ý",
-          "omitted" : false,
           "questionCount" : "n:9",
           "questionType" : "TRUE_FALSE",
           "requiredPointsPerQuestion" : "n:6",
@@ -148,7 +147,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000006",
           "name" : "Chọn một, 2 chùm × 3 câu",
-          "omitted" : false,
           "questionCount" : "n:6",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:6",
@@ -189,7 +187,6 @@
             "leftItems" : "n:4"
           },
           "name" : "Ghép đôi bốn mục",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "MATCHING",
           "requiredPointsPerQuestion" : "n:6",
@@ -225,7 +222,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000012",
           "name" : "Trả lời ngắn",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SHORT_ANSWER",
           "requiredPointsPerQuestion" : "n:6",
@@ -244,5 +240,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "2e4e88fc19de1cf7efb2481e8f591859035d2bb776731b9f8a59d758829e3278"
+  "structureHash" : "5b90e1334cad71522565f546d8ae420ce1c0641c34b77aef0c1df66fde64bf8e"
 }

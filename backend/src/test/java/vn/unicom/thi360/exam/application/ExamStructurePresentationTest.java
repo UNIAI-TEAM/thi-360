@@ -76,7 +76,7 @@ class ExamStructurePresentationTest {
     }
 
     @Test
-    void legacyRemainderRowKeepsNullRangeAndSetsWithOmittedBlocksAdvanceBySix() {
+    void legacyRemainderRowKeepsNullRangeAndSetsWithEssayBlocksAdvanceInOrder() {
         ExamSection remainderSection = new ExamSection("s1", "MATH", 10, null, null, null, null,
                 List.of(remainderBlock("rem"), block("b", 4)));
         var remainderPresented = ExamStructurePresentation.withPositionRanges(
@@ -85,14 +85,14 @@ class ExamStructurePresentationTest {
         assertThat(remBlocks.get(0).positionRange()).isNull();
         assertThat(remBlocks.get(1).positionRange()).isEqualTo(new PositionRange(1, 4));
 
-        ExamSection setAndOmitted = new ExamSection("s2", "MATH", 6, null, null, null, null,
-                List.of(setBlock("set", 2, 3), omittedBlock("omit", 3), block("after", 2)));
+        ExamSection setAndEssay = new ExamSection("s2", "MATH", 11, null, null, null, null,
+                List.of(setBlock("set", 2, 3), essayBlock("essay", 3), block("after", 2)));
         var setPresented = ExamStructurePresentation.withPositionRanges(
-                new ExamStructureDocument(List.of(part("p", setAndOmitted))));
+                new ExamStructureDocument(List.of(part("p", setAndEssay))));
         var setBlocks = setPresented.parts().getFirst().sections().getFirst().blocks();
         assertThat(setBlocks.get(0).positionRange()).isEqualTo(new PositionRange(1, 6));
-        assertThat(setBlocks.get(1).positionRange()).isNull();
-        assertThat(setBlocks.get(2).positionRange()).isEqualTo(new PositionRange(7, 8));
+        assertThat(setBlocks.get(1).positionRange()).isEqualTo(new PositionRange(7, 9));
+        assertThat(setBlocks.get(2).positionRange()).isEqualTo(new PositionRange(10, 11));
     }
 
     private static ExamSection section(String id, QuestionBlock block) {
@@ -106,7 +106,7 @@ class ExamStructurePresentationTest {
     private static QuestionBlock block(String id, int count) {
         return new QuestionBlock(id, id, QuestionType.SINGLE_CHOICE, count, null, null, null, null,
                 null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null,
-                List.of(), false, List.of(), null);
+                List.of(),List.of(), null);
     }
 
     private static ExamPart part(String id, ExamSection section) {
@@ -116,24 +116,24 @@ class ExamStructurePresentationTest {
     private static QuestionBlock percentBlock(String id, String percent) {
         return new QuestionBlock(id, id, QuestionType.SINGLE_CHOICE, null, null, null, null, null,
                 null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null,
-                List.of(), false, List.of(), null, new BigDecimal(percent), null, null, null, null);
+                List.of(),List.of(), null, new BigDecimal(percent), null, null, null, null);
     }
 
     private static QuestionBlock remainderBlock(String id) {
         return new QuestionBlock(id, id, QuestionType.SINGLE_CHOICE, null, null, null, null, null,
                 null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null,
-                List.of(), false, List.of(), null);
+                List.of(),List.of(), null);
     }
 
     private static QuestionBlock setBlock(String id, int setCount, int setSize) {
         return new QuestionBlock(id, id, QuestionType.QUESTION_SET, null, setCount, setSize, null, null,
                 QuestionType.SINGLE_CHOICE, null, false, null, List.of(), null, true, false, List.of(), List.of(),
-                null, List.of(), false, List.of(), null);
+                null, List.of(),List.of(), null);
     }
 
-    private static QuestionBlock omittedBlock(String id, int count) {
+    private static QuestionBlock essayBlock(String id, int count) {
         return new QuestionBlock(id, id, QuestionType.ESSAY, count, null, null, null, null,
                 null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null,
-                List.of(), true, List.of(), null);
+                List.of(),List.of(), null);
     }
 }

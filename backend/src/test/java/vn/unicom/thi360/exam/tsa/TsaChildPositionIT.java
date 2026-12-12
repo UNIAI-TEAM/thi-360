@@ -184,7 +184,7 @@ class TsaChildPositionIT extends AbstractIntegrationTest {
                 .toList();
         QuestionBlock block = new QuestionBlock("tsa-van-set", "Đọc hiểu", QuestionType.QUESTION_SET, 10, 1, 10,
                 null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                typeOnlyConditions, null, null, null, null, null, null, null, null, null, null);
+                typeOnlyConditions, null, null,null, null, null, null, null, null, null);
         ExamSection section = TsaStructureFixtures.readingSection("tsa-van", 10, MapidMode.MATRIX,
                 List.of(new MapidRule("src-van", MapidRuleType.SOURCE, null, sourceNodes, null, null, null)),
                 List.of(block));

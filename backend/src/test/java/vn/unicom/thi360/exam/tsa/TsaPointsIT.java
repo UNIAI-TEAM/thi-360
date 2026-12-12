@@ -157,7 +157,7 @@ class TsaPointsIT extends AbstractIntegrationTest {
             int questionCount, Integer setCount, Integer setSize) {
         return new QuestionBlock(id, name, type, questionCount, setCount, setSize,
                 null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null,null, null);
     }
 
     private long structureRevision(UUID examId) {

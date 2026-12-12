@@ -174,6 +174,6 @@ class TopicEvidenceTest {
                 examId, versionNo, "SERVING", "PUBLISHED", Instant.now(),
                 "CODE-" + versionNo, "Exam " + versionNo, null, kindCode, scope, null,
                 null, "STANDARD", "PER_PART", 120, BigDecimal.valueOf(100), null, "RAW",
-                null, parts, combinations, List.of(), List.of("default"), List.of("default"));
+                null, parts, combinations,List.of("default"), List.of("default"));
     }
 }

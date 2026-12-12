@@ -36,7 +36,6 @@
               "questionType": "TRUE_FALSE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 2,
               "requiredPointsPerQuestion": 6,
               "expectedScoring": {
@@ -58,7 +57,6 @@
               "questionType": "QUESTION_SET",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 4,
               "setCount": 1,
               "setSize": 4,
@@ -87,7 +85,6 @@
               "questionType": "MATCHING",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 3,
               "requiredPointsPerQuestion": 6,
               "itemShape": {
@@ -101,7 +98,6 @@
               "questionType": "CLOZE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 3,
               "setCount": 1,
               "setSize": 3,

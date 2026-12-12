@@ -21,7 +21,7 @@ import vn.unicom.thi360.attempt.application.AttemptAccessGate;
 import vn.unicom.thi360.shared.api.ApiError;
 import vn.unicom.thi360.shared.api.NotImplementedStubException;
 
-@Tag(name = "My Attempts Results", description = "Phúc khảo câu tự luận của học viên")
+@Tag(name = "My Attempts Results")
 @RestController
 @RequestMapping(value = "/api/v1/me/attempts", produces = MediaType.APPLICATION_JSON_VALUE)
 public class MeAppealController {

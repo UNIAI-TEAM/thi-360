@@ -247,33 +247,6 @@ final class ExamVersionSnapshot {
         }
     }
 
-    ArrayNode omittedGroups(JsonNode document) {
-        ArrayNode groups = mapper.createArrayNode();
-        collectOmitted(document, groups);
-        return groups;
-    }
-
-    private void collectOmitted(JsonNode node, ArrayNode groups) {
-        if (node.isArray()) {
-            node.forEach(child -> collectOmitted(child, groups));
-        } else if (node.isObject()) {
-            if (node.path("omitted").asBoolean(false)) {
-                ObjectNode group = groups.addObject();
-                group.set("name", node.path("name"));
-                int count = node.path("questionCount").asInt();
-                if (count == 0) count = node.path("setCount").asInt() * node.path("setSize").asInt();
-                if (node.path("requiredPointsPerQuestion").isNumber()) {
-                    group.put("points", node.path("requiredPointsPerQuestion").decimalValue()
-                            .multiply(java.math.BigDecimal.valueOf(count)));
-                } else {
-                    group.putNull("points");
-                }
-            } else {
-                node.elements().forEachRemaining(child -> collectOmitted(child, groups));
-            }
-        }
-    }
-
     ObjectNode resolvedQuotas(JsonNode document, Set<String> selectedPaths, ExamKindStructureRules rules) {
         Set<String> selectedOptions = new LinkedHashSet<>();
         for (String path : selectedPaths) {

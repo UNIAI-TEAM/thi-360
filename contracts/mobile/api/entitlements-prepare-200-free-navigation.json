@@ -31,7 +31,6 @@
   "attemptsLeft" : 2,
   "servingStatus" : "PUBLISHED",
   "openAttempt" : null,
-  "omittedGroups" : [ ],
   "parts" : [ {
     "partCode" : "1fa851a2-7b2c-555e-ac24-4adb758831a6",
     "ord" : 0,

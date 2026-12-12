@@ -11,14 +11,14 @@
       "available" : null,
       "blockId" : "uuid-1",
       "blockName" : "Viết bài",
-      "code" : "OMITTED_GROUPS_PRESENT",
+      "code" : "MANUAL_GRADING_REQUIRED",
       "competencyCode" : null,
       "difficultyCode" : null,
       "dimension" : null,
       "excludedPoints" : null,
       "gradeCode" : null,
       "group" : "STRUCTURE",
-      "key" : "OMITTED_GROUPS_PRESENT|uuid-1|||||||",
+      "key" : "MANUAL_GRADING_REQUIRED|uuid-1|||||||",
       "location" : {
         "blockId" : "uuid-1",
         "partId" : "uuid-2",
@@ -174,7 +174,7 @@
   } ],
   "invalidReason" : null,
   "issueCount" : "n:5",
-  "maxScore" : "n:6",
+  "maxScore" : "n:10",
   "partCount" : "n:2",
   "paths" : [ {
     "blocks" : [ {
@@ -361,6 +361,52 @@
       "setCount" : "n:1",
       "setSize" : "n:7",
       "subjectCode" : "VAN"
+    }, {
+      "available" : "n:27",
+      "availableSets" : null,
+      "blockId" : "uuid-1",
+      "blockName" : "Viết bài",
+      "issues" : [ {
+        "affectedCodes" : [ ],
+        "answerType" : null,
+        "available" : null,
+        "blockId" : "uuid-1",
+        "blockName" : "Viết bài",
+        "code" : "MANUAL_GRADING_REQUIRED",
+        "competencyCode" : null,
+        "difficultyCode" : null,
+        "dimension" : null,
+        "excludedPoints" : null,
+        "gradeCode" : null,
+        "group" : "STRUCTURE",
+        "key" : "MANUAL_GRADING_REQUIRED|uuid-1|||||||",
+        "location" : {
+          "blockId" : "uuid-1",
+          "partId" : "uuid-2",
+          "sectionId" : "uuid-3"
+        },
+        "optionId" : null,
+        "partId" : "uuid-2",
+        "partName" : "Phần II · Viết",
+        "questionCodes" : null,
+        "required" : null,
+        "sectionId" : "uuid-3",
+        "severity" : "WARNING",
+        "subjectCode" : "VAN",
+        "subjectCount" : null
+      } ],
+      "optionId" : null,
+      "partId" : "uuid-2",
+      "partName" : "Phần II · Viết",
+      "partOrder" : "n:2",
+      "questionType" : "ESSAY",
+      "required" : "n:1",
+      "requirement" : null,
+      "result" : "FOUND",
+      "sectionId" : "uuid-3",
+      "setCount" : null,
+      "setSize" : null,
+      "subjectCode" : "VAN"
     } ],
     "choices" : [ ],
     "issues" : [ {
@@ -369,14 +415,14 @@
       "available" : null,
       "blockId" : "uuid-1",
       "blockName" : "Viết bài",
-      "code" : "OMITTED_GROUPS_PRESENT",
+      "code" : "MANUAL_GRADING_REQUIRED",
       "competencyCode" : null,
       "difficultyCode" : null,
       "dimension" : null,
       "excludedPoints" : null,
       "gradeCode" : null,
       "group" : "STRUCTURE",
-      "key" : "OMITTED_GROUPS_PRESENT|uuid-1|||||||",
+      "key" : "MANUAL_GRADING_REQUIRED|uuid-1|||||||",
       "location" : {
         "blockId" : "uuid-1",
         "partId" : "uuid-2",
@@ -521,15 +567,15 @@
       "byDifficulty" : [ ],
       "byGrade" : [ ],
       "optionId" : null,
-      "questionCount" : "n:0",
+      "questionCount" : "n:1",
       "sectionId" : "uuid-3",
       "subjectCode" : "VAN"
     } ],
     "totalMinutes" : "n:60",
-    "totalPoints" : "n:6",
-    "totalQuestions" : "n:30"
+    "totalPoints" : "n:10",
+    "totalQuestions" : "n:31"
   } ],
-  "printedQuestions" : "n:30",
+  "printedQuestions" : "n:31",
   "sectionStates" : [ {
     "partId" : "uuid-5",
     "sectionId" : "uuid-6",
@@ -543,5 +589,5 @@
   } ],
   "stale" : false,
   "status" : "INVALID",
-  "totalPoints" : "n:6"
+  "totalPoints" : "n:10"
 }

@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "4f66ebcf95a5dfdda804633005fe4a6a8077322b6330abbe8d4eb47c24bdaf24",
+  "checkFingerprint" : "2abf9e8f0d59bbbce567a2bdd76bf2bf3c65f541ef7aac1abfc44426d09b8127",
   "examQuotas" : [ {
     "basis" : "PROMPT",
     "buckets" : [ {
@@ -20,7 +20,7 @@
     "subjectCodes" : [ "VAN" ]
   } ],
   "overview" : {
-    "maxScore" : "n:120",
+    "maxScore" : "n:150",
     "parts" : [ {
       "maxPoints" : "n:54",
       "name" : "Phần I · Đúng/Sai",
@@ -52,17 +52,17 @@
         "subjectCode" : "VAN"
       } ]
     }, {
-      "maxPoints" : null,
+      "maxPoints" : "n:30",
       "name" : "Phần IV · Viết",
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:1",
+      "questionCountOnPaper" : "n:1",
+      "questionCountRequired" : "n:1",
       "sections" : [ {
-        "questionCount" : "n:0",
+        "questionCount" : "n:1",
         "subjectCode" : "VAN"
       } ]
     } ],
-    "questionCount" : "n:20",
+    "questionCount" : "n:21",
     "referenceMax" : null
   },
   "parts" : {
@@ -93,7 +93,6 @@
             "statements" : "n:4"
           },
           "name" : "Đúng/Sai bốn ý",
-          "omitted" : false,
           "questionCount" : "n:9",
           "questionType" : "TRUE_FALSE",
           "requiredPointsPerQuestion" : "n:6",
@@ -180,7 +179,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000006",
           "name" : "Chọn một, 2 chùm × 3 câu",
-          "omitted" : false,
           "questionCount" : "n:6",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:6",
@@ -221,7 +219,6 @@
             "leftItems" : "n:4"
           },
           "name" : "Ghép đôi bốn mục",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "MATCHING",
           "requiredPointsPerQuestion" : "n:6",
@@ -240,6 +237,7 @@
       "subjectPool" : [ ]
     }, {
       "id" : "ba5e0000-0000-7000-9000-000000000010",
+      "maxPoints" : "n:30",
       "name" : "Phần IV · Viết",
       "options" : [ ],
       "order" : "n:4",
@@ -247,16 +245,15 @@
         "choose" : null,
         "mode" : "ALL"
       },
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:1",
+      "questionCountOnPaper" : "n:1",
+      "questionCountRequired" : "n:1",
       "sections" : [ {
         "blocks" : [ {
           "answerFormats" : [ ],
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000012",
           "name" : "Viết",
-          "omitted" : true,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
           "requiredPointsPerQuestion" : "n:30",
@@ -268,12 +265,12 @@
           "topicQuotas" : [ ]
         } ],
         "id" : "ba5e0000-0000-7000-9000-000000000011",
-        "questionCount" : "n:0",
+        "questionCount" : "n:1",
         "subjectCode" : "VAN",
         "topicQuotas" : [ ]
       } ],
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "13b92c66685f2e932f57c38a113e6e02bb7b0c3e44e0b73e13280b6ef5a09f85"
+  "structureHash" : "7c620b0094c3eca09d5d672fbfd1b171300eb53e8ca51643e02b1f23da06949c"
 }

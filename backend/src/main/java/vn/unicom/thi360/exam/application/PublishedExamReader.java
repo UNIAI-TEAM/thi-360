@@ -433,9 +433,6 @@ public class PublishedExamReader implements PublishedExamPort {
             addRequiredQuota(examId, versionNo, subjectCode, quota, sink);
         }
         for (QuestionBlock block : effective.blocks()) {
-            if (Boolean.TRUE.equals(block.omitted())) {
-                continue;
-            }
             for (TopicQuota quota : block.topicQuotas()) {
                 addRequiredQuota(examId, versionNo, subjectCode, quota, sink);
             }
@@ -478,14 +475,12 @@ public class PublishedExamReader implements PublishedExamPort {
         for (int i = 0; i < parts.size(); i++) mappedParts.add(part(parts.get(i), structure.get(i)));
         List<Combination> combinations = new ArrayList<>();
         for (JsonNode combination : config.path("combinations")) combinations.add(combination(combination));
-        List<OmittedGroup> omitted = new ArrayList<>();
-        for (JsonNode group : config.path("omittedGroups")) omitted.add(new OmittedGroup(text(group, "name"), decimal(group, "points")));
         return new PublishedVersion(examId, row.version(), row.state(), row.status(), row.publishedAt(),
                 text(config, "code"), text(config, "name"), kind, kindCode, text(config, "scope"), text(config, "partCode"),
                 uuid(config, "subjectItemId"), config.hasNonNull("buildMode") ? config.path("buildMode").asText() : "STANDARD",
                 text(config, "timing"), integer(config, "durationMinutes"), decimal(config, "maxScore"),
                 decimal(config, "referenceMax"), text(config, "practiceScoring"), listing(config),
-                List.copyOf(mappedParts), List.copyOf(combinations), List.copyOf(omitted),
+                List.copyOf(mappedParts), List.copyOf(combinations),
                 List.copyOf(row.publishedPaths()), List.copyOf(row.servingPaths()), text(config, "instructions"),
                 ExamPartCodes.fromConfig(config), text(config, "navigationMode"));
     }
@@ -539,18 +534,16 @@ public class PublishedExamReader implements PublishedExamPort {
 
     /**
      * The blocks of one section (or of one option, with no section) as answer-type rows (AD-77, AD-78, plan P-17): a
-     * block carries the questions it takes ({@link BlockCounts#resolve}); an omitted block is carried with
-     * {@code omitted = true} and its configured count, so the reader of the port can leave it out of what the learner
-     * answers. A block whose count the structure leaves undetermined is left out, never guessed.
+     * block carries the questions it takes ({@link BlockCounts#resolve}). A block whose count the structure leaves
+     * undetermined is left out, never guessed.
      */
     private static void addBlocks(List<BlockSummary> target, ExamSection section, String optionId, String sectionId) {
         ResolvedCounts counts = BlockCounts.resolve(section, null);
         for (QuestionBlock block : section.blocks()) {
-            boolean omitted = Boolean.TRUE.equals(block.omitted());
-            Integer count = omitted ? BlockCounts.configured(block) : counts.of(block.id());
+            Integer count = counts.of(block.id());
             if (count == null || count <= 0) continue;
             target.add(new BlockSummary(name(block.questionType()), count, name(block.childAnswerType()), optionId,
-                    sectionId, omitted));
+                    sectionId));
         }
     }
 

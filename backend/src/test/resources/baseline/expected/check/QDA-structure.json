@@ -534,19 +534,19 @@
     "totalPoints" : "n:22"
   },
   "units" : [ {
-    "fingerprint" : "184819b39f5167c92e83b68e313e3986e7b8f3ad787391722f50acb9624caac0",
+    "fingerprint" : "25fff20605bf5d4ec899fbfc6c1ca91db287053dd06388fe18eb11be4326e4b4",
     "unit" : "[\"ANH\",[\"s-qda-pool-anh\"]]"
   }, {
-    "fingerprint" : "c1c4af0f70e3f654ad29938ff3c1699417e916c927b19044b45624cd194c6895",
+    "fingerprint" : "0255436051bd4e7f17eb7e8adb5e52928616ef6af9fdc3b5420b93a8fecf03ee",
     "unit" : "[\"HOA\",[\"s-qda-pool-hoa\"]]"
   }, {
-    "fingerprint" : "f1ee47849479efde9405fbd14b9d5ce55d21e28244bec1de4da5a5377c6d86b0",
+    "fingerprint" : "c4e9c6664525872eccdac68b7229e6e2c8422864e58348c24177cd7aa568d9ae",
     "unit" : "[\"LY\",[\"s-qda-pool-ly\"]]"
   }, {
-    "fingerprint" : "4b1abf3631dc81f03993897496f4a29808bbc0d503ed7e522034b2ac635202ae",
+    "fingerprint" : "1fe66b999e7c7f75e797d391d6d51c881529ac55ba00884d15b167ed01b55271",
     "unit" : "[\"TOAN\",[\"s-qda-toan\"]]"
   }, {
-    "fingerprint" : "3b0b119600b4ea0fbd07961265fc2ec1635152a67a3ff5697f2dd578fc0973ed",
+    "fingerprint" : "4fe756ae3abfab69b21968233bb91edb400d24e9d670f4d8e4fafed51a6771c0",
     "unit" : "[\"VAN\",[\"s-qda-van\"]]"
   } ]
 }

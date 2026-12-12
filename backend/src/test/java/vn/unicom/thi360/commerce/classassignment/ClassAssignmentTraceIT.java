@@ -285,7 +285,6 @@ class ClassAssignmentTraceIT extends AbstractIntegrationTest {
                 listing,
                 List.of(part),
                 List.of(),
-                List.of(),
                 List.of("path-1"),
                 List.of("path-1"),
                 "Làm bài nghiêm túc.");

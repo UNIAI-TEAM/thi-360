@@ -11,12 +11,12 @@
     }, {
       "code" : "TOTAL_POINTS",
       "status" : "PASS",
-      "value" : "n:4"
+      "value" : "n:5"
     } ],
-    "hasManualGrading" : false,
+    "hasManualGrading" : true,
     "knowledgeStats" : [ {
       "code" : "BASE-SPT-TOAN-ROOT",
-      "count" : "n:10",
+      "count" : "n:11",
       "name" : "BASE-SPT-TOAN-ROOT",
       "nodeId" : "ba5e0001-0000-7000-8000-000000000021",
       "subjectCode" : "TOAN"
@@ -751,16 +751,97 @@
         "setCount" : null,
         "setSize" : null,
         "subjectCode" : "TOAN"
+      }, {
+        "allocation" : [ {
+          "difficultyCode" : "TH",
+          "generated" : "n:1",
+          "gradeCode" : "G12",
+          "required" : "n:1"
+        } ],
+        "blockId" : "b-spt-essay",
+        "blockName" : "Tự luận",
+        "firstNumber" : "n:11",
+        "items" : [ {
+          "attachments" : [ ],
+          "children" : null,
+          "code" : null,
+          "kind" : "QUESTION",
+          "originalOrder" : "n:1",
+          "passage" : null,
+          "question" : {
+            "answer" : null,
+            "assignedTopicQuotaIds" : [ ],
+            "attachments" : [ ],
+            "body" : {
+              "gradingGuide" : "<p>Cham theo lap luan va trinh bay ro rang.</p>",
+              "rubric" : [ {
+                "description" : "<p>Lap luan va ket qua</p>",
+                "id" : "c1",
+                "points" : "n:1"
+              } ],
+              "sampleAnswer" : "<p>Bai lam mau dat yeu cau co ban.</p>",
+              "type" : "ESSAY",
+              "wordLimit" : "n:300"
+            },
+            "code" : "BASE-SPT-TOAN-E02",
+            "content" : "<p>Cau hoi BASE-SPT-TOAN-E02: noi dung chuan hoa.</p>",
+            "difficultyCode" : "TH",
+            "gradeCode" : "G12",
+            "knowledge" : {
+              "code" : "BASE-SPT-TOAN-ROOT",
+              "name" : "BASE-SPT-TOAN-ROOT",
+              "nodeId" : "ba5e0001-0000-7000-8000-000000000021"
+            },
+            "number" : "n:11",
+            "optionOrder" : null,
+            "options" : null,
+            "originalNumber" : "n:11",
+            "originalOptionOrder" : null,
+            "points" : "n:1",
+            "questionId" : "ba5e0010-0000-7000-8000-000000000364",
+            "rubric" : [ {
+              "description" : "<p>Lap luan va ket qua</p>",
+              "id" : "c1",
+              "points" : "n:1"
+            } ],
+            "simulated" : false,
+            "solution" : "<p>Loi giai chi tiet cho cau hoi.</p>",
+            "type" : "ESSAY",
+            "version" : "n:1"
+          },
+          "setId" : null,
+          "simulated" : false,
+          "version" : null
+        } ],
+        "lastNumber" : "n:11",
+        "manualGrading" : true,
+        "pointsEach" : "n:1",
+        "questionCount" : "n:1",
+        "questionType" : "ESSAY",
+        "requirement" : {
+          "byCompetency" : [ ],
+          "byDifficulty" : [ ],
+          "byGrade" : [ ],
+          "cells" : [ {
+            "difficultyCode" : "TH",
+            "gradeCode" : "G12",
+            "required" : "n:1"
+          } ],
+          "mode" : "COMBINED"
+        },
+        "setCount" : null,
+        "setSize" : null,
+        "subjectCode" : "TOAN"
       } ],
       "displaySegments" : [ ],
       "durationMinutes" : "n:15",
       "firstNumber" : "n:7",
-      "lastNumber" : "n:10",
-      "maxPoints" : "n:1",
+      "lastNumber" : "n:11",
+      "maxPoints" : "n:2",
       "name" : "Phần III · Trả lời ngắn",
       "order" : "n:3",
       "partId" : "p-spt-3",
-      "points" : "n:1"
+      "points" : "n:2"
     } ],
     "sharedDuration" : false,
     "subjects" : [ {
@@ -787,13 +868,13 @@
       "byGrade" : [ ],
       "cells" : [ ],
       "optionId" : null,
-      "questionCount" : "n:4",
+      "questionCount" : "n:5",
       "sectionId" : "s-spt-3",
       "subjectCode" : "TOAN"
     } ],
     "totalMinutes" : "n:45",
-    "totalPoints" : "n:4",
-    "totalQuestions" : "n:10"
+    "totalPoints" : "n:5",
+    "totalQuestions" : "n:11"
   },
   "seed" : "n:1",
   "solver" : {
@@ -861,9 +942,16 @@
             "versionNo" : "n:1"
           } ],
           "shuffleUnits" : true
+        }, {
+          "groupId" : "b-spt-essay",
+          "questions" : [ {
+            "questionId" : "ba5e0010-0000-7000-8000-000000000364",
+            "versionNo" : "n:1"
+          } ],
+          "shuffleUnits" : true
         } ],
         "mixBlocks" : false,
-        "questionCount" : "n:4",
+        "questionCount" : "n:5",
         "sectionId" : "s-spt-3",
         "subjectCode" : "TOAN"
       } ]
@@ -882,12 +970,12 @@
     }, {
       "code" : "TOTAL_POINTS",
       "status" : "PASS",
-      "value" : "n:4"
+      "value" : "n:5"
     } ],
-    "hasManualGrading" : false,
+    "hasManualGrading" : true,
     "knowledgeStats" : [ {
       "code" : "BASE-SPT-TOAN-ROOT",
-      "count" : "n:10",
+      "count" : "n:11",
       "name" : "BASE-SPT-TOAN-ROOT",
       "nodeId" : "ba5e0001-0000-7000-8000-000000000021",
       "subjectCode" : "TOAN"
@@ -1622,16 +1710,97 @@
         "setCount" : null,
         "setSize" : null,
         "subjectCode" : "TOAN"
+      }, {
+        "allocation" : [ {
+          "difficultyCode" : "TH",
+          "generated" : "n:1",
+          "gradeCode" : "G12",
+          "required" : "n:1"
+        } ],
+        "blockId" : "b-spt-essay",
+        "blockName" : "Tự luận",
+        "firstNumber" : "n:11",
+        "items" : [ {
+          "attachments" : [ ],
+          "children" : null,
+          "code" : null,
+          "kind" : "QUESTION",
+          "originalOrder" : "n:1",
+          "passage" : null,
+          "question" : {
+            "answer" : null,
+            "assignedTopicQuotaIds" : [ ],
+            "attachments" : [ ],
+            "body" : {
+              "gradingGuide" : "<p>Cham theo lap luan va trinh bay ro rang.</p>",
+              "rubric" : [ {
+                "description" : "<p>Lap luan va ket qua</p>",
+                "id" : "c1",
+                "points" : "n:1"
+              } ],
+              "sampleAnswer" : "<p>Bai lam mau dat yeu cau co ban.</p>",
+              "type" : "ESSAY",
+              "wordLimit" : "n:300"
+            },
+            "code" : "BASE-SPT-TOAN-E03",
+            "content" : "<p>Cau hoi BASE-SPT-TOAN-E03: noi dung chuan hoa.</p>",
+            "difficultyCode" : "TH",
+            "gradeCode" : "G12",
+            "knowledge" : {
+              "code" : "BASE-SPT-TOAN-ROOT",
+              "name" : "BASE-SPT-TOAN-ROOT",
+              "nodeId" : "ba5e0001-0000-7000-8000-000000000021"
+            },
+            "number" : "n:11",
+            "optionOrder" : null,
+            "options" : null,
+            "originalNumber" : "n:11",
+            "originalOptionOrder" : null,
+            "points" : "n:1",
+            "questionId" : "ba5e0010-0000-7000-8000-000000000365",
+            "rubric" : [ {
+              "description" : "<p>Lap luan va ket qua</p>",
+              "id" : "c1",
+              "points" : "n:1"
+            } ],
+            "simulated" : false,
+            "solution" : "<p>Loi giai chi tiet cho cau hoi.</p>",
+            "type" : "ESSAY",
+            "version" : "n:1"
+          },
+          "setId" : null,
+          "simulated" : false,
+          "version" : null
+        } ],
+        "lastNumber" : "n:11",
+        "manualGrading" : true,
+        "pointsEach" : "n:1",
+        "questionCount" : "n:1",
+        "questionType" : "ESSAY",
+        "requirement" : {
+          "byCompetency" : [ ],
+          "byDifficulty" : [ ],
+          "byGrade" : [ ],
+          "cells" : [ {
+            "difficultyCode" : "TH",
+            "gradeCode" : "G12",
+            "required" : "n:1"
+          } ],
+          "mode" : "COMBINED"
+        },
+        "setCount" : null,
+        "setSize" : null,
+        "subjectCode" : "TOAN"
       } ],
       "displaySegments" : [ ],
       "durationMinutes" : "n:15",
       "firstNumber" : "n:7",
-      "lastNumber" : "n:10",
-      "maxPoints" : "n:1",
+      "lastNumber" : "n:11",
+      "maxPoints" : "n:2",
       "name" : "Phần III · Trả lời ngắn",
       "order" : "n:3",
       "partId" : "p-spt-3",
-      "points" : "n:1"
+      "points" : "n:2"
     } ],
     "sharedDuration" : false,
     "subjects" : [ {
@@ -1658,13 +1827,13 @@
       "byGrade" : [ ],
       "cells" : [ ],
       "optionId" : null,
-      "questionCount" : "n:4",
+      "questionCount" : "n:5",
       "sectionId" : "s-spt-3",
       "subjectCode" : "TOAN"
     } ],
     "totalMinutes" : "n:45",
-    "totalPoints" : "n:4",
-    "totalQuestions" : "n:10"
+    "totalPoints" : "n:5",
+    "totalQuestions" : "n:11"
   },
   "seed" : "n:7",
   "solver" : {
@@ -1732,9 +1901,16 @@
             "versionNo" : "n:1"
           } ],
           "shuffleUnits" : true
+        }, {
+          "groupId" : "b-spt-essay",
+          "questions" : [ {
+            "questionId" : "ba5e0010-0000-7000-8000-000000000365",
+            "versionNo" : "n:1"
+          } ],
+          "shuffleUnits" : true
         } ],
         "mixBlocks" : false,
-        "questionCount" : "n:4",
+        "questionCount" : "n:5",
         "sectionId" : "s-spt-3",
         "subjectCode" : "TOAN"
       } ]
@@ -1753,12 +1929,12 @@
     }, {
       "code" : "TOTAL_POINTS",
       "status" : "PASS",
-      "value" : "n:4"
+      "value" : "n:5"
     } ],
-    "hasManualGrading" : false,
+    "hasManualGrading" : true,
     "knowledgeStats" : [ {
       "code" : "BASE-SPT-TOAN-ROOT",
-      "count" : "n:10",
+      "count" : "n:11",
       "name" : "BASE-SPT-TOAN-ROOT",
       "nodeId" : "ba5e0001-0000-7000-8000-000000000021",
       "subjectCode" : "TOAN"
@@ -2493,16 +2669,97 @@
         "setCount" : null,
         "setSize" : null,
         "subjectCode" : "TOAN"
+      }, {
+        "allocation" : [ {
+          "difficultyCode" : "TH",
+          "generated" : "n:1",
+          "gradeCode" : "G12",
+          "required" : "n:1"
+        } ],
+        "blockId" : "b-spt-essay",
+        "blockName" : "Tự luận",
+        "firstNumber" : "n:11",
+        "items" : [ {
+          "attachments" : [ ],
+          "children" : null,
+          "code" : null,
+          "kind" : "QUESTION",
+          "originalOrder" : "n:1",
+          "passage" : null,
+          "question" : {
+            "answer" : null,
+            "assignedTopicQuotaIds" : [ ],
+            "attachments" : [ ],
+            "body" : {
+              "gradingGuide" : "<p>Cham theo lap luan va trinh bay ro rang.</p>",
+              "rubric" : [ {
+                "description" : "<p>Lap luan va ket qua</p>",
+                "id" : "c1",
+                "points" : "n:1"
+              } ],
+              "sampleAnswer" : "<p>Bai lam mau dat yeu cau co ban.</p>",
+              "type" : "ESSAY",
+              "wordLimit" : "n:300"
+            },
+            "code" : "BASE-SPT-TOAN-E03",
+            "content" : "<p>Cau hoi BASE-SPT-TOAN-E03: noi dung chuan hoa.</p>",
+            "difficultyCode" : "TH",
+            "gradeCode" : "G12",
+            "knowledge" : {
+              "code" : "BASE-SPT-TOAN-ROOT",
+              "name" : "BASE-SPT-TOAN-ROOT",
+              "nodeId" : "ba5e0001-0000-7000-8000-000000000021"
+            },
+            "number" : "n:11",
+            "optionOrder" : null,
+            "options" : null,
+            "originalNumber" : "n:11",
+            "originalOptionOrder" : null,
+            "points" : "n:1",
+            "questionId" : "ba5e0010-0000-7000-8000-000000000365",
+            "rubric" : [ {
+              "description" : "<p>Lap luan va ket qua</p>",
+              "id" : "c1",
+              "points" : "n:1"
+            } ],
+            "simulated" : false,
+            "solution" : "<p>Loi giai chi tiet cho cau hoi.</p>",
+            "type" : "ESSAY",
+            "version" : "n:1"
+          },
+          "setId" : null,
+          "simulated" : false,
+          "version" : null
+        } ],
+        "lastNumber" : "n:11",
+        "manualGrading" : true,
+        "pointsEach" : "n:1",
+        "questionCount" : "n:1",
+        "questionType" : "ESSAY",
+        "requirement" : {
+          "byCompetency" : [ ],
+          "byDifficulty" : [ ],
+          "byGrade" : [ ],
+          "cells" : [ {
+            "difficultyCode" : "TH",
+            "gradeCode" : "G12",
+            "required" : "n:1"
+          } ],
+          "mode" : "COMBINED"
+        },
+        "setCount" : null,
+        "setSize" : null,
+        "subjectCode" : "TOAN"
       } ],
       "displaySegments" : [ ],
       "durationMinutes" : "n:15",
       "firstNumber" : "n:7",
-      "lastNumber" : "n:10",
-      "maxPoints" : "n:1",
+      "lastNumber" : "n:11",
+      "maxPoints" : "n:2",
       "name" : "Phần III · Trả lời ngắn",
       "order" : "n:3",
       "partId" : "p-spt-3",
-      "points" : "n:1"
+      "points" : "n:2"
     } ],
     "sharedDuration" : false,
     "subjects" : [ {
@@ -2529,13 +2786,13 @@
       "byGrade" : [ ],
       "cells" : [ ],
       "optionId" : null,
-      "questionCount" : "n:4",
+      "questionCount" : "n:5",
       "sectionId" : "s-spt-3",
       "subjectCode" : "TOAN"
     } ],
     "totalMinutes" : "n:45",
-    "totalPoints" : "n:4",
-    "totalQuestions" : "n:10"
+    "totalPoints" : "n:5",
+    "totalQuestions" : "n:11"
   },
   "seed" : "n:42",
   "solver" : {
@@ -2603,9 +2860,16 @@
             "versionNo" : "n:1"
           } ],
           "shuffleUnits" : true
+        }, {
+          "groupId" : "b-spt-essay",
+          "questions" : [ {
+            "questionId" : "ba5e0010-0000-7000-8000-000000000365",
+            "versionNo" : "n:1"
+          } ],
+          "shuffleUnits" : true
         } ],
         "mixBlocks" : false,
-        "questionCount" : "n:4",
+        "questionCount" : "n:5",
         "sectionId" : "s-spt-3",
         "subjectCode" : "TOAN"
       } ]
@@ -2624,12 +2888,12 @@
     }, {
       "code" : "TOTAL_POINTS",
       "status" : "PASS",
-      "value" : "n:4"
+      "value" : "n:5"
     } ],
-    "hasManualGrading" : false,
+    "hasManualGrading" : true,
     "knowledgeStats" : [ {
       "code" : "BASE-SPT-TOAN-ROOT",
-      "count" : "n:10",
+      "count" : "n:11",
       "name" : "BASE-SPT-TOAN-ROOT",
       "nodeId" : "ba5e0001-0000-7000-8000-000000000021",
       "subjectCode" : "TOAN"
@@ -3364,16 +3628,97 @@
         "setCount" : null,
         "setSize" : null,
         "subjectCode" : "TOAN"
+      }, {
+        "allocation" : [ {
+          "difficultyCode" : "TH",
+          "generated" : "n:1",
+          "gradeCode" : "G12",
+          "required" : "n:1"
+        } ],
+        "blockId" : "b-spt-essay",
+        "blockName" : "Tự luận",
+        "firstNumber" : "n:11",
+        "items" : [ {
+          "attachments" : [ ],
+          "children" : null,
+          "code" : null,
+          "kind" : "QUESTION",
+          "originalOrder" : "n:1",
+          "passage" : null,
+          "question" : {
+            "answer" : null,
+            "assignedTopicQuotaIds" : [ ],
+            "attachments" : [ ],
+            "body" : {
+              "gradingGuide" : "<p>Cham theo lap luan va trinh bay ro rang.</p>",
+              "rubric" : [ {
+                "description" : "<p>Lap luan va ket qua</p>",
+                "id" : "c1",
+                "points" : "n:1"
+              } ],
+              "sampleAnswer" : "<p>Bai lam mau dat yeu cau co ban.</p>",
+              "type" : "ESSAY",
+              "wordLimit" : "n:300"
+            },
+            "code" : "BASE-SPT-TOAN-E02",
+            "content" : "<p>Cau hoi BASE-SPT-TOAN-E02: noi dung chuan hoa.</p>",
+            "difficultyCode" : "TH",
+            "gradeCode" : "G12",
+            "knowledge" : {
+              "code" : "BASE-SPT-TOAN-ROOT",
+              "name" : "BASE-SPT-TOAN-ROOT",
+              "nodeId" : "ba5e0001-0000-7000-8000-000000000021"
+            },
+            "number" : "n:11",
+            "optionOrder" : null,
+            "options" : null,
+            "originalNumber" : "n:11",
+            "originalOptionOrder" : null,
+            "points" : "n:1",
+            "questionId" : "ba5e0010-0000-7000-8000-000000000364",
+            "rubric" : [ {
+              "description" : "<p>Lap luan va ket qua</p>",
+              "id" : "c1",
+              "points" : "n:1"
+            } ],
+            "simulated" : false,
+            "solution" : "<p>Loi giai chi tiet cho cau hoi.</p>",
+            "type" : "ESSAY",
+            "version" : "n:1"
+          },
+          "setId" : null,
+          "simulated" : false,
+          "version" : null
+        } ],
+        "lastNumber" : "n:11",
+        "manualGrading" : true,
+        "pointsEach" : "n:1",
+        "questionCount" : "n:1",
+        "questionType" : "ESSAY",
+        "requirement" : {
+          "byCompetency" : [ ],
+          "byDifficulty" : [ ],
+          "byGrade" : [ ],
+          "cells" : [ {
+            "difficultyCode" : "TH",
+            "gradeCode" : "G12",
+            "required" : "n:1"
+          } ],
+          "mode" : "COMBINED"
+        },
+        "setCount" : null,
+        "setSize" : null,
+        "subjectCode" : "TOAN"
       } ],
       "displaySegments" : [ ],
       "durationMinutes" : "n:15",
       "firstNumber" : "n:7",
-      "lastNumber" : "n:10",
-      "maxPoints" : "n:1",
+      "lastNumber" : "n:11",
+      "maxPoints" : "n:2",
       "name" : "Phần III · Trả lời ngắn",
       "order" : "n:3",
       "partId" : "p-spt-3",
-      "points" : "n:1"
+      "points" : "n:2"
     } ],
     "sharedDuration" : false,
     "subjects" : [ {
@@ -3400,13 +3745,13 @@
       "byGrade" : [ ],
       "cells" : [ ],
       "optionId" : null,
-      "questionCount" : "n:4",
+      "questionCount" : "n:5",
       "sectionId" : "s-spt-3",
       "subjectCode" : "TOAN"
     } ],
     "totalMinutes" : "n:45",
-    "totalPoints" : "n:4",
-    "totalQuestions" : "n:10"
+    "totalPoints" : "n:5",
+    "totalQuestions" : "n:11"
   },
   "seed" : "n:2026",
   "solver" : {
@@ -3474,9 +3819,16 @@
             "versionNo" : "n:1"
           } ],
           "shuffleUnits" : true
+        }, {
+          "groupId" : "b-spt-essay",
+          "questions" : [ {
+            "questionId" : "ba5e0010-0000-7000-8000-000000000364",
+            "versionNo" : "n:1"
+          } ],
+          "shuffleUnits" : true
         } ],
         "mixBlocks" : false,
-        "questionCount" : "n:4",
+        "questionCount" : "n:5",
         "sectionId" : "s-spt-3",
         "subjectCode" : "TOAN"
       } ]
@@ -3495,12 +3847,12 @@
     }, {
       "code" : "TOTAL_POINTS",
       "status" : "PASS",
-      "value" : "n:4"
+      "value" : "n:5"
     } ],
-    "hasManualGrading" : false,
+    "hasManualGrading" : true,
     "knowledgeStats" : [ {
       "code" : "BASE-SPT-TOAN-ROOT",
-      "count" : "n:10",
+      "count" : "n:11",
       "name" : "BASE-SPT-TOAN-ROOT",
       "nodeId" : "ba5e0001-0000-7000-8000-000000000021",
       "subjectCode" : "TOAN"
@@ -4235,16 +4587,97 @@
         "setCount" : null,
         "setSize" : null,
         "subjectCode" : "TOAN"
+      }, {
+        "allocation" : [ {
+          "difficultyCode" : "TH",
+          "generated" : "n:1",
+          "gradeCode" : "G12",
+          "required" : "n:1"
+        } ],
+        "blockId" : "b-spt-essay",
+        "blockName" : "Tự luận",
+        "firstNumber" : "n:11",
+        "items" : [ {
+          "attachments" : [ ],
+          "children" : null,
+          "code" : null,
+          "kind" : "QUESTION",
+          "originalOrder" : "n:1",
+          "passage" : null,
+          "question" : {
+            "answer" : null,
+            "assignedTopicQuotaIds" : [ ],
+            "attachments" : [ ],
+            "body" : {
+              "gradingGuide" : "<p>Cham theo lap luan va trinh bay ro rang.</p>",
+              "rubric" : [ {
+                "description" : "<p>Lap luan va ket qua</p>",
+                "id" : "c1",
+                "points" : "n:1"
+              } ],
+              "sampleAnswer" : "<p>Bai lam mau dat yeu cau co ban.</p>",
+              "type" : "ESSAY",
+              "wordLimit" : "n:300"
+            },
+            "code" : "BASE-SPT-TOAN-E03",
+            "content" : "<p>Cau hoi BASE-SPT-TOAN-E03: noi dung chuan hoa.</p>",
+            "difficultyCode" : "TH",
+            "gradeCode" : "G12",
+            "knowledge" : {
+              "code" : "BASE-SPT-TOAN-ROOT",
+              "name" : "BASE-SPT-TOAN-ROOT",
+              "nodeId" : "ba5e0001-0000-7000-8000-000000000021"
+            },
+            "number" : "n:11",
+            "optionOrder" : null,
+            "options" : null,
+            "originalNumber" : "n:11",
+            "originalOptionOrder" : null,
+            "points" : "n:1",
+            "questionId" : "ba5e0010-0000-7000-8000-000000000365",
+            "rubric" : [ {
+              "description" : "<p>Lap luan va ket qua</p>",
+              "id" : "c1",
+              "points" : "n:1"
+            } ],
+            "simulated" : false,
+            "solution" : "<p>Loi giai chi tiet cho cau hoi.</p>",
+            "type" : "ESSAY",
+            "version" : "n:1"
+          },
+          "setId" : null,
+          "simulated" : false,
+          "version" : null
+        } ],
+        "lastNumber" : "n:11",
+        "manualGrading" : true,
+        "pointsEach" : "n:1",
+        "questionCount" : "n:1",
+        "questionType" : "ESSAY",
+        "requirement" : {
+          "byCompetency" : [ ],
+          "byDifficulty" : [ ],
+          "byGrade" : [ ],
+          "cells" : [ {
+            "difficultyCode" : "TH",
+            "gradeCode" : "G12",
+            "required" : "n:1"
+          } ],
+          "mode" : "COMBINED"
+        },
+        "setCount" : null,
+        "setSize" : null,
+        "subjectCode" : "TOAN"
       } ],
       "displaySegments" : [ ],
       "durationMinutes" : "n:15",
       "firstNumber" : "n:7",
-      "lastNumber" : "n:10",
-      "maxPoints" : "n:1",
+      "lastNumber" : "n:11",
+      "maxPoints" : "n:2",
       "name" : "Phần III · Trả lời ngắn",
       "order" : "n:3",
       "partId" : "p-spt-3",
-      "points" : "n:1"
+      "points" : "n:2"
     } ],
     "sharedDuration" : false,
     "subjects" : [ {
@@ -4271,13 +4704,13 @@
       "byGrade" : [ ],
       "cells" : [ ],
       "optionId" : null,
-      "questionCount" : "n:4",
+      "questionCount" : "n:5",
       "sectionId" : "s-spt-3",
       "subjectCode" : "TOAN"
     } ],
     "totalMinutes" : "n:45",
-    "totalPoints" : "n:4",
-    "totalQuestions" : "n:10"
+    "totalPoints" : "n:5",
+    "totalQuestions" : "n:11"
   },
   "seed" : "n:987654321",
   "solver" : {
@@ -4345,9 +4778,16 @@
             "versionNo" : "n:1"
           } ],
           "shuffleUnits" : true
+        }, {
+          "groupId" : "b-spt-essay",
+          "questions" : [ {
+            "questionId" : "ba5e0010-0000-7000-8000-000000000365",
+            "versionNo" : "n:1"
+          } ],
+          "shuffleUnits" : true
         } ],
         "mixBlocks" : false,
-        "questionCount" : "n:4",
+        "questionCount" : "n:5",
         "sectionId" : "s-spt-3",
         "subjectCode" : "TOAN"
       } ]

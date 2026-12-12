@@ -143,7 +143,7 @@ class PercentConversionTest {
                         new MatrixDimensionValue("G12", new BigDecimal("50"))),
                 List.of(), List.of(), QuotaEnforcement.REFERENCE, QuotaEnforcement.REFERENCE, QuotaBasis.POINTS);
         QuestionBlock block = new QuestionBlock("b", "Đơn", QuestionType.SINGLE_CHOICE, 2, null, null, null, null,
-                null, null, null, new BigDecimal("1.5"), null, null, null, null, null, null, null, null, null,
+                null, null, null, new BigDecimal("1.5"), null, null, null, null, null, null, null, null,
                 null, null);
         ExamSection section = new ExamSection("s", "MATH", 2, null, null, pointsMatrix, null, List.of(block));
         ExamStructureDocument doc = new ExamStructureDocument(List.of(new ExamPart("p", 1, "Phần", 30, 2, 2, 2,
@@ -183,7 +183,7 @@ class PercentConversionTest {
 
     private static ExamStructureDocument document(BlockMatrix matrix, AnswerQuotas answerQuotas) {
         QuestionBlock block = new QuestionBlock("b", "Đơn", QuestionType.SINGLE_CHOICE, 40, null, null, null, null,
-                null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null,null, null);
         ExamSection section = new ExamSection("s", "TOAN", 40, null, answerQuotas, matrix, null, List.of(block),
                 List.of(), null, null, null, null, SectionLayout.CUSTOM, List.of());
         ExamPart part = new ExamPart("p", 1, "Toán", 60, 40, 40, 40,

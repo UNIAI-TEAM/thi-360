@@ -169,7 +169,7 @@ class MapidCapSolverTest {
         add(QuestionType.QUESTION_SET, set("flexAB", List.of(A), List.of(A), List.of(B)));
         add(QuestionType.QUESTION_SET, set("flexFree", List.of(), List.of(), List.of()));
         var flexBlock = new QuestionBlock("gFlex", "gFlex", QuestionType.QUESTION_SET, 3, null, null, null, null, null,
-                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
                 List.of(), null);
         ExamSection flexExact = section(3, List.of(flexBlock),
                 exact("exactA", null, 2, A),
@@ -183,14 +183,14 @@ class MapidCapSolverTest {
 
         // Variable-ranged set (minSets != maxSets) counts by child; fixed-ranged set (minSets == maxSets) counts 1/set.
         var varRanged = new QuestionBlock("gVar", "gVar", QuestionType.QUESTION_SET, 3, null, null, null, null, null,
-                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
                 List.of(), null, null, new vn.unicom.thi360.exam.domain.CountRange(1, 2),
                 new vn.unicom.thi360.exam.domain.CountRange(1, 3), null, null);
         assertThat(solve(section(3, List.of(varRanged), exact("exactA", null, 2, A)), SolveMode.check()).status())
                 .isEqualTo(SolveStatus.VALID);
 
         var fixedRanged = new QuestionBlock("gFixR", "gFixR", QuestionType.QUESTION_SET, 3, null, null, null, null,
-                null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false,
+                null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
                 List.of(), null, null, new vn.unicom.thi360.exam.domain.CountRange(1, 1),
                 new vn.unicom.thi360.exam.domain.CountRange(1, 3), null, null);
         assertThat(solve(section(3, List.of(fixedRanged), exact("exactA", null, 1, A)), SolveMode.check()).status())
@@ -352,8 +352,7 @@ class MapidCapSolverTest {
         for (int i = 0; i < 8; i++) add(QuestionType.SHORT_ANSWER, candidate("w" + i, QuestionType.SHORT_ANSWER));
         for (int i = 0; i < 6; i++) add(QuestionType.SINGLE_CHOICE, candidate("c" + i, QuestionType.SINGLE_CHOICE));
         QuestionBlock remainder = new QuestionBlock("g1", "g1", QuestionType.SHORT_ANSWER, null, null, null, null,
-                null, null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
-                false, List.of(), null);
+                null, null, null, false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         // 10 questions, g2 draws 4: the remainder group g1 draws 6 and 50% of it is exactly 3 carriers of A.
         ExamSection section = section(10, List.of(remainder, single("g2", QuestionType.SINGLE_CHOICE, 4)),
                 new MapidRule("half", MapidRuleType.COUNT, "g1", List.of(A), MapidComparator.EXACT, null,
@@ -442,12 +441,12 @@ class MapidCapSolverTest {
 
     private static QuestionBlock single(String id, QuestionType type, int count) {
         return new QuestionBlock(id, id, type, count, null, null, null, null, null, null, false, null,
-                List.of(), null, true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null);
     }
 
     private static QuestionBlock setBlock(String id, int setCount, int setSize) {
         return new QuestionBlock(id, id, QuestionType.QUESTION_SET, null, setCount, setSize, null, null, null, null,
-                false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                false, null, List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null);
     }
 
     private static ExamSection section(int count, List<QuestionBlock> blocks, MapidRule... rules) {

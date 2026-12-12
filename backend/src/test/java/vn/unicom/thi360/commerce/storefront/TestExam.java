@@ -10,7 +10,6 @@ import vn.unicom.thi360.exam.spi.PublishedExamPort.BlockSummary;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Combination;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.CombinationSubject;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Listing;
-import vn.unicom.thi360.exam.spi.PublishedExamPort.OmittedGroup;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Option;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.Part;
 import vn.unicom.thi360.exam.spi.PublishedExamPort.PartPath;
@@ -48,7 +47,6 @@ final class TestExam {
     List<Part> parts = new ArrayList<>(List.of(part("p1", partOrder, "Phan " + partOrder, "TOAN", 50, 75, 50)));
     List<ServingPath> paths = new ArrayList<>(List.of(path("default", 1, 50, 50, 75, "p1", "Phan " + partOrder)));
     List<Combination> combinations = new ArrayList<>();
-    List<OmittedGroup> omitted = new ArrayList<>();
     Instant publishedAt = Instant.parse("2026-11-01T00:00:00Z");
     java.util.Map<Integer, List<Part>> olderParts = new java.util.LinkedHashMap<>();
 
@@ -70,7 +68,6 @@ final class TestExam {
         copy.parts = new ArrayList<>(parts);
         copy.paths = new ArrayList<>(paths);
         copy.combinations = new ArrayList<>(combinations);
-        copy.omitted = new ArrayList<>(omitted);
         copy.publishedAt = publishedAt;
         copy.olderParts = new java.util.LinkedHashMap<>(olderParts);
         copy.versionNo = versionNo;
@@ -153,20 +150,20 @@ final class TestExam {
 
     /** A block of a fixed section of the part (or a pool candidate: the section decides). */
     static BlockSummary block(String sectionId, String type, int count) {
-        return new BlockSummary(type, count, null, null, sectionId, false);
+        return new BlockSummary(type, count, null, null, sectionId);
     }
 
     static BlockSummary setBlock(String sectionId, int count, String childType) {
-        return new BlockSummary("QUESTION_SET", count, childType, null, sectionId, false);
+        return new BlockSummary("QUESTION_SET", count, childType, null, sectionId);
     }
 
     static BlockSummary omittedBlock(String sectionId, String type, int count) {
-        return new BlockSummary(type, count, null, null, sectionId, true);
+        return new BlockSummary(type, count, null, null, sectionId);
     }
 
     /** A block of one option's section. */
     static BlockSummary optionBlock(String optionId, String sectionId, String type, int count) {
-        return new BlockSummary(type, count, null, optionId, sectionId, false);
+        return new BlockSummary(type, count, null, optionId, sectionId);
     }
 
     /** A part with subject-pool candidate sections and no fixed sections or options. */
@@ -191,7 +188,7 @@ final class TestExam {
                 "Ghi chu", "Mo ta", coverAssetId);
         return new PublishedVersion(examId, number, "SERVING", status, publishedAt, code, name, kindItemId, kindCode,
                 scope, partCode, subjectItemId, buildMode, timing, null, new BigDecimal("150"), null, "LINEAR", listing,
-                List.copyOf(versionParts), List.copyOf(combinations), List.copyOf(omitted), pathIds, pathIds);
+                List.copyOf(versionParts), List.copyOf(combinations),pathIds, pathIds);
     }
 
     /**

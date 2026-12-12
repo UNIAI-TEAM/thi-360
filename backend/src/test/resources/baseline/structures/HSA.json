@@ -50,7 +50,6 @@
               "questionType": "SINGLE_CHOICE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 3,
               "requiredPointsPerQuestion": 1
             },
@@ -60,7 +59,6 @@
               "questionType": "SHORT_ANSWER",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 2,
               "requiredPointsPerQuestion": 1
             },
@@ -70,7 +68,6 @@
               "questionType": "QUESTION_SET",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 3,
               "setCount": 1,
               "setSize": 3,
@@ -199,7 +196,6 @@
               "questionType": "SINGLE_CHOICE",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 1,
               "requiredPointsPerQuestion": 1,
               "tagCodes": [
@@ -212,7 +208,6 @@
               "questionType": "QUESTION_SET",
               "shuffleUnits": true,
               "shuffleEditable": false,
-              "omitted": false,
               "questionCount": 4,
               "setCount": 2,
               "setSize": 2,
@@ -294,7 +289,6 @@
                   "questionType": "SINGLE_CHOICE",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 2,
                   "requiredPointsPerQuestion": 1
                 },
@@ -304,7 +298,6 @@
                   "questionType": "QUESTION_SET",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 3,
                   "setCount": 1,
                   "setSize": 3,
@@ -317,7 +310,6 @@
                   "questionType": "SHORT_ANSWER",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 1,
                   "requiredPointsPerQuestion": 1
                 }
@@ -376,7 +368,6 @@
                   "questionType": "SINGLE_CHOICE",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 2,
                   "requiredPointsPerQuestion": 1
                 },
@@ -386,7 +377,6 @@
                   "questionType": "QUESTION_SET",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 3,
                   "setCount": 1,
                   "setSize": 3,
@@ -399,7 +389,6 @@
                   "questionType": "SHORT_ANSWER",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 1,
                   "requiredPointsPerQuestion": 1
                 }
@@ -458,7 +447,6 @@
                   "questionType": "SINGLE_CHOICE",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 2,
                   "requiredPointsPerQuestion": 1
                 },
@@ -468,7 +456,6 @@
                   "questionType": "QUESTION_SET",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 3,
                   "setCount": 1,
                   "setSize": 3,
@@ -481,7 +468,6 @@
                   "questionType": "SHORT_ANSWER",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 1,
                   "requiredPointsPerQuestion": 1
                 }
@@ -540,7 +526,6 @@
                   "questionType": "SINGLE_CHOICE",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 3,
                   "requiredPointsPerQuestion": 1
                 },
@@ -550,7 +535,6 @@
                   "questionType": "QUESTION_SET",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 3,
                   "setCount": 1,
                   "setSize": 3,
@@ -612,7 +596,6 @@
                   "questionType": "SINGLE_CHOICE",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 3,
                   "requiredPointsPerQuestion": 1
                 },
@@ -622,7 +605,6 @@
                   "questionType": "QUESTION_SET",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 3,
                   "setCount": 1,
                   "setSize": 3,
@@ -694,7 +676,6 @@
                   "questionType": "SINGLE_CHOICE",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 12,
                   "requiredPointsPerQuestion": 1,
                   "tagCodes": [
@@ -707,7 +688,6 @@
                   "questionType": "QUESTION_SET",
                   "shuffleUnits": true,
                   "shuffleEditable": false,
-                  "omitted": false,
                   "questionCount": 5,
                   "setCount": 1,
                   "setSize": 5,

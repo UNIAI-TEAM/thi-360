@@ -98,6 +98,8 @@ class MobileContractCompatTest {
      *   <li>{@code resultView} và {@code DetailBenefits.practice} (UNI-3105): gỡ Mức xem kết quả và Ôn luyện bổ sung.</li>
      *   <li>{@code preChoice} / {@code PreChoiceInput} / {@code PreChoiceView} (UNI-3180): mọi đề đều chọn nhánh sau
      *       khi vào làm bài ({@code AFTER_START}), không còn bước chọn trước khi bắt đầu.</li>
+     *   <li>{@code omittedGroups} / {@code OmittedGroupView} / {@code omittedEssayGroups} / {@code OmittedEssayGroup}
+     *       (UNI-3223 / UNI-3254): bỏ trạng thái "Tạm bỏ qua" cho nhóm tự luận; mọi nhóm tự luận đều nằm trong đề.</li>
      * </ul>
      */
     private static final Set<String> INTENTIONAL_REMOVALS = Set.of(
@@ -114,7 +116,11 @@ class MobileContractCompatTest {
             "components.schemas.AttemptPrepareResponse.properties: missing property preChoice",
             "components.schemas.StartAttemptRequest.properties: missing property preChoice",
             "components.schemas: missing schema PreChoiceInput",
-            "components.schemas: missing schema PreChoiceView");
+            "components.schemas: missing schema PreChoiceView",
+            "components.schemas.AttemptPrepareResponse.properties: missing property omittedGroups",
+            "components.schemas.ProductDetail.properties: missing property omittedEssayGroups",
+            "components.schemas: missing schema OmittedGroupView",
+            "components.schemas: missing schema OmittedEssayGroup");
 
     @Test
     void currentMobileContractIsBackwardCompatibleWithPinnedUni2820AndExposesTsaOptionalFields() throws Exception {

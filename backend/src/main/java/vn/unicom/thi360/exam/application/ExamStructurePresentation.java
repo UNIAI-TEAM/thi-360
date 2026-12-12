@@ -75,8 +75,8 @@ final class ExamStructurePresentation {
 
     private static QuestionBlock withPositionRange(QuestionBlock block, ResolvedCounts resolved,
             Counter counter, boolean omitRange) {
-        if (block == null || Boolean.TRUE.equals(block.omitted())) {
-            return block;
+        if (block == null) {
+            return null;
         }
         Integer resolvedCount = BlockCounts.isRemainder(block) ? null : resolved.of(block.id());
         int count = resolvedCount == null ? 0 : resolvedCount;
@@ -85,7 +85,7 @@ final class ExamStructurePresentation {
                 block.setSize(), block.knowledgeScope(), block.matrix(), block.childAnswerType(), block.templateGroupCode(),
                 block.answerTypeLocked(), block.requiredPointsPerQuestion(), block.tagCodes(), block.expectedScoring(),
                 block.shuffleUnits(), block.shuffleEditable(), block.slots(), block.childConditions(), block.itemShape(),
-                block.answerFormats(), block.omitted(), block.topicQuotas(), omitRange ? null : range,
+                block.answerFormats(), block.topicQuotas(), omitRange ? null : range,
                 block.questionPercent(), block.setCountRange(), block.setSizeRange(), block.positionRow(),
                 block.topicLabel());
     }

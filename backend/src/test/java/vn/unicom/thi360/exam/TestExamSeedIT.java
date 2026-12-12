@@ -368,7 +368,6 @@ class TestExamSeedIT extends AbstractIntegrationTest {
     /** Spec 4.1: the documented warnings of the valid exams checked below (V-ACT: optional, see below). */
     private static final Map<String, Set<String>> EXPECTED_VALID_CODES = Map.of(
             "TEST-HSA-01", Set.of("EXAM_QUOTA_DEVIATION"),
-            "TEST-SPT-01", Set.of("OMITTED_GROUPS_PRESENT"),
             "TEST-SP2E-02", Set.of("EXAM_QUOTA_DEVIATION"),
             "TEST-SP2E-03", Set.of("EXAM_QUOTA_DEVIATION"),
             "TEST-THPTQG-02", Set.of("MANUAL_GRADING_REQUIRED"));
@@ -392,7 +391,7 @@ class TestExamSeedIT extends AbstractIntegrationTest {
         // D11: THPTQG Ngữ văn is not publishable; the seeded template itself carries the flag.
         SoftAssertions softly = new SoftAssertions();
         List<String> valid = List.of("TEST-HSA-01", "TEST-HSA-02", "TEST-HSA-03", "TEST-HSA-04",
-                "TEST-QDA-01", "TEST-VACT-01", "TEST-SPT-01", "TEST-SP2E-01", "TEST-SP2E-02",
+                "TEST-QDA-01", "TEST-VACT-01", "TEST-SP2E-01", "TEST-SP2E-02",
                 "TEST-SP2E-03", "TEST-THPTQG-01", "TEST-THPTQG-02", "TEST-THPTQG-03", "TEST-ERR-08");
         for (String code : valid) {
             JsonNode result = check(code);
@@ -419,6 +418,8 @@ class TestExamSeedIT extends AbstractIntegrationTest {
                 .isEqualTo(Set.of("MANUAL_GRADING_REQUIRED", "DISTRIBUTION_DEVIATION", "EXAM_QUOTA_DEVIATION"));
 
         Map<String, Set<String>> invalid = new LinkedHashMap<>();
+        // D-13 (UNI-3254): SPT_MATH_2025 activates 3 essay questions (null requiredPointsPerQuestion in SQL seed) on scale 7.
+        invalid.put("TEST-SPT-01", Set.of("POINTS_TOTAL_MISMATCH", "MANUAL_GRADING_REQUIRED"));
         invalid.put("TEST-ERR-01", Set.of("MATRIX_INCOMPLETE"));
         invalid.put("TEST-ERR-02", Set.of("PART_POINTS_MISMATCH", "POINTS_TOTAL_MISMATCH", "MANUAL_GRADING_REQUIRED",
                 "DISTRIBUTION_DEVIATION", "EXAM_QUOTA_DEVIATION"));
@@ -766,7 +767,7 @@ class TestExamSeedIT extends AbstractIntegrationTest {
     private static final Map<String, Integer> BASE_QUESTION_COUNT = Map.ofEntries(
             Map.entry("TEST-HSA-01", 150), Map.entry("TEST-HSA-02", 50), Map.entry("TEST-HSA-03", 50),
             Map.entry("TEST-HSA-04", 50), Map.entry("TEST-QDA-01", 150), Map.entry("TEST-BCA-01", 81),
-            Map.entry("TEST-VACT-01", 120), Map.entry("TEST-SPT-01", 22), Map.entry("TEST-SP2E-01", 22),
+            Map.entry("TEST-VACT-01", 120), Map.entry("TEST-SPT-01", 25), Map.entry("TEST-SP2E-01", 22),
             Map.entry("TEST-SP2E-02", 40), Map.entry("TEST-SP2E-03", 50), Map.entry("TEST-THPTQG-01", 22),
             Map.entry("TEST-THPTQG-02", 7), Map.entry("TEST-THPTQG-03", 28));
 
@@ -932,10 +933,10 @@ class TestExamSeedIT extends AbstractIntegrationTest {
             P ALL q=2 on=2 req=2 pts=2
               S TOAN 2
                 B SPT_TOAN_TF TRUE_FALSE 2 pts 1
-            P ALL q=4 on=4 req=4 pts=1
-              S TOAN 4
+            P ALL q=7 on=7 req=7 pts=1
+              S TOAN 7
                 B SPT_TOAN_SHORT SHORT_ANSWER 4 pts 0.25
-                B SPT_TOAN_ESSAY ESSAY 3 pts - omitted
+                B SPT_TOAN_ESSAY ESSAY 3 pts -
             """;
     private static final String SIG_SP2E_MATH_2025 = """
             P ALL q=12 on=12 req=12 pts=3
@@ -1072,7 +1073,6 @@ class TestExamSeedIT extends AbstractIntegrationTest {
             line.append(" slots ").append(joined(block.path("slots"),
                     slot -> joined(slot.path("tagCodes"), JsonNode::asText, ","), "/"));
         }
-        if (block.path("omitted").asBoolean(false)) line.append(" omitted");
         return line + matrixText(block.path("matrix"));
     }
 
@@ -1148,7 +1148,7 @@ class TestExamSeedIT extends AbstractIntegrationTest {
 
     private static boolean isDefaultValue(String key, JsonNode value) {
         return switch (key) {
-            case "omitted", "shuffleEditable", "answerTypeLocked" -> value.isBoolean() && !value.asBoolean();
+            case "shuffleEditable", "answerTypeLocked" -> value.isBoolean() && !value.asBoolean();
             case "shuffleUnits" -> value.isBoolean() && value.asBoolean();
             case "basis" -> "QUESTION".equals(value.asText());
             case "gradeEnforcement", "difficultyEnforcement" -> "REQUIRED".equals(value.asText());

@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "b527677b891a9c31eff4c671ddcea34f753977deafe935a415bc5ec635807580",
+  "checkFingerprint" : "e313b0507889f025dad49d0f0a266ab584354fa2fc42b117c26bba9fb3051339",
   "examQuotas" : [ {
     "basis" : "QUESTION",
     "buckets" : [ {
@@ -73,7 +73,6 @@
           "childConditions" : [ ],
           "id" : "b-bca-van-essay",
           "name" : "Nghị luận xã hội",
-          "omitted" : false,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
           "requiredPointsPerQuestion" : "n:10",
@@ -112,7 +111,6 @@
           "childConditions" : [ ],
           "id" : "b-bca-toan-sc",
           "name" : "Trắc nghiệm độc lập",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -127,7 +125,6 @@
           "childConditions" : [ ],
           "id" : "b-bca-toan-set",
           "name" : "Chùm trắc nghiệm",
-          "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -143,7 +140,6 @@
           "childConditions" : [ ],
           "id" : "b-bca-toan-sa",
           "name" : "Trả lời ngắn",
-          "omitted" : false,
           "questionCount" : "n:1",
           "questionType" : "SHORT_ANSWER",
           "requiredPointsPerQuestion" : "n:1",
@@ -188,7 +184,6 @@
           "childConditions" : [ ],
           "id" : "b-bca-su-set",
           "name" : "Tư liệu lịch sử",
-          "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -229,7 +224,6 @@
           "childConditions" : [ ],
           "id" : "b-bca-ly-sc",
           "name" : "Trắc nghiệm độc lập",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -244,7 +238,6 @@
           "childConditions" : [ ],
           "id" : "b-bca-ly-set",
           "name" : "Chùm",
-          "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -270,7 +263,6 @@
           "childConditions" : [ ],
           "id" : "b-bca-hoa-sc",
           "name" : "Trắc nghiệm độc lập",
-          "omitted" : false,
           "questionCount" : "n:2",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -285,7 +277,6 @@
           "childConditions" : [ ],
           "id" : "b-bca-hoa-set",
           "name" : "Chùm",
-          "omitted" : false,
           "questionCount" : "n:3",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -308,5 +299,5 @@
       } ]
     } ]
   },
-  "structureHash" : "5887c46441d0409602e23c8fe4304de79ca9ef623eb24e2db260cb7ae8cc040e"
+  "structureHash" : "fd2453382e674ba6d45ac483cbacc928527c22a3a39e5f859b4eeb8626b7a3f3"
 }

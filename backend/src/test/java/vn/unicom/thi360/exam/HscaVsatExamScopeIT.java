@@ -38,7 +38,7 @@ class HscaVsatExamScopeIT extends AbstractIntegrationTest {
         for (String writing : List.of("P2", "P3")) {
             JsonNode part = created(create("HSCA", "PART", writing, "VAN", 45, null));
             assertThat(part.path("parts")).hasSize(1);
-            assertThat(part.path("questionCount").asInt()).isZero();
+            assertThat(part.path("questionCount").asInt()).isEqualTo(1);
         }
         JsonNode reading = created(create("HSCA", "PART", "P1", "VAN", 45, null));
         assertThat(reading.path("questionCount").asInt()).isEqualTo(20);
@@ -48,19 +48,21 @@ class HscaVsatExamScopeIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void sp2eLiteratureWritingPartKeepsBehavingAsBeforeBecauseItsTemplateHasNoLockFlag() throws Exception {
+    void sp2eLiteratureWritingPartIncludesActiveEssay() throws Exception {
         JsonNode writing = created(create("SP2E", "PART", "P2", "VAN", 30, null));
         assertThat(writing.path("parts")).hasSize(1);
-        assertThat(writing.path("questionCount").asInt()).isZero();
-        assertThat(writing.path("parts").get(0).path("sections").get(0).path("blocks").get(0).path("omitted").asBoolean())
-                .isTrue();
+        assertThat(writing.path("questionCount").asInt()).isEqualTo(1);
+        assertThat(writing.path("maxScore").decimalValue()).isEqualByComparingTo("4");
+        JsonNode block = writing.path("parts").get(0).path("sections").get(0).path("blocks").get(0);
+        assertThat(block.path("questionType").asText()).isEqualTo("ESSAY");
+        assertThat(block.has("omitted")).isFalse();
     }
 
     @Test
     void vsatLiteratureFullExamPassesThePartChecksAndItsWritingPartCanBeAPartExam() throws Exception {
         JsonNode exam = created(create("VSAT", "SUBJECT", null, "VAN", 90, null));
-        assertThat(exam.path("questionCount").asInt()).isEqualTo(20);
-        assertThat(exam.path("maxScore").decimalValue()).isEqualByComparingTo("120");
+        assertThat(exam.path("questionCount").asInt()).isEqualTo(21);
+        assertThat(exam.path("maxScore").decimalValue()).isEqualByComparingTo("150");
         assertThat(exam.path("parts")).hasSize(4);
         JsonNode check = check(exam.path("id").asText());
         assertThat(check.path("groups").findValuesAsText("code"))

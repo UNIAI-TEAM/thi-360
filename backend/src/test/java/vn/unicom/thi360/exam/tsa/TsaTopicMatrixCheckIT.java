@@ -226,7 +226,7 @@ class TsaTopicMatrixCheckIT extends AbstractIntegrationTest {
         String id = "tsa-" + subject.toLowerCase(java.util.Locale.ROOT);
         QuestionBlock sets = new QuestionBlock(id + "-set", "Chùm", QuestionType.QUESTION_SET, count, null, null,
                 null, null, null, null, null, BigDecimal.ONE, null, null, null, null, null,
-                null, null, null, null, null, null, null, new CountRange(3, 3), new CountRange(4, 5), null, null);
+                null, null, null,null, null, null, new CountRange(3, 3), new CountRange(4, 5), null, null);
         return new ExamSection(id, subject, count, null, TsaStructureFixtures.scienceDefaultAnswerQuotas(), null, null,
                 List.of(sets), List.of(), null, rules.isEmpty() ? null : MapidMode.MATRIX, rules, null, null, topics);
     }

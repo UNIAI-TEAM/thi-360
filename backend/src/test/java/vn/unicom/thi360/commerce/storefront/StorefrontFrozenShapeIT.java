@@ -45,7 +45,7 @@ class StorefrontFrozenShapeIT extends AbstractIntegrationTest {
               "sections":[{"id":"van","subjectCode":"VAN","questionCount":50,"blocks":[
                 {"id":"v1","questionType":"SINGLE_CHOICE"},
                 {"id":"v2","questionType":"QUESTION_SET","setCount":5,"setSize":5,"childAnswerType":"SINGLE_CHOICE"},
-                {"id":"v3","questionType":"ESSAY","questionCount":1,"omitted":true}]}],
+                {"id":"v3","questionType":"ESSAY","questionCount":1}]}],
               "paths":[{"pathId":"o-sci","questionCount":50,"maxPoints":50,"durationMinutes":60},
                        {"pathId":"o-eng","questionCount":50,"maxPoints":50,"durationMinutes":60}]},
              {"id":"p3","order":3,"name":"Khoa hoc hoac Tieng Anh","durationMinutes":60,"questionCount":50,
@@ -133,8 +133,9 @@ class StorefrontFrozenShapeIT extends AbstractIntegrationTest {
         // P1: the fixed set without questionCount is setCount * setSize = 3.
         assertThat(rows(parts.get(0).path("answerTypes")))
                 .containsExactly("SINGLE_CHOICE:32", "SHORT_ANSWER:15", "QUESTION_SET:3");
-        // P2: the remainder block takes 50 - 25 (the set) = 25; the omitted essay is not an answer type.
-        assertThat(rows(parts.get(1).path("answerTypes"))).containsExactly("SINGLE_CHOICE:25", "QUESTION_SET:25:SINGLE_CHOICE");
+        // P2: the remainder block takes 50 - 25 (the set) - 1 (the active essay) = 24; the active essay is listed.
+        assertThat(rows(parts.get(1).path("answerTypes")))
+                .containsExactly("SINGLE_CHOICE:24", "QUESTION_SET:25:SINGLE_CHOICE", "ESSAY:1");
         // P3: nothing is fixed; a learner does ONE 50-question path.
         assertThat(rows(parts.get(2).path("answerTypes"))).isEmpty();
         assertThat(parts.get(2).path("questionCount").path("min").asInt()).isEqualTo(50);
@@ -158,7 +159,8 @@ class StorefrontFrozenShapeIT extends AbstractIntegrationTest {
         assertThat(english.path("subjectAnswerTypes")).hasSize(1);
         assertThat(rows(english.path("subjectAnswerTypes").get(0).path("answerTypes")))
                 .as("English alone is the 50 questions of its path").containsExactly("SINGLE_CHOICE:35", "QUESTION_SET:15");
-        assertThat(detail.toString()).as("no essay: omitted in P2, unserved in P3").doesNotContain("ESSAY");
+        assertThat(detail.path("choices").toString()).as("unserved essay option in P3 is excluded").doesNotContain("ESSAY");
+        assertThat(detail.has("omittedEssayGroups")).isFalse();
 
         // The card says what the paths total: three parts of 50.
         JsonNode card = json(publicGet(BASE + "/products?q=" + fullCode, ip)).path("items").get(0);
@@ -235,7 +237,6 @@ class StorefrontFrozenShapeIT extends AbstractIntegrationTest {
                 .put("listPriceVnd", 150_000).put("attemptsGranted", 3).put("benefitAiExplanation", true)
                 .put("benefitStrengthWeakness", false);
         config.putArray("combinations");
-        config.putArray("omittedGroups");
         jdbc.update("INSERT INTO exam.exam_version (id, exam_id, version_no, config, parts, published_path_ids, "
                         + "serving_path_ids, check_run_id, state, status, published_at, published_by) VALUES (?, ?, 1, "
                         + "?::jsonb, ?::jsonb, ?::text[], ?::text[], ?, 'SERVING', 'PUBLISHED', ?, ?)",

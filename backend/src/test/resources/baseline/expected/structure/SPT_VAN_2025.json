@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "31ea5acc75fdb2db3e9d75a79e06cee0086d73c62649302bdeaf1a8ad54ed22e",
+  "checkFingerprint" : "50c2a006f0693a64b8f1312b253b603b87864fa01a333ec734968e067528436f",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:3",
@@ -16,15 +16,15 @@
     }, {
       "maxPoints" : null,
       "name" : "Phần II · Viết",
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:2",
+      "questionCountOnPaper" : "n:2",
+      "questionCountRequired" : "n:2",
       "sections" : [ {
-        "questionCount" : "n:0",
+        "questionCount" : "n:2",
         "subjectCode" : "VAN"
       } ]
     } ],
-    "questionCount" : "n:10",
+    "questionCount" : "n:12",
     "referenceMax" : null
   },
   "parts" : {
@@ -49,7 +49,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Hai văn bản",
-          "omitted" : false,
           "questionCount" : "n:10",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:0.3",
@@ -77,18 +76,18 @@
         "choose" : null,
         "mode" : "ALL"
       },
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:2",
+      "questionCountOnPaper" : "n:2",
+      "questionCountRequired" : "n:2",
       "sections" : [ {
         "blocks" : [ {
           "answerFormats" : [ ],
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000006",
           "name" : "Nghị luận xã hội",
-          "omitted" : true,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -100,9 +99,9 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000007",
           "name" : "Nghị luận văn học",
-          "omitted" : true,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -111,12 +110,12 @@
           "topicQuotas" : [ ]
         } ],
         "id" : "ba5e0000-0000-7000-9000-000000000005",
-        "questionCount" : "n:0",
+        "questionCount" : "n:2",
         "subjectCode" : "VAN",
         "topicQuotas" : [ ]
       } ],
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "292a2b3f369f5dde946d0b490de5dc92726690fbccef0438815e2d403b024cab"
+  "structureHash" : "dc5f83aa9a1b1a6b5514a13a960eb7e1a2fe396ddc6bcb53f618ecab4b32e17c"
 }

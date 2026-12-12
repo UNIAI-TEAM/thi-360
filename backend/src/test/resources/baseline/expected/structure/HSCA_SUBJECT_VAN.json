@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "df231b32a3d09a69a87417d99820a4036b72e158452a0a06d9e11385aea872e8",
+  "checkFingerprint" : "62a161c6a11fd773e9cf3f882f422e661076981d2b72f397fbb5f8699aa933ec",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:20",
@@ -16,25 +16,25 @@
     }, {
       "maxPoints" : null,
       "name" : "Phần 2 · Viết đoạn văn",
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:1",
+      "questionCountOnPaper" : "n:1",
+      "questionCountRequired" : "n:1",
       "sections" : [ {
-        "questionCount" : "n:0",
+        "questionCount" : "n:1",
         "subjectCode" : "VAN"
       } ]
     }, {
       "maxPoints" : null,
       "name" : "Phần 3 · Viết bài văn",
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:1",
+      "questionCountOnPaper" : "n:1",
+      "questionCountRequired" : "n:1",
       "sections" : [ {
-        "questionCount" : "n:0",
+        "questionCount" : "n:1",
         "subjectCode" : "VAN"
       } ]
     } ],
-    "questionCount" : "n:20",
+    "questionCount" : "n:22",
     "referenceMax" : null
   },
   "parts" : {
@@ -62,7 +62,6 @@
             "options" : "n:4"
           },
           "name" : "Văn bản thông tin",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -83,7 +82,6 @@
             "options" : "n:4"
           },
           "name" : "Văn bản nghị luận",
-          "omitted" : false,
           "questionCount" : "n:7",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -104,7 +102,6 @@
             "options" : "n:4"
           },
           "name" : "Thơ",
-          "omitted" : false,
           "questionCount" : "n:8",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -132,18 +129,18 @@
         "choose" : null,
         "mode" : "ALL"
       },
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:1",
+      "questionCountOnPaper" : "n:1",
+      "questionCountRequired" : "n:1",
       "sections" : [ {
         "blocks" : [ {
           "answerFormats" : [ ],
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000008",
           "name" : "Viết đoạn văn",
-          "omitted" : true,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -152,7 +149,7 @@
           "topicQuotas" : [ ]
         } ],
         "id" : "ba5e0000-0000-7000-9000-000000000007",
-        "questionCount" : "n:0",
+        "questionCount" : "n:1",
         "subjectCode" : "VAN",
         "topicQuotas" : [ ]
       } ],
@@ -166,18 +163,18 @@
         "choose" : null,
         "mode" : "ALL"
       },
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:1",
+      "questionCountOnPaper" : "n:1",
+      "questionCountRequired" : "n:1",
       "sections" : [ {
         "blocks" : [ {
           "answerFormats" : [ ],
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000011",
           "name" : "Viết bài văn",
-          "omitted" : true,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -186,12 +183,12 @@
           "topicQuotas" : [ ]
         } ],
         "id" : "ba5e0000-0000-7000-9000-000000000010",
-        "questionCount" : "n:0",
+        "questionCount" : "n:1",
         "subjectCode" : "VAN",
         "topicQuotas" : [ ]
       } ],
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "e8ee42542b5590deb0de01a8bad8a751ef0dd343a1a1e24fa798b6369c38e74c"
+  "structureHash" : "31611415788b8b3579848e6e613f54435f34a0e977d5b8f0b53959d25286359e"
 }

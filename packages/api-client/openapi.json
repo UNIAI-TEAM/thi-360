@@ -2748,13 +2748,6 @@
             "enum" : [ "SEQUENTIAL", "FREE" ],
             "type" : "string"
           },
-          "omittedGroups" : {
-            "description" : "Nhóm bài tự luận bị lược khỏi lượt thi tự động",
-            "items" : {
-              "$ref" : "#/components/schemas/OmittedGroupView"
-            },
-            "type" : "array"
-          },
           "openAttempt" : {
             "$ref" : "#/components/schemas/OpenAttemptView",
             "description" : "Lượt đang mở (STARTING hoặc IN_PROGRESS) nếu có"
@@ -2796,7 +2789,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "afterStartChoices", "answerFormats", "attemptsLeft", "buildMode", "entitlementId", "examCode", "examId", "examKind", "examName", "navigationMode", "omittedGroups", "parts", "scope", "servingStatus", "timing" ],
+        "required" : [ "afterStartChoices", "answerFormats", "attemptsLeft", "buildMode", "entitlementId", "examCode", "examId", "examKind", "examName", "navigationMode", "parts", "scope", "servingStatus", "timing" ],
         "type" : "object"
       },
       "AttemptQuestionBody" : {
@@ -11430,9 +11423,6 @@
           "needsReview" : {
             "type" : "boolean"
           },
-          "omitted" : {
-            "type" : "boolean"
-          },
           "onPaperCount" : {
             "format" : "int32",
             "type" : "integer"
@@ -11495,9 +11485,6 @@
       "ExamScoringFingerprint" : {
         "description" : "Dấu vân tay cấu trúc của một ô điểm",
         "properties" : {
-          "omitted" : {
-            "type" : "boolean"
-          },
           "questionCount" : {
             "format" : "int32",
             "type" : "integer"
@@ -15330,30 +15317,6 @@
           "refundUnknown" : {
             "format" : "date-time",
             "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "OmittedEssayGroup" : {
-        "description" : "Nhóm tự luận tạm bỏ qua: tên và điểm phần đó đã mang (TM 10.1, 2B K1)",
-        "properties" : {
-          "name" : {
-            "type" : "string"
-          },
-          "points" : {
-            "type" : "number"
-          }
-        },
-        "required" : [ "name" ],
-        "type" : "object"
-      },
-      "OmittedGroupView" : {
-        "properties" : {
-          "name" : {
-            "type" : "string"
-          },
-          "points" : {
-            "type" : "number"
           }
         },
         "type" : "object"
@@ -19222,13 +19185,6 @@
             "description" : "Mục tiêu",
             "type" : "string"
           },
-          "omittedEssayGroups" : {
-            "description" : "Nhóm tự luận tạm bỏ qua; rỗng nếu không có",
-            "items" : {
-              "$ref" : "#/components/schemas/OmittedEssayGroup"
-            },
-            "type" : "array"
-          },
           "parts" : {
             "description" : "Các phần theo thứ tự làm bài",
             "items" : {
@@ -19265,7 +19221,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "attemptsGranted", "benefits", "buildMode", "choices", "code", "examKind", "format", "listPrice", "name", "omittedEssayGroups", "parts", "price", "scoring", "versionNo" ],
+        "required" : [ "attemptsGranted", "benefits", "buildMode", "choices", "code", "examKind", "format", "listPrice", "name", "parts", "price", "scoring", "versionNo" ],
         "type" : "object"
       },
       "ProductGoneResponse" : {
@@ -19945,9 +19901,6 @@
           },
           "name" : {
             "type" : "string"
-          },
-          "omitted" : {
-            "type" : "boolean"
           },
           "positionRange" : {
             "$ref" : "#/components/schemas/PositionRange"
@@ -23426,7 +23379,7 @@
             "type" : "string"
           },
           "shortTitle" : {
-            "description" : "Excerpt of the visible opening message, omitted when unavailable.",
+            "description" : "Excerpt of the visible opening message, absent when unavailable.",
             "maxLength" : 80,
             "type" : "string"
           },
@@ -82808,9 +82761,6 @@
   }, {
     "description" : "Nhập câu hỏi từ Excel hoặc CSV",
     "name" : "Question imports"
-  }, {
-    "description" : "Phúc khảo câu tự luận của học viên",
-    "name" : "My Attempts Results"
   }, {
     "description" : "Cấu hình giao diện toàn hệ thống",
     "name" : "Appearance"

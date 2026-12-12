@@ -53,7 +53,7 @@ final class TsaCheckSupport {
                 List.of(new MatrixDimensionValue(grade, BigDecimal.ONE)),
                 List.of(new MatrixDimensionValue(level, BigDecimal.ONE)), List.of());
         return new QuestionBlock(id, name, type, 1, null, null, null, matrix, null, null, null,
-                BigDecimal.ONE, null, null, null, null, null, null, shape, null, null, null, null,
+                BigDecimal.ONE, null, null, null, null, null, null, shape, null,null, null,
                 null, null, null, Boolean.TRUE, topic);
     }
 

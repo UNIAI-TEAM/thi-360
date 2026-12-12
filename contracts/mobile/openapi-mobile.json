@@ -1134,13 +1134,6 @@
             "enum" : [ "SEQUENTIAL", "FREE" ],
             "type" : "string"
           },
-          "omittedGroups" : {
-            "description" : "Nhóm bài tự luận bị lược khỏi lượt thi tự động",
-            "items" : {
-              "$ref" : "#/components/schemas/OmittedGroupView"
-            },
-            "type" : "array"
-          },
           "openAttempt" : {
             "$ref" : "#/components/schemas/OpenAttemptView",
             "description" : "Lượt đang mở (STARTING hoặc IN_PROGRESS) nếu có"
@@ -1182,7 +1175,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "afterStartChoices", "answerFormats", "attemptsLeft", "buildMode", "entitlementId", "examCode", "examId", "examKind", "examName", "navigationMode", "omittedGroups", "parts", "scope", "servingStatus", "timing" ],
+        "required" : [ "afterStartChoices", "answerFormats", "attemptsLeft", "buildMode", "entitlementId", "examCode", "examId", "examKind", "examName", "navigationMode", "parts", "scope", "servingStatus", "timing" ],
         "type" : "object"
       },
       "AttemptQuestionBody" : {
@@ -3769,30 +3762,6 @@
         },
         "type" : "object"
       },
-      "OmittedEssayGroup" : {
-        "description" : "Nhóm tự luận tạm bỏ qua: tên và điểm phần đó đã mang (TM 10.1, 2B K1)",
-        "properties" : {
-          "name" : {
-            "type" : "string"
-          },
-          "points" : {
-            "type" : "number"
-          }
-        },
-        "required" : [ "name" ],
-        "type" : "object"
-      },
-      "OmittedGroupView" : {
-        "properties" : {
-          "name" : {
-            "type" : "string"
-          },
-          "points" : {
-            "type" : "number"
-          }
-        },
-        "type" : "object"
-      },
       "OpenAttemptView" : {
         "properties" : {
           "attemptId" : {
@@ -6096,13 +6065,6 @@
             "description" : "Mục tiêu",
             "type" : "string"
           },
-          "omittedEssayGroups" : {
-            "description" : "Nhóm tự luận tạm bỏ qua; rỗng nếu không có",
-            "items" : {
-              "$ref" : "#/components/schemas/OmittedEssayGroup"
-            },
-            "type" : "array"
-          },
           "parts" : {
             "description" : "Các phần theo thứ tự làm bài",
             "items" : {
@@ -6139,7 +6101,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "attemptsGranted", "benefits", "buildMode", "choices", "code", "examKind", "format", "listPrice", "name", "omittedEssayGroups", "parts", "price", "scoring", "versionNo" ],
+        "required" : [ "attemptsGranted", "benefits", "buildMode", "choices", "code", "examKind", "format", "listPrice", "name", "parts", "price", "scoring", "versionNo" ],
         "type" : "object"
       },
       "ProductGoneResponse" : {
@@ -7081,7 +7043,7 @@
             "type" : "string"
           },
           "shortTitle" : {
-            "description" : "Excerpt of the visible opening message, omitted when unavailable.",
+            "description" : "Excerpt of the visible opening message, absent when unavailable.",
             "maxLength" : 80,
             "type" : "string"
           },
@@ -19428,9 +19390,6 @@
   "tags" : [ {
     "description" : "Quyền dùng bài thi của tài khoản đang đăng nhập",
     "name" : "Exam access"
-  }, {
-    "description" : "Phúc khảo câu tự luận của học viên",
-    "name" : "My Attempts Results"
   }, {
     "description" : "Hồ sơ của tài khoản đang đăng nhập",
     "name" : "Profile"

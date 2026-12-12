@@ -55,7 +55,7 @@ final class SectionRowDifficulty {
         Map<String, Integer> subject = counts(section.matrix(), count);
         if (subject.isEmpty()) return List.of();
         ResolvedCounts resolved = BlockCounts.resolve(section, count);
-        List<QuestionBlock> rows = section.blocks().stream().filter(block -> !Boolean.TRUE.equals(block.omitted())).toList();
+        List<QuestionBlock> rows = section.blocks();
         Map<String, Integer> taken = new LinkedHashMap<>();
         boolean allDeclared = true;
         boolean anyDeclared = false;

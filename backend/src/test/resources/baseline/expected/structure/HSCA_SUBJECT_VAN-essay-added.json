@@ -1,40 +1,40 @@
 {
-  "checkFingerprint" : "e7c9366bb52411354e46d78dbc5be3032932924a586fa57fa21e5622dc1b3acf",
+  "checkFingerprint" : "ea0fbae4b8e25c014755d79842d239b43ddd056ef3742965aaebf7c5dc435af5",
   "examQuotas" : [ ],
   "overview" : {
-    "maxScore" : "n:21",
+    "maxScore" : "n:20",
     "parts" : [ {
       "maxPoints" : "n:21",
       "name" : "Phần 1 · Đọc hiểu",
-      "questionCount" : "n:20",
-      "questionCountOnPaper" : "n:20",
-      "questionCountRequired" : "n:20",
+      "questionCount" : "n:21",
+      "questionCountOnPaper" : "n:21",
+      "questionCountRequired" : "n:21",
       "sections" : [ {
-        "questionCount" : "n:20",
+        "questionCount" : "n:21",
         "subjectCode" : "VAN"
       } ]
     }, {
       "maxPoints" : null,
       "name" : "Phần 2 · Viết đoạn văn",
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:1",
+      "questionCountOnPaper" : "n:1",
+      "questionCountRequired" : "n:1",
       "sections" : [ {
-        "questionCount" : "n:0",
+        "questionCount" : "n:1",
         "subjectCode" : "VAN"
       } ]
     }, {
       "maxPoints" : null,
       "name" : "Phần 3 · Viết bài văn",
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:1",
+      "questionCountOnPaper" : "n:1",
+      "questionCountRequired" : "n:1",
       "sections" : [ {
-        "questionCount" : "n:0",
+        "questionCount" : "n:1",
         "subjectCode" : "VAN"
       } ]
     } ],
-    "questionCount" : "n:20",
+    "questionCount" : "n:23",
     "referenceMax" : null
   },
   "parts" : {
@@ -49,9 +49,9 @@
         "choose" : null,
         "mode" : "ALL"
       },
-      "questionCount" : "n:20",
-      "questionCountOnPaper" : "n:20",
-      "questionCountRequired" : "n:20",
+      "questionCount" : "n:21",
+      "questionCountOnPaper" : "n:21",
+      "questionCountRequired" : "n:21",
       "sections" : [ {
         "blocks" : [ {
           "answerFormats" : [ ],
@@ -63,7 +63,6 @@
             "options" : "n:4"
           },
           "name" : "Văn bản thông tin",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -85,7 +84,6 @@
             "options" : "n:4"
           },
           "name" : "Văn bản nghị luận",
-          "omitted" : false,
           "questionCount" : "n:7",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -107,7 +105,6 @@
             "options" : "n:4"
           },
           "name" : "Thơ",
-          "omitted" : false,
           "questionCount" : "n:8",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -125,7 +122,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000006",
           "name" : "Added row",
-          "omitted" : true,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
           "requiredPointsPerQuestion" : "n:1",
@@ -136,7 +132,7 @@
           "topicQuotas" : [ ]
         } ],
         "id" : "ba5e0000-0000-7000-9000-000000000002",
-        "questionCount" : "n:20",
+        "questionCount" : "n:21",
         "subjectCode" : "VAN",
         "topicQuotas" : [ ]
       } ],
@@ -150,9 +146,9 @@
         "choose" : null,
         "mode" : "ALL"
       },
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:1",
+      "questionCountOnPaper" : "n:1",
+      "questionCountRequired" : "n:1",
       "sections" : [ {
         "blocks" : [ {
           "answerFormats" : [ ],
@@ -160,9 +156,9 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000009",
           "name" : "Viết đoạn văn",
-          "omitted" : true,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -171,7 +167,7 @@
           "topicQuotas" : [ ]
         } ],
         "id" : "ba5e0000-0000-7000-9000-000000000008",
-        "questionCount" : "n:0",
+        "questionCount" : "n:1",
         "subjectCode" : "VAN",
         "topicQuotas" : [ ]
       } ],
@@ -185,9 +181,9 @@
         "choose" : null,
         "mode" : "ALL"
       },
-      "questionCount" : "n:0",
-      "questionCountOnPaper" : "n:0",
-      "questionCountRequired" : "n:0",
+      "questionCount" : "n:1",
+      "questionCountOnPaper" : "n:1",
+      "questionCountRequired" : "n:1",
       "sections" : [ {
         "blocks" : [ {
           "answerFormats" : [ ],
@@ -195,9 +191,9 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000012",
           "name" : "Viết bài văn",
-          "omitted" : true,
           "questionCount" : "n:1",
           "questionType" : "ESSAY",
+          "requiredPointsPerQuestion" : "n:1",
           "shuffleEditable" : false,
           "shuffleUnits" : true,
           "slots" : [ ],
@@ -206,12 +202,12 @@
           "topicQuotas" : [ ]
         } ],
         "id" : "ba5e0000-0000-7000-9000-000000000011",
-        "questionCount" : "n:0",
+        "questionCount" : "n:1",
         "subjectCode" : "VAN",
         "topicQuotas" : [ ]
       } ],
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "22bd8a786904a3a397b8eb1fd86ed0f9c68ae6da8a81b26b8241cf674ce0ac53"
+  "structureHash" : "c0c7c5ba95a0ba9240948a43fc11293e7029779e858ea89fff14925f03dd685c"
 }

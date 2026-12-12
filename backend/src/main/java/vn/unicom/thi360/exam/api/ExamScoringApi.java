@@ -70,7 +70,7 @@ public final class ExamScoringApi {
     }
 
     @Schema(name = "ExamScoringFingerprint", description = "Dấu vân tay cấu trúc của một ô điểm")
-    public record Fingerprint(Integer questionCount, Integer unitsPerQuestion, Boolean omitted) {
+    public record Fingerprint(Integer questionCount, Integer unitsPerQuestion) {
     }
 
     @Schema(name = "ExamScoringUnit", description = "Một đơn vị (Môn hoặc Phần) ở cột trái bước 3")
@@ -111,7 +111,6 @@ public final class ExamScoringApi {
             int requiredCount,
             int onPaperCount,
             Integer unitsPerQuestion,
-            boolean omitted,
             boolean fromCluster,
             List<String> blockIds,
             ScoringRule effectiveRule,

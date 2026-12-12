@@ -1,5 +1,5 @@
 {
-  "checkFingerprint" : "71cc0ba90afbfdc70f4162c80b7d8cd1896c49cc21e2361c6ae20aa6e8165e37",
+  "checkFingerprint" : "ece8045e25fe8994bd2b5ec5914cddbb449294e4d1b394764419e4ba8cbd1d9d",
   "examQuotas" : [ ],
   "overview" : {
     "maxScore" : "n:50",
@@ -38,7 +38,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000003",
           "name" : "Từ khác nhóm nghĩa",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -53,7 +52,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000004",
           "name" : "Cặp từ điền chỗ trống",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -68,7 +66,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000005",
           "name" : "Từ sai",
-          "omitted" : false,
           "questionCount" : "n:5",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -83,7 +80,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000006",
           "name" : "Một ngữ liệu một câu",
-          "omitted" : false,
           "questionCount" : "n:10",
           "questionType" : "SINGLE_CHOICE",
           "requiredPointsPerQuestion" : "n:1",
@@ -99,7 +95,6 @@
           "childConditions" : [ ],
           "id" : "ba5e0000-0000-7000-9000-000000000007",
           "name" : "Đọc hiểu",
-          "omitted" : false,
           "questionCount" : "n:25",
           "questionType" : "QUESTION_SET",
           "requiredPointsPerQuestion" : "n:1",
@@ -120,5 +115,5 @@
       "subjectPool" : [ ]
     } ]
   },
-  "structureHash" : "b8979dda14ba814573ae7be3f67efef1864fa9cd3edcdeb6db4585b3b946db63"
+  "structureHash" : "f18db6c28d410842d124684cd6f353a2a1683b9492a41eabe376c7549742d79c"
 }

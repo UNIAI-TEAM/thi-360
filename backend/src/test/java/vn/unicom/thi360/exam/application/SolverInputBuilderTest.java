@@ -53,7 +53,7 @@ class SolverInputBuilderTest {
         var block = new QuestionBlock("set", "Set", QuestionType.QUESTION_SET, 2, 1, 2,
                 null, matrix, null, null, false, BigDecimal.ONE, List.of("TAG"),
                 new BlockExpectedScoring(null, null, "ALL_OR_NOTHING"), true, false, List.of(),
-                List.of(), null, List.of(), false, List.of(), null);
+                List.of(), null, List.of(),List.of(), null);
         var section = new ExamSection("math", "TOAN", 2, scope, null, null, null, List.of(block));
         var part = new ExamPart("p", 1, "Part", 20, 2, 2, 2,
                 new PartParticipation(ParticipationMode.ALL, null), null, List.of(section), List.of());
@@ -114,7 +114,7 @@ class SolverInputBuilderTest {
             candidates.put(subjectId, new QuestionSourcePort.Candidate(questionId, 1, null, List.of(unit), null));
             var block = new QuestionBlock("b" + i, "B", QuestionType.SINGLE_CHOICE, 1, null, null,
                     null, null, null, null, false, null, List.of(), null,
-                    true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                    true, false, List.of(), List.of(), null, List.of(),List.of(), null);
             pool.add(new ExamSection("s" + i, "S" + i, 1, null, null, null, null, List.of(block)));
         }
         when(source.findCandidates(any(), eq(20001))).thenAnswer(call -> {
@@ -146,7 +146,7 @@ class SolverInputBuilderTest {
     }
 
     @Test
-    void excludesOmittedBlocksAndReferenceGradeButPassesNewFilters() {
+    void includesEssayBlocksAndExcludesReferenceGradeWhilePassingNewFilters() {
         var catalog = mock(CatalogLookup.class);
         var source = mock(QuestionSourcePort.class);
         var subject = mock(CatalogItemView.class);
@@ -154,24 +154,24 @@ class SolverInputBuilderTest {
         when(catalog.findActiveItem("SUBJECT", "EN")).thenReturn(Optional.of(subject));
         var matrix = new BlockMatrix(MatrixMode.SEPARATE, MatrixUnit.COUNT, List.of(),
                 List.of(new MatrixDimensionValue("G12", BigDecimal.ONE)),
-                List.of(new MatrixDimensionValue("NB", BigDecimal.ONE)), List.of(),
+                List.of(new MatrixDimensionValue("NB", BigDecimal.TWO)), List.of(),
                 QuotaEnforcement.REFERENCE, QuotaEnforcement.REQUIRED, QuotaBasis.QUESTION);
         var block = new QuestionBlock("b", "B", QuestionType.SHORT_ANSWER, 1, null, null,
                 null, null, null, null, false, null, List.of("A", "B"), null,
                 true, false, List.of(), List.of(), new ItemShape(null, null, null),
-                List.of("INTEGER"), false, List.of(), null);
-        var omitted = new QuestionBlock("o", "O", QuestionType.ESSAY, 1, null, null,
+                List.of("INTEGER"),List.of(), null);
+        var essay = new QuestionBlock("o", "O", QuestionType.ESSAY, 1, null, null,
                 null, null, null, null, false, null, List.of(), null,
-                true, false, List.of(), List.of(), null, List.of(), true, List.of(), null);
-        var section = new ExamSection("s", "EN", 1, null, null, matrix, null, List.of(block, omitted));
+                true, false, List.of(), List.of(), null, List.of(),List.of(), null);
+        var section = new ExamSection("s", "EN", 2, null, null, matrix, null, List.of(block, essay));
         var part = new ExamPart("p", 1, "Part", null, null, null, null, null, null, List.of(section), List.of());
         var input = new SolverInputBuilder(catalog, source, SolverLimits.defaults())
                 .build(UUID.randomUUID(), new ExamStructureDocument(List.of(part)));
         var result = ((SolvePart.Fixed) input.parts().getFirst()).sections().getFirst();
-        assertThat(result.groups()).extracting(GroupQuota::groupId).containsExactly("b");
+        assertThat(result.groups()).extracting(GroupQuota::groupId).containsExactly("b", "o");
         var quota = (MatrixQuota.Separate) result.subjectQuota().matrix();
         assertThat(quota.grades()).isEmpty();
-        assertThat(quota.difficulties()).containsExactly(new DimensionQuota("NB", 1));
+        assertThat(quota.difficulties()).containsExactly(new DimensionQuota("NB", 2));
         input.candidates().candidatesFor(result.groups().getFirst());
         var filter = ArgumentCaptor.forClass(QuestionSourcePort.Filter.class);
         verify(source).findCandidates(filter.capture(), eq(20001));
@@ -180,8 +180,16 @@ class SolverInputBuilderTest {
         UUID id = UUID.randomUUID();
         var unit = new QuestionSourcePort.Unit(id, null, QuestionType.SHORT_ANSWER, null, "NB",
                 List.of(), List.of(), BigDecimal.ONE);
-        when(source.findCandidates(any(), eq(20001))).thenReturn(List.of(
-                new QuestionSourcePort.Candidate(id, 1, null, List.of(unit), null)));
+        UUID essayId = UUID.randomUUID();
+        var essayUnit = new QuestionSourcePort.Unit(essayId, null, QuestionType.ESSAY, null, "NB",
+                List.of(), List.of(), BigDecimal.ONE);
+        when(source.findCandidates(any(), eq(20001))).thenAnswer(inv -> {
+            QuestionSourcePort.Filter f = inv.getArgument(0);
+            if (f.questionType() == QuestionType.ESSAY) {
+                return List.of(new QuestionSourcePort.Candidate(essayId, 1, null, List.of(essayUnit), null));
+            }
+            return List.of(new QuestionSourcePort.Candidate(id, 1, null, List.of(unit), null));
+        });
         var solveInput = new SolverInputBuilder(catalog, source, SolverLimits.defaults())
                 .build(UUID.randomUUID(), new ExamStructureDocument(List.of(part)));
         var outcome = new PaperSolver().solveAll(solveInput.parts(), solveInput.candidates(), SolveMode.check());
@@ -210,7 +218,7 @@ class SolverInputBuilderTest {
                 .mapToObj(i -> new BlockSlot(i, new KnowledgeScope(List.of(slotNode), List.of("SLOT"), true), List.of("TAG" + i))).toList();
         var block = new QuestionBlock("literature", "Literature", QuestionType.QUESTION_SET, 10, 5, 2,
                 new KnowledgeScope(List.of(parentNode), List.of("PARENT")), matrix, QuestionType.SINGLE_CHOICE, null, false, null, List.of("PARENT"), null,
-                true, false, slots, List.of(), null, List.of(), false, List.of(), null);
+                true, false, slots, List.of(), null, List.of(),List.of(), null);
         var section = new ExamSection("s", "LIT", 10, null, null, null, null, List.of(block));
         var part = new ExamPart("p", 1, "Part", null, null, null, null, null, null, List.of(section), List.of());
         var input = new SolverInputBuilder(catalog, source, SolverLimits.defaults())
@@ -248,7 +256,7 @@ class SolverInputBuilderTest {
                 new ChildCondition(1, null, List.of()))) {
             var block = new QuestionBlock("set", "Set", QuestionType.QUESTION_SET, 1, 1, 1,
                     null, null, null, null, false, null, List.of(), null,
-                    true, false, List.of(), List.of(condition), null, List.of(), false, List.of(), null);
+                    true, false, List.of(), List.of(condition), null, List.of(),List.of(), null);
             var section = new ExamSection("s", "LIT", 1, null, null, null, null, List.of(block));
             var part = new ExamPart("p", 1, "Part", null, null, null, null, null, null, List.of(section), List.of());
             assertThatThrownBy(() -> builder.build(UUID.randomUUID(), new ExamStructureDocument(List.of(part))))
@@ -256,7 +264,7 @@ class SolverInputBuilderTest {
         }
         var block = new QuestionBlock("set", "Set", QuestionType.QUESTION_SET, 1, 1, 1,
                 null, null, null, null, false, null, List.of(), null,
-                true, false, List.of(), List.of(new ChildCondition(1, 1, List.of())), null, List.of(), false, List.of(), null);
+                true, false, List.of(), List.of(new ChildCondition(1, 1, List.of())), null, List.of(),List.of(), null);
         var section = new ExamSection("s", "LIT", 1, null, null, null, null, List.of(block));
         var part = new ExamPart("p", 1, "Part", null, null, null, null, null, null, List.of(section), List.of());
         var input = builder.build(UUID.randomUUID(), new ExamStructureDocument(List.of(part)));
@@ -277,7 +285,7 @@ class SolverInputBuilderTest {
         var block = new QuestionBlock("flex", "Flex", QuestionType.QUESTION_SET, 3, null, null,
                 null, null, null, null, false, null, List.of(), null,
                 true, false, List.of(), List.of(new ChildCondition(1, 1, List.of(UUID.randomUUID()))),
-                null, List.of(), false, List.of(), null);
+                null, List.of(),List.of(), null);
         var section = new ExamSection("s", "LIT", 3, null, null, null, null, List.of(block));
         var part = new ExamPart("p", 1, "Part", null, null, null, null, null, null, List.of(section), List.of());
         var input = new SolverInputBuilder(catalog, source, SolverLimits.defaults())
@@ -320,7 +328,7 @@ class SolverInputBuilderTest {
         var block = new QuestionBlock("flex", "Flex", QuestionType.QUESTION_SET, 3, null, null,
                 null, null, null, null, false, null, List.of(), null,
                 true, false, List.of(), List.of(new ChildCondition(1, 1, List.of(UUID.randomUUID()))),
-                null, List.of(), false, List.of(), null);
+                null, List.of(),List.of(), null);
         var section = new ExamSection("s", "LIT", 3, null, null, null, null, List.of(block));
         var part = new ExamPart("p", 1, "Part", null, null, null, null, null, null, List.of(section), List.of());
         var input = new SolverInputBuilder(catalog, source, SolverLimits.defaults())
@@ -377,10 +385,10 @@ class SolverInputBuilderTest {
         });
         var b46 = new QuestionBlock("q46", "46", QuestionType.SINGLE_CHOICE, 1, null, null,
                 null, null, null, null, false, null, List.of("PRONUNCIATION"), null,
-                true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         var b47 = new QuestionBlock("q47", "47", QuestionType.SINGLE_CHOICE, 1, null, null,
                 null, null, null, null, false, null, List.of("STRESS"), null,
-                true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         var section = new ExamSection("s", "EN", 2, null, null, null, null, List.of(b46, b47));
         var part = new ExamPart("p", 1, "Part", null, null, null, null, null, null, List.of(section), List.of());
         var input = new SolverInputBuilder(catalog, source, SolverLimits.defaults())
@@ -418,7 +426,7 @@ class SolverInputBuilderTest {
             String tag = i == 0 ? "A" : "B";
             var block = new QuestionBlock("b" + i, "B", QuestionType.SINGLE_CHOICE, 1, null, null,
                     null, null, null, null, false, null, List.of(tag), null,
-                    true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                    true, false, List.of(), List.of(), null, List.of(),List.of(), null);
             var section = new ExamSection("s" + i, "TOAN", 1, null, null, null, null, List.of(block));
             parts.add(new ExamPart("p" + i, i, "Part", null, 1, 1, 1, null, null,
                     List.of(section), List.of()));
@@ -473,7 +481,7 @@ class SolverInputBuilderTest {
                 QuotaBasis.QUESTION, QuotaEnforcement.REFERENCE, List.of(), List.of(), List.of());
         var block = new QuestionBlock("g", "G", QuestionType.SINGLE_CHOICE, 1, null, null,
                 null, null, null, null, false, null, List.of(), null,
-                true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         var section = new ExamSection("s", "TOAN", 1, null, null, null, null,
                 List.of(block), List.of(required, reference));
         var part = new ExamPart("p", 1, "P", null, 1, 1, 1, null, null, List.of(section), List.of());
@@ -504,7 +512,7 @@ class SolverInputBuilderTest {
                 call -> candidatesWithGrades(grades.get(), idToGrade));
         var block = new QuestionBlock("b", "B", QuestionType.SINGLE_CHOICE, 3, null, null,
                 null, null, null, null, false, null, List.of(), null,
-                true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         var section = new ExamSection("s", "TOAN", 3, null, null, null, null, List.of(block));
         var part = new ExamPart("p", 1, "Part", null, 1, 1, 1, null, null,
                 List.of(section), List.of());
@@ -546,7 +554,7 @@ class SolverInputBuilderTest {
                 call -> candidatesWithGrades(grades.get(), idToGrade));
         var block = new QuestionBlock("b", "B", QuestionType.SINGLE_CHOICE, 3, null, null,
                 null, null, null, null, false, null, List.of(), null,
-                true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         var section = new ExamSection("s", "TOAN", 3, null, null, null, null, List.of(block));
         var part = new ExamPart("p", 1, "Part", null, 1, 1, 1, null, null,
                 List.of(section), List.of());
@@ -588,7 +596,7 @@ class SolverInputBuilderTest {
                 call -> candidatesWithGrades(grades.get(), idToGrade));
         var block = new QuestionBlock("b", "B", QuestionType.SINGLE_CHOICE, 2, null, null,
                 null, null, null, null, false, null, List.of(), null,
-                true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         var section = new ExamSection("s", "TOAN", 2, null, null, null, null, List.of(block));
         var part = new ExamPart("p", 1, "Part", null, 2, 2, 2, null, null,
                 List.of(section), List.of());
@@ -661,7 +669,7 @@ class SolverInputBuilderTest {
                 new QuestionSourcePort.Candidate(setId, 1, setId, List.of(decimalChild, plainChild), null)));
         var block = new QuestionBlock("set", "Set", QuestionType.QUESTION_SET, null, 1, 2,
                 null, null, null, null, false, BigDecimal.ONE, List.of(), null,
-                true, false, List.of(), List.of(), null, List.of(), false, List.of(), null);
+                true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         var doc = singleSectionDocument("HOA", 2, null, null, null, List.of(block));
         var input = new SolverInputBuilder(catalog, source, SolverLimits.defaults())
                 .build(UUID.randomUUID(), doc);
@@ -1018,8 +1026,7 @@ class SolverInputBuilderTest {
                         new MatrixDimensionValue("C2", BigDecimal.valueOf(60))),
                 QuotaEnforcement.REFERENCE, QuotaEnforcement.REFERENCE, QuotaBasis.POINTS);
         var block = new QuestionBlock("b", "b", QuestionType.SINGLE_CHOICE, 9, null, null, null, reference, null,
-                null, false, BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
-                false, List.of(), null);
+                null, false, BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null);
         var builder = new SolverInputBuilder(catalog, source, SolverLimits.defaults());
 
         var withCount = builder.build(UUID.randomUUID(), null,
@@ -1069,13 +1076,11 @@ class SolverInputBuilderTest {
 
     private static QuestionBlock singleBlock(String id, QuestionType type, Integer count) {
         return new QuestionBlock(id, id, type, count, null, null, null, null, null, null, false,
-                BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
-                false, List.of(), null);
+                BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null);
     }
 
     private static QuestionBlock percentBlock(String id, QuestionType type, BigDecimal percent, BlockMatrix matrix) {
         return new QuestionBlock(id, id, type, null, null, null, null, matrix, null, null, false,
-                BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),
-                false, List.of(), null, percent, null, null, null, null);
+                BigDecimal.ONE, List.of(), null, true, false, List.of(), List.of(), null, List.of(),List.of(), null, percent, null, null, null, null);
     }
 }
