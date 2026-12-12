@@ -429,7 +429,7 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
                         Integer.class, orderId)).isZero();
             }
 
-            // So toàn bộ cây JSON GET /me/orders/{code} (trừ trường mới lines) với ảnh develop.
+            // So toàn bộ cây JSON GET /me/orders/{code} (trừ trường mới lines) với ảnh develop (trùng từng byte).
             ObjectNode actualExamDetail = (ObjectNode) mapper.readTree(
                     mockMvc.perform(get("/api/v1/me/orders/" + legacyExamCode).with(fixtures.asLearner(buyer)))
                             .andExpect(status().isOk())
@@ -437,6 +437,8 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
             assertThat(actualExamDetail.path("lines")).hasSize(1);
             actualExamDetail.remove("lines");
             assertThat(actualExamDetail).isEqualTo(expectedExamDetail);
+            assertThat(mapper.writeValueAsString(actualExamDetail))
+                    .isEqualTo(mapper.writeValueAsString(expectedExamDetail));
 
             ObjectNode actualBundleDetail = (ObjectNode) mapper.readTree(
                     mockMvc.perform(get("/api/v1/me/orders/" + legacyBundleOrderCode).with(fixtures.asLearner(buyer)))
@@ -445,6 +447,8 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
             assertThat(actualBundleDetail.path("lines")).hasSize(1);
             actualBundleDetail.remove("lines");
             assertThat(actualBundleDetail).isEqualTo(expectedBundleDetail);
+            assertThat(mapper.writeValueAsString(actualBundleDetail))
+                    .isEqualTo(mapper.writeValueAsString(expectedBundleDetail));
 
             // So toàn bộ cây JSON GET /me/orders (trừ trường mới lineCount trên mỗi phần tử).
             JsonNode actualList = mapper.readTree(
@@ -458,6 +462,8 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
                 ((ObjectNode) item).remove("lineCount");
             }
             assertThat(actualSummaryItems).isEqualTo(expectedSummaryItems);
+            assertThat(mapper.writeValueAsString(actualSummaryItems))
+                    .isEqualTo(mapper.writeValueAsString(expectedSummaryItems));
         } finally {
             jdbc.update("DELETE FROM commerce.order_history WHERE order_id IN (?, ?)",
                     legacyExamOrderId, legacyBundleOrderId);
@@ -490,7 +496,8 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
             UUID voucherId, String voucherCode, long voucherDiscountVnd, DiscountApplied discountApplied,
             long amountDueVnd, int attemptsGranted, Map<String, Object> benefits, PaymentMethod paymentMethod,
             OrderState state, Instant paidAt, Instant fulfilledAt, Instant createdAt, Instant updatedAt,
-            List<OrderItemView> items, List<OrderPaymentView> payments, List<OrderHistoryView> history) {
+            List<OrderItemView> items, List<OrderPaymentView> payments, List<OrderHistoryView> history)
+            throws Exception {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", id);
         map.put("code", code);
@@ -527,14 +534,15 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
         map.put("items", items);
         map.put("payments", payments);
         map.put("history", history);
-        return mapper.valueToTree(map);
+        return mapper.readTree(mapper.writeValueAsString(map));
     }
 
     private JsonNode buildDevelopSummaryJson(
             UUID id, String code, ProductType productType, UUID examId, UUID bundleId,
             String productCode, String productName, long listPriceVnd, long promotionDiscountVnd,
             long voucherDiscountVnd, DiscountApplied discountApplied, long amountDueVnd, int attemptsGranted,
-            PaymentMethod paymentMethod, OrderState state, Instant paidAt, Instant fulfilledAt, Instant createdAt) {
+            PaymentMethod paymentMethod, OrderState state, Instant paidAt, Instant fulfilledAt, Instant createdAt)
+            throws Exception {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", id);
         map.put("code", code);
@@ -555,7 +563,7 @@ class OrderLegacyFieldsIT extends AbstractIntegrationTest {
         map.put("paidAt", paidAt);
         map.put("fulfilledAt", fulfilledAt);
         map.put("createdAt", createdAt);
-        return mapper.valueToTree(map);
+        return mapper.readTree(mapper.writeValueAsString(map));
     }
 
     private static String shortToken() {
