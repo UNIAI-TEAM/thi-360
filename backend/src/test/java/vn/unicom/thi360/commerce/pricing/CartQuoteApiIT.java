@@ -758,10 +758,7 @@ class CartQuoteApiIT extends AbstractIntegrationTest {
         promotionIds.add(id);
         Promotion saved = promotionRepository.saveAndFlush(Promotion.auto(
                 id, name, null, discountType, discountValue, maxDiscountVnd, startsAt, endsAt, totalLimit,
-                scope, status, Instant.now(), null, null));
-        if (perUserLimit != null) {
-            jdbc.update("UPDATE commerce.promotion SET per_user_limit = ? WHERE id = ?", perUserLimit, id);
-        }
+                perUserLimit, scope, status, Instant.now(), null, null));
         return saved;
     }
 
@@ -783,12 +780,8 @@ class CartQuoteApiIT extends AbstractIntegrationTest {
         promotionIds.add(id);
         Promotion saved = promotionRepository.saveAndFlush(Promotion.voucher(
                 id, "Voucher " + code, null, code, discountType, discountValue, maxDiscountVnd,
-                startsAt, endsAt, totalLimit, perUserLimit, combinable, scope, audience, status,
-                Instant.now(), null, null));
-        if (minEligibleSubtotalVnd != null) {
-            jdbc.update("UPDATE commerce.promotion SET min_eligible_subtotal_vnd = ? WHERE id = ?",
-                    minEligibleSubtotalVnd, id);
-        }
+                minEligibleSubtotalVnd, startsAt, endsAt, totalLimit, perUserLimit, combinable, scope, audience,
+                status, Instant.now(), null, null));
         return saved;
     }
 

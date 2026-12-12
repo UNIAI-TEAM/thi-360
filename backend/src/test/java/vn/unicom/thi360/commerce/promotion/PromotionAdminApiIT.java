@@ -173,7 +173,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
         UUID endedUsedId = trackPromotion(Ids.newId());
         String endedCode = "EUS" + shortToken();
         promotionRepository.saveAndFlush(Promotion.voucher(
-                endedUsedId, "Ended Used Old", null, endedCode, DiscountType.AMOUNT, 10_000L, null,
+                endedUsedId, "Ended Used Old", null, endedCode, DiscountType.AMOUNT, 10_000L, null, null,
                 now.minus(3, ChronoUnit.DAYS), pastEnd, 5, null, false,
                 PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE, now, null, null));
         jdbc.update("UPDATE commerce.promotion SET used_count = 1 WHERE id = ?", endedUsedId);
@@ -440,7 +440,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
         UUID actor = trackActor();
         Instant now = Instant.now();
 
-        for (String extraField : List.of("code", "perUserLimit", "audience", "combinable")) {
+        for (String extraField : List.of("code", "audience", "combinable")) {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("kind", "AUTO");
             body.put("name", "Invalid Auto");
@@ -451,7 +451,6 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
             body.put("scope", "ALL");
             switch (extraField) {
                 case "code" -> body.put("code", "NOPE123");
-                case "perUserLimit" -> body.put("perUserLimit", 1);
                 case "audience" -> body.put("audience", "ALL");
                 case "combinable" -> body.put("combinable", true);
             }
@@ -506,13 +505,13 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
         UUID runningAutoId = trackPromotion(Ids.newId());
         promotionRepository.saveAndFlush(Promotion.auto(
                 runningAutoId, "Running Auto " + tag, null, DiscountType.AMOUNT, 20_000L, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(2, ChronoUnit.DAYS), null,
+                now.minus(1, ChronoUnit.HOURS), now.plus(2, ChronoUnit.DAYS), null, null,
                 PromotionScope.ALL, PromotionStatus.ACTIVE, now, actor, "promo.admin"));
 
         UUID upcomingVoucherId = trackPromotion(Ids.newId());
         String upcomingCode = "UPC" + tag;
         promotionRepository.saveAndFlush(Promotion.voucher(
-                upcomingVoucherId, "Upcoming Voucher " + tag, null, upcomingCode, DiscountType.PERCENT, 15, null,
+                upcomingVoucherId, "Upcoming Voucher " + tag, null, upcomingCode, DiscountType.PERCENT, 15, null, null,
                 now.plus(2, ChronoUnit.HOURS), now.plus(2, ChronoUnit.DAYS), 50, 2, false,
                 PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE, now, actor, "promo.admin"));
 
@@ -520,7 +519,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
         String endedCode = "END" + tag;
         promotionRepository.saveAndFlush(Promotion.voucher(
                 endedStoppedVoucherId, "Ended Stopped " + tag, null, endedCode, DiscountType.AMOUNT, 10_000L, null,
-                now.minus(2, ChronoUnit.DAYS), now.minus(1, ChronoUnit.HOURS), null, null, false,
+                null, now.minus(2, ChronoUnit.DAYS), now.minus(1, ChronoUnit.HOURS), null, null, false,
                 PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.STOPPED, now, actor, "promo.admin"));
 
         redemptionService.reserve(runningAutoId, learner, stubOrder(learner, "DH-" + tag), "DH-" + tag, 20_000L);
@@ -669,7 +668,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
         Instant now = Instant.now();
         promotionRepository.saveAndFlush(Promotion.auto(
                 promoId, "Preview 25%", null, DiscountType.PERCENT, 25, 40_000L,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null,
                 PromotionScope.ALL, PromotionStatus.ACTIVE, now, null, null));
 
         mockMvc.perform(post(BASE + "/price-preview")
@@ -685,7 +684,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
         // Combinable and non-combinable VOUCHER preview alongside active AUTO promo (R1-18)
         UUID stackVoucherId = trackPromotion(Ids.newId());
         promotionRepository.saveAndFlush(Promotion.voucher(
-                stackVoucherId, "Stack 10%", null, "PRVS" + shortToken(), DiscountType.PERCENT, 10, null,
+                stackVoucherId, "Stack 10%", null, "PRVS" + shortToken(), DiscountType.PERCENT, 10, null, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null, true,
                 PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE, now, null, null));
         mockMvc.perform(post(BASE + "/price-preview")
@@ -700,7 +699,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
 
         UUID betterVoucherId = trackPromotion(Ids.newId());
         promotionRepository.saveAndFlush(Promotion.voucher(
-                betterVoucherId, "Better 50k", null, "PRVB" + shortToken(), DiscountType.AMOUNT, 50_000L, null,
+                betterVoucherId, "Better 50k", null, "PRVB" + shortToken(), DiscountType.AMOUNT, 50_000L, null, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null, false,
                 PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE, now, null, null));
         mockMvc.perform(post(BASE + "/price-preview")
@@ -715,7 +714,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
 
         UUID worseVoucherId = trackPromotion(Ids.newId());
         promotionRepository.saveAndFlush(Promotion.voucher(
-                worseVoucherId, "Worse 10k", null, "PRVW" + shortToken(), DiscountType.AMOUNT, 10_000L, null,
+                worseVoucherId, "Worse 10k", null, "PRVW" + shortToken(), DiscountType.AMOUNT, 10_000L, null, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null, false,
                 PromotionScope.ALL, PromotionAudienceType.ALL, PromotionStatus.ACTIVE, now, null, null));
         mockMvc.perform(post(BASE + "/price-preview")
@@ -733,7 +732,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
         UUID outOfScopeId = trackPromotion(Ids.newId());
         promotionRepository.saveAndFlush(Promotion.auto(
                 outOfScopeId, "QDA Only", null, DiscountType.AMOUNT, 50_000L, null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null,
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS), null, null,
                 PromotionScope.EXAM_KIND, PromotionStatus.ACTIVE, now, null, null));
         jdbc.update("""
                 INSERT INTO commerce.promotion_scope_item (id, promotion_id, exam_item_id)
@@ -1043,6 +1042,233 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
                 .andExpect(jsonPath("$.code").value("PROMOTION_ENDED"));
     }
 
+    @Test
+    void minSubtotalValidation() throws Exception {
+        UUID actor = trackActor();
+        Instant now = Instant.now();
+
+        String autoName = "Auto With MinSubtotal " + shortToken();
+        Map<String, Object> autoBody = new LinkedHashMap<>();
+        autoBody.put("kind", "AUTO");
+        autoBody.put("name", autoName);
+        autoBody.put("discountType", "AMOUNT");
+        autoBody.put("discountValue", 10_000L);
+        autoBody.put("minEligibleSubtotalVnd", 200_000L);
+        autoBody.put("startsAt", now.minus(1, ChronoUnit.HOURS).toString());
+        autoBody.put("endsAt", now.plus(2, ChronoUnit.DAYS).toString());
+        autoBody.put("scope", "ALL");
+
+        mockMvc.perform(post(BASE)
+                        .with(adminAs(actor))
+                        .header("Idempotency-Key", "k-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(autoBody)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("minEligibleSubtotalVnd"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED"));
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM commerce.promotion WHERE name = ?", Long.class, autoName)).isZero();
+
+        for (long invalidMin : List.of(999L, 0L, -1_000L)) {
+            String code = "MIN" + shortToken();
+            Map<String, Object> badVoucher = voucherPayload("Bad Min " + invalidMin, code, 20_000L);
+            badVoucher.put("minEligibleSubtotalVnd", invalidMin);
+            mockMvc.perform(post(BASE)
+                            .with(adminAs(actor))
+                            .header("Idempotency-Key", "k-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(mapper.writeValueAsString(badVoucher)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("minEligibleSubtotalVnd"))
+                    .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID"));
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM commerce.promotion WHERE code_normalized = ?",
+                    Long.class, code.toLowerCase())).isZero();
+        }
+
+        String validCode = "MOK" + shortToken();
+        Map<String, Object> boundaryVoucher = voucherPayload("Min Boundary " + validCode, validCode, 20_000L);
+        boundaryVoucher.put("minEligibleSubtotalVnd", 1_000L);
+        JsonNode created = createPromo(boundaryVoucher, "k-" + UUID.randomUUID(), adminAs(actor));
+        UUID voucherId = UUID.fromString(created.path("id").asText());
+        assertThat(created.path("minEligibleSubtotalVnd").asLong()).isEqualTo(1_000L);
+
+        mockMvc.perform(get(BASE + "/" + voucherId).with(adminAs(actor)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minEligibleSubtotalVnd").value(1_000L));
+        mockMvc.perform(get(BASE).param("q", validCode).with(adminAs(actor)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].minEligibleSubtotalVnd").value(1_000L));
+
+        patchJson(voucherId, Map.of(
+                        "expectedRevision", created.path("revision").asLong(),
+                        "minEligibleSubtotalVnd", 999L), adminAs(actor))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("minEligibleSubtotalVnd"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID"));
+
+        patchJson(voucherId, Map.of(
+                        "expectedRevision", created.path("revision").asLong(),
+                        "clearMinEligibleSubtotalVnd", true,
+                        "minEligibleSubtotalVnd", 200_000L), adminAs(actor))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("minEligibleSubtotalVnd"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID"));
+
+        autoBody.remove("minEligibleSubtotalVnd");
+        JsonNode validAuto = createPromo(autoBody, "k-" + UUID.randomUUID(), adminAs(actor));
+        patchJson(UUID.fromString(validAuto.path("id").asText()), Map.of(
+                        "expectedRevision", validAuto.path("revision").asLong(),
+                        "minEligibleSubtotalVnd", 10_000L), adminAs(actor))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("minEligibleSubtotalVnd"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED"));
+    }
+
+    @Test
+    void inUseLocksNewFields() throws Exception {
+        UUID actor = trackActor();
+        Instant now = Instant.now();
+
+        Map<String, Object> voucherBody = voucherPayload("InUse MinSubtotal", "IUM" + shortToken(), 20_000L);
+        voucherBody.put("minEligibleSubtotalVnd", 200_000L);
+        voucherBody.put("perUserLimit", 2);
+        JsonNode createdVoucher = createPromo(voucherBody, "k-" + UUID.randomUUID(), adminAs(actor));
+        UUID voucherId = UUID.fromString(createdVoucher.path("id").asText());
+        long vRev1 = createdVoucher.path("revision").asLong();
+
+        JsonNode vPatched = mapper.readTree(patchJson(voucherId, Map.of(
+                        "expectedRevision", vRev1,
+                        "minEligibleSubtotalVnd", 250_000L,
+                        "perUserLimit", 3), adminAs(actor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minEligibleSubtotalVnd").value(250_000L))
+                .andExpect(jsonPath("$.perUserLimit").value(3))
+                .andReturn().getResponse().getContentAsString());
+        long vRev2 = vPatched.path("revision").asLong();
+        assertThat(vRev2).isGreaterThan(vRev1);
+
+        Map<String, Object> autoBody = new LinkedHashMap<>();
+        autoBody.put("kind", "AUTO");
+        autoBody.put("name", "InUse Auto Limit " + shortToken());
+        autoBody.put("discountType", "AMOUNT");
+        autoBody.put("discountValue", 15_000L);
+        autoBody.put("startsAt", now.minus(1, ChronoUnit.HOURS).toString());
+        autoBody.put("endsAt", now.plus(2, ChronoUnit.DAYS).toString());
+        autoBody.put("perUserLimit", 1);
+        autoBody.put("scope", "ALL");
+        JsonNode createdAuto = createPromo(autoBody, "k-" + UUID.randomUUID(), adminAs(actor));
+        UUID autoId = UUID.fromString(createdAuto.path("id").asText());
+        long aRev1 = createdAuto.path("revision").asLong();
+
+        JsonNode aPatched = mapper.readTree(patchJson(autoId, Map.of(
+                        "expectedRevision", aRev1,
+                        "perUserLimit", 2), adminAs(actor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.perUserLimit").value(2))
+                .andReturn().getResponse().getContentAsString());
+        long aRev2 = aPatched.path("revision").asLong();
+        assertThat(aRev2).isGreaterThan(aRev1);
+
+        UUID buyer = UUID.randomUUID();
+        redemptionService.reserve(voucherId, buyer, stubOrder(buyer), 20_000L);
+        redemptionService.reserve(autoId, buyer, stubOrder(buyer), 15_000L);
+
+        for (Map<String, Object> lockedVoucherPatch : List.of(
+                Map.<String, Object>of("expectedRevision", vRev2, "minEligibleSubtotalVnd", 300_000L),
+                Map.<String, Object>of("expectedRevision", vRev2, "clearMinEligibleSubtotalVnd", true),
+                Map.<String, Object>of("expectedRevision", vRev2, "perUserLimit", 5),
+                Map.<String, Object>of("expectedRevision", vRev2, "clearPerUserLimit", true))) {
+            patchJson(voucherId, lockedVoucherPatch, adminAs(actor))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("PROMOTION_IN_USE"));
+            assertThat(reloadRevision(voucherId)).isEqualTo(vRev2);
+        }
+        assertThat(((Number) promotionRow(voucherId).get("min_eligible_subtotal_vnd")).longValue()).isEqualTo(250_000L);
+        assertThat(promotionRow(voucherId).get("per_user_limit")).isEqualTo(3);
+
+        for (Map<String, Object> lockedAutoPatch : List.of(
+                Map.<String, Object>of("expectedRevision", aRev2, "perUserLimit", 4),
+                Map.<String, Object>of("expectedRevision", aRev2, "clearPerUserLimit", true))) {
+            patchJson(autoId, lockedAutoPatch, adminAs(actor))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("PROMOTION_IN_USE"));
+            assertThat(reloadRevision(autoId)).isEqualTo(aRev2);
+        }
+        assertThat(promotionRow(autoId).get("per_user_limit")).isEqualTo(2);
+
+        Promotion nullMinVoucher = saveVoucher(10, null);
+        redemptionService.reserve(nullMinVoucher.getId(), buyer, stubOrder(buyer), 20_000L);
+        long nullMinRev = reloadRevision(nullMinVoucher.getId());
+        patchJson(nullMinVoucher.getId(), Map.of(
+                        "expectedRevision", nullMinRev,
+                        "minEligibleSubtotalVnd", 100_000L), adminAs(actor))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROMOTION_IN_USE"));
+        assertThat(reloadRevision(nullMinVoucher.getId())).isEqualTo(nullMinRev);
+        assertThat(promotionRow(nullMinVoucher.getId()).get("min_eligible_subtotal_vnd")).isNull();
+    }
+
+    @Test
+    void autoPerUserLimit() throws Exception {
+        UUID actor = trackActor();
+        Instant now = Instant.now();
+
+        Map<String, Object> validAuto = new LinkedHashMap<>();
+        validAuto.put("kind", "AUTO");
+        validAuto.put("name", "Deal Gioi Han 1 " + shortToken());
+        validAuto.put("discountType", "PERCENT");
+        validAuto.put("discountValue", 100);
+        validAuto.put("startsAt", now.minus(1, ChronoUnit.HOURS).toString());
+        validAuto.put("endsAt", now.plus(2, ChronoUnit.DAYS).toString());
+        validAuto.put("perUserLimit", 1);
+        validAuto.put("scope", "ALL");
+
+        JsonNode created = createPromo(validAuto, "k-" + UUID.randomUUID(), adminAs(actor));
+        UUID promoId = UUID.fromString(created.path("id").asText());
+        long rev1 = created.path("revision").asLong();
+        assertThat(created.path("perUserLimit").asInt()).isEqualTo(1);
+
+        mockMvc.perform(get(BASE + "/" + promoId).with(adminAs(actor)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.perUserLimit").value(1));
+        assertThat(promotionRow(promoId).get("per_user_limit")).isEqualTo(1);
+
+        for (int badLimit : List.of(0, -1)) {
+            String name = "Bad Auto Limit " + badLimit + " " + shortToken();
+            Map<String, Object> invalidAuto = new LinkedHashMap<>(validAuto);
+            invalidAuto.put("name", name);
+            invalidAuto.put("perUserLimit", badLimit);
+            mockMvc.perform(post(BASE)
+                            .with(adminAs(actor))
+                            .header("Idempotency-Key", "k-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(mapper.writeValueAsString(invalidAuto)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("perUserLimit"))
+                    .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID"));
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM commerce.promotion WHERE name = ?", Long.class, name)).isZero();
+        }
+
+        patchJson(promoId, Map.of("expectedRevision", rev1, "perUserLimit", 0), adminAs(actor))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("perUserLimit"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID"));
+
+        JsonNode cleared = mapper.readTree(patchJson(promoId, Map.of(
+                        "expectedRevision", rev1,
+                        "clearPerUserLimit", true), adminAs(actor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.perUserLimit").isEmpty())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(cleared.path("revision").asLong()).isGreaterThan(rev1);
+        assertThat(promotionRow(promoId).get("per_user_limit")).isNull();
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private int postCreateStatus(UUID actor, String code) throws Exception {
@@ -1098,7 +1324,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
         UUID id = trackPromotion(Ids.newId());
         String code = "VCH" + shortToken();
         return promotionRepository.saveAndFlush(Promotion.voucher(
-                id, "Voucher " + code, "Test voucher", code, DiscountType.AMOUNT, 20_000L, null,
+                id, "Voucher " + code, "Test voucher", code, DiscountType.AMOUNT, 20_000L, null, null,
                 now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.DAYS),
                 totalLimit, perUserLimit, false, PromotionScope.ALL, PromotionAudienceType.ALL,
                 PromotionStatus.ACTIVE, now, null, null));
@@ -1109,7 +1335,7 @@ class PromotionAdminApiIT extends PromotionIntegrationTest {
         UUID id = trackPromotion(Ids.newId());
         String code = "END" + shortToken();
         return promotionRepository.saveAndFlush(Promotion.voucher(
-                id, "Ended Stopped", null, code, DiscountType.AMOUNT, 10_000L, null,
+                id, "Ended Stopped", null, code, DiscountType.AMOUNT, 10_000L, null, null,
                 now.minus(3, ChronoUnit.DAYS), now.minus(1, ChronoUnit.HOURS),
                 null, null, false, PromotionScope.ALL, PromotionAudienceType.ALL,
                 PromotionStatus.STOPPED, now, null, null));

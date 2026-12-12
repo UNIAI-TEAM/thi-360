@@ -293,7 +293,7 @@ public class CommerceTestFixtures {
         String code = prefix + shortToken();
         promotionIds.add(id);
         return promotionRepository.saveAndFlush(Promotion.voucher(
-                id, "Voucher " + code, null, code, discountType, discountValue, maxDiscountVnd,
+                id, "Voucher " + code, null, code, discountType, discountValue, maxDiscountVnd, null,
                 startsAt, endsAt, totalLimit, perUserLimit, combinable, scope, audience,
                 PromotionStatus.ACTIVE, Instant.now(), null, null));
     }
@@ -305,7 +305,7 @@ public class CommerceTestFixtures {
         promotionIds.add(id);
         return promotionRepository.saveAndFlush(Promotion.auto(
                 id, name, null, discountType, discountValue, maxDiscountVnd,
-                startsAt, endsAt, totalLimit, scope, PromotionStatus.ACTIVE, Instant.now(), null, null));
+                startsAt, endsAt, totalLimit, null, scope, PromotionStatus.ACTIVE, Instant.now(), null, null));
     }
 
     public StubOrder insertOrder(LearnerAccount buyer, OrderSnapshot snapshot) {
