@@ -141,5 +141,6 @@
       "totalCount" : 18,
       "correctRate" : 16.67
     } ]
-  } ]
+  } ],
+  "essayAiPending" : false
 }
