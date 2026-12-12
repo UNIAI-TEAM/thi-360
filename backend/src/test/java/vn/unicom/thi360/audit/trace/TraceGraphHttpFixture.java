@@ -165,7 +165,12 @@ VALUES (?,?,'P3','Fixture',2,60,1,1,'AWAITING_CHOICE',1,now())
                         grant,
                         Map.of("orderId", order, "sourcePaymentId", principal));
         attemptEvent = event(AuditEvent.Operation.ATTEMPT_FAULT_MARKED, attempt, id(), Map.of());
-        outbox.relayBatch(100);
+        drainOutbox();
+    }
+
+    void drainOutbox() {
+        while (outbox.relayBatch(500) > 0) {
+        }
     }
 
     @AfterEach
