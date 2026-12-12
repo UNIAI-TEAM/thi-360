@@ -302,7 +302,11 @@ test.describe("Ma trận hiển thị 8 ô cho màn chuẩn bị & làm bài (AC
         const { context, page } = await openCell(cell, choicesPrepareCookies);
         try {
           await page.goto(`${WEB_URL}/prepare/${encodeURIComponent(bcaEntitlementId)}`);
-          await expect(page.getByRole("heading", { name: "Lựa chọn sẽ gặp trong bài" })).toBeVisible({ timeout: 20_000 });
+          await expect(
+            page.getByRole("heading", {
+              name: cell.lang === "en" ? "Choices during the exam" : "Lựa chọn sẽ gặp trong bài",
+            }),
+          ).toBeVisible({ timeout: 20_000 });
           await expectMatrixClean(page, "prepare-choices", cell);
         } finally {
           await context.close();
