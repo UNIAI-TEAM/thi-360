@@ -80,7 +80,12 @@ final class ContractFixturesTests: XCTestCase {
         Operations.requestAttemptItemAiExplanation.id,
         Operations.getPracticeAnalysis.id,
         Operations.getCommentary.id,
-        Operations.requestCommentary.id
+        Operations.requestCommentary.id,
+        Operations.submitAttemptAppeal.id,
+        Operations.listMyNotifications.id,
+        Operations.markAllMyNotificationsRead.id,
+        Operations.getMyUnreadNotificationCount.id,
+        Operations.markMyNotificationRead.id
     ]
 
     private static let requiredPhase1Paths: Set<String> = [
