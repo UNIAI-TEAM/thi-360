@@ -53,7 +53,8 @@ public class PurchaseGrantClocks {
             FROM commerce.purchase_order o
             LEFT JOIN commerce.purchase_grant_clock c ON c.order_id=o.id
             LEFT JOIN commerce.purchase_order_item i ON i.order_id=o.id
-            LEFT JOIN commerce.entitlement_grant g ON g.order_id=o.id AND g.exam_id=i.exam_id AND g.kind='PURCHASE'
+            LEFT JOIN commerce.entitlement_grant g ON g.order_id=o.id AND g.exam_id=i.exam_id
+                AND g.order_line_id IS NOT DISTINCT FROM i.order_line_id AND g.kind='PURCHASE'
                 AND EXISTS (SELECT FROM commerce.entitlement e WHERE e.id=g.entitlement_id AND e.user_id=o.user_id)
             WHERE o.id=? AND o.user_id=?
             GROUP BY o.id,c.order_id

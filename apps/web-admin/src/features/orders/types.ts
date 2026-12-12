@@ -3,6 +3,14 @@ import type { components } from "@thi360/api-client";
 export type AdminOrderListResponse = components["schemas"]["AdminOrderListResponse"];
 export type AdminOrderSummary = components["schemas"]["AdminOrderSummary"];
 export type AdminOrderDetailResponse = components["schemas"]["AdminOrderDetailResponse"];
+export type AdminOrderLineView = components["schemas"]["AdminOrderLineView"];
+export type AdminOrderUnitView = components["schemas"]["AdminOrderUnitView"];
+export type UnitGroupView = components["schemas"]["UnitGroupView"];
+export type LineReturnQuote = components["schemas"]["LineReturnQuote"];
+export type LineReturnView = components["schemas"]["LineReturnView"];
+export type LineReturnState = LineReturnView["state"];
+export type CreateLineReturnRequest = components["schemas"]["CreateLineReturnRequest"];
+export type LineReturnActionRequest = components["schemas"]["LineReturnActionRequest"];
 export type OrderAttentionSummary = components["schemas"]["OrderAttentionSummary"];
 export type LatestReconciliationReportResponse =
   components["schemas"]["LatestReconciliationReportResponse"];
@@ -61,4 +69,11 @@ export interface ExamSelectOption {
   id: string;
   code: string;
   name: string;
+}
+
+export interface ProductSelectOption {
+  id: string;
+  code: string;
+  name: string;
+  productType: "EXAM" | "BUNDLE";
 }

@@ -4,12 +4,14 @@ import { createBrowserApiClient } from "@/lib/api/client";
 
 import { toPromotionApiError } from "./errors";
 import type {
+  BundlePickerOption,
+  CartQuote,
   ClassPickerOption,
   CreatePromotionRequest,
   ExamKindOption,
   ExamPickerOption,
   PageResponsePromotionSummary,
-  PriceQuote,
+  PromotionCartPreviewLine,
   PromotionDetail,
   PromotionDetailQueryParams,
   PromotionsListQueryParams,
@@ -162,14 +164,14 @@ export async function getSuggestedPromotionCode(signal?: AbortSignal): Promise<s
   return data.code;
 }
 
-export async function previewPromotionPrice(
+export async function previewPromotionCart(
   promotionId: string,
-  examId: string,
+  lines: readonly PromotionCartPreviewLine[],
   signal?: AbortSignal,
-): Promise<PriceQuote> {
+): Promise<CartQuote> {
   const client = createBrowserApiClient();
-  const { data, error, response } = await client.POST("/api/v1/admin/promotions/price-preview", {
-    body: { promotionId, examId },
+  const { data, error, response } = await client.POST("/api/v1/admin/promotions/cart-preview", {
+    body: { promotionId, lines: [...lines] },
     signal,
   });
   if (error || !data) {
@@ -203,6 +205,34 @@ export async function searchPublishedExams(
   const client = createBrowserApiClient();
   const trimmed = q.trim();
   const { data, error, response } = await client.GET("/api/v1/admin/exams", {
+    params: {
+      query: {
+        status: "PUBLISHED",
+        page: 0,
+        size,
+        ...(trimmed ? { q: trimmed } : {}),
+      },
+    },
+    signal,
+  });
+  if (error || !data) {
+    throw toPromotionApiError(response.status, error);
+  }
+  return data.items.map((item) => ({
+    id: item.id,
+    code: item.code,
+    name: item.name,
+  }));
+}
+
+export async function searchPublishedBundles(
+  q: string,
+  signal?: AbortSignal,
+  size = 20,
+): Promise<BundlePickerOption[]> {
+  const client = createBrowserApiClient();
+  const trimmed = q.trim();
+  const { data, error, response } = await client.GET("/api/v1/admin/bundles", {
     params: {
       query: {
         status: "PUBLISHED",

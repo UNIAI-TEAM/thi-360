@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.commerce.fulfillment.application.FulfillmentService;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.commerce.spi.CompensationResult;
 import vn.unicom.thi360.commerce.spi.EntitlementPort;
 import vn.unicom.thi360.identity.spi.Permissions;
@@ -429,11 +430,8 @@ class LegacyCommerceShapeIT extends AbstractIntegrationTest {
                         .with(asStudentPrincipal())
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "code", EXAM_CODE,
-                                "expectedAccountId", STUDENT_ID,
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 0))))
+                        .content(OrderRequestBodies.toJson(objectMapper, OrderRequestBodies.plainSingle(
+                                EXAM_CODE, 1, 0L, STUDENT_ID))))
                 .andReturn();
         assertThat(examOrderRes.getResponse().getStatus()).isEqualTo(201);
         JsonNode examOrderJson = objectMapper.readTree(examOrderRes.getResponse().getContentAsString()).path("order");
@@ -454,11 +452,8 @@ class LegacyCommerceShapeIT extends AbstractIntegrationTest {
                         .with(asStudentPrincipal())
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "code", BUNDLE_CODE,
-                                "expectedAccountId", STUDENT_ID,
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 0))))
+                        .content(OrderRequestBodies.toJson(objectMapper, OrderRequestBodies.plainSingle(
+                                BUNDLE_CODE, 1, 0L, STUDENT_ID))))
                 .andReturn();
         assertThat(bundleOrderRes.getResponse().getStatus()).isEqualTo(201);
         JsonNode bundleOrderJson = objectMapper.readTree(bundleOrderRes.getResponse().getContentAsString()).path("order");

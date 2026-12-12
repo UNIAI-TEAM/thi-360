@@ -27,6 +27,7 @@ import vn.unicom.thi360.commerce.order.domain.PaymentMethod;
 import vn.unicom.thi360.commerce.order.domain.PurchaseOrder;
 import vn.unicom.thi360.commerce.order.infrastructure.OrderHistoryRepository;
 import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderItemRepository;
+import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderLineRepository;
 import vn.unicom.thi360.commerce.order.infrastructure.PurchaseOrderRepository;
 
 /** Đơn đã thu nhưng khoản thu chưa đối soát xong: không cấp quyền và phải vào hàng chờ admin. */
@@ -39,7 +40,7 @@ class FulfillmentUnreconciledPaymentTest {
     private final RefundProgressStub refunds = new RefundProgressStub();
     private final AuditRecorder audit = mock(AuditRecorder.class);
     private final FulfillmentService service = new FulfillmentService(orders,
-            mock(PurchaseOrderItemRepository.class), history, grants,
+            mock(PurchaseOrderLineRepository.class), mock(PurchaseOrderItemRepository.class), history, grants,
             mock(vn.unicom.thi360.commerce.promotion.application.PromotionRedemptionService.class), refunds,
             userId -> false, mock(vn.unicom.thi360.identity.spi.UserDirectory.class),
             mock(vn.unicom.thi360.shared.mail.MailQueue.class), audit,

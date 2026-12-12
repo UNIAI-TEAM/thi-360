@@ -135,7 +135,99 @@ interface ExamListResponse {
   totalPages?: number;
 }
 
-/** Wait until the admin exam list exposes every fixture exam in its expected published state. */
+interface StorefrontProductListResponse {
+  items: Array<{ code: string }>;
+  totalPages?: number;
+}
+
+const STOREFRONT_PAGE_SIZE = 48;
+
+async function unresolvedAdminExams(
+  request: APIRequestContext,
+  adminUrl: string,
+  expected: Map<string, string>,
+): Promise<{ unresolved: string[]; apiError?: string }> {
+  const found = new Map<string, string>();
+  let page = 0;
+  let totalPages = 1;
+  while (page < totalPages) {
+    const params = new URLSearchParams({ page: String(page), size: "100" });
+    const response = await request.get(`${adminUrl}/api/v1/admin/exams?${params}`);
+    if (!response.ok()) {
+      return {
+        unresolved: [],
+        apiError: `GET /api/v1/admin/exams: ${response.status()} ${await response.text()}`,
+      };
+    }
+    const result = (await response.json()) as ExamListResponse;
+    for (const exam of result.items) found.set(exam.code, exam.status);
+    totalPages = result.totalPages ?? 1;
+    page += 1;
+  }
+  const unresolved = [...expected]
+    .filter(([code, status]) => found.get(code) !== status)
+    .map(
+      ([code, status]) =>
+        `${code} (${found.has(code) ? `status ${found.get(code)}, expected ${status}` : "missing"})`,
+    );
+  return { unresolved };
+}
+
+async function unresolvedStorefrontProducts(
+  request: APIRequestContext,
+  apiUrl: string,
+  expectedOnSale: string[],
+  expectedDiscontinued: string[],
+  expectedNotOnSale: string[],
+): Promise<{ unresolved: string[]; apiError?: string }> {
+  const onSale = new Set<string>();
+  let page = 0;
+  let totalPages = 1;
+  while (page < totalPages) {
+    const params = new URLSearchParams({ page: String(page), size: String(STOREFRONT_PAGE_SIZE) });
+    const response = await request.get(`${apiUrl}/api/v1/public/storefront/products?${params}`);
+    if (!response.ok()) {
+      return {
+        unresolved: [],
+        apiError: `GET /api/v1/public/storefront/products: ${response.status()} ${await response.text()}`,
+      };
+    }
+    const result = (await response.json()) as StorefrontProductListResponse;
+    for (const item of result.items) onSale.add(item.code);
+    totalPages = result.totalPages ?? 1;
+    page += 1;
+  }
+
+  const unresolved: string[] = [];
+  for (const code of expectedOnSale) {
+    if (!onSale.has(code)) {
+      unresolved.push(`${code} (storefront missing, expected ON_SALE)`);
+    }
+  }
+  for (const code of expectedDiscontinued) {
+    if (onSale.has(code)) {
+      unresolved.push(`${code} (storefront ON_SALE, expected DISCONTINUED)`);
+      continue;
+    }
+    const detail = await request.get(`${apiUrl}/api/v1/public/storefront/products/${encodeURIComponent(code)}`);
+    if (detail.status() !== 410) {
+      unresolved.push(`${code} (storefront detail HTTP ${detail.status()}, expected 410 DISCONTINUED)`);
+    }
+  }
+  for (const code of expectedNotOnSale) {
+    if (onSale.has(code)) {
+      unresolved.push(`${code} (storefront ON_SALE, expected unavailable)`);
+      continue;
+    }
+    const detail = await request.get(`${apiUrl}/api/v1/public/storefront/products/${encodeURIComponent(code)}`);
+    if (detail.status() !== 404 && detail.status() !== 410) {
+      unresolved.push(`${code} (storefront detail HTTP ${detail.status()}, expected 404 or 410)`);
+    }
+  }
+  return { unresolved };
+}
+
+/** Wait until admin exams and the public storefront projection match the fixed fixture set. */
 export async function waitForPublishedExamSet(
   request: APIRequestContext,
   options: WaitForPublishedExamSetOptions = {},
@@ -143,51 +235,73 @@ export async function waitForPublishedExamSet(
   const timeoutMs = options.timeoutMs ?? 240_000;
   const pollIntervalMs = options.pollIntervalMs ?? 1_000;
   const set = publishedExamSet();
-  const expected = new Map<string, string>(
+  const expectedAdmin = new Map<string, string>(
     set.exams.map(
       (exam) => [exam.code, exam.code === set.discontinuedExam ? "DISCONTINUED" : "PUBLISHED"] as const,
     ),
   );
+  const expectedOnSale = set.exams
+    .filter((exam) => exam.code !== set.discontinuedExam)
+    .map((exam) => exam.productCode);
+  const discontinued = set.exams.find((exam) => exam.code === set.discontinuedExam);
+  const expectedDiscontinued = discontinued ? [discontinued.productCode] : [];
+  const expectedNotOnSale: string[] = [];
+  if (set.sp2eBundle) {
+    if (set.sp2eBundle.examCodes.includes(set.discontinuedExam)) {
+      expectedNotOnSale.push(set.sp2eBundle.code);
+    } else {
+      expectedOnSale.push(set.sp2eBundle.code);
+    }
+  }
+
   const adminUrl = (process.env.THI360_ADMIN_URL ?? "http://localhost:3001").replace(/\/+$/, "");
+  const apiUrl = (process.env.THI360_API_URL ?? "http://localhost:8080").replace(/\/+$/, "");
   const deadline = Date.now() + timeoutMs;
+  let adminReady = false;
+  let lastStage = "admin exams";
+  let lastUnresolved: string[] = [];
   let lastApiError: string | undefined;
 
   while (true) {
-    const found = new Map<string, string>();
     lastApiError = undefined;
     try {
-      let page = 0;
-      let totalPages = 1;
-      while (page < totalPages) {
-        const params = new URLSearchParams({ page: String(page), size: "100" });
-        const response = await request.get(`${adminUrl}/api/v1/admin/exams?${params}`);
-        if (!response.ok()) {
-          lastApiError = `${response.status()} ${await response.text()}`;
-          break;
+      if (!adminReady) {
+        lastStage = "admin exams";
+        const adminCheck = await unresolvedAdminExams(request, adminUrl, expectedAdmin);
+        if (adminCheck.apiError) {
+          lastApiError = adminCheck.apiError;
+        } else if (adminCheck.unresolved.length === 0) {
+          adminReady = true;
+          lastUnresolved = [];
+        } else {
+          lastUnresolved = adminCheck.unresolved;
         }
-        const result = (await response.json()) as ExamListResponse;
-        for (const exam of result.items) found.set(exam.code, exam.status);
-        totalPages = result.totalPages ?? 1;
-        page += 1;
       }
-      if (!lastApiError) {
-        const unresolved = [...expected].filter(([code, status]) => found.get(code) !== status);
-        if (unresolved.length === 0) return;
-        if (Date.now() >= deadline) {
-          const details = unresolved.map(([code, status]) => `${code} (${found.has(code) ? `status ${found.get(code)}, expected ${status}` : "missing"})`);
-          throw new Error(`Timed out waiting for published exam set; missing or unpublished codes: ${details.join(", ")}`);
+      if (adminReady) {
+        lastStage = "storefront projection";
+        const storefrontCheck = await unresolvedStorefrontProducts(
+          request,
+          apiUrl,
+          expectedOnSale,
+          expectedDiscontinued,
+          expectedNotOnSale,
+        );
+        if (storefrontCheck.apiError) {
+          lastApiError = storefrontCheck.apiError;
+        } else if (storefrontCheck.unresolved.length === 0) {
+          return;
+        } else {
+          lastUnresolved = storefrontCheck.unresolved;
         }
       }
     } catch (error) {
-      if (error instanceof Error && error.message.startsWith("Timed out waiting for published exam set;")) throw error;
       lastApiError = error instanceof Error ? error.message : String(error);
     }
 
     if (Date.now() >= deadline) {
-      const unresolved = [...expected].filter(([code, status]) => found.get(code) !== status);
-      const details = unresolved.map(([code, status]) => `${code} (${found.has(code) ? `status ${found.get(code)}, expected ${status}` : "missing"})`);
+      const details = lastUnresolved.length > 0 ? `: ${lastUnresolved.join(", ")}` : "";
       const apiError = lastApiError ? ` Last API error: ${lastApiError}.` : "";
-      throw new Error(`Timed out waiting for published exam set; missing or unpublished codes: ${details.join(", ")}.${apiError}`);
+      throw new Error(`Timed out waiting for published exam set (${lastStage})${details}.${apiError}`);
     }
     await delay(Math.min(pollIntervalMs, deadline - Date.now()));
   }

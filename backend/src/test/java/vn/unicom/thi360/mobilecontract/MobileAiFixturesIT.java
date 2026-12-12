@@ -162,10 +162,7 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
             jdbc.update("DELETE FROM commerce.entitlement WHERE id = ?", entId);
         }
         extraEntitlements.clear();
-        for (UUID orderId : extraOrders) {
-            jdbc.update("DELETE FROM commerce.purchase_order_item WHERE order_id = ?", orderId);
-            jdbc.update("DELETE FROM commerce.purchase_order WHERE id = ?", orderId);
-        }
+        CommerceTestFixtures.deleteStubOrders(jdbc, extraOrders);
         extraOrders.clear();
         if (commDb != null) {
             commDb.cleanup();
@@ -808,9 +805,10 @@ public class MobileAiFixturesIT extends AbstractIntegrationTest {
         String orderCode = "MOB-" + orderId.toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
         CommerceTestFixtures.insertMinimalStubOrder(jdbc, orderId, userId, examId, orderCode);
         extraOrders.add(orderId);
+        UUID orderLineId = CommerceTestFixtures.lineIdsOf(jdbc, orderId).getFirst();
         GrantOrderResult.Line line = grantService.grantForOrder(new GrantOrderCommand(
                 orderId, orderCode, userId,
-                List.of(new GrantLine(examId, 1, attempts, List.of(), Map.of()))))
+                List.of(new GrantLine(orderLineId, examId, 1, attempts, List.of(), Map.of()))))
                 .lines()
                 .getFirst();
         extraEntitlements.add(line.entitlementId());

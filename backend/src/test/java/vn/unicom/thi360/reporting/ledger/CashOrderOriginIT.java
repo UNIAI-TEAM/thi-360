@@ -17,6 +17,7 @@ import vn.unicom.thi360.AbstractIntegrationTest;
 import vn.unicom.thi360.catalog.spi.CatalogLookup;
 import vn.unicom.thi360.commerce.promotion.infrastructure.PromotionRepository;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.reporting.ledger.LedgerProjection.Channel;
 
 class CashOrderOriginIT extends AbstractIntegrationTest {
@@ -60,8 +61,7 @@ class CashOrderOriginIT extends AbstractIntegrationTest {
     }
 
     private byte[] request(String code, int version, UUID buyer) throws Exception {
-        return json.writeValueAsBytes(Map.of("code", code, "expectedVersionNo", version,
-                "expectedAccountId", buyer, "expectedAmountDue", 120000));
+        return json.writeValueAsBytes(OrderRequestBodies.plainSingle(code, version, 120000L, buyer));
     }
 
     private UUID create(RequestPostProcessor caller, UUID key, byte[] request) throws Exception {

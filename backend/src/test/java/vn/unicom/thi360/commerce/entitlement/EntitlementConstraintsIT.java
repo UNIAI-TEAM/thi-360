@@ -89,7 +89,7 @@ class EntitlementConstraintsIT extends EntitlementIntegrationTest {
 
         assertConstraint(
                 () -> insertPurchaseGrant(newId(), entitlementId, examId, orderId, 2),
-                "uq_entitlement_grant_order_exam");
+                "uq_entitlement_grant_line_exam");
 
         // The same order may still hold another exam (bundle, TM 16.3).
         UUID otherExam = newId();
@@ -167,14 +167,17 @@ class EntitlementConstraintsIT extends EntitlementIntegrationTest {
         String orderCode = "ORD-" + orderId.toString().replace("-", "").substring(0, 12).toUpperCase();
         CommerceTestFixtures.insertMinimalStubOrder(jdbc, orderId, newId(), examId, orderCode);
         createdStubOrderIds.add(orderId);
+        UUID lineId = jdbc.queryForObject(
+                "SELECT id FROM commerce.purchase_order_line WHERE order_id = ? ORDER BY position ASC LIMIT 1",
+                UUID.class, orderId);
         jdbc.update(
                 """
                 INSERT INTO commerce.entitlement_grant
-                    (id, entitlement_id, kind, order_id, order_code, exam_id, attempts, exam_version_no,
+                    (id, entitlement_id, kind, order_id, order_line_id, order_code, exam_id, attempts, exam_version_no,
                      granted_at, granted_by)
-                VALUES (?, ?, 'PURCHASE', ?, ?, ?, ?, 1, now(), 'SYSTEM')
+                VALUES (?, ?, 'PURCHASE', ?, ?, ?, ?, ?, 1, now(), 'SYSTEM')
                 """,
-                id, entitlementId, orderId, orderCode, examId, attempts);
+                id, entitlementId, orderId, lineId, orderCode, examId, attempts);
     }
 
     private void insertCompensationGrant(UUID id, UUID entitlementId, UUID examId, UUID attemptId) {

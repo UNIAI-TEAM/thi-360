@@ -12,16 +12,17 @@ public final class CashDrill {
     public enum Metric {
         PRIMARY, EXCESS, GROSS, REFUND, NET;
 
-        long contribution(LedgerMovement row) {
-            return switch (row.kind()) {
-                case PRIMARY -> this == PRIMARY || this == GROSS || this == NET ? row.vnd() : 0;
-                case EXCESS -> this == EXCESS || this == GROSS || this == NET ? row.vnd() : 0;
+        long contribution(Detail detail) {
+            long vnd = detail.allocatedVnd();
+            return switch (detail.movement().kind()) {
+                case PRIMARY -> this == PRIMARY || this == GROSS || this == NET ? vnd : 0;
+                case EXCESS -> this == EXCESS || this == GROSS || this == NET ? vnd : 0;
                 case REFUND_PRIMARY, REFUND_EXCESS -> switch (this) {
-                    case REFUND -> row.vnd();
-                    case NET -> -row.vnd();
+                    case REFUND -> vnd;
+                    case NET -> -vnd;
                     default -> 0;
                 };
-                case REVERSAL -> this == NET ? row.vnd() : 0;
+                case REVERSAL -> this == NET ? vnd : 0;
             };
         }
 
@@ -50,7 +51,7 @@ public final class CashDrill {
             long sum = 0;
             for (var detail : result.rows()) {
                 var movement = detail.movement();
-                long contribution = metric.contribution(movement);
+                long contribution = metric.contribution(detail);
                 if (contribution == 0) continue;
                 if (movement.source() == null || detail.missingOrderHistory() || detail.observationRevision() <= 0
                         || (detail.linkedRefundOrReversal() != null && (detail.linkedObservationRevision() == null

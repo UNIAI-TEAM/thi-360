@@ -1,12 +1,9 @@
 import type { components } from "@thi360/api-client";
+import type { CartQuote } from "@/features/cart/use-cart-quote";
 import { isFullProductDetail } from "@/features/storefront/format";
 import type { ProductDetail } from "@/features/storefront/types";
 import { createBrowserApiClient, toApiStatusError } from "@/lib/api/client";
 
-export type PriceQuote = components["schemas"]["PriceQuote"];
-export type PriceQuoteRequest = components["schemas"]["PriceQuoteRequest"];
-export type PriceQuotePromotion = components["schemas"]["PriceQuotePromotion"];
-export type PriceQuoteVoucher = components["schemas"]["PriceQuoteVoucher"];
 export type CreateOrderRequest = components["schemas"]["CreateOrderRequest"];
 export type CreateOrderResponse = components["schemas"]["CreateOrderResponse"];
 export type OrderPriceChangedResponse = components["schemas"]["OrderPriceChangedResponse"];
@@ -20,12 +17,15 @@ export type ProductCheckoutLookup =
   | { status: "notFound" };
 
 export type CheckoutProductLoader = (code: string) => Promise<ProductCheckoutLookup>;
-export type PriceQuoteAction = (request: PriceQuoteRequest) => Promise<PriceQuote>;
-export type OrderCreateAction = (request: CreateOrderRequest, idempotencyKey: string) => Promise<CreateOrderResponse>;
+export type OrderCreateAction = (
+  request: CreateOrderRequest,
+  idempotencyKey: string,
+) => Promise<CreateOrderResponse>;
 export type VnpayReturnVerifier = (params: Record<string, string>) => Promise<VnpayReturnResponse>;
 
 export class ProductGoneError extends Error {
   readonly status = 410;
+  readonly code = "PRODUCT_DISCONTINUED";
   readonly product: { code: string; name: string };
 
   constructor(product: { code: string; name: string }, message?: string) {
@@ -38,19 +38,21 @@ export class ProductGoneError extends Error {
 export class ProductUnavailableError extends Error {
   readonly status = 409;
   readonly code = "PRODUCT_UNAVAILABLE";
+  readonly productCode?: string;
 
-  constructor(message?: string) {
+  constructor(message?: string, productCode?: string) {
     super(message ?? "Product is unavailable");
     this.name = "ProductUnavailableError";
+    this.productCode = productCode;
   }
 }
 
 export class OrderConflictError extends Error {
   readonly status = 409;
   readonly code: string;
-  readonly quote?: PriceQuote;
+  readonly quote?: CartQuote;
 
-  constructor(code: string, message: string, quote?: PriceQuote) {
+  constructor(code: string, message: string, quote?: CartQuote) {
     super(message);
     this.name = "OrderConflictError";
     this.code = code;
@@ -58,16 +60,10 @@ export class OrderConflictError extends Error {
   }
 }
 
-export const CHECKOUT_QUOTE_QUERY_KEY = (
-  code: string,
-  seenVersionNo?: number,
-  seenPrice?: number,
-  userId: string | null = null,
-) => ["checkout", "quote", code, seenVersionNo ?? null, seenPrice ?? null, userId] as const;
-
 export const CHECKOUT_PRODUCT_QUERY_KEY = (code: string) => ["checkout", "product", code] as const;
 
-export const VNPAY_RETURN_QUERY_KEY = (serialized: string) => ["checkout", "vnpay-return", serialized] as const;
+export const VNPAY_RETURN_QUERY_KEY = (serialized: string) =>
+  ["checkout", "vnpay-return", serialized] as const;
 
 export async function loadProductForCheckout(code: string): Promise<ProductCheckoutLookup> {
   const client = createBrowserApiClient();
@@ -103,28 +99,10 @@ export async function loadProductForCheckout(code: string): Promise<ProductCheck
   return { status: "ok", product: data };
 }
 
-export async function fetchPriceQuote(request: PriceQuoteRequest): Promise<PriceQuote> {
-  const client = createBrowserApiClient();
-  const { data, error, response } = await client.POST("/api/v1/me/price-quote", {
-    body: request,
-  });
-  if (response.status === 410) {
-    const gone = error as ProductGoneResponse | undefined;
-    throw new ProductGoneError(gone?.product ?? { code: request.code, name: request.code }, gone?.message);
-  }
-  if (response.status === 409) {
-    const conflict = error as { code?: string; message?: string } | undefined;
-    if (conflict?.code === "PRODUCT_UNAVAILABLE") {
-      throw new ProductUnavailableError(conflict?.message);
-    }
-  }
-  if (!response.ok || !data) {
-    throw toApiStatusError(response.status, error as never);
-  }
-  return data;
-}
-
-export async function createOrder(request: CreateOrderRequest, idempotencyKey: string): Promise<CreateOrderResponse> {
+export async function createOrder(
+  request: CreateOrderRequest,
+  idempotencyKey: string,
+): Promise<CreateOrderResponse> {
   const client = createBrowserApiClient();
   const { data, error, response } = await client.POST("/api/v1/me/orders", {
     body: request,
@@ -134,10 +112,19 @@ export async function createOrder(request: CreateOrderRequest, idempotencyKey: s
   });
   if (response.status === 410) {
     const gone = error as ProductGoneResponse | undefined;
-    throw new ProductGoneError(gone?.product ?? { code: request.code, name: request.code }, gone?.message);
+    const fallbackCode = request.lines[0]?.code ?? "";
+    throw new ProductGoneError(
+      gone?.product ?? { code: fallbackCode, name: fallbackCode },
+      gone?.message,
+    );
   }
   if (response.status === 409) {
-    const conflict = error as OrderPriceChangedResponse | undefined;
+    const conflict = error as
+      | (Partial<OrderPriceChangedResponse> & { productCode?: string })
+      | undefined;
+    if (conflict?.code === "PRODUCT_UNAVAILABLE") {
+      throw new ProductUnavailableError(conflict.message, conflict.productCode);
+    }
     throw new OrderConflictError(
       conflict?.code ?? "CONFLICT",
       conflict?.message ?? "Order conflict",
@@ -150,7 +137,9 @@ export async function createOrder(request: CreateOrderRequest, idempotencyKey: s
   return data;
 }
 
-export async function verifyVnpayReturn(params: Record<string, string>): Promise<VnpayReturnResponse> {
+export async function verifyVnpayReturn(
+  params: Record<string, string>,
+): Promise<VnpayReturnResponse> {
   const client = createBrowserApiClient();
   const { data, error, response } = await client.GET("/api/v1/public/payments/vnpay/return", {
     params: { query: { params } },

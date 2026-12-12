@@ -12,6 +12,7 @@ import {
 import { focusAfterDialogUnmount } from "@/features/orders/format";
 import { ApiStatusError } from "@/lib/api/client";
 import { readListReturnUrl } from "@/lib/list-return";
+import enMessages from "@/messages/en.json";
 import { installContainerWidth, PHONE_CONTENT_WIDTH } from "@/test/container-width";
 import { renderWithProviders } from "@/test/render";
 import { ADMIN_SESSION, STUDENT_SESSION } from "@/test/storefront-fixtures";
@@ -543,5 +544,67 @@ describe("OrdersView · AC-20", () => {
       "href",
       "/account/orders?state=FULFILLED&page=2",
     );
+  });
+
+  it("AC-7 (ĐT 56): đơn 3 dòng hiện 'Đề A +2 sản phẩm khác' và tổng; đơn một dòng giữ nguyên; song ngữ en", async () => {
+    const multiAndSinglePage: OrderPage = {
+      page: 0,
+      size: 20,
+      totalItems: 2,
+      totalPages: 1,
+      items: [
+        makeOrder({
+          id: "ord-multi-3",
+          code: "DH-MULTI-3",
+          productType: "EXAM",
+          productName: "Đề A +2",
+          lineCount: 3,
+          listPriceVnd: 600000,
+          promotionDiscountVnd: 40000,
+          voucherDiscountVnd: 30000,
+          amountDueVnd: 530000,
+          attemptsGranted: 8,
+          state: "FULFILLED",
+        }),
+        makeOrder({
+          id: "ord-single-1",
+          code: "DH-SINGLE-1",
+          productType: "EXAM",
+          productName: "Đề đơn lẻ 1",
+          lineCount: 1,
+          listPriceVnd: 100000,
+          promotionDiscountVnd: 0,
+          voucherDiscountVnd: 0,
+          amountDueVnd: 100000,
+          attemptsGranted: 2,
+          state: "FULFILLED",
+        }),
+      ],
+    };
+
+    const viView = renderWithProviders(
+      <OrdersView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrders={async () => multiAndSinglePage}
+      />,
+    );
+
+    const table = await screen.findByRole("table", { name: "Danh sách đơn hàng của tôi" });
+    const scoped = within(table);
+    expect(scoped.getByText("Đề A +2 sản phẩm khác")).toBeInTheDocument();
+    expect(scoped.getByText("530.000 đ")).toBeInTheDocument();
+    expect(scoped.getByText("Đề đơn lẻ 1")).toBeInTheDocument();
+    expect(scoped.getByText("100.000 đ")).toBeInTheDocument();
+    viView.unmount();
+
+    renderWithProviders(
+      <OrdersView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrders={async () => multiAndSinglePage}
+      />,
+      { locale: "en", messages: enMessages },
+    );
+    const enTable = await screen.findByRole("table", { name: "My orders table" });
+    expect(within(enTable).getByText("Đề A +2 other products")).toBeInTheDocument();
   });
 });

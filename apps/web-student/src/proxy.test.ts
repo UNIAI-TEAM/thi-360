@@ -210,7 +210,7 @@ describe("web-student proxy.ts", () => {
 
     it("người đã đăng nhập vẫn mở được /exams, /exams/<code> và /checkout/<code>", async () => {
       const cookie = await ctxCookie("EXAM");
-      for (const path of ["/exams", "/exams/HSA-FULL-01", "/checkout/HSA-FULL-01?v=3&p=199000"]) {
+      for (const path of ["/exams", "/exams/HSA-FULL-01", "/checkout/HSA-FULL-01"]) {
         const response = await proxy(new NextRequest(`http://localhost:3000${path}`, { headers: { cookie } }));
         expect(response.status).toBe(200);
       }

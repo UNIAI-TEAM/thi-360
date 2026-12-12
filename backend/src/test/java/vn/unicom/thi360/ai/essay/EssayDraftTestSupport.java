@@ -222,9 +222,13 @@ public final class EssayDraftTestSupport {
         UUID orderId = Ids.newId();
         String orderCode = "ESY-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
         CommerceTestFixtures.insertMinimalStubOrder(jdbc, orderId, ownerId, examId, orderCode);
+        UUID orderLineId = CommerceTestFixtures.lineIdsOf(jdbc, orderId).getFirst();
         GrantOrderResult.Line line = grantService
                 .grantForOrder(new GrantOrderCommand(
-                        orderId, orderCode, ownerId, List.of(new GrantLine(examId, 1, 5, List.of(), Map.of()))))
+                        orderId,
+                        orderCode,
+                        ownerId,
+                        List.of(new GrantLine(orderLineId, examId, 1, 5, List.of(), Map.of()))))
                 .lines()
                 .getFirst();
 

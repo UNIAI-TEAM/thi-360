@@ -35,17 +35,17 @@ class GrantAndAttemptFactsIT extends AbstractAttemptDsIT {
         var student = createStudent("metric-grant");
         var order = UUID.randomUUID();
         String code = "METRIC-" + order;
-        var a = new GrantLine(UUID.randomUUID(), 2, 3, List.of(), Map.of());
-        var b = new GrantLine(UUID.randomUUID(), 7, 1, List.of(), Map.of());
-        CommerceTestFixtures.insertMinimalStubOrder(jdbc, order, student, a.examId(), code);
-        UUID bundle=UUID.randomUUID();
+        UUID examA = UUID.randomUUID();
+        UUID examB = UUID.randomUUID();
+        UUID bundle = UUID.randomUUID();
         jdbc.update("INSERT INTO commerce.bundle(id,code,code_normalized,name,exam_kind_item_id,created_at,updated_at) VALUES(?,?,?,'Fixture',?,now(),now())",
-                bundle,code,code.toLowerCase(java.util.Locale.ROOT),UUID.randomUUID());
-        jdbc.update("UPDATE commerce.purchase_order SET product_type='BUNDLE',exam_id=NULL,exam_version_no=NULL,bundle_id=? WHERE id=?",bundle,order);
-        for (var line:List.of(a,b)) jdbc.update("""
-                INSERT INTO commerce.purchase_order_item(id,order_id,exam_id,exam_version_no,exam_code,exam_name,attempts_granted)
-                VALUES (?,?,?,?,?,'Fixture',?)
-                """,UUID.randomUUID(),order,line.examId(),line.examVersionNo(),line.examId().toString(),line.attempts());
+                bundle, code, code.toLowerCase(java.util.Locale.ROOT), UUID.randomUUID());
+        UUID lineId = CommerceTestFixtures.insertMinimalBundleStubOrder(
+                jdbc, order, student, bundle, code, List.of(
+                        new CommerceTestFixtures.BundleExamSnapshot(examA, 2, examA.toString(), "Fixture", List.of(), 3),
+                        new CommerceTestFixtures.BundleExamSnapshot(examB, 7, examB.toString(), "Fixture", List.of(), 1)));
+        var a = new GrantLine(lineId, examA, 2, 3, List.of(), Map.of());
+        var b = new GrantLine(lineId, examB, 7, 1, List.of(), Map.of());
         var command = new GrantOrderCommand(order, code, student, List.of(a, b));
         var zone=java.time.ZoneId.of("Asia/Ho_Chi_Minh");
         var day=java.time.LocalDate.parse("2025-10-15");

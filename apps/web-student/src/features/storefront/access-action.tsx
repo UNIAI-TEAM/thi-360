@@ -9,16 +9,13 @@ import type { AccessView, ExamAccessRow } from "./exam-access";
 
 export interface AccessProduct {
   code: string;
-  versionNo: number;
-  /** Giá phải trả đang thấy, đồng: đi cùng `versionNo` trên URL xác nhận mua để phát hiện giá đổi (TM 8.2). */
-  price: number;
-  /** Bộ đề luôn dùng nhãn CTA "Mua bộ đề" thay vì "Mua bài thi". */
+  versionNo?: number;
+  price?: number;
   isBundle?: boolean;
 }
 
-/** `/checkout/<code>?v=<versionNo>&p=<price>` (TM 11.3). */
-export function checkoutPath(product: AccessProduct): string {
-  return `/checkout/${encodeURIComponent(product.code)}?v=${product.versionNo}&p=${product.price}`;
+export function checkoutPath(product: Pick<AccessProduct, "code">): string {
+  return `/checkout/${encodeURIComponent(product.code)}`;
 }
 
 /** Người xem đang sở hữu quyền dùng (còn lượt hoặc đang làm dở) để hiển thị nhãn ở hàng thông tin chân thẻ. */

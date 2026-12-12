@@ -17,8 +17,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import vn.unicom.thi360.reporting.ledger.LedgerMovement.Kind;
+import vn.unicom.thi360.reporting.ledger.LedgerMovement.LineAllocation;
 import vn.unicom.thi360.reporting.ledger.LedgerProjection.*;
 
 /** Replays the published reference examples; the synthetic observations below are not MONEY/DB events. */
@@ -111,6 +113,74 @@ class LedgerContractTest {
             List<Observation<LedgerMovement>> cash, Product product) {
         return LedgerProjection.read(cut, new Window(window.from(), window.to(), window.channel(), product, null),
                 history, cash).totals().primary();
+    }
+
+    @Test
+    void multiLineCartScenarioAllocatesByLineAndCountsQuantity() throws IOException {
+        Path fixtures = Path.of(System.getProperty("thi360.test.operationsFixtures", "../contracts/operations/v1"));
+        var contract = new ObjectMapper().readTree(fixtures.resolve("money.json").toFile());
+        var scenario = contract.required("scenarios").required("multiLineCart");
+        var cutNode = contract.required("cuts").required("M2");
+        var snapshot = new Cut(time(cutNode, "asOf"), cutNode.required("watermarks").required("commerce").asLong());
+
+        var history = new ArrayList<Observation<OrderVersion>>();
+        for (var o : scenario.required("orders")) {
+            var orderLines = new ArrayList<OrderLine>();
+            for (var ln : o.required("lines")) {
+                orderLines.add(new OrderLine(
+                        id(ln, "lineId"),
+                        ln.required("position").asInt(),
+                        new Product(ProductType.valueOf(ln.required("productType").asText()), id(ln, "productId")),
+                        ln.required("quantity").asInt(),
+                        ln.required("voucherDiscountVnd").asLong()));
+            }
+            var first = orderLines.getFirst().product();
+            var created = time(o, "created_at");
+            var paid = time(o, "paid_at");
+            history.add(new Observation<>(1, new OrderVersion(id(o, "id"), id(o, "personId"), first, null, 0L,
+                    Channel.valueOf(o.required("platform").asText()), OrderBucket.OTHER, created, paid, paid, null,
+                    orderLines)));
+        }
+
+        var cash = new ArrayList<Observation<LedgerMovement>>();
+        for (var r : scenario.required("rows")) {
+            var allocs = new ArrayList<LineAllocation>();
+            for (var ln : r.required("lines")) {
+                allocs.add(new LineAllocation(
+                        id(ln, "lineId"),
+                        new Product(ProductType.valueOf(ln.required("productType").asText()), id(ln, "productId")),
+                        ln.required("amountVnd").asLong()));
+            }
+            cash.add(new Observation<>(2, new LedgerMovement(
+                    id(r, "orderId"),
+                    id(r, "paymentId"),
+                    r.has("refundId") ? id(r, "refundId") : null,
+                    null,
+                    Kind.valueOf(r.required("kind").asText()),
+                    r.required("vnd").asLong(),
+                    time(r, "confirmedAt"),
+                    new LedgerMovement.Source(id(r, "id"), null, false),
+                    allocs)));
+        }
+
+        var baseWindow = new Window(LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-03"), Channel.WEB, null, null);
+        var expUnfiltered = scenario.required("expected").required("unfiltered");
+        var unfiltered = LedgerProjection.read(snapshot, baseWindow, history, cash);
+        assertEquals(expUnfiltered.required("primary").asLong(), unfiltered.totals().primary());
+        assertEquals(expUnfiltered.required("refund").asLong(), unfiltered.totals().refund());
+        assertEquals(expUnfiltered.required("net").asLong(), unfiltered.totals().net());
+        assertEquals(expUnfiltered.required("quantity").asLong(), unfiltered.quantity());
+        assertEquals(expUnfiltered.required("paidOrders").asInt(), unfiltered.paidOrderIds().size());
+
+        for (var p : scenario.required("expected").required("byProduct")) {
+            var prod = new Product(ProductType.valueOf(p.required("productType").asText()), id(p, "productId"));
+            var filtered = LedgerProjection.read(snapshot,
+                    new Window(baseWindow.from(), baseWindow.to(), baseWindow.channel(), prod, null), history, cash);
+            assertEquals(p.required("primary").asLong(), filtered.totals().primary());
+            assertEquals(p.required("refund").asLong(), filtered.totals().refund());
+            assertEquals(p.required("net").asLong(), filtered.totals().net());
+            assertEquals(p.required("quantity").asLong(), filtered.quantity());
+        }
     }
 
     static UUID id(String value) { return UUID.nameUUIDFromBytes(value.getBytes(UTF_8)); }

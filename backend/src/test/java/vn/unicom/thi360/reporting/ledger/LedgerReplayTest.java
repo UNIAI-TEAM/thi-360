@@ -162,6 +162,61 @@ class LedgerReplayTest {
         assertEquals(0, appOnly.totals().voucherDiscount());
     }
 
+    @Test
+    void lineAllocations() {
+        var examA = new Product(ProductType.EXAM, id("exam-A"));
+        var bundleB = new Product(ProductType.BUNDLE, id("bundle-B"));
+        var lineA = id("line-A");
+        var lineB = id("line-B");
+        var voucher = id("voucher-multi");
+
+        assertThrows(IllegalArgumentException.class, () -> new LedgerMovement(order, payment, null, null,
+                Kind.PRIMARY, 460000, t, new LedgerMovement.Source(id("tr-bad"), null, false),
+                List.of(new LedgerMovement.LineAllocation(lineA, examA, 160000))));
+
+        var multiOrder = new OrderVersion(order, buyer, examA, voucher, 30000, Channel.WEB, OrderBucket.OTHER,
+                t.minusSeconds(10), t, t, null, List.of(
+                        new OrderLine(lineA, 1, examA, 2, 10000),
+                        new OrderLine(lineB, 2, bundleB, 1, 20000)));
+        var primaryMove = new LedgerMovement(order, payment, null, null, Kind.PRIMARY, 430000, t,
+                new LedgerMovement.Source(id("tr-main"), null, false), List.of(
+                        new LedgerMovement.LineAllocation(lineA, examA, 150000),
+                        new LedgerMovement.LineAllocation(lineB, bundleB, 280000)));
+        var refundMove = new LedgerMovement(order, payment, refund, null, Kind.REFUND_PRIMARY, 46000, t.plusSeconds(10),
+                new LedgerMovement.Source(id("tr-ref"), null, false), List.of(
+                        new LedgerMovement.LineAllocation(lineA, examA, 16000),
+                        new LedgerMovement.LineAllocation(lineB, bundleB, 30000)));
+        var reversalMove = new LedgerMovement(order, payment, refund, null, Kind.REVERSAL, 46000, t.plusSeconds(60),
+                new LedgerMovement.Source(id("tr-rev"), id("tr-ref"), false), List.of(
+                        new LedgerMovement.LineAllocation(lineA, examA, 16000),
+                        new LedgerMovement.LineAllocation(lineB, bundleB, 30000)));
+
+        var history = List.of(obs(1, multiOrder));
+        var cashBeforeRev = List.of(obs(2, primaryMove), obs(3, refundMove));
+        var resA = LedgerProjection.read(end, new Window(day, day.plusDays(1), null, examA, null), history, cashBeforeRev);
+        assertEquals(150000, resA.totals().primary());
+        assertEquals(16000, resA.totals().refund());
+        assertEquals(134000, resA.totals().net());
+        assertEquals(10000, resA.totals().voucherDiscount());
+        assertEquals(2L, resA.quantity());
+
+        var resB = LedgerProjection.read(end, new Window(day, day.plusDays(1), null, bundleB, null), history, cashBeforeRev);
+        assertEquals(280000, resB.totals().primary());
+        assertEquals(30000, resB.totals().refund());
+        assertEquals(250000, resB.totals().net());
+        assertEquals(20000, resB.totals().voucherDiscount());
+        assertEquals(1L, resB.quantity());
+
+        var cashWithRev = List.of(obs(2, primaryMove), obs(3, refundMove), obs(4, reversalMove));
+        var afterA = LedgerProjection.read(end, new Window(day, day.plusDays(1), null, examA, null), history, cashWithRev);
+        assertEquals(16000, afterA.totals().reversed());
+        assertEquals(150000, afterA.totals().net());
+        var afterAll = LedgerProjection.read(end, both, history, cashWithRev);
+        assertEquals(430000, afterAll.totals().net());
+        assertEquals(30000, afterAll.totals().voucherDiscount());
+        assertEquals(3L, afterAll.quantity());
+    }
+
     private OrderVersion version(OrderBucket bucket, Instant effectiveAt, Instant paidAt) {
         return new OrderVersion(order, buyer, product, null, Channel.WEB, bucket, t.minusSeconds(10),
                 effectiveAt, paidAt, null);

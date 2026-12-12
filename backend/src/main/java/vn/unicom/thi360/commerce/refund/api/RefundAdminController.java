@@ -54,6 +54,7 @@ public class RefundAdminController {
     }
 
     @Operation(operationId = "approveOrderRefundDecision")
+    @ApiResponse(responseCode = "409", description = "REFUND_CLAIM_NOT_VERIFIED, REFUND_DECISION_MISMATCH, REFUND_RECONCILIATION_REQUIRED, REFUND_BLOCKED_BY_LINE_RETURN, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_PREVIOUS_DECISION_REQUIRED hoặc REFUND_PREVIOUS_DECISION_UNSETTLED")
     @RequirePermission(Permissions.ORDER_REFUND)
     @PostMapping("/orders/{code}/payments/{paymentId}/refund-decisions")
     public RefundDecisions.Decision approve(@PathVariable String code, @PathVariable UUID paymentId,
@@ -67,7 +68,7 @@ public class RefundAdminController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = RefundResponse.class)))
     @ApiResponse(responseCode = "400", description = "IDEMPOTENCY_KEY_REQUIRED hoặc VALIDATION_FAILED")
     @ApiResponse(responseCode = "404", description = "ORDER_NOT_FOUND hoặc ORDER_PAYMENT_NOT_FOUND")
-    @ApiResponse(responseCode = "409", description = "REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_MANUAL_REQUIRES_FAILED_API hoặc IDEMPOTENCY_KEY_REUSED")
+    @ApiResponse(responseCode = "409", description = "REFUND_PAYMENT_NOT_SUCCEEDED, REFUND_DECISION_CLOSED, REFUND_BLOCKED_BY_LINE_RETURN, REFUND_ACTIVE_EXISTS, REFUND_AMOUNT_EXCEEDED, REFUND_MANUAL_REQUIRES_FAILED_API hoặc IDEMPOTENCY_KEY_REUSED")
     @ApiResponse(responseCode = "422", description = "REFUND_SYSTEM_ERROR_NOT_VERIFIED hoặc REFUND_EXTERNAL_REF_REQUIRED")
     @RequirePermission(Permissions.ORDER_REFUND)
     @PostMapping(value = "/orders/{code}/payments/{paymentId}/refunds", consumes = MediaType.APPLICATION_JSON_VALUE)

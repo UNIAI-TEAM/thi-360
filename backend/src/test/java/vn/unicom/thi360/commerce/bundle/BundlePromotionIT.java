@@ -25,13 +25,15 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartPricingResult;
+import vn.unicom.thi360.commerce.pricing.PriceCalculator.CartQuoteCommand;
 import vn.unicom.thi360.commerce.pricing.PriceCalculator.DiscountApplied;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.PricedProduct;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteCalculation;
-import vn.unicom.thi360.commerce.pricing.PriceCalculator.QuoteRequest;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartLineRequest;
+import vn.unicom.thi360.commerce.pricing.cart.api.CartQuoteVoucher.VoucherState;
+import vn.unicom.thi360.exam.spi.ExamEventTopics;
 import vn.unicom.thi360.commerce.support.CommerceTestFixtures;
+import vn.unicom.thi360.commerce.support.OrderRequestBodies;
 import vn.unicom.thi360.identity.spi.Permissions;
-import vn.unicom.thi360.shared.api.BusinessRuleException;
 import vn.unicom.thi360.shared.security.TestSecurity.SimulatedPrincipal;
 
 /**
@@ -68,7 +70,7 @@ class BundlePromotionIT extends AbstractBundleIT {
     }
 
     @Test
-    void validatesBundleScopeTargetsAppliesAutoAndVoucherAndSupportsPricePreview() throws Exception {
+    void validatesBundleScopeTargetsAppliesAutoAndVoucher() throws Exception {
         UUID actor = trackActor();
         var auth = asUser(actor, "combo.admin",
                 Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY, Permissions.EXAM_PUBLISH,
@@ -163,18 +165,6 @@ class BundlePromotionIT extends AbstractBundleIT {
                 .andExpect(jsonPath("$.items[?(@.code=='" + codeA + "')].price", hasItem(170_000)))
                 .andExpect(jsonPath("$.items[?(@.code=='" + codeB + "')].price", hasItem(230_000)));
 
-        // 3. Price preview cho bundleId
-        mockMvc.perform(post(PROMO_BASE + "/price-preview")
-                        .with(auth)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "bundleId", bundleA,
-                                "promotionId", promoBundleId))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.productCode").value(codeA))
-                .andExpect(jsonPath("$.listPrice").value(200_000))
-                .andExpect(jsonPath("$.finalPrice").value(170_000));
-
         // 4. Voucher scope = BUNDLE áp dụng cho bundleA nhưng không áp dụng cho bundleB
         String voucherCode = "VBD" + shortToken();
         Map<String, Object> voucherReq = autoPromoPayload("Voucher Bộ A", 50_000L, "BUNDLE",
@@ -186,36 +176,38 @@ class BundlePromotionIT extends AbstractBundleIT {
         createPromo(voucherReq, auth);
 
         UUID buyer = UUID.randomUUID();
-        QuoteCalculation quoteA = priceCalculator.calculateQuote(
-                new QuoteRequest(PricedProduct.forBundle(bundleA, hsaId, 200_000L), buyer, voucherCode));
-        assertThat(quoteA.finalPrice()).isEqualTo(150_000L);
+        emitExamEvent(ExamEventTopics.PUBLISHED, e1.examId, 1);
+        CartPricingResult quoteA = priceCalculator.quoteCart(new CartQuoteCommand(
+                buyer, List.of(new CartLineRequest(codeA, 1)), voucherCode, null, null, null));
+        assertThat(quoteA.voucherState()).isEqualTo(VoucherState.APPLIED);
+        assertThat(quoteA.pricing().amountDueVnd()).isEqualTo(150_000L);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> priceCalculator.calculateQuote(
-                new QuoteRequest(PricedProduct.forBundle(bundleB, hsaId, 250_000L), buyer, voucherCode)))
-                .isInstanceOfSatisfying(BusinessRuleException.class,
-                        ex -> assertThat(ex.getCode()).isEqualTo("VOUCHER_NOT_APPLICABLE"));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> priceCalculator.calculateQuote(
-                new QuoteRequest(new PricedProduct(e1.examId, hsaId, 79_000L), buyer, voucherCode)))
-                .isInstanceOfSatisfying(BusinessRuleException.class,
-                        ex -> assertThat(ex.getCode()).isEqualTo("VOUCHER_NOT_APPLICABLE"));
+        CartPricingResult quoteB = priceCalculator.quoteCart(new CartQuoteCommand(
+                buyer, List.of(new CartLineRequest(codeB, 1)), voucherCode, null, null, null));
+        assertThat(quoteB.unavailableCodes()).isEmpty();
+        assertThat(quoteB.voucherState()).isEqualTo(VoucherState.NOT_APPLICABLE);
+        CartPricingResult quoteE1 = priceCalculator.quoteCart(new CartQuoteCommand(
+                buyer, List.of(new CartLineRequest(e1.code, 1)), voucherCode, null, null, null));
+        assertThat(quoteE1.unavailableCodes()).isEmpty();
+        assertThat(quoteE1.voucherState()).isEqualTo(VoucherState.NOT_APPLICABLE);
 
-        // 4b. Endpoint học viên POST /api/v1/me/price-quote nhận mã bộ đề như mã bài thi
+        // 4b. Endpoint học viên POST /api/v1/me/cart-quote nhận mã bộ đề như mã bài thi
         UUID learnerId = createActiveLearner();
-        mockMvc.perform(post("/api/v1/me/price-quote")
+        mockMvc.perform(post("/api/v1/me/cart-quote")
                         .with(learner(learnerId))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("code", codeA, "voucherCode", voucherCode))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.singleQuote(codeA, voucherCode))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.productCode").value(codeA))
-                .andExpect(jsonPath("$.listPrice").value(200_000))
-                .andExpect(jsonPath("$.finalPrice").value(150_000));
-        mockMvc.perform(post("/api/v1/me/price-quote")
+                .andExpect(jsonPath("$.lines[0].code").value(codeA))
+                .andExpect(jsonPath("$.totals.listVnd").value(200_000))
+                .andExpect(jsonPath("$.totals.amountDueVnd").value(150_000));
+        mockMvc.perform(post("/api/v1/me/cart-quote")
                         .with(learner(learnerId))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("code", codeB))))
+                        .content(OrderRequestBodies.toJson(mapper, OrderRequestBodies.singleQuote(codeB, null))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.productCode").value(codeB))
-                .andExpect(jsonPath("$.finalPrice").value(230_000));
+                .andExpect(jsonPath("$.lines[0].code").value(codeB))
+                .andExpect(jsonPath("$.totals.amountDueVnd").value(230_000));
 
         // 5. Auto giảm sâu chạm sàn vnpayMinAmount -> xuất hiện trong capWarnings cho bundleA
         assertThat(pricingProperties.vnpayMinAmount()).isEqualTo(5_000L);
@@ -251,10 +243,10 @@ class BundlePromotionIT extends AbstractBundleIT {
         examVoucherReq.put("audience", "ALL");
         examVoucherReq.put("combinable", false);
         createPromo(examVoucherReq, auth);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> priceCalculator.calculateQuote(
-                new QuoteRequest(PricedProduct.forBundle(bundleA, hsaId, 200_000L), buyer, examVoucherCode)))
-                .isInstanceOfSatisfying(BusinessRuleException.class,
-                        ex -> assertThat(ex.getCode()).isEqualTo("VOUCHER_NOT_APPLICABLE"));
+        CartPricingResult examVoucherQuote = priceCalculator.quoteCart(new CartQuoteCommand(
+                buyer, List.of(new CartLineRequest(codeA, 1)), examVoucherCode, null, null, null));
+        assertThat(examVoucherQuote.unavailableCodes()).isEmpty();
+        assertThat(examVoucherQuote.voucherState()).isEqualTo(VoucherState.NOT_APPLICABLE);
 
         String allVoucherCode = "VALL" + shortToken();
         Map<String, Object> allVoucherReq = autoPromoPayload("Voucher Toàn Sàn", 35_000L, "ALL", Map.of());
@@ -263,12 +255,12 @@ class BundlePromotionIT extends AbstractBundleIT {
         allVoucherReq.put("audience", "ALL");
         allVoucherReq.put("combinable", false);
         createPromo(allVoucherReq, auth);
-        QuoteCalculation allVoucherQuote = priceCalculator.calculateQuote(
-                new QuoteRequest(PricedProduct.forBundle(bundleA, hsaId, 200_000L), buyer, allVoucherCode));
-        assertThat(allVoucherQuote.finalPrice()).isEqualTo(165_000L);
+        CartPricingResult allVoucherQuote = priceCalculator.quoteCart(new CartQuoteCommand(
+                buyer, List.of(new CartLineRequest(codeA, 1)), allVoucherCode, null, null, null));
+        assertThat(allVoucherQuote.pricing().amountDueVnd()).isEqualTo(165_000L);
         assertThat(allVoucherQuote.discountApplied()).isEqualTo(DiscountApplied.VOUCHER_ONLY);
-        assertThat(allVoucherQuote.voucher()).isNotNull();
-        assertThat(allVoucherQuote.voucher().code()).isEqualTo(allVoucherCode);
+        assertThat(allVoucherQuote.appliedVoucher()).isNotNull();
+        assertThat(allVoucherQuote.appliedVoucher().code()).isEqualTo(allVoucherCode);
 
         // scope = ALL auto (giảm 60k) thắng BUNDLE 30k & EXAM_KIND 20k trên bundleB -> 250k - 60k = 190k.
         createPromo(autoPromoPayload("KM Toàn Sàn 60k", 60_000L, "ALL", Map.of()), auth);
@@ -280,7 +272,7 @@ class BundlePromotionIT extends AbstractBundleIT {
     }
 
     @Test
-    void sortsBundlesByPostPromotionPriceValidatesPatchBundleIdsAndPricePreviewXor() throws Exception {
+    void sortsBundlesByPostPromotionPriceAndValidatesPatchBundleIds() throws Exception {
         UUID actor = trackActor();
         var auth = asUser(actor, "combo.sort.admin",
                 Permissions.EXAM_VIEW, Permissions.EXAM_MODIFY, Permissions.EXAM_PUBLISH,
@@ -387,16 +379,13 @@ class BundlePromotionIT extends AbstractBundleIT {
         long inUseRev = inUseVoucher.path("revision").asLong();
 
         UUID buyerId = createActiveLearner();
+        String freeOrderBody = OrderRequestBodies.toJson(mapper, OrderRequestBodies.quotedSingle(
+                mockMvc, mapper, learner(buyerId), buyerId, codeLow, freeVoucherCode, 0L));
         mockMvc.perform(post("/api/v1/me/orders")
                         .with(learner(buyerId))
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "code", codeLow,
-                                "voucherCode", freeVoucherCode,
-                                "expectedAccountId", buyerId,
-                                "expectedVersionNo", 1,
-                                "expectedAmountDue", 0L))))
+                        .content(freeOrderBody))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.order.state").value("FULFILLED"));
 
@@ -408,26 +397,6 @@ class BundlePromotionIT extends AbstractBundleIT {
                                 "bundleIds", List.of(bundleHigh)))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PROMOTION_IN_USE"));
-
-        // R1-29 & R1-37: price-preview XOR (thiếu cả hai -> 400 REQUIRED; có cả hai -> 400 INVALID).
-        mockMvc.perform(post(PROMO_BASE + "/price-preview")
-                        .with(auth)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of("promotionId", highPromoId))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("examId"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("REQUIRED"));
-
-        mockMvc.perform(post(PROMO_BASE + "/price-preview")
-                        .with(auth)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.of(
-                                "examId", e1.examId,
-                                "bundleId", bundleHigh,
-                                "promotionId", highPromoId))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("bundleId"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID"));
     }
 
     private Map<String, Object> autoPromoPayload(String name, long value, String scope, Map<String, Object> extra) {

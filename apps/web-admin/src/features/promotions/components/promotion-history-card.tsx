@@ -34,6 +34,7 @@ const KNOWN_FIELDS = new Set([
   "examKindIds",
   "kind",
   "maxDiscountVnd",
+  "minEligibleSubtotalVnd",
   "minOrderVnd",
   "name",
   "perUserLimit",
@@ -45,7 +46,7 @@ const KNOWN_FIELDS = new Set([
 
 const FREE_TEXT_FIELDS = new Set(["name", "description", "code"]);
 const DATE_FIELDS = new Set(["startsAt", "endsAt", "deletedAt"]);
-const VND_FIELDS = new Set(["maxDiscountVnd", "minOrderVnd"]);
+const VND_FIELDS = new Set(["maxDiscountVnd", "minEligibleSubtotalVnd", "minOrderVnd"]);
 const COUNT_FIELDS = new Set(["totalLimit", "perUserLimit"]);
 const ID_LIST_FIELDS = new Set(["examKindIds", "examIds", "audienceClassIds", "audienceUserIds"]);
 

@@ -112,8 +112,14 @@ class PaymentScreenshotTest {
         }
     }
 
-    private fun captureOrderDetail(name: String, widthDp: Int, themeMode: ThemeMode, fontScale: Float = 1.0f) {
-        val detail = PaymentTestFixtures.decodeOrderDetail("orders-detail-200-duplicate-payment.json")
+    private fun captureOrderDetail(
+        name: String,
+        widthDp: Int,
+        themeMode: ThemeMode,
+        fontScale: Float = 1.0f,
+        fixtureName: String = "orders-detail-200-duplicate-payment.json",
+    ) {
+        val detail = PaymentTestFixtures.decodeOrderDetail(fixtureName)
         val snackbar = SnackbarHostState()
         capture(name, widthDp, themeMode, fontScale) {
             OrderDetailScreenContent(
@@ -157,4 +163,20 @@ class PaymentScreenshotTest {
     @Test @Config(qualifiers = "w840dp-h720dp-xhdpi") fun payment_order_detail_840x720_dark() = captureOrderDetail("payment_order_detail_840x720_dark", 840, ThemeMode.DARK)
     @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun payment_order_detail_1280x800_light() = captureOrderDetail("payment_order_detail_1280x800_light", 1280, ThemeMode.LIGHT)
     @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun payment_order_detail_1280x800_dark() = captureOrderDetail("payment_order_detail_1280x800_dark", 1280, ThemeMode.DARK)
+
+    @Test @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun payment_order_detail_multi_line_412x915_light() = captureOrderDetail(
+        "payment_order_detail_multi_line_412x915_light",
+        412,
+        ThemeMode.LIGHT,
+        fixtureName = "orders-detail-200-multi-line.json",
+    )
+
+    @Test @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun payment_order_detail_multi_line_mixed_412x915_light() = captureOrderDetail(
+        "payment_order_detail_multi_line_mixed_412x915_light",
+        412,
+        ThemeMode.LIGHT,
+        fixtureName = "orders-detail-200-multi-line-mixed.json",
+    )
 }
