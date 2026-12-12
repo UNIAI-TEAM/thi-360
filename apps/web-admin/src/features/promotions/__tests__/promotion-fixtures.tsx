@@ -205,12 +205,17 @@ export function pageOfPromotions(items: PromotionSummary[], totalItems = items.l
 
 export function renderWithPermissions(
   ui: ReactElement,
-  options: { permissions?: string[]; locale?: string; messages?: AbstractIntlMessages } = {},
+  options: {
+    permissions?: string[];
+    realm?: "APP" | "MASTER";
+    locale?: string;
+    messages?: AbstractIntlMessages;
+  } = {},
 ) {
-  const { permissions = FULL_PROMO_PERMISSIONS, locale = "vi", messages } = options;
+  const { permissions = FULL_PROMO_PERMISSIONS, realm = "APP", locale = "vi", messages } = options;
   const resolvedMessages = messages ?? (normalizeUiLocale(locale) === "en" ? en : vi);
   return renderWithProviders(
-    <SessionProvider loadSession={async () => ({ ...TEST_ADMIN_SESSION, permissions })}>
+    <SessionProvider loadSession={async () => ({ ...TEST_ADMIN_SESSION, realm, permissions })}>
       {ui}
     </SessionProvider>,
     { locale, messages: resolvedMessages },

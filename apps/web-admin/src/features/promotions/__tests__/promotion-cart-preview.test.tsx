@@ -293,4 +293,29 @@ describe("PromotionCartPreviewCard (AC-1, AC-4, AC-5)", () => {
     expect(await screen.findByText("368.000 đ")).toBeInTheDocument();
     expect(fakeApi.calls.some((c) => c.path === EXAMS_PATH || c.path === BUNDLES_PATH)).toBe(false);
   });
+
+  it("super admin (realm MASTER, không có vai trò nào) vượt cổng EXAM.VIEW và thử với giỏ đầy đủ", async () => {
+    fakeApi.get(
+      EXAMS_PATH,
+      ok({
+        items: [{ id: EXAM_ID_1, code: "EXAM-A", name: "Đề A", kind: "HSA", scope: "FULL", status: "PUBLISHED" }],
+        page: 0,
+        size: 100,
+        totalItems: 1,
+        totalPages: 1,
+      }),
+    );
+    fakeApi.post(PROMO_CART_PREVIEW_PATH, () => ok(cartQuoteFixture()));
+
+    const user = userEvent.setup();
+    renderWithPermissions(<PromotionCartPreviewCard promotionId={PROMO_ID_1} />, {
+      realm: "MASTER",
+      permissions: [],
+    });
+
+    await pickProduct(user, /EXAM-A - Đề A/);
+    expect(await screen.findByText("368.000 đ")).toBeInTheDocument();
+    expect(fakeApi.calls.some((c) => c.path === EXAMS_PATH)).toBe(true);
+    expect(fakeApi.calls.some((c) => c.path === BUNDLES_PATH)).toBe(true);
+  });
 });

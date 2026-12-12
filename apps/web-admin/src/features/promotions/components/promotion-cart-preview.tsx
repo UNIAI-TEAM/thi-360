@@ -16,7 +16,7 @@ import { AlertTriangle, CheckCircle2, Info, Lock, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
 
-import { usePermissions } from "@/features/session/session-provider";
+import { usePermissions, useSession } from "@/features/session/session-provider";
 
 import { resolvePromotionErrorMessage } from "../errors";
 import { formatVnd } from "../format";
@@ -146,8 +146,10 @@ export function PromotionCartPreviewCard({
   const tCart = useTranslations("promotions.form.cartPreview");
   const tErrors = useTranslations("promotions.errors");
   const locale = useLocale();
+  const session = useSession();
   const { can } = usePermissions();
-  const canViewExams = can("EXAM.VIEW");
+  const isPlatformAdmin = session.status === "ready" && session.session.realm === "MASTER";
+  const canViewExams = isPlatformAdmin || can("EXAM.VIEW");
 
   const pickerId = useId();
   const reasonId = useId();
