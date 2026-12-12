@@ -1,6 +1,5 @@
 "use client";
 
-import { AlertCircle } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type ComponentProps, useCallback, useMemo, useState } from "react";
 
@@ -8,9 +7,7 @@ import {
   Button,
   Card,
   ConfirmDialog,
-  EmptyState,
   ListCard,
-  Skeleton,
   Table,
   formatDateTime,
   notify,
@@ -41,10 +38,6 @@ export interface LineReturnPanelProps {
   lines: readonly AdminOrderLineView[];
   canRefund: boolean;
   onRecordManualRefund?: (lineReturn: LineReturnView, line: AdminOrderLineView) => void;
-  isLoading?: boolean;
-  isError?: boolean;
-  error?: unknown;
-  onRetry?: () => void;
 }
 
 function formatOrdinals(ordinals: readonly number[]): string {
@@ -57,15 +50,10 @@ export function LineReturnPanel({
   lines,
   canRefund,
   onRecordManualRefund,
-  isLoading = false,
-  isError = false,
-  error,
-  onRetry,
 }: LineReturnPanelProps) {
   const tLines = useTranslations("orders.lines");
   const tDialog = useTranslations("orders.dialogs.lineReturn");
   const tErrors = useTranslations("orders.errors");
-  const tDetail = useTranslations("orders.detail");
   const locale = useLocale();
 
   const cancelMutation = useCancelLineReturnMutation(orderCode);
@@ -267,32 +255,7 @@ export function LineReturnPanel({
         <h2 className="text-base font-semibold text-text">{tLines("returnsTitle")}</h2>
       </div>
 
-      {isLoading ? (
-        <div
-          className="flex flex-col gap-3 p-5"
-          aria-busy="true"
-          aria-label={tLines("returnsLoading")}
-        >
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      ) : isError ? (
-        <div className="p-5">
-          <EmptyState
-            headingLevel={3}
-            icon={<AlertCircle className="h-6 w-6" />}
-            title={tLines("returnsErrorTitle")}
-            description={resolveOrderErrorMessage(error, tErrors)}
-            action={
-              onRetry ? (
-                <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
-                  {tDetail("retry")}
-                </Button>
-              ) : undefined
-            }
-          />
-        </div>
-      ) : rows.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="px-5 py-4 text-sm text-text-secondary">{tLines("returnsEmpty")}</p>
       ) : (
         <Table
