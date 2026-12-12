@@ -373,7 +373,6 @@ public class OrderService {
             }
             if (!Objects.equals(calc.pricing().fingerprint(), expectedFingerprint)
                     || calc.pricing().amountDueVnd() != request.expectedAmountDue()
-                    || !Objects.equals(calc.pricing().fingerprint(), initialCalc.pricing().fingerprint())
                     || !allAppliedPromotionsLocked(calc, lockedPromotionRevisions)) {
                 throw new OrderPriceChangedException(CartQuoteService.toCartQuote(calc));
             }
