@@ -21313,7 +21313,7 @@
             "$ref" : "#/components/schemas/ReportDimensions"
           },
           "feature" : {
-            "enum" : [ "EXPLANATION", "STRENGTH_WEAKNESS" ],
+            "enum" : [ "EXPLANATION", "STRENGTH_WEAKNESS", "ESSAY_DRAFT" ],
             "type" : "string"
           },
           "fromDate" : {
@@ -24819,7 +24819,7 @@
             "type" : "integer"
           },
           "usageFeature" : {
-            "enum" : [ "EXPLANATION", "ANALYSIS", "IMAGE_DESCRIPTION", "AUDIO_TRANSCRIPT", "CONNECTION_TEST" ],
+            "enum" : [ "EXPLANATION", "ANALYSIS", "IMAGE_DESCRIPTION", "AUDIO_TRANSCRIPT", "CONNECTION_TEST", "ESSAY_DRAFT" ],
             "type" : "string"
           }
         },

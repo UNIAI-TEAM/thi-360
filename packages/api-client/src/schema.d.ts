@@ -14974,7 +14974,7 @@ export interface components {
         ReportFilter: {
             dimensions?: components["schemas"]["ReportDimensions"];
             /** @enum {string} */
-            feature?: "EXPLANATION" | "STRENGTH_WEAKNESS";
+            feature?: "EXPLANATION" | "STRENGTH_WEAKNESS" | "ESSAY_DRAFT";
             /** Format: date */
             fromDate?: string;
             /** @enum {string} */
@@ -16562,7 +16562,7 @@ export interface components {
             /** Format: int64 */
             unknownTokenCalls?: number;
             /** @enum {string} */
-            usageFeature?: "EXPLANATION" | "ANALYSIS" | "IMAGE_DESCRIPTION" | "AUDIO_TRANSCRIPT" | "CONNECTION_TEST";
+            usageFeature?: "EXPLANATION" | "ANALYSIS" | "IMAGE_DESCRIPTION" | "AUDIO_TRANSCRIPT" | "CONNECTION_TEST" | "ESSAY_DRAFT";
         };
         /** @description Bản ghi lịch sử tham gia, rời hoặc chuyển lớp của tài khoản */
         UserClassHistoryResponse: {
