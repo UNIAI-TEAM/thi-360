@@ -333,8 +333,18 @@ class PreliminaryIsolationIT extends AbstractIntegrationTest {
         jdbc.update(
                 """
                 INSERT INTO attempt.essay_ai_draft
-                    (item_id, auto_decision, auto_decided_at, state, result_key, draft, output_id, published_at, version, updated_at)
-                VALUES (?, 'REQUESTED', now(), 'READY', ?, ?::jsonb, gen_random_uuid(), now(), 0, now())
+                    (item_id, auto_decision, auto_decided_at, state, failure, result_key, draft, output_id, published_at, version, updated_at)
+                VALUES (?, 'REQUESTED', now(), 'READY', NULL, ?, ?::jsonb, gen_random_uuid(), now(), 0, now())
+                ON CONFLICT (item_id) DO UPDATE SET
+                    auto_decision = EXCLUDED.auto_decision,
+                    auto_decided_at = EXCLUDED.auto_decided_at,
+                    state = EXCLUDED.state,
+                    failure = EXCLUDED.failure,
+                    result_key = EXCLUDED.result_key,
+                    draft = EXCLUDED.draft,
+                    output_id = EXCLUDED.output_id,
+                    published_at = EXCLUDED.published_at,
+                    updated_at = EXCLUDED.updated_at
                 """,
                 itemId,
                 "rk-" + itemId,
