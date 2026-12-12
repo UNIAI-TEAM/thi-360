@@ -4,6 +4,8 @@ import { Button, cn, focusRing, Input } from "@thi360/ui";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from "react";
 
+export const PICKER_SEARCH_DEBOUNCE_MS = 180;
+
 export interface SearchOptionItem {
   value: string;
   primary: string;

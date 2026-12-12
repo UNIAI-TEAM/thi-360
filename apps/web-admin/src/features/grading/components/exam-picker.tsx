@@ -6,9 +6,7 @@ import { useMemo, useState } from "react";
 import { useDebouncedSearch } from "@/features/catalog/use-debounced-value";
 import { listExams } from "@/features/exams/api";
 import type { ExamSummary } from "@/features/exams/types";
-import { AsyncSearchPicker, type SearchOptionItem } from "./async-search-picker";
-
-const PICKER_SEARCH_DEBOUNCE_MS = 180;
+import { AsyncSearchPicker, PICKER_SEARCH_DEBOUNCE_MS, type SearchOptionItem } from "./async-search-picker";
 
 export interface ExamPickerProps {
   id?: string;

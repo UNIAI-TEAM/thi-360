@@ -9023,7 +9023,6 @@
         "viewAria": "View grading result #{code} · Question {number}",
         "viewTooltip": "View result"
       },
-      "description": "Anonymous queue of essay questions to grade. Learners are identified only by attempt code.",
       "emptyDescription": "Answered essay questions appear here once learners submit attempts.",
       "emptyFilteredDescription": "Try changing or clearing some filters to see more items.",
       "emptyFilteredTitle": "No essay items match the filters",

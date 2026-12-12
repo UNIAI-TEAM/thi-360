@@ -6,9 +6,7 @@ import { useDebouncedSearch } from "@/features/catalog/use-debounced-value";
 import { defaultGradingApiDeps, type GradingApiDeps } from "../api";
 import { useEligibleGraders } from "../queries";
 import type { GraderOptionView } from "../types";
-import { AsyncSearchPicker, type SearchOptionItem } from "./async-search-picker";
-
-const PICKER_SEARCH_DEBOUNCE_MS = 180;
+import { AsyncSearchPicker, PICKER_SEARCH_DEBOUNCE_MS, type SearchOptionItem } from "./async-search-picker";
 
 export function formatGraderLabel(grader: { fullName?: string; email?: string } | null | undefined): string {
   if (!grader) return "";

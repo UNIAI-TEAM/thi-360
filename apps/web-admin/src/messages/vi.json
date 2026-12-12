@@ -9023,7 +9023,6 @@
         "viewAria": "Xem kết quả chấm #{code} · Câu {number}",
         "viewTooltip": "Xem kết quả"
       },
-      "description": "Hàng chờ chấm câu tự luận ẩn danh theo từng câu. Học viên được xác định bằng mã lượt thi.",
       "emptyDescription": "Các câu tự luận có bài làm sẽ xuất hiện tại đây sau khi học viên nộp bài.",
       "emptyFilteredDescription": "Thử đổi hoặc xóa bớt bộ lọc để xem các câu khác.",
       "emptyFilteredTitle": "Không có câu tự luận khớp bộ lọc",
