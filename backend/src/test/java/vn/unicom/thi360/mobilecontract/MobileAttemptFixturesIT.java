@@ -266,6 +266,9 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
     private AudioAssetFixture audioAssetFixture;
     private MobileFixtureCertifier certifier;
 
+    private static final String SHARED_SEQUENTIAL_EXAM = "DS-HSCA-TOAN";
+    private List<Map<String, Object>> sharedExamNavigation = List.of();
+
     @BeforeEach
     void setUp() {
         AttemptTestFixtures.ensureDsBuilt(context);
@@ -276,10 +279,12 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
         pinCandidateOrder();
         pinSolverSeed();
         pinAssemblerSeed();
+        pinSharedExamSequential();
     }
 
     @AfterEach
     void tearDown() {
+        restoreSharedExamNavigation();
         SecurityContextHolder.clearContext();
         mutableClock.setAt(AttemptTestFixtures.DEFAULT_CLOCK_START);
         reset(paperSolverPort, attemptPaperAssembler, questionSourcePort);
@@ -331,7 +336,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 performPrepare(student, hsaFull.entitlementId()),
                 Set.of("preparationToken", "entitlementId", "examId", "orderCode", "grantedAt"));
 
-        var hscaShared = grant(student, "DS-HSCA-TOAN", 2, List.of());
+        var hscaShared = grant(student, SHARED_SEQUENTIAL_EXAM, 2, List.of());
         certifier.certify("api/entitlements-prepare-200-shared.json", 200,
                 performPrepare(student, hscaShared.entitlementId()),
                 Set.of("preparationToken", "entitlementId", "examId", "orderCode", "grantedAt"));
@@ -475,7 +480,7 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 performGetState(uStarting, startingAttemptId), DETAIL_DYNAMIC_FIELDS);
 
         UUID uShared = createStudent("mc-det-shared");
-        var sharedLine = grant(uShared, "DS-HSCA-TOAN", 2, List.of());
+        var sharedLine = grant(uShared, SHARED_SEQUENTIAL_EXAM, 2, List.of());
         Attempt sharedAttempt = startAndAwaitOpen(uShared, "mc-shared", sharedLine.entitlementId(), null);
         certifier.certify("api/attempts-detail-200-in-progress-shared.json", 200,
                 performGetState(uShared, sharedAttempt.getId()), DETAIL_DYNAMIC_FIELDS);
@@ -857,6 +862,39 @@ public class MobileAttemptFixturesIT extends AbstractIntegrationTest {
                 Ids.newId(), v.practiceScoring(), v.referenceMax(), v.maxScore(),
                 "seed-starting-" + attemptId, mutableClock.instant()));
         return attemptId;
+    }
+
+    /**
+     * Fixture "shared" mô tả bài tính giờ chung, làm lần lượt từng phần (SEQUENTIAL). Từ UNI-3246/3249 H-SCA không
+     * phải Tiếng Anh mặc định FREE (đã có fixture free-navigation riêng), nên ghim DS-HSCA-TOAN về SEQUENTIAL trong
+     * lúc chạy và trả lại sau đó để không ảnh hưởng IT khác dùng chung bộ đề.
+     */
+    private void pinSharedExamSequential() {
+        sharedExamNavigation = jdbc.queryForList(
+                "SELECT v.id, v.config ->> 'navigationMode' AS mode FROM exam.exam_version v "
+                        + "JOIN exam.exam e ON e.id = v.exam_id WHERE e.code = ?",
+                SHARED_SEQUENTIAL_EXAM);
+        for (Map<String, Object> row : sharedExamNavigation) {
+            jdbc.update(
+                    "UPDATE exam.exam_version SET config = jsonb_set(config, '{navigationMode}', '\"SEQUENTIAL\"') "
+                            + "WHERE id = ?",
+                    row.get("id"));
+        }
+    }
+
+    private void restoreSharedExamNavigation() {
+        for (Map<String, Object> row : sharedExamNavigation) {
+            Object mode = row.get("mode");
+            if (mode == null) {
+                jdbc.update("UPDATE exam.exam_version SET config = config - 'navigationMode' WHERE id = ?", row.get("id"));
+            } else {
+                jdbc.update(
+                        "UPDATE exam.exam_version SET config = jsonb_set(config, '{navigationMode}', to_jsonb(?::text)) "
+                                + "WHERE id = ?",
+                        mode, row.get("id"));
+            }
+        }
+        sharedExamNavigation = List.of();
     }
 
     private GrantOrderResult.Line grant(UUID userId, String examCode, int attempts, List<String> optionCodes) {
