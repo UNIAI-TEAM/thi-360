@@ -59,9 +59,12 @@ async function createPaidCartOrder(
     });
     expect(quoteRes.status(), `cart-quote: ${await quoteRes.text()}`).toBe(200);
     const quote = (await quoteRes.json()) as {
+      purchasable: boolean;
+      lines: Array<{ code: string; status: string }>;
       quoteFingerprint: string;
       totals: { amountDueVnd: number };
     };
+    expect(quote.purchasable, `cart-quote not purchasable: ${JSON.stringify(quote)}`).toBe(true);
 
     const createRes = await ctx.request.post(`${WEB_URL}/api/v1/me/orders`, {
       headers: { origin: WEB_URL, "x-xsrf-token": xsrf, "Idempotency-Key": crypto.randomUUID() },
