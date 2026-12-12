@@ -40,6 +40,8 @@ Giữ nguyên: K1, K3, K6 (D13), K7, K10, H5, H6, H7, H8, H17, H20, H24, H27, H2
 | H48 | Kiểm tra tệp đính kèm | `ExamCheckUnitEvidence` nạp giá trị thật cho `attachmentsReadable`. Hiện hai chỗ gọi `addFacts` (dòng 75 và 114) luôn truyền `null`, nên `ATTACHMENT_MISSING` không bao giờ phát sinh. **Đọc bảng `question_asset` là chưa đủ:** khóa ngoại `question_asset_ref.asset_id` và `QuestionAssetCleanupJob` (chỉ xóa tệp không còn tham chiếu) bảo đảm dòng dữ liệu luôn còn. Tệp chỉ thiếu được ở kho lưu trữ, nên giá trị thật là `ObjectStorage.exists(object_key)` của từng tệp trong `attachmentIds` ở câu gốc. Câu không có tệp đính kèm giữ `null`. Với chùm, `addFacts` hiện chỉ sinh bằng chứng cho từng câu con; tệp nằm ở câu gốc nên H48 thêm **một** bằng chứng mang mã câu gốc, không lặp lại ở từng câu con. Lỗi kết nối kho lưu trữ làm lần kiểm tra thất bại, không suy ra thiếu tệp. Áp dụng cho **mọi kỳ thi**, vì mã `ATTACHMENT_MISSING` vốn đã có trong 2B. Giới hạn ở cuối mục này |
 | H49 | Phần bị loại khỏi thang (V-SAT Ngữ văn) | **Không thêm cột `excluded_parts`.** Mẫu V-SAT Ngữ văn lưu phần Viết như H-SCA Ngữ văn (H43): phần thứ tư "Viết" có `questionCount = 0`, không khai `maxPoints`, gồm một nhóm `ESSAY` `omitted = true`, `questionCount = 1`, `requiredPointsPerQuestion = 30`; mẫu bật `omitted_locked` (suy luận từ VS §7: V1 chưa chấm bài viết). Mẫu `SP2E_VAN_OLD` đã lưu đúng kiểu này (nhóm viết 1 câu, 4 điểm, `omitted`). Đã lần theo mã: nhóm đã lược không góp vào tổng câu, tổng điểm, số lệnh, đầu vào bộ giải, mẫu số đối chiếu và đề sinh thử (`ExamCheckRules.totalsForTuple` và `fixedCount`, `ExamCheckUnitSummary`, `SolverInputBuilder`, `ExamCheckDistribution`, `ExamPreviewService`, `PreviewCompliance`). Điều kiện: phần chỉ có nhóm đã lược phải để số câu 0 và không khai `maxPoints`, nếu không sẽ báo `PART_TOTAL_MISMATCH` hoặc `PART_POINTS_MISMATCH`. Luật báo thang ở mục 6, mã `SCALE_INCLUDES_EXCLUDED_PART` |
 
+> **Ghi chú (H43, H49):** Đã bỏ ở UNI-3060 (`omitted_locked`, `OMITTED_BLOCK_LOCKED`) / UNI-3223 (`omitted`, `SCALE_INCLUDES_EXCLUDED_PART`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
+
 **Ảnh hưởng của H48 tới bảy kỳ thi đã có.** Dữ liệu dev không đổi kết quả: mọi câu mẫu trong `R__seed_questionbank_dev_data.sql` và `R__seed_test_exam_data.sql` có `attachmentIds` rỗng. Dữ liệu thật chỉ đổi kết quả với câu có tệp đính kèm mà object đã mất khỏi kho lưu trữ; khi đó bài chuyển từ đạt sang lỗi, đúng ý của mã này. Chi phí thêm: một lần gọi `exists` cho mỗi tệp đính kèm khác nhau của các câu trong đề chứng minh, mỗi lần kiểm tra.
 
 **Giới hạn của H48.** Chỉ xét các câu nằm trong đề chứng minh của lần kiểm tra, không quét cả nguồn; tệp hỏng ở câu không được chọn thì chưa bị phát hiện. Chỉ biết tệp còn hay mất; không giải mã âm thanh, nên "không phát được" (HS §6.2) chưa kiểm được. Ảnh trong nội dung (`IMAGE`) không thuộc H48. Ba điểm này ghi ở mục 9.
@@ -110,6 +112,8 @@ Biến thể "Sát đề minh họa" (H45), ma trận từng dòng theo NB / TH 
 
 Câu con chọn một, bốn phương án. Lớp tắt. Hai phần Viết đoạn, Viết bài `omitted` (H43). Điểm theo Q-39.
 
+> **Ghi chú:** Đã bỏ ở UNI-3060 (`omitted_locked`) / UNI-3223 (`omitted`), hai phần viết đã được đưa vào đề, xem `docs/specs/2026-12-11-tu-luan.md` R-15.
+
 ### 4.3. Tiếng Anh (`SUBJECT` là Nghe và Đọc, `PART` là từng phần; thời lượng nhập khi tạo, chỉnh được)
 
 | Phần | Dòng | Audio | Cách lấy | Tổng câu | Tỷ lệ trong phần |
@@ -136,6 +140,8 @@ Mọi câu của phần Nghe là câu chọn một (HS §6.1); ghi chú không n
 Áp dụng cho Toán, Vật lí, Hóa học, Sinh học, Lịch sử, Địa lí. Địa lí Phần II có hai vị trí theo nhãn: bảng số liệu, biểu đồ (Q-45).
 
 **Ngữ văn I–III:** chỉ Phần I, II, III như trên, 20 câu, 62 lệnh, 120 điểm. Phần II gồm một chùm `VAN_THO`, một chùm `VAN_TRUYEN`, mỗi chùm 3 câu. Phần Viết lưu thành phần thứ tư đã lược, 30 điểm, không tính vào 20 câu và 120 điểm (H49); mẫu bật `omitted_locked`. Bài theo phần chỉ có Phần I, II, III.
+
+> **Ghi chú:** Phần `omitted` / `omitted_locked` của Ngữ văn đã bỏ ở UNI-3060 (`omitted_locked`) / UNI-3223 (`omitted`), phần Viết 30 điểm đã được đưa vào đề và nâng thang lên 150, xem `docs/specs/2026-12-11-tu-luan.md` R-15.
 
 **Thời lượng:** Toán 90; Vật lí, Sinh học, Lịch sử, Địa lí, Tiếng Anh 60; Hóa học 60, biến thể 50 (Q-34); Ngữ văn để trống, nhập khi tạo (Q-35).
 
@@ -199,6 +205,8 @@ Mỗi mạch là một `TopicQuota` cấp mục: `enforcement = REFERENCE`, `bas
 
 **Cột mới của `exam.exam_template`** (một migration): `fixed_block_counts boolean NOT NULL DEFAULT false`, `omitted_locked boolean NOT NULL DEFAULT false`. Không có cột `excluded_parts` (H49). Đổi `chk_exam_template_scope_fields` theo H41. **Không có bảng mới.**
 
+> **Ghi chú:** Cột `omitted_locked` đã bỏ ở UNI-3060 (`omitted_locked`) / UNI-3223 (`omitted`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
+
 **Tài liệu cấu trúc (jsonb), mọi trường đều tùy chọn và tương thích ngược:**
 
 | Bản ghi | Trường mới |
@@ -217,6 +225,8 @@ Mỗi mạch là một `TopicQuota` cấp mục: `enforcement = REFERENCE`, `bas
 
 **API:** `ExamTemplateResponse` thêm `fixedBlockCounts`, `omittedLocked`. API đếm câu khả dụng nhận `audioRequirement`. Sinh thử thêm `attachments: [{ id, name, mime }]` ở **`PreviewItem`** (chùm: tệp của câu gốc, nơi đặt audio của mọi chùm Nghe) và ở `PreviewQuestion` (câu đơn); `PreviewPart` thêm `displaySegments`. Web phát audio qua API đã có `GET /api/v1/admin/question-assets/{id}` (quyền `EXAM_VIEW` đã đủ), không thêm API tải tệp.
 
+> **Ghi chú:** Trường `omittedLocked` đã bỏ ở UNI-3060 (`omitted_locked`) / UNI-3223 (`omitted`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
+
 **Mã kiểm tra:**
 
 | Mã | Mức | Khi nào |
@@ -227,6 +237,8 @@ Mỗi mạch là một `TopicQuota` cấp mục: `enforcement = REFERENCE`, `bas
 | `OMITTED_BLOCK_LOCKED` | Lỗi | Bật lại phần viết đã lược |
 | `SCALE_INCLUDES_EXCLUDED_PART` | Lỗi | Bài nạp từ mẫu có `omitted_locked`, và thang trừ tổng điểm của bài đúng bằng điểm các nhóm đã lược của một phần (số câu × điểm mỗi câu, đọc từ cấu trúc của chính bài); chi tiết có tên phần và số điểm. **Thay cho** `POINTS_TOTAL_MISMATCH` trong trường hợp này, không báo cả hai. Bài của mẫu không có cờ (SP2E, SPT) vẫn báo `POINTS_TOTAL_MISMATCH` như cũ |
 | `ATTACHMENT_MISSING` (đã có) | Như hiện tại | Nay phát sinh thật theo H48 |
+
+> **Ghi chú (`OMITTED_BLOCK_LOCKED`, `SCALE_INCLUDES_EXCLUDED_PART`):** Đã bỏ ở UNI-3060 (`omitted_locked`) / UNI-3223 (`omitted`), xem `docs/specs/2026-12-11-tu-luan.md` R-15.
 
 Câu chữ máy chủ của năm mã mới nằm trong `messages*.properties` như các mã đã có.
 
