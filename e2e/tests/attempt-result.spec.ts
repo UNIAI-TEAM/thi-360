@@ -341,13 +341,14 @@ test.describe("FS-6 Kết quả, Xem lại & Lịch sử", () => {
     await expect(rows).toHaveCount(2);
 
     const todayIso = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
-    await page.locator("#history-from").fill(todayIso);
-    await page.locator("#history-to").fill(todayIso);
+    const todayVn = todayIso.split("-").reverse().join("/");
+    await page.locator("#history-from").fill(todayVn);
+    await page.locator("#history-to").fill(todayVn);
     await expect(page).toHaveURL(new RegExp(`from=${todayIso}.*to=${todayIso}`));
     await expect(rows).toHaveCount(2);
 
-    await page.locator("#history-from").fill("2000-01-01");
-    await page.locator("#history-to").fill("2000-01-01");
+    await page.locator("#history-from").fill("01/01/2000");
+    await page.locator("#history-to").fill("01/01/2000");
     await expect(page).toHaveURL(/from=2000-01-01.*to=2000-01-01/);
     await expect(rows).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 2, name: "Chưa có lượt thi phù hợp" })).toBeVisible();
