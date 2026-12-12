@@ -128,9 +128,14 @@ test("@open order submission recovers one receipt in two sessions; other learner
       await expect(other.getByText(text + "-file", { exact: true })).toBeVisible();
       expect((await (await secondSession.request.get(WEB_URL + "/api/v1/me/support/receipts/" + requestKeys[0])).json()).ticketId).toBe(id);
     } finally { await secondSession.close(); }
-    const downloaded = page.waitForEvent("download");
     await file.focus(); await file.press("Enter");
+    const preview = page.getByRole("dialog");
+    await expect(preview).toBeVisible();
+    const downloaded = page.waitForEvent("download");
+    await preview.locator("header").getByRole("button", { name: "Tải về", exact: true }).click();
     expect((await downloaded).suggestedFilename()).toBe(attached.name);
+    await preview.locator("header").getByRole("button", { name: "Đóng", exact: true }).click();
+    await expect(preview).toBeHidden();
     const original = WEB_URL + "/api/v1/me/support/files/" + attached.id + "/content";
     expect((await context.request.get(original)).status()).toBe(200);
     await page.goto(WEB_URL + "/account/support");
