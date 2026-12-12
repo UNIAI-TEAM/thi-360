@@ -676,11 +676,6 @@
       "title": "Không tìm thấy bài thi"
     },
     "pageTitle": "Xác nhận mua",
-    "priceChanged": {
-      "description": "Giá hoặc quyền lợi vừa được cập nhật theo phiên bản mới nhất ({latest}). Vui lòng kiểm tra lại trước khi thanh toán.",
-      "descriptionWithSeen": "Giá hoặc quyền lợi vừa được cập nhật lên {latest} (trước đó hiển thị {seen}). Vui lòng kiểm tra lại trước khi thanh toán.",
-      "title": "Giá hoặc quyền lợi đã thay đổi"
-    },
     "product": {
       "attemptsGranted": "{count, plural, other {# lượt thi}}",
       "sectionTitle": "Thông tin bài thi",
@@ -775,10 +770,41 @@
         "generic": "Không thể áp dụng mã giảm giá. Vui lòng thử lại."
       },
       "label": "Nhập mã giảm giá",
-      "notBetter": "Mã {code} không giảm nhiều hơn ưu đãi tự động hiện tại nên hệ thống giữ nguyên mức giá tốt nhất.",
       "placeholder": "Ví dụ: GIAM20",
       "remove": "Gỡ mã",
       "sectionTitle": "Mã giảm giá"
+    },
+    "cart": {
+      "backToCart": "Quay lại giỏ hàng",
+      "subtitle": "Kiểm tra danh sách sản phẩm trong giỏ, ưu đãi và tài khoản nhận bài trước khi thanh toán.",
+      "sectionTitle": "Sản phẩm trong đơn ({lines} sản phẩm · {units} đơn vị)",
+      "emptyDescription": "Hãy thêm bài thi hoặc bộ đề vào giỏ hàng trước khi thanh toán.",
+      "goToCart": "Xem giỏ hàng",
+      "grantNotice": "Sau khi hoàn tất, các bài thi trong đơn sẽ được cấp cho tài khoản {username}.",
+      "refundBody": "Các bài thi trong đơn được cấp ngay sau khi giao dịch hoàn tất và không hỗ trợ hoàn tiền sau khi đã kích hoạt lượt thi.",
+      "quantity": "Số lượng",
+      "quantityBadge": "×{count}",
+      "priceChanged": {
+        "title": "Giá hoặc khuyến mãi vừa thay đổi",
+        "description": "Một số sản phẩm trong đơn đã có mức giá mới. Vui lòng kiểm tra từng dòng và bấm Đồng ý giá mới để tiếp tục."
+      },
+      "discontinued": {
+        "bannerTitle": "Sản phẩm đã ngừng bán",
+        "bannerDescription": "Sản phẩm {name} ({code}) đã ngừng bán. Vui lòng quay lại giỏ hàng để xoá dòng này trước khi thanh toán.",
+        "lineHint": "Sản phẩm này đã ngừng bán và không thể thanh toán."
+      },
+      "unavailable": {
+        "badge": "Không thể mua",
+        "bannerTitle": "Có sản phẩm hiện không thể mua",
+        "bannerDescriptionWithProduct": "Sản phẩm {name} ({code}) hiện không thể mua. Vui lòng quay lại giỏ hàng để điều chỉnh trước khi thanh toán.",
+        "bannerDescription": "Có sản phẩm trong đơn hiện không thể mua. Vui lòng quay lại giỏ hàng để kiểm tra và xoá sản phẩm không hợp lệ.",
+        "lineHint": "Sản phẩm này hiện không thể mua. Hãy xoá khỏi giỏ để tiếp tục thanh toán."
+      },
+      "voucher": {
+        "NOT_BETTER": "Mã {code} không có lợi hơn ưu đãi tự động hiện tại nên không được áp dụng.",
+        "VOUCHER_MIN_SUBTOTAL": "Đơn chưa đạt giá trị tối thiểu để áp dụng mã giảm giá.",
+        "CART_INVALID": "Danh sách sản phẩm trong đơn không hợp lệ. Vui lòng kiểm tra lại giỏ hàng."
+      }
     }
   },
   "common": {
@@ -1400,6 +1426,7 @@
       "PAYMENT_ATTEMPTS_EXCEEDED": "Đơn đã vượt quá số lần tạo giao dịch thanh toán. Vui lòng tạo đơn mới.",
       "PRODUCT_DISCONTINUED": "Bài thi đã ngừng bán. Không thể tiếp tục thanh toán đơn này.",
       "PRODUCT_NOT_FOUND": "Không tìm thấy bài thi của đơn này.",
+      "PRODUCT_UNAVAILABLE": "Có sản phẩm trong đơn hiện tạm không thể mua. Không thể tiếp tục thanh toán đơn này.",
       "RATE_LIMITED": "Bạn thao tác quá nhanh. Vui lòng chờ một lát rồi thử lại.",
       "generic": "Không thực hiện được thao tác. Vui lòng thử lại hoặc tạo đơn mới."
     },
@@ -1449,6 +1476,23 @@
       "07": "Trừ tiền thành công nhưng giao dịch bị nghi ngờ.",
       "09": "Thẻ hoặc tài khoản chưa đăng ký dịch vụ Internet Banking.",
       "generic": "Ngân hàng hoặc VNPAY từ chối giao dịch."
+    },
+    "lines": {
+      "multiProductTitle": "{first} +{others} sản phẩm khác",
+      "sectionTitle": "Sản phẩm trong đơn ({count})",
+      "tableLabel": "Bảng sản phẩm trong đơn hàng",
+      "columns": {
+        "product": "Sản phẩm",
+        "quantity": "SL",
+        "unitGroups": "Đơn giá",
+        "promotion": "Khuyến mãi",
+        "voucher": "Phần mã",
+        "lineTotal": "Thành tiền",
+        "returned": "Đã trả"
+      },
+      "attemptsPerUnit": "{count, plural, other {# lượt/đơn vị}}",
+      "returnedValue": "Đã trả {returned}/{total}",
+      "bundleItemsLabel": "Gồm {count} bài thi"
     }
   },
   "prepare": {

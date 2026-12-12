@@ -23,6 +23,7 @@ test.setTimeout(420_000);
 let browser: Browser;
 let emptyCookies: SessionCookies;
 let richCookies: SessionCookies;
+let failedCookies: SessionCookies;
 let examCode = "";
 let fulfilledOrderCode = "";
 let failedOrderCode = "";
@@ -53,11 +54,17 @@ test.beforeAll(async () => {
   const richUser = await createVerifiedAccount("vis.rich");
   richCookies = richUser.cookies;
 
+  // Tách tài khoản cho đơn FAILED để không bị đơn CHECKING thay thế theo luật R-4 (một đơn chờ mỗi học viên).
+  const failedUser = await createVerifiedAccount("vis.fail");
+  failedCookies = failedUser.cookies;
+
   const setupCtx = await browser.newContext();
+  const failedSetupCtx = await browser.newContext();
   try {
     const [fulfilledExamCode, failedExamCode, checkingExamCode] = pickDistinctSaleExamCodes();
     examCode = fulfilledExamCode;
     await setupCtx.addCookies(richCookies);
+    await failedSetupCtx.addCookies(failedCookies);
 
     const setupPage = await setupCtx.newPage();
 
@@ -72,17 +79,18 @@ test.beforeAll(async () => {
     const successDetailHref = await setupPage.getByRole("link", { name: "Xem chi tiết đơn" }).getAttribute("href");
     fulfilledOrderCode = (successDetailHref ?? "").split("/").pop() ?? "";
 
-    // 2. Don that bai (FAILED) — dung de thi rieng de tranh dung don dang cho / trung san pham
-    await setupPage.goto(`${WEB_URL}/checkout/${encodeURIComponent(failedExamCode)}`);
-    await setupPage.getByRole("button", { name: "Thanh toán qua VNPAY" }).click();
-    await setupPage.waitForURL(/\/mock-vnpay/);
-    await setupPage.locator('a[data-mock-action="failed"]').click();
-    await setupPage.waitForURL(/\/checkout\/result/);
-    await expect(setupPage.getByRole("heading", { level: 1, name: "Thanh toán chưa thành công" })).toBeVisible();
-    const failedDetailHref = await setupPage.getByRole("link", { name: "Xem chi tiết đơn" }).getAttribute("href");
+    // 2. Don that bai (FAILED) trên tài khoản riêng
+    const failedPage = await failedSetupCtx.newPage();
+    await failedPage.goto(`${WEB_URL}/checkout/${encodeURIComponent(failedExamCode)}`);
+    await failedPage.getByRole("button", { name: "Thanh toán qua VNPAY" }).click();
+    await failedPage.waitForURL(/\/mock-vnpay/);
+    await failedPage.locator('a[data-mock-action="failed"]').click();
+    await failedPage.waitForURL(/\/checkout\/result/);
+    await expect(failedPage.getByRole("heading", { level: 1, name: "Thanh toán chưa thành công" })).toBeVisible();
+    const failedDetailHref = await failedPage.getByRole("link", { name: "Xem chi tiết đơn" }).getAttribute("href");
     failedOrderCode = (failedDetailHref ?? "").split("/").pop() ?? "";
 
-    // 3. Don cho / dang kiem tra (CHECKING) — dung de thi thu 3 rieng biet
+    // 3. Don cho / dang kiem tra (CHECKING)
     await setupPage.goto(`${WEB_URL}/checkout/${encodeURIComponent(checkingExamCode)}`);
     await setupPage.getByRole("button", { name: "Thanh toán qua VNPAY" }).click();
     await setupPage.waitForURL(/\/mock-vnpay/);
@@ -99,6 +107,7 @@ test.beforeAll(async () => {
     expect(failedOrderCode).not.toBe(checkingOrderCode);
     expect(fulfilledOrderCode).not.toBe(checkingOrderCode);
   } finally {
+    await failedSetupCtx.close();
     await setupCtx.close();
   }
 });
@@ -237,15 +246,6 @@ for (const cell of matrixCells()) {
           ).toBeVisible();
           await expectMatrixClean(page, "checkout-result-checking", cell);
 
-          await page.goto(`${WEB_URL}/checkout/result?order=${encodeURIComponent(failedOrderCode)}`);
-          await expect(
-            page.getByRole("heading", {
-              level: 1,
-              name: cell.lang === "vi" ? "Thanh toán chưa thành công" : "Payment unsuccessful",
-            }),
-          ).toBeVisible();
-          await expectMatrixClean(page, "checkout-result-failed", cell);
-
           await page.goto(`${WEB_URL}/home`);
           await expect(page.locator("[data-exam-content]").first()).toBeVisible();
           await expectMatrixClean(page, "my-exams-populated", cell);
@@ -267,6 +267,23 @@ for (const cell of matrixCells()) {
           await expectMatrixClean(page, "order-detail", cell, {
             elementOverflow: { scope: "main", allowAccessibleScroller: true },
           });
+        } finally {
+          await context.close();
+        }
+      }
+
+      // Failed result screen on dedicated account
+      {
+        const { context, page } = await openCell(cell, failedCookies);
+        try {
+          await page.goto(`${WEB_URL}/checkout/result?order=${encodeURIComponent(failedOrderCode)}`);
+          await expect(
+            page.getByRole("heading", {
+              level: 1,
+              name: cell.lang === "vi" ? "Thanh toán chưa thành công" : "Payment unsuccessful",
+            }),
+          ).toBeVisible();
+          await expectMatrixClean(page, "checkout-result-failed", cell);
         } finally {
           await context.close();
         }

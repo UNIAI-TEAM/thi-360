@@ -138,4 +138,56 @@ describe("cart-store", () => {
     expect(overflowLine.state).toBe(state);
     expect(overflowLine.state.lines).toHaveLength(CART_MAX_LINES);
   });
+
+  it("checkoutSessions: đọc được dữ liệu cũ thiếu trường với mặc định rỗng và giữ nguyên phiên qua các thao tác sửa giỏ", () => {
+    const key = cartStorageKey("acc-legacy");
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({
+        v: 1,
+        accountId: "acc-legacy",
+        lines: [{ code: "EXAM-1", quantity: 2, generation: "gen-1" }],
+        settled: ["DH-OLD"],
+      }),
+    );
+
+    const legacy = readCart("acc-legacy");
+    expect(legacy).toEqual({
+      v: 1,
+      accountId: "acc-legacy",
+      lines: [{ code: "EXAM-1", quantity: 2, generation: "gen-1" }],
+      settled: ["DH-OLD"],
+      checkoutSessions: [],
+    });
+
+    const withSession = {
+      ...legacy,
+      checkoutSessions: [
+        {
+          orderCode: "DH-NEW",
+          accountId: "acc-legacy",
+          source: "CART" as const,
+          lines: [{ code: "EXAM-1", generation: "gen-1", quantity: 2 }],
+        },
+      ],
+    };
+    writeCart(withSession);
+
+    const afterAdd = addLineToCart(readCart("acc-legacy"), "EXAM-2", () => "gen-2").state;
+    const afterQty = setLineQuantityInCart(afterAdd, "EXAM-1", 4);
+    const afterRemove = removeLineFromCart(afterQty, "EXAM-2");
+    expect(afterRemove.checkoutSessions).toEqual(withSession.checkoutSessions);
+
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({
+        v: 1,
+        accountId: "acc-legacy",
+        lines: [],
+        settled: [],
+        checkoutSessions: "corrupt",
+      }),
+    );
+    expect(readCart("acc-legacy")).toEqual(emptyCart("acc-legacy"));
+  });
 });

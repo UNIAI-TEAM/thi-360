@@ -13,6 +13,19 @@ export const cartLineSchema = z.object({
   generation: z.string().min(1),
 });
 
+export const checkoutSessionLineSchema = z.object({
+  code: z.string().trim().min(1),
+  generation: z.string(),
+  quantity: z.number().int().min(CART_MIN_QUANTITY).max(CART_MAX_QUANTITY),
+});
+
+export const checkoutSessionSchema = z.object({
+  orderCode: z.string().trim().min(1),
+  accountId: z.string().min(1),
+  source: z.enum(["CART", "BUY_NOW"]),
+  lines: z.array(checkoutSessionLineSchema).max(CART_MAX_LINES),
+});
+
 export const cartStateSchema = z.object({
   v: z.literal(1),
   accountId: z.string().min(1),
@@ -32,9 +45,12 @@ export const cartStateSchema = z.object({
       { message: "Duplicate product code in cart" },
     ),
   settled: z.array(z.string().min(1)),
+  checkoutSessions: z.array(checkoutSessionSchema).default([]),
 });
 
 export type CartLine = z.infer<typeof cartLineSchema>;
+export type CheckoutSessionLine = z.infer<typeof checkoutSessionLineSchema>;
+export type CheckoutSession = z.infer<typeof checkoutSessionSchema>;
 export type CartState = z.infer<typeof cartStateSchema>;
 
 export type AddCartItemResult =
@@ -48,10 +64,16 @@ export function cartStorageKey(accountId: string): string {
 }
 
 export function emptyCart(accountId: string): CartState {
-  return { v: 1, accountId, lines: [], settled: [] };
+  return { v: 1, accountId, lines: [], settled: [], checkoutSessions: [] };
 }
 
-const EMPTY_GUEST_CART: CartState = { v: 1, accountId: "", lines: [], settled: [] };
+const EMPTY_GUEST_CART: CartState = {
+  v: 1,
+  accountId: "",
+  lines: [],
+  settled: [],
+  checkoutSessions: [],
+};
 const serverCartCache = new Map<string, CartState>();
 const snapshotCache = new Map<string, { raw: string | null; state: CartState }>();
 const listenersByAccount = new Map<string, Set<() => void>>();

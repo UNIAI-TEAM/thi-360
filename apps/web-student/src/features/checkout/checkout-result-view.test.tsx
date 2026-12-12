@@ -1,10 +1,13 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { addToCart, updateCartQuantity } from "@/features/cart/cart-lock";
+import { readCart } from "@/features/cart/cart-store";
 import type { OrderDetail } from "@/features/orders/api";
 import { ApiStatusError } from "@/lib/api/client";
 import { renderWithProviders } from "@/test/render";
 import { STUDENT_SESSION } from "@/test/storefront-fixtures";
+import { recordCheckoutSession } from "./checkout-session";
 import { CheckoutResultView } from "./checkout-result-view";
 
 const navState = {
@@ -804,5 +807,170 @@ describe("CheckoutResultView", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("AC-6: thanh toán thất bại/huỷ giữ nguyên giỏ; đơn 0 đ FULFILLED ngay vẫn dọn giỏ và không trừ lặp", async () => {
+    window.localStorage.clear();
+    await addToCart(STUDENT_SESSION.id, "EXAM-A", () => "gen-a");
+    await updateCartQuantity(STUDENT_SESSION.id, "EXAM-A", 2);
+    await addToCart(STUDENT_SESSION.id, "EXAM-B", () => "gen-b");
+
+    await recordCheckoutSession({
+      orderCode: "DH-FAIL-CART",
+      accountId: STUDENT_SESSION.id,
+      source: "CART",
+      lines: [
+        { code: "EXAM-A", generation: "gen-a", quantity: 1 },
+        { code: "EXAM-B", generation: "gen-b", quantity: 1 },
+      ],
+    });
+    navState.search = "vnp_TxnRef=DHFAILCART01&vnp_ResponseCode=24&vnp_SecureHash=valid";
+    const failView = renderWithProviders(
+      <CheckoutResultView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        verifyReturn={async () => ({ orderCode: "DH-FAIL-CART", paymentState: "FAILED" })}
+        loadOrderDetail={async () =>
+          makeOrder({
+            code: "DH-FAIL-CART",
+            state: "PENDING_PAYMENT",
+            fulfilledAt: undefined,
+            payments: [
+              {
+                id: "pay-fail",
+                attemptSeq: 1,
+                txnRef: "DHFAILCART01",
+                amountVnd: 200000,
+                state: "FAILED",
+                responseCode: "24",
+                duplicate: false,
+                createdAt: "2026-12-12T03:01:00Z",
+              },
+            ],
+          })
+        }
+      />,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Thanh toán chưa thành công" })).toBeInTheDocument();
+    expect(readCart(STUDENT_SESSION.id).lines).toEqual([
+      { code: "EXAM-A", quantity: 2, generation: "gen-a" },
+      { code: "EXAM-B", quantity: 1, generation: "gen-b" },
+    ]);
+    expect(readCart(STUDENT_SESSION.id).settled).toEqual([]);
+    failView.unmount();
+
+    navState.search = "order=DH-FAIL-CART";
+    const cancelledView = renderWithProviders(
+      <CheckoutResultView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrderDetail={async () => makeOrder({ code: "DH-FAIL-CART", state: "CANCELLED" })}
+      />,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Đơn hàng đã đóng" })).toBeInTheDocument();
+    expect(readCart(STUDENT_SESSION.id).lines).toHaveLength(2);
+    cancelledView.unmount();
+
+    await recordCheckoutSession({
+      orderCode: "DH-FREE-CART",
+      accountId: STUDENT_SESSION.id,
+      source: "CART",
+      lines: [
+        { code: "EXAM-A", generation: "gen-a", quantity: 1 },
+        { code: "EXAM-B", generation: "gen-b", quantity: 1 },
+      ],
+    });
+    navState.search = "order=DH-FREE-CART";
+    const freeView = renderWithProviders(
+      <CheckoutResultView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrderDetail={async () =>
+          makeOrder({
+            code: "DH-FREE-CART",
+            state: "FULFILLED",
+            paymentMethod: "FREE",
+            amountDueVnd: 0,
+            voucherDiscountVnd: 300000,
+            productName: "Đề A +1",
+            lines: [
+              {
+                id: "line-1",
+                position: 1,
+                productType: "EXAM",
+                productCode: "EXAM-A",
+                productName: "Đề A",
+                versionNo: 1,
+                quantity: 1,
+                attemptsPerUnit: 1,
+                benefits: {},
+                optionCodes: [],
+                unitGroups: [
+                  {
+                    count: 1,
+                    listPriceVnd: 150000,
+                    promotionDiscountVnd: 0,
+                    voucherDiscountVnd: 150000,
+                    amountDueVnd: 0,
+                  },
+                ],
+                returnedUnits: 0,
+                lineTotalVnd: 0,
+                items: [],
+              },
+              {
+                id: "line-2",
+                position: 2,
+                productType: "EXAM",
+                productCode: "EXAM-B",
+                productName: "Đề B",
+                versionNo: 1,
+                quantity: 1,
+                attemptsPerUnit: 1,
+                benefits: {},
+                optionCodes: [],
+                unitGroups: [
+                  {
+                    count: 1,
+                    listPriceVnd: 150000,
+                    promotionDiscountVnd: 0,
+                    voucherDiscountVnd: 150000,
+                    amountDueVnd: 0,
+                  },
+                ],
+                returnedUnits: 0,
+                lineTotalVnd: 0,
+                items: [],
+              },
+            ],
+          })
+        }
+      />,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeInTheDocument();
+    expect(screen.getByText("Đề A +1 sản phẩm khác")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(readCart(STUDENT_SESSION.id)).toMatchObject({
+        lines: [{ code: "EXAM-A", quantity: 1, generation: "gen-a" }],
+        settled: ["DH-FREE-CART"],
+      }),
+    );
+    freeView.unmount();
+
+    renderWithProviders(
+      <CheckoutResultView
+        loadCurrentSession={async () => STUDENT_SESSION}
+        loadOrderDetail={async () =>
+          makeOrder({
+            code: "DH-FREE-CART",
+            state: "FULFILLED",
+            paymentMethod: "FREE",
+            amountDueVnd: 0,
+            voucherDiscountVnd: 300000,
+          })
+        }
+      />,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Đã cấp bài thi" })).toBeInTheDocument();
+    expect(readCart(STUDENT_SESSION.id).lines).toEqual([
+      { code: "EXAM-A", quantity: 1, generation: "gen-a" },
+    ]);
   });
 });
