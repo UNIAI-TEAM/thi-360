@@ -91,10 +91,20 @@ class EssayAssignmentIT extends AbstractGradingOpsIT {
         assertThat(draftB.getResponse().getStatus()).isEqualTo(200);
         long vBAfterSave = json(draftB).path("version").asLong();
 
-        // Manager assigns D to A -> draft transferred to A immediately
         MvcResult assignRes = performAssign(asManageOnly(manager, "mgr"), List.of(sub.essayItemId()), graderA, null);
         assertThat(assignRes.getResponse().getStatus()).isEqualTo(200);
         assertThat(json(assignRes).path("results").get(0).path("outcome").asText()).isEqualTo("ASSIGNED");
+        drainAllOutbox();
+
+        List<AuditRow> transferAudits = findAuditRows(sub.essayItemId().toString(), "ESSAY_ASSIGNED");
+        assertThat(transferAudits).hasSize(1);
+        AuditRow transferAudit = transferAudits.getFirst();
+        assertThat(transferAudit.actorId()).isEqualTo(manager);
+        assertThat(transferAudit.action()).isEqualTo("ESSAY_ASSIGNED");
+        assertThat(transferAudit.targetType()).isEqualTo("ATTEMPT_ITEM");
+        assertThat(transferAudit.targetId()).isEqualTo(sub.essayItemId().toString());
+        assertThat(transferAudit.after().path("assigneeId").asText()).isEqualTo(graderA.toString());
+        assertThat(transferAudit.after().path("draftTransferred").asBoolean()).isTrue();
 
         // A opens detail -> sees draft 3 + 2 held immediately by A
         MvcResult detailA = performGetDetail(asModifyOnly(graderA, "grader.a"), sub.essayItemId());
@@ -217,20 +227,35 @@ class EssayAssignmentIT extends AbstractGradingOpsIT {
         assertThat(performAssign(mgr, List.of(sub.essayItemId()), ineligible, null).getResponse().getStatus())
                 .isEqualTo(422);
         drainAllOutbox();
-        assertThat(countAudit(sub.essayItemId(), "ESSAY_ASSIGNED")).isZero();
+        assertThat(findAuditRows(sub.essayItemId().toString(), "ESSAY_ASSIGNED")).isEmpty();
 
-        // Assign -> 1 ESSAY_ASSIGNED
         assertThat(performAssign(mgr, List.of(sub.essayItemId()), graderA, null).getResponse().getStatus())
                 .isEqualTo(200);
-        // Unassign -> 1 ESSAY_UNASSIGNED
         assertThat(performAssign(mgr, List.of(sub.essayItemId()), null, null).getResponse().getStatus())
                 .isEqualTo(200);
         drainAllOutbox();
 
-        assertThat(countAudit(sub.essayItemId(), "ESSAY_ASSIGNED")).isEqualTo(1);
-        assertThat(countAudit(sub.essayItemId(), "ESSAY_UNASSIGNED")).isEqualTo(1);
+        List<AuditRow> assignedRows = findAuditRows(sub.essayItemId().toString(), "ESSAY_ASSIGNED");
+        assertThat(assignedRows).hasSize(1);
+        AuditRow assigned = assignedRows.getFirst();
+        assertThat(assigned.actorId()).isEqualTo(manager);
+        assertThat(assigned.action()).isEqualTo("ESSAY_ASSIGNED");
+        assertThat(assigned.targetType()).isEqualTo("ATTEMPT_ITEM");
+        assertThat(assigned.targetId()).isEqualTo(sub.essayItemId().toString());
+        assertThat(assigned.before().path("assigneeId").isNull()).isTrue();
+        assertThat(assigned.after().path("assigneeId").asText()).isEqualTo(graderA.toString());
+        assertThat(assigned.after().path("draftTransferred").asBoolean()).isFalse();
 
-        // Finalized item -> ESSAY_ALREADY_FINALIZED, no additional ESSAY_ASSIGNED
+        List<AuditRow> unassignedRows = findAuditRows(sub.essayItemId().toString(), "ESSAY_UNASSIGNED");
+        assertThat(unassignedRows).hasSize(1);
+        AuditRow unassigned = unassignedRows.getFirst();
+        assertThat(unassigned.actorId()).isEqualTo(manager);
+        assertThat(unassigned.action()).isEqualTo("ESSAY_UNASSIGNED");
+        assertThat(unassigned.targetType()).isEqualTo("ATTEMPT_ITEM");
+        assertThat(unassigned.targetId()).isEqualTo(sub.essayItemId().toString());
+        assertThat(unassigned.before().path("assigneeId").asText()).isEqualTo(graderA.toString());
+        assertThat(unassigned.after().path("assigneeId").isNull()).isTrue();
+
         assertThat(performClaim(asModifyOnly(graderA, "grader.a"), sub.essayItemId()).getResponse().getStatus())
                 .isEqualTo(200);
         assertThat(performFinalize(asModifyOnly(graderA, "grader.a"), sub.essayItemId(),
@@ -241,7 +266,7 @@ class EssayAssignmentIT extends AbstractGradingOpsIT {
         assertThat(json(afterFinal).path("results").get(0).path("outcome").asText())
                 .isEqualTo("ESSAY_ALREADY_FINALIZED");
         drainAllOutbox();
-        assertThat(countAudit(sub.essayItemId(), "ESSAY_ASSIGNED")).isEqualTo(1);
+        assertThat(findAuditRows(sub.essayItemId().toString(), "ESSAY_ASSIGNED")).hasSize(1);
     }
 
     @Test
@@ -258,14 +283,5 @@ class EssayAssignmentIT extends AbstractGradingOpsIT {
 
         EssayAssignment reloaded = essayAssignmentRepository.findById(sub.essayItemId()).orElseThrow();
         assertThat(reloaded.getAssigneeId()).isNull();
-    }
-
-    private int countAudit(UUID itemId, String action) {
-        Integer count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit.audit_event WHERE module = 'attempt' AND action = ? AND target_id = ?",
-                Integer.class,
-                action,
-                itemId.toString());
-        return count == null ? 0 : count;
     }
 }

@@ -30,7 +30,9 @@ class EssayGradeTransferAndFinalizeTest {
                 new EssayCriterionScore("c2", new BigDecimal("2"), "Khá"));
         draft.saveDraft(criteria, new BigDecimal("5"), "Nháp B", t1);
 
-        EssayGrade transferred = draft.transferTo(holderA, t2);
+        UUID transferredId = UUID.randomUUID();
+        EssayGrade transferred = draft.transferTo(transferredId, holderA, t2);
+        assertThat(transferred.getId()).isEqualTo(transferredId);
         assertThat(transferred.getId()).isNotEqualTo(draft.getId());
         assertThat(transferred.getAttemptItemId()).isEqualTo(itemId);
         assertThat(transferred.getGraderId()).isEqualTo(holderA);
@@ -43,7 +45,7 @@ class EssayGradeTransferAndFinalizeTest {
         assertThat(transferred.getLastActivityAt()).isEqualTo(t2);
 
         draft.markSuperseded(transferred.getId(), t2);
-        assertThatThrownBy(() -> draft.transferTo(holderA, t2))
+        assertThatThrownBy(() -> draft.transferTo(UUID.randomUUID(), holderA, t2))
                 .isInstanceOf(IllegalStateException.class);
     }
 

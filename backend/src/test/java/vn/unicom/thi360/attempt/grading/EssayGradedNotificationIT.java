@@ -59,14 +59,19 @@ class EssayGradedNotificationIT extends AbstractGradingOpsIT {
                 .withFailMessage("expected 1 notification but found %d", countAfterSecond)
                 .isEqualTo(1);
 
+        Attempt scored = attemptRepository.findById(sub.attemptId()).orElseThrow();
+        assertThat(scored.getState()).isEqualTo(AttemptState.SCORED);
+        assertThat(scored.getDisplayScore()).isNotNull();
+        assertThat(scored.getMaxScore()).isNotNull();
+
         String payloadRaw = jdbc.queryForObject(
                 "SELECT payload::text FROM attempt.student_notification WHERE user_id = ? AND kind = 'ESSAY_GRADED'",
                 String.class,
                 student);
         JsonNode payload = objectMapper.readTree(payloadRaw);
-        assertThat(payload.path("examName").asText()).isNotBlank();
-        assertThat(payload.hasNonNull("score")).isTrue();
-        assertThat(payload.hasNonNull("scaleMax")).isTrue();
+        assertThat(payload.path("examName").asText()).isEqualTo(scored.getExamName());
+        assertThat(new BigDecimal(payload.path("score").asText())).isEqualByComparingTo(scored.getDisplayScore());
+        assertThat(new BigDecimal(payload.path("scaleMax").asText())).isEqualByComparingTo(scored.getMaxScore());
 
         Integer emailCountAfter = jdbc.queryForObject("SELECT COUNT(*) FROM shared.email_message", Integer.class);
         assertThat(emailCountAfter).isEqualTo(emailCountBefore);

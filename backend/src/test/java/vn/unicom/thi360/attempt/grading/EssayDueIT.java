@@ -10,7 +10,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -42,12 +44,17 @@ class EssayDueIT extends AbstractGradingOpsIT {
         assertThat(performAssign(mgr, List.of(sub1.essayItemId()), graderA, null).getResponse().getStatus())
                 .isEqualTo(200);
 
-        // At exact deadline 08:00 Tuesday -> not overdue yet
         mutableClock.setAt(tue08);
         JsonNode detailOnTime = json(performGetDetail(grA, sub1.essayItemId()));
         assertThat(detailOnTime.path("assignment").path("overdue").asBoolean()).isFalse();
+        JsonNode countsOnTime = json(mockMvc.perform(
+                        get("/api/v1/admin/grading/items/counts")
+                                .param("exam", sub1.examId().toString())
+                                .with(grA))
+                .andReturn());
+        long overdueBefore = countsOnTime.path("overdue").asLong();
+        assertThat(countsOnTime.path("myOverdue").asLong()).isZero();
 
-        // At 08:01 Tuesday -> overdue!
         mutableClock.setAt(tue08.plus(Duration.ofMinutes(1)));
         JsonNode detailOverdue = json(performGetDetail(grA, sub1.essayItemId()));
         assertThat(detailOverdue.path("assignment").path("overdue").asBoolean()).isTrue();
@@ -68,8 +75,8 @@ class EssayDueIT extends AbstractGradingOpsIT {
                                 .param("exam", sub1.examId().toString())
                                 .with(grA))
                 .andReturn());
-        assertThat(countsOverdue.path("overdue").asLong()).isGreaterThanOrEqualTo(1L);
-        assertThat(countsOverdue.path("myOverdue").asLong()).isGreaterThanOrEqualTo(1L);
+        assertThat(countsOverdue.path("overdue").asLong()).isEqualTo(overdueBefore + 1L);
+        assertThat(countsOverdue.path("myOverdue").asLong()).isEqualTo(1L);
 
         // Non-manager trying to change due -> 403
         assertThat(performUpdateDue(grA, sub1.essayItemId(), tue08.plus(Duration.ofDays(2)), asg1.getVersion())
@@ -91,6 +98,13 @@ class EssayDueIT extends AbstractGradingOpsIT {
                 .andReturn());
         assertThat(overdueAfterFinal.path("items")).extracting(n -> n.path("itemId").asText())
                 .doesNotContain(sub1.essayItemId().toString());
+        JsonNode countsAfterFinal = json(mockMvc.perform(
+                        get("/api/v1/admin/grading/items/counts")
+                                .param("exam", sub1.examId().toString())
+                                .with(grA))
+                .andReturn());
+        assertThat(countsAfterFinal.path("overdue").asLong()).isEqualTo(overdueBefore);
+        assertThat(countsAfterFinal.path("myOverdue").asLong()).isZero();
 
         // Settings default = 3; 0 and 31 -> 422; change 3 -> 2 only affects subsequent submissions
         JsonNode initialSettings = json(performGetSettings(mgr));
@@ -150,21 +164,28 @@ class EssayDueIT extends AbstractGradingOpsIT {
 
         EssaySubmission sub = submitBcaEssay(student, "<p>Bài kiểm audit đổi hạn</p>");
         EssayAssignment asg = essayAssignmentRepository.findById(sub.essayItemId()).orElseThrow();
-        Instant newDue = asg.getDueAt().plus(Duration.ofDays(4));
+        Instant oldDue = asg.getDueAt();
+        Instant newDue = oldDue.plus(Duration.ofDays(4));
 
-        // 403 and 409 must not write audit
         assertThat(performUpdateDue(asModifyOnly(grader, "gr"), sub.essayItemId(), newDue, asg.getVersion())
                 .getResponse().getStatus()).isEqualTo(403);
         assertThat(performUpdateDue(mgr, sub.essayItemId(), newDue, asg.getVersion() + 99)
                 .getResponse().getStatus()).isEqualTo(409);
         drainAllOutbox();
-        assertThat(countAudit(sub.essayItemId().toString(), "ESSAY_DUE_CHANGED")).isZero();
+        assertThat(findAuditRows(sub.essayItemId().toString(), "ESSAY_DUE_CHANGED")).isEmpty();
 
-        // Valid update writes 1 ESSAY_DUE_CHANGED
         assertThat(performUpdateDue(mgr, sub.essayItemId(), newDue, asg.getVersion())
                 .getResponse().getStatus()).isEqualTo(200);
         drainAllOutbox();
-        assertThat(countAudit(sub.essayItemId().toString(), "ESSAY_DUE_CHANGED")).isEqualTo(1);
+        List<AuditRow> dueRows = findAuditRows(sub.essayItemId().toString(), "ESSAY_DUE_CHANGED");
+        assertThat(dueRows).hasSize(1);
+        AuditRow dueRow = dueRows.getFirst();
+        assertThat(dueRow.actorId()).isEqualTo(manager);
+        assertThat(dueRow.action()).isEqualTo("ESSAY_DUE_CHANGED");
+        assertThat(dueRow.targetType()).isEqualTo("ATTEMPT_ITEM");
+        assertThat(dueRow.targetId()).isEqualTo(sub.essayItemId().toString());
+        assertThat(Instant.parse(dueRow.before().path("dueAt").asText())).isEqualTo(oldDue);
+        assertThat(Instant.parse(dueRow.after().path("dueAt").asText())).isEqualTo(newDue);
     }
 
     @Test
@@ -173,29 +194,33 @@ class EssayDueIT extends AbstractGradingOpsIT {
         UUID manager = createGraderAccount("set-audit-m", "Quản Lý Cài Đặt", "set.audit.m@test.local");
         RequestPostProcessor mgr = asManageOnly(manager, "mgr");
 
-        int beforeCount = countAudit("grading.sla.workingDays", "GRADING_SETTINGS_CHANGED");
+        Set<UUID> beforeIds = findAuditRows("grading.sla.workingDays", "GRADING_SETTINGS_CHANGED")
+                .stream()
+                .map(AuditRow::id)
+                .collect(Collectors.toSet());
         long version = json(performGetSettings(mgr)).path("version").asLong();
 
-        // 403, 422, 409 must not write audit
         assertThat(performUpdateSettings(asModifyOnly(grader, "gr"), 5, version).getResponse().getStatus())
                 .isEqualTo(403);
         assertThat(performUpdateSettings(mgr, 0, version).getResponse().getStatus()).isEqualTo(422);
         assertThat(performUpdateSettings(mgr, 5, version + 50).getResponse().getStatus()).isEqualTo(409);
         drainAllOutbox();
-        assertThat(countAudit("grading.sla.workingDays", "GRADING_SETTINGS_CHANGED")).isEqualTo(beforeCount);
+        assertThat(findAuditRows("grading.sla.workingDays", "GRADING_SETTINGS_CHANGED"))
+                .hasSize(beforeIds.size());
 
-        // Valid update writes 1 GRADING_SETTINGS_CHANGED
         assertThat(performUpdateSettings(mgr, 4, version).getResponse().getStatus()).isEqualTo(200);
         drainAllOutbox();
-        assertThat(countAudit("grading.sla.workingDays", "GRADING_SETTINGS_CHANGED")).isEqualTo(beforeCount + 1);
-    }
-
-    private int countAudit(String targetId, String action) {
-        Integer count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM audit.audit_event WHERE module = 'attempt' AND action = ? AND target_id = ?",
-                Integer.class,
-                action,
-                targetId);
-        return count == null ? 0 : count;
+        List<AuditRow> added = findAuditRows("grading.sla.workingDays", "GRADING_SETTINGS_CHANGED")
+                .stream()
+                .filter(row -> !beforeIds.contains(row.id()))
+                .toList();
+        assertThat(added).hasSize(1);
+        AuditRow row = added.getFirst();
+        assertThat(row.actorId()).isEqualTo(manager);
+        assertThat(row.action()).isEqualTo("GRADING_SETTINGS_CHANGED");
+        assertThat(row.targetType()).isEqualTo("SYSTEM_SETTING");
+        assertThat(row.targetId()).isEqualTo("grading.sla.workingDays");
+        assertThat(row.before().path("defaultWorkingDays").asInt()).isEqualTo(3);
+        assertThat(row.after().path("defaultWorkingDays").asInt()).isEqualTo(4);
     }
 }

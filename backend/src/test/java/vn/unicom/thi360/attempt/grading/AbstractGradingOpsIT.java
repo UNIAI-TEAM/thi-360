@@ -36,7 +36,6 @@ import vn.unicom.thi360.attempt.api.AttemptChoiceController.ConfirmPartChoiceReq
 import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.attempt.api.FinalAnswerChange;
 import vn.unicom.thi360.attempt.api.FinishPartRequest;
-import vn.unicom.thi360.attempt.api.ReopenEssayRequest;
 import vn.unicom.thi360.attempt.api.SaveEssayDraftRequest;
 import vn.unicom.thi360.attempt.api.StartAttemptRequest;
 import vn.unicom.thi360.attempt.api.SubmitAttemptRequest;
@@ -369,16 +368,6 @@ abstract class AbstractGradingOpsIT extends AbstractIntegrationTest {
         return mockMvc.perform(builder).andReturn();
     }
 
-    protected MvcResult performReopen(RequestPostProcessor user, UUID itemId, ReopenEssayRequest req)
-            throws Exception {
-        return mockMvc.perform(
-                        post("/api/v1/admin/grading/items/{itemId}/reopen", itemId)
-                                .with(user)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(req)))
-                .andReturn();
-    }
-
     protected MvcResult performAssign(
             RequestPostProcessor user, List<UUID> itemIds, UUID assigneeId, Instant dueAt) throws Exception {
         return mockMvc.perform(
@@ -425,6 +414,44 @@ abstract class AbstractGradingOpsIT extends AbstractIntegrationTest {
 
     protected JsonNode json(MvcResult result) throws Exception {
         return objectMapper.readTree(result.getResponse().getContentAsString());
+    }
+
+    protected record AuditRow(
+            UUID id,
+            UUID actorId,
+            String action,
+            String targetType,
+            String targetId,
+            JsonNode before,
+            JsonNode after) {}
+
+    protected List<AuditRow> findAuditRows(String targetId, String action) {
+        return jdbc.query(
+                """
+                SELECT id, actor_id, action, target_type, target_id,
+                       before::text AS before_json, after::text AS after_json
+                FROM audit.audit_event
+                WHERE module = 'attempt' AND action = ? AND target_id = ?
+                ORDER BY occurred_at ASC, id ASC
+                """,
+                (rs, rowNum) -> {
+                    try {
+                        String beforeJson = rs.getString("before_json");
+                        String afterJson = rs.getString("after_json");
+                        return new AuditRow(
+                                rs.getObject("id", UUID.class),
+                                rs.getObject("actor_id", UUID.class),
+                                rs.getString("action"),
+                                rs.getString("target_type"),
+                                rs.getString("target_id"),
+                                beforeJson == null ? objectMapper.nullNode() : objectMapper.readTree(beforeJson),
+                                afterJson == null ? objectMapper.nullNode() : objectMapper.readTree(afterJson));
+                    } catch (Exception ex) {
+                        throw new IllegalStateException("Failed to parse audit row JSON", ex);
+                    }
+                },
+                action,
+                targetId);
     }
 
     protected void drainAllOutbox() {

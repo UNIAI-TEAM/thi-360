@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -13,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.attempt.api.EssayCriterionInput;
 import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
-import vn.unicom.thi360.attempt.api.ReopenEssayRequest;
 import vn.unicom.thi360.attempt.api.SaveEssayDraftRequest;
 import vn.unicom.thi360.attempt.domain.AttemptItem;
 import vn.unicom.thi360.attempt.domain.EssayAiDraftRecord;
@@ -96,6 +96,7 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
         UUID stStep = createStudent("rubric-ac16-step");
         UUID stSum = createStudent("rubric-ac16-sum");
         UUID stThreeDec = createStudent("rubric-ac16-3125");
+        UUID prevGrader = createEligibleGrader("rubric-ac16-prev", "Giám khảo Nháp Trước", "rubric.ac16.prev@test.local");
         UUID grader = createEligibleGrader("rubric-ac16-g", "Giám khảo Luật Chốt", "rubric.ac16@test.local");
 
         EssaySubmission subOk = submitBcaEssay(stOk, "<p>Chốt 1:1:1 thành công</p>");
@@ -122,7 +123,23 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
             }
             saveSnapshot(refItem, withRubric(origSnap, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE));
 
-            // 1. Success: 3.34 + 3.33 + 3.33 = 10 -> CORRECT, detail rubric[].max & history[].criteria[].max
+            long prevVer = json(performClaim(asModifyOnly(prevGrader, "prev"), subOk.essayItemId()))
+                    .path("version")
+                    .asLong();
+            assertThat(performSaveDraft(
+                    asModifyOnly(prevGrader, "prev"),
+                    subOk.essayItemId(),
+                    new SaveEssayDraftRequest(
+                            List.of(
+                                    new EssayCriterionInput("c1", new BigDecimal("1"), null),
+                                    new EssayCriterionInput("c2", new BigDecimal("1"), null),
+                                    new EssayCriterionInput("c3", new BigDecimal("1"), null)),
+                            new BigDecimal("3"),
+                            "Nháp trước đè",
+                            prevVer))
+                    .getResponse().getStatus()).isEqualTo(200);
+            mutableClock.advance(Duration.ofMinutes(31));
+
             assertThat(performClaim(asModifyOnly(grader, "gr"), subOk.essayItemId()).getResponse().getStatus())
                     .isEqualTo(200);
             assertThat(performFinalize(
@@ -142,13 +159,16 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
             assertThat(okReloaded.getEarnedPoints()).isEqualByComparingTo("10");
             assertThat(okReloaded.getOutcome()).isEqualTo(ItemOutcome.CORRECT);
 
-            // Reopen to verify history[].criteria[].max as well
-            assertThat(performReopen(asModifyOnly(grader, "gr"), subOk.essayItemId(), new ReopenEssayRequest("Xem lịch sử"))
-                    .getResponse().getStatus()).isEqualTo(200);
             JsonNode detailOk = json(performGetDetail(asModifyOnly(grader, "gr"), subOk.essayItemId()));
             assertThat(new BigDecimal(detailOk.path("rubric").get(0).path("max").asText())).isEqualByComparingTo("3.34");
             assertThat(new BigDecimal(detailOk.path("rubric").get(1).path("max").asText())).isEqualByComparingTo("3.33");
             assertThat(new BigDecimal(detailOk.path("rubric").get(2).path("max").asText())).isEqualByComparingTo("3.33");
+            assertThat(detailOk.path("activeGrade").path("state").asText()).isEqualTo("FINAL");
+            JsonNode activeCrit = detailOk.path("activeGrade").path("criteria");
+            assertThat(new BigDecimal(activeCrit.get(0).path("max").asText())).isEqualByComparingTo("3.34");
+            assertThat(new BigDecimal(activeCrit.get(1).path("max").asText())).isEqualByComparingTo("3.33");
+            assertThat(new BigDecimal(activeCrit.get(2).path("max").asText())).isEqualByComparingTo("3.33");
+            assertThat(detailOk.path("history")).hasSize(1);
             JsonNode histCrit = detailOk.path("history").get(0).path("criteria");
             assertThat(new BigDecimal(histCrit.get(0).path("max").asText())).isEqualByComparingTo("3.34");
             assertThat(new BigDecimal(histCrit.get(1).path("max").asText())).isEqualByComparingTo("3.33");
@@ -240,6 +260,7 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
     void stableAcrossRepublish() throws Exception {
         UUID student = createStudent("rubric-ac17-st");
         UUID grader = createEligibleGrader("rubric-ac17-g", "Giám khảo Ổn Định", "rubric.ac17@test.local");
+        UUID grader2 = createEligibleGrader("rubric-ac17-g2", "Giám khảo Đè Nháp", "rubric.ac17.g2@test.local");
 
         EssaySubmission sub = submitBcaEssay(student, "<p>Bài ổn định trần sau công bố lại</p>");
         AttemptItem essayItem = attemptItemRepository.findById(sub.essayItemId()).orElseThrow();
@@ -291,8 +312,12 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
             assertThat(badFin.getResponse().getStatus()).isEqualTo(422);
             assertThat(json(badFin).path("code").asText()).isEqualTo("ESSAY_CRITERIA_INVALID");
 
+            mutableClock.advance(Duration.ofMinutes(31));
+            assertThat(performClaim(asModifyOnly(grader2, "gr2"), essayItem.getId()).getResponse().getStatus())
+                    .isEqualTo(200);
+
             MvcResult fixedFin = performFinalize(
-                    asModifyOnly(grader, "gr"),
+                    asModifyOnly(grader2, "gr2"),
                     essayItem.getId(),
                     new FinalizeEssayRequest(
                             null,
@@ -304,10 +329,14 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
                             "Đã sửa"));
             assertThat(fixedFin.getResponse().getStatus()).isEqualTo(200);
 
-            assertThat(performReopen(asModifyOnly(grader, "gr"), essayItem.getId(), new ReopenEssayRequest("Xem lịch sử"))
-                    .getResponse().getStatus()).isEqualTo(200);
-            JsonNode afterReopen = json(performGetDetail(asModifyOnly(grader, "gr"), essayItem.getId()));
-            JsonNode histCrit = afterReopen.path("history").get(0).path("criteria");
+            JsonNode afterFinal = json(performGetDetail(asModifyOnly(grader2, "gr2"), essayItem.getId()));
+            assertThat(afterFinal.path("activeGrade").path("state").asText()).isEqualTo("FINAL");
+            JsonNode activeCrit = afterFinal.path("activeGrade").path("criteria");
+            assertThat(new BigDecimal(activeCrit.get(0).path("max").asText())).isEqualByComparingTo("2.5");
+            assertThat(new BigDecimal(activeCrit.get(1).path("max").asText())).isEqualByComparingTo("2.5");
+            assertThat(new BigDecimal(activeCrit.get(2).path("max").asText())).isEqualByComparingTo("5");
+            assertThat(afterFinal.path("history")).hasSize(1);
+            JsonNode histCrit = afterFinal.path("history").get(0).path("criteria");
             assertThat(new BigDecimal(histCrit.get(0).path("max").asText())).isEqualByComparingTo("2.5");
             assertThat(new BigDecimal(histCrit.get(1).path("max").asText())).isEqualByComparingTo("2.5");
             assertThat(new BigDecimal(histCrit.get(2).path("max").asText())).isEqualByComparingTo("5");

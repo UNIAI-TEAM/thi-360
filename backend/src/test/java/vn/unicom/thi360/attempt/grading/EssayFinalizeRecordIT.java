@@ -14,6 +14,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.web.servlet.MvcResult;
 import vn.unicom.thi360.attempt.api.FinalizeEssayRequest;
 import vn.unicom.thi360.attempt.domain.EssayAiDraftRecord;
+import vn.unicom.thi360.attempt.domain.EssayAssignment;
 import vn.unicom.thi360.attempt.domain.EssayGrade;
 import vn.unicom.thi360.attempt.domain.EssayGradeState;
 import vn.unicom.thi360.attempt.domain.grading.EssayAiAutoDecision;
@@ -88,12 +89,13 @@ class EssayFinalizeRecordIT extends AbstractGradingOpsIT {
                 new FinalizeEssayRequest(null, null, new BigDecimal("6"), "Chỉnh điểm"));
         assertThat(finRes.getResponse().getStatus()).isEqualTo(200);
 
+        EssayAssignment assignment = essayAssignmentRepository.findById(subReady.essayItemId()).orElseThrow();
         EssayGrade finalGrade = essayGradeRepository.findByAttemptItemIdAndSupersededByIsNull(subReady.essayItemId())
                 .orElseThrow();
         assertThat(finalGrade.getState()).isEqualTo(EssayGradeState.FINAL);
         assertThat(finalGrade.getRound()).isEqualTo(GradingRound.FIRST);
-        assertThat(finalGrade.getSlaStartAt()).isNotNull();
-        assertThat(finalGrade.getDueAt()).isNotNull();
+        assertThat(finalGrade.getSlaStartAt()).isEqualTo(assignment.getSlaStartAt());
+        assertThat(finalGrade.getDueAt()).isEqualTo(assignment.getDueAt());
         assertThat(finalGrade.getAiOutputId()).isEqualTo(outputId);
         assertThat(finalGrade.getAiPoints()).isEqualByComparingTo("7");
         assertThat(finalGrade.getMatchesAi()).isFalse();
@@ -119,12 +121,13 @@ class EssayFinalizeRecordIT extends AbstractGradingOpsIT {
                 new FinalizeEssayRequest(null, null, new BigDecimal("8.50"), "Chốt trước AI"));
         assertThat(finRes.getResponse().getStatus()).isEqualTo(200);
 
+        EssayAssignment assignment = essayAssignmentRepository.findById(sub.essayItemId()).orElseThrow();
         EssayGrade finalGrade = essayGradeRepository.findByAttemptItemIdAndSupersededByIsNull(sub.essayItemId())
                 .orElseThrow();
         assertThat(finalGrade.getState()).isEqualTo(EssayGradeState.FINAL);
         assertThat(finalGrade.getRound()).isEqualTo(GradingRound.FIRST);
-        assertThat(finalGrade.getSlaStartAt()).isNotNull();
-        assertThat(finalGrade.getDueAt()).isNotNull();
+        assertThat(finalGrade.getSlaStartAt()).isEqualTo(assignment.getSlaStartAt());
+        assertThat(finalGrade.getDueAt()).isEqualTo(assignment.getDueAt());
         assertThat(finalGrade.getAiOutputId()).isNull();
         assertThat(finalGrade.getAiPoints()).isNull();
         assertThat(finalGrade.getMatchesAi()).isNull();
