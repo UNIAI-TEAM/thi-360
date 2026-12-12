@@ -1,15 +1,5 @@
 import { BrandWordmark, cn, focusRing } from "@thi360/ui";
-import {
-  BookOpen,
-  BookOpenText,
-  FileBadge2,
-  Files,
-  FileText,
-  Mail,
-  MapPin,
-  Newspaper,
-  Phone,
-} from "lucide-react";
+import { BookOpenText, CircleHelp, FileBadge2, FileText, Info, Mail, MapPin, Phone } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { SITE_CONTACT } from "@/lib/contact";
@@ -30,17 +20,23 @@ function MoitBadge({ href, label }: { href: string; label: string }) {
   );
 }
 
-const categories = [
-  ["courses", "/exams", BookOpenText],
+const TERMS_PATH = "/dieu-khoan-giao-dich-chung";
+const PRIVACY_PATH = "/chinh-sach-bao-mat-thong-tin";
+
+const infoLinks = [
+  ["about", "/gioi-thieu", Info],
+  ["purchaseGuide", "/huong-dan-mua-bai-thi", BookOpenText],
+  ["faq", "/#faq", CircleHelp],
   ["exams", "/exams", FileText],
-  ["news", "/#faq", Newspaper],
-  ["books", "/exams", BookOpen],
-  ["documents", "/exams", Files],
 ] as const;
 
+// Thanh toán, đổi bài, hoàn tiền là các mục của Điều kiện giao dịch chung: link nhảy thẳng tới mục (neo `muc-<số mục>`).
 const policies = [
-  ["terms", "/dieu-khoan-giao-dich-chung"],
-  ["privacy", "/chinh-sach-bao-mat-thong-tin"],
+  ["terms", TERMS_PATH],
+  ["payment", `${TERMS_PATH}#muc-1-4`],
+  ["exchange", `${TERMS_PATH}#muc-5`],
+  ["refund", `${TERMS_PATH}#muc-6`],
+  ["privacy", PRIVACY_PATH],
 ] as const;
 
 export function PublicFooter({ variant = "default" }: { variant?: "default" | "landing" }) {
@@ -68,20 +64,12 @@ export function PublicFooter({ variant = "default" }: { variant?: "default" | "l
           </div>
         </div>
         <div>
-          <h3>{t("categories.title")}</h3>
+          <h3>{t("info.title")}</h3>
           <ul>
-            {categories.map(([key, href, Icon]) => (
-              <li key={key}><Link href={href}>{!landing && <Icon aria-hidden />}{t(`categories.${key}`)}</Link></li>
+            {infoLinks.map(([key, href, Icon]) => (
+              <li key={key}><Link href={href}>{!landing && <Icon aria-hidden />}{t(`info.${key}`)}</Link></li>
             ))}
           </ul>
-        </div>
-        <div>
-          <h3>{t("support.title")}</h3>
-          <p>{t("support.subtitle")}</p>
-          {(["coursesContactLabel", "booksContactLabel"] as const).map((key) => (
-            <p key={key}>{t(`support.${key}`)} <a href={`tel:${SITE_CONTACT.supportPhoneTel}`} className={coarseTextHitArea}>{SITE_CONTACT.supportPhone}</a></p>
-          ))}
-          <p>{t("support.hoursLabel")} {t("support.hoursValue")}</p>
         </div>
         <div>
           <h3>{t("policies.title")}</h3>
@@ -90,13 +78,21 @@ export function PublicFooter({ variant = "default" }: { variant?: "default" | "l
           </ul>
           <MoitBadge href={SITE_CONTACT.moitRegistration} label={t("moitBadge.ariaLabel")} />
         </div>
+        <div className={styles.support}>
+          <h3>{t("support.title")}</h3>
+          <p>{t("support.subtitle")}</p>
+          {(["coursesContactLabel", "booksContactLabel"] as const).map((key) => (
+            <p key={key}>{t(`support.${key}`)} <a href={`tel:${SITE_CONTACT.supportPhoneTel}`} className={coarseTextHitArea}>{SITE_CONTACT.supportPhone}</a></p>
+          ))}
+          <p>{t("support.hoursLabel")} {t("support.hoursValue")}</p>
+        </div>
       </div>
       <div className={styles.bottom}>
         <div className={cn(styles.wrap, styles.fine)}>
           <span>{t("bottom.copyright")}</span>
           <div>
-            <Link href={policies[0][1]}>{t("bottom.terms")}</Link>
-            <Link href={policies[1][1]}>{t("bottom.privacy")}</Link>
+            <Link href={TERMS_PATH}>{t("bottom.terms")}</Link>
+            <Link href={PRIVACY_PATH}>{t("bottom.privacy")}</Link>
           </div>
         </div>
       </div>

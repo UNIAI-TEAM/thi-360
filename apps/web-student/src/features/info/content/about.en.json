@@ -1,0 +1,37 @@
+{
+  "title": "About thi360.vn",
+  "status": "draft",
+  "effectiveDate": null,
+  "note": "This English version is a translation. If it differs from the Vietnamese version, the Vietnamese version prevails.",
+  "blocks": [
+    { "type": "paragraph", "text": "thi360.vn is an online exam practice service operated by HSA Education Investment and Development JSC. Candidates take timed mock exams that follow the structure of each real exam, then see their score, answers and explanations right on the system." },
+    { "type": "heading", "level": 2, "text": "Exams on thi360.vn" },
+    { "type": "paragraph", "text": "Mock exams follow the structure of competency assessment, thinking assessment, admission and high school graduation exams, including HSA, TSA, V-ACT, SPT, SP2E, H-SCA, V-SAT, QDA, BCA and the high school graduation exam. See the Explore page for the exams currently on sale." },
+    { "type": "heading", "level": 2, "text": "Three ways to practise" },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "FULL exam: all parts of the exam back to back in one attempt, with the real exam's timing, to practise pacing.",
+        "Part exam: practise one part of the exam, for example Mathematics and Data Processing in HSA.",
+        "Subject exam: practise one subject, for example Mathematics in SPT or the high school graduation exam, or Chemistry in TSA."
+      ]
+    },
+    { "type": "heading", "level": 2, "text": "What students get" },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "The number of questions, duration, structure, attempts and result access of each exam are published on its detail page before purchase.",
+        "Take exams on thi360.vn or in the Thi360 app (Android, iOS) with the same account; answers are saved automatically during the exam.",
+        "Scores by part and by subject, plus a review of your answers, the correct answers and explanations, according to each exam's benefits.",
+        "Attempt history and the Practice analysis page help you track progress and see which topics to review first.",
+        "Technical support when something goes wrong while buying or taking an exam."
+      ]
+    },
+    { "type": "heading", "level": 2, "text": "About mock exam scores" },
+    { "type": "paragraph", "text": "Exams on thi360.vn are mock exams. Scores are a reference for practice only; they are not results of any official exam and do not replace announcements from the exam organiser." },
+    { "type": "heading", "level": 2, "text": "Operator" },
+    { "type": "paragraph", "text": "HSA Education Investment and Development JSC. The tax ID, office addresses, email and phone numbers are listed in the page footer. Purchase, payment, exchange and refund conditions are in the General transaction terms." }
+  ]
+}

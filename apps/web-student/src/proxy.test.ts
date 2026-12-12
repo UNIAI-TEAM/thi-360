@@ -175,6 +175,8 @@ describe("web-student proxy.ts", () => {
       "/checkout/result/app",
       "/dieu-khoan-giao-dich-chung",
       "/chinh-sach-bao-mat-thong-tin",
+      "/gioi-thieu",
+      "/huong-dan-mua-bai-thi",
     ])(
       "khách mở %s đi tiếp, không sang /login",
       async (path) => {
