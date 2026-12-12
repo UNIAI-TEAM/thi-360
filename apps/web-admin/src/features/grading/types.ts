@@ -8,6 +8,15 @@ export type GradingQueueState = (typeof GRADING_QUEUE_STATES)[number];
 export const GRADING_AI_FILTERS = ["UNCERTAIN", "FAILED"] as const;
 export type GradingAiFilter = (typeof GRADING_AI_FILTERS)[number];
 
+export const REGRADE_CASE_STATES = ["PENDING", "APPROVED", "REJECTED", "RESOLVED"] as const;
+export type RegradeCaseState = (typeof REGRADE_CASE_STATES)[number];
+
+export const APPEAL_CASE_STATES = ["SUBMITTED", "APPROVED", "REJECTED", "RESOLVED"] as const;
+export type AppealCaseState = (typeof APPEAL_CASE_STATES)[number];
+
+export const REGRADE_REASON_MIN = 10;
+export const REGRADE_REASON_MAX = 1000;
+
 export type GradingSort = "due";
 
 export type GradingQueueItemView = Schemas["GradingQueueItemView"];
@@ -24,8 +33,16 @@ export type GradingClaimedResponse = Schemas["GradingClaimedResponse"];
 export type SaveEssayDraftRequest = Schemas["SaveEssayDraftRequest"];
 export type FinalizeEssayRequest = Schemas["FinalizeEssayRequest"];
 export type FinalizeEssayResponse = Schemas["FinalizeEssayResponse"];
-export type ReopenEssayRequest = Schemas["ReopenEssayRequest"];
 export type GradingRubricCriterionView = Schemas["GradingRubricCriterionView"];
+export type GradingRegradeStatusView = Schemas["GradingRegradeStatusView"];
+export type GradingLastRegradeRequestView = Schemas["GradingLastRegradeRequestView"];
+export type RegradeCaseView = Schemas["RegradeCaseView"];
+export type RegradeCaseItemView = Schemas["RegradeCaseItemView"];
+export type AppealCaseView = Schemas["AppealCaseView"];
+export type CreateRegradeRequest = Schemas["CreateRegradeRequest"];
+export type RegradeDecisionRequest = Schemas["RegradeDecisionRequest"];
+export type PageResponseRegradeCaseView = Schemas["PageResponseRegradeCaseView"];
+export type PageResponseAppealCaseView = Schemas["PageResponseAppealCaseView"];
 export type EssayCriterionInput = Schemas["EssayCriterionInput"];
 export type EssayCriterionScore = Schemas["EssayCriterionScore"];
 export type PageResponseGradingQueueItemView = Schemas["PageResponseGradingQueueItemView"];
@@ -56,6 +73,7 @@ export interface ListGradingItemsQuery {
   assignee?: string;
   overdue?: boolean;
   ai?: GradingAiFilter;
+  attempt?: string;
   sort?: GradingSort;
   page?: number;
   size?: number;
@@ -74,4 +92,10 @@ export interface GradingStatsQuery {
   examKind?: string;
   examId?: string;
   graderId?: string;
+}
+
+export interface ListRegradeCasesQuery {
+  state?: string;
+  page?: number;
+  size?: number;
 }

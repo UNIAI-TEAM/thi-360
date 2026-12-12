@@ -9,6 +9,8 @@ export const GRADING_READ_PERMISSIONS = [
 
 export const GRADING_TABS = [
   { key: "queue", href: "/grading", manageOnly: false },
+  { key: "approvals", href: "/grading/approvals", manageOnly: true },
+  { key: "appeals", href: "/grading/appeals", manageOnly: true },
   { key: "stats", href: "/grading/stats", manageOnly: true },
   { key: "settings", href: "/grading/settings", manageOnly: true },
 ] as const;

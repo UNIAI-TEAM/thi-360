@@ -8,6 +8,14 @@ export const GRADING_STATUS_TONE: Record<GradingQueueState, StatusTone> = {
   DONE: "success",
 };
 
+export const REGRADE_CASE_STATUS_TONE: Record<string, StatusTone> = {
+  PENDING: "warning",
+  SUBMITTED: "warning",
+  APPROVED: "info",
+  REJECTED: "danger",
+  RESOLVED: "success",
+};
+
 /** Route to the single-item anonymous essay grading page. */
 export function gradingItemHref(itemId: string): string {
   return `/grading/${encodeURIComponent(itemId)}`;

@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   cn,
-  ConfirmDialog,
   DetailHeader,
   EmptyState,
   formatDateTime,
@@ -50,7 +49,6 @@ import {
   useFinalizeEssayGrade,
   useGradingExamKinds,
   useGradingItemDetail,
-  useReopenEssayGrade,
   useRunEssayAiDraft,
   useSaveEssayDraft,
 } from "../queries";
@@ -73,6 +71,7 @@ import {
   ReadOnlyGradingCard,
 } from "./grading-essay-panels";
 import { resolveExamKindLabel } from "./grading-filters";
+import { RegradeRequestDialog } from "./regrade-request-dialog";
 
 function decimalSeparatorOf(locale: string): string {
   return (
@@ -86,11 +85,6 @@ export interface GradingItemViewProps {
   deps?: Partial<GradingApiDeps>;
 }
 
-/**
- * Anonymous single-item essay grading page `/grading/[itemId]` (LT §9.2, BS §6).
- * Supports claiming/takeover, rubric + total scoring, draft saving with optimistic locking (412),
- * finalizing with confirmation and sum validation, and reopening finalized grades with a reason.
- */
 export function GradingItemView({ itemId, deps }: GradingItemViewProps) {
   const t = useTranslations("grading.detail");
   const tErrors = useTranslations("grading.errors");
@@ -196,7 +190,6 @@ export function GradingItemView({ itemId, deps }: GradingItemViewProps) {
             justFinalized={justFinalized}
             announce={setAnnouncement}
             onFinalized={() => setJustFinalized(true)}
-            onReopened={() => setJustFinalized(false)}
             onRefetchDetail={() => detailQuery.refetch()}
           />
         </div>
@@ -338,7 +331,6 @@ function ItemGradingRightColumn({
   justFinalized,
   announce,
   onFinalized,
-  onReopened,
   onRefetchDetail,
 }: {
   detail: GradingItemDetailResponse;
@@ -346,7 +338,6 @@ function ItemGradingRightColumn({
   justFinalized: boolean;
   announce: (message: string) => void;
   onFinalized: () => void;
-  onReopened: () => void;
   onRefetchDetail: () => Promise<unknown>;
 }) {
   const t = useTranslations("grading.detail");
@@ -361,14 +352,12 @@ function ItemGradingRightColumn({
   const currentUserId = sessionState.status === "ready" ? sessionState.session.id : null;
 
   const claimMutation = useClaimGradingItem(itemId, api);
-  const reopenMutation = useReopenEssayGrade(itemId, api);
   const runAiMutation = useRunEssayAiDraft(itemId, api);
 
   const [claimAlert, setClaimAlert] = useState<string | null>(null);
   const [runAiError, setRunAiError] = useState<string | null>(null);
   const [aiPrefill, setAiPrefill] = useState<{ seq: number; gradeId: string | null } | null>(null);
-  const [reopenOpen, setReopenOpen] = useState(false);
-  const [reopenError, setReopenError] = useState<string | null>(null);
+  const [regradeDialogOpen, setRegradeDialogOpen] = useState(false);
   const [reloadFocusKey, setReloadFocusKey] = useState<string | null>(null);
 
   const finalized = isItemFinalized(detail);
@@ -467,20 +456,6 @@ function ItemGradingRightColumn({
     announce(msg);
   }
 
-  async function handleReopen(reason: string) {
-    setReopenError(null);
-    try {
-      await reopenMutation.mutateAsync({ reason });
-      onReopened();
-      setReopenOpen(false);
-      const msg = t("reopen.done");
-      announce(msg);
-      notify.success(msg);
-    } catch (error) {
-      setReopenError(resolveGradingErrorMessage(error, tErrors));
-    }
-  }
-
   let primaryCard;
   if (finalized) {
     primaryCard = (
@@ -488,10 +463,7 @@ function ItemGradingRightColumn({
         detail={detail}
         canModify={canModify}
         focusOnMount={justFinalized || reloadFocusKey === "finalized"}
-        onOpenReopen={() => {
-          setReopenError(null);
-          setReopenOpen(true);
-        }}
+        onOpenRegradeRequest={() => setRegradeDialogOpen(true)}
       />
     );
   } else if (!canModify) {
@@ -566,22 +538,15 @@ function ItemGradingRightColumn({
         pointsMax={detail.pointsMax ?? 0}
         rubric={detail.rubric ?? []}
       />
-      <ConfirmDialog
-        open={reopenOpen}
-        onOpenChange={(open) => {
-          setReopenOpen(open);
-          if (!open) setReopenError(null);
+      <RegradeRequestDialog
+        open={regradeDialogOpen}
+        onOpenChange={setRegradeDialogOpen}
+        detail={detail}
+        onSubmitted={() => {
+          announce(t("regradeRequest.done"));
+          void onRefetchDetail();
         }}
-        title={t("reopen.title")}
-        description={t("reopen.description")}
-        reasonLabel={t("reopen.reasonLabel")}
-        requireReason
-        confirmLabel={t("reopen.confirm")}
-        cancelLabel={t("reopen.cancel")}
-        tone="danger"
-        loading={reopenMutation.isPending}
-        error={reopenError}
-        onConfirm={(reason) => void handleReopen(reason)}
+        deps={api}
       />
     </div>
   );

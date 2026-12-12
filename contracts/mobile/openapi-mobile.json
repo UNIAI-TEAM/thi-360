@@ -7252,16 +7252,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -7402,16 +7392,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -7543,16 +7523,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -7692,16 +7662,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -7843,16 +7803,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -7992,16 +7942,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -8133,16 +8073,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -8284,16 +8214,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -8433,16 +8353,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -8581,16 +8491,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -8732,16 +8632,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -8870,16 +8760,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -9013,16 +8893,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -9151,16 +9021,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -9292,16 +9152,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -9494,16 +9344,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -9660,16 +9500,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -9808,16 +9638,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -9955,16 +9775,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -10111,16 +9921,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -10287,16 +10087,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -10452,16 +10242,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -10673,16 +10453,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -10847,16 +10617,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -11018,16 +10778,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -11201,16 +10951,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -11373,16 +11113,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -11528,16 +11258,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -11720,16 +11440,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -11892,16 +11602,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -12084,16 +11784,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -12231,16 +11921,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -12386,16 +12066,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -12544,16 +12214,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -12700,16 +12360,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -12874,16 +12524,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -13005,16 +12645,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -13158,16 +12788,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -13299,16 +12919,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -13442,16 +13052,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -13584,16 +13184,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -13725,16 +13315,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -13873,16 +13453,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -14023,16 +13593,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -14161,16 +13721,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -14320,16 +13870,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -14451,16 +13991,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -14590,16 +14120,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -14731,16 +14251,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -14913,16 +14423,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -15078,16 +14578,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -15234,16 +14724,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -15399,16 +14879,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -15563,16 +15033,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -15724,16 +15184,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -15887,16 +15337,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -16047,16 +15487,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -16206,16 +15636,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -16344,16 +15764,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -16491,16 +15901,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -16653,16 +16053,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "application/json" : {
@@ -16720,9 +16110,6 @@
           },
           "500" : {
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "description" : "Not Implemented"
           },
           "502" : {
             "description" : "Bad Gateway"
@@ -16844,16 +16231,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -17000,16 +16377,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -17145,16 +16512,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -17295,16 +16652,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -17459,16 +16806,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -17604,16 +16941,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -17751,16 +17078,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -17915,16 +17232,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -18070,16 +17377,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -18224,16 +17521,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -18369,16 +17656,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -18520,16 +17797,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -18705,16 +17972,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -18854,16 +18111,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -18992,16 +18239,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {
@@ -19200,16 +18437,6 @@
             },
             "description" : "Internal Server Error"
           },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
-          },
           "502" : {
             "content" : {
               "*/*" : {
@@ -19356,16 +18583,6 @@
               }
             },
             "description" : "Internal Server Error"
-          },
-          "501" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description" : "Not Implemented"
           },
           "502" : {
             "content" : {

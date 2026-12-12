@@ -1,4 +1,9 @@
-import type { GradingCountsQuery, GradingStatsQuery, ListGradingItemsQuery } from "./types";
+import type {
+  GradingCountsQuery,
+  GradingStatsQuery,
+  ListGradingItemsQuery,
+  ListRegradeCasesQuery,
+} from "./types";
 
 export const GRADING_QUERY_KEYS = {
   all: ["grading"] as const,
@@ -12,4 +17,11 @@ export const GRADING_QUERY_KEYS = {
   settings: () => ["grading", "settings"] as const,
   statsRoot: () => ["grading", "stats"] as const,
   stats: (query: GradingStatsQuery) => ["grading", "stats", query] as const,
+  regradeRequestsRoot: () => ["grading", "regrade-requests"] as const,
+  regradeRequests: (query: ListRegradeCasesQuery) =>
+    ["grading", "regrade-requests", query] as const,
+  appealsRoot: () => ["grading", "appeals"] as const,
+  appeals: (query: ListRegradeCasesQuery) => ["grading", "appeals", query] as const,
+  attemptFinalizedItems: (attemptId: string) =>
+    ["grading", "attempt-items", attemptId] as const,
 };

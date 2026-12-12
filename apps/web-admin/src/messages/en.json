@@ -8853,18 +8853,29 @@
         "wordCount": "{count, plural, one {# word} other {# words}}",
         "wordCountWithLimit": "{count, number} / min {limit, plural, one {# word} other {# words}}"
       },
-      "readOnlyDescription": "Read-only view (GRADING.MODIFY permission is required to claim, grade, or reopen).",
+      "readOnlyDescription": "Read-only view (GRADING.MODIFY permission is required to claim, grade, or request regrading).",
       "readOnlyTitle": "Read-only mode",
       "regrading": "Regrading",
       "reload": "Reload data",
-      "reopen": {
-        "action": "Reopen for regrading",
+      "regradeRequest": {
+        "action": "Request regrade",
         "cancel": "Cancel",
-        "confirm": "Confirm reopen",
-        "description": "Reopen this grade for regrading. The student keeps seeing the previous score with a Regrading badge until you finalize again.",
-        "done": "Reopened grade for regrading.",
-        "reasonLabel": "Reason for reopening",
-        "title": "Reopen grade?"
+        "confirm": "Submit request",
+        "description": "Select finalized essay questions from attempt #{code} to request regrading and provide a reason for manager approval.",
+        "done": "Submitted regrade request for manager approval.",
+        "itemsLabel": "Essay questions in this attempt",
+        "itemsRequired": "Select at least one essay question.",
+        "questionOption": "Question {number}",
+        "reasonHint": "Enter between {min, number} and {max, number} characters ({count, number} / {max, number}).",
+        "reasonLabel": "Reason for regrading",
+        "reasonTooLong": "Reason cannot exceed {max, number} characters.",
+        "reasonTooShort": "Reason must be at least {min, number} characters.",
+        "statusApproved": "A regrade request has been approved and is awaiting regrading.",
+        "statusOpen": "This attempt already has an open regrade case.",
+        "statusPending": "A regrade request is currently pending approval.",
+        "statusRejected": "The previous regrade request was rejected.",
+        "statusRejectedWithReason": "Rejected: <text>{reason}</text>",
+        "title": "Request regrade"
       },
       "result": {
         "title": "Finalized score"
@@ -8965,7 +8976,6 @@
       "ESSAY_ALREADY_FINALIZED": "This essay item has already been finalized.",
       "ESSAY_CRITERIA_INVALID": "Criterion scores are invalid or do not match the rubric.",
       "ESSAY_CRITERIA_SUM_MISMATCH": "Sum of criterion scores must equal the total essay points.",
-      "ESSAY_NOT_FINALIZED": "This essay item has not been finalized and cannot be reopened.",
       "ESSAY_NOT_GRADABLE": "This item is no longer eligible for manual grading.",
       "ESSAY_POINTS_OUT_OF_RANGE": "Points must be between 0 and the question maximum points.",
       "FORBIDDEN": "You do not have permission to perform this action.",
@@ -8983,7 +8993,15 @@
       "VERSION_CONFLICT": "This grade was updated elsewhere. Latest data has been reloaded.",
       "AI_DRAFT_NOT_RUNNABLE": "AI draft grading cannot be started for this item right now.",
       "GRADER_NOT_ELIGIBLE": "The selected account is not eligible to grade essays.",
-      "GRADING_ASSIGNED_TO_OTHER": "This item is assigned to another grader."
+      "GRADING_ASSIGNED_TO_OTHER": "This item is assigned to another grader.",
+      "REGRADE_NOT_ALLOWED": "Regrading cannot be requested for this attempt (it must be scored and not currently regrading).",
+      "REGRADE_ALREADY_OPEN": "This attempt already has an open regrade request or appeal.",
+      "REOPEN_SELF_APPROVAL": "You cannot approve a regrade request that you submitted yourself.",
+      "REGRADE_BASIS_CHANGED": "The baseline grade of at least one question in this request has changed. The latest list has been reloaded for review.",
+      "REGRADE_REASON_INVALID": "Reason is invalid or exceeds the allowed length (maximum 1,000 characters).",
+      "REGRADE_ITEM_INVALID": "Selected essay questions are invalid or include an unfinalized question.",
+      "REGRADE_CASE_NOT_FOUND": "Regrade request or appeal was not found.",
+      "INVALID_REGRADE_STATE": "Invalid regrade status filter."
     },
     "filters": {
       "activeLabel": "Active filters",
@@ -9082,13 +9100,101 @@
     "tabs": {
       "ariaLabel": "Essay grading sections",
       "queue": "Queue",
+      "approvals": "Approvals",
+      "appeals": "Appeals",
       "stats": "Statistics",
       "settings": "Settings"
     },
     "tabsDescription": {
       "queue": "Anonymous essay grading queue by question item. Learners are identified only by attempt code.",
+      "approvals": "Approve or reject staff requests to reopen finalized essay grades for regrading.",
+      "appeals": "Review anonymous learner appeal requests, ordered oldest first.",
       "stats": "Backlog, grading turnaround time, on-time rate, AI draft metrics, and appeals.",
       "settings": "Configure the default working days used to calculate essay grading deadlines."
+    },
+    "regradeDecision": {
+      "staff": {
+        "approveTitle": "Approve regrade request",
+        "approveDescription": "Reopen {count, number} essay question(s) in attempt #{code} for regrading. Select the grader for this round.",
+        "rejectTitle": "Reject regrade request",
+        "rejectDescription": "Reject the regrade request for {count, number} essay question(s) in attempt #{code}. Current grades will remain unchanged."
+      },
+      "appeal": {
+        "approveTitle": "Approve appeal",
+        "approveDescription": "Reopen {count, number} essay question(s) in attempt #{code} for appeal regrading. Select the grader for this round.",
+        "rejectTitle": "Reject appeal",
+        "rejectDescription": "Reject the appeal for {count, number} essay question(s) in attempt #{code}. The rejection reason will be shown to the learner."
+      },
+      "regraderLabel": "Regrader",
+      "regraderHint": "Pre-selected with the most recently assigned eligible grader when available.",
+      "regraderRequired": "Select a grader before approving.",
+      "sameGraderWarning": "Warning: {name} finalized the previous grade for this question. You can still confirm if you want to assign the same grader.",
+      "rejectReasonLabel": "Rejection reason (max {max, number} characters)",
+      "rejectReasonTooLong": "Rejection reason cannot exceed {max, number} characters.",
+      "approveConfirm": "Confirm approval",
+      "rejectConfirm": "Confirm rejection",
+      "cancel": "Cancel"
+    },
+    "regradeCases": {
+      "table": {
+        "attemptCode": "Attempt code",
+        "examName": "Exam",
+        "items": "Questions",
+        "requester": "Requester",
+        "reason": "Reason",
+        "appealReason": "Learner reason",
+        "submittedAt": "Submitted",
+        "state": "Status",
+        "actions": "Actions"
+      },
+      "actions": {
+        "approve": "Approve",
+        "reject": "Reject"
+      },
+      "filters": {
+        "stateAriaLabel": "Filter by status",
+        "all": "All",
+        "showAll": "Show all"
+      },
+      "states": {
+        "PENDING": "Pending",
+        "SUBMITTED": "Submitted",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected",
+        "RESOLVED": "Resolved"
+      },
+      "itemWithScore": "Q{number} ({points} pts)",
+      "itemOnly": "Q{number}",
+      "staff": {
+        "loading": "Loading regrade requests…",
+        "errorTitle": "Could not load regrade requests",
+        "emptyTitle": "No regrade requests",
+        "emptyDescription": "Staff requests to reopen finalized essay grades will appear here.",
+        "emptyFilteredTitle": "No requests match the selected status",
+        "emptyFilteredDescription": "Try another status filter or view all requests.",
+        "tableAriaLabel": "Regrade requests awaiting approval",
+        "paginationNav": "Regrade requests pagination",
+        "sortHint": "Oldest requests first",
+        "approvedToast": "Approved regrade request and assigned the grader.",
+        "rejectedToast": "Rejected regrade request."
+      },
+      "appeal": {
+        "loading": "Loading appeals…",
+        "errorTitle": "Could not load appeals",
+        "emptyTitle": "No appeal requests",
+        "emptyDescription": "Anonymous learner appeal requests will appear here.",
+        "emptyFilteredTitle": "No appeals match the selected status",
+        "emptyFilteredDescription": "Try another status filter or view all appeals.",
+        "tableAriaLabel": "Anonymous appeal requests",
+        "paginationNav": "Appeals pagination",
+        "sortHint": "Oldest requests first",
+        "approvedToast": "Approved appeal and reopened for regrading.",
+        "rejectedToast": "Rejected appeal request."
+      },
+      "conflict": {
+        "versionReloadFailed": "This data was updated elsewhere. Could not reload the latest list; please try again.",
+        "basisChangedReloadFailed": "The baseline grade of at least one question in this request has changed. Could not reload the latest list; please try again."
+      }
     },
     "graderPicker": {
       "ariaLabel": "Select grader",

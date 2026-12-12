@@ -6,12 +6,14 @@ import { keepPreviousWhileSameScope } from "@/lib/api/keep-previous";
 import { defaultGradingApiDeps, GRADING_QUERY_KEYS, type GradingApiDeps } from "./api";
 import type {
   AssignGradingItemsRequest,
+  CreateRegradeRequest,
   FinalizeEssayRequest,
   GradingCountsQuery,
   GradingItemDetailResponse,
   GradingStatsQuery,
   ListGradingItemsQuery,
-  ReopenEssayRequest,
+  ListRegradeCasesQuery,
+  RegradeDecisionRequest,
   SaveEssayDraftRequest,
   UpdateGradingDueRequest,
   UpdateGradingSettingsRequest,
@@ -181,31 +183,100 @@ export function useFinalizeEssayGrade(
   });
 }
 
-export function useReopenEssayGrade(
+export function useCreateRegradeRequest(
   itemId: string,
-  deps: Pick<GradingApiDeps, "reopenEssayGrade"> = defaultGradingApiDeps,
+  deps: Pick<GradingApiDeps, "createRegradeRequest"> = defaultGradingApiDeps,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: ReopenEssayRequest) => deps.reopenEssayGrade(itemId, body),
-    onSuccess: (grade) => {
-      queryClient.setQueryData<GradingItemDetailResponse>(GRADING_QUERY_KEYS.detail(itemId), (old) => {
-        if (!old) return old;
-        const history = old.activeGrade
-          ? [...(old.history ?? []), { ...old.activeGrade, ...(grade.id ? { supersededBy: grade.id } : {}) }]
-          : old.history;
-        return {
-          ...old,
-          state: "IN_PROGRESS",
-          regrading: true,
-          activeGrade: grade,
-          history,
-        };
-      });
-      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.detail(itemId) });
+    mutationFn: (body: CreateRegradeRequest) => deps.createRegradeRequest(body),
+    onSuccess: (created, variables) => {
+      queryClient.setQueryData<GradingItemDetailResponse>(GRADING_QUERY_KEYS.detail(itemId), (old) =>
+        old
+          ? {
+              ...old,
+              regrade: {
+                openCaseId: created.id,
+                lastRequest: { state: created.state },
+              },
+            }
+          : old,
+      );
+      for (const id of new Set([itemId, ...variables.itemIds])) {
+        void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.detail(id) });
+      }
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.regradeRequestsRoot() });
       void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.lists() });
       void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.countsRoot() });
       void queryClient.invalidateQueries({ queryKey: ATTEMPTS_QUERY_KEYS.all });
+    },
+  });
+}
+
+export function useRegradeRequests(
+  query: ListRegradeCasesQuery,
+  enabled = true,
+  deps: Pick<GradingApiDeps, "listRegradeRequests"> = defaultGradingApiDeps,
+) {
+  return useQuery({
+    queryKey: GRADING_QUERY_KEYS.regradeRequests(query),
+    queryFn: ({ signal }) => deps.listRegradeRequests(query, signal),
+    enabled,
+    placeholderData: keepPreviousWhileSameScope(GRADING_QUERY_KEYS.regradeRequests(query)),
+  });
+}
+
+export function useDecideRegradeRequest(
+  deps: Pick<GradingApiDeps, "decideRegradeRequest"> = defaultGradingApiDeps,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: RegradeDecisionRequest }) =>
+      deps.decideRegradeRequest(id, body),
+    onSuccess: (updated) => {
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.regradeRequestsRoot() });
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.lists() });
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.countsRoot() });
+      void queryClient.invalidateQueries({ queryKey: ATTEMPTS_QUERY_KEYS.all });
+      for (const item of updated.items) {
+        if (item.itemId) {
+          void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.detail(item.itemId) });
+        }
+      }
+    },
+  });
+}
+
+export function useGradingAppeals(
+  query: ListRegradeCasesQuery,
+  enabled = true,
+  deps: Pick<GradingApiDeps, "listGradingAppeals"> = defaultGradingApiDeps,
+) {
+  return useQuery({
+    queryKey: GRADING_QUERY_KEYS.appeals(query),
+    queryFn: ({ signal }) => deps.listGradingAppeals(query, signal),
+    enabled,
+    placeholderData: keepPreviousWhileSameScope(GRADING_QUERY_KEYS.appeals(query)),
+  });
+}
+
+export function useDecideGradingAppeal(
+  deps: Pick<GradingApiDeps, "decideGradingAppeal"> = defaultGradingApiDeps,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: RegradeDecisionRequest }) =>
+      deps.decideGradingAppeal(id, body),
+    onSuccess: (updated) => {
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.appealsRoot() });
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.lists() });
+      void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.countsRoot() });
+      void queryClient.invalidateQueries({ queryKey: ATTEMPTS_QUERY_KEYS.all });
+      for (const item of updated.items) {
+        if (item.itemId) {
+          void queryClient.invalidateQueries({ queryKey: GRADING_QUERY_KEYS.detail(item.itemId) });
+        }
+      }
     },
   });
 }
