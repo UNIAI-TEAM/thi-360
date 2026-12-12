@@ -52,18 +52,6 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
                     itemB.getId());
             saveSnapshot(itemA, patchedSnap);
 
-            JsonNode detailA = json(performGetDetail(asModifyOnly(grader, "gr"), itemA.getId()));
-            assertThat(detailA.path("rubric")).hasSize(3);
-            assertThat(new BigDecimal(detailA.path("rubric").get(0).path("max").asText())).isEqualByComparingTo("2.5");
-            assertThat(new BigDecimal(detailA.path("rubric").get(1).path("max").asText())).isEqualByComparingTo("2.5");
-            assertThat(new BigDecimal(detailA.path("rubric").get(2).path("max").asText())).isEqualByComparingTo("5");
-
-            JsonNode detailB = json(performGetDetail(asModifyOnly(grader, "gr"), itemB.getId()));
-            assertThat(detailB.path("rubric")).hasSize(3);
-            assertThat(new BigDecimal(detailB.path("rubric").get(0).path("max").asText())).isEqualByComparingTo("1");
-            assertThat(new BigDecimal(detailB.path("rubric").get(1).path("max").asText())).isEqualByComparingTo("1");
-            assertThat(new BigDecimal(detailB.path("rubric").get(2).path("max").asText())).isEqualByComparingTo("2");
-
             assertThat(performClaim(asModifyOnly(grader, "gr"), itemA.getId()).getResponse().getStatus())
                     .isEqualTo(200);
             MvcResult res = performFinalize(
@@ -81,6 +69,18 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
             String code = status == 200 ? "" : json(res).path("code").asText();
             assertThat(status).withFailMessage("expected 200 but was %d %s", status, code).isEqualTo(200);
 
+            JsonNode detailA = json(performGetDetail(asModifyOnly(grader, "gr"), itemA.getId()));
+            assertThat(detailA.path("rubric")).hasSize(3);
+            assertThat(new BigDecimal(detailA.path("rubric").get(0).path("max").asText())).isEqualByComparingTo("2.5");
+            assertThat(new BigDecimal(detailA.path("rubric").get(1).path("max").asText())).isEqualByComparingTo("2.5");
+            assertThat(new BigDecimal(detailA.path("rubric").get(2).path("max").asText())).isEqualByComparingTo("5");
+
+            JsonNode detailB = json(performGetDetail(asModifyOnly(grader, "gr"), itemB.getId()));
+            assertThat(detailB.path("rubric")).hasSize(3);
+            assertThat(new BigDecimal(detailB.path("rubric").get(0).path("max").asText())).isEqualByComparingTo("1");
+            assertThat(new BigDecimal(detailB.path("rubric").get(1).path("max").asText())).isEqualByComparingTo("1");
+            assertThat(new BigDecimal(detailB.path("rubric").get(2).path("max").asText())).isEqualByComparingTo("2");
+
             AttemptItem reloadedA = attemptItemRepository.findById(itemA.getId()).orElseThrow();
             assertThat(reloadedA.getEarnedPoints()).isEqualByComparingTo("10");
             assertThat(reloadedA.getOutcome()).isEqualTo(ItemOutcome.CORRECT);
@@ -95,7 +95,6 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
         UUID stOver = createStudent("rubric-ac16-over");
         UUID stStep = createStudent("rubric-ac16-step");
         UUID stSum = createStudent("rubric-ac16-sum");
-        UUID stThreeDec = createStudent("rubric-ac16-3125");
         UUID prevGrader = createEligibleGrader("rubric-ac16-prev", "Giám khảo Nháp Trước", "rubric.ac16.prev@test.local");
         UUID grader = createEligibleGrader("rubric-ac16-g", "Giám khảo Luật Chốt", "rubric.ac16@test.local");
 
@@ -103,7 +102,6 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
         EssaySubmission subOver = submitBcaEssay(stOver, "<p>Từ chối 3.35</p>");
         EssaySubmission subStep = submitBcaEssay(stStep, "<p>Từ chối 3.333</p>");
         EssaySubmission subSum = submitBcaEssay(stSum, "<p>Từ chối lệch tổng</p>");
-        EssaySubmission subThreeDec = submitBcaEssay(stThreeDec, "<p>Từ chối 3.125</p>");
 
         AttemptItem refItem = attemptItemRepository.findById(subOk.essayItemId()).orElseThrow();
         ObjectNode origSnap = loadSnapshot(refItem);
@@ -113,8 +111,7 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
                     subOk.essayItemId(),
                     subOver.essayItemId(),
                     subStep.essayItemId(),
-                    subSum.essayItemId(),
-                    subThreeDec.essayItemId())) {
+                    subSum.essayItemId())) {
                 jdbc.update(
                         "UPDATE attempt.attempt_item SET question_id = ?, question_version_no = ?, points_max = 10.0000 WHERE id = ?",
                         refItem.getQuestionId(),
@@ -227,14 +224,30 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
             assertThat(rSum.getResponse().getStatus()).isEqualTo(422);
             assertThat(json(rSum).path("code").asText()).isEqualTo("ESSAY_CRITERIA_SUM_MISMATCH");
             assertItemUnfinalized(subSum.essayItemId());
+        } finally {
+            saveSnapshot(refItem, origSnap);
+        }
+    }
 
-            // 5. Reject 3.125 + 1.875 = 5 on rubric [5, 5], P=10 (unit 0.01) -> 422 ESSAY_CRITERIA_INVALID (red-first)
-            saveSnapshot(refItem, withRubric(origSnap, new BigDecimal("5"), new BigDecimal("5")));
-            assertThat(performClaim(asModifyOnly(grader, "gr"), subThreeDec.essayItemId()).getResponse().getStatus())
+    @Test
+    void finalizeRulesRejectsThreeDecimalOnCentUnit() throws Exception {
+        UUID student = createStudent("rubric-ac16-3125");
+        UUID grader = createEligibleGrader(
+                "rubric-ac16-3125-g", "Giám khảo Luật Chốt 3 Số Lẻ", "rubric.ac16.3125@test.local");
+
+        EssaySubmission sub = submitBcaEssay(student, "<p>Từ chối 3.125</p>");
+        AttemptItem item = attemptItemRepository.findById(sub.essayItemId()).orElseThrow();
+        ObjectNode origSnap = loadSnapshot(item);
+
+        try {
+            jdbc.update("UPDATE attempt.attempt_item SET points_max = 10.0000 WHERE id = ?", item.getId());
+            saveSnapshot(item, withRubric(origSnap, new BigDecimal("5"), new BigDecimal("5")));
+
+            assertThat(performClaim(asModifyOnly(grader, "gr"), item.getId()).getResponse().getStatus())
                     .isEqualTo(200);
-            MvcResult rThreeDec = performFinalize(
+            MvcResult res = performFinalize(
                     asModifyOnly(grader, "gr"),
-                    subThreeDec.essayItemId(),
+                    item.getId(),
                     new FinalizeEssayRequest(
                             null,
                             List.of(
@@ -242,17 +255,17 @@ class EssayRubricScaleIT extends AbstractGradingOpsIT {
                                     new EssayCriterionInput("c2", new BigDecimal("1.875"), null)),
                             new BigDecimal("5"),
                             "Sai bước 0.01"));
-            int status = rThreeDec.getResponse().getStatus();
-            String code = status == 200 ? "" : json(rThreeDec).path("code").asText();
+            int status = res.getResponse().getStatus();
+            String code = status == 200 ? "" : json(res).path("code").asText();
             assertThat(status)
                     .withFailMessage("expected 422 ESSAY_CRITERIA_INVALID for 3.125 but was %d", status)
                     .isEqualTo(422);
             assertThat(code)
                     .withFailMessage("expected 422 ESSAY_CRITERIA_INVALID for 3.125 but was %d %s", status, code)
                     .isEqualTo("ESSAY_CRITERIA_INVALID");
-            assertItemUnfinalized(subThreeDec.essayItemId());
+            assertItemUnfinalized(item.getId());
         } finally {
-            saveSnapshot(refItem, origSnap);
+            saveSnapshot(item, origSnap);
         }
     }
 
