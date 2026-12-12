@@ -1,0 +1,142 @@
+import Foundation
+import SwiftUI
+import XCTest
+@testable import Thi360
+
+@MainActor
+final class NotificationBellTests: XCTestCase {
+    func testBellCount3TapOneDecrementsTo2OpensResultAndMarkAllZeroes() async throws {
+        let listData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200.json")
+        let unread3Data = Data(#"{"count":3}"#.utf8)
+
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications/unread-count", statusCode: 200, data: unread3Data)
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications", statusCode: 200, data: listData)
+            transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/00000000-0000-7000-8000-000000000001/read", statusCode: 204)
+            transport.registerEmpty(method: .post, path: "/api/v1/me/notifications/read-all", statusCode: 204)
+        }
+
+        let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+        let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+        await bell.refreshUnreadCountNow()
+        XCTAssertEqual(bell.unreadCount, 3)
+        XCTAssertEqual(bell.badgeText, "3")
+
+        let (bellWin, _, bellSink, _) = ResultViewTestHelper.host(
+            NotificationBellButton(model: bell, locale: .vi, action: {}),
+            size: CGSize(width: 120, height: 80)
+        )
+        XCTAssertEqual(bellSink.nodes["notifications.bell.badge"]?.label, "3")
+        bellWin.isHidden = true
+
+        let listVM = NotificationsViewModel(repository: repo, bellModel: bell)
+        await listVM.loadInitial()
+
+        var openedAttemptId: String?
+        let (listWin, _, listSink, _) = ResultViewTestHelper.host(
+            NavigationStack {
+                NotificationsView(
+                    viewModel: listVM,
+                    locale: .vi,
+                    onOpenAttemptResult: { openedAttemptId = $0 },
+                    autoLoadOnAppear: false
+                )
+            },
+            size: CGSize(width: 390, height: 844)
+        )
+        defer { listWin.isHidden = true }
+
+        XCTAssertTrue(listSink.nodes["notifications.item.00000000-0000-7000-8000-000000000001"]?.label.contains("Phúc khảo không được chấp nhận") == true)
+        XCTAssertTrue(listSink.nodes["notifications.item.00000000-0000-7000-8000-000000000002"]?.label.contains("7 → 8") == true)
+        XCTAssertTrue(listSink.nodes["notifications.item.00000000-0000-7000-8000-000000000003"]?.label.contains("Câu 1") == true)
+        XCTAssertTrue(listSink.nodes["notifications.item.00000000-0000-7000-8000-000000000004"]?.label.contains("7/47,75") == true)
+
+        let firstItem: StudentNotificationItem
+        if case let .loaded(items, _) = listVM.loadState, let first = items.first {
+            firstItem = first
+        } else {
+            return XCTFail("Expected loaded notifications")
+        }
+
+        await listVM.openNotification(firstItem) { openedAttemptId = $0 }
+        XCTAssertEqual(openedAttemptId, "00000000-0000-7000-8000-000000000011")
+        XCTAssertEqual(bell.unreadCount, 2)
+        XCTAssertEqual(bell.badgeText, "2")
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/00000000-0000-7000-8000-000000000001/read"), 1)
+
+        await listVM.markAllRead()
+        XCTAssertEqual(bell.unreadCount, 0)
+        XCTAssertNil(bell.badgeText)
+        XCTAssertEqual(transport.callCount(method: .post, path: "/api/v1/me/notifications/read-all"), 1)
+    }
+
+    func testBadgeDisplays99PlusWhenOver99AndSupportsFourStatesAndEnglish() async throws {
+        let emptyData = try ContractFixtureLoader.loadApiFixture("me-notifications-list-200-empty.json")
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications/unread-count", statusCode: 200, data: Data(#"{"count":100}"#.utf8))
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications", statusCode: 200, data: emptyData)
+        }
+
+        let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+        let bell = NotificationBellModel(repository: repo, clock: FakePollClock())
+        await bell.refreshUnreadCountNow()
+        XCTAssertEqual(bell.badgeText, "99+")
+
+        let vm = NotificationsViewModel(repository: repo, bellModel: bell)
+
+        let (loadingWin, _, loadingSink, _) = ResultViewTestHelper.host(
+            NotificationsView(viewModel: vm, locale: .en, onOpenAttemptResult: { _ in }, autoLoadOnAppear: false)
+        )
+        XCTAssertEqual(loadingSink.nodes["notifications.state.loading"]?.label, "Loading notifications")
+        loadingWin.isHidden = true
+
+        await vm.loadInitial()
+        let (emptyWin, _, emptySink, _) = ResultViewTestHelper.host(
+            NotificationsView(viewModel: vm, locale: .en, onOpenAttemptResult: { _ in }, autoLoadOnAppear: false)
+        )
+        XCTAssertEqual(emptySink.nodes["notifications.empty.title"]?.label, "No notifications yet")
+        emptyWin.isHidden = true
+
+        transport.registerEmpty(method: .get, path: "/api/v1/me/notifications", statusCode: 500)
+        await vm.loadInitial()
+        let (errWin, _, errSink, _) = ResultViewTestHelper.host(
+            NotificationsView(viewModel: vm, locale: .en, onOpenAttemptResult: { _ in }, autoLoadOnAppear: false)
+        )
+        XCTAssertEqual(errSink.nodes["notifications.error.title"]?.label, "Could not load notifications")
+        XCTAssertNotNil(errSink.nodes["notifications.error.retryButton"])
+        errWin.isHidden = true
+    }
+
+    func testForeground60sPollingPausesInBackgroundAndRefreshesOnForegroundReturn() async throws {
+        let clock = FakePollClock()
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            transport.registerJSON(method: .get, path: "/api/v1/me/notifications/unread-count", statusCode: 200, data: Data(#"{"count":2}"#.utf8))
+        }
+        let repo = NotificationsRepository(apiClient: sessionStore.apiClient)
+        let bell = NotificationBellModel(repository: repo, clock: clock)
+
+        bell.start(isSceneActive: true)
+        await clock.waitForWaiter()
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"), 1)
+
+        await clock.advance(by: .seconds(60))
+        await clock.waitForWaiter()
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"), 2)
+
+        bell.setSceneActive(false)
+        await clock.advance(by: .seconds(600))
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"), 2, "0 polls while in background")
+
+        bell.setSceneActive(true)
+        await clock.waitForWaiter()
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/notifications/unread-count"), 3, "Immediate poll on foreground return")
+
+        bell.stop()
+    }
+}

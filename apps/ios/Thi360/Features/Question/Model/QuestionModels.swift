@@ -305,7 +305,13 @@ struct PartResult: Hashable, Sendable {
 struct EssayCriterionResult: Hashable, Sendable {
     let description: String
     let earned: Double?
-    let max: Double
+    let max: Double?
+
+    init(description: String, earned: Double?, max: Double?) {
+        self.description = description
+        self.earned = earned
+        self.max = max
+    }
 }
 
 enum EssayGradingState: String, Codable, Hashable, Sendable {

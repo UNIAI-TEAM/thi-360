@@ -5,6 +5,7 @@ enum AppRoute: Hashable, Sendable {
     case orders
     case order(orderCode: String)
     case myExams
+    case notifications
     case history(resetFilters: Bool = false)
     case analysis(AnalysisRouteTarget = AnalysisRouteTarget())
     case prepare(entitlementId: String)
@@ -23,6 +24,7 @@ enum AppRoute: Hashable, Sendable {
         case .orders: "shell.route.name.orders"
         case .order: "shell.route.name.order"
         case .myExams: "shell.route.name.myExams"
+        case .notifications: "notifications.title"
         case .history: "shell.route.name.history"
         case .analysis: "shell.route.name.analysis"
         case .prepare: "shell.route.name.prepare"
@@ -42,6 +44,7 @@ enum AppRoute: Hashable, Sendable {
         case .orders: "orders"
         case .order: "order"
         case .myExams: "my-exams"
+        case .notifications: "notifications"
         case .history: "history"
         case .analysis: "analysis"
         case .prepare: "prepare"
@@ -60,7 +63,7 @@ enum AppRoute: Hashable, Sendable {
     var parameterSummary: [(key: String, value: String)] {
         switch self {
         case .support: return []
-        case .orders, .myExams, .profile, .profileVerifyEmail, .deleteAccount:
+        case .orders, .myExams, .notifications, .profile, .profileVerifyEmail, .deleteAccount:
             return []
         case let .order(orderCode):
             return [("orderCode", orderCode)]
@@ -128,6 +131,8 @@ enum AppRoute: Hashable, Sendable {
             return .order(orderCode: orderCode)
         case (1, "my-exams", _):
             return .myExams
+        case (1, "notifications", _):
+            return .notifications
         case (1, "history", _):
             if let raw = queryMap["resetFilters"] {
                 switch raw.lowercased() {

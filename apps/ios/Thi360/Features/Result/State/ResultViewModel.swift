@@ -22,6 +22,7 @@ final class ResultViewModel {
     @ObservationIgnored private var isNavigating: Bool = false
     @ObservationIgnored private var activeFetchTask: Task<Void, Never>?
     @ObservationIgnored private var catalogTask: Task<Void, Never>?
+    @ObservationIgnored private var aiFastWindowExhausted: Bool = false
 
     init(
         attemptId: String,
@@ -40,10 +41,25 @@ final class ResultViewModel {
         return value
     }
 
+    var repositoryForAppeal: ResultRepository {
+        repository
+    }
+
+    func reloadAfterAppealSubmitted() {
+        Task { [weak self] in
+            await self?.fetchResult(trigger: .poll)
+        }
+    }
+
+    func reloadAfterAppealSubmittedNow() async {
+        await fetchResult(trigger: .poll)
+    }
+
     func onAppear(isSceneActive: Bool = true) {
         self.isVisible = true
         self.isSceneActive = isSceneActive
         self.isNavigating = false
+        self.aiFastWindowExhausted = false
         installConnectivityObserverIfNeeded()
         loadCatalogOptionsIfNeeded()
         activeFetchTask?.cancel()
@@ -112,6 +128,7 @@ final class ResultViewModel {
         self.isVisible = true
         self.isSceneActive = isSceneActive
         self.isNavigating = false
+        self.aiFastWindowExhausted = false
         installConnectivityObserverIfNeeded()
         await loadCatalogOptions()
         await fetchResult(trigger: .appear)
@@ -196,7 +213,8 @@ final class ResultViewModel {
                 await poller.restartWindowAfterReload(
                     isSceneActive: isSceneActive,
                     onPoll: { [weak self] in
-                        await self?.executeScheduledPoll() ?? false
+                        let next = await self?.executeScheduledPoll()
+                        return next?.mode == .grading
                     },
                     onTimeout: { [weak self] in
                         await self?.handlePollerTimeout()
@@ -204,8 +222,7 @@ final class ResultViewModel {
                 )
             } else {
                 isGradingTimedOut = false
-                loadState = .loaded(value: fetched, stale: false)
-                await poller.stop()
+                applyLoadedResult(fetched)
             }
         } catch is CancellationError {
             return
@@ -217,13 +234,20 @@ final class ResultViewModel {
 
     private func applyLoadedResult(_ result: AttemptResult) {
         loadState = .loaded(value: result, stale: false)
-        if result.state == .grading {
-            guard !isGradingTimedOut else { return }
+        if result.state != .grading {
+            isGradingTimedOut = false
+        }
+        if result.state != .pendingReview || !result.essayAiPending || result.regrading {
+            aiFastWindowExhausted = false
+        }
+        if let schedule = ResultPollSchedule.forResult(result, aiFastWindowExhausted: aiFastWindowExhausted) {
+            if schedule.mode == .grading && isGradingTimedOut {
+                return
+            }
             Task { [weak self] in
-                await self?.startPollingIfNeeded()
+                await self?.startPollingIfNeeded(schedule: schedule)
             }
         } else {
-            isGradingTimedOut = false
             Task { [poller] in
                 await poller.stop()
             }
@@ -257,12 +281,13 @@ final class ResultViewModel {
         )
     }
 
-    private func startPollingIfNeeded() async {
+    private func startPollingIfNeeded(schedule: ResultPollSchedule) async {
         guard isVisible else { return }
-        await poller.startIfNeeded(
+        await poller.startOrUpdate(
+            schedule: schedule,
             isSceneActive: isSceneActive,
             onPoll: { [weak self] in
-                await self?.executeScheduledPoll() ?? false
+                await self?.executeScheduledPoll()
             },
             onTimeout: { [weak self] in
                 await self?.handlePollerTimeout()
@@ -270,11 +295,15 @@ final class ResultViewModel {
         )
     }
 
-    private func executeScheduledPoll() async -> Bool {
-        guard isVisible else { return false }
+    private func executeScheduledPoll() async -> ResultPollSchedule? {
+        guard isVisible else { return nil }
+        let currentPollerMode = await poller.activeMode
+        if currentPollerMode == .pendingReviewSlow, currentResult?.essayAiPending == true {
+            aiFastWindowExhausted = true
+        }
         await fetchResult(trigger: .poll)
-        guard let latest = currentResult else { return false }
-        return latest.state == .grading
+        guard let latest = currentResult else { return nil }
+        return ResultPollSchedule.forResult(latest, aiFastWindowExhausted: aiFastWindowExhausted)
     }
 
     private func handlePollerTimeout() {

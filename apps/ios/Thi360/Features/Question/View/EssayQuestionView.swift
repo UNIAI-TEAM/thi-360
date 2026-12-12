@@ -358,6 +358,18 @@ struct EssayQuestionView<Attachments: View>: View {
                 Divider()
 
                 ForEach(Array(criteria.enumerated()), id: \.offset) { _, criterion in
+                    let formattedPoints: String = {
+                        switch (criterion.earned, criterion.max) {
+                        case let (earned?, maxVal?):
+                            return QuestionStrings.pointsText(earned: earned, max: maxVal, locale: locale)
+                        case let (earned?, nil):
+                            return "\(OptionOrder.formatScore(earned, locale: locale)) \(QuestionStrings.text("question.pointsSuffix", locale: locale))"
+                        case let (nil, maxVal?):
+                            return "— / \(OptionOrder.formatScore(maxVal, locale: locale))"
+                        case (nil, nil):
+                            return "—"
+                        }
+                    }()
                     HStack(alignment: .top, spacing: 8) {
                         Text(criterion.description)
                             .font(.subheadline)
@@ -365,13 +377,10 @@ struct EssayQuestionView<Attachments: View>: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Text(
-                            criterion.earned.map { QuestionStrings.pointsText(earned: $0, max: criterion.max, locale: locale) }
-                                ?? "— / \(OptionOrder.formatScore(criterion.max, locale: locale))"
-                        )
+                        Text(formattedPoints)
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(brandPalette.textColor)
-                        .frame(width: 110, alignment: .trailing)
+                        .frame(minWidth: 110, alignment: .trailing)
                     }
                     .padding(.vertical, 4)
                     Divider()

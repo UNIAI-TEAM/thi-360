@@ -985,6 +985,16 @@ struct ReviewView: View {
                         )
                     }
 
+                    ForEach(group.essayPreliminary) { preliminarySection in
+                        PreliminaryEssayItemCardView(
+                            item: preliminarySection.preliminary,
+                            idPrefix: "review.essayPreliminary.\(preliminarySection.id)",
+                            showsQuestionHeader: preliminarySection.childDisplayNo != nil,
+                            childDisplayNo: preliminarySection.childDisplayNo,
+                            locale: locale
+                        )
+                    }
+
                     ForEach(group.essayCriteria) { criteriaSection in
                         ReviewEssayCriteriaCardView(
                             section: criteriaSection,
@@ -1551,13 +1561,29 @@ struct ReviewEssayCriteriaCardView: View {
                         locale: locale,
                         replacements: ["index": String(row.index)]
                     )
-                    let pointsText = row.points.map {
-                        ResultStrings.text(
-                            "review.essayCriteria.pointsValue",
-                            locale: locale,
-                            replacements: ["points": ResultFormat.formatScore($0, locale: locale)]
-                        )
-                    } ?? "—"
+                    let pointsText: String = {
+                        switch (row.points, row.max) {
+                        case let (earned?, maxVal?):
+                            return ResultStrings.text(
+                                "review.essayCriteria.pointsWithMaxValue",
+                                locale: locale,
+                                replacements: [
+                                    "points": ResultFormat.formatScore(earned, locale: locale),
+                                    "max": ResultFormat.formatScore(maxVal, locale: locale)
+                                ]
+                            )
+                        case let (earned?, nil):
+                            return ResultStrings.text(
+                                "review.essayCriteria.pointsValue",
+                                locale: locale,
+                                replacements: ["points": ResultFormat.formatScore(earned, locale: locale)]
+                            )
+                        case let (nil, maxVal?):
+                            return "— / \(ResultFormat.formatScore(maxVal, locale: locale))"
+                        case (nil, nil):
+                            return "—"
+                        }
+                    }()
                     let commentText = row.comment ?? "—"
                     let rowId = "\(sectionId).row.\(row.index)"
 

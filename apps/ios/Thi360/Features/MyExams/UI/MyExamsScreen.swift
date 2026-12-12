@@ -10,12 +10,15 @@ struct MyExamsScreen: View {
     var onFocusBundleGroup: ((String) -> Void)? = nil
     var webBaseURL: URL = AppEnvironment.current.webBaseURL
     var openExternalURL: @MainActor (URL) async -> Bool = { await UIApplication.shared.open($0) }
+    var notificationBellModel: NotificationBellModel? = nil
+    var onOpenNotifications: (() -> Void)? = nil
 
     @Environment(\.brandPalette) private var palette
     @Environment(\.connectivityMonitor) private var connectivityMonitor
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.shellWidth) private var shellWidth
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @AccessibilityFocusState private var focusedBundleId: String?
 
     private var isRegularWidth: Bool {
@@ -82,19 +85,36 @@ struct MyExamsScreen: View {
                         BrandWordmarkHeader(locale: locale)
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(MyExamsStrings.text("home.pageTitle", locale: locale))
-                            .font(.largeTitle.weight(.bold))
-                            .foregroundStyle(palette.textColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("myExams.heading")
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(MyExamsStrings.text("home.pageTitle", locale: locale))
+                                .font(.largeTitle.weight(.bold))
+                                .foregroundStyle(palette.textColor)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("myExams.heading")
 
-                        Text(greetingSubtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(palette.textMutedColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("myExams.greeting")
+                            Text(greetingSubtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(palette.textMutedColor)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("myExams.greeting")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        if let notificationBellModel {
+                            NotificationBellButton(
+                                model: notificationBellModel,
+                                locale: locale,
+                                action: {
+                                    if let onOpenNotifications {
+                                        onOpenNotifications()
+                                    } else {
+                                        router.openNotifications()
+                                    }
+                                }
+                            )
+                        }
                     }
 
                     contentBody(scrollProxy: proxy)
@@ -111,16 +131,24 @@ struct MyExamsScreen: View {
         .background(palette.bgPageColor.ignoresSafeArea())
         .task(id: loadTaskKey) {
             guard router.selectedDestination == .myExams else { return }
+            notificationBellModel?.start(isSceneActive: scenePhase == .active)
             await feed.loadOnAppear(reloadToken: router.reloadCount(for: .myExams))
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            notificationBellModel?.setSceneActive(newPhase == .active)
         }
         .onChange(of: router.selectedDestination) { oldDestination, newDestination in
             if oldDestination == .myExams && newDestination != .myExams {
                 feed.markLeftTab()
+                notificationBellModel?.stop()
             }
         }
         .onChange(of: router.path(for: .myExams).count) { oldCount, newCount in
             if newCount < oldCount && newCount == 0 && router.selectedDestination == .myExams {
-                Task { await feed.reloadKeepingExisting() }
+                Task {
+                    await feed.reloadKeepingExisting()
+                    await notificationBellModel?.refreshUnreadCountNow()
+                }
             }
         }
         .onChange(of: router.presentedAttempt) { oldAttempt, newAttempt in
@@ -129,6 +157,7 @@ struct MyExamsScreen: View {
             }
         }
         .onDisappear {
+            notificationBellModel?.stop()
             if router.presentedAttempt != nil
                 || router.isPresentingChangePassword
                 || router.selectedDestination != .myExams

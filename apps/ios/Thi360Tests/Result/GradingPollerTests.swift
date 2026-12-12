@@ -184,6 +184,171 @@ final class GradingPollerTests: XCTestCase {
         let timedOutAgain = await counter.didTimeout
         XCTAssertTrue(timedOutAgain, "Second 120s window must also time out cleanly")
     }
+
+    func testPendingReviewTransitionsToScoredWithin60sAndStops() async {
+        let clock = FakePollClock()
+        let poller = GradingPoller(clock: clock)
+        let counter = PollCounter()
+
+        await poller.startOrUpdate(
+            schedule: .pendingReviewSlow,
+            isSceneActive: true,
+            onPoll: {
+                let count = await counter.increment()
+                return count < 1 ? .pendingReviewSlow : nil
+            },
+            onTimeout: {
+                await counter.markTimeout()
+            }
+        )
+        await clock.waitForWaiter()
+        let initialCalls = await counter.pollCount
+        XCTAssertEqual(initialCalls, 0)
+
+        await clock.advance(by: .seconds(60))
+        let after60s = await counter.pollCount
+        XCTAssertEqual(after60s, 1, "Must poll within 60s when PENDING_REVIEW")
+
+        await clock.advance(by: .seconds(300))
+        let afterStop = await counter.pollCount
+        XCTAssertEqual(afterStop, 1, "Must stop polling after transitioning to SCORED")
+        let phase = await poller.phase
+        XCTAssertEqual(phase, .idle)
+        let timedOut = await counter.didTimeout
+        XCTAssertFalse(timedOut)
+    }
+
+    func testPendingReviewBackground10MinutesZeroPollsAndForegroundPollsImmediately() async {
+        let clock = FakePollClock()
+        let poller = GradingPoller(clock: clock)
+        let counter = PollCounter()
+
+        await poller.startOrUpdate(
+            schedule: .pendingReviewSlow,
+            isSceneActive: true,
+            onPoll: {
+                _ = await counter.increment()
+                return .pendingReviewSlow
+            },
+            onTimeout: {
+                await counter.markTimeout()
+            }
+        )
+        await clock.waitForWaiter()
+
+        await poller.setSceneActive(false)
+        await clock.advance(by: .seconds(600))
+        let callsInBackground = await counter.pollCount
+        XCTAssertEqual(callsInBackground, 0, "10 minutes in background must perform 0 polls")
+
+        await poller.setSceneActive(true)
+        await clock.waitForWaiter()
+        let callsOnForeground = await counter.pollCount
+        XCTAssertEqual(callsOnForeground, 1, "Returning to foreground must poll immediately once")
+
+        await clock.advance(by: .seconds(60))
+        await clock.waitForWaiter()
+        let callsAfterResume = await counter.pollCount
+        XCTAssertEqual(callsAfterResume, 2, "Must resume 60s interval after foreground return")
+        let timedOut = await counter.didTimeout
+        XCTAssertFalse(timedOut)
+
+        await poller.stop()
+    }
+
+    func testPendingReviewAiPollsEvery5sAndFallsBackTo60sAfter120sWithoutTimeout() async {
+        let clock = FakePollClock()
+        let poller = GradingPoller(clock: clock)
+        let counter = PollCounter()
+
+        await poller.startOrUpdate(
+            schedule: .pendingReviewAi,
+            isSceneActive: true,
+            onPoll: {
+                _ = await counter.increment()
+                return .pendingReviewAi
+            },
+            onTimeout: {
+                await counter.markTimeout()
+            }
+        )
+        await clock.waitForWaiter()
+
+        await clock.advance(by: .seconds(5))
+        await clock.waitForWaiter()
+        let callsAt5s = await counter.pollCount
+        XCTAssertEqual(callsAt5s, 1)
+
+        await clock.advance(by: .seconds(5))
+        await clock.waitForWaiter()
+        let callsAt10s = await counter.pollCount
+        XCTAssertEqual(callsAt10s, 2, "AI draft published at 8s must be fetched by 10s (within 5s)")
+
+        for _ in 0..<22 {
+            await clock.advance(by: .seconds(5))
+            await clock.waitForWaiter()
+        }
+        let modeAfter120s = await poller.activeMode
+        XCTAssertEqual(modeAfter120s, .pendingReviewSlow, "After 120s, AI fast polling must fall back to 60s slow polling")
+        let timedOut = await counter.didTimeout
+        XCTAssertFalse(timedOut, "AI fast window expiry must not trigger grading timeout")
+
+        let callsBeforeSlowStep = await counter.pollCount
+        await clock.advance(by: .seconds(30))
+        let callsMidSlowStep = await counter.pollCount
+        XCTAssertEqual(callsMidSlowStep, callsBeforeSlowStep)
+
+        await clock.advance(by: .seconds(30))
+        await clock.waitForWaiter()
+        let callsAfterSlowStep = await counter.pollCount
+        XCTAssertEqual(callsAfterSlowStep, callsBeforeSlowStep + 1)
+
+        await poller.stop()
+    }
+
+    @MainActor
+    func testResultViewModelTransitionsPendingReviewToScoredInPlaceAndPollsOpenAppeal() async throws {
+        let attemptId = "00000000-0000-7000-8000-000000000041"
+        let pendingData = try ResultTestFixtures.loadData(operationId: Operations.getResult.id, status: 200, variant: "pending-review")
+        let scoredData = try ResultTestFixtures.loadData(operationId: Operations.getResult.id, status: 200, variant: "scored")
+        let clock = FakePollClock()
+
+        let (sessionStore, _, transport, _) = try SessionTestFactory.makeContractStack(
+            initialTokens: AccountTestFactory.sampleTokens()
+        ) { transport in
+            try ResultTestFixtures.registerCatalogOptions(on: transport)
+            transport.enqueue(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result", handlers: [
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: pendingData) },
+                { _ in ContractFakeTransport.jsonResponse(statusCode: 200, data: scoredData) }
+            ])
+        }
+
+        let repo = ResultRepository(apiClient: sessionStore.apiClient)
+        let poller = GradingPoller(clock: clock)
+        let vm = ResultViewModel(attemptId: attemptId, repository: repo, poller: poller)
+        await vm.loadResultNow(isSceneActive: true)
+        await clock.waitForWaiter()
+
+        XCTAssertEqual(vm.currentResult?.state, .pendingReview)
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), 1)
+
+        await clock.advance(by: .seconds(60))
+        XCTAssertEqual(vm.currentResult?.state, .scored)
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), 2)
+
+        await clock.advance(by: .seconds(180))
+        XCTAssertEqual(transport.callCount(method: .get, path: "/api/v1/me/attempts/\(attemptId)/result"), 2, "Must stop once SCORED without open appeal")
+
+        let scoredWithOpenAppeal = try ResultTestFixtures.decodeResult(variant: "appeal") { root in
+            root["appeal"] = [
+                "canSubmit": false,
+                "remaining": 2,
+                "openCase": ["state": "SUBMITTED"]
+            ]
+        }
+        XCTAssertEqual(ResultPollSchedule.forResult(scoredWithOpenAppeal), .pendingReviewSlow)
+        vm.onDisappear()
+    }
 }
 
 private actor PollCounter {

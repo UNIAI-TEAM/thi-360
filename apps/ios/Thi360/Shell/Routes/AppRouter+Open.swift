@@ -32,6 +32,10 @@ extension AppRouter {
         push(.orders)
     }
 
+    func openNotifications() {
+        push(.notifications)
+    }
+
     func openSupport(_ screen: SupportScreen = .list) {
         push(.support(screen))
     }

@@ -31,13 +31,36 @@ struct ReviewEssayCriterionRow: Identifiable, Equatable, Hashable, Sendable {
     let index: Int
     let criterionId: String?
     let points: Double?
+    let max: Double?
     let comment: String?
+
+    init(
+        id: String,
+        index: Int,
+        criterionId: String?,
+        points: Double?,
+        max: Double? = nil,
+        comment: String?
+    ) {
+        self.id = id
+        self.index = index
+        self.criterionId = criterionId
+        self.points = points
+        self.max = max
+        self.comment = comment
+    }
 }
 
 struct ReviewEssayCriteriaSectionModel: Identifiable, Equatable, Hashable, Sendable {
     let id: String
     let childDisplayNo: Int?
     let criteria: [ReviewEssayCriterionRow]
+}
+
+struct ReviewEssayPreliminarySectionModel: Identifiable, Equatable, Hashable, Sendable {
+    let id: String
+    let childDisplayNo: Int?
+    let preliminary: AttemptPreliminaryItem
 }
 
 struct ReviewGroup: Identifiable, Equatable, Hashable, Sendable {
@@ -53,6 +76,7 @@ struct ReviewGroup: Identifiable, Equatable, Hashable, Sendable {
     let childAnswers: [String: AnswerValue]
     let mode: QuestionMode
     let essayCriteria: [ReviewEssayCriteriaSectionModel]
+    let essayPreliminary: [ReviewEssayPreliminarySectionModel]
     let blankNumbers: [Int]?
 
     init(
@@ -68,6 +92,7 @@ struct ReviewGroup: Identifiable, Equatable, Hashable, Sendable {
         childAnswers: [String: AnswerValue],
         mode: QuestionMode,
         essayCriteria: [ReviewEssayCriteriaSectionModel],
+        essayPreliminary: [ReviewEssayPreliminarySectionModel] = [],
         blankNumbers: [Int]? = nil
     ) {
         self.id = id
@@ -82,6 +107,7 @@ struct ReviewGroup: Identifiable, Equatable, Hashable, Sendable {
         self.childAnswers = childAnswers
         self.mode = mode
         self.essayCriteria = essayCriteria
+        self.essayPreliminary = essayPreliminary
         self.blankNumbers = blankNumbers
     }
 

@@ -23,6 +23,8 @@ struct AppRouteView: View {
             )
         case .myExams:
             MyExamsRoutes.myExamsRoot(router: router, preferences: preferences, showsBrandHeader: false)
+        case .notifications:
+            NotificationsRoutes.notifications(router: router, preferences: preferences)
         case let .history(resetFilters):
             MyExamsRoutes.historyRoot(resetFilters: resetFilters, router: router, preferences: preferences, showsBrandHeader: false)
         case let .analysis(target):

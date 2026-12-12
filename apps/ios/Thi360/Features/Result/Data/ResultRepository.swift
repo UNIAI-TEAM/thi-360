@@ -67,6 +67,56 @@ actor ResultRepository {
         try await api.getReview(attemptId: attemptId)
     }
 
+    func submitAppeal(
+        attemptId: String,
+        itemIds: [String],
+        reason: String,
+        idempotencyKey: String
+    ) async throws -> SubmittedAppealResult {
+        let dto = try await api.submitAppeal(
+            attemptId: attemptId,
+            itemIds: itemIds,
+            reason: reason,
+            idempotencyKey: idempotencyKey
+        )
+        cache.removeValue(forKey: attemptId)
+        return SubmittedAppealResult(dto: dto)
+    }
+
+    func selectableAppealEssayItems(attemptId: String) async throws -> [AppealSelectableEssayItem] {
+        let payload = try await review(attemptId: attemptId)
+        return Self.extractSelectableAppealEssayItems(from: payload)
+    }
+
+    nonisolated static func extractSelectableAppealEssayItems(from payload: ReviewWirePayload) -> [AppealSelectableEssayItem] {
+        (payload.response.items ?? [])
+            .filter { item in
+                guard item.questionType == .ESSAY,
+                      let itemId = item.itemId?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !itemId.isEmpty,
+                      let outcome = item.outcome
+                else {
+                    return false
+                }
+                return outcome != .BLANK && outcome != .PENDING_REVIEW
+            }
+            .sorted { lhs, rhs in
+                let noL = lhs.displayNo ?? lhs.ord ?? Int32.max
+                let noR = rhs.displayNo ?? rhs.ord ?? Int32.max
+                if noL != noR { return noL < noR }
+                return (lhs.ord ?? Int32.max) < (rhs.ord ?? Int32.max)
+            }
+            .enumerated()
+            .map { idx, item in
+                AppealSelectableEssayItem(
+                    itemId: item.itemId ?? "essay-\(idx + 1)",
+                    displayNo: Int(item.displayNo ?? item.ord ?? Int32(idx + 1)),
+                    earnedPoints: item.earnedPoints,
+                    pointsMax: item.pointsMax ?? 1.0
+                )
+            }
+    }
+
     func examOptions() async -> [String: CatalogOptionItem] {
         await loadCatalogMap(type: .exam)
     }
