@@ -5,7 +5,7 @@ import { pickName } from "@thi360/web-kit/i18n";
 import { normalizeUiLocale } from "@thi360/web-kit/preferences";
 import { Search, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { usePermissions } from "@/features/session/session-provider";
 
@@ -29,7 +29,7 @@ function toggleId(ids: readonly string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
 }
 
-function useDebouncedSearch() {
+export function useDebouncedSearch() {
   const [searchText, setSearchText] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const timerRef = useRef<number | null>(null);
@@ -40,7 +40,7 @@ function useDebouncedSearch() {
     };
   }, []);
 
-  const handleChange = (next: string) => {
+  const handleChange = useCallback((next: string) => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -54,7 +54,7 @@ function useDebouncedSearch() {
       setDebouncedQ(next);
       timerRef.current = null;
     }, 250);
-  };
+  }, []);
 
   return { searchText, debouncedQ, handleChange };
 }

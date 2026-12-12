@@ -37,7 +37,8 @@ withRealApi();
 const EXAM_ID_3 = "33333333-3333-4333-8333-333333333333";
 const EXAM_ID_4 = "44444444-4444-4444-8444-444444444444";
 const EXAM_ID_5 = "55555555-5555-4555-8555-555555555555";
-const EXAM_ID_6 = "66666666-6666-4666-8666-666666666666";
+const EXAM_ID_BEYOND_PAGE1 = "77777777-7777-4777-8777-777777777777";
+const BUNDLE_ID_BEYOND_PAGE1 = "88888888-8888-4888-8888-888888888888";
 
 const UUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
@@ -118,47 +119,81 @@ describe("PromotionCartPreviewCard (AC-1, AC-4, AC-5)", () => {
     expect(screen.getByText(/Phân bổ mã -60\.000 đ/)).toBeInTheDocument();
   });
 
-  it("#picker: chọn 1–5 sản phẩm bằng Combobox có tìm kiếm, khoá khi đủ 5, không có ô nhập id và không lộ UUID", async () => {
-    fakeApi.get(
-      EXAMS_PATH,
-      ok({
-        items: [
-          { id: EXAM_ID_1, code: "EX-01", name: "Đề Toán 01", kind: "HSA", scope: "FULL", status: "PUBLISHED" },
-          { id: EXAM_ID_2, code: "EX-02", name: "Đề Lý 02", kind: "HSA", scope: "FULL", status: "PUBLISHED" },
-          { id: EXAM_ID_3, code: "EX-03", name: "Đề Hóa 03", kind: "HSA", scope: "FULL", status: "PUBLISHED" },
-          { id: EXAM_ID_4, code: "EX-04", name: "Đề Sinh 04", kind: "HSA", scope: "FULL", status: "PUBLISHED" },
-          { id: EXAM_ID_5, code: "EX-05", name: "Đề Văn 05", kind: "HSA", scope: "FULL", status: "PUBLISHED" },
-          { id: EXAM_ID_6, code: "EX-06", name: "Đề Sử 06", kind: "HSA", scope: "FULL", status: "PUBLISHED" },
-        ],
-        page: 0,
-        size: 100,
-        totalItems: 6,
-        totalPages: 1,
-      }),
-    );
+  it("#picker: chọn 1–5 sản phẩm bằng ô tìm kiếm gửi q lên máy chủ (tìm được sản phẩm ngoài trang đầu, giữ scopeItems), khoá khi đủ 5, không có ô nhập id và không lộ UUID", async () => {
+    const page1Exams = [
+      { id: EXAM_ID_1, code: "EX-01", name: "Đề Toán 01", kind: "HSA", scope: "FULL", status: "PUBLISHED" },
+      { id: EXAM_ID_2, code: "EX-02", name: "Đề Lý 02", kind: "HSA", scope: "FULL", status: "PUBLISHED" },
+      { id: EXAM_ID_3, code: "EX-03", name: "Đề Hóa 03", kind: "HSA", scope: "FULL", status: "PUBLISHED" },
+      { id: EXAM_ID_4, code: "EX-04", name: "Đề Sinh 04", kind: "HSA", scope: "FULL", status: "PUBLISHED" },
+    ];
+    const beyondPage1Exam = {
+      id: EXAM_ID_BEYOND_PAGE1,
+      code: "EX-101",
+      name: "Đề Ngoài Trang Đầu 101",
+      kind: "HSA",
+      scope: "FULL",
+      status: "PUBLISHED",
+    };
+    const beyondPage1Bundle = {
+      id: BUNDLE_ID_BEYOND_PAGE1,
+      code: "BND-101",
+      name: "Bộ đề Ngoài Trang Đầu 101",
+      status: "PUBLISHED",
+    };
+
+    fakeApi.get(EXAMS_PATH, (call) => {
+      const q = (call.options?.params as { query?: { q?: string } })?.query?.q;
+      if (q && q.includes("101")) {
+        return ok({ items: [beyondPage1Exam], page: 0, size: 100, totalItems: 1, totalPages: 1 });
+      }
+      return ok({ items: page1Exams, page: 0, size: 100, totalItems: 101, totalPages: 2 });
+    });
+    fakeApi.get(BUNDLES_PATH, (call) => {
+      const q = (call.options?.params as { query?: { q?: string } })?.query?.q;
+      if (q && q.includes("BND-101")) {
+        return ok({ items: [beyondPage1Bundle], page: 0, size: 100, totalItems: 1, totalPages: 1 });
+      }
+      return ok({ items: [], page: 0, size: 100, totalItems: 101, totalPages: 2 });
+    });
     fakeApi.post(PROMO_CART_PREVIEW_PATH, () => ok(cartQuoteFixture()));
 
     const user = userEvent.setup();
-    const { container } = renderWithPermissions(<PromotionCartPreviewCard promotionId={PROMO_ID_1} />);
+    const { container } = renderWithPermissions(
+      <PromotionCartPreviewCard
+        promotionId={PROMO_ID_1}
+        scopeItems={[{ id: EXAM_ID_5, code: "EX-SCOPE", name: "Đề Trong Phạm Vi", type: "EXAM" }]}
+      />,
+    );
 
-    // Không có ô nhập UUID / product id nào
     expect(screen.queryByPlaceholderText(/uuid|productId|examId/i)).not.toBeInTheDocument();
 
+    await pickProduct(user, /EX-SCOPE - Đề Trong Phạm Vi/, "EX-SCOPE");
+    await pickProduct(user, /EX-101 - Đề Ngoài Trang Đầu 101/, "EX-101");
+    expect(
+      fakeApi.calls.some(
+        (c) =>
+          c.path === EXAMS_PATH &&
+          (c.options?.params as { query?: { q?: string } })?.query?.q === "EX-101",
+      ),
+    ).toBe(true);
+    await pickProduct(user, /BND-101 - Bộ đề Ngoài Trang Đầu 101/, "BND-101");
+    expect(
+      fakeApi.calls.some(
+        (c) =>
+          c.path === BUNDLES_PATH &&
+          (c.options?.params as { query?: { q?: string } })?.query?.q === "BND-101",
+      ),
+    ).toBe(true);
     await pickProduct(user, /EX-01/, "Toan 01");
     await pickProduct(user, /EX-02/);
-    await pickProduct(user, /EX-03/);
-    await pickProduct(user, /EX-04/);
-    await pickProduct(user, /EX-05/);
 
     expect(screen.getByText("5/5 sản phẩm")).toBeInTheDocument();
     expect(screen.getByText("Đã đạt tối đa 5 sản phẩm trong giỏ thử.")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Thêm sản phẩm vào giỏ thử" })).toBeDisabled();
 
-    // Không hiện bất kỳ UUID nào trong nội dung hiển thị
     expect(container.textContent).not.toMatch(UUID_REGEX);
 
-    // Xoá 1 sản phẩm -> mở lại Combobox để chọn tiếp
-    await user.click(screen.getByRole("button", { name: /Bỏ EX-05/ }));
+    await user.click(screen.getByRole("button", { name: /Bỏ EX-02/ }));
     expect(screen.getByText("4/5 sản phẩm")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Thêm sản phẩm vào giỏ thử" })).toBeEnabled();
   });

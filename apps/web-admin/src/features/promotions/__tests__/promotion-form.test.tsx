@@ -163,7 +163,7 @@ describe("PromotionForm & PromotionEditPage (AC-2, AC-3, AC-4, AC-9, AC-10)", ()
     expect(screen.getByLabelText(/Mã ưu đãi/)).toBeDisabled();
     expect(screen.getByLabelText(/Bắt đầu lúc/)).toBeDisabled();
     expect(screen.getByLabelText(/Phần trăm giảm/)).toBeDisabled();
-    expect(screen.getByLabelText(/Giới hạn mỗi học viên/)).toBeDisabled();
+    expect(screen.getByLabelText(/Giới hạn mỗi tài khoản/)).toBeDisabled();
     expect(screen.getByRole("radio", { name: /Tất cả bài thi/ })).toBeDisabled();
     expect(screen.getByRole("radio", { name: /Tất cả học viên/ })).toBeDisabled();
     expect(screen.getByText("Cho phép cộng dồn khi thanh toán")).toHaveAttribute("aria-disabled", "true");
@@ -795,11 +795,11 @@ describe("PromotionForm T13 (AC-1, AC-2, AC-3 — R-10, R-13)", () => {
     expect(screen.queryByLabelText(/Đơn tối thiểu/)).not.toBeInTheDocument();
 
     // Biên 0 cho perUserLimit trên AUTO -> báo lỗi tại trường, không gọi POST
-    const perUserInput = screen.getByLabelText(/Giới hạn mỗi học viên/);
+    const perUserInput = screen.getByLabelText(/Giới hạn mỗi tài khoản/);
     await user.type(perUserInput, "0");
     await user.click(screen.getByRole("button", { name: "Tạo khuyến mãi" }));
 
-    expect(await screen.findByText(/Giới hạn mỗi học viên phải là số nguyên lớn hơn 0/)).toBeInTheDocument();
+    expect(await screen.findByText(/Giới hạn mỗi tài khoản phải là số nguyên lớn hơn 0/)).toBeInTheDocument();
     expect(perUserInput).toHaveAttribute("aria-invalid", "true");
     expect(fakeApi.calls.some((c) => c.method === "POST")).toBe(false);
 
@@ -846,7 +846,7 @@ describe("PromotionForm T13 (AC-1, AC-2, AC-3 — R-10, R-13)", () => {
     await user.type(screen.getByLabelText(/Phần trăm giảm/), "15");
     const voucherMinInput = screen.getByLabelText(/Đơn tối thiểu/);
     await user.type(voucherMinInput, "1000");
-    await user.type(screen.getByLabelText(/Giới hạn mỗi học viên/), "2");
+    await user.type(screen.getByLabelText(/Giới hạn mỗi tài khoản/), "2");
 
     // Lần 1: 400 VALIDATION_FAILED -> gắn vào ô minEligibleSubtotalVnd và focus
     await user.click(screen.getByRole("button", { name: "Tạo khuyến mãi" }));
@@ -855,9 +855,9 @@ describe("PromotionForm T13 (AC-1, AC-2, AC-3 — R-10, R-13)", () => {
     expect(voucherMinInput).toHaveFocus();
 
     // Lần 2: 422 fieldErrors -> gắn vào ô perUserLimit và focus
-    const voucherPerUserInput = screen.getByLabelText(/Giới hạn mỗi học viên/);
+    const voucherPerUserInput = screen.getByLabelText(/Giới hạn mỗi tài khoản/);
     await user.click(screen.getByRole("button", { name: "Tạo khuyến mãi" }));
-    expect(await screen.findByText(/Giới hạn mỗi học viên phải là số nguyên lớn hơn 0/)).toBeInTheDocument();
+    expect(await screen.findByText(/Giới hạn mỗi tài khoản phải là số nguyên lớn hơn 0/)).toBeInTheDocument();
     expect(voucherPerUserInput).toHaveAttribute("aria-invalid", "true");
     expect(voucherPerUserInput).toHaveFocus();
 
@@ -893,13 +893,22 @@ describe("PromotionForm T13 (AC-1, AC-2, AC-3 — R-10, R-13)", () => {
     const { unmount } = renderWithPermissions(<PromotionEditPage promotionId={PROMO_ID_1} />);
 
     const minInput = await screen.findByLabelText(/Đơn tối thiểu/);
-    const perUserInput = screen.getByLabelText(/Giới hạn mỗi học viên/);
+    const perUserInput = screen.getByLabelText(/Giới hạn mỗi tài khoản/);
     expect(minInput).toHaveValue("200000");
     expect(minInput).toBeDisabled();
-    expect(minInput.getAttribute("aria-describedby")).toBeTruthy();
+    const minDescribedBy = minInput.getAttribute("aria-describedby") ?? "";
+    expect(minDescribedBy).toBeTruthy();
     expect(perUserInput).toHaveValue("2");
     expect(perUserInput).toBeDisabled();
-    expect(perUserInput.getAttribute("aria-describedby")).toBeTruthy();
+    const perUserDescribedBy = perUserInput.getAttribute("aria-describedby") ?? "";
+    expect(perUserDescribedBy).toBeTruthy();
+
+    const bannerText = minDescribedBy
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    expect(bannerText).toMatch(/đơn tối thiểu/i);
+    expect(bannerText).toMatch(/giới hạn mỗi tài khoản/i);
 
     await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
     await waitFor(() => {
@@ -936,13 +945,13 @@ describe("PromotionForm T13 (AC-1, AC-2, AC-3 — R-10, R-13)", () => {
     });
 
     renderWithPermissions(<PromotionEditPage promotionId={PROMO_ID_1} />);
-    const autoPerUser = await screen.findByLabelText(/Giới hạn mỗi học viên/);
+    const autoPerUser = await screen.findByLabelText(/Giới hạn mỗi tài khoản/);
     expect(autoPerUser).toBeEnabled();
     await user.clear(autoPerUser);
     await user.type(autoPerUser, "3");
     await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
     expect(await screen.findByText("Khuyến mãi vừa phát sinh lượt sử dụng")).toBeInTheDocument();
-    expect(screen.getByLabelText(/Giới hạn mỗi học viên/)).toBeDisabled();
+    expect(screen.getByLabelText(/Giới hạn mỗi tài khoản/)).toBeDisabled();
   });
 });

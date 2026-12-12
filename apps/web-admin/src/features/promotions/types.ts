@@ -13,12 +13,8 @@ export type PromotionScopeItemView = components["schemas"]["PromotionScopeItemVi
 export type CapWarning = components["schemas"]["CapWarning"];
 export type CartQuote = components["schemas"]["CartQuote"];
 export type CartQuoteLine = components["schemas"]["CartQuoteLine"];
-export type CartQuoteGroup = components["schemas"]["CartQuoteGroup"];
-export type CartQuoteUnit = components["schemas"]["CartQuoteUnit"];
-export type CartQuoteTotals = components["schemas"]["CartQuoteTotals"];
 export type CartQuoteVoucher = components["schemas"]["CartQuoteVoucher"];
 export type PromotionCartPreviewLine = components["schemas"]["PromotionCartPreviewLine"];
-export type PromotionCartPreviewRequest = components["schemas"]["PromotionCartPreviewRequest"];
 export type ProductGoneResponse = components["schemas"]["ProductGoneResponse"];
 export type PageResponsePromotionSummary = components["schemas"]["PageResponsePromotionSummary"];
 

@@ -515,11 +515,7 @@ export function PromotionDetailView({ promotionId }: { promotionId: string }) {
               )}
 
               <div className="flex flex-col gap-1">
-                <dt className="text-caption text-text-muted">
-                  {detail.kind === "AUTO"
-                    ? t("detail.info.perUserLimitAuto")
-                    : t("detail.info.perUserLimit")}
-                </dt>
+                <dt className="text-caption text-text-muted">{t("detail.info.perUserLimit")}</dt>
                 <dd className="text-text tabular-nums">
                   {detail.perUserLimit != null
                     ? t(

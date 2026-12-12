@@ -369,7 +369,6 @@ test.describe("FA-2: Web admin Khuyen mai", () => {
       expect(previewRes2.status(), await previewRes2.text()).toBe(200);
       await expect(page.getByText(new RegExp(`Đã áp mã ${voucherCode}`))).toBeVisible();
 
-      // Mở trang sửa và thay đổi trường -> hiện cảnh báo "Đang thử bản đã lưu"
       await page.goto(`${ADMIN_URL}/promotions/${createdId}/edit`);
       const nameInput = page.getByLabel(/Tên khuyến mãi/);
       await expect(nameInput).toHaveValue(`${TAG}-CART-VOUCHER`);
