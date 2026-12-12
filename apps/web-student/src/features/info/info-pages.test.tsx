@@ -35,7 +35,7 @@ describe("info pages", () => {
   it.each([
     ["about", AboutPage],
     ["purchaseGuide", PurchaseGuidePage],
-  ] as const)("renders %s in both locales with its title, draft banner and every heading", async (id, Page) => {
+  ] as const)("renders %s in both locales with its title, every heading and no draft banner", async (id, Page) => {
     for (const locale of ["vi", "en"] as const) {
       localeState.locale = locale;
       const messages = locale === "vi" ? viMessages : enMessages;
@@ -44,7 +44,7 @@ describe("info pages", () => {
 
       const article = view.container.querySelector("article")!;
       expect(article.querySelector("h1")).toHaveTextContent(doc.title);
-      expect(article).toHaveTextContent(messages.legal.draftBanner);
+      expect(article).not.toHaveTextContent(messages.legal.draftBanner);
       const headings = doc.blocks.flatMap((block) => (block.type === "heading" ? [block.text] : []));
       expect([...article.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(headings);
       view.unmount();
